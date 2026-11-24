@@ -219,6 +219,7 @@ class MerchantReservation {
     required this.guests,
     required this.status,
     required this.createdAt,
+    this.guestName,
   });
 
   final String id;
@@ -227,6 +228,7 @@ class MerchantReservation {
   final int guests;
   final String status;
   final DateTime createdAt;
+  final String? guestName;
 
   factory MerchantReservation.fromJson(Map<String, dynamic> json) =>
       MerchantReservation(
@@ -236,6 +238,7 @@ class MerchantReservation {
         guests: _integer(json, 'guests'),
         status: _string(json, 'status'),
         createdAt: _dateTime(json, 'created_at'),
+        guestName: _optionalString(json, 'guest_name'),
       );
 }
 
@@ -444,6 +447,7 @@ class BusinessApiRepository implements services.BusinessRepository {
               reservation.guests,
               confirmed: reservation.status == 'confirmed',
               status: reservation.status,
+              guestName: reservation.guestName,
             ),
           )
           .toList(growable: false),
@@ -458,6 +462,7 @@ class BusinessApiRepository implements services.BusinessRepository {
               _minutesAgo(order.createdAt),
               currency: order.currency,
               status: order.status,
+              createdAt: order.createdAt,
             ),
           )
           .toList(growable: false),
@@ -529,6 +534,7 @@ class BusinessApiRepository implements services.BusinessRepository {
       _minutesAgo(updated.createdAt),
       currency: updated.currency,
       status: updated.status,
+      createdAt: updated.createdAt,
     );
   }
 

@@ -45,6 +45,15 @@ class _ReservationsPageState extends State<ReservationsPage> {
         .where((r) => sameDay(r.date, c.selectedDate))
         .toList();
     final guests = selected.fold(0, (sum, r) => sum + r.party);
+    final capacitySlots = c.availabilityRecords
+        .where((slot) => sameDay(slot.startsAt, c.selectedDate))
+        .toList();
+    final capacity = c.isSample
+        ? 40
+        : capacitySlots.fold(0, (sum, slot) => sum + slot.capacity);
+    final reserved = c.isSample
+        ? guests
+        : capacitySlots.fold(0, (sum, slot) => sum + slot.reserved);
     final filtered = c.data.reservations
         .where(
           (r) =>
@@ -204,27 +213,37 @@ class _ReservationsPageState extends State<ReservationsPage> {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 Text(
-                  '${selected.length} bookings · Guest capacity',
+                  '${selected.length} bookings · ${c.isSample ? 'sample' : 'branch'} capacity',
                   style: const TextStyle(color: muted),
                 ),
                 const SizedBox(height: 14),
                 LinearProgressIndicator(
-                  value: (guests / 40).clamp(0, 1),
-                  semanticsLabel: '$guests of 40 guest spaces reserved',
+                  value: capacity == 0
+                      ? 0
+                      : (reserved / capacity).clamp(0, 1).toDouble(),
+                  semanticsLabel:
+                      '$reserved of $capacity guest spaces reserved',
                 ),
                 const SizedBox(height: 14),
                 Wrap(
                   spacing: 24,
                   runSpacing: 8,
                   children: [
-                    Text('40 capacity'),
-                    Text('$guests reserved'),
+                    Text('$capacity capacity'),
+                    Text('$reserved reserved'),
                     Text(
-                      '${40 - guests} remaining',
+                      '${(capacity - reserved).clamp(0, capacity)} remaining',
                       style: const TextStyle(color: good),
                     ),
                   ],
                 ),
+                if (!c.isSample && capacitySlots.isEmpty) ...[
+                  const SizedBox(height: 10),
+                  const Text(
+                    'No availability slots are configured for this date.',
+                    style: TextStyle(color: muted),
+                  ),
+                ],
               ],
             ),
           ),
@@ -307,7 +326,10 @@ class ReservationDetailPage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(r.guest, style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                r.guestName?.trim().isNotEmpty == true ? r.guestName! : r.guest,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               const SizedBox(height: 12),
               Text('${dateLabel(r.date)} · ${r.time}'),
               Text('${r.party} guests'),

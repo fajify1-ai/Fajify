@@ -13,6 +13,7 @@ class Reservation {
     this.party, {
     this.confirmed = true,
     this.status = 'confirmed',
+    this.guestName,
   });
   final String id;
   final String guest;
@@ -21,6 +22,7 @@ class Reservation {
   final int party;
   final bool confirmed;
   final String status;
+  final String? guestName;
 }
 
 class MerchantOrder {
@@ -34,6 +36,7 @@ class MerchantOrder {
   {
     this.currency = 'NGN',
     this.status = 'placed',
+    this.createdAt,
   });
   final String id;
   final String title;
@@ -43,6 +46,7 @@ class MerchantOrder {
   final int minutesAgo;
   final String currency;
   final String status;
+  final DateTime? createdAt;
   MerchantOrder withStage(OrderStage value) =>
       MerchantOrder(
         id,
@@ -60,6 +64,7 @@ class MerchantOrder {
           OrderStage.completed => 'fulfilled',
           OrderStage.cancelled => 'cancelled',
         },
+        createdAt: createdAt,
       );
 }
 

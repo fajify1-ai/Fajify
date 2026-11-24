@@ -362,7 +362,8 @@ class BusinessController extends ChangeNotifier {
         overview = (repository as BusinessApiRepository).lastOverview;
       }
       state =
-          snapshot.menu.isEmpty &&
+          snapshot.reservations.isEmpty &&
+              snapshot.menu.isEmpty &&
               snapshot.orders.isEmpty &&
               snapshot.services.isEmpty
           ? LoadState.empty
@@ -640,7 +641,9 @@ class BusinessController extends ChangeNotifier {
       data = snapshot;
       final live = repository as BusinessApiRepository;
       overview = live.lastOverview;
-      state = snapshot.menu.isEmpty &&
+      state =
+          snapshot.menu.isEmpty &&
+              snapshot.reservations.isEmpty &&
               snapshot.orders.isEmpty &&
               snapshot.services.isEmpty
           ? LoadState.empty

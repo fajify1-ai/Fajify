@@ -230,8 +230,15 @@ class OrderDetailPage extends StatelessWidget {
       title: matches.isEmpty ? 'Order not found' : 'Order details',
       subtitle: id,
       children: [
-        if (matches.isNotEmpty)
+        if (matches.isNotEmpty) ...[
           OrderCard(controller: controller, order: matches.first, detail: true),
+          if (matches.first.createdAt case final createdAt?)
+            Text(
+              'Placed ${_orderDate(createdAt.toLocal())} · '
+              '${_orderTime(createdAt.toLocal())}',
+              style: const TextStyle(color: muted),
+            ),
+        ],
         OutlinedButton(
           onPressed: () => context.go('/orders'),
           child: const Text('Back to orders'),
@@ -239,4 +246,15 @@ class OrderDetailPage extends StatelessWidget {
       ],
     );
   }
+}
+
+String _orderDate(DateTime value) {
+  return '${value.day.toString().padLeft(2, '0')}/'
+      '${value.month.toString().padLeft(2, '0')}/${value.year}';
+}
+
+String _orderTime(DateTime value) {
+  final hour = value.hour % 12 == 0 ? 12 : value.hour % 12;
+  final minute = value.minute.toString().padLeft(2, '0');
+  return '$hour:$minute ${value.hour < 12 ? 'AM' : 'PM'}';
 }

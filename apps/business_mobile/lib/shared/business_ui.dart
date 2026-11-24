@@ -212,8 +212,12 @@ class DataGate extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 FilledButton(
-                  onPressed: () => controller.scenario(DemoScenario.populated),
-                  child: const Text('Retry sample data'),
+                  onPressed: controller.isSample
+                      ? () => controller.scenario(DemoScenario.populated)
+                      : controller.reload,
+                  child: Text(
+                    controller.isSample ? 'Retry sample data' : 'Retry',
+                  ),
                 ),
               ],
             ),

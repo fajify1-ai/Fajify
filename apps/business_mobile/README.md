@@ -132,6 +132,22 @@ configured API and identity provider. Physical Android acceptance still
 requires the configured realm, API and a device; this README does not claim
 that live-device acceptance has run.
 
+## Customer workflow integration (M4-P3)
+
+The branch-scoped reservation and order inboxes consume the approved merchant
+operations endpoints. Reservation details show the submitted guest name when
+the server provides it; customer identity subjects are never shown. Reservation
+capacity is read from the selected branch's availability records rather than
+estimated from a fixed UI value. Order status, total and placement time come
+from the server, and permitted status changes are submitted to the server before
+the inbox refreshes. Conflicts, expired sessions and network errors remain
+visible and can be retried.
+
+The current merchant order-list contract does not include order-line details;
+the app does not fetch another customer's private order endpoint or fabricate
+line items. A merchant-authorized order-detail contract is needed to show those
+lines.
+
 ## Code boundaries
 
 - `lib/faji_business.dart`: public host-app entry point.
