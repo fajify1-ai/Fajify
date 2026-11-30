@@ -2,6 +2,7 @@ import {Body, Controller, Delete, Get, Inject, Param, ParseUUIDPipe, Patch, Post
 import {ApiBearerAuth, ApiBody, ApiCreatedResponse, ApiOkResponse, ApiTags} from '@nestjs/swagger';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
+import {RolesGuard, RequireRoles} from '../auth/roles.guard';
 import type {VerifiedIdentity} from '../auth/identity.types';
 import {CustomerAccountService} from './account.service';
 import {CustomerWriteGuard} from './customer-write.guard';
@@ -17,9 +18,9 @@ type AuthRequest={identity:VerifiedIdentity};
 @RequireAccountType('customer')
 export class CustomerAccountController {
  constructor(@Inject(CustomerAccountService) private readonly service:CustomerAccountService){}
- @Get('profile') @ApiOkResponse({type:ProfileView})
+ @Get('profile') @UseGuards(RolesGuard) @RequireRoles('customer') @ApiOkResponse({type:ProfileView})
  profile(@Req() r:AuthRequest){return this.service.profile(r.identity.subject);}
- @Patch('profile') @ApiBody({type:ProfileInput}) @ApiOkResponse({type:ProfileView})
+ @Patch('profile') @UseGuards(RolesGuard) @RequireRoles('customer') @ApiBody({type:ProfileInput}) @ApiOkResponse({type:ProfileView})
  updateProfile(@Req() r:AuthRequest,@Body(validated(ProfileInput)) input:ProfileInput){return this.service.updateProfile(r.identity,input);}
  @Get('wishlist') @ApiOkResponse({type:WishlistPage}) @pagination()
  wishlist(@Req() r:AuthRequest,@Query(validated(PageQuery)) input:PageQuery){return this.service.wishlist(r.identity.subject,input);}
