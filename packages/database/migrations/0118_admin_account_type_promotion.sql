@@ -104,7 +104,7 @@ BEGIN
  IF p_is_admin THEN
    IF current_account_type IS DISTINCT FROM 'admin' THEN
      UPDATE auth_user SET account_type='admin' WHERE id=p_target_subject;
-     UPDATE account_access SET account_type='admin',revoked_after=now(),updated_at=now()
+     UPDATE account_access SET account_type='admin',updated_at=now()
        WHERE identity_subject=p_target_subject;
      DELETE FROM application_roles WHERE identity_subject=p_target_subject AND role IN ('customer','merchant');
      DELETE FROM auth_session WHERE user_id=p_target_subject;
