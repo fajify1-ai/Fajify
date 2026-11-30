@@ -22,6 +22,8 @@ export async function proxyAuth(request:NextRequest){
   if(target.origin!==api.origin)throw Error('Invalid upstream');
   const headers=new Headers();
   for(const name of ['content-type','user-agent']){const value=request.headers.get(name);if(value)headers.set(name,value);}
+  const audience=request.headers.get('x-faji-auth-audience');
+  if(audience){if(!['customer','business','admin'].includes(audience))return Response.json({code:'INVALID_AUDIENCE',message:'Choose a supported sign-in page.'},{status:400,headers:outgoing});headers.set('x-faji-auth-audience',audience);}
   if(upstreamOrigin)headers.set('origin',upstreamOrigin);
   const peer=request.headers.get('x-faji-client-ip');if(process.env.FAJI_TRUSTED_INGRESS==='true'&&peer&&isIP(peer))headers.set('x-faji-client-ip',peer);
   headers.set('cookie',authCookies(request.headers.get('cookie')??''));

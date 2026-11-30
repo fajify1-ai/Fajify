@@ -4,6 +4,8 @@
 
 Business workspace access, account identity verification, and business listing approval are separate:
 
+- Customer and Business sign-in use the same account identity and session. Business logout returns to `/business/login`, so signing in again resumes the Business experience instead of defaulting to Customer.
+- Creating an account from Business registration creates an immutable Business identity, not a business application or owner membership. Customer and Business identities cannot sign in to one another's experience. Until a business application is submitted, `/business/dashboard` shows the Business workspace shell and guides the owner to verification; business-specific tools require an application and owner membership.
 - Account KYC is global to the account: `unverified`, `pending`, `verified`, or `rejected`. A government-issued ID is stored encrypted and reviewed by an administrator.
 - Business review is per application: `pending`, `approved`, or `rejected`. Each business submits its own registration evidence and business photos; video and other supporting evidence are also supported.
 - An application creates an owner membership immediately. Owners can open pending and rejected workspaces, update setup information, and submit or replace evidence. Manager, staff, and branch roles remain unavailable until the business is approved.

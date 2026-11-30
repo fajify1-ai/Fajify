@@ -33,6 +33,13 @@ class BetterAuthRepository
     final result = await client.session();
     if (result == null) return null;
     final identity = await client.identity();
+    if (identity['accountType'] != 'customer') {
+      await client.signOut();
+      throw const AuthFailure(
+        AuthErrorCode.invalidInput,
+        'This identity is not a Customer account. Use the Business app instead.',
+      );
+    }
     final user = result['user'] as Map<String, dynamic>;
     final session = result['session'] as Map<String, dynamic>;
     return AuthSession(

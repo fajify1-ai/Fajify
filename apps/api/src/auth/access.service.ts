@@ -3,6 +3,7 @@ import {Pool} from 'pg';
 import {DATABASE_POOL} from '../tokens';
 export type ResourceType='business'|'branch'|'dispatch_area';
 export type ResourceRole='owner'|'manager'|'staff'|'driver'|'dispatcher';
+export type AccountType='customer'|'business'|'admin';
 export interface AccessState {suspended:boolean;revokedAfter:Date|null;}
 export interface ApprovedBusinessMembership {resourceType:'business';resourceId:string;role:ResourceRole;status:'pending'|'approved'|'rejected';}
 const validTypes=new Set<ResourceType>(['business','branch','dispatch_area']);
@@ -10,6 +11,10 @@ const validRoles=new Set<ResourceRole>(['owner','manager','staff','driver','disp
 @Injectable()
 export class AccessService {
  constructor(@Inject(DATABASE_POOL)private readonly pool:Pool){}
+ async accountType(subject:string):Promise<AccountType|null>{
+  const result=await this.pool.query<{account_type:AccountType|null}>('SELECT account_type FROM account_access WHERE identity_subject=$1',[subject]);
+  return result.rows[0]?.account_type??null;
+ }
  async state(subject:string):Promise<AccessState>{
   const result=await this.pool.query<{suspended:boolean;revoked_after:Date|null}>(
    'SELECT suspended,revoked_after FROM account_access WHERE identity_subject=$1',[subject]);

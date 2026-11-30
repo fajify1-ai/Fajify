@@ -2,13 +2,17 @@ import 'reflect-metadata';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {AccountGuard} from '../src/auth/account.guard';
+import {RequireAccountType} from '../src/auth/account-type.policy';
 import {ResourceGuard,RequireResource} from '../src/auth/resource.guard';
 import {Reflector} from '@nestjs/core';
 import type {AccessService} from '../src/auth/access.service';
+import {ForbiddenException} from '@nestjs/common';
 const subject='user-123',id='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
 const identity={subject,issuedAt:1800000000,roles:['merchant']};
 const ctx=(method:()=>unknown)=>({getHandler:()=>method,getClass:()=>Policy, switchToHttp:()=>({getRequest:()=>({identity,params:{businessId:id}})})}) as any;
 class Policy { @RequireResource('business','businessId','owner') restricted(){}}
+@RequireAccountType('customer')
+class CustomerPolicy { customerData(){}}
 test('suspended and revoked users are denied',async()=>{
  const access={state:async()=>({suspended:true,revokedAfter:null})} as unknown as AccessService;
  assert.equal(await new AccountGuard(access).canActivate(ctx(Policy.prototype.restricted)),false);
@@ -18,6 +22,17 @@ test('suspended and revoked users are denied',async()=>{
 test('current identity allowed when access state is active',async()=>{
  const access={state:async()=>({suspended:false,revokedAfter:null})} as unknown as AccessService;
  assert.equal(await new AccountGuard(access).canActivate(ctx(Policy.prototype.restricted)),true);
+});
+test('Customer API policy rejects Business and unclassified accounts but accepts Customer accounts',async()=>{
+ const access={state:async()=>({suspended:false,revokedAfter:null})} as unknown as AccessService;
+ const guard=new AccountGuard(access);
+ const makeContext=(accountType:'customer'|'business'|null)=>({
+  getHandler:()=>CustomerPolicy.prototype.customerData,getClass:()=>CustomerPolicy,
+  switchToHttp:()=>({getRequest:()=>({identity:{...identity,accountType}})})
+ }) as any;
+ await assert.rejects(guard.canActivate(makeContext('business')),ForbiddenException);
+ await assert.rejects(guard.canActivate(makeContext(null)),ForbiddenException);
+ assert.equal(await guard.canActivate(makeContext('customer')),true);
 });
 test('resource guard enforces database membership not token role alone',async()=>{
  let called=false;

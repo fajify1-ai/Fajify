@@ -5,6 +5,7 @@ import {AccountGuard} from '../auth/account.guard';
 import type {VerifiedIdentity} from '../auth/identity.types';
 import {CustomerAccountService} from './account.service';
 import {CustomerWriteGuard} from './customer-write.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import {PageQuery} from './customer.dto';
 import {ChangedView} from './marketplace.dto';
 import {NotificationPage, NotificationView, PrivateReviewPage, PrivateReviewView, ProfileInput, ProfileView, ReviewInput, SupportCasePage, SupportCaseView, SupportInput, SupportMessageInput, SupportMessagePage, SupportMessageView, UnreadView, WishlistPage} from './account.dto';
@@ -13,6 +14,7 @@ type AuthRequest={identity:VerifiedIdentity};
 
 @ApiTags('customer-account') @ApiBearerAuth('session')
 @Controller({path:'customer',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard)
+@RequireAccountType('customer')
 export class CustomerAccountController {
  constructor(@Inject(CustomerAccountService) private readonly service:CustomerAccountService){}
  @Get('profile') @ApiOkResponse({type:ProfileView})

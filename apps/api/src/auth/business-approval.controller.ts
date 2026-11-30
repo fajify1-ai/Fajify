@@ -8,6 +8,7 @@ import {PrivilegedGuard} from './privileged.guard';
 import {AdminRateGuard} from './admin-rate.guard';
 import {BusinessApprovalService} from './business-approval.service';
 import {ResourceGuard,RequireResource} from './resource.guard';
+import {RequireAccountType} from './account-type.policy';
 import type {VerifiedIdentity} from './identity.types';
 
 class ApplyInput {@ApiProperty({type:String,minLength:2,maxLength:120}) @IsString() @Length(2,120) displayName!:string; @ApiPropertyOptional({type:Number,minimum:1,description:'Revision of the complete saved eight-step application. Legacy name-only applications remain supported.'}) @IsOptional() @IsInt() @Min(1) draftRevision?:number;}
@@ -21,17 +22,20 @@ export class BusinessApprovalController{
  @Post()
  @ApiBody({type:ApplyInput})
  @UseGuards(IdentityGuard,AccountGuard)
+ @RequireAccountType('business')
  apply(@Req() req:{identity:VerifiedIdentity},@Body() body:ApplyInput){
   return this.business.apply(req.identity.subject,body.displayName,body.draftRevision);
  }
  @Get(':id')
  @UseGuards(IdentityGuard,AccountGuard)
+ @RequireAccountType('business')
  own(@Req() req:{identity:VerifiedIdentity},@Param('id') id:string){
   return this.business.getOwn(req.identity.subject,id);
  }
  /** Owners can enter pending and rejected workspaces; other roles still require approval. */
  @Get(':id/workspace')
  @UseGuards(IdentityGuard,AccountGuard,ResourceGuard)
+ @RequireAccountType('business')
  @RequireResource('business','id','owner','manager','staff')
  workspace(@Req() req:{identity:VerifiedIdentity},@Param('id') id:string){
   return this.business.getOwnWorkspace(req.identity.subject,id);

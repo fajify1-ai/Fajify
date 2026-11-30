@@ -64,7 +64,7 @@ export default function LoginForm(){
     setMessage('Factor verified. Enter a fresh authenticator or unused recovery code to confirm privileged access.');
     return;
    }
-   const result=await authPost('sign-in/email',{email,password});
+   const result=await authPost('sign-in/email',{email,password},'admin');
    if(result.twoFactorRedirect){
     setSecondFactor(true);
     setMessage('Enter the code from your authenticator app to continue.');

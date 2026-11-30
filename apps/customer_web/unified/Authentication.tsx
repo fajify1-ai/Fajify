@@ -10,7 +10,7 @@ export default function Authentication({business=false,register=false,returnTo='
  const destination=business?'/business/dashboard':returnTo;
  const registrationDestination=business?'/business/verification':returnTo;
  async function authenticate(mode:'signin'|'register',form:{email:string;password:string;name?:string;phone?:string;termsAccepted?:boolean}){
-  const result=await authPost(mode==='register'?'sign-up/email':'sign-in/email',{email:form.email,password:form.password,...(mode==='register'?{name:form.name,phoneNumber:form.phone,termsAccepted:form.termsAccepted,callbackURL:window.location.origin}:{})});
+  const result=await authPost(mode==='register'?'sign-up/email':'sign-in/email',{email:form.email,password:form.password,...(mode==='register'?{name:form.name,phoneNumber:form.phone,accountType:business?'business':'customer',termsAccepted:form.termsAccepted,callbackURL:window.location.origin}:{})},business?'business':'customer');
   if(result.twoFactorRedirect){setChallenge(true);return;}
   if(mode==='register')return;
   window.location.assign(destination);

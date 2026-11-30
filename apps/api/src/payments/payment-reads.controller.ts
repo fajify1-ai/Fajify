@@ -3,6 +3,7 @@ import {Controller,Get,Header,Inject,Param,ParseUUIDPipe,Req,UseGuards} from '@n
 import {ApiBearerAuth,ApiOkResponse,ApiOperation,ApiParam,ApiProperty,ApiTags} from '@nestjs/swagger';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import {PrivilegedGuard} from '../auth/privileged.guard';
 import {AdminRateGuard} from '../auth/admin-rate.guard';
 import type {VerifiedIdentity} from '../auth/identity.types';
@@ -39,6 +40,7 @@ class CaptureReconciliationResponse {
 @ApiTags('customer-payments') @ApiBearerAuth('session')
 @Controller({path:'customer/payments',version:'1'})
 @UseGuards(IdentityGuard,AccountGuard)
+@RequireAccountType('customer')
 export class CustomerPaymentsController {
  constructor(@Inject(PaymentReadsService)private readonly service:PaymentReadsService){}
  @Get(':id') @ApiOperation({summary:'Get the current customer\'s payment status; this does not assert booking confirmation'})

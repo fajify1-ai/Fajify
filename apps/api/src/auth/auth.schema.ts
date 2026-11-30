@@ -2,7 +2,7 @@ import {pgTable, text, boolean, timestamp, integer, bigint} from 'drizzle-orm/pg
 const date = (name:string) => timestamp(name, {withTimezone:true});
 export const user = pgTable('auth_user', {
  id:text('id').primaryKey(), name:text('name').notNull(), email:text('email').notNull().unique(),
- emailVerified:boolean('email_verified').notNull().default(false), image:text('image'),
+ emailVerified:boolean('email_verified').notNull().default(false), image:text('image'),accountType:text('account_type'),
  phoneNumberVerified:boolean('phone_number_verified').notNull().default(false),twoFactorEnabled:boolean('two_factor_enabled').notNull().default(false),registrationPhone:text('registration_phone'),
  username:text('username'),phoneNumber:text('phone_number'),dateOfBirth:text('date_of_birth'),homeAddress:text('home_address'),termsAccepted:boolean('terms_accepted').notNull().default(false),
  createdAt:date('created_at').notNull().defaultNow(), updatedAt:date('updated_at').notNull().defaultNow(),

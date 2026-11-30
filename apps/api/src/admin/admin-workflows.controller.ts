@@ -1,5 +1,5 @@
 import {WebApplicationReviewDetail} from '../web-completion/application-response';
-import {Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Query,Req,UseGuards} from '@nestjs/common';
+import {BadRequestException,Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Query,Req,UseGuards} from '@nestjs/common';
 import {ApiBearerAuth,ApiBody,ApiCreatedResponse,ApiOkResponse,ApiParam,ApiQuery,ApiTags} from '@nestjs/swagger';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
@@ -23,11 +23,29 @@ class KycDecisionInput extends AdminCommandKey {
  @IsIn(['verified','rejected']) decision!:'verified'|'rejected';
  @IsOptional() @IsString() @Length(8,500) reason?:string;
 }
+class AccountTypeResolutionInput extends AdminCommandKey {
+ @IsIn(['customer','business']) accountType!:'customer'|'business';
+ @IsString() @Length(8,500) reason!:string;
+}
 
 @ApiTags('admin-governance') @ApiBearerAuth('session')
 @Controller({path:'admin/governance',version:'1'}) @UseGuards(...guards)
 export class AdminGovernanceController {
- constructor(@Inject(AdminGovernanceService)private readonly service:AdminGovernanceService,@Inject(WebCompletionService)private readonly verification:WebCompletionService){}
+ constructor(@Inject(AdminGovernanceService)private readonly service:AdminGovernanceService,@Inject(WebCompletionService)private readonly verification:WebCompletionService,@Inject(AdminCommandService)private readonly commands:AdminCommandService){}
+ @Post('accounts/:subject/account-type') @HttpCode(200) @RequireAdminScope('identity.write') @Header('Cache-Control','no-store') @ApiBody({type:AccountTypeResolutionInput})
+ resolveAccountType(@Req()req:ActorRequest,@Param('subject')subject:string,@Body(validated(AccountTypeResolutionInput))input:AccountTypeResolutionInput){
+  if(!subject||subject.length>255)throw new BadRequestException('Invalid account subject');
+  const reason=input.reason.trim();
+  return this.commands.execute({
+   actor:req.identity.subject,requestKey:input.requestKey,operation:'identity.account_type.resolve',
+   resourceType:'account',resourceId:subject,payload:{accountType:input.accountType,reason},reason
+  },async client=>{
+   const result=await client.query<{changed:boolean}>(
+    'SELECT resolve_unclassified_account_type($1,$2,$3,$4) AS changed',
+    [req.identity.subject,subject,input.accountType,reason]);
+   return {changed:result.rows[0]?.changed===true,accountType:input.accountType};
+  });
+ }
  @Get('approvals') @RequireAdminScope('governance.read') @Header('Cache-Control','no-store')
  @pagination() @ApiOkResponse({type:AdminPagedResult})
  applications(@Query(validated(PageQuery)) q:PageQuery){return this.service.applications(q);}

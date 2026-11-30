@@ -15,7 +15,7 @@ import {apiDocument,setupApi} from '../src/main';
 test('M5 HTTP: order-intent preparation requires active identity, strict body, quota and UUID',async()=>{
  const id='ae5d7bce-c422-4eae-bf45-e68e46c06c11';let suspended=false,limited=false,calls=0;
  const module=await Test.createTestingModule({controllers:[OrderIntentsController],providers:[IdentityGuard,AccountGuard,
-  {provide:IDENTITY_VERIFIER,useValue:{verifyAccessToken:async()=>({subject:'signed-customer',issuedAt:Date.now()/1000,roles:['customer']})}},
+  {provide:IDENTITY_VERIFIER,useValue:{verifyAccessToken:async()=>({subject:'signed-customer',issuedAt:Date.now()/1000,roles:['customer'],accountType:'customer'})}},
   {provide:AccessService,useValue:{state:async()=>({suspended,revokedAfter:null})}},
   {provide:OrderIntentsService,useValue:{prepare:async(who:{subject:string},orderId:string,key:string)=>{calls++;assert.equal(who.subject,'signed-customer');assert.equal(orderId,id);assert.equal(key,'retry_key');return {orderId,checkoutEnabled:false};}}}
  ]}).overrideGuard(CustomerWriteGuard).useValue({canActivate:()=>{if(limited)throw new HttpException('Limited',429);return true;}}).compile();

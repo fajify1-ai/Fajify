@@ -5,6 +5,7 @@ import {Type} from 'class-transformer';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {ResourceGuard,RequireResource} from '../auth/resource.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import {BusinessService} from './business.service';
 import type {VerifiedIdentity} from '../auth/identity.types';
 class BranchInput{
@@ -48,6 +49,7 @@ type Request={identity:VerifiedIdentity};
 @ApiTags('merchant-operations') @ApiBearerAuth('session')
 @Controller({path:'businesses/:businessId',version:'1'})
 @UseGuards(IdentityGuard,AccountGuard,ResourceGuard)
+@RequireAccountType('business')
 export class BusinessController{
  constructor(@Inject(BusinessService)private readonly service:BusinessService){}
  @Post('branches') @RequireResource('business','businessId','owner','manager')

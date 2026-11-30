@@ -5,6 +5,6 @@ import Client from '@faji/business-web/connected/client';
 export const dynamic='force-dynamic';
 
 export default async function Page(){
- const identity=await requireIdentity('/business/login');
+ const identity=await requireIdentity('/business/login','business','/customer#home');
  return <Client experienceHref="/" identity={identity as Identity} initialTab="Verification"/>;
 }

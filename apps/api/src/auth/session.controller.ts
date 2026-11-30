@@ -25,6 +25,6 @@ export class SessionController {
  async me(@Req() req:{identity:VerifiedIdentity}){
   const memberships=await this.access.approvedBusinessMemberships(req.identity.subject);
   const accountKyc=await this.access.accountKycStatus(req.identity.subject);
-  return {subject:req.identity.subject,roles:req.identity.roles,memberships,accountKyc};
+  return {subject:req.identity.subject,roles:req.identity.roles,accountType:req.identity.accountType,memberships,accountKyc};
  }
 }
