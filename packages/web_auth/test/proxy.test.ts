@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {NextRequest} from 'next/server';
 import {proxyAuth} from '../proxy';
 const original=globalThis.fetch;afterEach(()=>{globalThis.fetch=original;process.env.NODE_ENV='test';});
+const localProxyEnv=['FAJI_LOCAL_STAGING_PROXY','FAJI_LOCAL_WEB_ORIGIN'];
+const originalLocalProxyEnv=Object.fromEntries(localProxyEnv.map(key=>[key,process.env[key]]));
+afterEach(()=>{for(const key of localProxyEnv){const value=originalLocalProxyEnv[key];if(value===undefined)delete process.env[key];else process.env[key]=value;}});
 function setup(){process.env.FAJI_API_URL='http://127.0.0.1:3001';process.env.FAJI_WEB_ORIGIN='https://app.example.test';process.env.NODE_ENV='test';}
 function req(origin='https://app.example.test',body='{}'){return new NextRequest('https://app.example.test/api/auth/sign-in/email',{method:'POST',headers:{origin,'content-type':'application/json',authorization:'Bearer malicious','x-forwarded-for':'attacker',cookie:'other.secret=do-not-forward; __Secure-better-auth.session_token=opaque'},body});}
 test('proxy strips nested tokens and forwards only authentication cookies',async()=>{setup();globalThis.fetch=async(input,init)=>{assert.equal(String(input),'http://127.0.0.1:3001/api/auth/sign-in/email');const headers=new Headers(init?.headers);assert.equal(headers.get('cookie'),'__Secure-better-auth.session_token=opaque');assert.equal(headers.get('authorization'),null);assert.equal(headers.get('x-forwarded-for'),null);return Response.json({token:'secret',session:{token:'secret'},sessions:[{token:'secret',id:'id'}]},{headers:{'set-auth-token':'secret','set-cookie':'__Secure-better-auth.session_token=opaque; HttpOnly; Secure; SameSite=Lax; Path=/'}});};const response=await proxyAuth(req());assert.equal(response.status,200);assert.deepEqual(await response.json(),{session:{},sessions:[{id:'id'}]});assert.equal(response.headers.get('set-auth-token'),null);assert.match(response.headers.get('set-cookie')!,/HttpOnly/);});
@@ -25,6 +28,31 @@ test('trusted staging frontend origin is proxied to the API without trusting the
  const rejected=await proxyAuth(apiOrigin);
  assert.equal(rejected.status,403);
  assert.deepEqual(await rejected.json(),{code:'UNTRUSTED_ORIGIN',message:'This site is not authorized to start authentication.'});
+});
+test('local staging auth proxy maps only the configured loopback origin to the trusted preview origin',async()=>{
+ process.env.NODE_ENV='development';process.env.FAJI_API_URL='https://api.fajify.com';process.env.FAJI_WEB_ORIGIN='https://preview.fajify.com';
+ process.env.FAJI_LOCAL_STAGING_PROXY='true';process.env.FAJI_LOCAL_WEB_ORIGIN='http://127.0.0.1:3003';
+ globalThis.fetch=async(input,init)=>{
+  assert.equal(String(input),'https://api.fajify.com/api/auth/sign-in/email');
+  assert.equal(new Headers(init?.headers).get('origin'),'https://preview.fajify.com');
+  return Response.json({user:{id:'staging-user'}},{headers:{'set-cookie':'__Secure-better-auth.session_token=opaque; HttpOnly; Secure; SameSite=Lax; Path=/'}});
+ };
+ const local=new NextRequest('http://localhost:3003/api/auth/sign-in/email',{method:'POST',headers:{origin:'http://127.0.0.1:3003','content-type':'application/json'},body:'{}'});
+ const response=await proxyAuth(local);assert.equal(response.status,200);assert.match(response.headers.get('set-cookie')!,/;\s*Secure(?:;|$)/i);
+ globalThis.fetch=async()=>{throw Error('untrusted request reached API');};
+ const evil=new NextRequest('http://localhost:3003/api/auth/sign-in/email',{method:'POST',headers:{origin:'https://evil.test','content-type':'application/json'},body:'{}'});
+ assert.equal((await proxyAuth(evil)).status,403);
+ const wrongOrigin=new NextRequest('http://localhost:3003/api/auth/sign-in/email',{method:'POST',headers:{origin:'http://localhost:3003','content-type':'application/json'},body:'{}'});
+ assert.equal((await proxyAuth(wrongOrigin)).status,403);
+ const wrongHost=new NextRequest('http://evil.test:3003/api/auth/sign-in/email',{method:'POST',headers:{origin:'http://127.0.0.1:3003','content-type':'application/json'},body:'{}'});
+ assert.equal((await proxyAuth(wrongHost)).status,403);
+});
+test('local staging auth proxy stays disabled outside the explicit development staging setup',async()=>{
+ process.env.NODE_ENV='production';process.env.FAJI_API_URL='https://api.fajify.com';process.env.FAJI_WEB_ORIGIN='https://preview.fajify.com';
+ process.env.FAJI_LOCAL_STAGING_PROXY='true';process.env.FAJI_LOCAL_WEB_ORIGIN='http://localhost:3003';
+ globalThis.fetch=async()=>{throw Error('must not fetch');};
+ const local=new NextRequest('http://localhost:3003/api/auth/sign-in/email',{method:'POST',headers:{origin:'http://localhost:3003','content-type':'application/json'},body:'{}'});
+ assert.equal((await proxyAuth(local)).status,403);
 });
 test('missing or malformed web origin configuration fails closed as JSON',async()=>{
  setup();process.env.NODE_ENV='production';globalThis.fetch=async()=>{throw Error('must not fetch');};

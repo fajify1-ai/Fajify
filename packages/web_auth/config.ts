@@ -10,4 +10,17 @@ export function authConfiguration(){
  }
  return {api,origin:origin.origin};
 }
+export function trustedUpstreamOrigin(requestOrigin:string|null,trustedOrigins:readonly string[],api:URL,origin:string,requestUrlOrigin:string){
+ if(requestOrigin&&trustedOrigins.includes(requestOrigin))return requestOrigin;
+ if(process.env.NODE_ENV!=='development'||process.env.FAJI_LOCAL_STAGING_PROXY!=='true'||api.origin!=='https://api.fajify.com'||origin!=='https://preview.fajify.com')return null;
+ const localOrigin=process.env.FAJI_LOCAL_WEB_ORIGIN;
+ if(!localOrigin)return null;
+ try{
+  const local=new URL(localOrigin);
+  if(localOrigin!==local.origin||local.protocol!=='http:'||!['localhost','127.0.0.1'].includes(local.hostname)||local.port!=='3003')return null;
+   const localRequestOrigins=[`http://localhost:${local.port}`,`http://127.0.0.1:${local.port}`];
+   // Next dev can normalize the request URL host while preserving the browser's Origin header.
+   return requestOrigin===local.origin&&localRequestOrigins.includes(requestUrlOrigin)&&trustedOrigins.includes(origin)?origin:null;
+ }catch{return null;}
+}
 export function authCookies(value:string){return value.split(';').map(v=>v.trim()).filter(v=>/^(?:__Secure-|__Host-)?better-auth\.[a-zA-Z0-9_.-]+=/.test(v)).join('; ');}

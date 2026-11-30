@@ -19,7 +19,7 @@ export async function grantM5RuntimeGrants(pool:Pool,runtimeUrl:string){
  await pool.query('GRANT SELECT,INSERT,UPDATE ON auth_sms_budgets TO '+quoted);
  await pool.query('GRANT SELECT ON application_roles TO '+quoted);
  await pool.query('GRANT SELECT,INSERT ON web_business_submissions TO '+quoted);
- const mutable=['web_onboarding_drafts','web_verification_documents','web_carts','web_customer_events','web_event_invitations','web_merchant_promotions','web_merchant_support','web_merchant_support_messages','web_merchant_notification_reads','user_profiles','audit_events','account_access','resource_memberships','identity_security_events','revoked_identity_sessions','business_onboarding','outbox_events','business_branches','business_catalogue','business_availability','business_reservations','business_orders','business_order_items','business_branch_hours','business_event_config','business_package_components','customer_request_keys','business_public_profiles','business_public_media','business_public_packages','business_package_addons','customer_wishlist','customer_reviews','customer_notifications','customer_support_cases','customer_support_messages','customer_request_buckets','customer_plans','customer_plan_feedback'];
+ const mutable=['web_onboarding_drafts','web_verification_documents','account_kyc_verifications','account_kyc_documents','web_carts','web_customer_events','web_event_invitations','web_merchant_promotions','web_merchant_support','web_merchant_support_messages','web_merchant_notification_reads','user_profiles','audit_events','account_access','resource_memberships','identity_security_events','revoked_identity_sessions','business_onboarding','outbox_events','business_branches','business_catalogue','business_availability','business_reservations','business_orders','business_order_items','business_branch_hours','business_event_config','business_package_components','customer_request_keys','business_public_profiles','business_public_media','business_public_packages','business_package_addons','customer_wishlist','customer_reviews','customer_notifications','customer_support_cases','customer_support_messages','customer_request_buckets','customer_plans','customer_plan_feedback'];
  await pool.query('GRANT SELECT,INSERT,UPDATE,DELETE ON '+mutable.join(',')+' TO '+quoted);
  await pool.query('GRANT SELECT,INSERT ON waitlist_signups TO '+quoted);
  await pool.query('GRANT SELECT,INSERT ON business_waitlist_signups TO '+quoted);
@@ -31,6 +31,9 @@ export async function grantM5RuntimeGrants(pool:Pool,runtimeUrl:string){
  await pool.query('GRANT SELECT,INSERT,DELETE ON settlement_claims TO '+quoted);
  await pool.query('GRANT SELECT ON finance_all_postings,finance_order_links TO '+quoted);
  await pool.query('GRANT SELECT ON admin_scope_grants,admin_scope_grant_events TO '+quoted);
+ await pool.query('GRANT SELECT ON platform_admin_owner TO '+quoted);
+ await pool.query('GRANT EXECUTE ON FUNCTION faji_admin_set_access(varchar,varchar,boolean,varchar[],varchar) TO '+quoted);
+ await pool.query('GRANT EXECUTE ON FUNCTION resolve_unclassified_account_type(text,text,text,text) TO '+quoted);
  await pool.query('GRANT SELECT,INSERT ON admin_action_events,admin_command_receipts TO '+quoted);
  await pool.query('GRANT SELECT,INSERT,UPDATE ON admin_marketplace_restrictions,admin_incidents,admin_monitor_signals,admin_alerts TO '+quoted);
  await pool.query('GRANT SELECT,INSERT,UPDATE ON customer_support_notifications TO '+quoted);

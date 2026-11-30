@@ -15,7 +15,7 @@ import {IDENTITY_VERIFIER,type IdentityVerifier} from '../src/auth/identity.type
 const a='ae5d7bce-c422-4eae-bf45-e68e46c06c11',b='ae5d7bce-c422-4eae-bf45-e68e46c06c12';
 test('merchant HTTP routes require active scoped JWT, reject foreign tenant and validate input',async()=>{
  let suspended=false,revoked=false;
- const identity={subject:'merchant-1',issuer:'https://example.invalid',audience:['faji-api'],roles:['merchant'],issuedAt:1790000000,expiresAt:1890000000,sessionId:'sid'};
+ const identity={subject:'merchant-1',issuer:'https://example.invalid',audience:['faji-api'],roles:['merchant'],accountType:'business' as const,issuedAt:1790000000,expiresAt:1890000000,sessionId:'sid'};
  const verifier:IdentityVerifier={verifyAccessToken:async()=>identity};
  const access={state:async()=>({suspended,revokedAfter:null}),sessionRevoked:async()=>revoked,member:async(_subject:string,_type:string,id:string)=>id===a};
  const svc={branches:async()=>[{id:b}],createBranch:async()=>({id:b})};

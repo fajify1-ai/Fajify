@@ -22,3 +22,10 @@ test('successful authentication requires a JSON object response',async()=>{
  await assert.rejects(authPost('sign-in/email',{email:'customer@example.test',password:'test-password'}),
   {message:'The authentication service returned an invalid response. Please try again.'});
 });
+
+test('sign-in sends the selected account audience to the trusted auth proxy',async()=>{
+ let audience:string|null=null;
+ globalThis.fetch=async(_input,init)=>{audience=new Headers(init?.headers).get('x-faji-auth-audience');return Response.json({});};
+ await authPost('sign-in/email',{email:'business@example.test',password:'test-password'},'business');
+ assert.equal(audience,'business');
+});

@@ -3,6 +3,7 @@ import {ApiBearerAuth,ApiBody,ApiCreatedResponse,ApiOkResponse,ApiTags,ApiParam,
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {CustomerWriteGuard} from '../customer/customer-write.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import type {VerifiedIdentity} from '../auth/identity.types';
 import {CustomerSavedPlanInput,CustomerSavedPlanEditInput,CustomerPlanBookingInput,CustomerPlanBookingHoldView,CustomerPlanFeedbackInput,CustomerPlanFeedbackView,CustomerSavedPlanListQuery,CustomerSavedPlanPage,CustomerSavedPlanView,CustomerPlanRecommendationPage} from './planning.dto';
 import {PlanningService} from './planning.service';
@@ -11,7 +12,7 @@ const resource=()=>ApiParam({name:'id',schema:{type:'string',format:'uuid'}});
 const page=()=>applyDecorators(ApiQuery({name:'limit',required:false,schema:{type:'integer',minimum:1,maximum:50,default:20}}),ApiQuery({name:'offset',required:false,schema:{type:'integer',minimum:0,maximum:10000,default:0}}));
 const strict=<T extends object>(expectedType:new()=>T)=>new ValidationPipe({expectedType,whitelist:true,forbidNonWhitelisted:true,transform:true});
 @ApiTags('experience-planning') @ApiBearerAuth('session')
-@Controller({path:'plans',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard)
+@Controller({path:'plans',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard) @RequireAccountType('customer')
 export class PlanningController {
  constructor(private readonly planning:PlanningService){}
  @Post() @ApiBody({type:CustomerSavedPlanInput}) @ApiCreatedResponse({type:CustomerSavedPlanView})

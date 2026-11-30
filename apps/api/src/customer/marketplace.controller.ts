@@ -5,6 +5,7 @@ import {AccountGuard} from '../auth/account.guard';
 import {RequireResource, ResourceGuard} from '../auth/resource.guard';
 import type {VerifiedIdentity} from '../auth/identity.types';
 import {CustomerWriteGuard} from './customer-write.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import {MarketplaceService} from './marketplace.service';
 import {CategoriesView, ChangedView, MediaPage, MediaReplacement, PackagePublicInput, PlanPage, PlanQuery, PlanQuoteInput, PlanQuoteView, PublicProfileInput, VenueDetail, VenuePage, VenueQuery} from './marketplace.dto';
 import {ReviewPage} from './account.dto';
@@ -37,6 +38,7 @@ export class MarketplaceController {
 @ApiTags('merchant-public-content') @ApiBearerAuth('session')
 @Controller({path:'businesses/:businessId/branches/:branchId',version:'1'})
 @UseGuards(IdentityGuard,AccountGuard,ResourceGuard,CustomerWriteGuard)
+@RequireAccountType('business')
 @RequireResource('business','businessId','owner','manager')
 @resourceId('businessId') @resourceId('branchId')
 export class MerchantPublicController {

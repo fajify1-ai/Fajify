@@ -1,16 +1,17 @@
-import {Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Put,Query,Req,UseGuards} from '@nestjs/common';
+import {Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Put,Query,Req,UseGuards,BadRequestException} from '@nestjs/common';
 import {ApiBearerAuth,ApiBody,ApiTags} from '@nestjs/swagger';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {ResourceGuard,RequireResource} from '../auth/resource.guard';
 import {CustomerWriteGuard} from '../customer/customer-write.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import {PageQuery} from '../customer/customer.dto';
 import {pagination,validated} from '../customer/customer-http';
 import {WebCompletionService} from './service';
 import * as Views from './responses';
 import {CartInput,DraftInput,HostedEventInput,InvitationAcceptance,MerchantMessageInput,MerchantSupportInput,PromotionInput,UploadInput} from './dto';
 type AuthRequest={identity:{subject:string}};
-@ApiTags('web-customer-journeys') @ApiBearerAuth('session') @Controller({path:'customer',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard)
+@ApiTags('web-customer-journeys') @ApiBearerAuth('session') @Controller({path:'customer',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard) @RequireAccountType('customer')
 export class WebCustomerController {
  constructor(@Inject(WebCompletionService)private readonly service:WebCompletionService){}
  @Header('Cache-Control','no-store') @Get('cart') @Views.journeyResponse(Views.WebCart) async cart(@Req()r:AuthRequest){return {data:await this.service.cart(r.identity.subject)};}
@@ -24,17 +25,20 @@ export class WebCustomerController {
  @Header('Cache-Control','no-store') @Get('promotions') @pagination() @Views.journeyResponse(Views.WebPromotions) async promotions(@Query(validated(PageQuery))page:PageQuery){return {data:await this.service.promotions(undefined,page)};}
  @Header('Cache-Control','no-store') @Get('payments/:id/receipt') @Views.journeyResponse(Views.WebReceipt) async receipt(@Req()r:AuthRequest,@Param('id',ParseUUIDPipe)id:string){return {data:await this.service.receipt(r.identity.subject,id)};}
 }
-@ApiTags('web-onboarding') @ApiBearerAuth('session') @Controller({path:'business/onboarding',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard)
+@ApiTags('web-onboarding') @ApiBearerAuth('session') @Controller({path:'business/onboarding',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard) @RequireAccountType('business')
 export class WebOnboardingController {
  constructor(@Inject(WebCompletionService)private readonly service:WebCompletionService){}
  @Header('Cache-Control','no-store') @Get('draft/current') @Views.journeyResponse(Views.WebDraftView) async draft(@Req()r:AuthRequest){return {data:await this.service.draft(r.identity.subject)};}
  @Put('draft/current') @ApiBody({type:DraftInput}) @Views.journeyResponse(Views.WebDraftView) async save(@Req()r:AuthRequest,@Body(validated(DraftInput))input:DraftInput){return {data:await this.service.saveDraft(r.identity.subject,input)};}
  @Header('Cache-Control','no-store') @Get('applications/mine') @pagination() @Views.journeyResponse(Views.WebApplications) async applications(@Req()r:AuthRequest,@Query(validated(PageQuery))page:PageQuery){return {data:await this.service.applications(r.identity.subject,page)};}
+ @Header('Cache-Control','no-store') @Get('account/kyc') async kyc(@Req()r:AuthRequest){return {data:await this.service.kyc(r.identity.subject)};}
+ @HttpCode(200) @Post('account/kyc/documents') @ApiBody({type:UploadInput}) async uploadKyc(@Req()r:AuthRequest,@Body(validated(UploadInput))input:UploadInput){if(input.documentType)throw new BadRequestException('Account identity documents do not use a business document type');return {data:await this.service.uploadKyc(r.identity.subject,input)};}
+ @Header('Cache-Control','no-store') @Get('account/kyc/documents/:documentId') async kycDocument(@Req()r:AuthRequest,@Param('documentId',ParseUUIDPipe)id:string){return {data:await this.service.kycDocument(r.identity.subject,r.identity.subject,id)};}
  @Header('Cache-Control','no-store') @Get(':id/verification-documents') @Views.journeyResponse(Views.WebDocuments) async documents(@Req()r:AuthRequest,@Param('id',ParseUUIDPipe)id:string){return {data:await this.service.documents(r.identity.subject,id)};}
  @HttpCode(200) @Post(':id/verification-documents') @ApiBody({type:UploadInput}) @Views.journeyResponse(Views.WebUploadResult) async upload(@Req()r:AuthRequest,@Param('id',ParseUUIDPipe)id:string,@Body(validated(UploadInput))input:UploadInput){return {data:await this.service.upload(r.identity.subject,id,input)};}
  @Header('Cache-Control','no-store') @Get(':id/verification-documents/:documentId') @Views.journeyResponse(Views.WebDocumentFile) async document(@Req()r:AuthRequest,@Param('id',ParseUUIDPipe)id:string,@Param('documentId',ParseUUIDPipe)document:string){return {data:await this.service.document(r.identity.subject,id,document)};}
 }
-@ApiTags('web-merchant-journeys') @ApiBearerAuth('session') @Controller({path:'businesses/:businessId',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,ResourceGuard,CustomerWriteGuard) @RequireResource('business','businessId','owner','manager')
+@ApiTags('web-merchant-journeys') @ApiBearerAuth('session') @Controller({path:'businesses/:businessId',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,ResourceGuard,CustomerWriteGuard) @RequireAccountType('business') @RequireResource('business','businessId','owner','manager')
 export class WebMerchantController {
  constructor(@Inject(WebCompletionService)private readonly service:WebCompletionService){}
  @Header('Cache-Control','no-store') @Get('branches/:branchId/packages/:id/public-options') @Views.journeyResponse(Views.WebPackageOptions) async options(@Req()r:AuthRequest,@Param('businessId',ParseUUIDPipe)b:string,@Param('branchId',ParseUUIDPipe)branch:string,@Param('id',ParseUUIDPipe)id:string){return {data:await this.service.packageOptions(r.identity.subject,b,branch,id)};}

@@ -3,6 +3,7 @@ import {ApiBearerAuth,ApiTags,ApiBody,ApiOkResponse} from '@nestjs/swagger';
 import {z} from 'zod';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import {CustomerWriteGuard} from '../customer/customer-write.guard';
 import {RolesGuard,RequireRoles} from '../auth/roles.guard';
 import type {VerifiedIdentity} from '../auth/identity.types';
@@ -20,6 +21,7 @@ function parse<T>(schema:z.ZodType<T>,input:unknown):T{
 @ApiTags('rides-customer') @ApiBearerAuth('session')
 @UseGuards(IdentityGuard,AccountGuard,RolesGuard,CustomerWriteGuard)
 @RequireRoles('customer')
+@RequireAccountType('customer')
 @Controller({path:'customer/rides',version:'1'})
 export class CustomerRidesController {
  constructor(@Inject(RideFareService)private readonly fares:RideFareService,@Inject(RideRequestsService)private readonly rides:RideRequestsService){}

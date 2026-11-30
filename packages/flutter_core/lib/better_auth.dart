@@ -16,12 +16,14 @@ class FajiAuthException implements Exception {
 class FajiAuthClient {
   FajiAuthClient({
     required String baseUrl,
+    this.accountType = 'customer',
     FlutterSecureStorage? storage,
     http.Client? client,
   })  : base = Uri.parse(baseUrl),
         storage = storage ?? const FlutterSecureStorage(),
         client = client ?? http.Client() {
     if (kIsWeb ||
+        !['customer', 'business'].contains(accountType) ||
         base.host.isEmpty ||
         base.userInfo.isNotEmpty ||
         base.hasQuery ||
@@ -39,6 +41,7 @@ class FajiAuthClient {
   bool challengePending = false;
   final Map<String, String> _challengeCookies = {};
   final Uri base;
+  final String accountType;
   final FlutterSecureStorage storage;
   final http.Client client;
   String get _key => 'faji.better_auth.${base.origin}.session';
@@ -51,6 +54,7 @@ class FajiAuthClient {
     final token = authenticated ? await storage.read(key: _key) : null;
     final headers = {
       'content-type': 'application/json',
+      'x-faji-auth-audience': accountType,
       if (token != null) 'authorization': 'Bearer $token',
       if (_challengeCookies.isNotEmpty &&
           !authenticated &&
@@ -139,7 +143,8 @@ class FajiAuthClient {
         ...profile,
         'name': name.trim(),
         'email': email.trim(),
-        'password': password
+        'password': password,
+        'accountType': accountType,
       },
       authenticated: false,
     );

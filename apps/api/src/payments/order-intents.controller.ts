@@ -4,6 +4,7 @@ import {Matches} from 'class-validator';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {CustomerWriteGuard} from '../customer/customer-write.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import type {VerifiedIdentity} from '../auth/identity.types';
 import {OrderIntentsService} from './order-intents.service';
 class PrepareOrderIntentInput {
@@ -20,6 +21,7 @@ class PreparedOrderIntentResponse {
 @ApiTags('customer-payments') @ApiBearerAuth('session')
 @Controller({path:'customer/orders',version:'1'})
 @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard)
+@RequireAccountType('customer')
 export class OrderIntentsController {
  constructor(@Inject(OrderIntentsService)private readonly service:OrderIntentsService){}
  @Post(':id/payment-intent') @HttpCode(200) @Header('Cache-Control','no-store')

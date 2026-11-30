@@ -16,8 +16,10 @@ function isAuthPostResponse(value:unknown):value is AuthPostResponse{
   (!('totpURI'in value)||typeof value.totpURI==='string')&&
   (!('backupCodes'in value)||(Array.isArray(value.backupCodes)&&value.backupCodes.every(code=>typeof code==='string')));
 }
-export async function authPost(path:string,body:Record<string,unknown>):Promise<AuthPostResponse>{
- const response=await fetch('/api/auth/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),credentials:'same-origin',cache:'no-store'});
+export async function authPost(path:string,body:Record<string,unknown>,audience?:'customer'|'business'|'admin'):Promise<AuthPostResponse>{
+ const headers:Record<string,string>={'content-type':'application/json'};
+ if(audience)headers['x-faji-auth-audience']=audience;
+ const response=await fetch('/api/auth/'+path,{method:'POST',headers,body:JSON.stringify(body),credentials:'same-origin',cache:'no-store'});
  const text=await response.text();
  let data:unknown;
  try{data=text?JSON.parse(text):null;}catch{data=null;}

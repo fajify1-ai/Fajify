@@ -17,7 +17,7 @@ import {setupApi,apiDocument} from '../src/main';
 const noticeId='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
 const now=Math.floor(Date.now()/1000);
 const identity={subject:'customer-A',issuer:'https://identity.invalid/realms/faji',audience:['faji-api'],
- issuedAt:now-5,expiresAt:now+300,roles:['customer'],sessionId:'session-customer'};
+ issuedAt:now-5,expiresAt:now+300,roles:['customer'],accountType:'customer' as const,sessionId:'session-customer'};
 const auth=(r:import('supertest').Test)=>r.set('Authorization','Bearer synthetic.verified.token');
 test('M8 support notifications are protected and bind customer identity from a verified token',async()=>{
  let revoked=false;
