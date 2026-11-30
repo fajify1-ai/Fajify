@@ -255,7 +255,6 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, on
               {mode === "signin" ? "Create an account" : "Sign in"}
             </button>
           </p>}
-          {!registrationComplete&&mode==='signin'&&onResendVerification&&<button type="button" disabled={verificationBusy} onClick={()=>void resendVerification()} className="mt-3 text-center text-sm font-bold text-[#FA3F38] disabled:opacity-60">{verificationBusy?'Sending…':'Resend verification email'}</button>}
           {verificationMessage&&<p role="status" className="mt-3 text-center text-sm text-[#4F6652]">{verificationMessage}</p>}
 
         </div>

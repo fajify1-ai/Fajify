@@ -20,7 +20,7 @@ function newestFirst(items:MerchantRow[]){
  });
 }
 
-export default function Overview({overview,finance,slots,reservations,orders,onTab}:{overview:Resource<BusinessOverview>;finance:Resource<Finance>;slots:Resource<MerchantRow[]>;reservations:Resource<MerchantRow[]>;orders:Resource<MerchantRow[]>;onTab:(tab:Tab)=>void}){
+export default function Overview({overview,finance,businessStatus,businessStatusLoading,slots,reservations,orders,onTab}:{overview:Resource<BusinessOverview>;finance:Resource<Finance>;businessStatus?:string;businessStatusLoading:boolean;slots:Resource<MerchantRow[]>;reservations:Resource<MerchantRow[]>;orders:Resource<MerchantRow[]>;onTab:(tab:Tab)=>void}){
  const activeSlots=(slots.data??[]).filter(slot=>slot.active!==false&&(!slot.ends_at||new Date(slot.ends_at).getTime()>Date.now()));
  const capacity=activeSlots.reduce((total,slot)=>total+(Number.isFinite(slot.capacity)?Math.max(0,slot.capacity??0):0),0);
  const reserved=activeSlots.reduce((total,slot)=>total+(Number.isFinite(slot.reserved)?Math.max(0,slot.reserved??0):0),0);
@@ -42,10 +42,13 @@ export default function Overview({overview,finance,slots,reservations,orders,onT
     </div>
     <button className="overview-link" onClick={()=>onTab('Finance')}>View balance <span aria-hidden="true">→</span></button>
    </div>
-   <div className="overview-pair overview-balances">
-    <div><p className="overview-caption">Available balance</p><State loading={finance.loading} error={finance.error} retry={finance.reload}>{finance.data&&<strong>{money(finance.data.payableMinor)}</strong>}</State></div>
-    <div><p className="overview-caption">Recovery balance</p><State loading={finance.loading} error={finance.error} retry={finance.reload}>{finance.data&&<strong>{money(finance.data.recoveryDebtMinor)}</strong>}</State></div>
-   </div>
+   {businessStatusLoading?<p className="overview-finance-note" role="status">Checking business verification status…</p>
+    :businessStatus!=='approved'?<p className="overview-finance-note" role="status">Financial balances become available after your business is approved. You can continue using your dashboard while verification is pending.</p>
+    :finance.error?<State error={finance.error} retry={finance.reload}/>
+    :<div className="overview-pair overview-balances">
+      <div><p className="overview-caption">Available balance</p><State loading={finance.loading}>{finance.data&&<strong>{money(finance.data.payableMinor)}</strong>}</State></div>
+      <div><p className="overview-caption">Recovery balance</p><State loading={finance.loading}>{finance.data&&<strong>{money(finance.data.recoveryDebtMinor)}</strong>}</State></div>
+     </div>}
   </article>
 
   <article className="overview-card overview-capacity-card">

@@ -18,8 +18,8 @@ export default function Authentication({business=false,register=false,returnTo='
  async function resendVerification(email:string){
   await authPost('send-verification-email',{email,callbackURL:window.location.origin});
  }
- if(challenge)return <div className="auth-design"><section className="auth-body"><AuthForm mode="login" initialSecondFactor returnTo={destination}/></section></div>;
+ if(challenge)return <div className={`auth-design${business?' auth-design-business':''}`}><section className="auth-body"><AuthForm mode="login" initialSecondFactor returnTo={destination} audience={business?'business':'customer'}/></section></div>;
  const recover=()=>location.assign('/recover');
- if(business&&!register)return <BusinessSignInScreen onBack={()=>location.assign('/')} onRegister={()=>location.assign('/business/register')} onRecovery={recover} onSignIn={()=>{}} onResendVerification={resendVerification} authenticate={(email,password)=>authenticate('signin',{email,password})}/>;
+ if(business&&!register)return <BusinessSignInScreen onBack={()=>location.assign('/')} onRegister={()=>location.assign('/business/register')} onRecovery={recover} onSignIn={()=>{}} authenticate={(email,password)=>authenticate('signin',{email,password})}/>;
  return <CustomerAuthScreen initialMode={register?'register':'signin'} businessExperience={business} onBack={()=>location.assign(business?'/business':'/')} onComplete={()=>{}} onContinue={()=>window.location.assign(register?registrationDestination:destination)} onRecovery={recover} onResendVerification={resendVerification} authenticate={authenticate}/>;
 }

@@ -18,6 +18,14 @@ test('restored real credential forms require credentials and keep fixture bypass
  const merchant=renderToStaticMarkup(React.createElement(BusinessSignInScreen,{onBack(){},onSignIn(){},onRegister(){},authenticate:async()=>{}}));
  assert.match(merchant,/Your operation/);assert.match(merchant,/autocomplete="current-password"/i);assert.match(merchant,/required/);assert.match(merchant,/max-w-\[364px\]/);
 });
+test('Customer and Business login screens do not offer resend verification',()=>{
+ const shared=renderToStaticMarkup(React.createElement(AuthForm,{mode:'login'}));
+ const businessConnected=renderToStaticMarkup(React.createElement(AuthForm,{mode:'login',audience:'business'}));
+ const customer=renderToStaticMarkup(React.createElement(CustomerAuthScreen,{initialMode:'signin',onBack(){},onComplete(){},onResendVerification:async()=>{},authenticate:async()=>{}}));
+ const business=renderToStaticMarkup(React.createElement(BusinessSignInScreen,{onBack(){},onSignIn(){},onRegister(){},authenticate:async()=>{}}));
+ for(const html of [shared,customer,business])assert.doesNotMatch(html,/Resend verification email/);
+ assert.match(shared,/Forgot password\?/);assert.match(shared,/Show password/);assert.match(businessConnected,/Sign in to manage your business workspace/);assert.match(businessConnected,/you@business\.com/);
+});
 test('password confirmation requires an exact match before account creation',()=>{
  assert.equal(passwordsMatch('StrongPassword12!','StrongPassword12!'),true);
  assert.equal(passwordsMatch('StrongPassword12!','StrongPassword12?'),false);

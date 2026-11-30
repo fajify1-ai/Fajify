@@ -12,9 +12,9 @@ export function useResource<T>(path:string|null){
  useEffect(()=>{let active=true;setData(null);setError('');if(!path){setLoading(false);return;}setLoading(true);platform<T>(path).then(value=>{if(active)setData(value);}).catch(e=>{if(active)setError(e instanceof Error?e.message:'Unable to load.');}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[path,revision]);
  return {data,error,loading,reload:useCallback(()=>setRevision(value=>value+1),[])};
 }
-export function State({loading,error,empty,retry,children}:{loading?:boolean;error?:string;empty?:boolean;retry?:()=>void;children?:ReactNode}){
+export function State({loading,error,empty,retry,signInHref,children}:{loading?:boolean;error?:string;empty?:boolean;retry?:()=>void;signInHref?:string;children?:ReactNode}){
  if(loading)return <div className="connection-state" role="status" aria-live="polite">Loading…</div>;
- if(error)return <div className="connection-state" role="alert"><p>{error}</p>{retry&&<button className="faji-outline" onClick={retry}>Try again</button>}<a href="/login">Sign in</a></div>;
+ if(error)return <div className="connection-state" role="alert"><p>{error}</p>{retry&&<button className="faji-outline" onClick={retry}>Try again</button>}{signInHref&&<a href={signInHref}>Sign in</a>}</div>;
  if(empty)return <div className="connection-state"><p>Nothing here yet.</p><p>Available items will appear here when published.</p></div>;
  return <>{children}</>;
 }

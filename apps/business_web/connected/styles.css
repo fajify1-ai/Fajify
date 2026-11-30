@@ -51,6 +51,8 @@
 .merchant-page-heading h1{margin:0;color:inherit;font-size:26px;font-weight:750;letter-spacing:-.03em}
 .merchant-page-heading p{margin:5px 0 0;color:#919191;font-size:12px}
 .verification-banner{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 16px;padding:16px 18px;border:1px solid #f1c7a6;border-radius:16px;background:#fff8f1;color:#4b3324}
+.verification-notification-list{display:grid;gap:12px;margin:0 0 18px}
+.verification-notification-list .verification-banner{margin:0}
 .verification-banner p{margin:5px 0 0;color:#755f50;font-size:13px}
 .verification-banner .faji-outline{flex:none}
 .account-verification-banner{border-color:#ddd4ad;background:#fffdf1}
@@ -78,12 +80,13 @@
 .merchant-home .overview-caption{margin-top:5px;color:#858585;font-size:11px}
 .merchant-home .overview-balances{margin-top:18px!important;border-top-color:#303030!important;padding-top:14px!important}
 .merchant-home .overview-balances strong{color:#f0f0f0;font-size:14px}
+.merchant-home .overview-finance-note{margin:18px 0 0;border-top:1px solid #303030;padding:16px 0 0;color:#a6a6a6;font-size:12px;line-height:1.6}
 .merchant-home .overview-link{border:0;background:#2c1a19;color:#ff655d}
 .merchant-home .overview-accent{color:#ff625b}
 .merchant-home .overview-capacity{background:#292929}
 .merchant-home .overview-capacity span{background:#FA3F38}
 .merchant-home .overview-capacity-card .overview-caption strong{color:#ddd}
-.merchant-home .overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;background:transparent;padding:0}
+.merchant-home .overview-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;background:transparent;padding:0}
 .merchant-home .overview-metric{display:flex;min-height:108px;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left}
 .merchant-home .overview-metric .overview-value{margin:5px 0 0;font-size:24px}
 .merchant-home .overview-task{border:1px solid #2c2c2c;background:#202020;color:#eee}

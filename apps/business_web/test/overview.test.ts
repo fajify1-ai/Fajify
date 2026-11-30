@@ -11,6 +11,7 @@ test('business dashboard shows real operational values without invented trends o
  const html=renderToStaticMarkup(React.createElement(Overview,{
   overview:resource({branches:1,catalogue_items:3,reservations:4,orders:5,fulfilled_order_total_minor:'14500000'}),
   finance:resource({payableMinor:'320000',recoveryDebtMinor:'0'}),
+  businessStatus:'approved',businessStatusLoading:false,
   slots:resource([{id:'slot-1',active:true,capacity:12,reserved:8,ends_at:new Date(Date.now()+3600000).toISOString()}]),
   reservations:resource([{id:'reservation-1',status:'confirmed',guests:4,created_at:'2026-11-22T09:00:00.000Z'}]),
   orders:resource([{id:'order-1',status:'preparing',total_minor:'25000',currency:'NGN'}]),
@@ -34,6 +35,7 @@ test('business dashboard empty states do not present unavailable data as zeroed 
  const html=renderToStaticMarkup(React.createElement(Overview,{
   overview:resource({branches:1,catalogue_items:0,reservations:0,orders:0,fulfilled_order_total_minor:'0'}),
   finance:resource({payableMinor:'0',recoveryDebtMinor:'0'}),
+  businessStatus:'approved',businessStatusLoading:false,
   slots:resource([]),
   reservations:resource([]),
   orders:resource([]),
@@ -50,6 +52,7 @@ test('recent reservations and orders are sorted newest-first and capacity stays 
  const html=renderToStaticMarkup(React.createElement(Overview,{
   overview:resource({branches:1,catalogue_items:0,reservations:2,orders:2,fulfilled_order_total_minor:'0'}),
   finance:resource({payableMinor:'0',recoveryDebtMinor:'0'}),
+  businessStatus:'approved',businessStatusLoading:false,
   slots:resource([{id:'slot-1',active:true,capacity:4,reserved:6,ends_at:new Date(Date.now()+3600000).toISOString()}]),
   reservations:resource([
    {id:'older-reservation',status:'confirmed',created_at:'2026-11-20T09:00:00.000Z'},
@@ -64,4 +67,16 @@ test('recent reservations and orders are sorted newest-first and capacity stays 
  assert.ok(html.indexOf('Received 27 Nov')<html.indexOf('Received 20 Nov'));
  assert.ok(html.indexOf('newer-or')<html.indexOf('older-or'));
  assert.match(html,/0 places available/);
+});
+
+test('unapproved businesses see one clear finance restriction instead of generic permission errors',()=>{
+ const resource=<T,>(data:T|null,error='')=>({data,loading:false,error,reload(){}});
+ const html=renderToStaticMarkup(React.createElement(Overview,{
+  overview:resource({branches:1,catalogue_items:0,reservations:0,orders:0,fulfilled_order_total_minor:'0'}),
+  finance:resource(null,'Your account does not have permission for this operation.'),
+  businessStatus:'pending',businessStatusLoading:false,
+  slots:resource([]),reservations:resource([]),orders:resource([]),onTab(){},
+ }));
+ assert.equal((html.match(/Financial balances become available after your business is approved/g)??[]).length,1);
+ assert.doesNotMatch(html,/Your account does not have permission|Try again/);
 });

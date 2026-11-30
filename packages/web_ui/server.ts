@@ -1,6 +1,6 @@
 import 'server-only';
 import {isIP} from 'node:net';
-import { authConfiguration, authCookies } from '@faji/web-auth/config';
+import { authConfiguration, authCookies, trustedUpstreamOrigin } from '@faji/web-auth/config';
 import type { NextRequest } from 'next/server';
 import rules from './routes.json';
 
@@ -28,11 +28,12 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
   const {api,origin}=authConfiguration();
   const requestOrigin=request.headers.get('origin');
   const trustedOrigins=trustedWebOrigins(origin);
-  if(request.method!=='GET'&&(!requestOrigin||!trustedOrigins.includes(requestOrigin)))return Response.json({message:'Invalid request origin.'},{status:403,headers:responseHeaders});
+  const upstreamOrigin=trustedUpstreamOrigin(requestOrigin,trustedOrigins,api,origin,request.nextUrl.origin);
+  if(request.method!=='GET'&&!upstreamOrigin)return Response.json({message:'Invalid request origin.'},{status:403,headers:responseHeaders});
   const body=request.method==='GET'?undefined:await request.text();
   if(body&&new TextEncoder().encode(body).length>(/^business\/onboarding\/[^/]+\/verification-documents$/.test(path)||path==='business/onboarding/account/kyc/documents'?7_200_000:65_536))return new Response(null,{status:413,headers:responseHeaders});
   const target=new URL('/api/v1/'+path+request.nextUrl.search,api);
-  const headers:Record<string,string>={'content-type':'application/json',origin:request.method==='GET'?origin:requestOrigin!};
+  const headers:Record<string,string>={'content-type':'application/json',origin:request.method==='GET'?origin:upstreamOrigin!};
   if(path!=='waitlist'&&path!=='waitlist/business')headers.cookie=authCookies(request.headers.get('cookie')??'');
   else if(process.env.FAJI_TRUSTED_INGRESS==='true'){
    const clientIp=request.headers.get('x-faji-client-ip');
