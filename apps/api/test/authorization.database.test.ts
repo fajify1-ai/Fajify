@@ -225,7 +225,7 @@ test('actual Business workspace HTTP route allows pending and rejected owners bu
  const verifier:IdentityVerifier={verifyAccessToken:async()=>({
   subject:active,issuer:'https://api.example.test',audience:['faji-api'],
   issuedAt:Math.floor(Date.now()/1000)+1,expiresAt:Math.floor(Date.now()/1000)+300,
-  roles:['customer'],sessionId:'workspace-session'
+  roles:['merchant'],accountType:'business',sessionId:'workspace-session'
  })};
  const module=await Test.createTestingModule({controllers:[BusinessApprovalController],providers:[
   Reflector,IdentityGuard,AccountGuard,{provide:DATABASE_POOL,useValue:runtime},
