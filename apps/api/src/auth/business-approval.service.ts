@@ -43,7 +43,7 @@ export class BusinessApprovalService {
  }
  async getOwnWorkspace(subject:string,id:string){
   const result=await this.pool.query(
-   "SELECT id,display_name,status,review_reason FROM business_onboarding WHERE id=$1::uuid AND applicant_subject=$2",
+   "SELECT b.id,b.display_name,b.status,b.review_reason FROM business_onboarding b JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active=true AND m.role IN ('owner','manager','staff') WHERE b.id=$1::uuid AND (b.status='approved' OR (m.role='owner' AND b.applicant_subject=$2))",
    [id,subject]);
   if(!result.rowCount)throw new NotFoundException('Business workspace unavailable');
   return result.rows[0];
