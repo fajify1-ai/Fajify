@@ -15,8 +15,7 @@ function OrderCard({order,branch,reload}:{order:Order;branch:string;reload:()=>v
  async function update(to:string){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await platform(`${branch}/orders/${order.id}/status`,{status:to},'PATCH');reload();}catch(e){setError(e instanceof Error?e.message:'Unable to update order.');}finally{lock.current=false;setBusy(false);}}
  return <article className={'order-card is-'+status}><div className="order-heading"><div><h2>{title}</h2><p>{date}</p><small>ORD #{order.id}</small></div><span className="order-status">{labels[status]??'Unknown'}</span></div><div className="order-footer"><strong>{order.total_minor!=null?money(order.total_minor,order.currency):'Amount unavailable'}</strong><div className="order-actions"><button aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Hide details':'View details'}</button>{action&&<button className="order-primary" disabled={busy} onClick={()=>update(action[0])}>{busy?'Updating…':action[1]}</button>}{status==='fulfilled'&&<span className="order-completed">Completed ✓</span>}</div></div>{open&&<div className="order-details"><p>Order reference: {order.id}</p><p>Placed: {date}</p>{order.items?.length?<ul>{order.items.map((item,i)=><li key={i}>{item.quantity} × {item.name} · {money(item.unit_price_minor,order.currency)} each</li>)}</ul>:<p>Item details unavailable.</p>}{action&&<button disabled={busy} onClick={()=>{if(window.confirm('Cancel this order?'))void update('cancelled');}}>Cancel order</button>}</div>}{error&&<p role="alert">{error}</p>}</article>;
 }
-export default function OrdersView({branch}:{branch:string}){
- const resource=useResource<Order[]>(branch?branch+'/orders':null);
+export default function OrdersView({branch,resource}:{branch:string;resource:ReturnType<typeof useResource<Order[]>>}){
  const [filter,setFilter]=useState('Active');
  const [verify,setVerify]=useState(false);
  const rows=resource.data??[];
