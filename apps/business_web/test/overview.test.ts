@@ -27,7 +27,10 @@ test('business dashboard shows real operational values without invented trends o
  assert.match(html,/1 active order/);
  assert.match(html,/Recent reservations/);
  assert.match(html,/Orders in progress/);
- assert.doesNotMatch(html,/Business health|Customer rating|last week|Revenue trends|₦140,000/);
+ assert.match(html,/Customer rating<\/p><strong>—<\/strong>/);
+ assert.match(html,/Requires at least five recent reviews/);
+ assert.match(html,/Daily collections unavailable/);
+ assert.doesNotMatch(html,/last week|Revenue trends|₦140,000/);
 });
 
 test('business dashboard empty states do not present unavailable data as zeroed metrics',()=>{

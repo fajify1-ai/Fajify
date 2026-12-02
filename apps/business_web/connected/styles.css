@@ -193,3 +193,183 @@
  .verification-document{align-items:flex-start;flex-direction:column}
  .verification-document button{width:100%}
 }
+
+/* Dashboard-only prototype alignment. Other merchant pages retain their layout. */
+.merchant-dashboard{padding-left:0!important;font-family:Montserrat,Arial,sans-serif}
+.merchant-dashboard .merchant-topbar{padding:18px clamp(16px,2.85vw,40px);min-height:84px}
+.merchant-dashboard .merchant-avatar{width:44px;height:44px;border-radius:14px;font-weight:600}
+.merchant-dashboard .content{max-width:1480px;margin:0 auto;padding:22px clamp(16px,2.85vw,40px) calc(112px + env(safe-area-inset-bottom))}
+.merchant-dashboard .merchant-nav{top:auto;left:50%;right:auto;bottom:0;transform:translateX(-50%);width:min(100%,580px);flex-direction:row;justify-content:space-around;gap:4px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-radius:0;border:1px solid #292929}
+.merchant-dashboard .merchant-nav button{flex:1;min-width:0;min-height:54px;font-size:11px;gap:4px}
+.merchant-dashboard .merchant-nav svg{width:23px;height:23px}
+.merchant-dashboard .merchant-overview{grid-template-columns:minmax(0,1fr);gap:18px}
+.merchant-dashboard .merchant-page-heading h1{font-weight:600;font-size:26px}
+.merchant-dashboard .merchant-overview h2{font-size:17px;font-weight:600;letter-spacing:-.025em}
+.merchant-dashboard .overview-card{border-radius:22px;padding:20px}
+.merchant-dashboard .overview-panel{background:transparent;border:0;padding:0;box-shadow:none}
+.merchant-dashboard .overview-value{font-weight:600;letter-spacing:-.035em}
+.merchant-dashboard .overview-caption,.merchant-dashboard .overview-task small{color:#a0a0a0;font-size:12px}
+.merchant-dashboard .overview-eyebrow{font-size:12px;font-weight:500}
+.merchant-dashboard .overview-health{display:flex;align-items:center;gap:18px}
+.merchant-dashboard .overview-health-ring{width:62px;height:62px;border:6px solid #424242;border-radius:50%;display:grid;place-items:center;flex:none;color:#aaa;font-size:20px}
+.merchant-dashboard .overview-tasks>.overview-task{margin:0;border-radius:0;background:#191919;padding:16px 18px}
+.merchant-dashboard .overview-tasks>.overview-heading+.overview-task{margin-top:14px;border-radius:20px 20px 0 0}
+.merchant-dashboard .overview-tasks>.overview-task:last-child{border-radius:0 0 20px 20px}
+.merchant-dashboard .overview-tasks>.overview-task:only-of-type{border-radius:20px}
+.merchant-dashboard .overview-task-mark{width:44px;height:44px;border-radius:14px}
+.merchant-dashboard .overview-task strong{font-size:14px;font-weight:600}
+.merchant-dashboard .overview-actions button{min-height:100px;border-radius:20px;font-size:12px;background:#191919}
+.merchant-dashboard .overview-week-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:28px;padding-top:12px;border-top:1px solid #393939;text-align:center;color:#aaa;font-size:10px}
+.merchant-dashboard .overview-list-row{background:#191919;border-radius:20px}
+.merchant-dashboard button:focus-visible,.merchant-dashboard select:focus-visible,.merchant-dashboard a:focus-visible{outline:2px solid #ff756d;outline-offset:3px}
+@media(max-width:480px){.merchant-dashboard .merchant-topbar{min-height:68px;padding:10px 12px}.merchant-dashboard .overview-card{padding:16px}.merchant-dashboard .merchant-nav button{font-size:9px}.merchant-dashboard .overview-actions button{padding:12px 4px}.merchant-dashboard .overview-caption{font-size:11px}}
+.merchant-dashboard .overview-day{display:grid;gap:8px;min-width:0}
+.merchant-dashboard .overview-bar-track{height:74px;display:flex;align-items:end}
+.merchant-dashboard .overview-bar-track span{display:block;width:100%;background:#363636;border-radius:5px 5px 0 0}
+.merchant-dashboard .overview-day:last-child .overview-bar-track span{background:#FA3F38}
+
+/* Business dashboard loading and retry surfaces never inherit the light shared panel. */
+.merchant-home .content .connection-state{background:#191919;border:1px solid #303030;color:#b8b8b8}
+.merchant-home .merchant-overview .connection-state{background:transparent;border:0;padding:12px 0;max-width:none}
+
+.business-loading{display:grid;gap:12px;min-width:0;width:100%}
+.business-loading-card{display:grid;align-content:center;gap:10px;padding:16px;border-radius:18px;background:#191919;border:1px solid #303030;min-width:0}
+.business-loading-card span{display:block;height:10px;width:38%;border-radius:8px;background:linear-gradient(100deg,#292929 25%,#363636 50%,#292929 75%);background-size:200% 100%;animation:dashboard-loading 1.8s ease-in-out infinite}
+.business-loading-card span:nth-child(2){width:65%;height:20px}
+.business-loading-card span:nth-child(3){width:48%}
+.business-loading--grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.business-loading--metric .business-loading-card{padding:4px 0;background:transparent;border:0}
+.business-loading--metric .business-loading-card span:not(:nth-child(2)){display:none}
+.business-loading--dashboard{gap:18px}
+.business-loading-page{min-height:100dvh;background:#0b0b0b;padding:clamp(16px,4vw,40px);color:#eee}
+.business-loading-page>.business-loading{max-width:900px;margin:auto}
+.business-resource-state>.connection-state{background:#191919;color:#ddd;border:1px solid #303030}
+.business-resource-state>.connection-state .faji-outline{background:#292929;color:#eee;border-color:#444}
+.business-resource-state>.connection-state a{color:#ff756d}
+@keyframes dashboard-loading{from{background-position:200% 0}to{background-position:0 0}}
+@media(prefers-reduced-motion:reduce){.business-loading-card span{animation:none;background:#292929}}
+/* Reservations: prototype-aligned dark calendar and booking cards. */
+.reservation-page{display:grid;gap:16px;color:#f4f4f4}
+.reservation-card,.reservation-checkin{background:#191919;border:1px solid #303030;border-radius:20px;padding:16px;min-width:0;color:#eee}
+.reservation-card h2,.reservation-card h3{font-size:16px;font-weight:600;margin:0}
+.reservation-card p,.reservation-card small,.reservation-checkin small{color:#aaa;font-size:12px;overflow-wrap:anywhere}
+.reservation-checkin{display:flex;align-items:center;gap:12px;text-align:left;width:100%;background:#211312;border-color:#592725;color:#ff625b}
+.reservation-checkin>span:nth-child(2){flex:1;display:grid;gap:4px}
+.reservation-avatar{display:grid;place-items:center;background:#fa3f38;color:white;width:44px;height:44px;border-radius:14px;flex:none}
+.reservation-tabs,.reservation-filters{display:flex;gap:8px;flex-wrap:wrap}
+.reservation-tabs{background:#151515;padding:4px;border-radius:14px}
+.reservation-tabs button{flex:1;padding:12px 8px;color:#aaa;border-radius:10px}
+.reservation-tabs button[aria-pressed=true]{background:#222;color:white}
+.reservation-month,.reservation-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.reservation-month{text-align:center;margin-bottom:18px}
+.reservation-month button{background:#141414;border-radius:50%;width:36px;height:36px;font-size:24px}
+.reservation-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.reservation-calendar>small{padding:10px 0}
+.reservation-calendar button{min-height:60px;display:grid;align-content:center;justify-items:center;gap:2px;border:1px solid transparent;border-radius:12px;font-size:14px}
+.reservation-calendar button.has-bookings{background:#2b1c1b;border-color:#4b2927}
+.reservation-calendar button[aria-pressed=true],.reservation-filters button[aria-pressed=true]{background:#fa3f38;color:white}
+.reservation-calendar button[aria-pressed=true] small{color:white}
+.reservation-calendar button small{font-size:10px}
+.reservation-progress{height:8px;background:#111;border-radius:8px;margin:16px 0;overflow:hidden}
+.reservation-progress span{display:block;height:100%;background:#fa3f38;border-radius:8px}
+.reservation-details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;background:#141414;border-radius:14px;padding:14px 6px;text-align:center;margin:14px 0}
+.reservation-details>div{display:grid;gap:5px}
+.reservation-details small{text-transform:uppercase;font-size:10px}
+.reservation-filters button{border:1px solid #333;border-radius:24px;padding:9px 14px;background:#191919;color:#bbb;font-size:12px}
+.reservation-booking{margin-top:8px}
+.reservation-booking .reservation-heading>div{flex:1;min-width:0}
+.reservation-booking .reservation-heading small{color:#ff625b;font-size:10px}
+.reservation-status{border-radius:20px;background:#292929;padding:6px 10px;font-size:11px;white-space:nowrap}
+.reservation-status.is-confirmed,.reservation-status.is-checked_in{background:#173022;color:#57d88a}
+.reservation-preorder{background:#141414;padding:12px;border-radius:12px}
+.reservation-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px;flex-wrap:wrap}
+.reservation-actions button{border-radius:24px}
+.reservation-card summary{cursor:pointer}
+.reservation-card summary small{display:block;margin-top:4px}
+.reservation-page button:focus-visible,.reservation-card summary:focus-visible{outline:2px solid #ff756d;outline-offset:2px}
+@media(max-width:480px){.reservation-card{padding:12px}.reservation-calendar button{min-height:48px}.reservation-calendar{gap:2px}.reservation-calendar button small{font-size:9px}}
+.orders-page{display:grid;gap:14px;color:#eee}
+.order-verify{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid #594018;border-radius:18px;background:#21190d;color:#ffb33b;text-align:left;font-weight:600}
+.order-verify svg{box-sizing:content-box;padding:9px;border-radius:12px;background:#e99a10;color:white;flex:none}
+.order-filters{display:flex;flex-wrap:wrap;gap:8px}
+.order-filters button{border:1px solid #303030;border-radius:24px;background:#191919;color:#aaa;padding:10px 14px;font-size:12px}
+.order-filters button[aria-pressed=true]{background:#fa3f38;color:white;border-color:#fa3f38}
+.order-card{background:#191919;border:1px solid #292929;border-radius:20px;padding:18px;min-width:0}
+.order-card.is-placed{border-color:#57302e}
+.order-heading,.order-footer{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.order-heading>div{min-width:0}
+.order-card h2{font-size:16px;font-weight:600;margin:0 0 4px}
+.order-card p{color:#aaa;font-size:12px;margin:4px 0}
+.order-heading small{color:#ff625b;font-size:11px;overflow-wrap:anywhere}
+.order-status{background:#292929;color:#aaa;padding:6px 10px;border-radius:20px;font-size:11px;white-space:nowrap}
+.is-placed .order-status{background:#351e1c;color:#ff756d}
+.is-accepted .order-status,.is-preparing .order-status{background:#352a16;color:#ffb33b}
+.is-ready .order-status{background:#173022;color:#57d88a}
+.order-footer{align-items:center;border-top:1px solid #292929;margin-top:12px;padding-top:12px;flex-wrap:wrap}
+.order-footer>strong{color:#ff625b;font-size:17px}
+.order-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.order-actions button,.order-details button{border:1px solid #303030;background:#141414;color:#eee;border-radius:24px;padding:10px 14px;font-size:12px}
+.order-actions .order-primary{background:#fa3f38;border-color:transparent;color:white}
+.is-preparing .order-actions .order-primary,.is-accepted .order-actions .order-primary{background:#f3a018;color:#17120a}
+.is-ready .order-actions .order-primary{background:#22b95d;color:#071d10}
+.order-completed{color:#57d88a;font-size:12px}
+.order-details{margin-top:12px;padding:12px;background:#141414;border-radius:12px;overflow-wrap:anywhere}
+.order-details li{font-size:12px;margin:6px 0}
+.order-empty{padding:20px;border-radius:16px;background:#191919;color:#aaa}
+.orders-page button:focus-visible{outline:2px solid #ff756d;outline-offset:2px}
+.orders-page button:disabled{opacity:.55}
+.menu-page{display:grid;gap:12px;color:#eee}
+.menu-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}
+.menu-toolbar h2{font-size:16px;font-weight:600}
+.menu-toolbar button,.menu-save{background:#fa3f38;color:white;border-radius:24px;padding:12px 18px;font-weight:600}
+.menu-row{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px;background:#191919;border:1px solid #292929;border-radius:20px}
+.menu-thumbnail{width:64px;height:64px;border-radius:14px;background:#252525;color:#888;display:grid;place-items:center;overflow:hidden}
+.menu-thumbnail img{width:100%;height:100%;object-fit:cover}
+.menu-item-info{min-width:0;overflow-wrap:anywhere}
+.menu-item-name,.menu-item-info h2{font-size:15px;font-weight:600;text-align:left;color:#eee}
+.menu-item-info p{color:#aaa;font-size:12px;text-transform:capitalize;margin:4px 0}
+.menu-item-info strong{color:#ff625b;font-size:15px}
+.menu-availability{display:grid;justify-items:end;gap:6px}
+.menu-availability button{width:44px;height:26px;border-radius:20px;background:#383838;padding:4px;display:flex;align-items:center}
+.menu-availability button[aria-checked=true]{background:#fa3f38;justify-content:flex-end}
+.menu-availability button span{width:18px;height:18px;border-radius:50%;background:white}
+.menu-availability small{font-size:11px;color:#aaa}
+.menu-availability small.is-published{color:#57d88a}
+.menu-error{grid-column:1/-1;color:#ff756d}
+.menu-sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,580px);max-width:100%;max-height:90dvh;overflow:auto;background:#191919;color:#eee;border:1px solid #303030;border-radius:26px 26px 0 0;padding:20px 20px calc(24px + env(safe-area-inset-bottom));color-scheme:dark}
+.menu-sheet::backdrop{background:rgba(0,0,0,.65)}
+.menu-handle{width:40px;height:4px;border-radius:4px;background:#555;margin:0 auto 14px}
+.menu-sheet header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.menu-sheet header h2{font-size:20px;font-weight:600}
+.menu-sheet header button{width:36px;height:36px;border-radius:50%;background:#252525}
+.menu-sheet form{display:grid;gap:12px}
+.menu-sheet label{display:grid;gap:8px;color:#aaa;font-size:12px;text-transform:uppercase}
+.menu-sheet input,.menu-sheet select,.menu-sheet textarea{width:100%;background:#141414;color:#eee;border:1px solid #333;border-radius:12px;padding:14px;font-size:15px}
+.menu-photo-note{border:1px dashed #444;background:#141414;border-radius:14px;padding:20px;color:#aaa;font-size:13px}
+.menu-sheet small{color:#aaa;font-size:11px}
+.menu-save{width:100%;border-radius:16px;margin-top:8px}
+.menu-page button:focus-visible,.menu-sheet :focus-visible{outline:2px solid #ff756d;outline-offset:2px}
+.menu-page button:disabled,.menu-sheet button:disabled{opacity:.55}
+.services-page{display:grid;gap:16px;color:#eee}
+.services-summary{display:flex;align-items:center;justify-content:space-between;gap:16px;background:#101010;border:1px solid #303030;border-radius:24px;padding:20px}
+.services-summary p{color:#ff625b;font-size:12px;letter-spacing:.08em;margin:0 0 10px}
+.services-summary h2{font-size:22px;font-weight:600;margin:0 0 10px}
+.services-summary small{color:#aaa;font-size:12px}
+.services-summary>span{font-size:54px;color:#40201f;line-height:1}
+.service-card{border:1px solid #303030;background:#191919;border-radius:22px;overflow:hidden}
+.service-card.has-tool{border-color:color-mix(in srgb,var(--service-color) 38%,#292929)}
+.service-card header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px;background:#151515;border-bottom:1px solid #292929}
+.service-card.has-tool header{background:color-mix(in srgb,var(--service-color) 8%,#191919)}
+.service-card h2{font-size:15px;font-weight:600;margin:0 0 6px}
+.service-card.has-tool h2{color:var(--service-color)}
+.service-card header p{font-size:12px;color:#aaa;margin:0}
+.service-status{font-size:11px;color:#aaa;border:1px solid #444;border-radius:20px;padding:6px 10px;white-space:nowrap}
+.service-body{padding:16px;display:grid;gap:12px}
+.service-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.service-metrics>div{display:grid;gap:8px;background:color-mix(in srgb,var(--service-color) 6%,#191919);border:1px solid color-mix(in srgb,var(--service-color) 18%,#292929);border-radius:12px;padding:12px;color:var(--service-color)}
+.service-metrics small{font-size:11px;text-transform:uppercase}
+.service-metrics strong{font-size:18px}
+.service-body button{border:1px solid color-mix(in srgb,var(--service-color) 45%,#292929);color:var(--service-color);background:color-mix(in srgb,var(--service-color) 4%,#191919);border-radius:14px;padding:12px;font-size:14px}
+.service-unavailable{color:#aaa;font-size:13px;margin:0}
+.service-signout{text-align:center;padding:16px;color:#aaa}
+.services-page button:focus-visible{outline:2px solid #ff756d;outline-offset:2px}

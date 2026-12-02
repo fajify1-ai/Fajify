@@ -149,7 +149,34 @@ export class ManagementService {
     (SELECT COUNT(*)::int FROM business_reservations WHERE business_id=$1 AND status<>'cancelled') AS reservations,
     (SELECT COUNT(*)::int FROM business_orders WHERE business_id=$1 AND status<>'cancelled') AS orders,
     (SELECT COALESCE(SUM(total_minor),0)::text FROM business_orders WHERE business_id=$1 AND status='fulfilled') AS fulfilled_order_total_minor`,[business]);
-   return r.rows[0];
+   // Gross verified collections, not profit, settlement or withdrawable balance.
+   // Use the database's pinned payment environment and Nigeria reporting dates.
+   const metrics=await c.query(`WITH clock AS (
+     SELECT (now() AT TIME ZONE 'Africa/Lagos')::date AS today
+    ), days AS (
+     SELECT today-i AS day FROM clock CROSS JOIN generate_series(0,6) AS i
+    ), collections AS (
+     SELECT (p.verified_at AT TIME ZONE 'Africa/Lagos')::date AS day,SUM(p.amount_minor) AS amount
+     FROM payment_intents p JOIN finance_environment e ON e.environment=p.environment CROSS JOIN clock
+     WHERE p.business_id=$1 AND p.status='succeeded' AND p.currency='NGN'
+       AND p.verified_at >= ((today-6)::timestamp AT TIME ZONE 'Africa/Lagos')
+       AND p.verified_at <= now() GROUP BY 1
+    ), reviews AS (
+     SELECT round(avg(rating),2)::float8 AS rating,count(*)::int AS count
+     FROM customer_reviews WHERE business_id=$1 AND NOT withdrawn AND moderation_status='visible'
+    ), recent_reviews AS (
+     SELECT avg(rating)*20 AS score,count(*)::int AS count FROM customer_reviews
+     WHERE business_id=$1 AND NOT withdrawn AND moderation_status='visible' AND created_at>=now()-interval '30 days'
+    ), outcomes AS (
+     SELECT count(*)::int AS count,count(*) FILTER (WHERE status='fulfilled')::int AS fulfilled
+     FROM business_orders WHERE business_id=$1 AND status IN ('fulfilled','cancelled') AND updated_at>=now()-interval '30 days'
+    ) SELECT reviews.rating AS customer_rating,reviews.count AS review_count,
+     CASE WHEN recent_reviews.count>=5 AND outcomes.count>=5 THEN round((recent_reviews.score+100.0*outcomes.fulfilled/outcomes.count)/2)::int ELSE NULL END AS health_score,
+     recent_reviews.count AS health_review_count,outcomes.count AS health_order_count,
+     (SELECT json_agg(json_build_object('date',to_char(days.day,'YYYY-MM-DD'),'amount_minor',COALESCE(collections.amount,0)::text) ORDER BY days.day) FROM days LEFT JOIN collections USING(day)) AS daily_collections,
+     EXISTS(SELECT 1 FROM finance_environment) AS collections_available
+     FROM reviews CROSS JOIN recent_reviews CROSS JOIN outcomes`,[business]);
+   return {...r.rows[0],...metrics.rows[0]};
   });
  }
 }
