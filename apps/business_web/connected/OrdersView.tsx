@@ -1,0 +1,25 @@
+'use client';
+import {useRef,useState} from 'react';
+import {money,platform,useResource} from '@faji/web-ui/client';
+import type {MerchantRow} from '@faji/web-ui/types';
+import {BusinessState} from './BusinessLoading';
+const filters=[['Active',['placed','accepted','preparing','ready']],['New',['placed']],['Preparing',['accepted','preparing']],['Ready',['ready']],['Completed',['fulfilled']],['Cancelled',['cancelled']]] as const;
+const labels:Record<string,string>={placed:'New',accepted:'Accepted',preparing:'Preparing',ready:'Ready',fulfilled:'Done',cancelled:'Cancelled'};
+const next:Record<string,[string,string]>={placed:['accepted','Accept'],accepted:['preparing','Start preparing'],preparing:['ready','Mark Ready'],ready:['fulfilled','Complete']};
+type Order=MerchantRow&{items?:{name:string;quantity:number;unit_price_minor:string}[]};
+function OrderCard({order,branch,reload}:{order:Order;branch:string;reload:()=>void}){
+ const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const lock=useRef(false),status=order.status??'',action=next[status];
+ const title=order.items?.map(i=>i.name).join(' + ')||'Order';
+ const date=order.created_at?new Intl.DateTimeFormat('en-NG',{timeZone:'Africa/Lagos',dateStyle:'medium',timeStyle:'short'}).format(new Date(order.created_at)):'Time unavailable';
+ async function update(to:string){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await platform(`${branch}/orders/${order.id}/status`,{status:to},'PATCH');reload();}catch(e){setError(e instanceof Error?e.message:'Unable to update order.');}finally{lock.current=false;setBusy(false);}}
+ return <article className={'order-card is-'+status}><div className="order-heading"><div><h2>{title}</h2><p>{date}</p><small>ORD #{order.id}</small></div><span className="order-status">{labels[status]??'Unknown'}</span></div><div className="order-footer"><strong>{order.total_minor!=null?money(order.total_minor,order.currency):'Amount unavailable'}</strong><div className="order-actions"><button aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Hide details':'View details'}</button>{action&&<button className="order-primary" disabled={busy} onClick={()=>update(action[0])}>{busy?'Updating…':action[1]}</button>}{status==='fulfilled'&&<span className="order-completed">Completed ✓</span>}</div></div>{open&&<div className="order-details"><p>Order reference: {order.id}</p><p>Placed: {date}</p>{order.items?.length?<ul>{order.items.map((item,i)=><li key={i}>{item.quantity} × {item.name} · {money(item.unit_price_minor,order.currency)} each</li>)}</ul>:<p>Item details unavailable.</p>}{action&&<button disabled={busy} onClick={()=>{if(window.confirm('Cancel this order?'))void update('cancelled');}}>Cancel order</button>}</div>}{error&&<p role="alert">{error}</p>}</article>;
+}
+export default function OrdersView({branch,resource}:{branch:string;resource:ReturnType<typeof useResource<Order[]>>}){
+ const [filter,setFilter]=useState('Active');
+ const [verify,setVerify]=useState(false);
+ const rows=resource.data??[];
+ const matches=(row:Order,states:readonly string[])=>states.includes(row.status??'');
+ const visible=rows.filter(row=>matches(row,filters.find(f=>f[0]===filter)?.[1]??[]));
+ return <section className="orders-page"><button className="order-verify" onClick={()=>setVerify(!verify)} aria-expanded={verify}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="3" width="6" height="6"/><rect x="15" y="3" width="6" height="6"/><rect x="3" y="15" width="6" height="6"/><path d="M15 15h3v3h3v3m-6 0v-3"/></svg>Verify order recipient</button>{verify&&<section className="order-card" role="status"><h2>QR verification unavailable</h2><p>Order recipient verification is not supported by the current API. No recipient has been verified.</p><button onClick={()=>setVerify(false)}>Close</button></section>}{!branch?<p>Select a branch to view orders.</p>:<BusinessState loading={resource.loading||(!resource.data&&!resource.error)} error={resource.error} retry={resource.reload}><div className="order-filters" role="group" aria-label="Filter orders">{filters.map(([name,states])=><button key={name} aria-pressed={filter===name} onClick={()=>setFilter(name)}>{name} {rows.filter(row=>matches(row,states)).length}</button>)}</div>{visible.map(order=><OrderCard key={order.id} order={order} branch={branch} reload={resource.reload}/>)}{!visible.length&&<p className="order-empty">No {filter.toLowerCase()} orders.</p>}</BusinessState>}</section>;
+}
