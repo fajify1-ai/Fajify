@@ -19,7 +19,7 @@ import {apiDocument,setupApi} from '../src/main';
 const now=Math.floor(Date.now()/1000);
 const elevated={
  subject:'admin-A',issuer:'https://identity.example/realms/faji',audience:['faji-api'],
- issuedAt:now-10,expiresAt:now+300,roles:['platform-admin'],
+ issuedAt:now-10,expiresAt:now+300,accountType:'admin' as const,roles:['platform-admin'],
  authorizedParty:'faji-admin-web',authContext:'faji-mfa',authTime:now-10,sessionId:'session-1'
 };
 async function fixture(){

@@ -115,6 +115,8 @@ test('Better Auth: native bearer and web cookie lifecycle, recovery and authoriz
   const registration={name:'Auth Test',email,password,accountType:'customer',username:'auth_test',phoneNumber:'+2348012345678',dateOfBirth:'1998-02-01',homeAddress:'Test address',termsAccepted:true};
   const created=await request(http).post('/api/auth/sign-up/email').set('Origin','http://localhost:3000').set('x-faji-client-ip','198.51.100.1').send(registration);
   assert.equal(created.status,200,JSON.stringify(created.body));
+  assert.equal(created.body.user.emailVerified,false);
+  assert.equal(smtp.messages.length,0,'registration must not attempt email delivery');
   const unverifiedLogin=await request(http).post('/api/auth/sign-in/email').set('Origin','http://localhost:3000').set('x-faji-client-ip','198.51.100.10').set('x-faji-auth-audience','customer').send({email,password});
   assert.equal(unverifiedLogin.status,200,'email verification is not a global login prerequisite');
   assert.equal((await request(http).post('/api/auth/sign-in/email').set('Origin','http://localhost:3000').set('x-faji-client-ip','198.51.100.11').set('x-faji-auth-audience','business').send({email,password})).status,401,'Customer credentials cannot sign in to Business');
@@ -122,7 +124,7 @@ test('Better Auth: native bearer and web cookie lifecycle, recovery and authoriz
   const resend=await request(http).post('/api/auth/send-verification-email').set('Origin','https://preview.fajify.com').send({email,callbackURL:'https://preview.fajify.com/login'});
   assert.equal(resend.status,200,`trusted staging origin can request verification delivery: ${JSON.stringify(resend.body)}`);
   const verificationMail=smtp.messages.filter(message=>message.includes('Verify your email address')).at(-1);
-  assert.ok(verificationMail,'signup or resend must deliver a verification email');
+  assert.ok(verificationMail,'explicit resend must deliver a verification email');
   const decodedVerificationMail=verificationMail.replace(/=\r?\n/g,'').replace(/=3D/gi,'=');
   const verificationLink=decodedVerificationMail.match(/http:\/\/localhost:3001\/api\/auth\/verify-email\?[^\s]+/)?.[0];
   assert.ok(verificationLink,'verification email must contain the Better Auth verification URL');
@@ -151,6 +153,41 @@ test('Better Auth: native bearer and web cookie lifecycle, recovery and authoriz
   assert.equal(businessIdentity.status,200,JSON.stringify(businessIdentity.body));assert.equal(businessIdentity.body.accountType,'business');assert.deepEqual(businessIdentity.body.roles,['merchant']);
   assert.equal((await request(http).post('/api/auth/sign-in/email').set('Origin','http://localhost:3000').set('x-faji-client-ip','198.51.100.13').set('x-faji-auth-audience','business').send({email:businessEmail,password})).status,200,'Business credentials authenticate in Business');
   assert.equal((await request(http).post('/api/auth/sign-in/email').set('Origin','http://localhost:3000').set('x-faji-client-ip','198.51.100.14').set('x-faji-auth-audience','customer').send({email:businessEmail,password})).status,401,'Business credentials cannot sign in to Customer');
+  const getSession=(audience:string)=>request(http).get('/api/auth/get-session').set(auth(token)).set('x-faji-auth-audience',audience);
+  assert.equal((await getSession('customer')).body.user.id,subject);
+  assert.equal((await getSession('business')).status,401,'raw session lookup must enforce the requested account audience');
+  assert.equal((await getSession('admin')).status,401);
+  await pool.query(`INSERT INTO auth_account(id,account_id,provider_id,user_id,password)
+   SELECT 'legacy-credential','legacy-ambiguous','credential','legacy-ambiguous',password
+   FROM auth_account WHERE user_id=$1 AND provider_id='credential'`,[subject]);
+  for(const [audience,ip] of [['customer','198.51.100.24'],['business','198.51.100.25']]){
+   const legacyLogin=await request(http).post('/api/auth/sign-in/email')
+    .set('x-faji-client-ip',ip).set('x-faji-auth-audience',audience)
+    .send({email:'legacy-ambiguous@example.test',password});
+   assert.equal(legacyLogin.status,401,'unclassified credentials remain restricted');
+  }
+  const adminSignup=await request(http).post('/api/auth/sign-up/email').set('x-faji-client-ip','198.51.100.18').send({...registration,email:'public-admin@example.test',accountType:'admin'});
+  assert.equal(adminSignup.status,400);
+  const mismatchedSignup=await request(http).post('/api/auth/sign-up/email').set('x-faji-client-ip','198.51.100.19').set('x-faji-auth-audience','business').send({...registration,email:'mismatched@example.test'});
+  assert.equal(mismatchedSignup.status,400);
+  const elevatedSignup=await request(http).post('/api/auth/sign-up/email').set('x-faji-client-ip','198.51.100.21').send({...registration,email:'elevated@example.test',roles:['platform-admin']});
+  assert.equal(elevatedSignup.status,400);
+  assert.equal((await pool.query("SELECT 1 FROM auth_user WHERE email IN ('public-admin@example.test','mismatched@example.test','elevated@example.test')")).rowCount,0);
+  await pool.query(`CREATE FUNCTION test_reject_signup_credential() RETURNS trigger LANGUAGE plpgsql AS $$
+   BEGIN
+    IF EXISTS(SELECT 1 FROM auth_user WHERE id=NEW.user_id AND email='rollback-test@example.test') THEN
+     RAISE EXCEPTION 'Test credential write failure';
+    END IF;
+    RETURN NEW;
+   END $$;
+   CREATE TRIGGER test_reject_signup_credential BEFORE INSERT ON auth_account
+    FOR EACH ROW EXECUTE FUNCTION test_reject_signup_credential();`);
+  const rollbackRegistration={...registration,email:'rollback-test@example.test'};
+  const failedSignup=await request(http).post('/api/auth/sign-up/email').set('x-faji-client-ip','198.51.100.22').send(rollbackRegistration);
+  assert.ok(failedSignup.status>=400);
+  assert.equal((await pool.query('SELECT 1 FROM auth_user WHERE email=$1',[rollbackRegistration.email])).rowCount,0);
+  await pool.query('DROP TRIGGER test_reject_signup_credential ON auth_account');
+  assert.equal((await request(http).post('/api/auth/sign-up/email').set('x-faji-client-ip','198.51.100.23').send(rollbackRegistration)).status,200);
   const profile=await pool.query('SELECT display_name,phone_number,terms_accepted_at FROM user_profiles WHERE identity_subject=$1',[subject]);
   assert.equal(profile.rows[0].display_name,'Auth Test');assert.equal(profile.rows[0].phone_number,'+2348012345678');assert.ok(profile.rows[0].terms_accepted_at);
   const cookie=(cookies as unknown as string[]).map(c=>c.split(';')[0]).join('; ');
@@ -160,6 +197,8 @@ test('Better Auth: native bearer and web cookie lifecycle, recovery and authoriz
   assert.equal((await request(http).post('/api/auth/sign-in/email').set('Origin','https://evil.example').send({email,password})).status,403);
   await pool.query('UPDATE account_access SET suspended=true WHERE identity_subject=$1',[subject]);
   assert.equal((await request(http).get('/api/v1/auth/me').set(auth(token))).status,403);
+  assert.equal((await getSession('customer')).status,401);
+  assert.equal((await request(http).post('/api/auth/sign-in/email').set('x-faji-client-ip','198.51.100.20').set('x-faji-auth-audience','customer').send({email,password})).status,401);
   await pool.query('UPDATE account_access SET suspended=false WHERE identity_subject=$1',[subject]);
   assert.equal((await request(http).post('/api/auth/request-password-reset').send({email,redirectTo:'http://localhost:3000/reset-password'})).status,200);
   const verification=await pool.query("SELECT value FROM auth_verification WHERE identifier LIKE 'reset-password:%'");
