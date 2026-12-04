@@ -232,6 +232,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -1200));
+    await tester.pumpAndSettle();
     expect(find.text('Legal & privacy'), findsOneWidget);
     expect(
       find.text('Drafts awaiting business and legal approval.'),

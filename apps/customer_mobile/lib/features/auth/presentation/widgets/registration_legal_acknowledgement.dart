@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/faji_colors.dart';
+import '../../../../core/theme/faji_tokens.dart';
 import '../../../legal/presentation/legal_routes.dart';
 import '../../../legal/data/terms_of_service.dart';
 import '../../../legal/data/privacy_policy.dart';
@@ -96,10 +97,10 @@ class _LegalLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextButton(
     onPressed: () => Navigator.of(context).pushNamed(route),
-    style: TextButton.styleFrom(
+          style: TextButton.styleFrom(
       // A darker brand red keeps small link text readable on the white sheet.
       foregroundColor: const Color(0xFFA82420),
-      minimumSize: const Size(48, 48),
+      minimumSize: const Size(FajiSizes.minimumTapTarget, FajiSizes.minimumTapTarget),
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
       textStyle: const TextStyle(
         fontSize: 13,

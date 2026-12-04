@@ -1,0 +1,249 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:faji_app/features/auth/application/auth_controller.dart';
+import 'package:faji_app/features/auth/domain/auth_session.dart';
+import 'package:faji_app/features/auth/presentation/customer_auth_navigation.dart';
+
+import 'fake_auth_repository.dart';
+
+void main() {
+  AuthSession customerSession(String subject) => AuthSession(
+    subject: subject,
+    provider: IdentityProvider.betterAuth,
+    expiresAt: DateTime.now().add(const Duration(seconds: 5)),
+    emailVerified: true,
+    customerAccess: true,
+  );
+
+  test('destination allowlist rejects unknown, external and role paths', () {
+    expect(
+      CustomerDestination.validate(CustomerDestination.profile),
+      CustomerDestination.profile,
+    );
+    expect(CustomerDestination.validate('/business/dashboard'), isNull);
+    expect(CustomerDestination.validate('https://example.test'), isNull);
+    expect(
+      CustomerDestination.validate({'route': '/customer/profile'}),
+      isNull,
+    );
+    expect(CustomerDestination.validate(null), isNull);
+  });
+
+  test('venue route requires a typed UUID destination', () {
+    const destination = CustomerVenueDestination(
+      venueId: '11111111-1111-4111-8111-111111111111',
+      businessId: '22222222-2222-4222-8222-222222222222',
+    );
+    expect(
+      CustomerDestination.validate(CustomerDestination.venueDetail),
+      isNull,
+    );
+    expect(
+      CustomerDestination.validateArguments(
+        CustomerDestination.venueDetail,
+        destination,
+      ),
+      isTrue,
+    );
+    expect(
+      CustomerDestination.validateArguments(
+        CustomerDestination.venueDetail,
+        const CustomerVenueDestination(
+          venueId: '../bad',
+          businessId: 'external',
+        ),
+      ),
+      isFalse,
+    );
+    expect(
+      CustomerDestination.validateArguments(CustomerDestination.venueDetail, {
+        'venueId': destination.venueId,
+      }),
+      isFalse,
+    );
+  });
+
+  testWidgets('signed-out venue selection restores only validated IDs', (
+    tester,
+  ) async {
+    final repository = FakeAuthRepository()..session = customerSession('a');
+    final auth = AuthController(repository);
+    addTearDown(auth.dispose);
+    addTearDown(repository.changes.close);
+    const destination = CustomerVenueDestination(
+      venueId: '11111111-1111-4111-8111-111111111111',
+      businessId: '22222222-2222-4222-8222-222222222222',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () =>
+                  openCustomerVenueDestination(context, auth, destination),
+              child: const Text('Open venue'),
+            ),
+          ),
+        ),
+        routes: {
+          '/user-auth': (context) => Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  await auth.signIn('a@example.test', 'test-only');
+                  continueToCustomerDestination(context, auth);
+                },
+                child: const Text('Authenticate'),
+              ),
+            ),
+          ),
+        },
+        onGenerateRoute: (settings) =>
+            settings.name == CustomerDestination.venueDetail
+            ? MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) => Scaffold(
+                  body: Text(
+                    (settings.arguments as CustomerVenueDestination).venueId,
+                  ),
+                ),
+              )
+            : null,
+      ),
+    );
+
+    await tester.tap(find.text('Open venue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Authenticate'));
+    await tester.pumpAndSettle();
+    expect(find.text(destination.venueId), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('signed-out protected request restores intended destination', (
+    tester,
+  ) async {
+    final repository = FakeAuthRepository()..session = customerSession('a');
+    final auth = AuthController(repository);
+    addTearDown(auth.dispose);
+    addTearDown(repository.changes.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => openCustomerDestination(
+                context,
+                auth,
+                CustomerDestination.profile,
+              ),
+              child: const Text('Open protected'),
+            ),
+          ),
+        ),
+        routes: {
+          '/user-auth': (context) => Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  await auth.signIn('a@example.test', 'test-only');
+                  continueToCustomerDestination(context, auth);
+                },
+                child: const Text('Authenticate'),
+              ),
+            ),
+          ),
+          CustomerDestination.profile: (_) =>
+              const Scaffold(body: Text('Authorized profile')),
+        },
+      ),
+    );
+
+    await tester.tap(find.text('Open protected'));
+    await tester.pumpAndSettle();
+    expect(find.text('Authenticate'), findsOneWidget);
+    await tester.tap(find.text('Authenticate'));
+    await tester.pumpAndSettle();
+    expect(find.text('Authorized profile'), findsOneWidget);
+    expect(auth.canAccessCustomer, isTrue);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('invalid intent falls back to Customer Home', (tester) async {
+    final repository = FakeAuthRepository()..session = customerSession('a');
+    final auth = AuthController(repository);
+    await auth.restore();
+    addTearDown(auth.dispose);
+    addTearDown(repository.changes.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(context)
+                  .pushNamed('/user-auth', arguments: '/business/dashboard'),
+              child: const Text('Open auth'),
+            ),
+          ),
+        ),
+        routes: {
+          '/user-auth': (context) => Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => continueToCustomerDestination(context, auth),
+                child: const Text('Continue'),
+              ),
+            ),
+          ),
+          CustomerDestination.home: (_) =>
+              const Scaffold(body: Text('Customer Home')),
+        },
+      ),
+    );
+
+    await tester.tap(find.text('Open auth'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Customer Home'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('wrong-role access cannot complete protected navigation', (
+    tester,
+  ) async {
+    final repository = FakeAuthRepository()
+      ..session = AuthSession(
+        subject: 'business-only',
+        provider: IdentityProvider.betterAuth,
+        expiresAt: DateTime.now().add(const Duration(seconds: 5)),
+        emailVerified: true,
+        customerAccess: false,
+      );
+    final auth = AuthController(repository);
+    await auth.restore();
+    addTearDown(auth.dispose);
+    addTearDown(repository.changes.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => continueToCustomerDestination(context, auth),
+              child: const Text('Try protected route'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Try protected route'));
+    await tester.pumpAndSettle();
+    expect(find.text('Try protected route'), findsOneWidget);
+    expect(auth.canAccessCustomer, isFalse);
+    await tester.pump(const Duration(seconds: 6));
+  });
+}

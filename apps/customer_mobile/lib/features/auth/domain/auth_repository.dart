@@ -4,7 +4,7 @@ abstract interface class CustomerAuthRepository {
   Stream<AuthSession?> get sessionChanges;
   Future<AuthSession?> restoreSession();
   Future<AuthSession?> refreshSession();
-  Future<void> signOut();
+  Future<AuthLogoutResult> signOut();
 }
 
 /// In-app credential sign-in, independent of browser account journeys.
@@ -62,7 +62,11 @@ class UnavailableAuthRepository implements CustomerAuthRepository {
   @override
   Future<AuthSession?> refreshSession() async => null;
   @override
-  Future<void> signOut() async {}
+  Future<AuthLogoutResult> signOut() async => const AuthLogoutResult(
+    localCredentialsRemoved: true,
+    restartRestoreBlocked: true,
+    remoteRevocationConfirmed: true,
+  );
 }
 
 abstract interface class CustomerPasswordRecovery {
@@ -72,4 +76,5 @@ abstract interface class CustomerPasswordRecovery {
 abstract interface class CustomerSecondFactor {
   bool get challengePending;
   Future<AuthSession> verifySecondFactor(String code, {bool backup = false});
+  void cancelSecondFactor();
 }

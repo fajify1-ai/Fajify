@@ -2,8 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/theme/faji_colors.dart';
+import '../../../../core/theme/faji_tokens.dart';
 import '../../../../main.dart';
+import '../../../auth/domain/auth_session.dart';
+import '../../../auth/presentation/auth_scope.dart';
+import '../../../auth/presentation/widgets/auth_status_view.dart';
 import '../widgets/animated_primary_login_button.dart';
+import '../widgets/faji_brand_lockup.dart';
 import '../widgets/faji_role_card.dart';
 
 class RoleSelectionScreen extends StatefulWidget {
@@ -17,8 +22,9 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  )..forward();
+    duration: FajiMotion.enter,
+  );
+  bool _started = false;
 
   Animation<double> _fade(double begin, double end) => CurvedAnimation(
     parent: _controller,
@@ -26,9 +32,21 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
   );
 
   Animation<Offset> _slide(double begin, double end) => Tween<Offset>(
-    begin: const Offset(0, .1),
+    begin: const Offset(0, .04),
     end: Offset.zero,
   ).animate(_fade(begin, end));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    } else {
+      _controller.forward();
+    }
+  }
 
   @override
   void dispose() {
@@ -43,272 +61,267 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
 
   @override
   Widget build(BuildContext context) {
+    final auth = context
+        .dependOnInheritedWidgetOfExactType<AuthScope>()
+        ?.notifier;
+    final authState = auth?.state ?? const AuthState(AuthStatus.signedOut);
+    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
     return Scaffold(
+      backgroundColor: FajiColors.surface,
       body: LayoutBuilder(
-        builder: (context, constraints) {
-          final height = constraints.maxHeight;
-          final compact = height < 700;
-          final sheetHeight = (height * .375).clamp(320.0, 380.0).toDouble();
-
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              const ColoredBox(color: FajiColors.background),
-              _TopDecoration(animation: _fade(0, .3)),
-              SafeArea(
-                child: Stack(
-                  children: [
-                    Positioned(
-                      top: compact ? 78 : 112,
-                      left: 0,
-                      right: 0,
-                      child: FadeTransition(
-                        opacity: _fade(.12, .45),
-                        child: SlideTransition(
-                          position: _slide(.12, .45),
-                          child: const Center(child: _FajiWordmark()),
+        builder: (context, screenConstraints) => Stack(
+          fit: StackFit.expand,
+          children: [
+            const ColoredBox(color: FajiColors.surface),
+            const _TopDecoration(),
+            Positioned(
+              left: 18,
+              top: screenConstraints.maxHeight * .34,
+              child: const ExcludeSemantics(child: _DotPattern()),
+            ),
+            SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final sheetMaxHeight = constraints.maxHeight * .66;
+                  return Column(
+                    children: [
+                      Expanded(
+                        child: FadeTransition(
+                          opacity: _fade(.08, .62),
+                          child: SlideTransition(
+                            position: _slide(.08, .62),
+                            child: SingleChildScrollView(
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight:
+                                      constraints.maxHeight - sheetMaxHeight,
+                                ),
+                                child: Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: FajiSpace.xl,
+                                      vertical: FajiSpace.md,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const FajiBrandLockup(),
+                                        const SizedBox(height: FajiSpace.md),
+                                        Text.rich(
+                                          TextSpan(
+                                            text: 'Plan. Book. Enjoy',
+                                            children: [
+                                              TextSpan(
+                                                text: '.',
+                                                style: TextStyle(
+                                                  color: FajiColors.primary,
+                                                  fontFamily: Theme.of(context)
+                                                      .textTheme
+                                                      .headlineSmall
+                                                      ?.fontFamily,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          textAlign: TextAlign.center,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .headlineSmall
+                                              ?.copyWith(
+                                                color: FajiColors.ink,
+                                                fontWeight: FontWeight.w700,
+                                                letterSpacing: -.45,
+                                              ),
+                                        ),
+                                        const SizedBox(height: FajiSpace.xs),
+                                        const Text(
+                                          'Everything you need to make every\nmoment unforgettable.',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: FajiColors.mutedForeground,
+                                            fontSize: 13,
+                                            height: 1.45,
+                                          ),
+                                        ),
+                                        if (isCurrentRoute &&
+                                            (authState.failure != null ||
+                                                authState.status ==
+                                                    AuthStatus.signingOut ||
+                                                authState.status ==
+                                                    AuthStatus.expired ||
+                                                authState.status ==
+                                                    AuthStatus.accessDenied ||
+                                                authState.status ==
+                                                    AuthStatus.logoutUnconfirmed)) ...[
+                                          const SizedBox(height: FajiSpace.md),
+                                          AuthStatusView(
+                                            state: authState,
+                                            onRetrySecureLogout: () {
+                                              auth?.signOut();
+                                            },
+                                          ),
+                                        ],
+                                        const SizedBox(height: FajiSpace.md),
+                                        Container(
+                                          width: 40,
+                                          height: 3,
+                                          decoration: BoxDecoration(
+                                            color: FajiColors.primary,
+                                            borderRadius: BorderRadius.circular(
+                                              FajiRadii.pill,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    Positioned(
-                      top: compact ? 258 : height * .355,
-                      left: 0,
-                      right: 0,
-                      child: _IntroContent(
-                        fade: _fade(.28, .62),
-                        slide: _slide(.28, .62),
-                        accentScale: _fade(.48, .72),
-                        compact: compact,
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: sheetMaxHeight),
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 430),
+                            child: _BottomSheet(
+                              fade: _fade(.28, .92),
+                              slide: _slide(.28, .92),
+                              onNavigate: _go,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: _BottomSheet(
-                        height: sheetHeight,
-                        fade: _fade(.48, .9),
-                        slide: _slide(.48, .9),
-                        onNavigate: _go,
-                      ),
-                    ),
-                  ],
-                ),
+                    ],
+                  );
+                },
               ),
-            ],
-          );
-        },
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _TopDecoration extends StatelessWidget {
-  const _TopDecoration({required this.animation});
-  final Animation<double> animation;
+  const _TopDecoration();
 
   @override
-  Widget build(BuildContext context) {
-    return Positioned(
-      top: 0,
-      right: 0,
-      width: MediaQuery.sizeOf(context).width * .395,
-      height: 214,
-      child: FadeTransition(
-        opacity: animation,
-        child: Container(
-          decoration: const BoxDecoration(
-            color: FajiColors.decorativeRed,
-            borderRadius: BorderRadius.only(bottomLeft: Radius.circular(150)),
-          ),
-        ),
+  Widget build(BuildContext context) => Positioned(
+    top: 0,
+    right: 0,
+    width: MediaQuery.sizeOf(context).width * .395,
+    height: 170,
+    child: const DecoratedBox(
+      decoration: BoxDecoration(
+        color: FajiColors.portalCorner,
+        borderRadius: BorderRadius.only(bottomLeft: Radius.circular(120)),
       ),
-    );
-  }
-}
-
-class _FajiWordmark extends StatelessWidget {
-  const _FajiWordmark();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Text(
-      'faji',
-      style: TextStyle(
-        color: FajiColors.primary,
-        fontSize: 76,
-        height: .9,
-        fontWeight: FontWeight.w900,
-        letterSpacing: -6,
-      ),
-    );
-  }
-}
-
-class _IntroContent extends StatelessWidget {
-  const _IntroContent({
-    required this.fade,
-    required this.slide,
-    required this.accentScale,
-    required this.compact,
-  });
-
-  final Animation<double> fade;
-  final Animation<Offset> slide;
-  final Animation<double> accentScale;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: fade,
-      child: SlideTransition(
-        position: slide,
-        child: SizedBox(
-          height: compact ? 150 : 166,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              const Positioned(left: 20, top: 9, child: _DotPattern()),
-              Positioned.fill(
-                child: Column(
-                  children: [
-                    const Text(
-                      'Plan. Book. Enjoy.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: FajiColors.textPrimary,
-                        fontSize: 28,
-                        height: 1.1,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -.5,
-                      ),
-                    ),
-                    const SizedBox(height: 13),
-                    const Text(
-                      'Everything you need to make every\nmoment unforgettable.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: FajiColors.textSecondary,
-                        fontSize: 16,
-                        height: 1.35,
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
-                    SizedBox(height: compact ? 19 : 27),
-                    ScaleTransition(
-                      scale: accentScale,
-                      child: Container(
-                        width: 49,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: FajiColors.primary,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+    ),
+  );
 }
 
 class _DotPattern extends StatelessWidget {
   const _DotPattern();
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: List.generate(
-        5,
-        (_) => Row(
-          children: List.generate(
-            3,
-            (_) => Container(
-              width: 6,
-              height: 6,
-              margin: const EdgeInsets.only(right: 8, bottom: 9),
-              decoration: BoxDecoration(
-                color: FajiColors.primary.withValues(alpha: .26),
-                shape: BoxShape.circle,
-              ),
+  Widget build(BuildContext context) => Column(
+    children: List.generate(
+      5,
+      (_) => Row(
+        children: List.generate(
+          3,
+          (_) => Container(
+            width: 5,
+            height: 5,
+            margin: const EdgeInsets.only(right: 9, bottom: 9),
+            decoration: const BoxDecoration(
+              color: FajiColors.portalDots,
+              shape: BoxShape.circle,
             ),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _BottomSheet extends StatelessWidget {
   const _BottomSheet({
-    required this.height,
     required this.fade,
     required this.slide,
     required this.onNavigate,
   });
 
-  final double height;
   final Animation<double> fade;
   final Animation<Offset> slide;
   final void Function(String route) onNavigate;
 
   @override
-  Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: fade,
-      child: SlideTransition(
-        position: slide,
-        child: Container(
-          width: double.infinity,
-          height: height,
-          padding: const EdgeInsets.fromLTRB(24, 30, 24, 14),
-          decoration: const BoxDecoration(
-            color: FajiColors.surface,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: fade,
+    child: SlideTransition(
+      position: slide,
+      child: Material(
+        color: FajiColors.surface,
+        elevation: 10,
+        shadowColor: Colors.black.withValues(alpha: .08),
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(FajiRadii.sheet + 2),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            FajiSpace.xl,
+            28,
+            FajiSpace.xl,
+            FajiSpace.xl,
           ),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               AnimatedPrimaryLoginButton(
                 onTap: () => onNavigate(FajiRoutes.userLogin),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: FajiSpace.md),
               const Row(
                 children: [
                   Expanded(child: Divider(color: FajiColors.border)),
                   Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 18),
+                    padding: EdgeInsets.symmetric(horizontal: FajiSpace.md),
                     child: Text(
                       'or',
                       style: TextStyle(
-                        color: FajiColors.textSecondary,
-                        fontSize: 14,
+                        color: FajiColors.mutedForeground,
+                        fontSize: 13,
                       ),
                     ),
                   ),
                   Expanded(child: Divider(color: FajiColors.border)),
                 ],
               ),
-              const SizedBox(height: 17),
+              const SizedBox(height: FajiSpace.md),
               Row(
                 children: [
                   Expanded(
                     child: FajiRoleCard(
                       icon: Icons.storefront_outlined,
-                      label: 'Faji Business',
-                      semanticLabel: 'Open Faji Business',
+                      label: 'fajify Business',
+                      semanticLabel: 'Open Fajify Business',
                       onTap: () => onNavigate(FajiRoutes.businessLogin),
                     ),
                   ),
-                  const SizedBox(width: 15),
+                  const SizedBox(width: FajiSpace.sm),
                   Expanded(
                     child: FajiRoleCard(
                       icon: Icons.local_shipping_outlined,
-                      label: 'Faji Ride',
-                      semanticLabel: 'Open Faji Ride',
+                      label: 'fajify Ride',
+                      detail: 'Coming soon',
+                      semanticLabel: 'Fajify Ride, coming soon',
                       onTap: () => onNavigate(FajiRoutes.rideLogin),
                     ),
                   ),
@@ -318,6 +331,6 @@ class _BottomSheet extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }

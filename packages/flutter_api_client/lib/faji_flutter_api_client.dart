@@ -1,2 +1,4 @@
-/// Typed Flutter API client integration boundary. Implementations are added by the assigned workstreams.
+/// Reusable API transport used by mobile applications in this workspace.
 library;
+
+export 'src/public_api_client.dart';

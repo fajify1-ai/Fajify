@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/faji_colors.dart';
+import '../../../../core/theme/faji_tokens.dart';
 
 class AnimatedPrimaryLoginButton extends StatefulWidget {
   const AnimatedPrimaryLoginButton({super.key, required this.onTap});
@@ -18,36 +19,46 @@ class _AnimatedPrimaryLoginButtonState
     button: true,
     label: 'Login as a Faji user',
     child: AnimatedScale(
-      scale: _pressed ? .97 : 1,
-      duration: const Duration(milliseconds: 120),
-      child: Material(
-        color: FajiColors.primary,
-        borderRadius: BorderRadius.circular(21),
-        elevation: 12,
-        shadowColor: FajiColors.primary.withValues(alpha: .4),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(21),
-          onTap: widget.onTap,
-          onHighlightChanged: (v) => setState(() => _pressed = v),
-          child: const SizedBox(
-            height: 70,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24),
-              child: Row(
-                children: [
-                  Icon(Icons.person_outline_rounded, size: 27),
-                  SizedBox(width: 18),
-                  Expanded(
-                    child: Text(
-                      'Login as a user',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
+      scale: _pressed && !MediaQuery.disableAnimationsOf(context) ? .98 : 1,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : FajiMotion.fast,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: const [FajiShadows.authPrimary],
+        ),
+        child: Material(
+          color: FajiColors.primary,
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: widget.onTap,
+            onHighlightChanged: (v) => setState(() => _pressed = v),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 62),
+              child: IconTheme.merge(
+                data: const IconThemeData(color: Colors.white),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    children: [
+                      Icon(Icons.person_outline_rounded, size: 23),
+                      SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          'Login as a user',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
-                    ),
+                      Icon(Icons.chevron_right_rounded, size: 25),
+                    ],
                   ),
-                  Icon(Icons.chevron_right_rounded, size: 29),
-                ],
+                ),
               ),
             ),
           ),

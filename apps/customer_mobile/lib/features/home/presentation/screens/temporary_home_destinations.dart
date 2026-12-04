@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/faji_colors.dart';
-import '../../../legal/presentation/legal_links_card.dart';
 import '../../../auth/presentation/screens/user_home_screen.dart';
 import '../../../bookings/data/repositories/booking_repository.dart';
 import '../../../bookings/data/models/confirmed_booking.dart';
@@ -9,6 +8,7 @@ import '../../../bookings/presentation/screens/booking_ticket_screen.dart';
 import '../widgets/floating_home_nav.dart';
 import '../../../wishlist/data/models/wishlist_item.dart';
 import '../../../wishlist/data/repositories/wishlist_repository.dart';
+import '../../../profile/presentation/customer_profile_content.dart';
 
 class WishlistScreen extends StatefulWidget {
   const WishlistScreen({super.key});
@@ -866,34 +866,11 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: FajiColors.background,
-    appBar: AppBar(title: const Text('Profile')),
     body: _withNavigation(
-      ListView(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 140),
-        children: [
-          Semantics(
-            header: true,
-            child: const Text(
-              'Legal & privacy',
-              style: TextStyle(
-                color: FajiColors.textPrimary,
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Read the documents and information about your privacy.',
-            style: TextStyle(
-              color: FajiColors.textSecondary,
-              fontSize: 15,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 24),
-          const LegalLinksCard(),
-        ],
+      CustomerProfileContent(
+        onTickets: () => Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(builder: (_) => const BookingsScreen()),
+        ),
       ),
       context,
       HomeNavItem.profile,
@@ -946,10 +923,7 @@ Widget _withNavigation(
   return Stack(
     children: [
       Positioned.fill(child: body),
-      Positioned(
-        left: 16,
-        right: 16,
-        bottom: 16,
+      Positioned.fill(
         child: FloatingHomeNav(
           currentItem: currentItem,
           showQuickActions: false,

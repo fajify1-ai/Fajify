@@ -8,5 +8,6 @@ class RideLoginScreen extends StatelessWidget {
   Widget build(BuildContext context) => const PlaceholderLoginScreen(
     title: 'Faji Ride',
     subtitle: 'Get where you are going with Faji.',
+    badge: 'Coming soon',
   );
 }

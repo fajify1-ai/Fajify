@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:faji_flutter_api_client/faji_flutter_api_client.dart';
 import 'package:faji_app/core/data/service_unavailable.dart';
 import 'package:faji_app/features/auth/presentation/screens/user_home_screen.dart';
 import 'package:faji_app/features/bookings/data/models/booking_draft.dart';
@@ -21,7 +22,13 @@ void main() {
     () async {
       await expectLater(
         HomeBusinessRepository().loadHomeBusinesses(),
-        throwsA(isA<ServiceUnavailable>()),
+        throwsA(
+          isA<ApiFailure>().having(
+            (failure) => failure.kind,
+            'kind',
+            ApiFailureKind.configuration,
+          ),
+        ),
       );
       await expectLater(
         PlanRepository().loadAvailablePlans(),
@@ -49,7 +56,10 @@ void main() {
   ) async {
     await tester.pumpWidget(const MaterialApp(home: UserHomeScreen()));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.textContaining('Discovery is unavailable'), findsOneWidget);
+    expect(
+      find.textContaining('Discovery is not configured yet'),
+      findsOneWidget,
+    );
     expect(find.text('Wishlist'), findsOneWidget);
     await tester.tap(find.text('Wishlist'));
     await tester.pumpAndSettle();

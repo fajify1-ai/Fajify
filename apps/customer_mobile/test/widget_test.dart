@@ -15,7 +15,7 @@ Future<void> openRoles(WidgetTester tester) async {
 }
 
 Future<void> openBusiness(WidgetTester tester) async {
-  await tester.tap(find.text('Faji Business'));
+  await tester.tap(find.text('fajify Business'));
   await tester.pumpAndSettle();
   expect(find.text('Grow your business with fajify'), findsOneWidget);
   expect(find.text('Register Your Business'), findsOneWidget);
@@ -41,14 +41,14 @@ void main() {
     (tester) async {
       await openRoles(tester);
       expect(find.text('Login as a user'), findsOneWidget);
-      expect(find.text('Faji Ride'), findsOneWidget);
+      expect(find.text('fajify Ride'), findsOneWidget);
       await openBusiness(tester);
       expect(find.byType(MaterialApp), findsOneWidget);
       expect(find.text('Dashboard'), findsNothing);
       await tester.tap(find.text('Back to role selection'));
       await tester.pumpAndSettle();
       expect(find.text('Login as a user'), findsOneWidget);
-      await tester.tap(find.text('Faji Ride'));
+      await tester.tap(find.text('fajify Ride'));
       await tester.pumpAndSettle();
       expect(find.text('Get where you are going with Faji.'), findsOneWidget);
     },
@@ -88,7 +88,7 @@ void main() {
     tester,
   ) async {
     await openRoles(tester);
-    await tester.tap(find.text('Faji Business'));
+    await tester.tap(find.text('fajify Business'));
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -104,7 +104,7 @@ void main() {
     tester,
   ) async {
     await openRoles(tester);
-    await tester.tap(find.text('Faji Business'));
+    await tester.tap(find.text('fajify Business'));
     await tester.pumpAndSettle();
     expect(find.text('Grow your business with fajify'), findsOneWidget);
     expect(find.text('Sign In'), findsOneWidget);
@@ -119,7 +119,7 @@ void main() {
     tester,
   ) async {
     await openRoles(tester);
-    await tester.tap(find.text('Faji Business'));
+    await tester.tap(find.text('fajify Business'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Register Your Business'));
     await tester.pumpAndSettle();
@@ -137,7 +137,7 @@ void main() {
     tester,
   ) async {
     await openRoles(tester);
-    await tester.tap(find.text('Faji Business'));
+    await tester.tap(find.text('fajify Business'));
     await tester.pumpAndSettle();
     tester.view.physicalSize = const Size(320, 568);
     final element = tester.element(find.text('Grow your business with fajify'));

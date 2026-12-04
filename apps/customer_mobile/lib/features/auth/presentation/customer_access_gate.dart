@@ -21,7 +21,8 @@ class CustomerAccessGate extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     builder: (context, _) {
-      if (controller.state.status == AuthStatus.restoring) {
+      if (controller.state.status == AuthStatus.restoring ||
+          controller.isRevalidating) {
         return const Scaffold(body: Center(child: AuthLoadingIndicator()));
       }
       return controller.canAccessCustomer

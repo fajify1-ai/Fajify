@@ -1,335 +1,258 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../../core/theme/faji_colors.dart';
-import '../../data/models/home_business.dart';
+import '../../../../core/theme/faji_typography.dart';
+import '../../data/models/discovery_presentations.dart';
+import 'discovery_media_image.dart';
 
-class VenueCard extends StatefulWidget {
+class VenueCard extends StatelessWidget {
   const VenueCard({
     super.key,
-    required this.business,
-    required this.saved,
-    required this.onSaved,
-    required this.onBook,
+    required this.venue,
+    this.image,
+    this.saved = false,
+    this.onSaved,
+    this.onSelected,
+    this.isPlaceholder = false,
+    this.demoCategoryLabel,
   });
 
-  final HomeBusiness business;
+  final VenueSummary venue;
+
+  /// Venue list responses contain no media. Only pass media already available
+  /// to the caller; this card never requests a venue detail endpoint.
+  final DiscoveryMedia? image;
   final bool saved;
-  final ValueChanged<bool> onSaved;
-  final VoidCallback onBook;
-
-  @override
-  State<VenueCard> createState() => _VenueCardState();
-}
-
-class _VenueCardState extends State<VenueCard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _heartAnimation = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 180),
-    lowerBound: .86,
-    upperBound: 1.08,
-    value: 1,
-  );
-
-  @override
-  void dispose() {
-    _heartAnimation.dispose();
-    super.dispose();
-  }
-
-  void _toggleSaved() {
-    HapticFeedback.lightImpact();
-    _heartAnimation.forward(from: .86).then((_) => _heartAnimation.reverse());
-    widget.onSaved(!widget.saved);
-  }
+  final ValueChanged<bool>? onSaved;
+  final ValueChanged<DiscoverySelection>? onSelected;
+  final bool isPlaceholder;
+  final String? demoCategoryLabel;
 
   @override
   Widget build(BuildContext context) {
-    final business = widget.business;
-    return Container(
-      decoration: BoxDecoration(
-        color: FajiColors.surface,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            height: 150,
-            width: double.infinity,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _BusinessImage(path: business.imageUrl),
-                Positioned(
-                  left: 12,
-                  bottom: 11,
-                  child: _LightPill(business.category),
-                ),
-                Positioned(
-                  right: 12,
-                  bottom: 11,
-                  child: _StatusPill(isOpen: business.isOpen),
-                ),
-                Positioned(
-                  right: 10,
-                  top: 10,
-                  child: ScaleTransition(
-                    scale: _heartAnimation,
-                    child: Material(
-                      color: Colors.white,
-                      shape: const CircleBorder(),
-                      child: InkWell(
-                        onTap: _toggleSaved,
-                        customBorder: const CircleBorder(),
-                        child: SizedBox(
-                          width: 46,
-                          height: 46,
-                          child: Icon(
-                            widget.saved
-                                ? Icons.favorite
-                                : Icons.favorite_border,
+    final address = venue.address?.trim();
+    final location = address == null || address.isEmpty ? venue.city : address;
+    final rating = venue.verifiedAverageRating;
+    final showBusinessName =
+        venue.businessName.trim().isNotEmpty &&
+        venue.businessName.trim() != venue.name.trim();
+
+    return Semantics(
+      container: true,
+      label: [
+        venue.name,
+        if (showBusinessName) venue.businessName,
+        location,
+        if (rating != null) '$rating out of 5, ${venue.reviewCount} reviews',
+        if (isPlaceholder) 'Development demonstration listing',
+      ].join(', '),
+      child: Container(
+        decoration: BoxDecoration(
+          color: FajiColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x120f0f0f),
+              blurRadius: 18,
+              offset: Offset(0, 5),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 2.5,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  DiscoveryMediaImage(
+                    media: image,
+                    semanticLabel: '${venue.name} image',
+                  ),
+                  if (onSaved != null)
+                    Positioned(
+                      right: 10,
+                      top: 10,
+                      child: Material(
+                        color: Colors.white.withValues(alpha: .95),
+                        shape: const CircleBorder(),
+                        child: IconButton(
+                          key: const ValueKey('venue-save-action'),
+                          tooltip: saved
+                              ? 'Remove venue from wishlist'
+                              : 'Save venue',
+                          onPressed: () => onSaved!(!saved),
+                          icon: Icon(
+                            saved ? Icons.favorite : Icons.favorite_border,
                             color: FajiColors.primary,
-                            size: 24,
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 13, 14, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        business.businessName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: FajiColors.textPrimary,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
+                  if (isPlaceholder)
+                    Positioned(
+                      left: 10,
+                      top: 10,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: .68),
+                          borderRadius: BorderRadius.circular(99),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      _priceLabel(business.priceMin),
-                      style: const TextStyle(
-                        color: FajiColors.primary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.location_on_outlined,
-                      size: 16,
-                      color: FajiColors.textSecondary,
-                    ),
-                    const SizedBox(width: 3),
-                    Text(
-                      business.location,
-                      style: const TextStyle(
-                        color: FajiColors.textSecondary,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 15),
-                Row(
-                  children: [
-                    const Icon(Icons.star, color: Color(0xffffb629), size: 17),
-                    const SizedBox(width: 4),
-                    Text(
-                      business.rating.toStringAsFixed(1),
-                      style: const TextStyle(
-                        color: Color(0xffffb629),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(width: 9),
-                    const _Metric(label: 'Resp.'),
-                    const _Metric(label: 'Satis.'),
-                    const _Metric(label: 'Qual.'),
-                    const Spacer(),
-                    Material(
-                      color: FajiColors.primary,
-                      borderRadius: BorderRadius.circular(22),
-                      child: InkWell(
-                        onTap: widget.onBook,
-                        borderRadius: BorderRadius.circular(22),
-                        child: Container(
-                          constraints: const BoxConstraints(minWidth: 67),
-                          height: 44,
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          child: const Text(
-                            'Book',
-                            style: TextStyle(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            'DEMO${demoCategoryLabel == null ? '' : ' · ${demoCategoryLabel!.toUpperCase()}'}',
+                            style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: .4,
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    venue.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: FajiTypography.headingFamily,
+                      color: FajiColors.textPrimary,
+                      fontSize: 17,
+                      height: 1.15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (showBusinessName) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      venue.businessName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: FajiColors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 7),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(top: 1),
+                        child: Icon(
+                          Icons.location_on_outlined,
+                          size: 16,
+                          color: FajiColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          location,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: FajiColors.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (venue.summary.trim().isNotEmpty) ...[
+                    const SizedBox(height: 9),
+                    Text(
+                      venue.summary,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: FajiColors.textPrimary,
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                  if (rating != null) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.star_rounded,
+                          size: 18,
+                          color: Color(0xffd89016),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          rating.toStringAsFixed(1),
+                          style: const TextStyle(
+                            color: FajiColors.textPrimary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            '(${venue.reviewCount} reviews)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: FajiColors.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (onSelected != null) ...[
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('venue-view-details'),
+                        onPressed: () => onSelected!(
+                          DiscoverySelection(
+                            type: DiscoverySelectionType.venue,
+                            id: venue.id,
+                            businessId: venue.businessId,
+                          ),
+                        ),
+                        icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                        label: const Text('View details'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: FajiColors.primary,
+                          side: const BorderSide(color: FajiColors.primary),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
-}
-
-class _BusinessImage extends StatelessWidget {
-  const _BusinessImage({required this.path});
-
-  final String path;
-
-  @override
-  Widget build(BuildContext context) {
-    if (path.startsWith('assets/')) {
-      return Image.asset(
-        path,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => const _ImageFallback(),
-      );
-    }
-    if (path.isNotEmpty) {
-      return Image.network(
-        path,
-        fit: BoxFit.cover,
-        loadingBuilder: (context, child, progress) =>
-            progress == null ? child : const _ImageFallback(),
-        errorBuilder: (_, _, _) => const _ImageFallback(),
-      );
-    }
-    return const _ImageFallback();
-  }
-}
-
-class _ImageFallback extends StatelessWidget {
-  const _ImageFallback();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    color: FajiColors.border,
-    child: const Icon(
-      Icons.image_not_supported_outlined,
-      color: FajiColors.textSecondary,
-    ),
-  );
-}
-
-class _LightPill extends StatelessWidget {
-  const _LightPill(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: .9),
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Text(
-      label,
-      style: const TextStyle(
-        color: Colors.black87,
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-      ),
-    ),
-  );
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.isOpen});
-
-  final bool isOpen;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-    decoration: BoxDecoration(
-      color: isOpen ? const Color(0xff20c976) : const Color(0xff55565b),
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Text(
-      isOpen ? 'Open' : 'Closed',
-      style: const TextStyle(
-        color: Colors.white,
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
-  );
-}
-
-class _Metric extends StatelessWidget {
-  const _Metric({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 22,
-          height: 22,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xff16d879), width: 2),
-          ),
-          child: const Text(
-            '99',
-            style: TextStyle(
-              color: Color(0xff16d879),
-              fontSize: 7,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-        const SizedBox(width: 3),
-        Text(
-          label,
-          style: const TextStyle(color: FajiColors.textSecondary, fontSize: 10),
-        ),
-      ],
-    ),
-  );
-}
-
-String _priceLabel(int price) {
-  if (price <= 0) return 'Free';
-  final formatted = price.toString().replaceAllMapped(
-    RegExp(r'\B(?=(\d{3})+(?!\d))'),
-    (match) => ',',
-  );
-  return '₦$formatted+';
 }

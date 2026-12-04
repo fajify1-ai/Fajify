@@ -11,4 +11,7 @@ class AuthScope extends InheritedNotifier<AuthController> {
 
   static AuthController of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AuthScope>()!.notifier!;
+
+  static AuthController? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AuthScope>()?.notifier;
 }

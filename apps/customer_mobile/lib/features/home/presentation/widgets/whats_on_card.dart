@@ -4,179 +4,156 @@ import 'package:flutter/services.dart';
 import '../../../../core/theme/faji_colors.dart';
 import '../../data/models/whats_on_item.dart';
 
-class WhatsOnCard extends StatefulWidget {
+class WhatsOnCard extends StatelessWidget {
   const WhatsOnCard({
     super.key,
     required this.item,
     required this.width,
+    this.height = 165,
     required this.saved,
-    required this.onSaved,
-    required this.onCtaPressed,
+    this.onSaved,
+    this.onCtaPressed,
   });
 
   final WhatsOnItem item;
   final double width;
+  final double height;
   final bool saved;
-  final ValueChanged<bool> onSaved;
-  final VoidCallback onCtaPressed;
-
-  @override
-  State<WhatsOnCard> createState() => _WhatsOnCardState();
-}
-
-class _WhatsOnCardState extends State<WhatsOnCard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _heartAnimation = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 180),
-    lowerBound: .84,
-    upperBound: 1.08,
-    value: 1,
-  );
-
-  @override
-  void dispose() {
-    _heartAnimation.dispose();
-    super.dispose();
-  }
-
-  void _toggleSaved() {
-    HapticFeedback.lightImpact();
-    _heartAnimation.forward(from: .84).then((_) => _heartAnimation.reverse());
-    widget.onSaved(!widget.saved);
-  }
+  final ValueChanged<bool>? onSaved;
+  final VoidCallback? onCtaPressed;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: widget.width,
-      height: 185,
+      width: width,
+      height: height,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(18),
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.asset(
-              widget.item.image,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                color: FajiColors.border,
-                child: const Icon(
-                  Icons.image_not_supported_outlined,
-                  color: FajiColors.textSecondary,
-                ),
+            if (item.image.trim().isEmpty)
+              const _WhatsOnImageFallback()
+            else
+              Image.asset(
+                item.image,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const _WhatsOnImageFallback(),
               ),
-            ),
-            DecoratedBox(
+            const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: .08),
-                    Colors.black.withValues(alpha: .15),
-                    Colors.black.withValues(alpha: .88),
-                  ],
-                  stops: const [0, .42, 1],
+                  colors: [Color(0x22000000), Color(0xE6000000)],
                 ),
               ),
             ),
             Positioned(
               top: 10,
               left: 10,
-              child: _CategoryPill(label: widget.item.category),
+              child: _CategoryPill(label: item.category),
             ),
-            Positioned(
-              top: 8,
-              right: 8,
-              child: ScaleTransition(
-                scale: _heartAnimation,
+            if (onSaved != null)
+              Positioned(
+                top: 6,
+                right: 6,
                 child: Material(
                   color: Colors.white,
                   shape: const CircleBorder(),
-                  child: InkWell(
-                    onTap: _toggleSaved,
-                    customBorder: const CircleBorder(),
-                    child: SizedBox(
-                      width: 40,
-                      height: 40,
-                      child: Icon(
-                        widget.saved ? Icons.favorite : Icons.favorite_border,
-                        color: FajiColors.primary,
-                        size: 21,
-                      ),
+                  child: IconButton(
+                    tooltip: saved ? 'Remove from saved' : 'Save item',
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      onSaved!(!saved);
+                    },
+                    icon: Icon(
+                      saved ? Icons.favorite : Icons.favorite_border,
+                      color: FajiColors.primary,
+                      size: 20,
                     ),
                   ),
                 ),
               ),
-            ),
             Positioned(
-              left: 13,
+              left: 12,
               right: 10,
-              bottom: 11,
+              bottom: 10,
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    widget.item.promoText,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: .35,
+                  if (item.promoText?.trim().isNotEmpty == true) ...[
+                    Text(
+                      item.promoText!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: .3,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
+                    const SizedBox(height: 3),
+                  ],
                   Text(
-                    widget.item.title,
-                    maxLines: 1,
+                    item.title,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 18,
+                      fontSize: 16,
+                      height: 1.1,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(height: 5),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          widget.item.subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 7),
-                      Semantics(
-                        button: true,
-                        label: widget.item.ctaText,
-                        child: FilledButton(
-                          onPressed: widget.onCtaPressed,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: FajiColors.primary,
-                            minimumSize: const Size(0, 28),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
+                  if (item.subtitle.trim().isNotEmpty ||
+                      item.ctaText?.trim().isNotEmpty == true) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        if (item.subtitle.trim().isNotEmpty)
+                          Expanded(
+                            child: Text(
+                              item.subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 11,
+                              ),
                             ),
                           ),
-                          child: Text(
-                            widget.item.ctaText,
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
+                        if (item.ctaText?.trim().isNotEmpty == true) ...[
+                          if (item.subtitle.trim().isNotEmpty)
+                            const SizedBox(width: 7),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 105),
+                            child: OutlinedButton(
+                              onPressed: onCtaPressed,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: const BorderSide(color: Colors.white70),
+                                minimumSize: const Size(48, 40),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                ),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: Text(
+                                item.ctaText!,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 10),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                    ],
-                  ),
+                        ],
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -187,28 +164,45 @@ class _WhatsOnCardState extends State<WhatsOnCard>
   }
 }
 
+class _WhatsOnImageFallback extends StatelessWidget {
+  const _WhatsOnImageFallback();
+
+  @override
+  Widget build(BuildContext context) => const ColoredBox(
+    color: FajiColors.secondary,
+    child: Center(
+      child: Icon(
+        Icons.event_outlined,
+        color: FajiColors.textSecondary,
+        size: 30,
+      ),
+    ),
+  );
+}
+
 class _CategoryPill extends StatelessWidget {
   const _CategoryPill({required this.label});
 
   final String label;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: .58),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white24),
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(maxWidth: 150, minHeight: 32),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+    decoration: BoxDecoration(
+      color: Colors.black.withValues(alpha: .58),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: Colors.white24),
+    ),
+    child: Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
       ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
+    ),
+  );
 }

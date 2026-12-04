@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -54,23 +55,53 @@ void main() {
       expect(await store.read(key: key), null);
     },
   );
-  test('logout revokes server session before deleting local token', () async {
-    final store = const FlutterSecureStorage();
-    await store.write(key: key, value: 'session');
+  test('unauthenticated credential 401 is not reported as expired session',
+      () async {
     final auth = FajiAuthClient(
       baseUrl: 'https://api.example.test',
-      storage: store,
       client: MockClient((request) async {
-        expect(await store.read(key: key), 'session');
-        expect(request.url.path, '/api/auth/sign-out');
-        return http.Response('{}', 200);
+        expect(request.url.path, '/api/auth/sign-in/email');
+        expect(request.headers['authorization'], isNull);
+        return http.Response(
+          jsonEncode({
+            'error': {'code': 'UNAUTHORIZED', 'requestId': 'req-test'}
+          }),
+          401,
+          headers: {'content-type': 'application/json'},
+        );
       }),
     );
-    await auth.signOut();
-    expect(await store.read(key: key), null);
+    await expectLater(
+      auth.signIn('person@example.test', 'safe-test-password'),
+      throwsA(
+        isA<FajiAuthException>()
+            .having((error) => error.kind, 'kind', FajiAuthFailureKind.other)
+            .having((error) => error.message, 'message',
+                isNot(contains('session is no longer valid'))),
+      ),
+    );
   });
   test(
-    'network failure during logout keeps token available for revocation retry',
+    'logout removes local token before requesting server revocation',
+    () async {
+      final store = const FlutterSecureStorage();
+      await store.write(key: key, value: 'session');
+      final auth = FajiAuthClient(
+        baseUrl: 'https://api.example.test',
+        storage: store,
+        client: MockClient((request) async {
+          expect(await store.read(key: key), null);
+          expect(request.url.path, '/api/auth/sign-out');
+          expect(request.headers['authorization'], 'Bearer session');
+          return http.Response('{}', 200);
+        }),
+      );
+      await auth.signOut();
+      expect(await store.read(key: key), null);
+    },
+  );
+  test(
+    'failed remote logout clears credentials and cannot restore after restart',
     () async {
       final store = const FlutterSecureStorage();
       await store.write(key: key, value: 'session');
@@ -79,8 +110,188 @@ void main() {
         storage: store,
         client: MockClient((request) async => http.Response('{}', 503)),
       );
-      await expectLater(auth.signOut(), throwsA(isA<FajiAuthException>()));
-      expect(await store.read(key: key), 'session');
+      final result = await auth.signOutWithResult();
+      expect(result.localCredentialsRemoved, true);
+      expect(result.restartRestoreBlocked, true);
+      expect(result.remoteRevocationConfirmed, false);
+      expect(await store.read(key: key), null);
+
+      var requestCount = 0;
+      final restarted = FajiAuthClient(
+        baseUrl: 'https://api.example.test',
+        storage: store,
+        client: MockClient((_) async {
+          requestCount++;
+          return http.Response('{}', 200);
+        }),
+      );
+      expect(await restarted.session(), null);
+      expect(requestCount, 0);
+    },
+  );
+
+  test(
+    'shared signOut throws on unconfirmed revocation after local cleanup',
+    () async {
+      final store = const FlutterSecureStorage();
+      await store.write(key: key, value: 'session');
+      final auth = FajiAuthClient(
+        baseUrl: 'https://api.example.test',
+        storage: store,
+        client: MockClient((_) async => http.Response('{}', 503)),
+      );
+      await expectLater(
+        auth.signOut(),
+        throwsA(
+          isA<FajiAuthException>()
+              .having(
+                (error) => error.signOutResult,
+                'logout result',
+                isNotNull,
+              )
+              .having(
+                (error) => error.signOutResult!.localCredentialsRemoved,
+                'local credentials removed',
+                true,
+              )
+              .having(
+                (error) => error.signOutResult!.remoteRevocationConfirmed,
+                'remote revocation confirmed',
+                false,
+              ),
+        ),
+      );
+      expect(await store.read(key: key), null);
+    },
+  );
+
+  test('failed local deletion leaves a non-secret restore block', () async {
+    final tokenStore = _MemoryTokenStorage({'$key': 'session'})
+      ..failDelete = true;
+    final auth = FajiAuthClient(
+      baseUrl: 'https://api.example.test',
+      tokenStorage: tokenStore,
+      client: MockClient((request) async {
+        expect(request.url.path, '/api/auth/sign-out');
+        expect(request.headers['authorization'], 'Bearer session');
+        return http.Response('{}', 200);
+      }),
+    );
+    final result = await auth.signOutWithResult();
+    expect(result.localCredentialsRemoved, false);
+    expect(result.restartRestoreBlocked, true);
+    expect(result.remoteRevocationConfirmed, true);
+    expect(tokenStore.values['$key'], 'session');
+
+    tokenStore.failDelete = false;
+    var requestCount = 0;
+    final restarted = FajiAuthClient(
+      baseUrl: 'https://api.example.test',
+      tokenStorage: tokenStore,
+      client: MockClient((_) async {
+        requestCount++;
+        return http.Response('{}', 200);
+      }),
+    );
+    expect(await restarted.session(), null);
+    expect(requestCount, 0);
+    expect(tokenStore.values, isEmpty);
+  });
+
+  test('double secure-storage failure cannot guarantee restart logout',
+      () async {
+    final tokenStore = _MemoryTokenStorage({'$key': 'session'})
+      ..failWrite = true
+      ..failDelete = true;
+    final auth = FajiAuthClient(
+      baseUrl: 'https://api.example.test',
+      tokenStorage: tokenStore,
+      client: MockClient((_) async => http.Response('{}', 503)),
+    );
+
+    final result = await auth.signOutWithResult();
+
+    expect(result.localCredentialsRemoved, false);
+    expect(result.restartRestoreBlocked, false);
+    expect(result.remoteRevocationConfirmed, false);
+    expect(tokenStore.values[key], 'session');
+  });
+
+  test(
+    'storage read failure denies restoration without an API request',
+    () async {
+      final tokenStore = _MemoryTokenStorage({'$key': 'session'})
+        ..failRead = true;
+      var requestCount = 0;
+      final auth = FajiAuthClient(
+        baseUrl: 'https://api.example.test',
+        tokenStorage: tokenStore,
+        client: MockClient((_) async {
+          requestCount++;
+          return http.Response('{}', 200);
+        }),
+      );
+      await expectLater(
+        auth.session(),
+        throwsA(
+          isA<FajiAuthException>().having(
+            (error) => error.kind,
+            'kind',
+            FajiAuthFailureKind.storage,
+          ),
+        ),
+      );
+      expect(requestCount, 0);
+    },
+  );
+
+  test('session token rotation is saved securely', () async {
+    final store = const FlutterSecureStorage();
+    await store.write(key: key, value: 'old-token');
+    final auth = FajiAuthClient(
+      baseUrl: 'https://api.example.test',
+      storage: store,
+      client: MockClient((request) async {
+        expect(request.headers['authorization'], 'Bearer old-token');
+        return http.Response('{}', 200, headers: {'set-auth-token': 'rotated'});
+      }),
+    );
+    await auth.session();
+    expect(await store.read(key: key), 'rotated');
+  });
+
+  test(
+    'stale refresh rotation cannot overwrite logout or a later sign-in',
+    () async {
+      final store = const FlutterSecureStorage();
+      await store.write(key: key, value: 'old-token');
+      final refreshResponse = Completer<http.Response>();
+      final auth = FajiAuthClient(
+        baseUrl: 'https://api.example.test',
+        storage: store,
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('/get-session')) {
+            return refreshResponse.future;
+          }
+          if (request.url.path.endsWith('/sign-out'))
+            return http.Response('{}', 200);
+          if (request.url.path.endsWith('/sign-in/email')) {
+            return http.Response(jsonEncode({'token': 'new-token'}), 200);
+          }
+          throw StateError('Unexpected request');
+        }),
+      );
+      final refresh = auth.session();
+      await Future<void>.delayed(Duration.zero);
+      final logout = auth.signOutWithResult();
+      final logoutResult = await logout;
+      expect(logoutResult.remoteRevocationConfirmed, true);
+      await auth.signIn('user@example.test', 'safe-test-password');
+      refreshResponse.complete(
+        http.Response('{}', 200, headers: {'set-auth-token': 'stale-rotation'}),
+      );
+      await refresh;
+      expect(await store.read(key: key), 'new-token');
     },
   );
   test(
@@ -114,51 +325,105 @@ void main() {
     const store = FlutterSecureStorage();
     await store.write(key: key, value: 'old-session');
     final auth = FajiAuthClient(
-        baseUrl: 'https://api.example.test',
-        storage: store,
-        client: MockClient((request) async {
-          if (request.url.path == '/api/auth/sign-in/email')
-            return http.Response(jsonEncode({'twoFactorRedirect': true}), 200,
-                headers: {
-                  'set-cookie':
-                      'better-auth.two_factor=challenge; HttpOnly; Secure; SameSite=Lax'
-                });
-          expect(request.url.path, '/api/auth/two-factor/verify-totp');
-          expect(request.headers['cookie'], 'better-auth.two_factor=challenge');
-          expect(request.headers['authorization'], null);
-          return http.Response(jsonEncode({'token': 'new-session'}), 200);
-        }));
+      baseUrl: 'https://api.example.test',
+      storage: store,
+      client: MockClient((request) async {
+        if (request.url.path == '/api/auth/sign-in/email')
+          return http.Response(
+            jsonEncode({'twoFactorRedirect': true}),
+            200,
+            headers: {
+              'set-cookie':
+                  'better-auth.two_factor=challenge; HttpOnly; Secure; SameSite=Lax',
+            },
+          );
+        expect(request.url.path, '/api/auth/two-factor/verify-totp');
+        expect(request.headers['cookie'], 'better-auth.two_factor=challenge');
+        expect(request.headers['authorization'], null);
+        return http.Response(jsonEncode({'token': 'new-session'}), 200);
+      }),
+    );
     await expectLater(
-        auth.signIn('user@example.test', 'password'),
-        throwsA(isA<FajiAuthException>()
-            .having((e) => e.mfaRequired, 'mfaRequired', true)));
+      auth.signIn('user@example.test', 'password'),
+      throwsA(
+        isA<FajiAuthException>().having(
+          (e) => e.mfaRequired,
+          'mfaRequired',
+          true,
+        ),
+      ),
+    );
     expect(auth.challengePending, true);
     expect(await store.readAll(), isEmpty);
     await auth.verifyMfa('123456');
     expect(auth.challengePending, false);
     expect(await store.read(key: key), 'new-session');
   });
-  test('expired get-session response drops saved token without granting access',
-      () async {
-    const store = FlutterSecureStorage();
-    await store.write(key: key, value: 'expired');
-    final auth = FajiAuthClient(
+  test(
+    'expired get-session response drops saved token without granting access',
+    () async {
+      const store = FlutterSecureStorage();
+      await store.write(key: key, value: 'expired');
+      final auth = FajiAuthClient(
         baseUrl: 'https://api.example.test',
         storage: store,
-        client: MockClient((_) async => http.Response('null', 200)));
-    expect(await auth.session(), null);
-    expect(await store.readAll(), isEmpty);
-  });
-  test('transport failure preserves a session for a later restore attempt',
-      () async {
-    const store = FlutterSecureStorage();
-    await store.write(key: key, value: 'valid');
-    final auth = FajiAuthClient(
+        client: MockClient((_) async => http.Response('null', 200)),
+      );
+      expect(await auth.session(), null);
+      expect(await store.readAll(), isEmpty);
+    },
+  );
+  test(
+    'transport failure preserves a session for a later restore attempt',
+    () async {
+      const store = FlutterSecureStorage();
+      await store.write(key: key, value: 'valid');
+      final auth = FajiAuthClient(
         baseUrl: 'https://api.example.test',
         storage: store,
         client: MockClient(
-            (_) async => throw http.ClientException('network unavailable')));
-    await expectLater(auth.session(), throwsA(isA<http.ClientException>()));
-    expect(await store.read(key: key), 'valid');
-  });
+          (_) async => throw http.ClientException('network unavailable'),
+        ),
+      );
+      await expectLater(
+        auth.session(),
+        throwsA(
+          isA<FajiAuthException>().having(
+            (error) => error.kind,
+            'kind',
+            FajiAuthFailureKind.network,
+          ),
+        ),
+      );
+      expect(await store.read(key: key), 'valid');
+    },
+  );
+}
+
+class _MemoryTokenStorage implements FajiSessionTokenStorage {
+  _MemoryTokenStorage([Map<String, String>? initial])
+      : values = Map<String, String>.of(initial ?? const {});
+
+  final Map<String, String> values;
+  bool failRead = false;
+  bool failWrite = false;
+  bool failDelete = false;
+
+  @override
+  Future<String?> read(String key) async {
+    if (failRead) throw StateError('private storage failure');
+    return values[key];
+  }
+
+  @override
+  Future<void> write(String key, String value) async {
+    if (failWrite) throw StateError('private storage failure');
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    if (failDelete) throw StateError('private storage failure');
+    values.remove(key);
+  }
 }
