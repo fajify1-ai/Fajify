@@ -16,9 +16,11 @@ class PlaceholderLoginScreen extends StatelessWidget {
     super.key,
     required this.title,
     required this.subtitle,
+    this.badge,
   });
   final String title;
   final String subtitle;
+  final String? badge;
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(backgroundColor: Colors.transparent),
@@ -46,6 +48,26 @@ class PlaceholderLoginScreen extends StatelessWidget {
               subtitle,
               style: const TextStyle(color: FajiColors.textSecondary),
             ),
+            if (badge != null) ...[
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: FajiColors.secondary,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  badge!,
+                  style: const TextStyle(
+                    color: FajiColors.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

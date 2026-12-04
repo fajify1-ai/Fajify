@@ -1,0 +1,613 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/theme/faji_colors.dart';
+import '../../../core/theme/faji_tokens.dart';
+import '../../auth/application/auth_controller.dart';
+import '../../auth/presentation/auth_scope.dart';
+import '../../legal/presentation/legal_links_card.dart';
+import '../application/customer_profile_controller.dart';
+import '../domain/customer_profile.dart';
+
+class CustomerProfileContent extends StatefulWidget {
+  const CustomerProfileContent({super.key, this.onTickets});
+
+  final VoidCallback? onTickets;
+
+  @override
+  State<CustomerProfileContent> createState() => _CustomerProfileContentState();
+}
+
+class _CustomerProfileContentState extends State<CustomerProfileContent> {
+  AuthController? _auth;
+  CustomerProfileController? _profile;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = context
+        .dependOnInheritedWidgetOfExactType<AuthScope>()
+        ?.notifier;
+    if (identical(next, _auth)) return;
+    _profile?.dispose();
+    _auth = next;
+    _profile = next == null
+        ? null
+        : CustomerProfileController(next, next.customerProfileRepository);
+  }
+
+  @override
+  void dispose() {
+    _profile?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _profile ?? _NoopListenable.instance,
+    builder: (context, _) {
+      final controller = _profile;
+      final profile = controller?.profile;
+      return SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 150),
+          children: [
+            _profileCard(profile, controller),
+            const SizedBox(height: 20),
+            if (controller?.status == CustomerProfileStatus.loading)
+              const _ProfileLoading()
+            else if (controller?.status == CustomerProfileStatus.failure)
+              _ProfileFailure(
+                message: controller?.errorMessage ?? 'Profile is unavailable.',
+                onRetry: controller?.load,
+              )
+            else if (profile != null) ...[
+              _AccountInformation(profile: profile),
+              const SizedBox(height: 20),
+            ],
+            _menuCard(context),
+            const SizedBox(height: 16),
+            const Padding(
+              padding: EdgeInsets.only(left: 2, bottom: 9),
+              child: Text(
+                'Legal & privacy',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+              ),
+            ),
+            const LegalLinksCard(),
+            const SizedBox(height: 16),
+            _logoutCard(context),
+          ],
+        ),
+      );
+    },
+  );
+
+  Widget _profileCard(
+    CustomerProfile? profile,
+    CustomerProfileController? controller,
+  ) => Container(
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: FajiColors.surface,
+      borderRadius: BorderRadius.circular(FajiRadii.card),
+      border: const Border.fromBorderSide(BorderSide(color: FajiColors.border)),
+    ),
+    child: Row(
+      children: [
+        _Avatar(displayName: profile?.displayName),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                controller?.status == CustomerProfileStatus.loading
+                    ? 'Loading profile…'
+                    : controller?.status == CustomerProfileStatus.failure
+                    ? 'Profile unavailable'
+                    : profile?.displayName.isNotEmpty == true
+                    ? profile!.displayName
+                    : 'Name not provided',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: FajiColors.textPrimary,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                profile?.email ??
+                    (controller?.status == CustomerProfileStatus.loading
+                        ? 'Loading account…'
+                        : controller?.status == CustomerProfileStatus.failure
+                        ? ' '
+                        : 'Email unavailable'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: FajiColors.textSecondary,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 4),
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: FajiColors.background,
+            border: Border.all(color: FajiColors.border),
+          ),
+          child: IconButton(
+            tooltip: 'Edit display name',
+            constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+            padding: EdgeInsets.zero,
+            onPressed:
+                profile == null || controller == null || controller.isSaving
+                ? null
+                : () => _editProfile(context, controller, profile),
+            icon: const Icon(Icons.edit_outlined, size: 19),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _menuCard(BuildContext context) {
+    final rows =
+        <({IconData icon, String label, bool active, VoidCallback? onTap})>[
+          (
+            icon: Icons.confirmation_number_outlined,
+            label: 'My Tickets',
+            active: true,
+            onTap: widget.onTickets,
+          ),
+          (
+            icon: Icons.local_offer_outlined,
+            label: 'Offers & Promos',
+            active: false,
+            onTap: null,
+          ),
+          (
+            icon: Icons.group_add_outlined,
+            label: 'Invite Friends',
+            active: false,
+            onTap: null,
+          ),
+          (
+            icon: Icons.star_outline_rounded,
+            label: 'My Reviews',
+            active: false,
+            onTap: null,
+          ),
+          (
+            icon: Icons.notifications_none_rounded,
+            label: 'Notifications',
+            active: false,
+            onTap: null,
+          ),
+          (
+            icon: Icons.support_agent_outlined,
+            label: 'Help & Support',
+            active: false,
+            onTap: null,
+          ),
+          (
+            icon: Icons.security_outlined,
+            label: 'Account Security',
+            active: _auth != null,
+            onTap: _auth == null
+                ? null
+                : () => Navigator.of(context).pushNamed('/account-security'),
+          ),
+          (
+            icon: Icons.tune_rounded,
+            label: 'Settings',
+            active: false,
+            onTap: null,
+          ),
+        ];
+    return _ProfileCard(
+      child: Column(
+        children: [
+          for (var index = 0; index < rows.length; index++) ...[
+            _ProfileMenuRow(
+              icon: rows[index].icon,
+              label: rows[index].label,
+              enabled: rows[index].active,
+              onTap: rows[index].onTap,
+            ),
+            if (index < rows.length - 1)
+              const Divider(height: 1, indent: 68, color: Color(0xFFF3F3F3)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _logoutCard(BuildContext context) => _ProfileCard(
+    borderColor: const Color(0xFFFFE5E5),
+    child: ListTile(
+      minVerticalPadding: 10,
+      leading: const _MenuIcon(icon: Icons.logout_rounded),
+      title: const Text(
+        'Log Out',
+        style: TextStyle(
+          color: FajiColors.primary,
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      trailing: _auth?.isBusy == true
+          ? const SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : null,
+      enabled: _auth != null && _auth?.isBusy != true,
+      onTap: _auth == null || _auth?.isBusy == true
+          ? null
+          : () => _auth!.signOut(),
+    ),
+  );
+
+  Future<void> _editProfile(
+    BuildContext context,
+    CustomerProfileController controller,
+    CustomerProfile profile,
+  ) async {
+    var input = profile.displayName;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: FajiColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(FajiRadii.sheet),
+        ),
+      ),
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          24,
+          20,
+          24,
+          24 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+        ),
+        child: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: FajiColors.border,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'Edit profile',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 18),
+                TextFormField(
+                  initialValue: profile.displayName,
+                  onChanged: (value) => input = value,
+                  autofocus: true,
+                  maxLength: 120,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.done,
+                  decoration: const InputDecoration(
+                    labelText: 'Display name',
+                    hintText: 'Enter your display name',
+                  ),
+                ),
+                if (controller.errorMessage != null) ...[
+                  const SizedBox(height: 6),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      controller.errorMessage!,
+                      style: const TextStyle(color: FajiColors.error),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: controller.isSaving
+                      ? null
+                      : () async {
+                          final saved = await controller.updateDisplayName(
+                            input,
+                          );
+                          if (saved && sheetContext.mounted) {
+                            Navigator.of(sheetContext).pop();
+                          }
+                        },
+                  child: controller.isSaving
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Save changes'),
+                ),
+                TextButton(
+                  onPressed: controller.isSaving
+                      ? null
+                      : () => Navigator.of(sheetContext).pop(),
+                  child: const Text('Cancel'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountInformation extends StatelessWidget {
+  const _AccountInformation({required this.profile});
+  final CustomerProfile profile;
+
+  @override
+  Widget build(BuildContext context) => _ProfileCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 15, 16, 7),
+          child: Text(
+            'Account information',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+          ),
+        ),
+        _InformationRow(
+          icon: Icons.mail_outline_rounded,
+          label: 'Email',
+          value: profile.email ?? 'Not provided',
+        ),
+        _InformationRow(
+          icon: Icons.calendar_month_outlined,
+          label: 'Customer since',
+          value: _monthYear(profile.createdAt),
+          last: true,
+        ),
+      ],
+    ),
+  );
+
+  String _monthYear(DateTime date) {
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    return '${months[date.toLocal().month - 1]} ${date.toLocal().year}';
+  }
+}
+
+class _InformationRow extends StatelessWidget {
+  const _InformationRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.last = false,
+  });
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+    decoration: BoxDecoration(
+      border: last
+          ? null
+          : const Border(bottom: BorderSide(color: Color(0xFFF3F3F3))),
+    ),
+    child: Row(
+      children: [
+        Icon(icon, size: 19, color: FajiColors.primary),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: FajiColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ProfileLoading extends StatelessWidget {
+  const _ProfileLoading();
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(vertical: 24),
+    child: Center(
+      child: Semantics(
+        label: 'Loading customer profile',
+        child: CircularProgressIndicator(color: FajiColors.primary),
+      ),
+    ),
+  );
+}
+
+class _ProfileFailure extends StatelessWidget {
+  const _ProfileFailure({required this.message, required this.onRetry});
+  final String message;
+  final VoidCallback? onRetry;
+  @override
+  Widget build(BuildContext context) => _ProfileCard(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            message,
+            style: const TextStyle(color: FajiColors.textSecondary),
+          ),
+          if (onRetry != null) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Retry'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.displayName});
+  final String? displayName;
+
+  @override
+  Widget build(BuildContext context) {
+    final initials = (displayName ?? '')
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .take(2)
+        .map((part) => part.characters.first.toUpperCase())
+        .join();
+    return Container(
+      width: 72,
+      height: 72,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: FajiColors.primary, width: 3),
+        color: FajiColors.secondary,
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        initials.isEmpty ? '•' : initials,
+        semanticsLabel: 'Profile avatar placeholder',
+        style: const TextStyle(
+          color: FajiColors.primary,
+          fontWeight: FontWeight.w900,
+          fontSize: 18,
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard({
+    required this.child,
+    this.borderColor = FajiColors.border,
+  });
+  final Widget child;
+  final Color borderColor;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: FajiColors.surface,
+    shape: RoundedRectangleBorder(
+      side: BorderSide(color: borderColor),
+      borderRadius: BorderRadius.circular(FajiRadii.card),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
+}
+
+class _ProfileMenuRow extends StatelessWidget {
+  const _ProfileMenuRow({
+    required this.icon,
+    required this.label,
+    required this.enabled,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    minVerticalPadding: 7,
+    leading: _MenuIcon(icon: icon),
+    title: Text(
+      label,
+      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+    ),
+    subtitle: enabled
+        ? null
+        : const Text('Not available yet', style: TextStyle(fontSize: 11)),
+    trailing: Icon(
+      enabled ? Icons.chevron_right_rounded : Icons.lock_outline_rounded,
+      size: 20,
+      color: FajiColors.textSecondary,
+    ),
+    enabled: enabled,
+    onTap: onTap,
+  );
+}
+
+class _MenuIcon extends StatelessWidget {
+  const _MenuIcon({required this.icon});
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 40,
+    height: 40,
+    decoration: BoxDecoration(
+      color: FajiColors.secondary,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    alignment: Alignment.center,
+    child: Icon(icon, size: 20, color: FajiColors.primary),
+  );
+}
+
+class _NoopListenable extends ChangeNotifier {
+  static final instance = _NoopListenable();
+}

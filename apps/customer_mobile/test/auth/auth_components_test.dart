@@ -6,11 +6,15 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faji_app/core/theme/faji_colors.dart';
 import 'package:faji_app/core/theme/faji_theme.dart';
+import 'package:faji_app/core/theme/faji_tokens.dart';
+import 'package:faji_app/core/theme/faji_typography.dart';
 import 'package:faji_app/features/auth/domain/auth_input.dart';
+import 'package:faji_app/features/auth/presentation/screens/deferred_auth_features_screen.dart';
 import 'package:faji_app/features/auth/presentation/widgets/auth_error_message.dart';
 import 'package:faji_app/features/auth/presentation/widgets/auth_form_layout.dart';
 import 'package:faji_app/features/auth/presentation/widgets/auth_loading_indicator.dart';
 import 'package:faji_app/features/auth/presentation/widgets/auth_primary_button.dart';
+import 'package:faji_app/features/auth/presentation/widgets/auth_segmented_control.dart';
 import 'package:faji_app/features/auth/presentation/widgets/faji_auth_text_field.dart';
 import 'package:faji_app/main.dart';
 import 'package:faji_app/features/auth/application/auth_controller.dart';
@@ -62,35 +66,31 @@ void main() {
     },
   );
 
-  testWidgets('login, registration and recovery compose the shared controls', (
-    tester,
-  ) async {
-    final controller = AuthController(FakeAuthRepository());
-    addTearDown(controller.dispose);
-    await tester.pumpWidget(FajiApp(authController: controller));
-    await tester.pumpAndSettle();
-    navigatorKey.currentState!.pushNamed(FajiRoutes.userLogin);
-    await tester.pumpAndSettle();
-    expect(find.byType(AuthFormLayout), findsOneWidget);
-    expect(find.byType(FajiAuthTextField), findsNWidgets(2));
-    expect(find.byType(AuthPrimaryButton), findsOneWidget);
-    await tester.tap(find.text('Register'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AuthFormLayout), findsOneWidget);
-    expect(find.byType(FajiAuthTextField), findsNWidgets(8));
-    expect(find.byType(AuthPrimaryButton), findsOneWidget);
-    navigatorKey.currentState!.pushNamed(FajiRoutes.forgotPassword);
-    await tester.pumpAndSettle();
-    expect(find.byType(AuthFormLayout), findsOneWidget);
-    expect(find.byType(FajiAuthTextField), findsOneWidget);
-    expect(find.byType(AuthPrimaryButton), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'invalid');
-    await tester.tap(find.text('Send reset link'));
-    await tester.pumpAndSettle();
-    expect(find.text('Enter a valid email'), findsOneWidget);
-    expect(find.byType(AuthErrorMessage), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'login and registration compose controls; recovery stays paused',
+    (tester) async {
+      final controller = AuthController(FakeAuthRepository());
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(FajiApp(authController: controller));
+      await tester.pumpAndSettle();
+      navigatorKey.currentState!.pushNamed(FajiRoutes.userLogin);
+      await tester.pumpAndSettle();
+      expect(find.byType(AuthFormLayout), findsOneWidget);
+      expect(find.byType(FajiAuthTextField), findsNWidgets(2));
+      expect(find.byType(AuthPrimaryButton), findsOneWidget);
+      await tester.tap(find.text('Register'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AuthFormLayout), findsOneWidget);
+      expect(find.byType(FajiAuthTextField), findsNWidgets(8));
+      expect(find.byType(AuthPrimaryButton), findsOneWidget);
+      navigatorKey.currentState!.pushNamed(FajiRoutes.forgotPassword);
+      await tester.pumpAndSettle();
+      expect(find.byType(DeferredAuthFeaturesScreen), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Send reset link'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'sign-in fields stay visible with the production browser-capable repository',
@@ -238,6 +238,89 @@ void main() {
     expect(reused, orderedEquals(original));
   });
 
+  testWidgets('auth field exposes focused and validation states', (
+    tester,
+  ) async {
+    final controller = TextEditingController();
+    final form = GlobalKey<FormState>();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        home: Scaffold(
+          body: Form(
+            key: form,
+            child: FajiAuthTextField(
+              controller: controller,
+              hint: 'Email address',
+              validator: (value) => value!.isEmpty ? 'Required' : null,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(TextFormField));
+    await tester.pumpAndSettle();
+    var input = tester.widget<InputDecorator>(find.byType(InputDecorator));
+    expect(input.decoration.focusedBorder?.borderSide.color, FajiColors.focus);
+    form.currentState!.validate();
+    await tester.pumpAndSettle();
+    input = tester.widget<InputDecorator>(find.byType(InputDecorator));
+    expect(input.decoration.errorBorder?.borderSide.color, FajiColors.error);
+    expect(find.text('Required'), findsOneWidget);
+  });
+
+  testWidgets('auth controls expose disabled state without invoking actions', (
+    tester,
+  ) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        home: Scaffold(
+          body: Column(
+            children: [
+              AuthPrimaryButton(
+                label: 'Continue',
+                enabled: false,
+                onTap: () => calls++,
+              ),
+              AuthSegmentedControl(
+                registerSelected: false,
+                enabled: false,
+                onChanged: (_) => calls++,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final button = tester.widget<InkWell>(find.byType(InkWell).first);
+    expect(button.onTap, isNull);
+    final disabledTab = tester.widget<InkWell>(find.byType(InkWell).last);
+    expect(disabledTab.onTap, isNull);
+    expect(calls, 0);
+  });
+
+  test(
+    'design themes register local Montserrat families and semantic tokens',
+    () {
+      expect(
+        FajiTheme.light.textTheme.bodyMedium?.fontFamily,
+        FajiTypography.bodyFamily,
+      );
+      expect(
+        FajiTheme.light.textTheme.headlineSmall?.fontFamily,
+        FajiTypography.headingFamily,
+      );
+      expect(FajiTheme.dark.brightness, Brightness.dark);
+      expect(FajiColors.primary, const Color(0xFFFA3F38));
+      expect(FajiColors.background, const Color(0xFFF8F8F8));
+      expect(FajiColors.success, isNot(FajiColors.error));
+      expect(FajiSizes.authButtonHeight, greaterThanOrEqualTo(48));
+    },
+  );
+
   testWidgets('sheet button matches the light sign-in reference', (
     tester,
   ) async {
@@ -245,24 +328,33 @@ void main() {
       tester,
       AnimatedScale(
         scale: 1,
-        duration: const Duration(milliseconds: 120),
-        child: Material(
-          color: FajiColors.primary,
-          borderRadius: BorderRadius.circular(16),
-          elevation: 5,
-          shadowColor: FajiColors.primary.withValues(alpha: .35),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: () {},
-            child: const SizedBox(
-              height: 56,
-              child: Center(
-                child: Text(
-                  'Sign In',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
+        duration: FajiMotion.fast,
+        child: Container(
+          decoration: const BoxDecoration(
+            borderRadius: BorderRadius.all(Radius.circular(FajiRadii.button)),
+            boxShadow: [FajiShadows.authPrimary],
+          ),
+          child: Material(
+            color: FajiColors.primary,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(FajiRadii.button),
+              side: const BorderSide(color: Colors.transparent, width: 2),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(FajiRadii.button),
+              onTap: () {},
+              focusColor: FajiColors.primary.withValues(alpha: .12),
+              child: SizedBox(
+                height: FajiSizes.authButtonHeight,
+                child: Center(
+                  child: Text(
+                    'Sign In',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),

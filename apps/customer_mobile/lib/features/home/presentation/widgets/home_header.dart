@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/theme/faji_colors.dart';
+import '../../../../core/theme/faji_typography.dart';
 
 class HomeHeader extends StatefulWidget {
   const HomeHeader({super.key, this.repository});
@@ -110,7 +111,8 @@ class _HomeHeaderState extends State<HomeHeader> {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: FajiColors.textPrimary,
-                        fontSize: 21,
+                        fontFamily: FajiTypography.bodyFamily,
+                        fontSize: 20,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -135,7 +137,8 @@ class _HomeHeaderState extends State<HomeHeader> {
                         key: ValueKey('loading'),
                         style: TextStyle(
                           color: FajiColors.textSecondary,
-                          fontSize: 15,
+                          fontFamily: FajiTypography.bodyFamily,
+                          fontSize: 14,
                         ),
                       )
                     : Text(
@@ -145,7 +148,8 @@ class _HomeHeaderState extends State<HomeHeader> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: FajiColors.textSecondary,
-                          fontSize: 15,
+                          fontFamily: FajiTypography.bodyFamily,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -190,13 +194,13 @@ class _ProfileAvatar extends StatelessWidget {
     if (url == null || url.isEmpty) return fallback;
 
     return CircleAvatar(
-      radius: 28,
+      radius: 24,
       backgroundColor: FajiColors.surface,
       child: ClipOval(
         child: Image.network(
           url,
-          width: 56,
-          height: 56,
+          width: 48,
+          height: 48,
           fit: BoxFit.cover,
           loadingBuilder: (context, child, progress) =>
               progress == null ? child : fallback,
@@ -223,7 +227,7 @@ class _InitialsAvatar extends StatelessWidget {
         ? 'F'
         : parts.take(2).map((part) => part[0]).join().toUpperCase();
     return CircleAvatar(
-      radius: 28,
+      radius: 24,
       backgroundColor: FajiColors.surface,
       child: Text(
         initials,
@@ -250,30 +254,22 @@ class _NotificationButton extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         customBorder: const CircleBorder(),
-        child: SizedBox(
-          width: 50,
-          height: 50,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              const Icon(
-                Icons.notifications_none_rounded,
-                color: FajiColors.textPrimary,
-                size: 27,
-              ),
-              Positioned(
-                right: 10,
-                top: 9,
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: const BoxDecoration(
-                    color: FajiColors.primary,
-                    shape: BoxShape.circle,
-                  ),
+        child: Tooltip(
+          message: 'Notifications unavailable',
+          child: Semantics(
+            label: 'Notifications, unavailable',
+            button: true,
+            child: const SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: Icon(
+                  Icons.notifications_none_rounded,
+                  color: FajiColors.primary,
+                  size: 22,
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),

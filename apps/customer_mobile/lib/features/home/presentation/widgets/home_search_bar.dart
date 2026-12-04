@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/faji_colors.dart';
+import '../../../../core/theme/faji_typography.dart';
 
 class HomeSearchBar extends StatelessWidget {
   const HomeSearchBar({
@@ -9,10 +10,12 @@ class HomeSearchBar extends StatelessWidget {
     required this.onChanged,
     required this.onFilter,
     required this.filterActive,
+    this.onSubmitted,
   });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onSubmitted;
   final VoidCallback onFilter;
   final bool filterActive;
 
@@ -25,69 +28,98 @@ class HomeSearchBar extends StatelessWidget {
             height: 52,
             decoration: BoxDecoration(
               color: FajiColors.surface,
-              borderRadius: BorderRadius.circular(26),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: FajiColors.border),
             ),
             child: TextField(
+              key: const ValueKey('home-search-field'),
               controller: controller,
               onChanged: onChanged,
+              onSubmitted: onSubmitted,
               style: const TextStyle(
+                fontFamily: FajiTypography.bodyFamily,
                 color: FajiColors.textPrimary,
-                fontSize: 16,
+                fontSize: 15,
               ),
               cursorColor: FajiColors.primary,
               textInputAction: TextInputAction.search,
-              decoration: const InputDecoration(
-                hintText: 'Search restaurants, venues, events...',
-                hintStyle: TextStyle(
+              keyboardType: TextInputType.text,
+              textCapitalization: TextCapitalization.sentences,
+              maxLength: 120,
+              decoration: InputDecoration(
+                hintText: 'Search venues and experiences',
+                hintStyle: const TextStyle(
+                  fontFamily: FajiTypography.bodyFamily,
                   color: FajiColors.textSecondary,
-                  fontSize: 14,
+                  fontSize: 13,
                 ),
-                prefixIcon: Icon(
+                prefixIcon: const Icon(
                   Icons.search_rounded,
-                  size: 24,
+                  size: 22,
                   color: FajiColors.textSecondary,
+                  semanticLabel: 'Search',
+                ),
+                suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: controller,
+                  builder: (context, value, _) => value.text.trim().isEmpty
+                      ? const SizedBox.shrink()
+                      : IconButton(
+                          key: const ValueKey('home-search-clear'),
+                          tooltip: 'Clear search',
+                          onPressed: () {
+                            controller.clear();
+                            onChanged('');
+                          },
+                          icon: const Icon(Icons.close_rounded, size: 19),
+                        ),
                 ),
                 border: InputBorder.none,
-                contentPadding: EdgeInsets.only(top: 14, right: 16),
+                focusedBorder: InputBorder.none,
+                counterText: '',
+                contentPadding: const EdgeInsets.symmetric(vertical: 15),
               ),
             ),
           ),
         ),
         const SizedBox(width: 10),
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Material(
-              color: FajiColors.surface,
-              shape: const CircleBorder(),
-              child: InkWell(
-                onTap: onFilter,
-                customBorder: const CircleBorder(),
-                child: const SizedBox(
-                  width: 52,
-                  height: 52,
-                  child: Icon(
-                    Icons.tune_rounded,
-                    size: 24,
-                    color: FajiColors.textPrimary,
+        Semantics(
+          button: true,
+          label: filterActive ? 'Filters, active' : 'Open filters',
+          child: Stack(
+            children: [
+              Material(
+                color: FajiColors.surface,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  key: const ValueKey('home-filter-open'),
+                  onTap: onFilter,
+                  customBorder: const CircleBorder(),
+                  child: const SizedBox(
+                    width: 52,
+                    height: 52,
+                    child: Icon(
+                      Icons.tune_rounded,
+                      size: 22,
+                      color: FajiColors.textPrimary,
+                    ),
                   ),
                 ),
               ),
-            ),
-            if (filterActive)
-              Positioned(
-                right: 1,
-                top: 1,
-                child: Container(
-                  width: 12,
-                  height: 12,
-                  decoration: const BoxDecoration(
-                    color: FajiColors.primary,
-                    shape: BoxShape.circle,
+              if (filterActive)
+                Positioned(
+                  right: 1,
+                  top: 1,
+                  child: Container(
+                    width: 11,
+                    height: 11,
+                    decoration: const BoxDecoration(
+                      color: FajiColors.primary,
+                      shape: BoxShape.circle,
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ],
     );

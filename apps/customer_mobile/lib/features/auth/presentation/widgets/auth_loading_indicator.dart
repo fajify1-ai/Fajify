@@ -19,7 +19,7 @@ class AuthLoadingIndicator extends StatelessWidget {
   Widget build(BuildContext context) {
     final indicator = CircularProgressIndicator(
       strokeWidth: strokeWidth,
-      color: color,
+      color: color ?? Theme.of(context).colorScheme.primary,
       semanticsLabel: label,
     );
     return size == null

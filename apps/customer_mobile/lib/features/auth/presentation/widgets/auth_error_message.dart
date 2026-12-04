@@ -10,7 +10,13 @@ class AuthErrorMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Semantics(liveRegion: true, child: Text(message, style: style));
+      Semantics(
+        liveRegion: true,
+        child: Text(
+          message,
+          style: style ?? TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      );
 }
 
 enum AuthMessagePresentation { sheet, page }
@@ -29,8 +35,8 @@ void showAuthMessage(
       content: AuthErrorMessage(
         message,
         style: sheet
-            ? const TextStyle(
-                color: Colors.white,
+                ? TextStyle(
+                    color: Colors.white,
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
               )

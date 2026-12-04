@@ -15,16 +15,11 @@ void main() {
       await tester.pumpAndSettle();
       navigatorKey.currentState!.pushNamed(FajiRoutes.forgotPassword);
       await tester.pumpAndSettle();
-      expect(find.byType(TextField), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'user@example.test');
-      await tester.tap(find.text('Send reset link'));
-      await tester.pumpAndSettle();
       expect(
-        find.textContaining(
-          'Password recovery is awaiting the shared identity integration.',
-        ),
+        find.textContaining('Password recovery is temporarily unavailable'),
         findsOneWidget,
       );
+      expect(find.byType(TextField), findsNothing);
     },
   );
 
@@ -72,16 +67,84 @@ void main() {
   });
 
   testWidgets(
-    'named customer route denies access without initializing a provider',
+    'signed-out named customer route opens auth without building private UI',
     (tester) async {
       await tester.pumpWidget(const FajiApp());
       await tester.pumpAndSettle();
-      navigatorKey.currentState!.pushNamed(FajiRoutes.userHome);
+      navigatorKey.currentState!.pushNamed(FajiRoutes.customerProfile);
       await tester.pumpAndSettle();
-      expect(find.text('Login as a user'), findsOneWidget);
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.text('Edit profile'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('business-only identity is denied Customer route access', (
+    tester,
+  ) async {
+    final repository = FakeAuthRepository()
+      ..session = AuthSession(
+        subject: 'business-only',
+        provider: IdentityProvider.betterAuth,
+        expiresAt: DateTime.now().add(const Duration(seconds: 5)),
+        emailVerified: true,
+        customerAccess: false,
+      );
+    final controller = AuthController(repository);
+    await controller.restore();
+    addTearDown(controller.dispose);
+    addTearDown(repository.changes.close);
+
+    await tester.pumpWidget(FajiApp(authController: controller));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    navigatorKey.currentState!.pushNamed(FajiRoutes.customerProfile);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('This account does not have Customer access.'),
+      findsOneWidget,
+    );
+    expect(find.text('Edit profile'), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('switching accounts removes the previous customer route stack', (
+    tester,
+  ) async {
+    AuthSession account(String subject) => AuthSession(
+      subject: subject,
+      provider: IdentityProvider.betterAuth,
+      expiresAt: DateTime.now().add(const Duration(seconds: 10)),
+      emailVerified: true,
+      customerAccess: true,
+    );
+
+    final repository = FakeAuthRepository()..session = account('customer-a');
+    final controller = AuthController(repository);
+    await controller.restore();
+    addTearDown(controller.dispose);
+    addTearDown(repository.changes.close);
+
+    await tester.pumpWidget(FajiApp(authController: controller));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    navigatorKey.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Customer A private route')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Customer A private route'), findsOneWidget);
+
+    repository.changes.add(account('customer-b'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Customer A private route'), findsNothing);
+    expect(find.text('Search venues and experiences'), findsOneWidget);
+    expect(navigatorKey.currentState!.canPop(), isFalse);
+    await tester.pump(const Duration(seconds: 11));
+  });
 
   testWidgets('logout clears directly pushed customer pages from the stack', (
     tester,
@@ -113,5 +176,37 @@ void main() {
     expect(find.text('nested customer page'), findsNothing);
     expect(find.text('Login as a user'), findsOneWidget);
     expect(navigatorKey.currentState!.canPop(), isFalse);
+  });
+
+  testWidgets('Profile logout clears Customer history and Android Back', (
+    tester,
+  ) async {
+    final repository = FakeAuthRepository()
+      ..session = AuthSession(
+        subject: 'profile-logout-user',
+        provider: IdentityProvider.betterAuth,
+        expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        emailVerified: true,
+        customerAccess: true,
+      );
+    final controller = AuthController(repository);
+    addTearDown(controller.dispose);
+    addTearDown(repository.changes.close);
+
+    await tester.pumpWidget(FajiApp(authController: controller));
+    await tester.pumpAndSettle();
+    expect(find.text('Search venues and experiences'), findsOneWidget);
+
+    await tester.tap(find.text('Profile').last);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -1200));
+    await tester.pumpAndSettle();
+    expect(find.text('Log Out'), findsOneWidget);
+
+    await tester.tap(find.text('Log Out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Login as a user'), findsOneWidget);
+    expect(navigatorKey.currentState!.canPop(), isFalse);
+    expect(controller.canAccessCustomer, isFalse);
   });
 }

@@ -124,9 +124,52 @@ void main() {
       await controller.signOut();
       repository.changes.add(session());
       expect(controller.canAccessCustomer, isFalse);
-      expect(controller.state.failure?.code, AuthErrorCode.operationFailed);
+      expect(controller.state.status, AuthStatus.logoutUnconfirmed);
+      expect(controller.state.failure?.code, AuthErrorCode.logoutUnconfirmed);
     },
   );
+
+  test(
+    'unconfirmed remote logout keeps local Customer access closed',
+    () async {
+      repository.session = session();
+      await controller.restore();
+      repository.logoutResult = const AuthLogoutResult(
+        localCredentialsRemoved: true,
+        restartRestoreBlocked: true,
+        remoteRevocationConfirmed: false,
+      );
+      await controller.signOut();
+      expect(controller.state.status, AuthStatus.logoutUnconfirmed);
+      expect(controller.state.failure?.code, AuthErrorCode.logoutUnconfirmed);
+      expect(controller.canAccessCustomer, isFalse);
+    },
+  );
+
+  test('new sign-in wins over a late logout response', () async {
+    repository.session = session();
+    await controller.restore();
+    final pendingLogout = Completer<AuthLogoutResult>();
+    repository.pendingLogout = pendingLogout;
+    final logout = controller.signOut();
+    expect(controller.canAccessCustomer, isFalse);
+
+    repository.failure = null;
+    repository.session = session();
+    await controller.signIn('test@example.invalid', 'test-only');
+    expect(controller.canAccessCustomer, isTrue);
+
+    pendingLogout.complete(
+      const AuthLogoutResult(
+        localCredentialsRemoved: true,
+        restartRestoreBlocked: true,
+        remoteRevocationConfirmed: false,
+      ),
+    );
+    await logout;
+    expect(controller.canAccessCustomer, isTrue);
+    expect(controller.state.status, AuthStatus.authenticated);
+  });
 
   testWidgets(
     'expiry removes access without waiting for a new provider event',
@@ -166,11 +209,42 @@ void main() {
       repository.pendingRestore = Completer<AuthSession?>();
       final refresh = controller.refresh();
       expect(controller.canAccessCustomer, isTrue);
+      expect(controller.isRevalidating, isTrue);
       repository.pendingRestore!.complete(session());
       await refresh;
       expect(controller.canAccessCustomer, isTrue);
+      expect(controller.isRevalidating, isFalse);
     },
   );
+
+  test('temporary refresh outage does not masquerade as revocation', () async {
+    repository.session = session();
+    await controller.restore();
+    repository.failure = const AuthFailure(
+      AuthErrorCode.network,
+      'The service is temporarily unavailable.',
+    );
+
+    await controller.refresh();
+
+    expect(controller.state.status, AuthStatus.authenticated);
+    expect(controller.state.failure?.code, AuthErrorCode.network);
+    expect(controller.canAccessCustomer, isTrue);
+    expect(controller.isRevalidating, isFalse);
+  });
+
+  test('concurrent refresh requests share one backend validation', () async {
+    repository.session = session();
+    await controller.restore();
+    repository.pendingRestore = Completer<AuthSession?>();
+    final first = controller.refresh();
+    final second = controller.refresh();
+    expect(repository.refreshCalls, 1);
+    repository.pendingRestore!.complete(session());
+    await Future.wait([first, second]);
+    expect(controller.canAccessCustomer, isTrue);
+    expect(repository.refreshCalls, 1);
+  });
 
   test('provider sign-out invalidates the current customer session', () async {
     repository.session = session();
@@ -191,12 +265,13 @@ void main() {
   });
 
   test(
-    'unconfigured recovery is explicit and does not change a valid session',
+    'deferred recovery does not call the provider or change a valid session',
     () async {
       repository.session = session();
       await controller.restore();
       final failure = await controller.requestRecovery();
       expect(failure?.code, AuthErrorCode.providerUnavailable);
+      expect(repository.recoveryCalls, 0);
       expect(controller.canAccessCustomer, isTrue);
     },
   );
@@ -225,5 +300,4 @@ void main() {
     disposable.dispose();
     expect(disposable.canAccessCustomer, isFalse);
   });
-
 }

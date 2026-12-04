@@ -27,6 +27,8 @@ enum AuthStatus {
   authenticating,
   authenticated,
   verificationRequired,
+  accessDenied,
+  logoutUnconfirmed,
   expired,
   signingOut,
   failure,
@@ -42,6 +44,10 @@ enum AuthErrorCode {
   providerUnavailable,
   operationFailed,
   verificationRequired,
+  accessDenied,
+  sessionInvalid,
+  logoutUnconfirmed,
+  storageUnavailable,
 }
 
 class AuthFailure implements Exception {
@@ -65,4 +71,17 @@ class AuthState {
       session!.subject.isNotEmpty &&
       session!.customerAccess &&
       !session!.isExpired(now);
+}
+
+/// Distinguishes local credential removal from confirmed server revocation.
+class AuthLogoutResult {
+  const AuthLogoutResult({
+    required this.localCredentialsRemoved,
+    required this.restartRestoreBlocked,
+    required this.remoteRevocationConfirmed,
+  });
+
+  final bool localCredentialsRemoved;
+  final bool restartRestoreBlocked;
+  final bool remoteRevocationConfirmed;
 }

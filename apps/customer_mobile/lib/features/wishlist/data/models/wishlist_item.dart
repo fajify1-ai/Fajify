@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import '../../../home/data/models/home_business.dart';
+import '../../../home/data/models/discovery_presentations.dart';
 import '../../../home/data/models/whats_on_item.dart';
 import '../../../plans/data/models/plan_option.dart';
 
@@ -38,18 +38,21 @@ class WishlistItem {
   final bool isPlaceholder;
   final DateTime createdAt;
 
-  factory WishlistItem.fromBusiness(HomeBusiness business) => WishlistItem(
-    id: 'venue_${business.id}',
-    sourceId: business.id,
+  factory WishlistItem.fromVenue(VenueSummary venue) => WishlistItem(
+    id: 'venue_${venue.id}',
+    sourceId: venue.id,
     sourceType: WishlistSourceType.venue,
-    businessId: business.id,
-    title: business.businessName,
-    imageUrl: business.imageUrl,
-    category: business.category,
-    location: business.location,
-    price: business.priceMin,
-    rating: business.rating,
-    isPlaceholder: business.isPlaceholder,
+    businessId: venue.businessId,
+    title: venue.name,
+    // Venue list summaries do not include media or a price.
+    imageUrl: '',
+    category: 'Venue',
+    location: venue.address?.trim().isNotEmpty == true
+        ? venue.address!.trim()
+        : venue.city,
+    price: null,
+    rating: venue.verifiedAverageRating,
+    isPlaceholder: false,
     createdAt: DateTime.now(),
   );
 

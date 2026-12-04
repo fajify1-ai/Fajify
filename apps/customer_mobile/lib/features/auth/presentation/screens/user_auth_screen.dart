@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,9 +8,12 @@ import '../../../../core/theme/faji_colors.dart';
 import '../../../../main.dart';
 import '../../domain/auth_repository.dart';
 import '../../domain/auth_input.dart';
+import '../../domain/auth_session.dart';
+import '../../domain/deferred_auth_features.dart';
 import '../widgets/auth_error_message.dart';
 import '../widgets/auth_form_layout.dart';
 import '../auth_scope.dart';
+import '../customer_auth_navigation.dart';
 import '../widgets/auth_status_view.dart';
 import '../widgets/auth_divider.dart';
 import '../widgets/auth_primary_button.dart';
@@ -82,31 +86,37 @@ class _UserAuthScreenState extends State<UserAuthScreen>
     Navigator.of(context).pop();
   }
 
-  void _google() {
-    HapticFeedback.lightImpact();
-    _message('Google sign-in will be connected later.');
-  }
-
   Future<void> _signIn() async {
     if (signingIn || !(_signInForm.currentState?.validate() ?? false)) return;
     final email = _email.text.trim();
     final auth = AuthScope.of(context);
     setState(() => signingIn = true);
     await auth.signIn(email, _signPassword.text);
+    var secondFactorUnavailable = false;
     if (mounted && auth.needsSecondFactor) {
-      final result = await showDialog<({String code, bool backup})>(
-        context: context,
-        builder: (_) => const _SecondFactorDialog(),
-      );
-      if (result != null)
-        await auth.verifySecondFactor(result.code, backup: result.backup);
+      if (DeferredAuthFeatures.enabled) {
+        final result = await showDialog<({String code, bool backup})>(
+          context: context,
+          builder: (_) => const _SecondFactorDialog(),
+        );
+        if (result != null) {
+          await auth.verifySecondFactor(result.code, backup: result.backup);
+        }
+      } else {
+        auth.cancelSecondFactor();
+        secondFactorUnavailable = true;
+      }
     }
     if (!mounted) return;
     _signPassword.clear();
     setState(() => signingIn = false);
+    if (secondFactorUnavailable) {
+      _message(
+        'Multi-factor sign-in is temporarily unavailable during development.',
+      );
+    }
     if (auth.canAccessCustomer) {
-      Navigator.of(context)
-          .pushNamedAndRemoveUntil(FajiRoutes.userHome, (route) => false);
+      continueToCustomerDestination(context, auth);
     }
     // AuthStatusView keeps denied, pending, and failed attempts visible inline.
   }
@@ -125,7 +135,7 @@ class _UserAuthScreenState extends State<UserAuthScreen>
     setState(() => registering = true);
     await auth.register(
       LegacyRegistration(
-        email: _regEmail.text,
+        email: AuthInput.normalizeEmail(_regEmail.text),
         password: _regPassword.text,
         fullName: _name.text,
         username: _username.text,
@@ -136,14 +146,13 @@ class _UserAuthScreenState extends State<UserAuthScreen>
       ),
     );
     if (!mounted) return;
-    _regPassword.clear();
-    _confirmPassword.clear();
-    setState(() => registering = false);
-    if (auth.canAccessCustomer) {
+    if (auth.state.status == AuthStatus.authenticated) {
       _regPassword.clear();
       _confirmPassword.clear();
-      Navigator.of(context)
-          .pushNamedAndRemoveUntil(FajiRoutes.userHome, (route) => false);
+    }
+    setState(() => registering = false);
+    if (auth.canAccessCustomer) {
+      continueToCustomerDestination(context, auth);
     } else {
       _message(
         auth.state.failure?.message ??
@@ -154,72 +163,75 @@ class _UserAuthScreenState extends State<UserAuthScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      resizeToAvoidBottomInset: true,
-      body: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                child: Container(color: Colors.black.withValues(alpha: .54)),
-              ),
-            ),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: AnimatedBuilder(
-                animation: _entry,
-                builder: (context, child) => FractionalTranslation(
-                  translation: Offset(
-                    0,
-                    1 - Curves.easeOutCubic.transform(_entry.value),
-                  ),
-                  child: child,
-                ),
-                child: _AuthSheet(
-                  register: register,
-                  registering: registering,
-                  signingIn: signingIn,
-                  onClose: _close,
-                  onTabChanged: (v) => setState(() => register = v),
-                  signInForm: _signInForm,
-                  registerForm: _registerForm,
-                  signInEmail: _email,
-                  signPassword: _signPassword,
-                  name: _name,
-                  username: _username,
-                  regEmail: _regEmail,
-                  phone: _phone,
-                  dob: _dob,
-                  address: _address,
-                  regPassword: _regPassword,
-                  confirmPassword: _confirmPassword,
-                  showSignPassword: showSignPassword,
-                  showRegPassword: showRegPassword,
-                  showConfirmPassword: showConfirmPassword,
-                  terms: terms,
-                  onSignPasswordToggle: () =>
-                      setState(() => showSignPassword = !showSignPassword),
-                  onRegPasswordToggle: () =>
-                      setState(() => showRegPassword = !showRegPassword),
-                  onConfirmPasswordToggle: () => setState(
-                    () => showConfirmPassword = !showConfirmPassword,
-                  ),
-                  onTermsChanged: (v) => setState(() => terms = v ?? false),
-                  onSignIn: _signIn,
-                  onRegister: _registerAccount,
-                  onGoogle: _google,
-                  onMessage: _message,
-                  requiredValidator: AuthInput.requiredValue,
-                  emailValidator: AuthInput.email,
-                  passwordValidator: AuthInput.registrationPassword,
+    return PopScope(
+      canPop: !registering && !signingIn,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        resizeToAvoidBottomInset: true,
+        body: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                  child: Container(color: Colors.black.withValues(alpha: .54)),
                 ),
               ),
-            ),
-          ],
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: AnimatedBuilder(
+                  animation: _entry,
+                  builder: (context, child) => FractionalTranslation(
+                    translation: Offset(
+                      0,
+                      MediaQuery.disableAnimationsOf(context)
+                          ? 0
+                          : 1 - Curves.easeOutCubic.transform(_entry.value),
+                    ),
+                    child: child,
+                  ),
+                  child: _AuthSheet(
+                    register: register,
+                    registering: registering,
+                    signingIn: signingIn,
+                    onClose: _close,
+                    onTabChanged: (v) => setState(() => register = v),
+                    signInForm: _signInForm,
+                    registerForm: _registerForm,
+                    signInEmail: _email,
+                    signPassword: _signPassword,
+                    name: _name,
+                    username: _username,
+                    regEmail: _regEmail,
+                    phone: _phone,
+                    dob: _dob,
+                    address: _address,
+                    regPassword: _regPassword,
+                    confirmPassword: _confirmPassword,
+                    showSignPassword: showSignPassword,
+                    showRegPassword: showRegPassword,
+                    showConfirmPassword: showConfirmPassword,
+                    terms: terms,
+                    onSignPasswordToggle: () =>
+                        setState(() => showSignPassword = !showSignPassword),
+                    onRegPasswordToggle: () =>
+                        setState(() => showRegPassword = !showRegPassword),
+                    onConfirmPasswordToggle: () => setState(
+                      () => showConfirmPassword = !showConfirmPassword,
+                    ),
+                    onTermsChanged: (v) => setState(() => terms = v ?? false),
+                    onSignIn: _signIn,
+                    onRegister: _registerAccount,
+                    onPhoneChanged: (_) => setState(() {}),
+                    emailValidator: AuthInput.email,
+                    passwordValidator: AuthInput.registrationPassword,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -255,9 +267,7 @@ class _AuthSheet extends StatelessWidget {
     required this.onTermsChanged,
     required this.onSignIn,
     required this.onRegister,
-    required this.onGoogle,
-    required this.onMessage,
-    required this.requiredValidator,
+    required this.onPhoneChanged,
     required this.emailValidator,
     required this.passwordValidator,
   });
@@ -281,25 +291,29 @@ class _AuthSheet extends StatelessWidget {
       onRegPasswordToggle,
       onConfirmPasswordToggle;
   final ValueChanged<bool?> onTermsChanged;
-  final VoidCallback onSignIn, onRegister, onGoogle;
-  final ValueChanged<String> onMessage;
-  final String? Function(String?, String) requiredValidator;
+  final VoidCallback onSignIn, onRegister;
+  final ValueChanged<String> onPhoneChanged;
   final String? Function(String?) emailValidator, passwordValidator;
 
   @override
   Widget build(BuildContext context) {
-    final height = MediaQuery.sizeOf(context).height;
+    final media = MediaQuery.of(context);
+    final height = media.size.height;
     // Keep the sheet fixed across both tabs. Register content scrolls inside
     // the available area instead of resizing the anchored sheet.
-    final panelHeight = register
+    final desiredHeight = register
         ? height * .92
         : (height * .57).clamp(540.0, height * .9);
+    final panelHeight = math.min(
+      desiredHeight,
+      math.max(240.0, height - media.viewInsets.bottom),
+    );
     return Container(
       height: panelHeight,
       width: double.infinity,
       decoration: const BoxDecoration(
         color: FajiColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: SafeArea(
         top: false,
@@ -324,12 +338,12 @@ class _AuthSheet extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'FAJI ACCOUNT',
+                          'fajify Account',
                           style: TextStyle(
                             color: FajiColors.primary,
                             fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            letterSpacing: .3,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.1,
                           ),
                         ),
                         const SizedBox(height: 7),
@@ -337,26 +351,37 @@ class _AuthSheet extends StatelessWidget {
                           register ? 'Create your account' : 'Welcome back',
                           style: const TextStyle(
                             color: FajiColors.textPrimary,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w400,
+                            fontSize: 21,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  Material(
-                    color: const Color(0xFFF4F4F4),
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      onTap: onClose,
-                      customBorder: const CircleBorder(),
-                      child: const SizedBox(
-                        width: 32,
-                        height: 32,
-                        child: Icon(
-                          Icons.close,
-                          color: FajiColors.textSecondary,
-                          size: 19,
+                  Semantics(
+                    button: true,
+                    enabled: !registering && !signingIn,
+                    label: 'Close authentication sheet',
+                    child: SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Center(
+                        child: Material(
+                          color: const Color(0xFFF4F4F4),
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            onTap: registering || signingIn ? null : onClose,
+                            customBorder: const CircleBorder(),
+                            child: const SizedBox(
+                              width: 32,
+                              height: 32,
+                              child: Icon(
+                                Icons.close,
+                                color: FajiColors.textSecondary,
+                                size: 19,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -369,6 +394,7 @@ class _AuthSheet extends StatelessWidget {
               child: AuthSegmentedControl(
                 registerSelected: register,
                 onChanged: onTabChanged,
+                enabled: !registering && !signingIn,
               ),
             ),
             Expanded(
@@ -410,10 +436,8 @@ class _AuthSheet extends StatelessWidget {
                                 terms: terms,
                                 onTermsChanged: onTermsChanged,
                                 onCreate: onRegister,
+                                onPhoneChanged: onPhoneChanged,
                                 registering: registering,
-                                onGoogle: onGoogle,
-                                onMessage: onMessage,
-                                requiredValidator: requiredValidator,
                                 emailValidator: emailValidator,
                                 passwordValidator: passwordValidator,
                               )
@@ -429,7 +453,6 @@ class _AuthSheet extends StatelessWidget {
                                     Navigator.of(context)
                                         .pushNamed(FajiRoutes.forgotPassword),
                                 onSubmit: onSignIn,
-                                onGoogle: onGoogle,
                               ),
                       ),
                     ],
@@ -455,66 +478,69 @@ class _SignInFields extends StatelessWidget {
     required this.onPasswordToggle,
     required this.onForgot,
     required this.onSubmit,
-    required this.onGoogle,
   });
   final GlobalKey<FormState> form;
   final TextEditingController email, password;
   final bool showPassword, signingIn;
-  final VoidCallback onPasswordToggle, onForgot, onSubmit, onGoogle;
+  final VoidCallback onPasswordToggle, onForgot, onSubmit;
   @override
-  Widget build(BuildContext context) => AuthFormLayout(
-    formKey: form,
-    children: [
-      AuthStatusView(
-        state: AuthScope.of(context).state,
-        authenticatingMessage: signingIn ? 'Signing you in...' : null,
-      ),
-      _Label('EMAIL OR USERNAME'),
-      FajiAuthTextField(
-        controller: email,
-        hint: 'Enter your email',
-        keyboardType: TextInputType.emailAddress,
-        textInputAction: TextInputAction.next,
-        validator: (value) => AuthInput.email(value),
-        autofillHints: const [AutofillHints.username],
-      ),
-      const SizedBox(height: 18),
-      _Label('PASSWORD'),
-      FajiAuthTextField(
-        controller: password,
-        hint: 'Your password',
-        obscureText: !showPassword,
-        keyboardType: TextInputType.visiblePassword,
-        textInputAction: TextInputAction.done,
-        suffixIcon: IconButton(
-          onPressed: onPasswordToggle,
-          icon: Icon(
-            showPassword
-                ? Icons.visibility_outlined
-                : Icons.visibility_off_outlined,
-            color: FajiColors.textSecondary,
+  Widget build(BuildContext context) => AutofillGroup(
+    child: AuthFormLayout(
+      formKey: form,
+      children: [
+        AuthStatusView(
+          state: AuthScope.of(context).state,
+          authenticatingMessage: signingIn ? 'Signing you in...' : null,
+        ),
+        _Label('EMAIL ADDRESS'),
+        FajiAuthTextField(
+          controller: email,
+          hint: 'you@email.com',
+          keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
+          validator: (value) => AuthInput.email(value),
+          autofillHints: const [AutofillHints.email],
+        ),
+        const SizedBox(height: 18),
+        _Label('PASSWORD'),
+        FajiAuthTextField(
+          controller: password,
+          hint: 'Your password',
+          obscureText: !showPassword,
+          keyboardType: TextInputType.visiblePassword,
+          textInputAction: TextInputAction.done,
+          onFieldSubmitted: (_) => onSubmit(),
+          suffixIcon: IconButton(
+            tooltip: showPassword ? 'Hide password' : 'Show password',
+            onPressed: onPasswordToggle,
+            icon: Icon(
+              showPassword
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+              color: FajiColors.textSecondary,
+            ),
+          ),
+          validator: AuthInput.signInPassword,
+          autofillHints: const [AutofillHints.password],
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: onForgot,
+            child: const Text(
+              'Forgot password?',
+              style: TextStyle(color: FajiColors.primary, fontSize: 15),
+            ),
           ),
         ),
-        validator: AuthInput.signInPassword,
-        autofillHints: const [AutofillHints.password],
-      ),
-      Align(
-        alignment: Alignment.centerRight,
-        child: TextButton(
-          onPressed: onForgot,
-          child: const Text(
-            'Forgot password?',
-            style: TextStyle(color: FajiColors.primary, fontSize: 15),
-          ),
-        ),
-      ),
-      const SizedBox(height: 2),
-      AuthPrimaryButton(label: 'Sign In', onTap: onSubmit, busy: signingIn),
-      const SizedBox(height: 16),
-      const AuthDivider(),
-      const SizedBox(height: 16),
-      GoogleAuthButton(onTap: onGoogle),
-    ],
+        const SizedBox(height: 2),
+        AuthPrimaryButton(label: 'Sign In', onTap: onSubmit, busy: signingIn),
+        const SizedBox(height: 16),
+        const AuthDivider(),
+        const SizedBox(height: 16),
+        const GoogleAuthButton(),
+      ],
+    ),
   );
 }
 
@@ -538,9 +564,7 @@ class _RegisterFields extends StatelessWidget {
     required this.onConfirmToggle,
     required this.onTermsChanged,
     required this.onCreate,
-    required this.onGoogle,
-    required this.onMessage,
-    required this.requiredValidator,
+    required this.onPhoneChanged,
     required this.emailValidator,
     required this.passwordValidator,
   });
@@ -554,10 +578,9 @@ class _RegisterFields extends StatelessWidget {
       password,
       confirm;
   final bool showPassword, showConfirm, terms, registering;
-  final VoidCallback onPasswordToggle, onConfirmToggle, onCreate, onGoogle;
+  final VoidCallback onPasswordToggle, onConfirmToggle, onCreate;
+  final ValueChanged<String> onPhoneChanged;
   final ValueChanged<bool?> onTermsChanged;
-  final ValueChanged<String> onMessage;
-  final String? Function(String?, String) requiredValidator;
   final String? Function(String?) emailValidator, passwordValidator;
   Widget field(
     String label,
@@ -569,6 +592,9 @@ class _RegisterFields extends StatelessWidget {
     Widget? suffix,
     String? prefix,
     VoidCallback? onTap,
+    ValueChanged<String>? onChanged,
+    ValueChanged<String>? onFieldSubmitted,
+    Iterable<String>? autofillHints,
     bool readOnly = false,
     bool obscureText = false,
   }) => Padding(
@@ -586,6 +612,9 @@ class _RegisterFields extends StatelessWidget {
           suffixIcon: suffix,
           prefixText: prefix,
           onTap: onTap,
+          onChanged: onChanged,
+          onFieldSubmitted: onFieldSubmitted,
+          autofillHints: autofillHints,
           readOnly: readOnly,
           obscureText: obscureText,
         ),
@@ -593,126 +622,151 @@ class _RegisterFields extends StatelessWidget {
     ),
   );
   @override
-  Widget build(BuildContext context) => AuthFormLayout(
-    formKey: form,
-    children: [
-      field(
-        'FULL NAME',
-        name,
-        'e.g. Adaeze Okonkwo',
-        type: TextInputType.name,
-        action: TextInputAction.next,
-        validator: (value) {
-          final name = (value ?? '').trim();
-          if (name.split(RegExp(r'\s+')).length < 2) {
-            return 'Enter your first and last name.';
-          }
-          return null;
-        },
-      ),
-      field(
-        'USERNAME',
-        username,
-        'yourhandle',
-        type: TextInputType.text,
-        action: TextInputAction.next,
-        validator: (v) {
-          final e = requiredValidator(v, 'Username');
-          if (e != null) return e;
-          return v!.contains(' ') ? 'Username cannot contain spaces' : null;
-        },
-        prefix: '@ ',
-      ),
-      field(
-        'EMAIL ADDRESS',
-        email,
-        'you@email.com',
-        type: TextInputType.emailAddress,
-        action: TextInputAction.next,
-        validator: emailValidator,
-      ),
-      field(
-        'PHONE NUMBER',
-        phone,
-        '0801 234 5678',
-        type: TextInputType.phone,
-        action: TextInputAction.next,
-        validator: (v) => requiredValidator(v, 'Phone'),
-        prefix: '+234  ',
-      ),
-      field(
-        'DATE OF BIRTH',
-        dob,
-        'mm/dd/yyyy',
-        readOnly: true,
-        onTap: () => _pickDate(context),
-        suffix: IconButton(
-          onPressed: () => _pickDate(context),
-          icon: const Icon(Icons.calendar_today_outlined, size: 19),
+  Widget build(BuildContext context) => AutofillGroup(
+    child: AuthFormLayout(
+      formKey: form,
+      children: [
+        field(
+          'FULL NAME',
+          name,
+          'e.g. Adaeze Okonkwo',
+          type: TextInputType.name,
+          action: TextInputAction.next,
+          validator: (value) => AuthInput.requiredValue(value, 'Full name'),
         ),
-        validator: (v) => requiredValidator(v, 'Date of birth'),
-      ),
-      field(
-        'HOME ADDRESS',
-        address,
-        'Street, City, State',
-        type: TextInputType.streetAddress,
-        action: TextInputAction.next,
-        validator: (v) => requiredValidator(v, 'Address'),
-      ),
-      field(
-        'PASSWORD',
-        password,
-        'Min. 8 characters',
-        type: TextInputType.visiblePassword,
-        action: TextInputAction.next,
-        obscureText: !showPassword,
-        suffix: IconButton(
-          onPressed: onPasswordToggle,
-          icon: Icon(
-            showPassword
-                ? Icons.visibility_outlined
-                : Icons.visibility_off_outlined,
-            color: FajiColors.textSecondary,
+        field(
+          'USERNAME (OPTIONAL)',
+          username,
+          'yourhandle',
+          type: TextInputType.text,
+          action: TextInputAction.next,
+          validator: AuthInput.username,
+          prefix: '@ ',
+          autofillHints: const [AutofillHints.newUsername],
+        ),
+        field(
+          'EMAIL ADDRESS',
+          email,
+          'you@email.com',
+          type: TextInputType.emailAddress,
+          action: TextInputAction.next,
+          validator: emailValidator,
+          autofillHints: const [AutofillHints.email],
+        ),
+        field(
+          'PHONE NUMBER (OPTIONAL)',
+          phone,
+          phone.text.startsWith('+') || phone.text.startsWith('234')
+              ? '+234 801 234 5678 or +44 20 1234 5678'
+              : '0801 234 5678',
+          type: TextInputType.phone,
+          action: TextInputAction.next,
+          validator: AuthInput.registrationPhone,
+          prefix: phone.text.startsWith('+') || phone.text.startsWith('234')
+              ? null
+              : '+234  ',
+          onChanged: onPhoneChanged,
+        ),
+        field(
+          'DATE OF BIRTH (OPTIONAL)',
+          dob,
+          'DD/MM/YYYY',
+          readOnly: true,
+          onTap: () => _pickDate(context),
+          suffix: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: dob,
+            builder: (context, value, _) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (value.text.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Clear date of birth',
+                    onPressed: dob.clear,
+                    icon: const Icon(Icons.close, size: 19),
+                  ),
+                IconButton(
+                  tooltip: 'Choose date of birth',
+                  onPressed: () => _pickDate(context),
+                  icon: const Icon(Icons.calendar_today_outlined, size: 19),
+                ),
+              ],
+            ),
           ),
+          validator: AuthInput.registrationDateOfBirth,
         ),
-        validator: passwordValidator,
-      ),
-      field(
-        'CONFIRM PASSWORD',
-        confirm,
-        'Re-enter password',
-        type: TextInputType.visiblePassword,
-        action: TextInputAction.done,
-        obscureText: !showConfirm,
-        suffix: IconButton(
-          onPressed: onConfirmToggle,
-          icon: Icon(
-            showConfirm
-                ? Icons.visibility_outlined
-                : Icons.visibility_off_outlined,
-            color: FajiColors.textSecondary,
+        field(
+          'HOME ADDRESS (OPTIONAL)',
+          address,
+          'Street, City, State',
+          type: TextInputType.streetAddress,
+          action: TextInputAction.next,
+          validator: AuthInput.registrationAddress,
+        ),
+        field(
+          'PASSWORD',
+          password,
+          'Min. 12 characters',
+          type: TextInputType.visiblePassword,
+          action: TextInputAction.next,
+          obscureText: !showPassword,
+          suffix: IconButton(
+            tooltip: showPassword ? 'Hide password' : 'Show password',
+            onPressed: onPasswordToggle,
+            icon: Icon(
+              showPassword
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+              color: FajiColors.textSecondary,
+            ),
           ),
+          validator: passwordValidator,
+          autofillHints: const [AutofillHints.newPassword],
         ),
-        validator: (v) {
-          final e = passwordValidator(v);
-          return e ?? (v != password.text ? 'Passwords do not match' : null);
-        },
-      ),
-      RegistrationLegalAcknowledgement(value: terms, onChanged: onTermsChanged),
-      const SizedBox(height: 12),
-      AuthPrimaryButton(
-        label: 'Create Account',
-        onTap: onCreate,
-        busy: registering,
-      ),
-    ],
+        field(
+          'CONFIRM PASSWORD',
+          confirm,
+          'Re-enter password',
+          type: TextInputType.visiblePassword,
+          action: TextInputAction.done,
+          obscureText: !showConfirm,
+          suffix: IconButton(
+            tooltip: showConfirm
+                ? 'Hide password confirmation'
+                : 'Show password confirmation',
+            onPressed: onConfirmToggle,
+            icon: Icon(
+              showConfirm
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+              color: FajiColors.textSecondary,
+            ),
+          ),
+          onFieldSubmitted: (_) => onCreate(),
+          validator: (v) {
+            if (v == null || v.isEmpty) return 'Confirm password is required';
+            final e = passwordValidator(v);
+            return e ?? (v != password.text ? 'Passwords do not match' : null);
+          },
+          autofillHints: const [AutofillHints.newPassword],
+        ),
+        RegistrationLegalAcknowledgement(
+          value: terms,
+          onChanged: onTermsChanged,
+        ),
+        const SizedBox(height: 12),
+        AuthPrimaryButton(
+          label: 'Create Account',
+          onTap: onCreate,
+          busy: registering,
+        ),
+      ],
+    ),
   );
   Future<void> _pickDate(BuildContext context) async {
     final now = DateTime.now();
     final date = await showDatePicker(
       context: context,
-      initialDate: DateTime(now.year - 18),
+      initialDate: now,
       firstDate: DateTime(1900),
       lastDate: now,
       builder: (context, child) => Theme(
@@ -727,7 +781,7 @@ class _RegisterFields extends StatelessWidget {
     );
     if (date != null) {
       dob.text =
-          '${date.month.toString().padLeft(2, '0')}/${date.day.toString().padLeft(2, '0')}/${date.year}';
+          '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
     }
   }
 }

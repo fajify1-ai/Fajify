@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import '../domain/auth_repository.dart';
 import '../domain/auth_input.dart';
 import '../domain/auth_session.dart';
+import '../../profile/domain/customer_profile.dart';
+import '../domain/deferred_auth_features.dart';
 
 /// Owns client session state; providers own credential/token verification.
 class AuthController extends ChangeNotifier {
@@ -29,6 +31,7 @@ class AuthController extends ChangeNotifier {
   int _generation = 0;
   bool _disposed = false;
   bool _busy = false;
+  bool _isRevalidating = false;
   bool _listenEnabled = false;
   AuthState _state = const AuthState(AuthStatus.restoring);
   AuthState get state => _state;
@@ -41,6 +44,12 @@ class AuthController extends ChangeNotifier {
       _run(AuthStatus.restoring, _repository.refreshSession);
 
   bool get isBusy => _busy;
+  bool get isRevalidating => _isRevalidating;
+
+  CustomerProfileRepository? get customerProfileRepository =>
+      _repository is CustomerProfileRepository
+      ? _repository as CustomerProfileRepository
+      : null;
 
   Future<String> loadCustomerDisplayName() async {
     final provider = _repository;
@@ -72,6 +81,14 @@ class AuthController extends ChangeNotifier {
       backup: backup,
     ),
   );
+
+  void cancelSecondFactor() {
+    final provider = _repository;
+    if (provider is CustomerSecondFactor) {
+      (provider as CustomerSecondFactor).cancelSecondFactor();
+    }
+  }
+
   Future<void> signIn(String email, String password) async {
     final provider = _repository;
     if (provider is! CustomerPasswordSignIn) {
@@ -115,18 +132,48 @@ class AuthController extends ChangeNotifier {
     AuthStatus pending,
     Future<AuthSession?> Function() operation,
   ) async {
-    if (_disposed || _busy) return;
+    if (_disposed || (_busy && _state.status != AuthStatus.signingOut)) return;
     final generation = ++_generation;
+    final preserveAccessDuringCheck =
+        pending == AuthStatus.restoring && canAccessCustomer;
     _busy = true;
-    if (!(pending == AuthStatus.restoring && canAccessCustomer)) {
+    if (preserveAccessDuringCheck) {
+      _isRevalidating = true;
+      notifyListeners();
+    } else {
       _set(AuthState(pending));
     }
     try {
       final session = await operation();
       if (!_disposed && generation == _generation) _accept(session);
     } catch (error) {
-      if (!_disposed && generation == _generation) _fail(error);
+      if (!_disposed && generation == _generation) {
+        final currentSession = _state.session;
+        final temporaryFailure =
+            preserveAccessDuringCheck &&
+            error is AuthFailure &&
+            (error.code == AuthErrorCode.network ||
+                error.code == AuthErrorCode.rateLimited) &&
+            currentSession != null &&
+            !currentSession.isExpired(_clock());
+        if (temporaryFailure) {
+          _isRevalidating = false;
+          _set(
+            AuthState(
+              AuthStatus.authenticated,
+              session: currentSession,
+              failure: error,
+            ),
+          );
+        } else {
+          _fail(error);
+        }
+      }
     } finally {
+      if (generation == _generation && _isRevalidating) {
+        _isRevalidating = false;
+        notifyListeners();
+      }
       if (generation == _generation) _busy = false;
     }
   }
@@ -136,15 +183,42 @@ class AuthController extends ChangeNotifier {
     if (_disposed) return;
     final generation = ++_generation;
     _busy = true;
+    _isRevalidating = false;
     _listenEnabled = false;
     _set(const AuthState(AuthStatus.signingOut));
     try {
-      await _repository.signOut();
+      final result = await _repository.signOut();
       if (!_disposed && generation == _generation) {
-        _set(const AuthState(AuthStatus.signedOut));
+        final failure = !result.localCredentialsRemoved
+            ? const AuthFailure(
+                AuthErrorCode.storageUnavailable,
+                'Customer access is closed, but this device could not remove the saved sign-in. Retry secure sign-out before using this device again.',
+              )
+            : !result.remoteRevocationConfirmed
+            ? const AuthFailure(
+                AuthErrorCode.logoutUnconfirmed,
+                'You are signed out on this device, but server-side sign-out could not be confirmed. Connect to the internet and retry sign-out.',
+              )
+            : null;
+        _set(
+          AuthState(
+            failure == null
+                ? AuthStatus.signedOut
+                : AuthStatus.logoutUnconfirmed,
+            failure: failure,
+          ),
+        );
       }
     } catch (error) {
-      if (!_disposed && generation == _generation) _fail(error);
+      if (!_disposed && generation == _generation) {
+        final failure = error is AuthFailure
+            ? error
+            : const AuthFailure(
+                AuthErrorCode.logoutUnconfirmed,
+                'You are signed out on this device, but server-side revocation could not be confirmed. This device will not restore that saved session.',
+              );
+        _set(AuthState(AuthStatus.logoutUnconfirmed, failure: failure));
+      }
     } finally {
       if (generation == _generation) _busy = false;
     }
@@ -152,6 +226,12 @@ class AuthController extends ChangeNotifier {
 
   /// Missing recovery integration is explicit and does not mutate a session.
   Future<AuthFailure?> requestRecovery([String email = '']) async {
+    if (!DeferredAuthFeatures.enabled) {
+      return const AuthFailure(
+        AuthErrorCode.providerUnavailable,
+        'Password recovery is temporarily unavailable during development.',
+      );
+    }
     const unavailable = AuthFailure(
       AuthErrorCode.providerUnavailable,
       'Password recovery is awaiting the shared identity integration.',
@@ -180,6 +260,7 @@ class AuthController extends ChangeNotifier {
   }
 
   void _accept(AuthSession? session) {
+    _isRevalidating = false;
     _listenEnabled = true;
     if (session == null) {
       _set(const AuthState(AuthStatus.signedOut));
@@ -199,12 +280,20 @@ class AuthController extends ChangeNotifier {
   }
 
   void _fail(Object error) {
+    _isRevalidating = false;
     _listenEnabled = false;
+    final status = error is AuthFailure
+        ? switch (error.code) {
+            AuthErrorCode.verificationRequired =>
+              AuthStatus.verificationRequired,
+            AuthErrorCode.accessDenied => AuthStatus.accessDenied,
+            AuthErrorCode.sessionInvalid => AuthStatus.expired,
+            _ => AuthStatus.failure,
+          }
+        : AuthStatus.failure;
     _set(
       AuthState(
-        error is AuthFailure && error.code == AuthErrorCode.verificationRequired
-            ? AuthStatus.verificationRequired
-            : AuthStatus.failure,
+        status,
         failure: error is AuthFailure
             ? error
             : const AuthFailure(
@@ -217,6 +306,7 @@ class AuthController extends ChangeNotifier {
 
   void _set(AuthState state) {
     if (_disposed) return;
+    _isRevalidating = false;
     _expiry?.cancel();
     _expiry = null;
     _refreshTimer?.cancel();

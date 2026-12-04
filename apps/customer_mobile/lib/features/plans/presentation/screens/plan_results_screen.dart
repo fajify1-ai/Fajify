@@ -124,10 +124,7 @@ class _PlanResultsScreenState extends State<PlanResultsScreen> {
                 },
               ),
             ),
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: 16,
+            Positioned.fill(
               child: FloatingHomeNav(
                 currentItem: HomeNavItem.home,
                 showQuickActions: false,
