@@ -42,7 +42,20 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
     };
   const options:import('better-auth').BetterAuthOptions={secret,baseURL:this.baseURL,basePath:'/api/auth',trustedOrigins:origins,
    database:drizzleAdapter(drizzle(this.pool,{schema}),{provider:'pg',schema,transaction:true}),
+   emailVerification:emailEnabled?{
+    sendOnSignUp:true,
+    sendVerificationEmail:async({user,url})=>{
+     if(!mail)throw new APIError('SERVICE_UNAVAILABLE',{message:'Email verification delivery is not configured'});
+     await mail.sendMail({
+      from:process.env.AUTH_EMAIL_FROM??'Faji <auth@localhost>',
+      to:user.email,
+      subject:'Verify your Fajify email address',
+      text:`Verify your email address to secure your Fajify account:\n\n${url}\n\nIf you did not create this account, you can ignore this message.`
+     });
+    }
+   }:undefined,
    user:{additionalFields:{
+    accountType:{type:'string',required:true,validator:{input:z.enum(['customer','business','admin'])}},
     username:{type:'string',required:false,validator:{input:z.string().regex(/^[a-zA-Z0-9_.-]{3,40}$/)}},
     registrationPhone:{type:'string',required:false,validator:{input:z.string().regex(/^\+[1-9][0-9]{6,14}$/)}},
     dateOfBirth:{type:'string',required:false,validator:{input:z.iso.date()}},
@@ -57,9 +70,29 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
    hooks:{before:createAuthMiddleware(async ctx=>{
     if(ctx.path==='/sign-up/email'){
      if(process.env.FAJI_REGISTRATION_ENABLED==='false'||(['production','staging'].includes(process.env.NODE_ENV??'')&&process.env.FAJI_REGISTRATION_ENABLED!=='true'))throw new APIError('FORBIDDEN',{message:'Registration temporarily unavailable'});
+     if(!['customer','business'].includes(String(ctx.body?.accountType)))throw new APIError('BAD_REQUEST',{message:'Choose a Customer or Business account type'});
      if(ctx.body?.termsAccepted!==true)throw new APIError('BAD_REQUEST',{message:'Accept the Terms & Conditions to create an account'});
      // Compatibility with released native forms: profile phone is never a verified login identity.
      if(ctx.body?.phoneNumber){ctx.body.registrationPhone=ctx.body.phoneNumber;delete ctx.body.phoneNumber;}
+    }
+    if(ctx.path==='/update-user'&&Object.hasOwn(ctx.body??{},'accountType'))
+     throw new APIError('FORBIDDEN',{message:'Account type cannot be changed'});
+    if(ctx.path==='/sign-in/email'){
+     const email=typeof ctx.body?.email==='string'?ctx.body.email.trim().toLowerCase():'';
+     const selectedType=ctx.headers?.get('x-faji-auth-audience');
+     const account=await this.pool.query<{account_type:string|null}>(
+      'SELECT a.account_type FROM auth_user u JOIN account_access a ON a.identity_subject=u.id WHERE lower(u.email)=lower($1)',
+      [email]);
+     if(account.rowCount!==1||!['customer','business','admin'].includes(selectedType??'')||account.rows[0].account_type!==selectedType)
+      throw new APIError('UNAUTHORIZED',{message:'Invalid email or password for this experience'});
+    }
+    if(['/phone-number/send-otp','/phone-number/verify'].includes(ctx.path)&&!ctx.body?.updatePhoneNumber){
+     const selectedType=ctx.headers?.get('x-faji-auth-audience');
+     const account=await this.pool.query<{account_type:string|null}>(
+      'SELECT a.account_type FROM auth_user u JOIN account_access a ON a.identity_subject=u.id WHERE u.phone_number=$1',
+      [ctx.body?.phoneNumber]);
+     if(account.rowCount!==1||!['customer','business'].includes(selectedType??'')||account.rows[0].account_type!==selectedType)
+      throw new APIError('UNAUTHORIZED',{message:'This phone number cannot sign in to this experience'});
     }
     if(ctx.path==='/get-session')return;
     if(ctx.path?.startsWith('/phone-number/')&&ctx.body?.phoneNumber&&!/^\+[1-9][0-9]{6,14}$/.test(ctx.body.phoneNumber))throw new APIError('BAD_REQUEST',{message:'Use an international phone number'});
@@ -106,10 +139,14 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
   const result=await this.auth.api.getSession({headers});
   if(!result)throw new UnauthorizedException();
   const proof=await this.pool.query<{step_up_at:Date|null}>('SELECT step_up_at FROM auth_session WHERE id=$1',[result.session.id]);
-  const roles=await this.pool.query<{role:string}>('SELECT role FROM application_roles WHERE identity_subject=$1',[result.user.id]);
+  const [roles,accountType]=await Promise.all([
+   this.pool.query<{role:string}>('SELECT role FROM application_roles WHERE identity_subject=$1',[result.user.id]),
+   this.pool.query<{account_type:'customer'|'business'|'admin'|null}>('SELECT account_type FROM account_access WHERE identity_subject=$1',[result.user.id])
+  ]);
+  if(accountType.rowCount!==1)throw new UnauthorizedException();
   return {subject:result.user.id,issuer:this.baseURL,audience:['faji-api'],
    expiresAt:Math.floor(result.session.expiresAt.getTime()/1000),issuedAt:Math.floor(result.session.createdAt.getTime()/1000),
-   authTime:proof.rows[0]?.step_up_at?Math.floor(proof.rows[0].step_up_at.getTime()/1000):undefined,sessionId:result.session.id,roles:roles.rows.map(r=>r.role)};
+   authTime:proof.rows[0]?.step_up_at?Math.floor(proof.rows[0].step_up_at.getTime()/1000):undefined,sessionId:result.session.id,roles:roles.rows.map(r=>r.role),accountType:accountType.rows[0].account_type};
  }
  async requireStepUp(sessionId:string,userId:string){
   const r=await this.pool.query(`SELECT 1 FROM auth_session s JOIN auth_user u ON u.id=s.user_id WHERE s.id=$1 AND s.user_id=$2 AND s.expires_at>now() AND s.step_up_at>now()-interval '5 minutes' AND (NOT u.two_factor_enabled OR s.mfa_verified_at>now()-interval '5 minutes')`,[sessionId,userId]);

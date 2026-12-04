@@ -13,7 +13,7 @@ Fajify is **one customer-facing product** across each delivery platform:
 - **Administration** is a separate internal web console; the existing development hostname is `admin-dev.fajify.com`. It is not an entry point for ordinary public users.
 - **One shared NestJS API** at `https://api.fajify.com`, using embedded Better Auth and PostgreSQL/PostGIS. Redis/BullMQ support backend operations.
 
-One account may have multiple roles. Role selection changes the experience, not the identity provider; backend authorization enforces memberships, approvals, and scope. MFA enrollment remains optional, with privileged step-up as required. No Keycloak runtime or hosted identity redirect.
+Each public identity has exactly one immutable account category: **Customer** or **Business**. The selected experience is captured at registration and checked again at sign-in; the same credentials cannot authenticate into the other experience. Business membership, application approval, and owner privileges remain separate checks and are never granted by selecting the Business category alone. Legacy identities are assigned a category only when their existing records provide exclusive evidence; ambiguous identities remain blocked from both experiences until an audited administrator resolution. Internal Admin identities use a separate `admin` category for sign-in isolation, while privileged roles and scoped authorization continue to control access to administration. MFA enrollment remains optional, with privileged step-up as required. No Keycloak runtime or hosted identity redirect.
 
 ## Implementation boundary and migration
 

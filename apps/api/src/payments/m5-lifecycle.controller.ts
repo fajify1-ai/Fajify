@@ -4,6 +4,7 @@ import {ApiBearerAuth,ApiBody,ApiOkResponse,ApiParam,ApiQuery,ApiResponse,ApiPro
 import {IsBoolean,IsEmail,IsIn,IsInt,IsOptional,IsString,IsUUID,Length,Matches,Max,Min} from 'class-validator';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import {PrivilegedGuard} from '../auth/privileged.guard';
 import {AdminRateGuard} from '../auth/admin-rate.guard';
 import {CustomerWriteGuard} from '../customer/customer-write.guard';
@@ -133,7 +134,7 @@ class M5TicketPage {
 function page<T>(rows:T[],q:PageQuery){return {items:rows.slice(0,q.limit),nextOffset:rows.length>q.limit?q.offset+q.limit:null};}
 @ApiResponse({status:409,description:'Purchase, policy, capacity or financial state conflict; refresh before retry'}) @ApiResponse({status:503,description:'Provider or signing configuration unavailable; an ambiguous provider write requires reconciliation'})
 @ApiTags('customer-finance') @ApiBearerAuth('session')
-@Controller({path:'customer',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard)
+@Controller({path:'customer',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard) @RequireAccountType('customer')
 export class M5CustomerController {
  constructor(@Inject(CommerceLifecycle)readonly commerce:CommerceLifecycle,@Inject(FinancialOperations)readonly finance:FinancialOperations){}
  @Post('paid-holds') @HttpCode(200) @ApiBody({type:M5HoldInput}) @ApiOkResponse({type:M5HoldResponse})
@@ -154,7 +155,7 @@ export class M5CustomerController {
  async tickets(@Req()r:IdentityRequest,@Query(strict(PageQuery))q:PageQuery){return page(await this.commerce.tickets(r.identity.subject,q.limit+1,q.offset),q);}
 }
 @ApiTags('merchant-finance') @ApiBearerAuth('session')
-@Controller({path:'businesses/:businessId',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard)
+@Controller({path:'businesses/:businessId',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard) @RequireAccountType('business')
 export class M5MerchantController {
  constructor(@Inject(CommerceLifecycle)readonly commerce:CommerceLifecycle,@Inject(FinancialOperations)readonly finance:FinancialOperations){}
  @paginated() @Get('finance') @Header('Cache-Control','no-store') @ApiParam({name:'businessId',format:'uuid'}) @ApiOkResponse({schema:M5_MERCHANT_SCHEMA})

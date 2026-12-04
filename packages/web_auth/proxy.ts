@@ -1,7 +1,7 @@
 import 'server-only';
 import {isIP} from 'node:net';
 import {NextRequest} from 'next/server';
-import {authConfiguration,authCookies} from './config';
+import {authConfiguration,authCookies,trustedUpstreamOrigin} from './config';
 const privateFields=new Set(['token','accessToken','refreshToken','idToken','password']);
 function publicResult(value:unknown):unknown{
  if(Array.isArray(value))return value.map(publicResult);
@@ -14,12 +14,17 @@ export async function proxyAuth(request:NextRequest){
  try{
   const {api,origin}=authConfiguration();
   if(!['GET','POST'].includes(request.method))return new Response(null,{status:405,headers:outgoing});
-  if(request.method==='POST'&&request.headers.get('origin')!==origin)return Response.json({code:'UNTRUSTED_ORIGIN',message:'This site is not authorized to start authentication.'},{status:403,headers:outgoing});
+  const requestOrigin=request.headers.get('origin');
+  const upstreamOrigin=trustedUpstreamOrigin(requestOrigin,[origin],api,origin,request.nextUrl.origin);
+  if(request.method==='POST'&&!upstreamOrigin)return Response.json({code:'UNTRUSTED_ORIGIN',message:'This site is not authorized to start authentication.'},{status:403,headers:outgoing});
   if(!request.nextUrl.pathname.startsWith('/api/auth/'))return new Response(null,{status:404,headers:outgoing});
   const target=new URL(request.nextUrl.pathname+request.nextUrl.search,api);
   if(target.origin!==api.origin)throw Error('Invalid upstream');
   const headers=new Headers();
-  for(const name of ['content-type','origin','user-agent']){const value=request.headers.get(name);if(value)headers.set(name,value);}
+  for(const name of ['content-type','user-agent']){const value=request.headers.get(name);if(value)headers.set(name,value);}
+  const audience=request.headers.get('x-faji-auth-audience');
+  if(audience){if(!['customer','business','admin'].includes(audience))return Response.json({code:'INVALID_AUDIENCE',message:'Choose a supported sign-in page.'},{status:400,headers:outgoing});headers.set('x-faji-auth-audience',audience);}
+  if(upstreamOrigin)headers.set('origin',upstreamOrigin);
   const peer=request.headers.get('x-faji-client-ip');if(process.env.FAJI_TRUSTED_INGRESS==='true'&&peer&&isIP(peer))headers.set('x-faji-client-ip',peer);
   headers.set('cookie',authCookies(request.headers.get('cookie')??''));
   const body=request.method==='GET'?undefined:await request.text();

@@ -1,6 +1,7 @@
 export interface VerifiedIdentity {
  subject:string; issuer:string; audience:string[]; expiresAt:number;issuedAt:number;
  roles:readonly string[];
+ accountType?:'customer'|'business'|'admin'|null;
  /** Authorized application client context. */
  authorizedParty?:string;
  /** Authenticator assurance details supplied by the validated authentication session. */

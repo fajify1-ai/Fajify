@@ -2,6 +2,7 @@ import {BadRequestException,CanActivate,Controller,ExecutionContext,Get,Header,I
 import {ApiBearerAuth,ApiBody,ApiOkResponse,ApiParam,ApiTags} from '@nestjs/swagger';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import {CustomerWriteGuard} from '../customer/customer-write.guard';
 import type {VerifiedIdentity} from '../auth/identity.types';
 import {PageQuery} from '../customer/customer.dto';
@@ -22,6 +23,7 @@ export class SupportNoticeEmptyBodyGuard implements CanActivate {
 @ApiTags('customer-support-notifications') @ApiBearerAuth('session')
 @Controller({path:'customer/support-notifications',version:'1'})
 @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard)
+@RequireAccountType('customer')
 export class CustomerSupportNotificationsController {
  constructor(@Inject(CustomerSupportNotificationsService)private readonly service:CustomerSupportNotificationsService){}
  @Get() @pagination() @Header('Cache-Control','no-store')

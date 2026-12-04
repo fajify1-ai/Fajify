@@ -26,12 +26,14 @@ void main() {
               'name',
               'email',
               'password',
+              'accountType',
               'username',
               'phoneNumber',
               'dateOfBirth',
               'homeAddress',
               'termsAccepted',
             });
+            expect(body['accountType'], 'customer');
             expect(body['phoneNumber'], '+2348012345678');
             expect(body['dateOfBirth'], '1998-01-02');
             expect(body['termsAccepted'], true);
@@ -60,6 +62,7 @@ void main() {
             return http.Response(
               jsonEncode({
                 'subject': 'subject',
+                'accountType': 'customer',
                 'roles': ['customer'],
               }),
               200,
@@ -103,8 +106,10 @@ void main() {
             'name',
             'email',
             'password',
+            'accountType',
             'termsAccepted',
           });
+          expect(body['accountType'], 'customer');
           expect(body['termsAccepted'], isTrue);
           expect(body.containsKey('confirmPassword'), isFalse);
           expect(body.containsKey('roles'), isFalse);
@@ -146,6 +151,88 @@ void main() {
     );
     expect(paths, ['/api/auth/sign-up/email', '/api/auth/get-session']);
   });
+
+  test(
+    'Customer repository rejects a client configured for Business audience',
+    () {
+      final client = FajiAuthClient(
+        baseUrl: 'https://api.example.test',
+        accountType: 'business',
+      );
+      expect(() => BetterAuthRepository(client), throwsArgumentError);
+    },
+  );
+
+  test(
+    'Business identity restored into Customer context is revoked and denied',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({
+        'faji.better_auth.https://api.example.test.session': 'business-session',
+      });
+      final paths = <String>[];
+      final client = FajiAuthClient(
+        baseUrl: 'https://api.example.test',
+        accountType: 'customer',
+        client: MockClient((request) async {
+          paths.add(request.url.path);
+          expect(request.headers['x-faji-auth-audience'], 'customer');
+          switch (request.url.path) {
+            case '/api/auth/get-session':
+              return http.Response(
+                jsonEncode({
+                  'user': {'id': 'business-subject'},
+                  'session': {
+                    'expiresAt': DateTime.now()
+                        .add(const Duration(hours: 1))
+                        .toUtc()
+                        .toIso8601String(),
+                  },
+                }),
+                200,
+              );
+            case '/api/v1/auth/me':
+              return http.Response(
+                jsonEncode({
+                  'subject': 'business-subject',
+                  'accountType': 'business',
+                  'roles': ['merchant'],
+                }),
+                200,
+              );
+            case '/api/auth/sign-out':
+              expect(
+                request.headers['authorization'],
+                'Bearer business-session',
+              );
+              return http.Response('{}', 200);
+            default:
+              throw StateError('Unexpected request ${request.url.path}');
+          }
+        }),
+      );
+      await expectLater(
+        BetterAuthRepository(client).restoreSession(),
+        throwsA(
+          isA<AuthFailure>().having(
+            (failure) => failure.code,
+            'code',
+            AuthErrorCode.accessDenied,
+          ),
+        ),
+      );
+      expect(paths, [
+        '/api/auth/get-session',
+        '/api/v1/auth/me',
+        '/api/auth/sign-out',
+      ]);
+      expect(
+        await const FlutterSecureStorage().read(
+          key: 'faji.better_auth.https://api.example.test.session',
+        ),
+        isNull,
+      );
+    },
+  );
 
   test('suspended identity response denies restored Customer access', () async {
     FlutterSecureStorage.setMockInitialValues({
@@ -229,55 +316,84 @@ void main() {
     },
   );
 
-  test('registration rate limits and provider diagnostics are safely mapped', () async {
-    FlutterSecureStorage.setMockInitialValues({});
-    final limitedClient = FajiAuthClient(
-      baseUrl: 'https://api.example.test',
-      client: MockClient((_) async => http.Response(
-        jsonEncode({'message': 'private provider response'}),
-        429,
-      )),
-    );
-    await expectLater(
-      BetterAuthRepository(limitedClient).register(_registration()),
-      throwsA(
-        isA<AuthFailure>()
-            .having((failure) => failure.code, 'code', AuthErrorCode.rateLimited)
-            .having((failure) => failure.message, 'message', contains('wait')),
-      ),
-    );
+  test(
+    'registration rate limits and provider diagnostics are safely mapped',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final limitedClient = FajiAuthClient(
+        baseUrl: 'https://api.example.test',
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode({'message': 'private provider response'}),
+            429,
+          ),
+        ),
+      );
+      await expectLater(
+        BetterAuthRepository(limitedClient).register(_registration()),
+        throwsA(
+          isA<AuthFailure>()
+              .having(
+                (failure) => failure.code,
+                'code',
+                AuthErrorCode.rateLimited,
+              )
+              .having(
+                (failure) => failure.message,
+                'message',
+                contains('wait'),
+              ),
+        ),
+      );
 
-    FlutterSecureStorage.setMockInitialValues({});
-    final invalidClient = FajiAuthClient(
-      baseUrl: 'https://api.example.test',
-      client: MockClient((_) async => http.Response(
-        jsonEncode({'message': 'database host and SQL details'}),
-        400,
-      )),
-    );
-    await expectLater(
-      BetterAuthRepository(invalidClient).register(_registration()),
-      throwsA(
-        isA<AuthFailure>()
-            .having((failure) => failure.code, 'code', AuthErrorCode.operationFailed)
-            .having((failure) => failure.message, 'message', isNot(contains('database'))),
-      ),
-    );
+      FlutterSecureStorage.setMockInitialValues({});
+      final invalidClient = FajiAuthClient(
+        baseUrl: 'https://api.example.test',
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode({'message': 'database host and SQL details'}),
+            400,
+          ),
+        ),
+      );
+      await expectLater(
+        BetterAuthRepository(invalidClient).register(_registration()),
+        throwsA(
+          isA<AuthFailure>()
+              .having(
+                (failure) => failure.code,
+                'code',
+                AuthErrorCode.operationFailed,
+              )
+              .having(
+                (failure) => failure.message,
+                'message',
+                isNot(contains('database')),
+              ),
+        ),
+      );
 
-    FlutterSecureStorage.setMockInitialValues({});
-    final unavailableClient = FajiAuthClient(
-      baseUrl: 'https://api.example.test',
-      client: MockClient((_) async => throw TimeoutException('private timeout details')),
-    );
-    await expectLater(
-      BetterAuthRepository(unavailableClient).register(_registration()),
-      throwsA(
-        isA<AuthFailure>()
-            .having((failure) => failure.code, 'code', AuthErrorCode.network)
-            .having((failure) => failure.message, 'message', isNot(contains('private'))),
-      ),
-    );
-  });
+      FlutterSecureStorage.setMockInitialValues({});
+      final unavailableClient = FajiAuthClient(
+        baseUrl: 'https://api.example.test',
+        client: MockClient(
+          (_) async => throw TimeoutException('private timeout details'),
+        ),
+      );
+      await expectLater(
+        BetterAuthRepository(unavailableClient).register(_registration()),
+        throwsA(
+          isA<AuthFailure>()
+              .having((failure) => failure.code, 'code', AuthErrorCode.network)
+              .having(
+                (failure) => failure.message,
+                'message',
+                isNot(contains('private')),
+              ),
+        ),
+      );
+    },
+  );
 }
 
 LegacyRegistration _registration() => const LegacyRegistration(

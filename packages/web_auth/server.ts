@@ -6,13 +6,14 @@ async function identityResponse(cookie:string){
  const {api}=authConfiguration();
  return fetch(new URL('/api/v1/auth/me',api),{headers:{cookie},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
 }
+export interface ServerIdentity {subject:string;roles:string[];accountType:'customer'|'business'|'admin'|null;}
 /** Resume only a server-validated session; anonymous presentation needs no API configuration. */
 export async function optionalIdentity(){
  const incoming=await headers(),cookie=authCookies(incoming.get('cookie')??'');
  if(!cookie)return null;
- try{const response=await identityResponse(cookie);return response.ok?await response.json() as {subject:string;roles:string[]}:null;}catch{return null;}
+ try{const response=await identityResponse(cookie);return response.ok?await response.json() as ServerIdentity:null;}catch{return null;}
 }
-export async function requireIdentity(loginPath:'/login'|'/business/login'='/login'){
+export async function requireIdentity(loginPath:'/login'|'/business/login'='/login',accountType:'customer'|'business'|'admin'='customer',otherExperience='/access-denied'){
  const incoming=await headers();
  const cookie=authCookies(incoming.get('cookie')??'');
  if(!cookie)redirect(loginPath);
@@ -20,5 +21,7 @@ export async function requireIdentity(loginPath:'/login'|'/business/login'='/log
  if(response.status===401)redirect(loginPath);
  if(response.status===403)redirect('/access-denied');
  if(!response.ok)throw new Error('Session validation unavailable');
- return response.json() as Promise<{subject:string;roles:string[]}>;
+ const identity=await response.json() as ServerIdentity;
+ if(identity.accountType!==accountType)redirect(otherExperience);
+ return identity;
 }

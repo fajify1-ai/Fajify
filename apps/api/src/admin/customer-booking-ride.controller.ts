@@ -2,6 +2,7 @@ import {BadRequestException,CanActivate,Controller,ExecutionContext,Get,Header,H
 import {ApiBearerAuth,ApiBody,ApiOkResponse,ApiParam,ApiTags} from '@nestjs/swagger';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import {CustomerWriteGuard} from '../customer/customer-write.guard';
 import type {VerifiedIdentity} from '../auth/identity.types';
 import {PageQuery} from '../customer/customer.dto';
@@ -21,6 +22,7 @@ export class BookingRideEmptyBodyGuard implements CanActivate {
 @ApiTags('customer-booking-ride') @ApiBearerAuth('session')
 @Controller({path:'customer/integrations/booking-rides',version:'1'})
 @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard)
+@RequireAccountType('customer')
 export class CustomerBookingRideController {
  constructor(@Inject(CustomerBookingRideService)private readonly service:CustomerBookingRideService){}
  @Post() @HttpCode(200) @ApiBody({type:CustomerBookingRideInput}) @Header('Cache-Control','no-store')

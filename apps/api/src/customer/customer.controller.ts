@@ -7,6 +7,7 @@ import {CustomerService} from './customer.service';
 import {MarketplaceService} from './marketplace.service';
 import {OfferingDetail} from './marketplace.dto';
 import {CustomerWriteGuard} from './customer-write.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import {CustomerOrderInput, CustomerReservationInput, DiscoveryQuery, OfferingPage, OrderDetail, OrderPage, PageQuery, ReservationPage, ReservationView, SlotPage} from './customer.dto';
 
 const body=<T extends object>(type:new()=>T)=>new ValidationPipe({expectedType:type,whitelist:true,forbidNonWhitelisted:true,transform:true});
@@ -35,6 +36,7 @@ export class DiscoveryController {
 
 @ApiTags('customer-workflows') @ApiBearerAuth('session')
 @Controller({path:'customer',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard)
+@RequireAccountType('customer')
 export class CustomerController {
  constructor(@Inject(CustomerService) private readonly service:CustomerService){}
  @Post('reservations') @ApiBody({type:CustomerReservationInput}) @ApiCreatedResponse({type:ReservationView})

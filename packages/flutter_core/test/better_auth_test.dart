@@ -21,6 +21,7 @@ void main() {
         client: MockClient((request) async {
           expect(request.url.path, '/api/auth/sign-in/email');
           expect(request.headers.containsKey('authorization'), false);
+          expect(request.headers['x-faji-auth-audience'], 'customer');
           expect(jsonDecode(request.body), {
             'email': 'user@example.test',
             'password': 'private-password-123',
@@ -38,6 +39,24 @@ void main() {
       expect(await store.readAll(), {key: 'opaque-session'});
     },
   );
+  test('Business audience is sent in headers and account type registration body', () async {
+    final auth = FajiAuthClient(
+      baseUrl: 'https://api.example.test',
+      accountType: 'business',
+      client: MockClient((request) async {
+        expect(request.url.path, '/api/auth/sign-up/email');
+        expect(request.headers['x-faji-auth-audience'], 'business');
+        expect(jsonDecode(request.body), {
+          'name': 'Merchant',
+          'email': 'merchant@example.test',
+          'password': 'safe-password',
+          'accountType': 'business',
+        });
+        return http.Response(jsonEncode({'token': 'business-session'}), 200);
+      }),
+    );
+    await auth.register('Merchant', 'merchant@example.test', 'safe-password');
+  });
   test(
     'restoration validates saved token and drops it on unauthorized response',
     () async {

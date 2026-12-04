@@ -18,7 +18,15 @@ class BetterAuthRepository
         CustomerProfileRepository,
         CustomerPasswordRecovery,
         CustomerSecondFactor {
-  BetterAuthRepository(this.client);
+  BetterAuthRepository(this.client) {
+    if (client.accountType != 'customer') {
+      throw ArgumentError.value(
+        client.accountType,
+        'client.accountType',
+        'Customer authentication requires the customer audience.',
+      );
+    }
+  }
   final FajiAuthClient client;
   late final BetterAuthCustomerProfileRepository _profiles =
       BetterAuthCustomerProfileRepository(client);
@@ -54,25 +62,90 @@ class BetterAuthRepository
   Future<AuthSession?> restoreSession() async {
     try {
       final result = await client.session();
-      _diagnostic('session_restore', result != null,
-          result == null ? 'no active session returned' : 'session returned');
+      _diagnostic(
+        'session_restore',
+        result != null,
+        result == null ? 'no active session returned' : 'session returned',
+      );
       if (result == null) return null;
       final identity = await client.identity();
-      final user = result['user'] as Map<String, dynamic>;
-      final session = result['session'] as Map<String, dynamic>;
-      final expiresAt = DateTime.parse(session['expiresAt'] as String);
+      final rawUser = result['user'];
+      final rawSession = result['session'];
+      if (rawUser is! Map<String, dynamic> ||
+          rawSession is! Map<String, dynamic> ||
+          rawUser['id'] is! String ||
+          rawSession['expiresAt'] is! String) {
+        throw const AuthFailure(
+          AuthErrorCode.operationFailed,
+          'The authentication service returned an unexpected session.',
+        );
+      }
+      if (identity['accountType'] != 'customer') {
+        _diagnostic(
+          'customer_account_type_validation',
+          false,
+          'identity is not a Customer account',
+        );
+        // This token was restored into the Customer context but belongs to a
+        // different audience. Revoke it and remove it from secure storage.
+        try {
+          await client.signOut();
+        } on FajiAuthException catch (error) {
+          _diagnostic(
+            'wrong_audience_cleanup',
+            false,
+            'secure logout incomplete: ${error.kind.name}',
+          );
+        }
+        throw const AuthFailure(
+          AuthErrorCode.accessDenied,
+          'This identity is not a Customer account. Use the Business app instead.',
+        );
+      }
+      final sessionSubject = rawUser['id'] as String;
+      if (identity['subject'] != sessionSubject) {
+        _diagnostic(
+          'customer_subject_validation',
+          false,
+          'identity and Better Auth session subjects differ',
+        );
+        try {
+          await client.signOut();
+        } on FajiAuthException catch (error) {
+          _diagnostic(
+            'subject_mismatch_cleanup',
+            false,
+            'secure logout incomplete: ${error.kind.name}',
+          );
+        }
+        throw const AuthFailure(
+          AuthErrorCode.sessionInvalid,
+          'The signed-in account changed. Please sign in again.',
+        );
+      }
+      final expiresAt = DateTime.parse(rawSession['expiresAt'] as String);
       final expiryValid = expiresAt.isAfter(DateTime.now());
       final roles = identity['roles'];
       final customerRoleValid = roles is List && roles.contains('customer');
-      _diagnostic('session_validation', expiryValid,
-          expiryValid ? 'expiry passed' : 'session expiry is not in the future');
-      _diagnostic('customer_role_validation', customerRoleValid,
-          customerRoleValid ? 'customer role present' : 'customer role missing or malformed');
+      _diagnostic(
+        'session_validation',
+        expiryValid,
+        expiryValid
+            ? 'session expiry is in the future'
+            : 'session expiry is not in the future',
+      );
+      _diagnostic(
+        'customer_role_validation',
+        customerRoleValid,
+        customerRoleValid
+            ? 'customer role present'
+            : 'customer role missing or malformed',
+      );
       return AuthSession(
-        subject: user['id'] as String,
+        subject: sessionSubject,
         provider: IdentityProvider.betterAuth,
         expiresAt: expiresAt,
-        emailVerified: user['emailVerified'] == true,
+        emailVerified: rawUser['emailVerified'] == true,
         customerAccess: customerRoleValid,
       );
     } on FajiAuthException catch (error) {

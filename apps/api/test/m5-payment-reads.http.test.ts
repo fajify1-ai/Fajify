@@ -23,6 +23,7 @@ async function fixture(){
  const now=Math.floor(Date.now()/1000);
  const verifier:IdentityVerifier={verifyAccessToken:async(token:string)=>({subject:token,issuer:'https://identity.example.invalid',audience:['faji-api'],
   issuedAt:token==='stalemfa.jwt'?now-301:now-5,expiresAt:now+100,sessionId:token,roles:token==='customer.jwt'||token==='foreign.jwt'?['customer']:['platform-admin'],
+  accountType:token==='customer.jwt'||token==='foreign.jwt'?'customer':'admin',
   authorizedParty:token==='wrongclient.jwt'?'faji-customer-mobile':'faji-admin-web',authContext:token==='nomfa.jwt'?'1':'faji-mfa',
   authTime:token==='stalemfa.jwt'?now-301:now-5})};
  const service={
