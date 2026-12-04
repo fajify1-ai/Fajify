@@ -5,6 +5,7 @@ import {IsBoolean,IsEmail,IsIn,IsInt,IsOptional,IsString,IsUUID,Length,Max,Min,I
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {ResourceGuard,RequireResource} from '../auth/resource.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import type {VerifiedIdentity} from '../auth/identity.types';
 import {ManagementService} from './management.service';
 type Request={identity:VerifiedIdentity};
@@ -33,6 +34,7 @@ class WeeklyHours { @ApiProperty({type:()=>[WeeklyHour]}) @IsArray() @ArrayMaxSi
 @ApiTags('merchant-administration') @ApiBearerAuth('session')
 @Controller({path:'businesses/:businessId',version:'1'})
 @UseGuards(IdentityGuard,AccountGuard,ResourceGuard)
+@RequireAccountType('business')
 export class ManagementController{
  constructor(@Inject(ManagementService)private readonly service:ManagementService){}
  @Get('branches/:branchId/hours') @RequireResource('business','businessId','owner','manager')

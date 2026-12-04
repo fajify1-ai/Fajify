@@ -5,14 +5,16 @@ import {allowedRoute,platformProxy} from '../server';
 const original=globalThis.fetch;
 const originalIngress=process.env.FAJI_TRUSTED_INGRESS;
 const originalWebOrigins=process.env.FAJI_WEB_ORIGINS;
+const originalLocalProxyEnv=Object.fromEntries(['FAJI_LOCAL_STAGING_PROXY','FAJI_LOCAL_WEB_ORIGIN'].map(key=>[key,process.env[key]]));
 afterEach(()=>{
  globalThis.fetch=original;
  if(originalIngress===undefined)delete process.env.FAJI_TRUSTED_INGRESS;
  else process.env.FAJI_TRUSTED_INGRESS=originalIngress;
  if(originalWebOrigins===undefined)delete process.env.FAJI_WEB_ORIGINS;
  else process.env.FAJI_WEB_ORIGINS=originalWebOrigins;
+ for(const [key,value] of Object.entries(originalLocalProxyEnv)){if(value===undefined)delete process.env[key];else process.env[key]=value;}
 });
-function setup(){process.env.NODE_ENV='test';process.env.FAJI_API_URL='http://127.0.0.1:3001';process.env.FAJI_WEB_ORIGIN='https://customer.test';delete process.env.FAJI_WEB_ORIGINS;}
+function setup(){process.env.NODE_ENV='test';process.env.FAJI_API_URL='http://127.0.0.1:3001';process.env.FAJI_WEB_ORIGIN='https://customer.test';delete process.env.FAJI_WEB_ORIGINS;delete process.env.FAJI_LOCAL_STAGING_PROXY;delete process.env.FAJI_LOCAL_WEB_ORIGIN;}
 function req(path:string,method='GET',origin='https://customer.test',body?:string){return new NextRequest('https://customer.test/api/platform/'+path,{method,headers:{origin,authorization:'Bearer attacker','x-forwarded-for':'attacker',cookie:'private=secret; __Secure-better-auth.session_token=opaque'},body});}
 test('contract allowlist isolates merchant, customer and deferred products',()=>{
  assert.ok(allowedRoute('discovery/venues','GET','customer'));
@@ -49,6 +51,25 @@ test('mutations accept only exact explicitly configured web origins and forward 
   origin:'https://evil.test','content-type':'application/json'
  },body:'{}'});
  assert.equal((await platformProxy(untrusted,'unified')).status,403);
+ assert.equal(requests,1);
+});
+test('local staging mutations forward only from the configured loopback Business origin',async()=>{
+ setup();process.env.NODE_ENV='development';process.env.FAJI_API_URL='https://api.fajify.com';process.env.FAJI_WEB_ORIGIN='https://preview.fajify.com';
+ process.env.FAJI_WEB_ORIGINS='https://preview.fajify.com';process.env.FAJI_LOCAL_STAGING_PROXY='true';process.env.FAJI_LOCAL_WEB_ORIGIN='http://127.0.0.1:3003';
+ let requests=0;
+ globalThis.fetch=async(input,init)=>{
+  requests++;assert.equal(String(input),'https://api.fajify.com/api/v1/businesses/business-1/branches');
+  assert.equal(new Headers(init?.headers).get('origin'),'https://preview.fajify.com');
+  return Response.json({id:'branch-1'},{status:201});
+ };
+ const local=new NextRequest('http://localhost:3003/api/platform/businesses/business-1/branches',{method:'POST',headers:{origin:'http://127.0.0.1:3003','content-type':'application/json'},body:'{}'});
+ assert.equal((await platformProxy(local,'business')).status,201);
+ const evil=new NextRequest('http://localhost:3000/api/platform/businesses/business-1/branches',{method:'POST',headers:{origin:'https://evil.test','content-type':'application/json'},body:'{}'});
+ assert.equal((await platformProxy(evil,'business')).status,403);
+ const wrongOrigin=new NextRequest('http://localhost:3003/api/platform/businesses/business-1/branches',{method:'POST',headers:{origin:'http://localhost:3003','content-type':'application/json'},body:'{}'});
+ assert.equal((await platformProxy(wrongOrigin,'business')).status,403);
+ const wrongHost=new NextRequest('http://evil.test:3003/api/platform/businesses/business-1/branches',{method:'POST',headers:{origin:'http://127.0.0.1:3003','content-type':'application/json'},body:'{}'});
+ assert.equal((await platformProxy(wrongHost,'business')).status,403);
  assert.equal(requests,1);
 });
 test('upstream failures, redirects and permission errors never expose internals',async()=>{
@@ -141,6 +162,9 @@ test('Admin bridge exposes only reviewed admin workflows and preserves the stric
   ['admin/finance/simulations','GET'],
   ['admin/finance/payments/00000000-0000-4000-8000-000000000000/simulation','POST'],
   ['admin/operations/overview','GET'],
+  ['admin/access/manager','GET'],
+  ['admin/access/admins','GET'],
+  ['admin/access/grants','POST'],
   ['admin/waitlist','GET'],
   ['admin/waitlist/business','GET'],
   ['admin/operations/audit','GET'],
@@ -182,6 +206,7 @@ test('Admin bridge exposes only reviewed admin workflows and preserves the stric
   ['admin/governance/approvals','POST'],
  ] as const)assert.equal(allowedRoute(path,method,'admin'),false,`${method} ${path}`);
  assert.equal(allowedRoute('admin/finance/simulations','GET','unified'),false);
+ assert.equal(allowedRoute('admin/access/grants','POST','unified'),false);
  setup();let target='';
  globalThis.fetch=async(input)=>{target=String(input);return Response.json({items:[],nextOffset:null});};
  const response=await platformProxy(req('admin/finance/simulations?limit=20&offset=0'),'admin');

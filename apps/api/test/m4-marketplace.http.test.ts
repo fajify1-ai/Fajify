@@ -18,7 +18,7 @@ const id='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
 test('marketplace and account HTTP contracts validate public filters and preserve private signed ownership',async()=>{
  const calls:{method:string;args:unknown[]}[]=[];
  const mock=(names:string[])=>Object.fromEntries(names.map(method=>[method,(...args:unknown[])=>{calls.push({method,args});return {items:[],nextOffset:null};}]));
- const identity={subject:'customer-A',issuer:'https://example.invalid',audience:['faji-api'],roles:['customer'],issuedAt:1790000000,expiresAt:1990000000};
+ const identity={subject:'customer-A',issuer:'https://example.invalid',audience:['faji-api'],roles:['customer'],accountType:'customer' as const,issuedAt:1790000000,expiresAt:1990000000};
  const module=await Test.createTestingModule({controllers:[MarketplaceController,MerchantPublicController,CustomerAccountController],providers:[
   IdentityGuard,AccountGuard,ResourceGuard,
   {provide:IDENTITY_VERIFIER,useValue:{verifyAccessToken:async()=>identity}},

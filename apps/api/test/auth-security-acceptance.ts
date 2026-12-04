@@ -33,46 +33,46 @@ before(async()=>{
 after(async()=>{await app?.close();await owner.end();await new Promise<void>(resolve=>sms?.close(()=>resolve()));});
 test('optional MFA: enrollment, challenge, recovery, step-up and revocation',async()=>{
  await clearLimits();const email=`mfa-${randomUUID()}@example.test`;
- const signup=await request(http()).post('/api/auth/sign-up/email').send({name:'MFA test',email,password,termsAccepted:true});assert.equal(signup.status,200,JSON.stringify(signup.body));let token=signup.body.token;
+ const signup=await request(http()).post('/api/auth/sign-up/email').send({name:'MFA test',email,password,accountType:'customer',termsAccepted:true});assert.equal(signup.status,200,JSON.stringify(signup.body));let token=signup.body.token;
  const first=await request(http()).post('/api/auth/two-factor/enable').set(bearer(token)).send({password});assert.equal(first.status,200,JSON.stringify(first.body));assert.equal(first.body.backupCodes.length,10);
  const uri=first.body.totpURI;const enroll=await request(http()).post('/api/auth/two-factor/verify-totp').set(bearer(token)).send({code:totp(uri)});assert.equal(enroll.status,200,JSON.stringify(enroll.body));
  // Enrollment may rotate the current session; use the issued token when provided.
  token=enroll.headers['set-auth-token']??enroll.body.token??token;
  const current=await request(http()).get('/api/auth/get-session').set(bearer(token));assert.equal(current.body.user.twoFactorEnabled,true);
  await request(http()).post('/api/auth/sign-out').set(bearer(token)).send({});
- const login=await request(http()).post('/api/auth/sign-in/email').send({email,password});assert.equal(login.status,200,JSON.stringify(login.body));assert.equal(login.body.twoFactorRedirect,true);assert.ok(!login.body.token,'No session before second-factor verification');
+ const login=await request(http()).post('/api/auth/sign-in/email').set('x-faji-auth-audience','customer').send({email,password});assert.equal(login.status,200,JSON.stringify(login.body));assert.equal(login.body.twoFactorRedirect,true);assert.ok(!login.body.token,'No session before second-factor verification');
  const wrong=await request(http()).post('/api/auth/two-factor/verify-totp').set('Cookie',cookies(login)).send({code:'000000'});assert.notEqual(wrong.status,200);
  const completed=await request(http()).post('/api/auth/two-factor/verify-backup-code').set('Cookie',cookies(login)).send({code:first.body.backupCodes[0]});assert.equal(completed.status,200,JSON.stringify(completed.body));token=completed.body.token??completed.headers['set-auth-token'];assert.ok(token);
  const me=await request(http()).get('/api/v1/auth/me').set(bearer(token));assert.equal(me.status,200);
  const badStep=await request(http()).post('/api/auth/faji/step-up').set(bearer(token)).send({password});assert.equal(badStep.status,400,'Enrolled factor required in addition to password');
  const step=await request(http()).post('/api/auth/faji/step-up').set(bearer(token)).send({password,backupCode:first.body.backupCodes[1]});assert.equal(step.status,201,JSON.stringify(step.body));
  const disable=await request(http()).post('/api/auth/two-factor/disable').set(bearer(token)).send({password});assert.equal(disable.status,200,JSON.stringify(disable.body));
- await clearLimits();const again=await request(http()).post('/api/auth/sign-in/email').send({email,password});assert.equal(again.status,200);assert.ok(again.body.token,'MFA remains optional after revocation');
+ await clearLimits();const again=await request(http()).post('/api/auth/sign-in/email').set('x-faji-auth-audience','customer').send({email,password});assert.equal(again.status,200);assert.ok(again.body.token,'MFA remains optional after revocation');
 });
 test('phone OTP is verified, single-use, rate limited, cannot bypass MFA or admin step-up',async()=>{
  await clearLimits();const email=`phone-${randomUUID()}@example.test`,phone='+234'+String(Date.now()).slice(-10);
- const signup=await request(http()).post('/api/auth/sign-up/email').send({name:'Phone test',email,password,phoneNumber:phone,termsAccepted:true});assert.equal(signup.status,200,JSON.stringify(signup.body));let token=signup.body.token;
+ const signup=await request(http()).post('/api/auth/sign-up/email').send({name:'Phone test',email,password,phoneNumber:phone,accountType:'customer',termsAccepted:true});assert.equal(signup.status,200,JSON.stringify(signup.body));let token=signup.body.token;
  const pre=await owner.query('SELECT phone_number,registration_phone FROM auth_user WHERE id=$1',[signup.body.user.id]);assert.equal(pre.rows[0].phone_number,null);assert.equal(pre.rows[0].registration_phone,phone);
  assert.equal((await request(http()).post('/api/auth/faji/step-up').set(bearer(token)).send({password})).status,201);
- assert.equal((await request(http()).post('/api/auth/phone-number/send-otp').send({phoneNumber:phone})).status,200);
+ assert.equal((await request(http()).post('/api/auth/phone-number/send-otp').set(bearer(token)).send({phoneNumber:phone,updatePhoneNumber:true})).status,200);
  const code=deliveries.get(phone);assert.ok(code);
  const link=await request(http()).post('/api/auth/phone-number/verify').set(bearer(token)).send({phoneNumber:phone,code,updatePhoneNumber:true,disableSession:true});assert.equal(link.status,200,JSON.stringify(link.body));
- const replay=await request(http()).post('/api/auth/phone-number/verify').send({phoneNumber:phone,code});assert.notEqual(replay.status,200);
- await clearLimits();await request(http()).post('/api/auth/phone-number/send-otp').send({phoneNumber:phone});
- const otpLogin=await request(http()).post('/api/auth/phone-number/verify').send({phoneNumber:phone,code:deliveries.get(phone)});assert.equal(otpLogin.status,200,JSON.stringify(otpLogin.body));token=otpLogin.body.token;
+ const replay=await request(http()).post('/api/auth/phone-number/verify').set('x-faji-auth-audience','customer').send({phoneNumber:phone,code});assert.notEqual(replay.status,200);
+ await clearLimits();await request(http()).post('/api/auth/phone-number/send-otp').set('x-faji-auth-audience','customer').send({phoneNumber:phone});
+ const otpLogin=await request(http()).post('/api/auth/phone-number/verify').set('x-faji-auth-audience','customer').send({phoneNumber:phone,code:deliveries.get(phone)});assert.equal(otpLogin.status,200,JSON.stringify(otpLogin.body));token=otpLogin.body.token;
  await owner.query("INSERT INTO application_roles(identity_subject,role) VALUES($1,'platform-admin')",[signup.body.user.id]);
  const id=await app.get(BetterAuthService).verifyAccessToken(token);assert.equal(id.authTime,undefined,'OTP session never implies password step-up');
  const enabled=await request(http()).post('/api/auth/two-factor/enable').set(bearer(token)).send({password});assert.equal(enabled.status,200);
  const enroll=await request(http()).post('/api/auth/two-factor/verify-totp').set(bearer(token)).send({code:totp(enabled.body.totpURI)});assert.equal(enroll.status,200);token=enroll.headers['set-auth-token']??enroll.body.token??token;
- await clearLimits();await request(http()).post('/api/auth/phone-number/send-otp').send({phoneNumber:phone});
- const bypass=await request(http()).post('/api/auth/phone-number/verify').send({phoneNumber:phone,code:deliveries.get(phone)});assert.equal(bypass.status,403,'Enrolled MFA cannot be bypassed through phone OTP');
- await clearLimits();const overBudget=await request(http()).post('/api/auth/phone-number/send-otp').send({phoneNumber:phone});assert.notEqual(overBudget.status,200,'Per-phone hourly budget survives per-IP limiter reset');
+ await clearLimits();await request(http()).post('/api/auth/phone-number/send-otp').set('x-faji-auth-audience','customer').send({phoneNumber:phone});
+ const bypass=await request(http()).post('/api/auth/phone-number/verify').set('x-faji-auth-audience','customer').send({phoneNumber:phone,code:deliveries.get(phone)});assert.equal(bypass.status,403,'Enrolled MFA cannot be bypassed through phone OTP');
+ await clearLimits();const overBudget=await request(http()).post('/api/auth/phone-number/send-otp').set('x-faji-auth-audience','customer').send({phoneNumber:phone});assert.notEqual(overBudget.status,200,'Per-phone hourly budget survives per-IP limiter reset');
 });
 test('verified phone recovery expires, is single-use, revokes sessions and preserves enrolled MFA',async()=>{
  await clearLimits();const phone='+1555'+String(Date.now()).slice(-7),email=`phone-recovery-${randomUUID()}@example.test`;
- const signup=await request(http()).post('/api/auth/sign-up/email').send({name:'Phone recovery',email,password,termsAccepted:true});let token=signup.body.token;
+ const signup=await request(http()).post('/api/auth/sign-up/email').send({name:'Phone recovery',email,password,accountType:'customer',termsAccepted:true});let token=signup.body.token;
  assert.equal((await request(http()).post('/api/auth/faji/step-up').set(bearer(token)).send({password})).status,201);
- await request(http()).post('/api/auth/phone-number/send-otp').send({phoneNumber:phone});
+ await request(http()).post('/api/auth/phone-number/send-otp').set(bearer(token)).send({phoneNumber:phone,updatePhoneNumber:true});
  assert.equal((await request(http()).post('/api/auth/phone-number/verify').set(bearer(token)).send({phoneNumber:phone,code:deliveries.get(phone),updatePhoneNumber:true,disableSession:true})).status,200);
  const factor=await request(http()).post('/api/auth/two-factor/enable').set(bearer(token)).send({password});const enrollment=await request(http()).post('/api/auth/two-factor/verify-totp').set(bearer(token)).send({code:totp(factor.body.totpURI)});token=enrollment.headers['set-auth-token']??enrollment.body.token??token;
  await request(http()).post('/api/auth/phone-number/request-password-reset').send({phoneNumber:phone});
@@ -83,12 +83,12 @@ test('verified phone recovery expires, is single-use, revokes sessions and prese
  const reset=await request(http()).post(endpoint).send({phoneNumber:phone,otp:deliveries.get(phone),newPassword:nextPassword});assert.equal(reset.status,200,JSON.stringify(reset.body));
  assert.equal((await request(http()).get('/api/v1/auth/me').set(bearer(token))).status,401);
  assert.notEqual((await request(http()).post(endpoint).send({phoneNumber:phone,otp:deliveries.get(phone),newPassword:password})).status,200);
- await clearLimits();const signin=await request(http()).post('/api/auth/sign-in/email').send({email,password:nextPassword});assert.equal(signin.body.twoFactorRedirect,true,'Password recovery must not disable an enrolled factor');
+ await clearLimits();const signin=await request(http()).post('/api/auth/sign-in/email').set('x-faji-auth-audience','customer').send({email,password:nextPassword});assert.equal(signin.body.twoFactorRedirect,true,'Password recovery must not disable an enrolled factor');
 });
 
 test('legacy administrative mutations require password step-up and an operator scope',async()=>{
  await clearLimits();const email=`admin-scope-${randomUUID()}@example.test`;
- const a=await request(http()).post('/api/auth/sign-up/email').send({name:'Admin scope',email,password,termsAccepted:true});const b=await request(http()).post('/api/auth/sign-up/email').send({name:'Scope target',email:`target-${randomUUID()}@example.test`,password,termsAccepted:true});const token=a.body.token,subject=a.body.user.id,target=b.body.user.id;
+ const a=await request(http()).post('/api/auth/sign-up/email').send({name:'Admin scope',email,password,accountType:'customer',termsAccepted:true});const b=await request(http()).post('/api/auth/sign-up/email').send({name:'Scope target',email:`target-${randomUUID()}@example.test`,password,accountType:'customer',termsAccepted:true});const token=a.body.token,subject=a.body.user.id,target=b.body.user.id;
  await owner.query("INSERT INTO application_roles(identity_subject,role) VALUES($1,'platform-admin')",[subject]);
  const endpoint=`/api/v1/admin/accounts/${target}/suspension`;
  assert.equal((await request(http()).post(endpoint).set(bearer(token)).send({suspended:true})).status,403);
@@ -100,7 +100,7 @@ test('legacy administrative mutations require password step-up and an operator s
 });
 test('credential changes revoke sessions atomically and rotate the authenticated session',async()=>{
  await clearLimits();const email=`password-change-${randomUUID()}@example.test`;
- const signup=await request(http()).post('/api/auth/sign-up/email').send({name:'Password change',email,password,termsAccepted:true});const token=signup.body.token;
+ const signup=await request(http()).post('/api/auth/sign-up/email').send({name:'Password change',email,password,accountType:'customer',termsAccepted:true});const token=signup.body.token;
  assert.equal((await request(http()).post('/api/auth/faji/step-up').set(bearer(token)).send({password})).status,201);
  const changed=await request(http()).post('/api/auth/change-password').set(bearer(token)).send({currentPassword:password,newPassword:password+'-changed',revokeOtherSessions:false});assert.equal(changed.status,200,JSON.stringify(changed.body));
  assert.equal((await request(http()).get('/api/v1/auth/me').set(bearer(token))).status,401);

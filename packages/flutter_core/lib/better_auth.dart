@@ -68,6 +68,7 @@ class FajiSignOutResult {
 class FajiAuthClient {
   FajiAuthClient({
     required String baseUrl,
+    this.accountType = 'customer',
     FlutterSecureStorage? storage,
     FajiSessionTokenStorage? tokenStorage,
     http.Client? client,
@@ -79,6 +80,7 @@ class FajiAuthClient {
             ),
         client = client ?? http.Client() {
     if (kIsWeb ||
+        !['customer', 'business'].contains(accountType) ||
         base.host.isEmpty ||
         base.userInfo.isNotEmpty ||
         base.hasQuery ||
@@ -97,6 +99,7 @@ class FajiAuthClient {
   bool challengePending = false;
   final Map<String, String> _challengeCookies = {};
   final Uri base;
+  final String accountType;
   final FlutterSecureStorage storage;
   final FajiSessionTokenStorage _tokenStorage;
   final http.Client client;
@@ -221,6 +224,7 @@ class FajiAuthClient {
     }
     final headers = {
       'content-type': 'application/json',
+      'x-faji-auth-audience': accountType,
       if (token != null) 'authorization': 'Bearer $token',
       if (_challengeCookies.isNotEmpty &&
           !authenticated &&
@@ -421,6 +425,7 @@ class FajiAuthClient {
         'name': name.trim(),
         'email': email.trim(),
         'password': password,
+        'accountType': accountType,
       },
       authenticated: false,
     );

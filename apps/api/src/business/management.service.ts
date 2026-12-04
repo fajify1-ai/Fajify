@@ -13,7 +13,7 @@ export class ManagementService {
  private async owner(c:PoolClient,actor:string,business:string,allowManager=false){
   const state=await this.access.state(actor);if(state.suspended)throw new ForbiddenException();
   const roles=allowManager?['owner','manager']:['owner'];
-  const found=await c.query(`SELECT 1 FROM business_onboarding b JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active AND m.role=ANY($3::varchar[]) WHERE b.id=$1 AND b.status='approved' FOR SHARE OF b,m`,[business,actor,roles]);
+  const found=await c.query(`SELECT 1 FROM business_onboarding b JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active AND m.role=ANY($3::varchar[]) WHERE b.id=$1 AND (b.status='approved' OR (b.status IN ('pending','rejected') AND m.role='owner')) FOR SHARE OF b,m`,[business,actor,roles]);
   if(found.rowCount!==1)throw new ForbiddenException('Approved merchant authority required');
  }
  async grant(actor:string,business:string,subject:string,role:'manager'|'staff',branch?:string){
@@ -22,6 +22,8 @@ export class ManagementService {
   if(role==='staff'&&!branch)throw new BadRequestException('Staff must be branch-scoped');
   return this.transaction(async c=>{
    await this.owner(c,actor,business);
+   const approved=await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[business]);
+   if(!approved.rowCount)throw new ConflictException('Business verification required before granting staff access');
    const active=await c.query('SELECT 1 FROM account_access a JOIN user_profiles p ON p.identity_subject=a.identity_subject WHERE a.identity_subject=$1 AND NOT a.suspended AND NOT p.suspended',[subject]);
    if(active.rowCount!==1)throw new ConflictException('Target identity not active');
    if(branch){const exists=await c.query('SELECT 1 FROM business_branches WHERE id=$1 AND business_id=$2 AND active',[branch,business]);if(exists.rowCount!==1)throw new NotFoundException('Branch unavailable');}
@@ -63,11 +65,13 @@ export class ManagementService {
  }
  async setCatalogue(actor:string,business:string,branch:string,item:string,input:{name?:string;priceMinor?:number;published?:boolean;active?:boolean}){
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
+   if(input.published===true&&!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Business verification required before publishing');
    const result=await c.query(`UPDATE business_catalogue SET name=COALESCE($4,name),price_minor=COALESCE($5,price_minor),published=COALESCE($6,published),active=COALESCE($7,active) WHERE id=$1 AND business_id=$2 AND branch_id=$3 RETURNING *`,[item,business,branch,input.name??null,input.priceMinor??null,input.published??null,input.active??null]);
    if(!result.rowCount)throw new NotFoundException('Catalogue item unavailable');await this.audit(c,actor,'merchant_catalogue_updated',item);return result.rows[0];});
  }
  async setSlot(actor:string,business:string,branch:string,slot:string,input:{active:boolean}){
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
+   if(input.active&&!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Business verification required before activating availability');
    const result=await c.query('UPDATE business_availability SET active=$4 WHERE id=$1 AND business_id=$2 AND branch_id=$3 RETURNING *',[slot,business,branch,input.active]);
    if(!result.rowCount)throw new NotFoundException('Slot unavailable');await this.audit(c,actor,'merchant_slot_updated',slot);return result.rows[0];});
  }
@@ -145,7 +149,34 @@ export class ManagementService {
     (SELECT COUNT(*)::int FROM business_reservations WHERE business_id=$1 AND status<>'cancelled') AS reservations,
     (SELECT COUNT(*)::int FROM business_orders WHERE business_id=$1 AND status<>'cancelled') AS orders,
     (SELECT COALESCE(SUM(total_minor),0)::text FROM business_orders WHERE business_id=$1 AND status='fulfilled') AS fulfilled_order_total_minor`,[business]);
-   return r.rows[0];
+   // Gross verified collections, not profit, settlement or withdrawable balance.
+   // Use the database's pinned payment environment and Nigeria reporting dates.
+   const metrics=await c.query(`WITH clock AS (
+     SELECT (now() AT TIME ZONE 'Africa/Lagos')::date AS today
+    ), days AS (
+     SELECT today-i AS day FROM clock CROSS JOIN generate_series(0,6) AS i
+    ), collections AS (
+     SELECT (p.verified_at AT TIME ZONE 'Africa/Lagos')::date AS day,SUM(p.amount_minor) AS amount
+     FROM payment_intents p JOIN finance_environment e ON e.environment=p.environment CROSS JOIN clock
+     WHERE p.business_id=$1 AND p.status='succeeded' AND p.currency='NGN'
+       AND p.verified_at >= ((today-6)::timestamp AT TIME ZONE 'Africa/Lagos')
+       AND p.verified_at <= now() GROUP BY 1
+    ), reviews AS (
+     SELECT round(avg(rating),2)::float8 AS rating,count(*)::int AS count
+     FROM customer_reviews WHERE business_id=$1 AND NOT withdrawn AND moderation_status='visible'
+    ), recent_reviews AS (
+     SELECT avg(rating)*20 AS score,count(*)::int AS count FROM customer_reviews
+     WHERE business_id=$1 AND NOT withdrawn AND moderation_status='visible' AND created_at>=now()-interval '30 days'
+    ), outcomes AS (
+     SELECT count(*)::int AS count,count(*) FILTER (WHERE status='fulfilled')::int AS fulfilled
+     FROM business_orders WHERE business_id=$1 AND status IN ('fulfilled','cancelled') AND updated_at>=now()-interval '30 days'
+    ) SELECT reviews.rating AS customer_rating,reviews.count AS review_count,
+     CASE WHEN recent_reviews.count>=5 AND outcomes.count>=5 THEN round((recent_reviews.score+100.0*outcomes.fulfilled/outcomes.count)/2)::int ELSE NULL END AS health_score,
+     recent_reviews.count AS health_review_count,outcomes.count AS health_order_count,
+     (SELECT json_agg(json_build_object('date',to_char(days.day,'YYYY-MM-DD'),'amount_minor',COALESCE(collections.amount,0)::text) ORDER BY days.day) FROM days LEFT JOIN collections USING(day)) AS daily_collections,
+     EXISTS(SELECT 1 FROM finance_environment) AS collections_available
+     FROM reviews CROSS JOIN recent_reviews CROSS JOIN outcomes`,[business]);
+   return {...r.rows[0],...metrics.rows[0]};
   });
  }
 }

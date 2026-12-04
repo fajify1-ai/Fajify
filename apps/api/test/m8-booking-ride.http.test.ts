@@ -16,7 +16,7 @@ const reservation='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
 const ride='b98e06a6-e543-4b6e-9e52-736f23a0f04a';
 const now=Math.floor(Date.now()/1000);
 const identity={subject:'customer-link-owner',issuer:'https://identity.invalid/realms/faji',
- audience:['faji-api'],roles:['customer'],issuedAt:now-10,expiresAt:now+300,sessionId:'sid'};
+ audience:['faji-api'],roles:['customer'],accountType:'customer' as const,issuedAt:now-10,expiresAt:now+300,sessionId:'sid'};
 const auth=(r:import('supertest').Test)=>r.set('Authorization','Bearer synthetic.jwt.access');
 
 test('M8 booking-to-ride HTTP requires verified customer consent, ownership and strict input',async()=>{

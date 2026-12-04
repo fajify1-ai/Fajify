@@ -16,7 +16,7 @@ import {apiDocument, setupApi} from '../src/main';
 const id='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
 test('customer HTTP contract: public filters, strict input, signed ownership, revoked access',async()=>{
  let revoked=false,suspended=false;const calls:{method:string;args:unknown[]}[]=[];
- const identity={subject:'customer-A',issuer:'https://example.invalid',audience:['faji-api'],roles:['customer'],issuedAt:1790000000,expiresAt:1990000000,sessionId:'sid'};
+ const identity={subject:'customer-A',issuer:'https://example.invalid',audience:['faji-api'],roles:['customer'],accountType:'customer' as const,issuedAt:1790000000,expiresAt:1990000000,sessionId:'sid'};
  const service=Object.fromEntries(['discover','detail','slots','reserve','reservations','reservationDetail','cancelReservation','placeOrder','orders','orderDetail','cancelOrder'].map(method=>[method,(...args:unknown[])=>{calls.push({method,args});return {items:[],nextOffset:null};}]));
  const module=await Test.createTestingModule({controllers:[DiscoveryController,CustomerController],providers:[
   IdentityGuard,AccountGuard,{provide:CustomerService,useValue:service},

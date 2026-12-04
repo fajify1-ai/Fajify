@@ -1,15 +1,16 @@
 'use client';
 import {useState,useRef,useCallback,useEffect} from 'react';
 import dynamic from 'next/dynamic';
-import {State,useResource} from '@faji/web-ui/client';
+import {useResource} from '@faji/web-ui/client';
+import {BusinessState as State,BusinessLoading} from './BusinessLoading';
 import {journey} from './journeys';
 import type {OnboardingDraft} from '../webapp/screens/BusinessOnboardingScreen';
-const Wizard=dynamic(()=>import('../webapp/screens/BusinessOnboardingScreen'),{ssr:false});
+const Wizard=dynamic(()=>import('../webapp/screens/BusinessOnboardingScreen'),{ssr:false,loading:()=> <BusinessLoading variant="form" label="Loading onboarding…"/>});
 type Saved={revision:number;data:OnboardingDraft};
 type Props={onBack:()=>void;onComplete:(draft?:{businessName:string;draftRevision?:number})=>Promise<void>;submitting:boolean};
 export default function DraftOnboarding(props:Props){
  const saved=useResource<{data:Saved}>('business/onboarding/draft/current');
- return <State loading={saved.loading} error={saved.error} retry={saved.reload}>{saved.data&&<DraftWizard key={JSON.stringify(saved.data.data)} initial={saved.data.data} {...props}/>}</State>;
+ return <State variant="form" loading={saved.loading} error={saved.error} retry={saved.reload}>{saved.data&&<DraftWizard key={JSON.stringify(saved.data.data)} initial={saved.data.data} {...props}/>}</State>;
 }
 function DraftWizard({initial,onBack,onComplete,submitting}:Props&{initial:Saved}){
  const revision=useRef(initial.revision),queue=useRef(Promise.resolve()),timer=useRef<ReturnType<typeof setTimeout>|null>(null),latest=useRef(initial.data),busy=useRef(false),mounted=useRef(true);
