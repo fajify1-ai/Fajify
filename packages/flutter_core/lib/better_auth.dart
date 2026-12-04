@@ -287,16 +287,15 @@ class FajiAuthClient {
         .contains('json')) {
       try {
         final decodedError = jsonDecode(response.body);
-        if (decodedError is Map && decodedError['token'] is String) {
-          responseTokenReceived = (decodedError['token'] as String).isNotEmpty;
-        }
-        if (decodedError is Map && decodedError['error'] is Map) {
-          final error = decodedError['error'] as Map;
-          backendCode =
-              error['code'] is String ? error['code'] as String : null;
-          requestId = error['requestId'] is String
-              ? error['requestId'] as String
-              : null;
+        if (decodedError is Map) {
+          final token = decodedError['token'];
+          responseTokenReceived = token is String && token.isNotEmpty;
+          final nestedError = decodedError['error'];
+          final error = nestedError is Map ? nestedError : decodedError;
+          final code = error['code'];
+          final id = error['requestId'];
+          backendCode = code is String ? code : null;
+          requestId = id is String ? id : null;
         }
       } on FormatException {
         // Do not retain or log response bodies.

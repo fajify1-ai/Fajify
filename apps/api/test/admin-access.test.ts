@@ -19,7 +19,7 @@ async function fixture(acr?:string,roles:string[]=['customer']){
  const members:{actor:string;subject:string;type:string;resourceId:string;role:string;active:boolean}[]=[];
  const verifier:IdentityVerifier={verifyAccessToken:async()=>({
   subject:'admin-subject',issuer:'https://identity.example/realms/faji',audience:['faji-api'],
-  expiresAt:now+300,issuedAt:acr?now-10:now-301,roles,authorizedParty:'faji-admin-web',authContext:acr,authTime:acr?now-10:now-301
+  expiresAt:now+300,issuedAt:acr?now-10:now-301,roles,accountType:roles.includes('platform-admin')?'admin':'customer',authorizedParty:'faji-admin-web',authContext:acr,authTime:acr?now-10:now-301
  })};
  const access={
   state:async()=>({suspended:false,revokedAfter:null}),

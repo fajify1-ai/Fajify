@@ -212,7 +212,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, on
                   <input type="checkbox" className="h-4 w-4 accent-[#FA3F38]" />
                   Remember me
                 </label>
-                <button type="button" onClick={onRecovery} className="text-xs font-bold text-[#FA3F38]">Forgot password?</button>
+                {onRecovery&&<button type="button" onClick={onRecovery} className="text-xs font-bold text-[#FA3F38]">Forgot password?</button>}
               </div>
             )}
 
@@ -239,8 +239,8 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, on
             <h3 id="registration-success" className="text-base font-bold text-[#214D2A]">Account created</h3>
             <p className="mt-2 text-sm leading-6 text-[#4F6652]">
               {businessExperience
-                ? `Your account was created. Continue to start business setup. Business features remain subject to approval and account membership. Email verification requirements may apply to some account privileges.`
-                : `We attempted to send a verification link to ${form.email}. Check your inbox and spam folder to verify your address. You can continue to Fajify now; verified email is required for certain account privileges.`}
+                ? 'Continue to start business setup. Some business features require approval and workspace membership.'
+                : 'You can continue to Fajify now.'}
             </p>
             {onContinue&&<button type="button" onClick={onContinue} className="mt-4 h-12 w-full rounded-2xl bg-[#FA3F38] text-sm font-black text-white">{businessExperience ? "Continue to business verification" : "Continue to Fajify"}</button>}
             {onResendVerification&&<button type="button" disabled={verificationBusy} onClick={()=>void resendVerification()} className="mt-3 w-full rounded-xl px-3 py-2 text-sm font-bold text-[#FA3F38] disabled:opacity-60">{verificationBusy?'Sending…':'Resend verification email'}</button>}

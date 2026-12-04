@@ -27,7 +27,7 @@ const id='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
 const now=Math.floor(Date.now()/1000);
 const full={
  subject:'admin-A',issuer:'https://identity.invalid/realms/faji',audience:['faji-api'],issuedAt:now-10,
- expiresAt:now+300,roles:['platform-admin'],authorizedParty:'faji-admin-web',authContext:'faji-mfa',
+ expiresAt:now+300,accountType:'admin',roles:['platform-admin'],authorizedParty:'faji-admin-web',authContext:'faji-mfa',
  authTime:now-10,sessionId:'session-A'
 };
 const auth=(r:import('supertest').Test)=>r.set('Authorization','Bearer synthetic.verified.token');

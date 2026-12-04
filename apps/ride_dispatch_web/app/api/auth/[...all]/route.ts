@@ -1,3 +1,4 @@
 import {proxyAuth} from '@faji/web-auth/proxy';
-export const GET=proxyAuth;
-export const POST=proxyAuth;
+import type {NextRequest} from 'next/server';
+const handler=(request:NextRequest)=>proxyAuth(request);
+export {handler as GET,handler as POST};
