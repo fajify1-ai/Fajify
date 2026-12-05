@@ -3321,12 +3321,6 @@ export default function VendorDashboardScreen({ onExit }: Props) {
             />
           </svg>
         </div>
-        <p
-          className="text-[11px] font-black uppercase tracking-widest mb-2"
-          style={{ color: ACCENT }}
-        >
-          fajify Business Suite
-        </p>
         <h2
           className="text-[20px] font-black leading-snug mb-2"
           style={{ color: ink }}

@@ -170,6 +170,8 @@ async function main(){
   await businessPage.goto(web+`/business/dashboard#onboarding/${application.id}`);
   await businessPage.reload();
   await businessPage.getByText(/Corrected Synthetic Contact/).waitFor();
+  assert.equal(await businessPage.locator('.preview-notice').count(),0);
+  assert.equal(await businessPage.getByText('Draft saved.',{exact:true}).count(),0);
   assert.equal(await businessPage.getByText('Separate unfinished business',{exact:true}).count(),0);
   const resubmitted=businessPage.waitForResponse(response=>response.url().endsWith(`/${application.id}/resubmit`));
   await businessPage.getByRole('button',{name:'Submit Application',exact:true}).click();

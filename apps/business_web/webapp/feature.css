@@ -95,7 +95,6 @@
   }
 }
 
-.preview-notice { padding: 8px 16px; background: #fff1f0; color: #8a2822; text-align: center; font-size: 12px; line-height: 1.5; }
 
 .business-auth-form input:not([type="checkbox"]):focus-visible,
 .auth-credentials input:not([type="checkbox"]):focus-visible {

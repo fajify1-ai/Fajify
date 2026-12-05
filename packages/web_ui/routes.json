@@ -1,4 +1,5 @@
 [
+  {"path":"auth/admin-session","method":"GET","audience":"admin"},
   {
     "path": "auth/me",
     "method": "GET",

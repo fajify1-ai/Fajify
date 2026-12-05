@@ -137,7 +137,7 @@
 .business-workspace-setup>p{max-width:680px;margin:0 0 20px;color:#a6a6a6;font-size:13px;line-height:1.7}
 .business-workspace-setup>.verification-panel,.business-workspace-setup>.verification-businesses{margin:0 0 22px}
 .business-verification-intro{max-width:760px;margin:0 0 26px}
-.verification-kicker,.verification-step{display:block;color:#ff756d;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+.verification-step{display:block;color:#ff756d;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
 .business-verification-intro h1{margin:8px 0 9px;color:#fff;font-size:clamp(28px,4vw,38px);font-weight:800;letter-spacing:-.045em;line-height:1.1}
 .business-verification-intro>p,.verification-panel-heading p,.verification-section-heading p,.verification-next-step>p{margin:0;color:#a6a6a6;font-size:13px;line-height:1.7}
 .business-verification-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(250px,.8fr);align-items:start;gap:18px}

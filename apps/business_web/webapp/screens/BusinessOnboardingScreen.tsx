@@ -38,7 +38,6 @@ const SCALES = [
 const ID_TYPES = ['National ID (NIN)', 'International Passport', "Driver's License", 'Corporate Registration (CAC)']
 
 const TOTAL_STEPS = 8
-const STEP_LABELS  = ['Business Type', 'Services', 'Scale', 'Your Details', 'Business Info', 'Verification', 'Location', 'Review']
 
 // ── Shared style bag ──────────────────────────────────────────────────────────
 
@@ -98,7 +97,7 @@ function DummyMap({ accent, dark, height = 160 }: { accent: string; dark: boolea
 
 // ── StepHeader — module-level so React never unmounts it on state change ──────
 
-function StepHeader({ step, s, onPrev, connected = false }: { step: number; s: S; onPrev: () => void; connected?:boolean }) {
+function StepHeader({ step, s, onPrev }: { step: number; s: S; onPrev: () => void }) {
   return (
     <div className="sticky top-0 z-10 px-5 pt-14 pb-4" style={{ background: s.bg }}>
       <div className="flex items-center gap-2 mb-5">
@@ -118,9 +117,6 @@ function StepHeader({ step, s, onPrev, connected = false }: { step: number; s: S
           {step}/{TOTAL_STEPS}
         </span>
       </div>
-      <p className="text-[11px] font-bold uppercase tracking-widest" style={{ color: connected ? (s.dark ? '#FBBF24' : '#8C5200') : AMBER }}>
-        {STEP_LABELS[step - 1]}
-      </p>
     </div>
   )
 }
@@ -220,7 +216,7 @@ export default function BusinessOnboardingScreen({ onComplete, onBack, connected
   const wrap = (children: React.ReactNode) => (
     <div className="business-onboarding min-h-screen w-full font-[family-name:var(--font-ui)]"
       style={{ background: s.bg }}>
-      <StepHeader connected={connected} step={step} s={s} onPrev={prev} />
+      <StepHeader step={step} s={s} onPrev={prev} />
       {children}
     </div>
   )

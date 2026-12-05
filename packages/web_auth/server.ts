@@ -2,9 +2,9 @@ import 'server-only';
 import {authConfiguration,authCookies} from './config';
 import {headers} from 'next/headers';
 import {redirect} from 'next/navigation';
-async function identityResponse(cookie:string){
+async function identityResponse(cookie:string,admin=false){
  const {api}=authConfiguration();
- return fetch(new URL('/api/v1/auth/me',api),{headers:{cookie},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+ return fetch(new URL(admin?'/api/v1/auth/admin-session':'/api/v1/auth/me',api),{headers:{cookie},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
 }
 export interface ServerIdentity {subject:string;roles:string[];accountType:'customer'|'business'|'admin'|null;}
 /** Resume only a server-validated session; anonymous presentation needs no API configuration. */
@@ -17,9 +17,9 @@ export async function requireIdentity(loginPath:'/login'|'/business/login'='/log
  const incoming=await headers();
  const cookie=authCookies(incoming.get('cookie')??'');
  if(!cookie)redirect(loginPath);
- const response=await identityResponse(cookie);
+ const response=await identityResponse(cookie,accountType==='admin');
  if(response.status===401)redirect(loginPath);
- if(response.status===403)redirect('/access-denied');
+ if(response.status===403)redirect(accountType==='admin'?loginPath:'/access-denied');
  if(!response.ok)throw new Error('Session validation unavailable');
  const identity=await response.json() as ServerIdentity;
  if(identity.accountType!==accountType)redirect(otherExperience);

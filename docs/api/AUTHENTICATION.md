@@ -8,7 +8,7 @@ Mobile clients use `https://api.fajify.com`. The unified web app at `https://pre
 | Business | `business` | Business Web and Mobile | `merchant` |
 | Admin | `admin` | Admin Web | `platform-admin` through operator provisioning |
 
-An email identifies one account across all three types. Both clients for a type use the same credentials. The server decides the role from the account type. Account type is immutable through registration retries and profile updates. Admin operations require their own scopes and recent privileged authentication. Admin sessions cannot assume Customer or Business identities. A pending Business account can sign in, submit onboarding and access its own workspace. Activities such as publishing or granting staff access still require Business approval.
+An email identifies one account across all three types. Both clients for a type use the same credentials. The server decides the role from the account type. Account type is immutable through registration retries and profile updates. Admin operations require their own scopes and verified Admin sign-in. Admin sessions cannot assume Customer or Business identities. A pending Business account can sign in, submit onboarding and access its own workspace. Activities such as publishing or granting staff access still require Business approval.
 
 ## Registration and login
 
@@ -47,7 +47,7 @@ The user object includes `id`, `name`, `email`, `emailVerified`, `accountType`, 
 - Use `POST /api/auth/sign-out` with the current bearer token or cookie. Clear credentials from local storage when signed out. A successfully revoked token cannot access protected APIs.
 - Customer profile uses `GET /api/v1/customer/profile` and `PATCH /api/v1/customer/profile` with `{"displayName":"Updated name"}`. Both return `{displayName, createdAt}`.
 - Business onboarding uses `POST /api/v1/business/onboarding` with `{"displayName":"Example Business"}` and returns 201 with `{id,status}`. The applicant can read it at `GET /api/v1/business/onboarding/<id>`. An enrolled Business can access its own pending workspace subject to membership rules.
-- Admin governance reads such as `GET /api/v1/admin/governance/approvals` require an active Admin session, recent step-up and `governance.read`. The step-up endpoint is `POST /api/auth/faji/step-up` with the password and enrolled factor if applicable.
+- Admin governance reads such as `GET /api/v1/admin/governance/approvals` require an active Admin session, completed sign-in step-up and `governance.read`. The step-up endpoint is `POST /api/auth/faji/step-up` with the password and enrolled factor if applicable.
 
 | HTTP | Expected client behavior |
 | --- | --- |
@@ -60,7 +60,7 @@ The user object includes `id`, `name`, `email`, `emailVerified`, `accountType`, 
 
 Better Auth errors use top-level `code` and `message` where available. Fajify application API errors can use a nested `error` with `code`, `message`, and `requestId`. A sign-in 401 alone cannot distinguish wrong credentials, the wrong experience, a suspended account, or an unresolved historical account.
 
-New Customer and Business accounts can sign in without email verification, phone verification, SMS, email delivery, OTP or new MFA enrollment. Verification, OTP sign-in and password recovery are deferred for normal onboarding. Preserve existing enrolled-factor challenges and Admin controls. Operators must verify ownership and document the intended account type before resolving a legacy unclassified account. Use the audited Admin governance action with `identity.write` and recent step-up. Leave ambiguous accounts restricted.
+New Customer and Business accounts can sign in without email verification, phone verification, SMS, email delivery, OTP or new MFA enrollment. Verification, OTP sign-in and password recovery are deferred for normal onboarding. Preserve existing enrolled-factor challenges and Admin controls. Operators must verify ownership and document the intended account type before resolving a legacy unclassified account. Use the audited Admin governance action with `identity.write` and a verified Admin session. Leave ambiguous accounts restricted.
 
 ## cURL
 

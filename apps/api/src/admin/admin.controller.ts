@@ -13,7 +13,7 @@ import {AdminReadAuditGuard} from './admin-read-audit.guard';
 
 /** M8-P1: privileged read-only operational foundation.
  * Admin scope is server enforced (Better Auth signed identity, active session,
- * platform-admin + faji-admin-web + recent MFA + PostgreSQL request budget).
+ * platform administrator role, completed session verification and PostgreSQL request budget).
  */
 @ApiTags('admin-operations')
 @ApiBearerAuth('session')

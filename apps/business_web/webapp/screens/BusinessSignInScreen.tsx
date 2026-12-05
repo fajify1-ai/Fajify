@@ -27,7 +27,6 @@ export default function BusinessSignInScreen({ onBack, onSignIn, onRegister, aut
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/20" />
         <div className="absolute inset-x-0 bottom-0 p-12 text-white lg:p-16 xl:p-20">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-white/60">fajify Business</p>
           <h1 className="mt-4 max-w-xl text-4xl font-black leading-[1.02] tracking-[-0.055em]">
             Your operation, clearly managed.
           </h1>
