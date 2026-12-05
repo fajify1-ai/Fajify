@@ -55,9 +55,16 @@ COMPOSE_PARALLEL_LIMIT=1 "${stack[@]}" build migrate api admin
 ```
 
 Use the paths and service names from the running deployment. For a separately
-managed unified preview, build the `customer_web` image at the same release SHA
-with `infrastructure/deployment/staging/web.Dockerfile` and recreate the preview
-through its existing deployment definition. Keep its bindings and Caddy route.
+managed unified preview, build the image from the same merged checkout:
+
+```bash
+docker build -f infrastructure/deployment/staging/web.Dockerfile \
+  --build-arg WEB_APP=customer_web -t "$preview_image" .
+```
+
+Set `preview_image` to the new release tag in the existing preview service
+definition, then recreate that service through its existing deployment command.
+Keep its bindings and Caddy route.
 Rebuild any independently deployed Business instance that uses the shared
 registration form. Keep the pre-release images available for application
 rollback and preserve all persistent volumes.

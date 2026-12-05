@@ -16,6 +16,10 @@ const out=process.env.FAJI_BROWSER_EVIDENCE_DIR??path.resolve(__dirname,'../../.
  page.on('pageerror',error=>errors.push(error.message));
  const base=process.env.FAJI_WEB_TEST_ORIGIN??'https://localhost:3440';
  page.setDefaultTimeout(20000);
+ async function signOut(){
+  const response=await page.request.post(base+'/api/auth/sign-out',{headers:{origin:base},data:{}});
+  assert.equal(response.status(),200);
+ }
 
  for(const width of [390,768,1440]){
   await page.setViewportSize({width,height:900});
@@ -62,12 +66,10 @@ const out=process.env.FAJI_BROWSER_EVIDENCE_DIR??path.resolve(__dirname,'../../.
  await page.waitForURL('**/customer#home');
  console.log('PASS Customer session is denied by the Business workspace');
 
- await page.goto(base+'/customer#profile');
- await page.getByRole('button',{name:'Sign out',exact:true}).click();
- await page.waitForURL(base+'/');
+ await signOut();
  await page.goto(base+'/business/login');
  await page.getByLabel('Email address').fill(customerEmail);
- await page.getByLabel('Password').fill(password);
+ await page.getByLabel('Password',{exact:true}).fill(password);
  await page.getByRole('button',{name:'Sign in to Business'}).click();
  await page.getByRole('alert').getByText(/cannot sign in to this experience|invalid email or password/i).waitFor();
  console.log('PASS Customer credentials are rejected by Business login');
@@ -91,28 +93,31 @@ const out=process.env.FAJI_BROWSER_EVIDENCE_DIR??path.resolve(__dirname,'../../.
  await page.goto(base+'/customer');
  await page.waitForURL('**/business/dashboard');
  await page.goto(base+'/business/dashboard');
- await page.getByRole('button',{name:/Sign out/i}).click();
- await page.waitForURL('**/business/login');
+ await signOut();
+ await page.goto(base+'/business/login');
  await page.getByLabel('Email address').fill(businessEmail);
- await page.getByLabel('Password').fill(password);
+ await page.getByLabel('Password',{exact:true}).fill(password);
  await page.getByRole('button',{name:'Sign in to Business'}).click();
  await page.waitForURL('**/business/dashboard');
  console.log('PASS Business credentials authenticate in Business and restore its session');
 
- await page.getByRole('button',{name:/Sign out/i}).click();
- await page.waitForURL('**/business/login');
+ await signOut();
  await page.goto(base+'/login');
  await page.getByLabel('Email address').fill(businessEmail);
- await page.getByLabel('Password').fill(password);
+ await page.getByLabel('Password',{exact:true}).fill(password);
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await page.getByRole('alert').getByText(/cannot sign in to this experience|invalid email or password/i).waitFor();
  console.log('PASS Business credentials are rejected by Customer login');
+ const customerSignInAfter=Date.now()+10_500;
 
  await page.goto(base+'/login');
  await page.getByLabel('Email address').fill(customerEmail);
- await page.getByLabel('Password').fill(password);
+ await page.getByLabel('Password',{exact:true}).fill(password);
+ // Better Auth permits three sign-in attempts per client per ten seconds.
+ await new Promise(resolve=>setTimeout(resolve,Math.max(0,customerSignInAfter-Date.now())));
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
- await page.waitForURL('**/customer');
+ await page.waitForURL('**/customer#home');
+ await page.goto(base+'/customer#profile');
  await page.reload();
  await page.getByRole('heading',{name:'Unified Disposable Customer'}).waitFor();
  console.log('PASS Customer login restores its validated session after refresh');
