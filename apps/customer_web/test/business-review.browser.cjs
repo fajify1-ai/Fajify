@@ -105,6 +105,14 @@ async function main(){
   await platform(businessPage,web,evidence,200,'POST',{name:'synthetic-photo.png',mime:'image/png',documentType:'business_photo',base64:png.toString('base64')});
   await businessPage.reload();
   assert.equal((await platform(businessPage,web,evidence,200)).items.length,2);
+  const bell=businessPage.getByRole('button',{name:'Notifications',exact:true});
+  await bell.waitFor();
+  assert.equal(await businessPage.getByRole('region',{name:'Verification notifications'}).count(),0);
+  await bell.click();
+  const notifications=businessPage.getByRole('region',{name:'Verification notifications'});
+  await notifications.getByText('Business verification: Pending').waitFor();
+  await notifications.getByText('Account identity: pending').waitFor();
+
 
   await reviewer.goto(admin+'/login');
   await reviewer.getByLabel('Work email').fill(adminEmail);
