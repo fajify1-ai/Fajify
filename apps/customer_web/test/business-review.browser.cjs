@@ -112,6 +112,11 @@ async function main(){
   const notifications=businessPage.getByRole('region',{name:'Verification notifications'});
   await notifications.getByText('Business verification: Pending').waitFor();
   await notifications.getByText('Account identity: pending').waitFor();
+  assert.equal(await businessPage.locator('.merchant-shell').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(11, 11, 11)');
+  assert.equal(await notifications.getByRole('article').first().evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(25, 25, 25)');
+  await businessPage.setViewportSize({width:390,height:900});
+  await businessPage.screenshot({path:path.join(out,'business-notifications-mobile.png')});
+
 
 
   await reviewer.goto(admin+'/login');
