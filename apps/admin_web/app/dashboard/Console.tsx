@@ -372,18 +372,17 @@ export default function Console(){
   {activeView==='settings'&&<ComingSoon onBack={()=>setActiveView('overview')}/>}
 
   <Dialog open={selectedApplication!==null} onOpenChange={open=>{if(!open)setSelectedApplication(null);}}>
-   <DialogContent className="sm:max-w-4xl">
-    <DialogHeader>
+   <DialogContent className="flex flex-col gap-4 overflow-hidden sm:max-w-4xl">
+    <DialogHeader className="shrink-0 pr-7">
      <div className="mb-1 flex items-center gap-2"><Badge variant="outline"><FileCheck2 className="size-3.5"/>Governance review</Badge>{selectedApplication?.detail&&<StatusBadge status={selectedApplication.detail.status}/>}</div>
      <DialogTitle>{selectedApplication?.detail?.displayName??selectedApplication?.row.displayName??'Business application'}</DialogTitle>
      <DialogDescription>Review the submitted information before recording a decision.</DialogDescription>
     </DialogHeader>
-    {selectedApplication?.loading?<div className="mt-5 space-y-3"><Skeleton className="h-5 w-48"/><Skeleton className="h-24 w-full"/><Skeleton className="h-24 w-full"/></div>:selectedApplication?.error?<div role="alert" className="mt-5"><QueueError message={selectedApplication.error} onRetry={()=>void inspect(selectedApplication.row)}/></div>:selectedApplication?.detail&&<div className="mt-5 space-y-5">
+    {selectedApplication?.loading?<div className="mt-5 space-y-3"><Skeleton className="h-5 w-48"/><Skeleton className="h-24 w-full"/><Skeleton className="h-24 w-full"/></div>:selectedApplication?.error?<div role="alert" className="mt-5"><QueueError message={selectedApplication.error} onRetry={()=>void inspect(selectedApplication.row)}/></div>:selectedApplication?.detail&&<div data-review-body role="region" aria-label="Application details" tabIndex={0} className="min-h-0 space-y-5 overflow-y-auto pr-2">
      <BusinessReviewDetails key={selectedApplication.detail.id} detail={selectedApplication.detail} retrieve={id=>request(`admin/governance/approvals/${selectedApplication.detail!.id}/documents/${id}`)}/>
      {selectedApplication.detail.status==='pending'&&<div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
       <Button type="button" variant="outline" onClick={()=>openReview(selectedApplication.row,'rejected')}>Request corrections</Button>
       <Button type="button" disabled={!selectedCanApprove} onClick={()=>openReview(selectedApplication.row,'approved')}><CheckCircle2 className="size-4"/>Approve business</Button>
-      {!selectedCanApprove&&<p role="status" className="self-center text-sm text-muted-foreground">Approval requires verified account KYC, a business registration document, and at least one business photo.</p>}
      </div>}
     </div>}
    </DialogContent>

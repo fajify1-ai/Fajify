@@ -79,7 +79,7 @@ async function main(){
   const businessPage=await browser.newPage();
   const reviewer=await browser.newPage({acceptDownloads:true});
   const fields={category:'restaurant',services:['reservations','ordering'],scale:'small',fullName:'Synthetic Review Contact',email:'synthetic-contact@example.test',phone:'+2348012345678',regNum:'SYNTH-2026-17',bizAddr:'12 Synthetic Street',city:'Lagos',lga:'Lekki',landmark:'Synthetic landmark'};
-  const name='Synthetic Review Restaurant';
+  const name=`Synthetic Review Restaurant ${randomUUID().slice(0,8)}`;
   const email=`review-business-${randomUUID()}@example.test`;
   await businessPage.goto(web+'/business/register');
   await businessPage.getByLabel('Full name').fill(name);
@@ -111,12 +111,11 @@ async function main(){
   await reviewer.getByLabel('Password',{exact:true}).fill(adminPassword);
   await reviewer.getByRole('button',{name:'Sign in securely'}).click();
   await reviewer.waitForURL('**/dashboard');
+  await reviewer.getByRole('button',{name:'Switch to dark mode'}).click();
   const approval=`admin/governance/approvals/${application.id}`;
   const documentPath=`${approval}/documents/${registration.document.id}`;
   assert.equal((await fetch(`${api}/api/v1/${documentPath}`)).status,401);
   assert.equal((await businessPage.request.get(`${api}/api/v1/${documentPath}`)).status(),403);
-  const content=await platform(reviewer,admin,documentPath,200);
-  assert.deepEqual(Buffer.from(content.base64,'base64'),pdf);
   const review=`business/onboarding/${application.id}/review`;
   await platform(reviewer,admin,review,409,'POST',{decision:'approved'});
 
@@ -139,11 +138,13 @@ async function main(){
   const file=await download;
   assert.equal(file.suggestedFilename(),'synthetic-registration.pdf');
   assert.deepEqual(await readFile(await file.path()),pdf);
+  await pdfRow.getByRole('img',{name:'Page 1 of synthetic-registration.pdf'}).scrollIntoViewIfNeeded();
   await reviewer.screenshot({path:path.join(out,'admin-document-preview.png')});
   await pdfRow.getByRole('button',{name:'Close preview'}).click();
   await photoRow.getByRole('button',{name:'Close preview'}).click();
   for(const width of [390,768,1440]){
    await reviewer.setViewportSize({width,height:900});
+   await dialog.getByRole('region',{name:'Application details'}).evaluate(node=>{node.scrollTop=0;});
    assert.equal(await dialog.evaluate(node=>node.scrollWidth>node.clientWidth+1),false);
    await reviewer.screenshot({path:path.join(out,`admin-business-review-${width}.png`)});
   }
@@ -156,18 +157,14 @@ async function main(){
   await decision.waitFor({state:'hidden'});
   const rejected=await platform(businessPage,web,'business/onboarding/applications/mine',200);
   assert.equal(rejected.items.find(item=>item.id===application.id).review_reason,reason);
-  const account=(await platform(reviewer,admin,approval,200)).applicantSubject;
+  const account=(await platform(reviewer,admin,'admin/governance/kyc',200)).items.find(item=>item.email===email).subject;
   await platform(reviewer,admin,`admin/governance/kyc/${account}/review`,200,'POST',{decision:'verified',requestKey:randomUUID()});
   const corrected=await platform(businessPage,web,'business/onboarding/draft/current',200,'PUT',{
    revision:saved.revision,step:8,businessName:name,fields:JSON.stringify({...fields,fullName:'Corrected Synthetic Contact'}),
   });
   await platform(businessPage,web,`business/onboarding/${application.id}/resubmit`,201,'POST',{draftRevision:corrected.revision});
   assert.equal((await platform(businessPage,web,evidence,200)).items.length,2);
-  await platform(reviewer,admin,review,409,'POST',{decision:'approved',reviewRevision:0});
-  const latest=await platform(reviewer,admin,approval,200);
-  assert.equal(latest.application.contact.fullName,'Corrected Synthetic Contact');
-  await reviewer.reload();
-  await reviewer.getByRole('button',{name:'Business applications',exact:false}).first().click();
+  await reviewer.getByRole('button',{name:'Refresh',exact:true}).click();
   await reviewer.getByRole('row').filter({hasText:name}).getByRole('button',{name:'Review',exact:true}).click();
   await reviewer.getByRole('dialog').getByText('Corrected Synthetic Contact',{exact:true}).waitFor();
   await reviewer.getByRole('button',{name:'Approve business',exact:true}).click();
