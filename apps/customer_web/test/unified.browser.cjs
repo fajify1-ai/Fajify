@@ -3,10 +3,11 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 
-const out=path.resolve(__dirname,'../../..','docs/engineering/evidence/unified-implementation');
+const out=process.env.FAJI_BROWSER_EVIDENCE_DIR??path.resolve(__dirname,'../../..','docs/engineering/evidence/unified-implementation');
 
 (async()=>{
  if(process.env.FAJI_UNIFIED_TEST_DISPOSABLE!=='1')throw Error('Set FAJI_UNIFIED_TEST_DISPOSABLE=1 for disposable test data only');
+ fs.mkdirSync(out,{recursive:true});
  const target=new URL(process.env.FAJI_WEB_TEST_ORIGIN??'https://localhost:3440');
  if(!['localhost','127.0.0.1'].includes(target.hostname))throw Error('Local disposable origin required');
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
@@ -15,23 +16,26 @@ const out=path.resolve(__dirname,'../../..','docs/engineering/evidence/unified-i
  page.on('pageerror',error=>errors.push(error.message));
  const base=process.env.FAJI_WEB_TEST_ORIGIN??'https://localhost:3440';
  page.setDefaultTimeout(20000);
+ async function signOut(){
+  const response=await page.request.post(base+'/api/auth/sign-out',{headers:{origin:base},data:{}});
+  assert.equal(response.status(),200);
+ }
 
  for(const width of [390,768,1440]){
   await page.setViewportSize({width,height:900});
   await page.goto(base);
-  await page.getByRole('link',{name:'Login as a user'}).waitFor();
+  await page.getByRole('heading',{level:1}).waitFor();
   await page.screenshot({path:`${out}/entry-${width}.png`,fullPage:true,animations:'disabled'});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-  await page.getByRole('link',{name:'Faji Ride'}).click();
+  await page.getByRole('button',{name:'fajify Ride',exact:true}).click();
   await page.getByRole('heading',{name:'Faji Ride'}).waitFor();
   assert.match(await page.innerText('body'),/Coming soon/i);
   await page.screenshot({path:`${out}/ride-${width}.png`,fullPage:true});
  }
 
  await page.goto(base+'/#planForMe');
- await page.waitForURL('**/customer#planForMe');
- await page.getByRole('heading',{name:/What are you planning/}).waitFor();
- console.log('PASS legacy planning bookmark reaches the Customer experience');
+ await page.waitForURL('**/login');
+ console.log('PASS a legacy Customer bookmark requires sign-in before opening the dashboard');
 
  const customerEmail=`unified-customer-${Date.now()}@fixture.test`;
  const businessEmail=`unified-business-${Date.now()}@fixture.test`;
@@ -44,9 +48,8 @@ const out=path.resolve(__dirname,'../../..','docs/engineering/evidence/unified-i
  await page.getByLabel('Confirm password').fill(password);
  await page.getByLabel(/I agree to the Fajify Terms/).check();
  await page.getByRole('button',{name:'Create account',exact:true}).click();
- await page.getByRole('heading',{name:'Account created'}).waitFor();
- await page.getByRole('button',{name:'Continue to Fajify'}).click();
- await page.waitForURL('**/customer');
+ await page.waitForURL('**/customer#home');
+ assert.equal(await page.getByRole('heading',{name:'Account created'}).count(),0);
  console.log('PASS Customer registration creates a Customer identity');
 
  await page.goto(base+'/customer#profile');
@@ -60,15 +63,13 @@ const out=path.resolve(__dirname,'../../..','docs/engineering/evidence/unified-i
  }
  await page.setViewportSize({width:1440,height:900});
  await page.goto(base+'/business/dashboard');
- await page.waitForURL('**/access-denied');
+ await page.waitForURL('**/customer#home');
  console.log('PASS Customer session is denied by the Business workspace');
 
- await page.goto(base+'/customer#profile');
- await page.getByRole('button',{name:'Sign out',exact:true}).click();
- await page.waitForURL(base+'/');
+ await signOut();
  await page.goto(base+'/business/login');
  await page.getByLabel('Email address').fill(customerEmail);
- await page.getByLabel('Password').fill(password);
+ await page.getByLabel('Password',{exact:true}).fill(password);
  await page.getByRole('button',{name:'Sign in to Business'}).click();
  await page.getByRole('alert').getByText(/cannot sign in to this experience|invalid email or password/i).waitFor();
  console.log('PASS Customer credentials are rejected by Business login');
@@ -81,40 +82,42 @@ const out=path.resolve(__dirname,'../../..','docs/engineering/evidence/unified-i
  await page.getByLabel('Confirm password').fill(password);
  await page.getByLabel(/I agree to the Fajify Terms/).check();
  await page.getByRole('button',{name:'Create account',exact:true}).click();
- await page.getByRole('heading',{name:'Account created'}).waitFor();
- await page.getByRole('button',{name:'Continue to business verification'}).click();
- await page.waitForURL('**/business/verification');
- await page.goto(base+'/business/dashboard');
+ await page.waitForURL('**/business/dashboard');
+ assert.equal(await page.getByRole('heading',{name:'Account created'}).count(),0);
+ await page.reload();
  await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();
  await page.getByRole('heading',{name:'Welcome to your Business workspace'}).waitFor();
  await page.getByRole('button',{name:'Continue business setup'}).waitFor();
  console.log('PASS Business registration keeps approval and membership as separate requirements');
 
  await page.goto(base+'/customer');
- await page.waitForURL('**/access-denied');
+ await page.waitForURL('**/business/dashboard');
  await page.goto(base+'/business/dashboard');
- await page.getByRole('button',{name:/Sign out/i}).click();
- await page.waitForURL('**/business/login');
+ await signOut();
+ await page.goto(base+'/business/login');
  await page.getByLabel('Email address').fill(businessEmail);
- await page.getByLabel('Password').fill(password);
+ await page.getByLabel('Password',{exact:true}).fill(password);
  await page.getByRole('button',{name:'Sign in to Business'}).click();
  await page.waitForURL('**/business/dashboard');
  console.log('PASS Business credentials authenticate in Business and restore its session');
 
- await page.getByRole('button',{name:/Sign out/i}).click();
- await page.waitForURL('**/business/login');
+ await signOut();
  await page.goto(base+'/login');
  await page.getByLabel('Email address').fill(businessEmail);
- await page.getByLabel('Password').fill(password);
+ await page.getByLabel('Password',{exact:true}).fill(password);
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await page.getByRole('alert').getByText(/cannot sign in to this experience|invalid email or password/i).waitFor();
  console.log('PASS Business credentials are rejected by Customer login');
+ const customerSignInAfter=Date.now()+10_500;
 
  await page.goto(base+'/login');
  await page.getByLabel('Email address').fill(customerEmail);
- await page.getByLabel('Password').fill(password);
+ await page.getByLabel('Password',{exact:true}).fill(password);
+ // Better Auth permits three sign-in attempts per client per ten seconds.
+ await new Promise(resolve=>setTimeout(resolve,Math.max(0,customerSignInAfter-Date.now())));
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
- await page.waitForURL('**/customer');
+ await page.waitForURL('**/customer#home');
+ await page.goto(base+'/customer#profile');
  await page.reload();
  await page.getByRole('heading',{name:'Unified Disposable Customer'}).waitFor();
  console.log('PASS Customer login restores its validated session after refresh');

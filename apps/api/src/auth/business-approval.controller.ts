@@ -1,5 +1,5 @@
 import {AdminScopeGuard,RequireAdminScope} from '../admin/admin-scope.guard';
-import {Body,Controller,Get,Param,Post,Req,UseGuards,Inject} from '@nestjs/common';
+import {Body,Controller,Get,Param,Post,Req,UseGuards,Inject,ParseUUIDPipe} from '@nestjs/common';
 import {ApiBearerAuth,ApiTags,ApiBody,ApiProperty,ApiPropertyOptional} from '@nestjs/swagger';
 import {IsIn,IsString,Length,IsOptional,IsInt,Min,ValidateIf} from 'class-validator';
 import {IdentityGuard} from './identity.guard';
@@ -12,7 +12,9 @@ import {RequireAccountType} from './account-type.policy';
 import type {VerifiedIdentity} from './identity.types';
 
 class ApplyInput {@ApiProperty({type:String,minLength:2,maxLength:120}) @IsString() @Length(2,120) displayName!:string; @ApiPropertyOptional({type:Number,minimum:1,description:'Revision of the complete saved eight-step application. Legacy name-only applications remain supported.'}) @IsOptional() @IsInt() @Min(1) draftRevision?:number;}
-class ReviewInput {@IsIn(['approved','rejected']) decision!:'approved'|'rejected'; @ValidateIf(input=>input.decision==='rejected') @IsString() @Length(8,500) reason?:string;}
+class BusinessReviewInput {@IsIn(['approved','rejected']) decision!:'approved'|'rejected'; @ValidateIf((input,value)=>input.decision==='rejected'||value!==undefined) @IsString() @Length(8,500) reason?:string; @IsOptional() @IsInt() @Min(0) reviewRevision?:number;}
+
+class BusinessResubmitInput {@ApiPropertyOptional({type:Number,minimum:1}) @IsOptional() @IsInt() @Min(1) draftRevision?:number;}
 
 @ApiTags('business-onboarding')
 @ApiBearerAuth('session')
@@ -25,6 +27,13 @@ export class BusinessApprovalController{
  @RequireAccountType('business')
  apply(@Req() req:{identity:VerifiedIdentity},@Body() body:ApplyInput){
   return this.business.apply(req.identity.subject,body.displayName,body.draftRevision);
+ }
+ @Post(':id/resubmit')
+ @ApiBody({type:BusinessResubmitInput})
+ @UseGuards(IdentityGuard,AccountGuard)
+ @RequireAccountType('business')
+ resubmit(@Req() req:{identity:VerifiedIdentity},@Param('id',new ParseUUIDPipe()) id:string,@Body() body:BusinessResubmitInput){
+  return this.business.resubmit(req.identity.subject,id,body.draftRevision);
  }
  @Get(':id')
  @UseGuards(IdentityGuard,AccountGuard)
@@ -42,8 +51,9 @@ export class BusinessApprovalController{
  }
  @RequireAdminScope('governance.write')
  @Post(':id/review')
+ @ApiBody({type:BusinessReviewInput})
  @UseGuards(IdentityGuard,AccountGuard,PrivilegedGuard,AdminRateGuard,AdminScopeGuard)
- review(@Req() req:{identity:VerifiedIdentity},@Param('id') id:string,@Body() body:ReviewInput){
-  return this.business.review(req.identity.subject,id,body.decision,body.reason);
+ review(@Req() req:{identity:VerifiedIdentity},@Param('id') id:string,@Body() body:BusinessReviewInput){
+  return this.business.review(req.identity.subject,id,body.decision,body.reason,body.reviewRevision);
  }
 }

@@ -12,3 +12,14 @@ export function applicationSnapshot(data:{step:number;businessName:string;fields
  if(!businessName||businessName.length<2||businessName.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||! /^[+()\d\s-]{7,30}$/.test(phone))throw new BadRequestException('Invalid application contact details');
  return {businessName,category,services:[...services].sort(),scale,contact:{fullName,email,phone},business:{registrationNumber:text('regNum',0,120),address:text('bizAddr',1,1000)},location:{city:text('city',1,120),area:text('lga',1,120),landmark:text('landmark',0,300)},verificationStatus:'not_reviewed'};
 }
+
+/** Seed corrections from the selected submission without touching the new-business draft. */
+export function correctionDraft(name:string,snapshot:ApplicationSnapshot|null){
+ if(!snapshot)return {step:1,businessName:name,fields:'{}'};
+ return {step:8,businessName:snapshot.businessName,fields:JSON.stringify({
+  category:snapshot.category,services:snapshot.services,scale:snapshot.scale,
+  fullName:snapshot.contact.fullName,email:snapshot.contact.email,phone:snapshot.contact.phone,
+  regNum:snapshot.business.registrationNumber,bizAddr:snapshot.business.address,
+  city:snapshot.location.city,lga:snapshot.location.area,landmark:snapshot.location.landmark,
+ })};
+}
