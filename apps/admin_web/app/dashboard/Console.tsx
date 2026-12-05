@@ -54,24 +54,6 @@ const acknowledgementSchema=z.object({
  acknowledged:z.boolean().refine(value=>value,'Please confirm that you have reviewed the request.')
 });
 
-async function request<T>(path:string,body?:unknown):Promise<T>{
- const response=await fetch('/api/platform/'+path,{
-  method:body===undefined?'GET':'POST',
-  credentials:'same-origin',
-  cache:'no-store',
-  headers:{'content-type':'application/json'},
-  ...(body===undefined?{}:{body:JSON.stringify(body)})
- });
- const text=await response.text();
- let result:unknown;
- try{result=text?JSON.parse(text):null;}catch{throw new Error('The administration service returned an invalid response.');}
- if(!response.ok){
-  const message=result&&typeof result==='object'&&'message'in result&&typeof result.message==='string'?result.message:`Request failed (${response.status}).`;
-  throw new Error(message);
- }
- return result as T;
-}
-
 function formatMoney(amountMinor:string,currency:string){
  const amount=Number(amountMinor)/100;
  if(!Number.isFinite(amount))return `${currency} ${amountMinor}`;
@@ -197,7 +179,7 @@ export default function Console(){
  const refreshApplications=useCallback(async()=>{
   setApplications(current=>({...current,loading:true,error:null}));
   try{
-   const result=await request<Page<Application>>('admin/governance/approvals?limit=50&offset=0');
+   const result=await adminRequest<Page<Application>>('admin/governance/approvals?limit=50&offset=0');
    setApplications({items:result.items,nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null});
   }catch(error){
    const message=error instanceof Error?error.message:'Unable to load business applications.';
@@ -208,7 +190,7 @@ export default function Console(){
  const refreshPayments=useCallback(async()=>{
   setPayments(current=>({...current,loading:true,error:null}));
   try{
-   const result=await request<Page<Payment>>('admin/finance/simulations?limit=50&offset=0');
+   const result=await adminRequest<Page<Payment>>('admin/finance/simulations?limit=50&offset=0');
    setPayments({items:result.items,nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null});
   }catch(error){
    const message=error instanceof Error?error.message:'Unable to load simulated payments.';
@@ -223,7 +205,7 @@ export default function Console(){
   if(offset===null||applications.loadingMore)return;
   setApplications(current=>({...current,loadingMore:true,error:null}));
   try{
-   const result=await request<Page<Application>>(`admin/governance/approvals?limit=50&offset=${offset}`);
+   const result=await adminRequest<Page<Application>>(`admin/governance/approvals?limit=50&offset=${offset}`);
    setApplications(current=>({items:appendUnique(current.items,result.items),nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null}));
   }catch(error){
    setApplications(current=>({...current,loadingMore:false,error:error instanceof Error?error.message:'Unable to load more applications.'}));
@@ -235,7 +217,7 @@ export default function Console(){
   if(offset===null||payments.loadingMore)return;
   setPayments(current=>({...current,loadingMore:true,error:null}));
   try{
-   const result=await request<Page<Payment>>(`admin/finance/simulations?limit=50&offset=${offset}`);
+   const result=await adminRequest<Page<Payment>>(`admin/finance/simulations?limit=50&offset=${offset}`);
    setPayments(current=>({items:appendUnique(current.items,result.items),nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null}));
   }catch(error){
    setPayments(current=>({...current,loadingMore:false,error:error instanceof Error?error.message:'Unable to load more payment simulations.'}));
@@ -245,7 +227,7 @@ export default function Console(){
  async function inspect(application:Application){
   setSelectedApplication({row:application,detail:null,loading:true,error:null});
   try{
-   const detail=await request<ApplicationDetails>(`admin/governance/approvals/${application.id}`);
+   const detail=await adminRequest<ApplicationDetails>(`admin/governance/approvals/${application.id}`);
    setSelectedApplication(current=>current?.row.id===application.id?{row:application,detail,loading:false,error:null}:current);
   }catch(error){
    setSelectedApplication(current=>current?.row.id===application.id?{...current,loading:false,error:error instanceof Error?error.message:'Unable to inspect this application.'}:current);
@@ -265,7 +247,7 @@ export default function Console(){
   setBusy(application.id);
   try{
    if(decision==='rejected'&&reviewReason.trim().length<8)throw new Error('Provide a rejection reason of at least 8 characters.');
-   await request(`business/onboarding/${application.id}/review`,{decision,reviewRevision:reviewAction.reviewRevision,...(reviewReason.trim()?{reason:reviewReason.trim()}: {})});
+   await adminRequest(`business/onboarding/${application.id}/review`,{decision,reviewRevision:reviewAction.reviewRevision,...(reviewReason.trim()?{reason:reviewReason.trim()}: {})});
    toast.success(decision==='approved'?'Business application approved.':'Business application rejected.');
    setReviewAction(null);
    setSelectedApplication(null);
@@ -287,7 +269,7 @@ export default function Console(){
   const {payment,outcome}=paymentAction;
   setBusy(payment.id);
   try{
-   await request(`admin/finance/payments/${payment.id}/simulation`,{outcome});
+   await adminRequest(`admin/finance/payments/${payment.id}/simulation`,{outcome});
    toast.success(`Simulation outcome recorded: ${outcome}. No money moved.`);
    setPaymentAction(null);
    await refreshPayments();
@@ -378,7 +360,7 @@ export default function Console(){
      <DialogDescription>Review the submitted information before recording a decision.</DialogDescription>
     </DialogHeader>
     {selectedApplication?.loading?<div className="mt-5 space-y-3"><Skeleton className="h-5 w-48"/><Skeleton className="h-24 w-full"/><Skeleton className="h-24 w-full"/></div>:selectedApplication?.error?<div role="alert" className="mt-5"><QueueError message={selectedApplication.error} onRetry={()=>void inspect(selectedApplication.row)}/></div>:selectedApplication?.detail&&<div data-review-body role="region" aria-label="Application details" tabIndex={0} className="min-h-0 space-y-5 overflow-y-auto pr-2">
-     <BusinessReviewDetails key={selectedApplication.detail.id} detail={selectedApplication.detail} retrieve={id=>request(`admin/governance/approvals/${selectedApplication.detail!.id}/documents/${id}`)}/>
+     <BusinessReviewDetails key={selectedApplication.detail.id} detail={selectedApplication.detail} retrieve={id=>adminRequest(`admin/governance/approvals/${selectedApplication.detail!.id}/documents/${id}`)}/>
      {selectedApplication.detail.status==='pending'&&<div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
       <Button type="button" variant="outline" onClick={()=>openReview(selectedApplication.row,'rejected')}>Request corrections</Button>
       <Button type="button" disabled={!selectedCanApprove} onClick={()=>openReview(selectedApplication.row,'approved')}><CheckCircle2 className="size-4"/>Approve business</Button>

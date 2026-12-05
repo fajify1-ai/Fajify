@@ -57,14 +57,14 @@ async function fixture(){
 }
 const auth=(req:import('supertest').Test)=>req.set('Authorization','Bearer verified.synthetic.token');
 
-test('M8 admin operations enforce signed identity, platform role, admin client, recent MFA and active session',async()=>{
+test('M8 admin operations enforce signed identity, platform role, admin client, completed MFA and active session',async()=>{
  const f=await fixture(),http=f.app.getHttpServer();
  try{
   assert.equal((await request(http).get('/api/v1/admin/operations/overview')).status,401);
   f.setIdentity({...elevated,roles:['customer']});
   assert.equal((await auth(request(http).get('/api/v1/admin/operations/overview'))).status,403);
-  f.setIdentity({...elevated,authTime:now-301});
-  assert.equal((await auth(request(http).get('/api/v1/admin/operations/overview'))).status,403);
+  f.setIdentity({...elevated,authTime:undefined});
+  assert.equal((await auth(request(http).get('/api/v1/admin/operations/overview'))).status,401);
   f.setIdentity({...elevated});f.setRevoked(true);
   assert.equal((await auth(request(http).get('/api/v1/admin/operations/overview'))).status,403);
   f.setRevoked(false);f.setSuspended(true);

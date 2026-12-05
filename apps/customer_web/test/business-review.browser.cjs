@@ -105,6 +105,19 @@ async function main(){
   await platform(businessPage,web,evidence,200,'POST',{name:'synthetic-photo.png',mime:'image/png',documentType:'business_photo',base64:png.toString('base64')});
   await businessPage.reload();
   assert.equal((await platform(businessPage,web,evidence,200)).items.length,2);
+  const bell=businessPage.getByRole('button',{name:'Notifications',exact:true});
+  await bell.waitFor();
+  assert.equal(await businessPage.getByRole('region',{name:'Verification notifications'}).count(),0);
+  await bell.click();
+  const notifications=businessPage.getByRole('region',{name:'Verification notifications'});
+  await notifications.getByText('Business verification: Pending').waitFor();
+  await notifications.getByText('Account identity: pending').waitFor();
+  assert.equal(await businessPage.locator('.merchant-shell').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(11, 11, 11)');
+  assert.equal(await notifications.getByRole('article').first().evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(25, 25, 25)');
+  await businessPage.setViewportSize({width:390,height:900});
+  await businessPage.screenshot({path:path.join(out,'business-notifications-mobile.png')});
+
+
 
   await reviewer.goto(admin+'/login');
   await reviewer.getByLabel('Work email').fill(adminEmail);
@@ -170,6 +183,8 @@ async function main(){
   await businessPage.goto(web+`/business/dashboard#onboarding/${application.id}`);
   await businessPage.reload();
   await businessPage.getByText(/Corrected Synthetic Contact/).waitFor();
+  assert.equal(await businessPage.locator('.preview-notice').count(),0);
+  assert.equal(await businessPage.getByText('Draft saved.',{exact:true}).count(),0);
   assert.equal(await businessPage.getByText('Separate unfinished business',{exact:true}).count(),0);
   const resubmitted=businessPage.waitForResponse(response=>response.url().endsWith(`/${application.id}/resubmit`));
   await businessPage.getByRole('button',{name:'Submit Application',exact:true}).click();

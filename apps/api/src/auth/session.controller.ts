@@ -1,6 +1,7 @@
 import {BadRequestException,Controller,Get,Post,Req,UseGuards,Inject} from '@nestjs/common';
 import {ApiBearerAuth,ApiOperation,ApiTags} from '@nestjs/swagger';
 import {IdentityGuard} from './identity.guard';
+import {PrivilegedGuard} from './privileged.guard';
 import {AccountGuard} from './account.guard';
 import {AccessService} from './access.service';
 import type {VerifiedIdentity} from './identity.types';
@@ -18,6 +19,12 @@ export class SessionController {
   if(!req.identity.sessionId)throw new BadRequestException('Signed session identifier required');
   await this.access.revokeSession(req.identity.subject,req.identity.sessionId);
   return {revoked:true};
+ }
+ @Get('admin-session')
+ @UseGuards(IdentityGuard,AccountGuard,PrivilegedGuard)
+ adminSession(@Req() req:{identity:VerifiedIdentity}){
+  const {subject,roles,accountType}=req.identity;
+  return {subject,roles,accountType};
  }
  @Get('me')
  @UseGuards(IdentityGuard,AccountGuard)

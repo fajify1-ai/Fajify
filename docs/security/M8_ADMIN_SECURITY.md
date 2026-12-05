@@ -4,7 +4,7 @@
 
 ## Trust boundaries
 - Better Auth owns authentication credentials and sessions. PostgreSQL application roles and resource memberships determine platform-admin and business authorization; privileged admin routes additionally require the relevant database-backed scope and step-up policy. UI route checks are not an authority.
-- All M8 routes use identity, active account/session, privileged recent MFA, explicitly granted M8 scope(s), and PostgreSQL-backed budget guards. Scope DB outage is fail-closed. Revenue reports require two scopes.
+- All M8 routes use identity, active account/session, verified Admin sign-in, explicitly granted M8 scope(s), and PostgreSQL-backed budget guards. Scope DB outage is fail-closed. Revenue reports require two scopes.
 - Sensitive privileged reads produce append-only static-operation audit requests without URLs, user query values or private content. An audit of a read request is not a successful-read receipt.
 - Operator grants are made outside runtime, with human review. The runtime cannot modify scope grant rows. Grant changes have append-only audited history and cannot be deleted or retargeted.
 

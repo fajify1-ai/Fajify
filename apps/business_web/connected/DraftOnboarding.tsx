@@ -15,7 +15,7 @@ export default function DraftOnboarding(props:Props){
 }
 function DraftWizard({initial,onBack,onComplete,submitting,path}:Props&{initial:Saved;path:string}){
  const revision=useRef(initial.revision),queue=useRef(Promise.resolve()),timer=useRef<ReturnType<typeof setTimeout>|null>(null),latest=useRef(initial.data),busy=useRef(false),mounted=useRef(true);
- const [status,setStatus]=useState('Draft loaded.'),[failed,setFailed]=useState(false);
+ const [error,setError]=useState('');
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;if(timer.current)clearTimeout(timer.current);};},[]);
  const flush=useCallback(async()=>{
   if(timer.current)clearTimeout(timer.current);
@@ -23,13 +23,13 @@ function DraftWizard({initial,onBack,onComplete,submitting,path}:Props&{initial:
   const operation=queue.current.then(async()=>{
    const result=await journey<Saved>(path,{...draft,revision:revision.current},'PUT');
    revision.current=result.revision;
-   if(mounted.current){setStatus('Draft saved.');setFailed(false);}
+   if(mounted.current)setError('');
   });
   queue.current=operation.catch(()=>{});
-  try{await operation;}catch(error){if(mounted.current){setFailed(true);setStatus(error instanceof Error?error.message:'Draft could not be saved.');}throw error;}
+  try{await operation;}catch(error){if(mounted.current)setError(error instanceof Error?error.message:'Draft could not be saved.');throw error;}
  },[path]);
- const save=useCallback((draft:OnboardingDraft)=>{latest.current=draft;if(timer.current)clearTimeout(timer.current);setStatus('Saving draft…');timer.current=setTimeout(()=>{void flush().catch(()=>{});},700);},[flush]);
- return <><div className="preview-notice"><p role="status">{status}</p>{failed&&<><button className="faji-outline" onClick={()=>void flush().catch(()=>{})}>Retry saving draft</button><p>For a changed draft, reload to recover the latest saved version before editing again.</p></>}</div><Wizard initialDraft={initial.data} onDraftChange={save} connected submitting={submitting} onBack={()=>{void flush().then(onBack).catch(()=>{});}} onComplete={async draft=>{
+ const save=useCallback((draft:OnboardingDraft)=>{latest.current=draft;if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>{void flush().catch(()=>{});},700);},[flush]);
+ return <>{error&&<section className="connection-state" role="alert"><p>{error}</p><button type="button" className="faji-outline" onClick={()=>void flush().catch(()=>{})}>Retry saving draft</button></section>}<Wizard initialDraft={initial.data} onDraftChange={save} connected submitting={submitting} onBack={()=>{void flush().then(onBack).catch(()=>{});}} onComplete={async draft=>{
   if(busy.current)return;busy.current=true;
   try{await flush();await onComplete(draft?{...draft,draftRevision:revision.current}:undefined);}catch{/* Keep the wizard and recovery actions visible. */}finally{busy.current=false;}
  }}/></>;

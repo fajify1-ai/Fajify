@@ -19,7 +19,7 @@ async function fixture(acr?:string,roles:string[]=['customer']){
  const members:{actor:string;subject:string;type:string;resourceId:string;role:string;active:boolean}[]=[];
  const verifier:IdentityVerifier={verifyAccessToken:async()=>({
   subject:'admin-subject',issuer:'https://identity.example/realms/faji',audience:['faji-api'],
-  expiresAt:now+300,issuedAt:acr?now-10:now-301,roles,accountType:roles.includes('platform-admin')?'admin':'customer',authorizedParty:'faji-admin-web',authContext:acr,authTime:acr?now-10:now-301
+  expiresAt:now+300,issuedAt:acr?now-10:now-301,roles,accountType:roles.includes('platform-admin')?'admin':'customer',authorizedParty:'faji-admin-web',authContext:acr,authTime:acr?now-310:undefined
  })};
  const access={
   state:async()=>({suspended:false,revokedAfter:null}),
@@ -44,12 +44,12 @@ test('admin mutation refuses a customer without privileged role and MFA',async()
   assert.equal(response.status,403);assert.equal(f.events.length,0);
  }finally{await f.app.close();}
 });
-test('admin mutation refuses platform-admin with an old password session',async()=>{
+test('admin mutation refuses platform-admin without completed Admin verification',async()=>{
  const f=await fixture(undefined,['platform-admin']);
  try {
   const response=await request(f.app.getHttpServer()).post('/api/v1/admin/accounts/subject-2/suspension')
    .set('Authorization','Bearer synthetic.jwt.token').send({suspended:true});
-  assert.equal(response.status,403);assert.equal(f.events.length,0);
+  assert.equal(response.status,401);assert.equal(f.events.length,0);
  }finally{await f.app.close();}
 });
 test('privileged admin can suspend another provisioned account',async()=>{
