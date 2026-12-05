@@ -44,9 +44,11 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
   if(upstream.status>=500)throw Error('Service unavailable');
   if(upstream.status===204)return new Response(null,{status:204,headers:responseHeaders});
   const raw=await upstream.text();
-  if(raw.length>2_000_000)throw Error('Response too large');
+  const privateDocument=/^(?:admin\/governance\/(?:approvals|kyc)\/[^/]+\/documents|business\/onboarding\/[^/]+\/verification-documents)\/[^/]+$/.test(path);
+  if(raw.length>(privateDocument?7_200_000:2_000_000))throw Error('Response too large');
   if(!upstream.ok){
    let message=upstream.status===401?'Sign in to continue.':upstream.status===403?'Your account does not have permission for this operation.':upstream.status===409?'This item changed or is no longer available. Refresh and try again.':upstream.status===429?'Too many requests. Please try again later.':'The request could not be completed. Check your details and try again.';
+   if(privateDocument&&upstream.status===404)message='This verification document could not be found.';
    if(path.startsWith('waitlist')&&upstream.status===403)message='This signup request was blocked. Refresh the page and try again.';
    if(path.startsWith('waitlist')&&upstream.status===400){
     try{

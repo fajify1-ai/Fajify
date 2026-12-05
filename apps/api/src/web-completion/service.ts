@@ -39,7 +39,8 @@ export class WebCompletionService {
   const key=this.key();await this.application(subject,application);const bytes=Buffer.from(input.base64,'base64');
   this.validFile(input,bytes);
   if(input.mime.startsWith('video/')&&input.documentType!=='business_video')throw new BadRequestException('Video files must be submitted as business video evidence');
-  if(input.mime.startsWith('image/')&&input.documentType==='business_video')throw new BadRequestException('Business video evidence must be a video file');
+  if(input.documentType==='business_photo'&&!input.mime.startsWith('image/'))throw new BadRequestException('Business photos must be JPEG or PNG images');
+  if(!input.mime.startsWith('video/')&&input.documentType==='business_video')throw new BadRequestException('Business video evidence must be a video file');
   const type=input.documentType??'business_document';
   const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv);cipher.setAAD(Buffer.from(application+':'+subject));const ciphertext=Buffer.concat([cipher.update(bytes),cipher.final()]);
   const client=await this.pool.connect();try{

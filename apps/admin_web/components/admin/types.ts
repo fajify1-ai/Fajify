@@ -10,9 +10,15 @@ export type Application={
 export type ApplicationDetails=Application & {
  applicantSubject:string;
  reviewReason:string|null;
+ reviewRevision:number;
  accountKycStatus:string;
- verificationDocuments:{id:string;name:string;mime:string;documentType:string;createdAt:string}[];
- application:Record<string,unknown>|null;
+ verificationDocuments:{id:string;name:string;mime:string;documentType:string;createdAt:string;sizeBytes?:number}[];
+ application:{
+  category?:string;scale?:string;services?:string[];
+  business?:{registrationNumber?:string;address?:string};
+  contact?:{fullName?:string;email?:string;phone?:string};
+  location?:{city?:string;area?:string;address?:string;landmark?:string};
+ }|null;
  submittedAt:string|null;
 };
 
