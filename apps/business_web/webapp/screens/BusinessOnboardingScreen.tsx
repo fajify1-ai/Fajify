@@ -581,7 +581,7 @@ export default function BusinessOnboardingScreen({ onComplete, onBack, connected
           {submitting ? 'Submitting…' : 'Submit Application'}
         </button>
         <p className="text-center text-[11px] mt-3" style={{ color: s.muted }}>
-          {connected ? 'The server decides approval. Only the business name is submitted.' : 'Demo submission only. No application or identity is sent.'}
+          {connected ? 'Approval requires verified account identity and the required business documents.' : 'Demo submission only. No application or identity is sent.'}
         </p>
       </div>
     </>

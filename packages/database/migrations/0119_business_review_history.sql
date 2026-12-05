@@ -13,3 +13,11 @@ CREATE TABLE web_business_review_history (
  resubmitted_at timestamptz NOT NULL DEFAULT now()
 );
 REVOKE ALL ON web_business_review_history FROM PUBLIC;
+
+CREATE TABLE web_business_correction_drafts (
+ application_id uuid PRIMARY KEY REFERENCES business_onboarding(id),
+ revision integer NOT NULL CHECK(revision>0),
+ data jsonb NOT NULL CHECK(jsonb_typeof(data)='object'),
+ updated_at timestamptz NOT NULL DEFAULT now()
+);
+REVOKE ALL ON web_business_correction_drafts FROM PUBLIC;

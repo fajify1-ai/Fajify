@@ -5,6 +5,7 @@ import {DATABASE_POOL} from '../tokens';
 import {AccessService} from '../auth/access.service';
 import type {PageQuery} from '../customer/customer.dto';
 import type {DraftInput,UploadInput,CartInput,HostedEventInput,PromotionInput,MerchantSupportInput} from './dto';
+import {correctionDraft,type ApplicationSnapshot} from './onboarding';
 const hash=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
 @Injectable()
 export class WebCompletionService {
@@ -14,14 +15,41 @@ export class WebCompletionService {
  async eventAvailability(id:string){const row=(await this.pool.query(`SELECT t.capacity,t.issued,t.held,(t.capacity-t.held-t.issued) AS remaining,e.starts_at AS "startsAt",e.ends_at AS "endsAt" FROM ticket_inventory t JOIN business_event_config e ON e.catalogue_id=t.catalogue_id JOIN business_catalogue c ON c.id=t.catalogue_id JOIN business_branches b ON b.id=c.branch_id JOIN business_onboarding m ON m.id=c.business_id WHERE c.id=$1 AND c.active AND c.published AND b.active AND m.status='approved' AND e.ends_at>now()`,[id])).rows[0];if(!row)throw new NotFoundException('Ticket availability is not published');return row;}
  async draft(subject:string){return (await this.pool.query('SELECT revision,data,updated_at FROM web_onboarding_drafts WHERE subject=$1',[subject])).rows[0]??{revision:0,data:{step:1,businessName:'',fields:'{}'}};}
  async saveDraft(subject:string,input:DraftInput){
+  return this.saveDraftRow(this.pool,subject,input,false);
+ }
+ async correction(subject:string,application:string){
+  const result=await this.pool.query<{display_name:string;snapshot:ApplicationSnapshot|null;revision:number|null;data:unknown;updated_at:Date|null}>(`
+   SELECT b.display_name,s.snapshot,d.revision,d.data,d.updated_at
+   FROM business_onboarding b LEFT JOIN web_business_submissions s ON s.application_id=b.id
+   LEFT JOIN web_business_correction_drafts d ON d.application_id=b.id
+   WHERE b.id=$1 AND b.applicant_subject=$2 AND b.status='rejected'`,[application,subject]);
+  const row=result.rows[0];
+  if(!row)throw new NotFoundException('Rejected business application not found');
+  return row.revision===null?{revision:0,data:correctionDraft(row.display_name,row.snapshot)}
+   :{revision:row.revision,data:row.data,updated_at:row.updated_at};
+ }
+ async saveCorrection(subject:string,application:string,input:DraftInput){
+  const client=await this.pool.connect();
+  try{
+   await client.query('BEGIN');
+   const result=await client.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND applicant_subject=$2 AND status='rejected' FOR UPDATE",[application,subject]);
+   if(!result.rowCount)throw new NotFoundException('Rejected business application not found');
+   const saved=await this.saveDraftRow(client,application,input,true);
+   await client.query('COMMIT');
+   return saved;
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
+ }
+ private async saveDraftRow(client:Pool|PoolClient,id:string,input:DraftInput,correction:boolean){
   let fields:Record<string,unknown>;try{fields=JSON.parse(input.fields??'{}');}catch{throw new BadRequestException('Invalid draft');}
   const keys=['category','services','scale','fullName','email','phone','bizAddr','regNum','city','lga','landmark'];
   if(!fields||Array.isArray(fields)||typeof fields!=='object'||Object.keys(fields).some(key=>!keys.includes(key))||Object.entries(fields).some(([key,value])=>key==='services'?(!Array.isArray(value)||value.length>20||value.some(item=>typeof item!=='string'||item.length>64)):(typeof value!=='string'||value.length>1000)))throw new BadRequestException('Unexpected draft field');
-  const result=await this.pool.query(`INSERT INTO web_onboarding_drafts(subject,revision,data) SELECT $1,1,$2 WHERE $3::integer=0
-   ON CONFLICT(subject) DO UPDATE SET data=EXCLUDED.data,revision=web_onboarding_drafts.revision+1,updated_at=now() WHERE web_onboarding_drafts.revision=$3 RETURNING revision,data,updated_at`,[subject,JSON.stringify({step:input.step,businessName:input.businessName,fields:JSON.stringify(fields)}),input.revision]);
-  // Existing drafts require an UPDATE, since the insert predicate above is deliberately new-only.
-  if(result.rows[0])return result.rows[0];
-  if(input.revision>0){const updated=await this.pool.query('UPDATE web_onboarding_drafts SET data=$2,revision=revision+1,updated_at=now() WHERE subject=$1 AND revision=$3 RETURNING revision,data,updated_at',[subject,JSON.stringify({step:input.step,businessName:input.businessName,fields:JSON.stringify(fields)}),input.revision]);if(updated.rows[0])return updated.rows[0];}
+  const table=correction?'web_business_correction_drafts':'web_onboarding_drafts';
+  const column=correction?'application_id':'subject';
+  const data=JSON.stringify({step:input.step,businessName:input.businessName,fields:JSON.stringify(fields)});
+  const result=input.revision===0
+   ?await client.query(`INSERT INTO ${table}(${column},revision,data) VALUES($1,1,$2) ON CONFLICT DO NOTHING RETURNING revision,data,updated_at`,[id,data])
+   :await client.query(`UPDATE ${table} SET data=$2,revision=revision+1,updated_at=now() WHERE ${column}=$1 AND revision=$3 RETURNING revision,data,updated_at`,[id,data,input.revision]);
+  if(result.rowCount)return result.rows[0];
   throw new ConflictException('Draft changed. Reload before saving.');
  }
  async applications(subject:string,page:PageQuery){return this.page('SELECT id,display_name,status,review_reason,created_at FROM business_onboarding WHERE applicant_subject=$1 ORDER BY created_at DESC,id',[subject],page);}

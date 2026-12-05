@@ -124,6 +124,7 @@ async function main(){
   const dialog=reviewer.getByRole('dialog');
   await dialog.getByText(fields.regNum,{exact:true}).waitFor();
   assert.equal(await dialog.locator('pre').count(),0);
+  assert.equal(await dialog.getByText('Governance review',{exact:true}).count(),0);
   assert.equal(await dialog.getByRole('button',{name:'Approve business'}).isEnabled(),false);
   const pdfRow=dialog.getByRole('article').filter({hasText:'synthetic-registration.pdf'});
   const photoRow=dialog.getByRole('article').filter({hasText:'synthetic-photo.png'});
@@ -159,10 +160,20 @@ async function main(){
   assert.equal(rejected.items.find(item=>item.id===application.id).review_reason,reason);
   const account=(await platform(reviewer,admin,'admin/governance/kyc',200)).items.find(item=>item.email===email).subject;
   await platform(reviewer,admin,`admin/governance/kyc/${account}/review`,200,'POST',{decision:'verified',requestKey:randomUUID()});
-  const corrected=await platform(businessPage,web,'business/onboarding/draft/current',200,'PUT',{
-   revision:saved.revision,step:8,businessName:name,fields:JSON.stringify({...fields,fullName:'Corrected Synthetic Contact'}),
+  const correction=`business/onboarding/${application.id}/correction-draft`;
+  await platform(businessPage,web,'business/onboarding/draft/current',200,'PUT',{revision:saved.revision,step:1,businessName:'Separate unfinished business',fields:'{}'});
+  const original=await platform(businessPage,web,correction,200);
+  assert.equal(original.data.businessName,name);
+  await platform(businessPage,web,correction,200,'PUT',{
+   ...original.data,revision:original.revision,fields:JSON.stringify({...fields,fullName:'Corrected Synthetic Contact'}),
   });
-  await platform(businessPage,web,`business/onboarding/${application.id}/resubmit`,201,'POST',{draftRevision:corrected.revision});
+  await businessPage.goto(web+`/business/dashboard#onboarding/${application.id}`);
+  await businessPage.reload();
+  await businessPage.getByText(/Corrected Synthetic Contact/).waitFor();
+  assert.equal(await businessPage.getByText('Separate unfinished business',{exact:true}).count(),0);
+  const resubmitted=businessPage.waitForResponse(response=>response.url().endsWith(`/${application.id}/resubmit`));
+  await businessPage.getByRole('button',{name:'Submit Application',exact:true}).click();
+  assert.equal((await resubmitted).status(),201);
   assert.equal((await platform(businessPage,web,evidence,200)).items.length,2);
   await reviewer.getByRole('button',{name:'Refresh',exact:true}).click();
   await reviewer.getByRole('row').filter({hasText:name}).getByRole('button',{name:'Review',exact:true}).click();

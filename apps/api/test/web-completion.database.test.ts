@@ -179,11 +179,23 @@ test('complete merchant submissions are immutable, retry-safe and visible only t
  assert.equal(retrieved.status,200);assert.equal(retrieved.body.base64,Buffer.from('%PDF-1.4\\nregistration').toString('base64'));
  assert.equal((await api().get(`/api/v1/admin/governance/approvals/${business}/documents/${file.id}`).set(auth(actor))).status,404);
  assert.equal((await api().post(review).set(auth(actor)).send({decision:'rejected',reason:'Please correct the submitted contact details.'})).status,201);
+ const correction=`/api/v1/business/onboarding/${id}/correction-draft`;
+ assert.equal((await api().get(correction).set(auth(b))).status,404);
+ const correctionDraft=(await api().get(correction).set(auth(a))).body.data;
+ assert.equal(correctionDraft.data.businessName,'Full submitted business');
+ assert.equal(JSON.parse(correctionDraft.data.fields).fullName,fields.fullName);
+ const corrected=await api().put(correction).set(auth(a)).send({
+  ...correctionDraft.data,revision:0,fields:JSON.stringify({...fields,fullName:'Corrected selected application'}),
+ });
+ assert.equal(corrected.status,200);
+ assert.equal((await api().get(correction).set(auth(a))).body.data.revision,1);
+ assert.equal((await api().get('/api/v1/business/onboarding/draft/current').set(auth(a))).body.data.data.businessName,'Later private edits');
  const resubmit=`/api/v1/business/onboarding/${id}/resubmit`;
  assert.equal((await api().post(resubmit).set(auth(b)).send({})).status,404);
- assert.equal((await api().post(resubmit).set(auth(a)).send({draftRevision:draftRevision+1})).status,201);
+ assert.equal((await api().post(resubmit).set(auth(a)).send({draftRevision:draftRevision+1})).status,409);
+ assert.equal((await api().post(resubmit).set(auth(a)).send({draftRevision:1})).status,201);
  assert.equal((await api().post(resubmit).set(auth(a)).send({})).status,409);
- assert.equal((await api().get(path).set(auth(actor))).body.application.contact.fullName,'Changed private draft');
+ assert.equal((await api().get(path).set(auth(actor))).body.application.contact.fullName,'Corrected selected application');
  assert.equal((await owner.query('SELECT snapshot FROM web_business_review_history WHERE application_id=$1',[id])).rows[0].snapshot.contact.fullName,fields.fullName);
  assert.equal((await api().post(review).set(auth(actor)).send({decision:'approved',reviewRevision:0})).status,409);
  assert.equal((await api().post(review).set(auth(actor)).send({decision:'approved',reviewRevision:1})).status,201);

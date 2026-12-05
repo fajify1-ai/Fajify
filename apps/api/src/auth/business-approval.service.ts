@@ -69,7 +69,7 @@ export class BusinessApprovalService {
     FROM business_onboarding b LEFT JOIN web_business_submissions s ON s.application_id=b.id WHERE b.id=$1`,[id]);
    let displayName:string|undefined;
    if(draftRevision!==undefined){
-    const draft=await client.query('SELECT revision,data FROM web_onboarding_drafts WHERE subject=$1 FOR UPDATE',[subject]);
+    const draft=await client.query('SELECT revision,data FROM web_business_correction_drafts WHERE application_id=$1 FOR UPDATE',[id]);
     if(draft.rows[0]?.revision!==draftRevision)throw new ConflictException('Draft changed. Reload before submitting.');
     const snapshot=applicationSnapshot(draft.rows[0].data);
     displayName=snapshot.businessName;
@@ -83,6 +83,7 @@ export class BusinessApprovalService {
    }
    await client.query(`UPDATE business_onboarding SET status='pending',display_name=COALESCE($2,display_name),
     reviewer_subject=NULL,reviewed_at=NULL,review_reason=NULL,review_revision=review_revision+1 WHERE id=$1`,[id,displayName]);
+   await client.query('DELETE FROM web_business_correction_drafts WHERE application_id=$1',[id]);
    await client.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business_resubmitted',$2)",[subject,id]);
    await client.query('COMMIT');
    return {id,status:'pending' as const};

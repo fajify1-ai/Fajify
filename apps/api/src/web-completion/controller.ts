@@ -30,6 +30,10 @@ export class WebOnboardingController {
  constructor(@Inject(WebCompletionService)private readonly service:WebCompletionService){}
  @Header('Cache-Control','no-store') @Get('draft/current') @Views.journeyResponse(Views.WebDraftView) async draft(@Req()r:AuthRequest){return {data:await this.service.draft(r.identity.subject)};}
  @Put('draft/current') @ApiBody({type:DraftInput}) @Views.journeyResponse(Views.WebDraftView) async save(@Req()r:AuthRequest,@Body(validated(DraftInput))input:DraftInput){return {data:await this.service.saveDraft(r.identity.subject,input)};}
+ @Header('Cache-Control','no-store') @Get(':id/correction-draft') @Views.journeyResponse(Views.WebDraftView)
+ async correction(@Req()r:AuthRequest,@Param('id',ParseUUIDPipe)id:string){return {data:await this.service.correction(r.identity.subject,id)};}
+ @Put(':id/correction-draft') @ApiBody({type:DraftInput}) @Views.journeyResponse(Views.WebDraftView)
+ async saveCorrection(@Req()r:AuthRequest,@Param('id',ParseUUIDPipe)id:string,@Body(validated(DraftInput))input:DraftInput){return {data:await this.service.saveCorrection(r.identity.subject,id,input)};}
  @Header('Cache-Control','no-store') @Get('applications/mine') @pagination() @Views.journeyResponse(Views.WebApplications) async applications(@Req()r:AuthRequest,@Query(validated(PageQuery))page:PageQuery){return {data:await this.service.applications(r.identity.subject,page)};}
  @Header('Cache-Control','no-store') @Get('account/kyc') async kyc(@Req()r:AuthRequest){return {data:await this.service.kyc(r.identity.subject)};}
  @HttpCode(200) @Post('account/kyc/documents') @ApiBody({type:UploadInput}) async uploadKyc(@Req()r:AuthRequest,@Body(validated(UploadInput))input:UploadInput){if(input.documentType)throw new BadRequestException('Account identity documents do not use a business document type');return {data:await this.service.uploadKyc(r.identity.subject,input)};}

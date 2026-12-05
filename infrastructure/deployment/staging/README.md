@@ -79,7 +79,8 @@ Admin application detail includes a `reviewRevision`, private document
 metadata and byte sizes. Send that revision with the review decision. A stale
 decision returns HTTP 409. An applicant can submit corrections with
 `POST /api/v1/business/onboarding/{id}/resubmit` using the same application ID
-and existing evidence. A supplied `draftRevision` must identify the current
-complete saved form. The backend checks ownership, rejection status, KYC and
+and existing evidence. GET and PUT `/api/v1/business/onboarding/{id}/correction-draft`
+read and save the application-specific form. A supplied `draftRevision` must
+identify the current complete correction draft. The backend checks ownership, rejection status, KYC and
 required evidence before returning the application to the queue. Preserve the
 Admin governance scopes and step-up requirements.

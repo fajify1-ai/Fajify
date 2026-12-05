@@ -485,6 +485,16 @@
     "audience": "business"
   },
   {
+    "path": "business/onboarding/{id}/correction-draft",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/{id}/correction-draft",
+    "method": "PUT",
+    "audience": "business"
+  },
+  {
     "path": "business/onboarding/{id}/resubmit",
     "method": "POST",
     "audience": "business"

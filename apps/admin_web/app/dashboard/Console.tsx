@@ -11,7 +11,6 @@ import {
  Clock3,
  CreditCard,
  ExternalLink,
- FileCheck2,
  RefreshCw,
  ShieldCheck,
  TriangleAlert
@@ -374,7 +373,7 @@ export default function Console(){
   <Dialog open={selectedApplication!==null} onOpenChange={open=>{if(!open)setSelectedApplication(null);}}>
    <DialogContent className="flex flex-col gap-4 overflow-hidden sm:max-w-4xl">
     <DialogHeader className="shrink-0 pr-7">
-     <div className="mb-1 flex items-center gap-2"><Badge variant="outline"><FileCheck2 className="size-3.5"/>Governance review</Badge>{selectedApplication?.detail&&<StatusBadge status={selectedApplication.detail.status}/>}</div>
+     <div className="mb-1 flex items-center gap-2">{selectedApplication?.detail&&<StatusBadge status={selectedApplication.detail.status}/>}</div>
      <DialogTitle>{selectedApplication?.detail?.displayName??selectedApplication?.row.displayName??'Business application'}</DialogTitle>
      <DialogDescription>Review the submitted information before recording a decision.</DialogDescription>
     </DialogHeader>
