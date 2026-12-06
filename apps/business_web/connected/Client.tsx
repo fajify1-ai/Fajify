@@ -10,10 +10,13 @@ import ServicesView from './ServicesView';
 import ReservationsView from './ReservationsView';
 import NavIcon from './NavIcon';
 import BusinessSettings from '../webapp/components/BusinessSettings';
+import HelpSupport from '../webapp/components/HelpSupport';
 import FajifyLogo from '../webapp/components/FajifyLogo';
 import {SignOut} from '@faji/web-auth/form';
 import DraftOnboarding from './DraftOnboarding';
-import {AccountVerification,ApplicationRecovery} from './ApplicationRecovery';
+import type {BusinessSubmission} from '../webapp/screens/BusinessOnboardingScreen';
+import {journey} from './journeys';
+import {AccountVerification,ApplicationRecovery,verificationStatusLabel} from './ApplicationRecovery';
 import {MultiHours as HoursEditor,PublicProfile as PublicProfileEditor,ExperienceSettings as ExperienceEditor,SlotControls,Reports,MerchantTools} from './Features';
 
 type Tab='Home'|'Reservations'|'Orders'|'Menu'|'Services'|'Settings'|'Finance'|'Branches'|'Profile'|'Staff'|'Hours'|'Packages'|'Reports'|'Notifications'|'Support'|'QR'|'Verification';
@@ -34,11 +37,13 @@ export default function BusinessClient({identity,experienceHref,initialTab='Home
  const catalogue=useResource<MerchantRow[]>(selectedBranch?`${branch}/catalogue`:null);
  const reservations=useResource<MerchantRow[]>(selectedBranch?`${branch}/reservations`:null),orders=useResource<MerchantRow[]>(selectedBranch?`${branch}/orders`:null),slots=useResource<MerchantRow[]>(selectedBranch?`${branch}/availability`:null);
  const [correction,setCorrection]=useState<string|null>(null);
+ const [submissionNotice,setSubmissionNotice]=useState(false);
  useEffect(()=>{
   const restore=()=>{
    const target=location.hash.match(/^#onboarding\/([a-f0-9-]{36})$/i)?.[1]??null;
    setCorrection(target);
    setRegister(location.hash==='#onboarding'||target!==null);
+   if(location.hash==='#verification-submitted'){setTab('Verification');setSubmissionNotice(true);history.replaceState(null,'',location.pathname+location.search);}
   };
   window.addEventListener('hashchange',restore);
   restore();
@@ -48,9 +53,21 @@ export default function BusinessClient({identity,experienceHref,initialTab='Home
  const closeRegistration=()=>{location.hash='';setRegister(false);setCorrection(null);};
  const [requestError,setRequestError]=useState('');
  const chooseTab=(value:Tab)=>{setTab(value);if(value==='Home'){overview.reload();finance.reload();slots.reload();}};
- async function apply(draft?:{businessName:string;draftRevision?:number}){setSubmitting(true);setRequestError('');try{if(correction){await platform(`business/onboarding/${correction}/resubmit`,{draftRevision:draft?.draftRevision});}else await platform('business/onboarding',{displayName:draft?.businessName??'',...(draft?.draftRevision?{draftRevision:draft.draftRevision}:{})});closeRegistration();window.location.reload();}catch(e){setRequestError(e instanceof Error?e.message:'Application unavailable.');}finally{setSubmitting(false);}}
- if(register)return <div className="connected"><DraftOnboarding application={correction??undefined} submitting={submitting} onComplete={apply} onBack={closeRegistration}/>{requestError&&<p role="alert" className="connection-state">{requestError}</p>}</div>;
- if(tab==='Settings')return <BusinessSettings businessName={business.data?.display_name??'Business workspace'} palette={{bg:'#0B0B0B',surface:'#191919',ink:'#F5F5F5',muted:'#A3A3A3',border:'#303030',accent:'#FA3F38'}} onBack={()=>chooseTab('Home')} footer={<SignOut signInHref={experienceHref?'/business/login':'/login'}/>} extraItems={['Branches','Packages','Reports','Notifications','Support','Verification','Account security']} onSelect={item=>{if(item==='Account security'){location.assign(experienceHref?'/account-security?experience=business':'/account-security');return;}const map:Record<string,Tab>={'Payouts & Bank':'Finance','Business Profile':'Profile','Photos & Gallery':'Menu','Opening Hours':'Hours','Location & Contact':'Branches','Staff & Access':'Staff','Help & Support':'Support',Branches:'Branches',Packages:'Packages',Reports:'Reports',Notifications:'Notifications',Support:'Support',Verification:'Verification'};chooseTab(map[item]??'Home');}}/>;
+ async function apply(draft?:BusinessSubmission&{draftRevision?:number}){
+  setSubmitting(true);setRequestError('');
+  try{
+   const application=correction??(await platform<{id:string}>('business/onboarding',{displayName:draft?.businessName??'',...(draft?.draftRevision?{draftRevision:draft.draftRevision}:{})})).id;
+   for(const {file,documentType} of draft?.evidence??[]){
+    const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);
+    await journey(`business/onboarding/${application}/verification-documents`,{name:file.name,mime:file.type,documentType,base64:btoa(binary)});
+   }
+   if(correction)await platform(`business/onboarding/${correction}/resubmit`,{draftRevision:draft?.draftRevision});
+   location.hash='#verification-submitted';window.location.reload();
+  }catch(e){setRequestError(e instanceof Error?e.message:'Application or evidence upload unavailable. Retry submission or complete the evidence in Verification.');}finally{setSubmitting(false);}
+ }
+ if(register)return <div className="connected"><DraftOnboarding application={correction??undefined} submitting={submitting} onComplete={apply} onBack={closeRegistration}/>{requestError&&<p role="alert" className="connection-state">{requestError} You can retry or return to Verification to complete any saved application.</p>}</div>;
+ if(tab==='Support')return <BusinessSettings businessName={businessName} palette={{bg:'#0B0B0B',surface:'#191919',ink:'#F5F5F5',muted:'#A3A3A3',border:'#303030',accent:'#FA3F38'}} detailTitle='Help & Support' onBack={()=>chooseTab('Settings')} onSelect={()=>{}}><HelpSupport palette={{surface:'#191919',ink:'#F5F5F5',muted:'#A3A3A3',border:'#303030'}}>{canManage&&businessId?<div className='connected merchant-home'><MerchantTools key={root} root={root} tab='Support'/></div>:null}</HelpSupport></BusinessSettings>;
+ if(tab==='Settings')return <BusinessSettings businessName={business.data?.display_name??'Business workspace'} palette={{bg:'#0B0B0B',surface:'#191919',ink:'#F5F5F5',muted:'#A3A3A3',border:'#303030',accent:'#FA3F38'}} onBack={()=>chooseTab('Home')} footer={<SignOut signInHref={experienceHref?'/business/login':'/login'}/>} extraItems={['Branches','Packages','Reports','Notifications','Verification','Account security']} onSelect={item=>{if(item==='Account security'){location.assign(experienceHref?'/account-security?experience=business':'/account-security');return;}const map:Record<string,Tab>={'Payouts & Bank':'Finance','Business Profile':'Profile','Photos & Gallery':'Menu','Opening Hours':'Hours','Location & Contact':'Branches','Staff & Access':'Staff','Help & Support':'Support',Branches:'Branches',Packages:'Packages',Reports:'Reports',Notifications:'Notifications',Support:'Support',Verification:'Verification'};chooseTab(map[item]??'Home');}}/>;
  return <div className={`connected merchant-shell${!memberships.length||tab==='Home'||tab==='Reservations'||tab==='Orders'||tab==='Menu'||tab==='Services'||tab==='Notifications'||tab==='Verification'?' merchant-home':''}${(tab==='Home'||tab==='Reservations'||tab==='Orders'||tab==='Menu'||tab==='Services'||tab==='Notifications')&&memberships.length?' merchant-dashboard':''}`}><header className="merchant-topbar">
  {memberships.length?<>
   <div className="merchant-identity">
@@ -63,7 +80,7 @@ export default function BusinessClient({identity,experienceHref,initialTab='Home
       <label>Branch<select aria-label="Branch" value={selectedBranch} onChange={event=>setBranchId(event.target.value)}><option value="">No branch selected</option>{branches.data?.map(value=><option key={value.id} value={value.id}>{value.name}</option>)}</select></label>
      </div>
     </details>
-    <span className={`merchant-branch-status${selectedBranchData?.active===true&&business.data?.status==='approved'?' is-active':''}`}><span aria-hidden="true" className="merchant-status-dot"/>{business.loading||branches.loading?'Checking status…':business.data?.status==='pending'?'Verification pending':business.data?.status==='rejected'?'Verification rejected':selectedBranchData?.active===true?'Active branch':selectedBranchData?.active===false?'Inactive branch':branches.error?'Branch status unavailable':'No branch selected'}</span>
+    <span className={`merchant-branch-status${selectedBranchData?.active===true&&business.data?.status==='approved'?' is-active':''}`}><span aria-hidden="true" className="merchant-status-dot"/>{business.loading||branches.loading?'Checking status…':business.data?.status==='pending'?'Under review':business.data?.status==='rejected'?'Verification rejected':selectedBranchData?.active===true?'Active branch':selectedBranchData?.active===false?'Inactive branch':branches.error?'Branch status unavailable':'No branch selected'}</span>
    </div>
   </div>
   <div className="merchant-topbar-actions">
@@ -76,8 +93,9 @@ export default function BusinessClient({identity,experienceHref,initialTab='Home
  <div className="content"><State error={memberships.length?business.error||branches.error:''} loading={Boolean(tab!=='Home'&&memberships.length&&(business.loading||branches.loading))} retry={()=>{business.reload();branches.reload();}}/>
  <nav className="merchant-nav" aria-label="Merchant navigation">{(['Home','Reservations','Orders','Menu','Services'] as Tab[]).map(value=><button key={value} aria-current={tab===value?'page':undefined} onClick={()=>chooseTab(value)}><NavIcon id={value==='Home'?'overview':value==='Reservations'?'tab2':value==='Orders'?'tab3':value==='Menu'?'tab4':'services'} active={tab===value} color={tab===value?'#D92D27':'#777'}/>{value}</button>)}</nav>
  <div className="merchant-page-heading"><div><h1>{tab==='Home'?'Dashboard':tab}</h1>{tab==='Services'&&<p>Choose which fajify tools your business uses</p>}{tab==='Menu'&&<p>Manage availability and pricing</p>}{tab==='Orders'&&<p>Track every order from new to completed</p>}{tab==='Reservations'&&<p>Review and manage guest bookings</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat('en-NG',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</p>}</div></div>
+ {tab==='Verification'&&submissionNotice&&<section className="verification-panel verification-success" role="status"><strong>Business verification submitted successfully</strong><p>Your application and documents are under review.</p><button type="button" className="faji-outline" onClick={()=>setSubmissionNotice(false)}>Dismiss</button></section>}
  {tab==='Notifications'&&<VerificationNotices business={business.data} kyc={kyc.data?.data} onReview={()=>chooseTab('Verification')}/>}
- {!memberships.length?(tab==='Notifications'?null:tab==='Verification'?<section className="business-workspace-setup"><AccountVerification/><ApplicationRecovery onEdit={editApplication}/><button className="faji-primary" disabled={!['pending','verified'].includes(kyc.data?.data.status??'')} onClick={()=>{location.hash='#onboarding';setRegister(true);}}>Register your business</button></section>:tab==='Home'?<section className="business-workspace-setup"><h2>Welcome to your Business workspace</h2><p>Your Business dashboard is ready. Complete account verification and add your business details to activate business-specific tools. Publishing and transactions remain restricted until the required checks pass.</p><button className="faji-primary" onClick={()=>chooseTab('Verification')}>Continue business setup</button></section>:<section className="business-workspace-setup"><h2>Finish business setup to use {tab.toLowerCase()}</h2><p>This section becomes available after you add a business to your workspace. Your account and Business dashboard remain accessible while you complete verification.</p><button className="faji-primary" onClick={()=>chooseTab('Verification')}>Continue business setup</button></section>):<>
+ {!memberships.length?(tab==='Notifications'?null:tab==='Verification'?<section className="business-workspace-setup"><AccountVerification onSubmitted={kyc.reload}/><ApplicationRecovery onEdit={editApplication} onSubmitted={()=>{business.reload();kyc.reload();}}/><button className="faji-primary" disabled={!['pending','verified'].includes(kyc.data?.data.status??'')} onClick={()=>{location.hash='#onboarding';setRegister(true);}}>Register your business</button></section>:tab==='Home'?<section className="business-workspace-setup"><h2>Welcome to your Business workspace</h2><p>Your Business dashboard is ready. Complete account verification and add your business details to activate business-specific tools. Publishing and transactions remain restricted until the required checks pass.</p><button className="faji-primary" onClick={()=>chooseTab('Verification')}>Continue business setup</button></section>:<section className="business-workspace-setup"><h2>Finish business setup to use {tab.toLowerCase()}</h2><p>This section becomes available after you add a business to your workspace. Your account and Business dashboard remain accessible while you complete verification.</p><button className="faji-primary" onClick={()=>chooseTab('Verification')}>Continue business setup</button></section>):<>
  {tab==='Home'?<Overview overview={overview} finance={finance} businessStatus={business.data?.status} businessStatusLoading={business.loading} workspaceLoading={business.loading||branches.loading} slots={slots} reservations={reservations} orders={orders} onTab={chooseTab}/>:null}
  {tab==='Reservations'?<ReservationsView key={branch} reservations={reservations} slots={slots} catalogue={catalogue.data??[]} branch={selectedBranch?branch:''} onCheckIn={()=>chooseTab('QR')}/>:null}
  {tab==='Orders'?<OrdersView resource={orders} key={branch} branch={selectedBranch?branch:''}/>:null}
@@ -87,7 +105,7 @@ export default function BusinessClient({identity,experienceHref,initialTab='Home
 
  {tab==='Finance'&&business.data?.status==='approved'?<FinanceView data={finance.data} error={finance.error} loading={finance.loading} refresh={finance.reload}/>:null}
  {tab==='Finance'&&business.data?.status!=='approved'?<section className="faji-card"><h2>Financial activity</h2><p>Financial actions are unavailable until this business is verified and approved for listing. The dashboard and setup tools remain available.</p></section>:null}
- {tab==='Verification'?<section className="faji-stack"><AccountVerification/><ApplicationRecovery onEdit={editApplication}/><button className="faji-primary" disabled={!['pending','verified'].includes(kyc.data?.data.status??'')} onClick={()=>{location.hash='#onboarding';setRegister(true);}}>Register another business</button></section>:null}
+ {tab==='Verification'?<section className="faji-stack"><AccountVerification onSubmitted={kyc.reload}/><ApplicationRecovery onEdit={editApplication} onSubmitted={()=>{business.reload();kyc.reload();}}/><button className="faji-primary" disabled={!['pending','verified'].includes(kyc.data?.data.status??'')} onClick={()=>{location.hash='#onboarding';setRegister(true);}}>Register another business</button></section>:null}
  {tab==='Branches'?<><div className="faji-grid">{branches.data?.map(value=><article className="faji-card" key={value.id}><h2>{value.name}</h2><p>{value.address}</p><p>{value.active?'Active':'Inactive'}</p>{canManage&&<details className="mt-4"><summary>Edit branch</summary><MutationForm title="Branch contact" submit={async form=>{await platform(`${root}/branches/${value.id}`,{name:String(form.get('name')),contactEmail:String(form.get('email'))},'PATCH');branches.reload();}}><label>Branch display name<input name="name" required minLength={2} maxLength={120} defaultValue={value.name}/></label><label>Branch contact email<input name="email" type="email" required defaultValue={value.contact_email}/></label></MutationForm></details>}{canManage&&<Action label={value.active?'Deactivate':'Activate'} run={()=>platform(`${root}/branches/${value.id}`,{active:!value.active},'PATCH')} onSuccess={branches.reload}/>}</article>)}</div>{canManage&&<BranchEditor root={root} refresh={branches.reload}/>}</>:null}
  {tab==='Profile'&&canManage?<PublicProfileEditor branch={branch}/>:null}
  {tab==='Staff'&&canManage?<StaffView root={root} branchId={selectedBranch} isOwner={isOwner}/>:null}
@@ -95,7 +113,7 @@ export default function BusinessClient({identity,experienceHref,initialTab='Home
  {tab==='Packages'&&canManage?<ExperienceEditor branch={branch} items={catalogue.data??[]}/>:null}
  {tab==='QR'?<TicketRedemption branch={branch}/>:null}
  {tab==='Reports'&&canManage?<Reports key={root} root={root}/>:null}
- {canManage&&(tab==='Notifications'||tab==='Support')?<MerchantTools key={root+tab} root={root} tab={tab}/>:null}
+ {canManage&&tab==='Notifications'?<MerchantTools key={root+tab} root={root} tab={tab}/>:null}
  {!canManage&&['Profile','Staff','Hours','Packages','Finance','Reports'].includes(tab)?<State error="This operation requires owner or manager access."/>:null}
  </>}
  </div>
@@ -103,8 +121,8 @@ export default function BusinessClient({identity,experienceHref,initialTab='Home
 }
 function VerificationNotices({business,kyc,onReview}:{business:MerchantRow|null;kyc:{status:'unverified'|'pending'|'verified'|'rejected';rejection_reason:string|null}|undefined;onReview:()=>void}){
  return <section className="verification-notification-list" aria-label="Verification notifications">
-  {business&&business.status!=='approved'&&<article className="verification-banner"><div><strong>Business verification: {business.status==='rejected'?'Rejected':'Pending'}</strong><p>{business.review_reason||'Publishing and transactions remain disabled until this business is verified.'}</p></div><button className="faji-outline" onClick={onReview}>Review business verification</button></article>}
-  {kyc&&kyc.status!=='verified'&&<article className="verification-banner"><div><strong>Account identity: {kyc.status}</strong><p>This status applies to every business on your account.{kyc.rejection_reason?` Review note: ${kyc.rejection_reason}`:''}</p></div><button className="faji-outline" onClick={onReview}>Review account KYC</button></article>}
+  {business&&business.status!=='approved'&&<article className="verification-banner"><div><strong>Business verification: {verificationStatusLabel(business.status??'unverified')}</strong><p>{business.review_reason||'Publishing and transactions remain disabled until this business is verified.'}</p></div><button className="faji-outline" onClick={onReview}>Review business verification</button></article>}
+  {kyc&&kyc.status!=='verified'&&<article className="verification-banner"><div><strong>Account identity: {verificationStatusLabel(kyc.status)}</strong><p>This status applies to every business on your account.{kyc.rejection_reason?` Review note: ${kyc.rejection_reason}`:''}</p></div><button className="faji-outline" onClick={onReview}>Review account KYC</button></article>}
  </section>;
 }
 function MutationForm({title,children,submit}:{title:string;children:React.ReactNode;submit:(form:FormData)=>Promise<unknown>}){

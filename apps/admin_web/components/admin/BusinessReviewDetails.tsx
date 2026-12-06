@@ -6,8 +6,8 @@ import {Button} from '../ui/button';
 import type {ApplicationDetails} from './types';
 
 const documentLabels:Record<string,string>={
- business_registration:'Business registration',business_photo:'Business photo',
- business_video:'Business video',business_document:'Supporting document',
+ business_registration:'Corporate registration (CAC)',business_nin:'National ID (NIN) — business evidence',business_passport:'International passport — business evidence',business_drivers_license:'Driver’s license — business evidence',business_photo:'Business photo',
+ account_identity:'Government-issued identity document',business_video:'Business video',business_document:'Supporting document',
 };
 const imageTypes=['image/jpeg','image/png'];
 const readable=(value?:string|null)=>value?value.replaceAll('_',' ').replace(/^./,letter=>letter.toUpperCase()):'Not provided';
@@ -19,7 +19,7 @@ type Loaded={name:string;mime:string;bytes:Uint8Array<ArrayBuffer>};
 export function approvalRequirements(detail:ApplicationDetails){
  return [
   {label:'Account identity verified',met:detail.accountKycStatus==='verified'},
-  {label:'Business registration evidence',met:detail.verificationDocuments.some(file=>file.documentType==='business_registration'&&[...imageTypes,'application/pdf'].includes(file.mime))},
+  {label:'CAC or alternative ID evidence',met:detail.verificationDocuments.some(file=>['business_registration','business_nin','business_passport','business_drivers_license'].includes(file.documentType)&&[...imageTypes,'application/pdf'].includes(file.mime))},
   {label:'At least one business photo',met:detail.verificationDocuments.some(file=>file.documentType==='business_photo'&&imageTypes.includes(file.mime))},
  ];
 }
@@ -68,7 +68,7 @@ export function BusinessReviewDetails({detail,retrieve}:{detail:ApplicationDetai
  </div>;
 }
 
-function DocumentRow({file,status,retrieve}:{file:Document;status:string;retrieve:(id:string)=>Promise<FileData>}){
+export function DocumentRow({file,status,retrieve}:{file:Document;status:string;retrieve:(id:string)=>Promise<FileData>}){
  const [preview,setPreview]=useState<Loaded|null>(null);
  const [busy,setBusy]=useState<'preview'|'download'|null>(null);
  const [error,setError]=useState('');
@@ -92,7 +92,7 @@ function DocumentRow({file,status,retrieve}:{file:Document;status:string;retriev
   <div className="flex flex-wrap items-start justify-between gap-3">
    <div className="min-w-0"><p className="text-sm font-semibold">{documentLabels[file.documentType]??'Supporting document'}</p>
     <p className="break-all text-sm">{file.name}</p>
-    <p className="mt-1 text-xs text-muted-foreground">{file.mime.split('/').at(-1)?.toUpperCase()}{file.sizeBytes!=null&&` · ${Math.ceil(file.sizeBytes/1024).toLocaleString()} KB`} · {date(file.createdAt)}</p>
+    <p className="mt-1 text-xs text-muted-foreground">{file.mime.split('/').at(-1)?.toUpperCase()}{file.sizeBytes!=null&&` · ${Math.ceil(file.sizeBytes/1024).toLocaleString()} KB`}{file.createdAt&&` · ${date(file.createdAt)}`}</p>
     <p className="mt-1 text-xs text-muted-foreground">{status==='approved'?'Application approved':status==='rejected'?'Application needs corrections':'Submitted for review'}</p>
    </div>
    <div className="flex flex-wrap gap-2">

@@ -1,3 +1,4 @@
+import HelpSupport from '../components/HelpSupport'
 import BusinessSettings from '../components/BusinessSettings'
 import { useDialogFocus } from '../components/useDialogFocus'
 import { useBusinessState } from '../store/useBusinessState'
@@ -1199,7 +1200,6 @@ type TabId = "overview" | "tab2" | "tab3" | "tab4" | "services"
 export default function VendorDashboardScreen({ onExit }: Props) {
   const { dark } = useDarkMode()
 
-  const [supportMessage, setSupportMessage] = useState('')
   const [staffInviteOpen, setStaffInviteOpen] = useState(false)
   const [inviteName, setInviteName] = useState('')
   const [inviteRole, setInviteRole] = useState('Floor Staff')
@@ -4453,75 +4453,7 @@ export default function VendorDashboardScreen({ onExit }: Props) {
     },
     "Help & Support": {
       title: "Help & Support",
-      body: () => (
-        <div className="flex flex-col gap-2">
-          {[
-            {
-              label: "Call Business Support",
-              sub: "Available 8am – 10pm",
-              icon: "📞",
-              action: "call",
-            },
-            {
-              label: "WhatsApp Support",
-              sub: "+234 901 234 5678",
-              icon: "💬",
-              action: "whatsapp",
-            },
-            {
-              label: "Email Support",
-              sub: "business@fajify.ng",
-              icon: "✉️",
-              action: "email",
-            },
-            {
-              label: "View FAQ",
-              sub: "Common questions",
-              icon: "❓",
-              action: "faq",
-            },
-            {
-              label: "App Version",
-              sub: "3.4.1 (current)",
-              icon: "ℹ️",
-              action: "none",
-            },
-          ].map((item, i, arr) => (
-            <button
-              key={item.label}
-              onClick={() => setSupportMessage(`${item.label} is a simulation. No call, message or email is sent.`)}
-              className="flex items-center gap-3 w-full px-4 py-3.5 text-left"
-              style={{
-                background: surface,
-                borderBottom:
-                  i < arr.length - 1 ? `1px solid ${border}` : "none",
-              }}
-            >
-              <span className="text-[20px] shrink-0">{item.icon}</span>
-              <div className="flex-1">
-                <p className="text-[13px] font-semibold" style={{ color: ink }}>
-                  {item.label}
-                </p>
-                <p className="text-[11px]" style={{ color: muted }}>
-                  {item.sub}
-                </p>
-              </div>
-              {item.action !== "none" && (
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke={muted}
-                  strokeWidth="2"
-                >
-                  <path d="M9 18l6-6-6-6" />
-                </svg>
-              )}
-            </button>
-          ))}
-        </div>
-      ),
+      body: () => <HelpSupport palette={{surface,ink,muted,border}}/>,
     },
   }
 
@@ -5011,7 +4943,6 @@ export default function VendorDashboardScreen({ onExit }: Props) {
                   setPayoutStage("idle")
                   setSelectedOrderId(null)
                   setStaffInviteOpen(false)
-                  setSupportMessage('')
                   setTab("overview")
                   setBizPickerOpen(false)
                 }}
@@ -5126,7 +5057,7 @@ export default function VendorDashboardScreen({ onExit }: Props) {
     )
   }
 
-  if (settingsScreen) return <BusinessSettings businessName={biz.name} palette={{bg,surface,ink,muted,border,accent:ACCENT}} detailTitle={settingsScreen==='main'?undefined:settingsScreen} onBack={()=>setSettingsScreen(settingsScreen==='main'?null:'main')} onSelect={setSettingsScreen}>{settingsScreen!=='main'&&<>{SETTING_CONTENT[settingsScreen]?.body()}{supportMessage&&<p role="status" className="p-4 text-sm">{supportMessage}</p>}</>}</BusinessSettings>;
+  if (settingsScreen) return <BusinessSettings businessName={biz.name} palette={{bg,surface,ink,muted,border,accent:ACCENT}} detailTitle={settingsScreen==='main'?undefined:settingsScreen} onBack={()=>setSettingsScreen(settingsScreen==='main'?null:'main')} onSelect={setSettingsScreen}>{settingsScreen!=='main'&&<>{SETTING_CONTENT[settingsScreen]?.body()}</>}</BusinessSettings>;
 
   // ── Render ────────────────────────────────────────────────────────────────────
 
