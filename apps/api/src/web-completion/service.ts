@@ -41,8 +41,9 @@ export class WebCompletionService {
  }
  private async saveDraftRow(client:Pool|PoolClient,id:string,input:DraftInput,correction:boolean){
   let fields:Record<string,unknown>;try{fields=JSON.parse(input.fields??'{}');}catch{throw new BadRequestException('Invalid draft');}
-  const keys=['category','services','scale','fullName','email','phone','bizAddr','regNum','city','lga','landmark'];
+  const keys=['category','services','scale','fullName','email','phone','bizAddr','regNum','city','lga','landmark','idType'];
   if(!fields||Array.isArray(fields)||typeof fields!=='object'||Object.keys(fields).some(key=>!keys.includes(key))||Object.entries(fields).some(([key,value])=>key==='services'?(!Array.isArray(value)||value.length>20||value.some(item=>typeof item!=='string'||item.length>64)):(typeof value!=='string'||value.length>1000)))throw new BadRequestException('Unexpected draft field');
+  if(fields.idType!==undefined&&!['','business_registration','business_nin','business_passport','business_drivers_license'].includes(String(fields.idType)))throw new BadRequestException('Unsupported business evidence type');
   const table=correction?'web_business_correction_drafts':'web_onboarding_drafts';
   const column=correction?'application_id':'subject';
   const data=JSON.stringify({step:input.step,businessName:input.businessName,fields:JSON.stringify(fields)});

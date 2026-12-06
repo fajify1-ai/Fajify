@@ -16,7 +16,7 @@ docker compose --env-file .env -f compose.yaml build
 docker compose --env-file .env -f compose.yaml up -d
 ```
 
-Map `api.faji.test`, `customer.faji.test`, `admin.faji.test`, `business.faji.test` and `dispatch.faji.test` to the private host through approved local DNS/hosts configuration, then use HTTPS port 8443. Trust the test certificate only in the sandbox. Do not disable certificate verification in application code.
+Map `api.faji.test`, `customer.faji.test`, `admin.faji.test` and `dispatch.faji.test` to the private host through approved local DNS/hosts configuration, then use HTTPS port 8443. Trust the test certificate only in the sandbox. Do not disable certificate verification in application code.
 
 ## Controls and acceptance gates
 
@@ -84,3 +84,5 @@ read and save the application-specific form. A supplied `draftRevision` must
 identify the current complete correction draft. The backend checks ownership, rejection status, KYC and
 required evidence before returning the application to the queue. Preserve the
 Admin governance scopes and step-up requirements.
+
+The standalone Business web container is retired. Business frontend source remains in `apps/business_web` and is imported by the unified `apps/customer_web` application. On Wilberry, `https://preview.fajify.com/business/dashboard` is served by the separately deployed unified preview container, not the public waitlist customer container. Do not recreate the retired standalone service. Flutter applications remain independent.

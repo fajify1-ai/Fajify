@@ -53,7 +53,7 @@ export default function Overview({overview,finance,businessStatus,businessStatus
     <button className="overview-link" onClick={()=>onTab('Finance')}>View balance <span aria-hidden="true">→</span></button>
    </div>
    {businessStatusLoading?<p className="overview-finance-note" role="status">Checking business verification status…</p>
-    :businessStatus!=='approved'?<p className="overview-finance-note" role="status">Financial balances become available after your business is approved. You can continue using your dashboard while verification is pending.</p>
+    :businessStatus!=='approved'?<p className="overview-finance-note" role="status">Financial balances become available after your business is approved.</p>
     :finance.error?<State error={finance.error} retry={finance.reload}/>
     :<div className="overview-pair overview-balances">
       <div><p className="overview-caption">Available balance</p><State variant="metric" loading={finance.loading}>{finance.data&&<strong>{money(finance.data.payableMinor)}</strong>}</State></div>

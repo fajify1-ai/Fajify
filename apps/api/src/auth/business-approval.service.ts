@@ -51,9 +51,9 @@ export class BusinessApprovalService {
  private async requireApprovalEvidence(client:PoolClient,subject:string,id:string){
     const kyc=await client.query("SELECT 1 FROM account_kyc_verifications WHERE identity_subject=$1 AND status='verified'",[subject]);
     if(!kyc.rowCount)throw new ConflictException('Account identity verification must be approved first');
-    const evidence=await client.query(`SELECT count(*) FILTER(WHERE document_type='business_registration' AND mime IN ('application/pdf','image/jpeg','image/png'))::int AS registration,
+    const evidence=await client.query(`SELECT count(*) FILTER(WHERE document_type IN ('business_registration','business_nin','business_passport','business_drivers_license') AND mime IN ('application/pdf','image/jpeg','image/png'))::int AS registration,
      count(*) FILTER(WHERE document_type='business_photo' AND mime IN ('image/jpeg','image/png'))::int AS photos FROM web_verification_documents WHERE application_id=$1`,[id]);
-    if(!evidence.rows[0]||evidence.rows[0].registration<1||evidence.rows[0].photos<1)throw new ConflictException('A business registration document and at least one business photo are required');
+    if(!evidence.rows[0]||evidence.rows[0].registration<1||evidence.rows[0].photos<1)throw new ConflictException('A CAC or accepted alternative ID document and at least one business photo are required');
  }
  async resubmit(subject:string,id:string,draftRevision?:number){
   const client=await this.pool.connect();

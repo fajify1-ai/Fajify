@@ -136,26 +136,6 @@ services:
     tmpfs:
     - /tmp
     - /app/apps/admin_web/.next/cache
-  business:
-    build:
-      context: ../../..
-      dockerfile: infrastructure/deployment/staging/web.Dockerfile
-      args:
-        WEB_APP: business_web
-    environment:
-      FAJI_API_URL: http://api:3001
-      FAJI_WEB_ORIGIN: https://preview.fajify.com
-      FAJI_WEB_ORIGINS: https://preview.fajify.com,https://fajify.com
-      FAJI_ALLOW_INTERNAL_HTTP: 'true'
-      FAJI_TRUSTED_INGRESS: 'true'
-    networks:
-    - app
-    depends_on:
-    - api
-    read_only: true
-    tmpfs:
-    - /tmp
-    - /app/apps/business_web/.next/cache
   dispatch:
     build:
       context: ../../..
@@ -189,7 +169,6 @@ services:
     - api
     - customer
     - admin
-    - business
     - dispatch
 volumes:
   staging-db: {}

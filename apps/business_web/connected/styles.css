@@ -198,7 +198,7 @@
 .merchant-dashboard .merchant-topbar{padding:18px clamp(16px,2.85vw,40px);min-height:84px}
 .merchant-dashboard .merchant-avatar{width:44px;height:44px;border-radius:14px;font-weight:600}
 .merchant-dashboard .content{max-width:1480px;margin:0 auto;padding:22px clamp(16px,2.85vw,40px) calc(112px + env(safe-area-inset-bottom))}
-.merchant-dashboard .merchant-nav{top:auto;left:50%;right:auto;bottom:0;transform:translateX(-50%);width:min(100%,580px);flex-direction:row;justify-content:space-around;gap:4px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-radius:0;border:1px solid #292929}
+.merchant-dashboard .merchant-nav{top:auto;left:50%;right:auto;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(calc(100% - 24px),580px);flex-direction:row;justify-content:space-around;gap:4px;padding:8px 10px;border-radius:24px;border:1px solid #303030;box-shadow:0 8px 28px #0009}
 .merchant-dashboard .merchant-nav button{flex:1;min-width:0;min-height:54px;font-size:11px;gap:4px}
 .merchant-dashboard .merchant-nav svg{width:23px;height:23px}
 .merchant-dashboard .merchant-overview{grid-template-columns:minmax(0,1fr);gap:18px}
@@ -372,3 +372,16 @@
 .service-unavailable{color:#aaa;font-size:13px;margin:0}
 .service-signout{text-align:center;padding:16px;color:#aaa}
 .services-page button:focus-visible{outline:2px solid #ff756d;outline-offset:2px}
+
+/* Compact workspace header and accessible branch picker. */
+.merchant-workspace-picker{position:relative;min-width:0;max-width:100%}
+.merchant-workspace-picker summary{display:flex;align-items:center;gap:5px;cursor:pointer;list-style:none;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.merchant-workspace-picker summary::-webkit-details-marker{display:none}
+.merchant-workspace-picker summary svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5}
+.merchant-workspace-options{position:absolute;top:calc(100% + 12px);left:0;z-index:50;width:min(240px,65vw);padding:14px;background:#191919;color:#f5f5f5;border:1px solid #303030;border-radius:16px;box-shadow:0 8px 24px #0008;display:grid;gap:12px}
+.merchant-workspace-options label{display:grid;gap:6px;font-size:12px}
+.merchant-workspace-options select{width:100%;max-width:100%!important;font-size:13px!important;padding:8px!important;border:1px solid #404040!important;border-radius:8px!important}
+.merchant-branch-status{display:flex;align-items:center;gap:6px;font-size:11px}
+.merchant-status-dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.merchant-topbar-actions{flex:none}
+.merchant-dashboard .content{padding-bottom:calc(124px + env(safe-area-inset-bottom))}

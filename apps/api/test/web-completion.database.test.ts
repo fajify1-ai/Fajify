@@ -60,8 +60,10 @@ async function scopedReviewer(){
 test('onboarding drafts persist privately, reject stale revisions and credentials, recover only own applications',async()=>{
  const draft={revision:0,step:4,businessName:'Draft name',fields:JSON.stringify({category:'restaurant',fullName:'Test merchant'})};const saved=await api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send(draft);assert.equal(saved.status,200,JSON.stringify(saved.body));assert.equal(saved.body.data.revision,1);
  assert.equal((await api().get('/api/v1/business/onboarding/draft/current').set(auth(a))).body.data.data.step,4);assert.equal((await api().get('/api/v1/business/onboarding/draft/current').set(auth(b))).body.data.revision,0);
- const concurrent=await Promise.all([5,6].map(step=>api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({...draft,revision:1,step})));assert.deepEqual(concurrent.map(row=>row.status).sort(),[200,409]);
- assert.equal((await api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({...draft,revision:2,fields:JSON.stringify({password:'must-not-persist'})})).status,400);
+ const selected=await api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({...draft,revision:1,fields:JSON.stringify({category:'restaurant',idType:'business_nin'})});assert.equal(selected.status,200);assert.equal(JSON.parse(selected.body.data.data.fields).idType,'business_nin');
+ assert.equal((await api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({...draft,revision:2,fields:JSON.stringify({idType:'unsupported'})})).status,400);
+ const concurrent=await Promise.all([5,6].map(step=>api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({...draft,revision:2,step})));assert.deepEqual(concurrent.map(row=>row.status).sort(),[200,409]);
+ assert.equal((await api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({...draft,revision:3,fields:JSON.stringify({password:'must-not-persist'})})).status,400);
  const own=await api().get('/api/v1/business/onboarding/applications/mine').set(auth(a));assert.equal(own.body.data.items[0].id,business);assert.equal((await api().get('/api/v1/business/onboarding/applications/mine').set(auth(b))).body.data.items.length,0);
 });
 test('business evidence uploads are encrypted, bounded and approval requires each evidence category',async()=>{
