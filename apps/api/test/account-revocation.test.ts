@@ -7,7 +7,7 @@ import type {VerifiedIdentity} from '../src/auth/identity.types';
 
 const issuedAt=1800000000;
 const identity={
- subject:'synthetic-subject',issuer:'https://issuer.example/realms/faji',
+ subject:'synthetic-subject',issuer:'https://api.example.test',
  audience:['faji-api'],issuedAt,expiresAt:issuedAt+300,roles:['customer']
 } satisfies VerifiedIdentity;
 
@@ -43,7 +43,7 @@ test('account guard fails closed when database state is unavailable',async()=>{
  assert.equal(await new AccountGuard(access).canActivate(context),false);
 });
 
-test('revoked Keycloak session is rejected, other sessions remain valid',async()=>{
+test('revoked Better Auth session is rejected, other sessions remain valid',async()=>{
  const sid='session-123';
  const access={state:async()=>({suspended:false,revokedAfter:null}),sessionRevoked:async(_subject:string,id:string)=>id===sid} as unknown as AccessService;
  const context=(id:string)=>({switchToHttp:()=>({getRequest:()=>({identity:{...identity,sessionId:id}})})}) as any;

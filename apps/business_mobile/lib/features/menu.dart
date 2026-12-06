@@ -1,10 +1,32 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../core/business_api.dart';
 import '../core/business_controller.dart';
 import '../core/models.dart';
 import '../shared/business_ui.dart';
+
+const _maxMenuPhotoBytes = 5 * 1024 * 1024;
+
+bool isSupportedMenuImage(String name, Uint8List bytes) {
+  if (bytes.lengthInBytes > _maxMenuPhotoBytes) return false;
+  final extension = name.toLowerCase().split('.').last;
+  final isJpeg = extension == 'jpg' || extension == 'jpeg';
+  final hasJpegSignature =
+      bytes.length >= 3 &&
+      bytes[0] == 0xff &&
+      bytes[1] == 0xd8 &&
+      bytes[2] == 0xff;
+  const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  var hasPngSignature = bytes.length >= pngSignature.length;
+  for (var index = 0; hasPngSignature && index < pngSignature.length; index++) {
+    hasPngSignature = bytes[index] == pngSignature[index];
+  }
+  return (isJpeg && hasJpegSignature) ||
+      (extension == 'png' && hasPngSignature);
+}
 
 class MenuThumbnail extends StatelessWidget {
   const MenuThumbnail({super.key, required this.item});
@@ -12,8 +34,8 @@ class MenuThumbnail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fallback = Container(
-      width: 56,
-      height: 56,
+      width: 54,
+      height: 54,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: brand.withValues(alpha: .1),
@@ -29,14 +51,26 @@ class MenuThumbnail extends StatelessWidget {
         semanticLabel: '${item.category} placeholder',
       ),
     );
+    if (item.imageBytes case final bytes?) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Image.memory(
+          bytes,
+          width: 54,
+          height: 54,
+          fit: BoxFit.cover,
+          errorBuilder: (_, error, stack) => fallback,
+        ),
+      );
+    }
     return item.imageAsset == null
         ? fallback
         : ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: Image.asset(
               item.imageAsset!,
-              width: 56,
-              height: 56,
+              width: 54,
+              height: 54,
               fit: BoxFit.cover,
               errorBuilder: (_, error, stack) => fallback,
             ),
@@ -48,63 +82,172 @@ class MenuPage extends StatelessWidget {
   const MenuPage({super.key, required this.controller});
   final BusinessController controller;
   @override
-  Widget build(BuildContext context) => PageBody(
-    title: 'Menu',
-    subtitle: 'Manage availability and pricing',
-    children: [
-      SectionHeading(
-        '${controller.data.menu.length} menu items',
-        action: controller.canManageBusiness
-            ? FilledButton.icon(
-                onPressed: () => context.go('/menu/new'),
-                icon: const Icon(Icons.add),
-                label: Text(
-                  controller.isSample ? 'Add Menu' : 'Add catalogue item',
-                ),
-              )
-            : null,
+  Widget build(BuildContext context) {
+    final tokens = context.businessTokens;
+    return SingleChildScrollView(
+      key: const PageStorageKey('Menu'),
+      padding: EdgeInsets.fromLTRB(
+        tokens.pageHorizontalPadding,
+        tokens.pageTopPadding,
+        tokens.pageHorizontalPadding,
+        tokens.pageBottomPadding,
       ),
-      if (controller.data.menu.isEmpty)
-        emptyState(
-          'No menu items yet. Add a sample item to preview your catalogue.',
-        ),
-      ...controller.data.menu.map(
-        (item) => Panel(
-          padding: const EdgeInsets.all(12),
-          child: Row(
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: tokens.pageMaxWidth),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              MenuThumbnail(item: item),
-              const SizedBox(width: 12),
-              Expanded(
-                child: InkWell(
-                  onTap: () => context.go('/menu/${item.id}'),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.name,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        Text(
-                          item.category,
-                          style: const TextStyle(color: muted, fontSize: 12),
-                        ),
-                        Text(
-                          money(item.amount, currency: item.currency),
-                          style: const TextStyle(color: brand),
-                        ),
-                      ],
-                    ),
-                  ),
+              Semantics(
+                header: true,
+                child: Text(
+                  'Menu',
+                  style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
-              Column(
+              const SizedBox(height: 4),
+              Text(
+                'Manage availability and pricing',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 18),
+              Row(
                 children: [
-                  Semantics(
-                    label: '${item.name} availability',
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        '${controller.data.menu.length} Menu',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                  ),
+                  if (controller.canManageBusiness)
+                    SizedBox(
+                      height: 36,
+                      child: FilledButton.icon(
+                        key: const ValueKey('add-menu'),
+                        onPressed: () => _showAddMenuSheet(context, controller),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: brand,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          minimumSize: const Size(0, 36),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: const StadiumBorder(),
+                        ),
+                        icon: const Icon(Icons.add, size: 17),
+                        label: const Text(
+                          'Add Menu',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (controller.data.menu.isEmpty)
+                emptyState(
+                  'No menu items yet. Add a sample item to preview your catalogue.',
+                ),
+              ...controller.data.menu.map(
+                (item) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _MenuCard(item: item, controller: controller),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+void _showAddMenuSheet(BuildContext context, BusinessController controller) {
+  showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _AddMenuSheet(controller: controller),
+  );
+}
+
+class _MenuCard extends StatelessWidget {
+  const _MenuCard({required this.item, required this.controller});
+
+  final MenuItem item;
+  final BusinessController controller;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: Colors.white.withValues(alpha: .07)),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Padding(
+      padding: const EdgeInsets.all(10),
+      child: Row(
+        children: [
+          MenuThumbnail(item: item),
+          const SizedBox(width: 10),
+          Expanded(
+            child: InkWell(
+              onTap: () => context.go('/menu/${item.id}'),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.category,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: muted, fontSize: 11),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      money(item.amount, currency: item.currency),
+                      style: const TextStyle(
+                        color: brand,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 54,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Semantics(
+                  label: '${item.name} availability',
+                  child: Transform.scale(
+                    scale: .82,
                     child: Switch(
                       value: item.available,
                       onChanged:
@@ -116,23 +259,605 @@ class MenuPage extends StatelessWidget {
                               );
                               if (context.mounted) feedback(context, ok);
                             },
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      activeTrackColor: brand,
+                      activeThumbColor: Colors.white,
+                      inactiveTrackColor: const Color(0xFF383838),
+                      inactiveThumbColor: Colors.white,
+                      trackOutlineColor: WidgetStateProperty.all(
+                        Colors.transparent,
+                      ),
                     ),
                   ),
-                  Text(
-                    item.available ? 'Available' : 'Off',
-                    style: TextStyle(
-                      color: item.available ? good : muted,
-                      fontSize: 11,
-                    ),
+                ),
+                Text(
+                  item.available ? 'Available' : 'Off',
+                  style: TextStyle(
+                    color: item.available ? good : muted,
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _AddMenuSheet extends StatefulWidget {
+  const _AddMenuSheet({required this.controller});
+  final BusinessController controller;
+
+  @override
+  State<_AddMenuSheet> createState() => _AddMenuSheetState();
+}
+
+class _AddMenuSheetState extends State<_AddMenuSheet> {
+  final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _price = TextEditingController();
+  late final List<String> _categories;
+  String? _selectedCategory;
+  Uint8List? _imageBytes;
+  String? _imageName;
+  bool _saving = false;
+
+  bool get _isDemo => widget.controller.isSample;
+  bool get _canSave =>
+      !_saving &&
+      !widget.controller.busy &&
+      _name.text.trim().isNotEmpty &&
+      _selectedCategory != null &&
+      parsePrice(_price.text) != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _categories = _isDemo
+        ? {
+            'Mains',
+            'Starters',
+            'Drinks',
+            'Desserts',
+            ...widget.controller.data.menu.map((item) => item.category),
+          }.toList()
+        : ['product', 'service', 'package', 'event'];
+    _name.addListener(_refreshSaveState);
+    _price.addListener(_refreshSaveState);
+  }
+
+  @override
+  void dispose() {
+    _name
+      ..removeListener(_refreshSaveState)
+      ..dispose();
+    _price
+      ..removeListener(_refreshSaveState)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _refreshSaveState() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final maxHeight =
+        (media.size.height - media.viewInsets.bottom - media.padding.top - 8)
+            .clamp(0.0, media.size.height * .92)
+            .toDouble();
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 180),
+      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Material(
+          color: const Color(0xFF1B1B1B),
+          clipBehavior: Clip.antiAlias,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              10,
+              20,
+              16 + (media.viewInsets.bottom == 0 ? media.padding.bottom : 0),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _sheetHeader(context),
+                const SizedBox(height: 4),
+                Text(
+                  'Add Menu',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (_isDemo) ...[
+                  const SizedBox(height: 3),
+                  const Text(
+                    'Demo only · changes stay on this device',
+                    style: TextStyle(color: muted, fontSize: 11),
                   ),
                 ],
-              ),
-            ],
+                const SizedBox(height: 16),
+                Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _fieldLabel('ITEM PHOTO'),
+                      const SizedBox(height: 7),
+                      _photoUploadArea(),
+                      const SizedBox(height: 14),
+                      _fieldLabel('NAME'),
+                      const SizedBox(height: 7),
+                      TextFormField(
+                        controller: _name,
+                        maxLength: 80,
+                        decoration: _inputDecoration(
+                          hint: 'e.g. Grilled Snapper',
+                        ).copyWith(counterText: ''),
+                        style: const TextStyle(color: Colors.white),
+                        textCapitalization: TextCapitalization.words,
+                        validator: (value) =>
+                            value == null || value.trim().isEmpty
+                            ? 'Enter an item name'
+                            : null,
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(child: _fieldLabel('CATEGORY')),
+                          if (_isDemo)
+                            TextButton(
+                              onPressed: _createCategory,
+                              style: TextButton.styleFrom(
+                                foregroundColor: brand,
+                                padding: EdgeInsets.zero,
+                                minimumSize: const Size(0, 28),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text(
+                                '+ Create category',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 7),
+                      DropdownButtonFormField<String>(
+                        initialValue: _selectedCategory,
+                        isExpanded: true,
+                        dropdownColor: const Color(0xFF292929),
+                        icon: const Icon(
+                          Icons.keyboard_arrow_down,
+                          color: muted,
+                          size: 20,
+                        ),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                        ),
+                        decoration: _inputDecoration(),
+                        hint: const Text(
+                          'Select a category',
+                          style: TextStyle(color: muted, fontSize: 14),
+                        ),
+                        items: _categories
+                            .map(
+                              (category) => DropdownMenuItem(
+                                value: category,
+                                child: Text(category),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (value) => setState(() {
+                          _selectedCategory = value;
+                        }),
+                        validator: (value) =>
+                            value == null ? 'Select a category' : null,
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel('PRICE'),
+                      const SizedBox(height: 7),
+                      TextFormField(
+                        controller: _price,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                        ],
+                        style: const TextStyle(color: Colors.white),
+                        decoration: _inputDecoration(hint: '0').copyWith(
+                          prefixIcon: const Padding(
+                            padding: EdgeInsets.only(left: 14, right: 8),
+                            child: Text(
+                              '₦',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          prefixIconConstraints: const BoxConstraints(
+                            minWidth: 0,
+                            minHeight: 0,
+                          ),
+                        ),
+                        validator: (value) => parsePrice(value ?? '') == null
+                            ? 'Enter a positive price with up to two decimals'
+                            : null,
+                      ),
+                      const SizedBox(height: 5),
+                      const Text(
+                        'Enter the customer-facing price in Nigerian Naira.',
+                        style: TextStyle(color: muted, fontSize: 11),
+                      ),
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        height: 48,
+                        child: FilledButton(
+                          onPressed: _canSave ? _save : null,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: brand,
+                            disabledBackgroundColor: const Color(0xFF512321),
+                            foregroundColor: Colors.white,
+                            disabledForegroundColor: const Color(0xFF9A7775),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: const Text(
+                            'Save Item',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _sheetHeader(BuildContext context) => SizedBox(
+    height: 24,
+    child: Stack(
+      alignment: Alignment.topCenter,
+      children: [
+        Container(
+          margin: const EdgeInsets.only(top: 2),
+          width: 36,
+          height: 4,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: .3),
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+        Positioned(
+          top: -10,
+          right: -12,
+          child: IconButton(
+            tooltip: 'Close',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close, color: muted, size: 20),
+            constraints: const BoxConstraints.tightFor(width: 42, height: 42),
+            padding: EdgeInsets.zero,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _fieldLabel(String text) => Text(
+    text,
+    style: const TextStyle(
+      color: Colors.white,
+      fontSize: 11,
+      fontWeight: FontWeight.w700,
+      letterSpacing: .7,
+    ),
+  );
+
+  InputDecoration _inputDecoration({String? hint}) => InputDecoration(
+    hintText: hint,
+    hintStyle: const TextStyle(color: muted, fontSize: 14),
+    filled: true,
+    fillColor: const Color(0xFF242424),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide.none,
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide.none,
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: brand, width: 1),
+    ),
+    errorBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: brand, width: 1),
+    ),
+    focusedErrorBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: brand, width: 1),
+    ),
+  );
+
+  Widget _photoUploadArea() {
+    final hasPhoto = _imageBytes != null;
+    return GestureDetector(
+      onTap: _isDemo ? _pickPhoto : null,
+      child: CustomPaint(
+        foregroundPainter: _DashedRoundedBorderPainter(
+          color: Colors.white.withValues(alpha: .18),
+        ),
+        child: SizedBox(
+          height: 132,
+          width: double.infinity,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (hasPhoto)
+                  Image.memory(
+                    _imageBytes!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, error, stack) => _photoPlaceholder(),
+                  )
+                else
+                  _photoPlaceholder(),
+                if (hasPhoto)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: IconButton.filled(
+                      tooltip: 'Remove photo',
+                      onPressed: () => setState(() {
+                        _imageBytes = null;
+                        _imageName = null;
+                      }),
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.black.withValues(alpha: .7),
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(32, 32),
+                        padding: const EdgeInsets.all(6),
+                      ),
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _photoPlaceholder() => Container(
+    color: const Color(0xFF202020),
+    alignment: Alignment.center,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.image_outlined, color: brand, size: 28),
+        const SizedBox(height: 5),
+        Text(
+          _imageName ??
+              (_isDemo ? 'Tap to upload photo' : 'Photo upload unavailable'),
+          style: const TextStyle(
+            color: brand,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          _isDemo
+              ? 'JPG, PNG — max 5MB'
+              : 'Production photo upload is not supported.',
+          style: const TextStyle(color: muted, fontSize: 10),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _pickPhoto() async {
+    try {
+      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (file == null || !mounted) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      if (bytes.lengthInBytes > _maxMenuPhotoBytes) {
+        _showMessage('Choose an image smaller than 5MB.');
+        return;
+      }
+      if (!isSupportedMenuImage(file.name, bytes)) {
+        _showMessage('Choose a valid JPG or PNG image.');
+        return;
+      }
+      setState(() {
+        _imageBytes = bytes;
+        _imageName = file.name;
+      });
+    } on PlatformException catch (error) {
+      if (mounted) {
+        _showMessage(error.message ?? 'Could not open the photo picker.');
+      }
+    } on Exception {
+      if (mounted) _showMessage('Could not read the selected photo.');
+    }
+  }
+
+  Future<void> _createCategory() async {
+    final value = await showDialog<String>(
+      context: context,
+      builder: (_) => _CreateCategoryDialog(categories: _categories),
+    );
+    if (value == null || !mounted) return;
+    setState(() {
+      _categories.add(value);
+      _selectedCategory = value;
+    });
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate() || _selectedCategory == null) {
+      return;
+    }
+    if (_saving || widget.controller.busy) return;
+    setState(() => _saving = true);
+    final category = _selectedCategory!;
+    final item = MenuItem(
+      widget.controller.nextMenuId(),
+      _name.text.trim(),
+      category,
+      parsePrice(_price.text)!,
+      available: true,
+      imageBytes: _isDemo ? _imageBytes : null,
+      kind: _isDemo ? 'product' : category,
+      currency: 'NGN',
+      active: true,
+    );
+    final saved = await widget.controller.saveMenu(item);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    feedback(context, saved);
+    if (saved) {
+      Navigator.of(context).pop();
+    } else if (widget.controller.error case final message?) {
+      _showMessage(message);
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+class _CreateCategoryDialog extends StatefulWidget {
+  const _CreateCategoryDialog({required this.categories});
+  final List<String> categories;
+
+  @override
+  State<_CreateCategoryDialog> createState() => _CreateCategoryDialogState();
+}
+
+class _CreateCategoryDialogState extends State<_CreateCategoryDialog> {
+  final _name = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    backgroundColor: const Color(0xFF242424),
+    title: const Text('Create category'),
+    content: TextField(
+      key: const ValueKey('new-menu-category'),
+      controller: _name,
+      autofocus: true,
+      textCapitalization: TextCapitalization.words,
+      style: const TextStyle(color: Colors.white),
+      decoration: InputDecoration(
+        hintText: 'Category name',
+        hintStyle: const TextStyle(color: muted),
+        errorText: _error,
+        filled: true,
+        fillColor: const Color(0xFF202020),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: brand),
+        ),
+      ),
+      onChanged: (_) {
+        if (_error != null) setState(() => _error = null);
+      },
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      TextButton(
+        onPressed: () {
+          final category = _name.text.trim();
+          if (category.isEmpty) {
+            setState(() => _error = 'Enter a category name');
+          } else if (widget.categories.any(
+            (existing) => existing.toLowerCase() == category.toLowerCase(),
+          )) {
+            setState(() => _error = 'That category already exists');
+          } else {
+            Navigator.of(context).pop(category);
+          }
+        },
+        child: const Text('Create'),
+      ),
     ],
   );
+}
+
+class _DashedRoundedBorderPainter extends CustomPainter {
+  const _DashedRoundedBorderPainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(rect.deflate(.5), const Radius.circular(14)),
+      );
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final end = (distance + 5).clamp(0.0, metric.length).toDouble();
+        canvas.drawPath(metric.extractPath(distance, end), paint);
+        distance += 9;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedRoundedBorderPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class MenuFormPage extends StatefulWidget {
@@ -267,6 +992,7 @@ class _MenuFormPageState extends State<MenuFormPage> {
                           parsePrice(price.text)!,
                           available: available,
                           imageAsset: original?.imageAsset,
+                          imageBytes: original?.imageBytes,
                           kind: widget.controller.isSample ? 'product' : kind,
                           currency: original?.currency ?? 'NGN',
                           active: original?.active ?? true,

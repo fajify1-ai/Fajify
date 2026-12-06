@@ -1,10 +1,8 @@
-# Faji Business — Developer 3A, Milestone 1
+# Faji Business Mobile
 
-A runnable Flutter merchant scaffold with five workspaces: **Home, Reservations,
-Orders, Menu and Services**. It includes onboarding/login, setup, earnings,
-profile, notifications, contextual QR previews and development scenarios.
+> **Packaging clarification:** This directory is a current Flutter development module, not a separate Android/iOS app that users must install. The approved delivery target is one Fajify Flutter application with Customer, Business and Ride (Coming Soon) entry points. Consolidation and physical-device acceptance remain implementation tasks. See [unified client experience](../../docs/architecture/UNIFIED_CLIENT_EXPERIENCE.md).
 
-## Requirements and setup
+Flutter is native Android/iOS only. Better Auth is the sole provider; registration, login, password recovery, optional MFA and phone verification run inside the app. No external browser or hosted identity service is required.
 
 Verified with **Flutter 3.47.7 / Dart 3.13.5**. The application declares Flutter
 >=3.35 / Dart >=3.9; earlier compatible SDKs have not been acceptance-tested.
@@ -20,24 +18,23 @@ flutter run -d <device-id> --dart-define-from-file=config/development.json
 
 For Chrome use `-d chrome`. The Flutter browser build uses hash routes, for example
 `/#/reservations`. Direct protected links return to login first and restore a
-validated local destination after explicit sample login. The development
-configuration enables `MockBusinessRepository` and `MockIdentityService` for
-offline sample mode. A browser refresh starts a fresh signed-out session;
-sample state is intentionally in memory. No PostgreSQL, Redis, Keycloak or
-Docker service is needed for sample mode.
+validated local destination after successful authentication. Live mode uses
+Better Auth and the configured API endpoint. Set `USE_MOCK_SERVICES=true` only
+when intentionally running the isolated in-memory sample mode.
 
 For Android/iOS identity integration, create an ignored
 `config/development.local.json` and set `USE_MOCK_SERVICES` to
-`false`, `OIDC_ISSUER` to the realm issuer (for example
-`https://identity.example.test/realms/faji`) and `API_BASE_URL` to the API origin.
-The public client ID defaults to `faji-business-mobile`; the redirect defaults
-to `com.faji.business:/oauth/callback` and must match the Keycloak client and
-platform registration. Then run with
+`false`, `API_BASE_URL` to the verified staging API endpoint, and
+`ALLOW_LIVE_AUTH_API_ORIGIN` to that endpoint's exact HTTPS origin (scheme,
+host, and optional port only). Live authentication fails closed unless the API
+endpoint matches this explicit origin allowlist. The committed development
+configuration intentionally leaves the allowlist empty. Set `FAJI_RECOVERY_URL`
+only to a trusted HTTPS password-recovery page. Run with
 `--dart-define-from-file=config/development.local.json`. These settings are
-public endpoints/identifiers, not credentials; never add a client secret or
-password to the app or build defines. Keycloak handles sign-in, identity
-registration and password recovery in its system-browser page. Identity
-registration does not apply for, approve, or grant access to a merchant account.
+public endpoints, not credentials; never add passwords or secrets to the app or
+build defines. Better Auth handles sign-in and identity registration in-app.
+Identity registration does not apply for, approve, or grant access to a
+merchant account.
 
 `dev.faji.faji_business` is the **provisional development identifier** for Android
 and iOS. It is not an approved store identifier. Runners were generated using
@@ -53,8 +50,9 @@ artwork and distribution identifiers need product-owner confirmation.
    a weekly revenue chart and upcoming bookings.
 3. Reservations supports calendar month/day selection, all/pending bookings,
    guest capacity and detail pages. The sample clock is Sunday 30 August 2026.
-4. Orders supports Active/New/Preparing/Ready/Completed filters. Accept → Mark
-   Ready → Complete changes local state, updating counts and dashboard summaries.
+4. Orders supports Active/New/Preparing/Ready/Completed filters and keeps the
+   backend Accepted and Cancelled states accessible. Sample Accept → Mark Ready
+   → Complete transitions are local and update counts and dashboard summaries.
 5. Menu starts with six items. Add/edit an item, enter an exact NGN price and
    toggle availability. Category icons provide a reliable offline image fallback.
 6. Services starts with eight capability cards, four active. Confirm/cancel local
@@ -72,8 +70,7 @@ artwork and distribution identifiers need product-owner confirmation.
 
 All financial amounts, approvals, scans and service activations are previews.
 Sample business workflows do not call live merchant or payment APIs. Live
-identity mode uses Keycloak and the Faji session endpoint only; it does not make
-the sample records authoritative. No camera permissions or durable business
+identity mode does not make sample records authoritative. No camera permissions or durable business
 writes are implemented. Logout and reset restore fixtures. In embedded mode,
 customer switching clears the merchant demo session and returns
 to the main role-selection screen. The standalone runner retains an explanatory
@@ -81,27 +78,25 @@ handoff. See [main-app integration](../../docs/engineering/BUSINESS_MAIN_APP_INT
 
 ## Configuration
 
-`config/development.json` enables the offline sample services. An unconfigured
-live build fails closed. An optional
+`config/development.json` contains the API endpoint but intentionally has no
+live-auth origin allowlist, so it fails closed. An optional
 `config/development.local.json` is ignored. Build definitions are visible in the
 compiled app and must never contain credentials.
 
 | Define | Setting |
 | --- | --- |
 | `APP_ENV` | `development` |
-| `USE_MOCK_SERVICES` | `true` for offline sample mode; `false` for Keycloak |
-| `OIDC_ISSUER` | Keycloak realm issuer; required when mocks are disabled |
-| `OIDC_CLIENT_ID` | Public Keycloak client; defaults to `faji-business-mobile` |
-| `OIDC_REDIRECT_URI` | Registered callback; defaults to `com.faji.business:/oauth/callback` |
-| `API_BASE_URL` | API origin; required to validate `/api/v1/auth/me` |
+| `USE_MOCK_SERVICES` | `true` for offline sample mode; `false` for Better Auth |
+| `API_BASE_URL` | HTTPS API endpoint, including `/api/v1` |
+| `ALLOW_LIVE_AUTH_API_ORIGIN` | Exact approved HTTPS API origin; loopback HTTP is allowed only for local development |
 
-Live configuration requires HTTPS endpoints (HTTP is allowed only for localhost)
-and fails closed when required identity settings are absent. Access, refresh and
-ID tokens use platform secure storage. New and restored sessions are validated
-through `/api/v1/auth/me`. The response must include an approved business
-membership with an `owner`, `manager` or `staff` role; a realm-level `merchant`
-role alone does not grant workspace access. Access is revalidated by the API,
-and an API `401` clears the local session.
+Live configuration requires a safe HTTPS API endpoint whose origin matches the
+explicit allowlist and fails closed if either is absent or mismatched. Better
+Auth opaque session tokens use platform secure storage. New and restored
+sessions are validated through `/api/v1/auth/me`; account type, membership,
+approval state and role are checked by the server. An identity role alone does
+not grant workspace access. Access is revalidated by the API, and an API `401`
+clears the local session.
 
 ## Live Business operations (M3-P3)
 
@@ -127,10 +122,10 @@ QR scan previews and synthetic metrics are not live financial, identity,
 admission or fulfillment operations; QR routes explain that live verification
 is not available instead of simulating success. The client never connects
 directly to PostgreSQL and does not replace server-side authorization or
-business validation. Event/package writes and live authentication require a
-configured API and identity provider. Physical Android acceptance still
-requires the configured realm, API and a device; this README does not claim
-that live-device acceptance has run.
+business validation. Event/package writes and live authentication require the
+configured Better Auth API. Physical Android acceptance still requires an
+approved API environment and a device; this README does not claim that
+live-device acceptance has run.
 
 ## Customer workflow integration (M4-P3)
 
@@ -143,10 +138,16 @@ from the server, and permitted status changes are submitted to the server before
 the inbox refreshes. Conflicts, expired sessions and network errors remain
 visible and can be retried.
 
-The current merchant order-list contract does not include order-line details;
-the app does not fetch another customer's private order endpoint or fabricate
-line items. A merchant-authorized order-detail contract is needed to show those
-lines.
+The app renders order lines only when a merchant-authorized order response
+includes `items`, `order_lines`, or `lines`; it never fabricates private customer
+line data. When the contract omits line details, the order detail screen shows
+an explicit unavailable-state message instead.
+
+The current merchant order contract does not include approved cancellation
+reasons, commission amounts/rates, net earnings, or settlement details. Order
+cancellation uses the existing server-validated status transition; it does not
+initiate a refund. Live QR recipient verification is not exposed by the Business
+API, so scan outcomes remain restricted to clearly labelled demo simulations.
 
 ## Code boundaries
 
@@ -166,10 +167,9 @@ lines.
 - `integration_test/`: opt-in device/browser walkthrough.
 - `scripts/render_review_test.dart`: opt-in labelled visual review renders.
 
-`KeycloakIdentityService` implements Authorization Code + PKCE using the system
-browser, secure token storage, token refresh, `/api/v1/auth/me` membership
-validation, current-session revocation and Keycloak logout. `BusinessApiClient`
-adds the current bearer token to each versioned API request and parses server
+`BetterAuthIdentityService` uses the shared in-app Better Auth client for
+registration, sign-in, session restoration, membership validation and logout.
+`BusinessApiClient` sends authenticated versioned API requests and parses server
 responses into UI models. `MockBusinessRepository` remains the explicit sample
 mode adapter; live screens use the Business API repository.
 

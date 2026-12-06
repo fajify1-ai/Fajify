@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:faji_flutter_core/better_auth.dart';
 import 'package:http/http.dart' as http;
 
 import 'config.dart';
@@ -25,11 +26,29 @@ class BusinessApiClient {
     required AccessTokenProvider accessToken,
     http.Client? client,
   }) : _accessToken = accessToken,
-       _client = client ?? http.Client();
+       _client = client ?? http.Client(),
+       _authClient = null;
+
+  BusinessApiClient.withBetterAuth(
+    this.config, {
+    required FajiAuthClient authClient,
+  }) : _accessToken = null,
+       _client = null,
+       _authClient = authClient;
 
   final BusinessConfig config;
-  final AccessTokenProvider _accessToken;
-  final http.Client _client;
+  final AccessTokenProvider? _accessToken;
+  final http.Client? _client;
+  final FajiAuthClient? _authClient;
+
+  Uri _apiUrl(String path) {
+    final base = Uri.parse(config.apiBaseUrl);
+    final basePath = base.path.replaceFirst(RegExp(r'/+$'), '');
+    final prefix = basePath.endsWith('/api/v1')
+        ? basePath
+        : '${basePath == '' ? '' : basePath}/api/v1';
+    return base.resolve('$prefix/$path');
+  }
 
   Future<Object?> get(List<String> segments) => _request('GET', segments);
 
@@ -44,9 +63,30 @@ class BusinessApiClient {
     List<String> segments, [
     Object? body,
   ]) async {
-    final token = await _accessToken();
     final path = segments.map(Uri.encodeComponent).join('/');
-    final uri = Uri.parse(config.apiBaseUrl).resolve('/api/v1/$path');
+    final authClient = _authClient;
+    if (authClient != null) {
+      try {
+        return await authClient.requestData(
+          '/api/v1/$path',
+          body: _jsonBody(body),
+          method: method,
+        );
+      } on FajiAuthException catch (exception) {
+        throw BusinessApiFailure(
+          _authFailureStatus(exception.kind),
+          exception.message,
+        );
+      }
+    }
+
+    final accessTokenProvider = _accessToken;
+    final client = _client;
+    if (accessTokenProvider == null || client == null) {
+      throw StateError('Business API authentication is not configured.');
+    }
+    final token = await accessTokenProvider();
+    final uri = _apiUrl(path);
     final headers = <String, String>{
       'Accept': 'application/json',
       'Authorization': 'Bearer $token',
@@ -57,15 +97,12 @@ class BusinessApiClient {
       final request = http.Request(method, uri)
         ..headers.addAll(headers)
         ..body = body == null ? '' : jsonEncode(body);
-      final streamed = await _client.send(request).timeout(
-        const Duration(seconds: 15),
-      );
+      final streamed = await client
+          .send(request)
+          .timeout(const Duration(seconds: 15));
       final response = await http.Response.fromStream(streamed);
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw BusinessApiFailure(
-          response.statusCode,
-          _errorMessage(response),
-        );
+        throw BusinessApiFailure(response.statusCode, _errorMessage(response));
       }
       if (response.body.isEmpty) return null;
       try {
@@ -90,6 +127,34 @@ class BusinessApiClient {
       );
     }
   }
+
+  Map<String, dynamic>? _jsonBody(Object? value) {
+    if (value == null) return null;
+    if (value is! Map) {
+      throw ArgumentError.value(value, 'body', 'Expected a JSON object.');
+    }
+    final body = <String, dynamic>{};
+    for (final entry in value.entries) {
+      if (entry.key is! String) {
+        throw ArgumentError.value(value, 'body', 'Expected string keys.');
+      }
+      body[entry.key as String] = entry.value;
+    }
+    return body;
+  }
+
+  int _authFailureStatus(FajiAuthFailureKind kind) => switch (kind) {
+    FajiAuthFailureKind.invalidSession => 401,
+    FajiAuthFailureKind.forbidden => 403,
+    FajiAuthFailureKind.rateLimited => 429,
+    FajiAuthFailureKind.validation => 400,
+    FajiAuthFailureKind.unavailable => 503,
+    FajiAuthFailureKind.invalidResponse => 502,
+    FajiAuthFailureKind.network ||
+    FajiAuthFailureKind.storage ||
+    FajiAuthFailureKind.logoutIncomplete ||
+    FajiAuthFailureKind.other => 0,
+  };
 
   String _errorMessage(http.Response response) {
     try {
@@ -250,6 +315,7 @@ class MerchantOrder {
     required this.totalMinor,
     required this.currency,
     required this.createdAt,
+    this.lines = const [],
   });
 
   final String id;
@@ -258,6 +324,7 @@ class MerchantOrder {
   final int totalMinor;
   final String currency;
   final DateTime createdAt;
+  final List<MerchantOrderLine> lines;
 
   factory MerchantOrder.fromJson(Map<String, dynamic> json) => MerchantOrder(
     id: _string(json, 'id'),
@@ -266,7 +333,68 @@ class MerchantOrder {
     totalMinor: _integer(json, 'total_minor'),
     currency: _string(json, 'currency'),
     createdAt: _dateTime(json, 'created_at'),
+    lines: MerchantOrderLine.fromJsonList(
+      json['items'] ?? json['order_lines'] ?? json['lines'],
+    ),
   );
+}
+
+class MerchantOrderLine {
+  const MerchantOrderLine({
+    required this.name,
+    required this.quantity,
+    required this.unitPriceMinor,
+    required this.totalMinor,
+  });
+
+  final String name;
+  final int quantity;
+  final int unitPriceMinor;
+  final int totalMinor;
+
+  static List<MerchantOrderLine> fromJsonList(Object? value) {
+    if (value is! List) return const [];
+    return value
+        .whereType<Map>()
+        .map((raw) {
+          final json = raw.cast<String, dynamic>();
+          final quantity = _integer(json, 'quantity');
+          final unitPrice = _integer(
+            json,
+            'unit_price_minor',
+            fallbackKeys: const ['unitPriceMinor'],
+          );
+          final total = _integer(
+            json,
+            'total_minor',
+            fallbackKeys: const [
+              'totalMinor',
+              'line_total_minor',
+              'lineTotalMinor',
+            ],
+          );
+          final name =
+              _optionalString(
+                json,
+                'name',
+                fallbackKeys: const ['catalogue_name', 'catalogueName'],
+              ) ??
+              _string(
+                json,
+                'catalogue_id',
+                fallbackKeys: const ['catalogueId'],
+              );
+          return MerchantOrderLine(
+            name: name,
+            quantity: quantity,
+            unitPriceMinor: unitPrice,
+            totalMinor: total == 0 && unitPrice != 0
+                ? unitPrice * quantity
+                : total,
+          );
+        })
+        .toList(growable: false);
+  }
 }
 
 class BranchHour {
@@ -372,10 +500,7 @@ class MerchantOverview {
         catalogueItems: _integer(json, 'catalogue_items'),
         reservations: _integer(json, 'reservations'),
         orders: _integer(json, 'orders'),
-        fulfilledOrderTotalMinor: _integer(
-          json,
-          'fulfilled_order_total_minor',
-        ),
+        fulfilledOrderTotalMinor: _integer(json, 'fulfilled_order_total_minor'),
       );
 }
 
@@ -463,6 +588,16 @@ class BusinessApiRepository implements services.BusinessRepository {
               currency: order.currency,
               status: order.status,
               createdAt: order.createdAt,
+              lines: order.lines
+                  .map(
+                    (line) => ui.MerchantOrderLine(
+                      name: line.name,
+                      quantity: line.quantity,
+                      unitPriceMinor: line.unitPriceMinor,
+                      totalMinor: line.totalMinor,
+                    ),
+                  )
+                  .toList(growable: false),
             ),
           )
           .toList(growable: false),
@@ -507,9 +642,10 @@ class BusinessApiRepository implements services.BusinessRepository {
   ) async {
     final branchId = _requireBranch();
     var order = _ordersById[orderId];
-    order ??= (await orders(businessId, branchId))
-        .where((candidate) => candidate.id == orderId)
-        .firstOrNull;
+    order ??= (await orders(
+      businessId,
+      branchId,
+    )).where((candidate) => candidate.id == orderId).firstOrNull;
     if (order == null) {
       throw const BusinessApiFailure(404, 'Order is no longer available.');
     }
@@ -535,6 +671,16 @@ class BusinessApiRepository implements services.BusinessRepository {
       currency: updated.currency,
       status: updated.status,
       createdAt: updated.createdAt,
+      lines: updated.lines
+          .map(
+            (line) => ui.MerchantOrderLine(
+              name: line.name,
+              quantity: line.quantity,
+              unitPriceMinor: line.unitPriceMinor,
+              totalMinor: line.totalMinor,
+            ),
+          )
+          .toList(growable: false),
     );
   }
 
@@ -550,17 +696,12 @@ class BusinessApiRepository implements services.BusinessRepository {
     };
     final saved = item.id.startsWith('menu-local-')
         ? await createCatalogueItem(businessId, branchId, body)
-        : await updateCatalogueItem(
-            businessId,
-            branchId,
-            item.id,
-            {
-              'name': body['name'],
-              'priceMinor': body['priceMinor'],
-              'published': body['published'],
-              'active': item.active,
-            },
-          );
+        : await updateCatalogueItem(businessId, branchId, item.id, {
+            'name': body['name'],
+            'priceMinor': body['priceMinor'],
+            'published': body['published'],
+            'active': item.active,
+          });
     return ui.MenuItem(
       saved.id,
       saved.name,
@@ -581,35 +722,24 @@ class BusinessApiRepository implements services.BusinessRepository {
     bool enabled,
   ) async {
     final branchId = _requireBranch();
-    await updateCatalogueItem(
-      businessId,
-      branchId,
-      serviceId,
-      {'active': enabled, 'published': enabled},
-    );
+    await updateCatalogueItem(businessId, branchId, serviceId, {
+      'active': enabled,
+      'published': enabled,
+    });
   }
 
   Future<MerchantReservation> setReservation(
     String businessId,
     String reservationId,
     String status,
-  ) => setReservationStatus(
-    businessId,
-    _requireBranch(),
-    reservationId,
-    status,
-  );
+  ) =>
+      setReservationStatus(businessId, _requireBranch(), reservationId, status);
 
   Future<MerchantAvailability> setSlot(
     String businessId,
     String slotId,
     bool active,
-  ) => setAvailabilityActive(
-    businessId,
-    _requireBranch(),
-    slotId,
-    active,
-  );
+  ) => setAvailabilityActive(businessId, _requireBranch(), slotId, active);
 
   Future<List<BranchHour>> loadHours(String businessId) =>
       hours(businessId, _requireBranch());
@@ -645,12 +775,11 @@ class BusinessApiRepository implements services.BusinessRepository {
     _ => kind,
   };
 
-  static int _minutesAgo(DateTime value) =>
-      DateTime.now()
-          .difference(value.toLocal())
-          .inMinutes
-          .clamp(0, 1000000)
-          .toInt();
+  static int _minutesAgo(DateTime value) => DateTime.now()
+      .difference(value.toLocal())
+      .inMinutes
+      .clamp(0, 1000000)
+      .toInt();
 
   static String _timeLabel(DateTime value) {
     final local = value.toLocal();
@@ -659,10 +788,9 @@ class BusinessApiRepository implements services.BusinessRepository {
     return '$hour:$minute ${local.hour < 12 ? 'AM' : 'PM'}';
   }
 
-  Future<List<MerchantBranch>> branches(String businessId) async =>
-      _list(await api.get(['businesses', businessId, 'branches']))
-          .map(MerchantBranch.fromJson)
-          .toList(growable: false);
+  Future<List<MerchantBranch>> branches(String businessId) async => _list(
+    await api.get(['businesses', businessId, 'branches']),
+  ).map(MerchantBranch.fromJson).toList(growable: false);
 
   Future<MerchantBranch> createBranch(
     String businessId,
@@ -684,16 +812,15 @@ class BusinessApiRepository implements services.BusinessRepository {
   Future<List<MerchantCatalogueItem>> catalogue(
     String businessId,
     String branchId,
-  ) async =>
-      _list(
-        await api.get([
-          'businesses',
-          businessId,
-          'branches',
-          branchId,
-          'catalogue',
-        ]),
-      ).map(MerchantCatalogueItem.fromJson).toList(growable: false);
+  ) async => _list(
+    await api.get([
+      'businesses',
+      businessId,
+      'branches',
+      branchId,
+      'catalogue',
+    ]),
+  ).map(MerchantCatalogueItem.fromJson).toList(growable: false);
 
   Future<MerchantCatalogueItem> createCatalogueItem(
     String businessId,
@@ -732,16 +859,15 @@ class BusinessApiRepository implements services.BusinessRepository {
   Future<List<MerchantAvailability>> availability(
     String businessId,
     String branchId,
-  ) async =>
-      _list(
-        await api.get([
-          'businesses',
-          businessId,
-          'branches',
-          branchId,
-          'availability',
-        ]),
-      ).map(MerchantAvailability.fromJson).toList(growable: false);
+  ) async => _list(
+    await api.get([
+      'businesses',
+      businessId,
+      'branches',
+      branchId,
+      'availability',
+    ]),
+  ).map(MerchantAvailability.fromJson).toList(growable: false);
 
   Future<MerchantAvailability> createAvailability(
     String businessId,
@@ -766,30 +892,32 @@ class BusinessApiRepository implements services.BusinessRepository {
     bool active,
   ) async => MerchantAvailability.fromJson(
     _map(
-      await api.patch([
-        'businesses',
-        businessId,
-        'branches',
-        branchId,
-        'availability',
-        slotId,
-      ], {'active': active}),
+      await api.patch(
+        [
+          'businesses',
+          businessId,
+          'branches',
+          branchId,
+          'availability',
+          slotId,
+        ],
+        {'active': active},
+      ),
     ),
   );
 
   Future<List<MerchantReservation>> reservations(
     String businessId,
     String branchId,
-  ) async =>
-      _list(
-        await api.get([
-          'businesses',
-          businessId,
-          'branches',
-          branchId,
-          'reservations',
-        ]),
-      ).map(MerchantReservation.fromJson).toList(growable: false);
+  ) async => _list(
+    await api.get([
+      'businesses',
+      businessId,
+      'branches',
+      branchId,
+      'reservations',
+    ]),
+  ).map(MerchantReservation.fromJson).toList(growable: false);
 
   Future<MerchantReservation> setReservationStatus(
     String businessId,
@@ -798,28 +926,27 @@ class BusinessApiRepository implements services.BusinessRepository {
     String status,
   ) async => MerchantReservation.fromJson(
     _map(
-      await api.patch([
-        'businesses',
-        businessId,
-        'branches',
-        branchId,
-        'reservations',
-        reservationId,
-        'status',
-      ], {'status': status}),
-    ),
-  );
-
-  Future<List<MerchantOrder>> orders(String businessId, String branchId) async =>
-      _list(
-        await api.get([
+      await api.patch(
+        [
           'businesses',
           businessId,
           'branches',
           branchId,
-          'orders',
-        ]),
-      ).map(MerchantOrder.fromJson).toList(growable: false);
+          'reservations',
+          reservationId,
+          'status',
+        ],
+        {'status': status},
+      ),
+    ),
+  );
+
+  Future<List<MerchantOrder>> orders(
+    String businessId,
+    String branchId,
+  ) async => _list(
+    await api.get(['businesses', businessId, 'branches', branchId, 'orders']),
+  ).map(MerchantOrder.fromJson).toList(growable: false);
 
   Future<MerchantOrder> setOrderStatus(
     String businessId,
@@ -828,15 +955,18 @@ class BusinessApiRepository implements services.BusinessRepository {
     String status,
   ) async => MerchantOrder.fromJson(
     _map(
-      await api.patch([
-        'businesses',
-        businessId,
-        'branches',
-        branchId,
-        'orders',
-        orderId,
-        'status',
-      ], {'status': status}),
+      await api.patch(
+        [
+          'businesses',
+          businessId,
+          'branches',
+          branchId,
+          'orders',
+          orderId,
+          'status',
+        ],
+        {'status': status},
+      ),
     ),
   );
 
@@ -855,15 +985,10 @@ class BusinessApiRepository implements services.BusinessRepository {
     String businessId,
     String branchId,
     List<BranchHour> hours,
-  ) => api.patch([
-    'businesses',
-    businessId,
-    'branches',
-    branchId,
-    'hours',
-  ], {
-    'slots': hours.map((hour) => hour.toJson()).toList(growable: false),
-  });
+  ) => api.patch(
+    ['businesses', businessId, 'branches', branchId, 'hours'],
+    {'slots': hours.map((hour) => hour.toJson()).toList(growable: false)},
+  );
 
   Future<MerchantEventConfig> event(
     String businessId,
@@ -920,46 +1045,47 @@ class BusinessApiRepository implements services.BusinessRepository {
     String branchId,
     String itemId,
     List<Map<String, Object>> components,
-  ) => api.patch([
-    'businesses',
-    businessId,
-    'branches',
-    branchId,
-    'packages',
-    itemId,
-  ], {'components': components});
+  ) => api.patch(
+    ['businesses', businessId, 'branches', branchId, 'packages', itemId],
+    {'components': components},
+  );
 
   Future<MerchantOverview> overview(String businessId) async =>
       MerchantOverview.fromJson(
         _map(await api.get(['businesses', businessId, 'overview'])),
       );
 
-  Future<List<MerchantStaffGrant>> staff(String businessId) async =>
-      _list(await api.get(['businesses', businessId, 'staff']))
-          .map(MerchantStaffGrant.fromJson)
-          .toList(growable: false);
+  Future<List<MerchantStaffGrant>> staff(String businessId) async => _list(
+    await api.get(['businesses', businessId, 'staff']),
+  ).map(MerchantStaffGrant.fromJson).toList(growable: false);
 
   Future<Object?> grantStaff(
     String businessId, {
     required String subject,
     required String role,
     String? branchId,
-  }) => api.post(['businesses', businessId, 'staff', 'grants'], {
-    'subject': subject,
-    'role': role,
-    if (branchId != null) 'branchId': branchId,
-  });
+  }) => api.post(
+    ['businesses', businessId, 'staff', 'grants'],
+    {
+      'subject': subject,
+      'role': role,
+      if (branchId != null) 'branchId': branchId,
+    },
+  );
 
   Future<Object?> revokeStaff(
     String businessId, {
     required String subject,
     required String role,
     String? branchId,
-  }) => api.post(['businesses', businessId, 'staff', 'revocations'], {
-    'subject': subject,
-    'role': role,
-    if (branchId != null) 'branchId': branchId,
-  });
+  }) => api.post(
+    ['businesses', businessId, 'staff', 'revocations'],
+    {
+      'subject': subject,
+      'role': role,
+      if (branchId != null) 'branchId': branchId,
+    },
+  );
 }
 
 List<Map<String, dynamic>> _list(Object? value) {
@@ -982,16 +1108,24 @@ Map<String, dynamic> _map(Object? value) {
   return value;
 }
 
-String _string(Map<String, dynamic> json, String key) {
-  final value = json[key];
+String _string(
+  Map<String, dynamic> json,
+  String key, {
+  List<String> fallbackKeys = const [],
+}) {
+  final value = json[key] ?? _firstValue(json, fallbackKeys);
   if (value is! String || value.isEmpty) {
     throw BusinessApiFailure(502, 'The Business API returned invalid "$key".');
   }
   return value;
 }
 
-String? _optionalString(Map<String, dynamic> json, String key) {
-  final value = json[key];
+String? _optionalString(
+  Map<String, dynamic> json,
+  String key, {
+  List<String> fallbackKeys = const [],
+}) {
+  final value = json[key] ?? _firstValue(json, fallbackKeys);
   if (value == null) return null;
   if (value is! String) {
     throw BusinessApiFailure(502, 'The Business API returned invalid "$key".');
@@ -999,13 +1133,24 @@ String? _optionalString(Map<String, dynamic> json, String key) {
   return value;
 }
 
-int _integer(Map<String, dynamic> json, String key) {
-  final value = json[key];
+int _integer(
+  Map<String, dynamic> json,
+  String key, {
+  List<String> fallbackKeys = const [],
+}) {
+  final value = json[key] ?? _firstValue(json, fallbackKeys);
   final parsed = value is int ? value : int.tryParse('$value');
   if (parsed == null || parsed < 0) {
     throw BusinessApiFailure(502, 'The Business API returned invalid "$key".');
   }
   return parsed;
+}
+
+Object? _firstValue(Map<String, dynamic> json, List<String> keys) {
+  for (final key in keys) {
+    if (json[key] != null) return json[key];
+  }
+  return null;
 }
 
 bool _boolean(Map<String, dynamic> json, String key) {

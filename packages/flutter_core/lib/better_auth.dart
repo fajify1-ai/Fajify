@@ -1,0 +1,726 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+
+class FajiAuthException implements Exception {
+  const FajiAuthException(
+    this.message, {
+    this.mfaRequired = false,
+    this.kind = FajiAuthFailureKind.other,
+    this.signOutResult,
+  });
+  final bool mfaRequired;
+  final String message;
+  final FajiAuthFailureKind kind;
+  final FajiSignOutResult? signOutResult;
+  @override
+  String toString() => message;
+}
+
+enum FajiAuthFailureKind {
+  network,
+  invalidSession,
+  forbidden,
+  rateLimited,
+  validation,
+  unavailable,
+  invalidResponse,
+  storage,
+  logoutIncomplete,
+  other,
+}
+
+abstract interface class FajiSessionTokenStorage {
+  Future<String?> read(String key);
+  Future<void> write(String key, String value);
+  Future<void> delete(String key);
+}
+
+class FlutterSecureSessionTokenStorage implements FajiSessionTokenStorage {
+  const FlutterSecureSessionTokenStorage(this._storage);
+  final FlutterSecureStorage _storage;
+
+  @override
+  Future<String?> read(String key) => _storage.read(key: key);
+  @override
+  Future<void> write(String key, String value) =>
+      _storage.write(key: key, value: value);
+  @override
+  Future<void> delete(String key) => _storage.delete(key: key);
+}
+
+class FajiSignOutResult {
+  const FajiSignOutResult({
+    required this.localCredentialsRemoved,
+    required this.restartRestoreBlocked,
+    required this.remoteRevocationConfirmed,
+  });
+
+  final bool localCredentialsRemoved;
+  final bool restartRestoreBlocked;
+  final bool remoteRevocationConfirmed;
+}
+
+/// Opaque, revocable Better Auth session tokens. No JWT decoding or browser flow.
+class FajiAuthClient {
+  FajiAuthClient({
+    required String baseUrl,
+    this.accountType = 'customer',
+    FlutterSecureStorage? storage,
+    FajiSessionTokenStorage? tokenStorage,
+    http.Client? client,
+  }) : base = Uri.parse(baseUrl),
+       storage = storage ?? const FlutterSecureStorage(),
+       _tokenStorage =
+           tokenStorage ??
+           FlutterSecureSessionTokenStorage(
+             storage ?? const FlutterSecureStorage(),
+           ),
+       client = client ?? http.Client() {
+    if (kIsWeb ||
+        !['customer', 'business'].contains(accountType) ||
+        base.host.isEmpty ||
+        base.userInfo.isNotEmpty ||
+        base.hasQuery ||
+        base.hasFragment ||
+        (base.scheme != 'https' &&
+            !(kDebugMode &&
+                base.scheme == 'http' &&
+                ['localhost', '127.0.0.1', '10.0.2.2'].contains(base.host)))) {
+      throw const FajiAuthException(
+        'Configure an HTTPS API_BASE_URL for the native app.',
+      );
+    }
+  }
+  int _generation = 0;
+  Future<void> _storageQueue = Future<void>.value();
+  bool challengePending = false;
+  final Map<String, String> _challengeCookies = {};
+  final Uri base;
+  final String accountType;
+  final FlutterSecureStorage storage;
+  final FajiSessionTokenStorage _tokenStorage;
+  final http.Client client;
+  String get _key => 'faji.better_auth.${base.origin}.session';
+  String get _logoutBlockKey => '$_key.logout_pending';
+
+  Future<T> _withStorage<T>(Future<T> Function() operation) {
+    final result = Completer<T>();
+    _storageQueue = _storageQueue.then((_) async {
+      try {
+        result.complete(await operation());
+      } catch (error, stack) {
+        result.completeError(error, stack);
+      }
+    });
+    return result.future;
+  }
+
+  Future<T> _secure<T>(Future<T> Function() operation) async {
+    try {
+      return await _withStorage(operation);
+    } on FajiAuthException {
+      rethrow;
+    } catch (_) {
+      _authDiagnostic(
+        'secure_storage',
+        '-',
+        '-',
+        null,
+        storageSucceeded: false,
+        reason: 'secure storage operation failed',
+      );
+      throw const FajiAuthException(
+        'Secure sign-in storage is unavailable. Please try again.',
+        kind: FajiAuthFailureKind.storage,
+      );
+    }
+  }
+
+  Future<String?> _readUsableToken() => _secure(() async {
+    if (await _tokenStorage.read(_logoutBlockKey) == '1') {
+      _authDiagnostic(
+        'restore_block',
+        'GET',
+        '/api/auth/get-session',
+        null,
+        tokenReceived: false,
+        reason: 'logout marker consumed; restoration blocked',
+      );
+      await _tokenStorage.delete(_key);
+      await _tokenStorage.delete(_logoutBlockKey);
+      return null;
+    }
+    final token = await _tokenStorage.read(_key);
+    _authDiagnostic(
+      'secure_storage_read',
+      'GET',
+      '/api/auth/get-session',
+      null,
+      tokenReceived: token != null,
+      storageSucceeded: true,
+      reason: token == null ? 'no saved session token' : 'saved token read',
+    );
+    return token;
+  });
+
+  Future<void> _prepareForAuthentication(int epoch) => _secure(() async {
+    if (epoch != _generation) return;
+    await _tokenStorage.delete(_key);
+    if (epoch != _generation) return;
+    await _tokenStorage.delete(_logoutBlockKey);
+  });
+
+  Future<void> _save(Map<String, dynamic>? result, int epoch) async {
+    final token = result?['token'];
+    if (token is! String || token.isEmpty) {
+      throw const FajiAuthException('No authenticated session was returned.');
+    }
+    await _secure(() async {
+      if (epoch != _generation) return;
+      await _tokenStorage.delete(_logoutBlockKey);
+      _authDiagnostic(
+        'authentication_prepare',
+        '-',
+        '-',
+        null,
+        tokenReceived: false,
+        storageSucceeded: true,
+        reason: 'prior token and restore block cleared',
+      );
+      if (epoch != _generation) return;
+      await _tokenStorage.write(_key, token);
+      if (epoch != _generation && await _tokenStorage.read(_key) == token) {
+        await _tokenStorage.delete(_key);
+      }
+    });
+    _authDiagnostic(
+      'token_storage',
+      'POST',
+      '/api/auth/*',
+      null,
+      tokenReceived: true,
+      storageSucceeded: true,
+      reason: 'opaque session token stored',
+    );
+    if (epoch != _generation) return;
+    challengePending = false;
+    _challengeCookies.clear();
+  }
+
+  Future<void> _rotateToken(String current, String rotated, int epoch) =>
+      _secure(() async {
+        if (epoch != _generation || await _tokenStorage.read(_key) != current)
+          return;
+        await _tokenStorage.write(_key, rotated);
+      });
+
+  Future<void> _deleteTokenIfCurrent(String? token, int epoch) =>
+      _secure(() async {
+        if (token == null || epoch != _generation) return;
+        if (await _tokenStorage.read(_key) == token) {
+          await _tokenStorage.delete(_key);
+        }
+      });
+  Future<Map<String, dynamic>?> request(
+    String path, {
+    Map<String, dynamic>? body,
+    String? method,
+    bool authenticated = true,
+    String? bearerOverride,
+    bool useBearerOverride = false,
+  }) async {
+    final response = await _requestJson(
+      path,
+      body: body,
+      method: method,
+      authenticated: authenticated,
+      bearerOverride: bearerOverride,
+      useBearerOverride: useBearerOverride,
+    );
+    if (response == null || response is Map<String, dynamic>) {
+      return response as Map<String, dynamic>?;
+    }
+    throw const FajiAuthException(
+      'The service returned an unexpected response. Please try again.',
+      kind: FajiAuthFailureKind.invalidResponse,
+    );
+  }
+
+  Future<Object?> requestData(
+    String path, {
+    Map<String, dynamic>? body,
+    String? method,
+  }) => _requestJson(path, body: body, method: method);
+
+  Future<Object?> _requestJson(
+    String path, {
+    Map<String, dynamic>? body,
+    String? method,
+    bool authenticated = true,
+    String? bearerOverride,
+    bool useBearerOverride = false,
+  }) async {
+    final requestGeneration = _generation;
+    final token = useBearerOverride
+        ? bearerOverride
+        : authenticated
+        ? await _readUsableToken()
+        : null;
+    if (authenticated &&
+        !useBearerOverride &&
+        requestGeneration != _generation) {
+      throw const FajiAuthException(
+        'The account session changed. Please try again.',
+        kind: FajiAuthFailureKind.invalidSession,
+      );
+    }
+    final headers = {
+      'content-type': 'application/json',
+      'x-faji-auth-audience': accountType,
+      if (token != null) 'authorization': 'Bearer $token',
+      if (_challengeCookies.isNotEmpty &&
+          !authenticated &&
+          path.startsWith('/api/auth/two-factor/'))
+        'cookie': _challengeCookies.entries
+            .map((e) => '${e.key}=${e.value}')
+            .join('; '),
+    };
+    final requestMethod = method ?? (body == null ? 'GET' : 'POST');
+    if (!const {
+      'GET',
+      'POST',
+      'PUT',
+      'PATCH',
+      'DELETE',
+    }.contains(requestMethod)) {
+      throw const FajiAuthException('Unsupported request method.');
+    }
+    final req = http.Request(requestMethod, base.resolve(path))
+      ..headers.addAll(headers)
+      ..followRedirects = false;
+    if (body != null) req.body = jsonEncode(body);
+    late final http.Response response;
+    _authDiagnostic(
+      'request',
+      requestMethod,
+      path,
+      null,
+      tokenReceived: token != null,
+      reason: 'request started',
+    );
+    try {
+      response = await (() async => http.Response.fromStream(
+        await client.send(req),
+      ))().timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      throw const FajiAuthException(
+        'The authentication service is taking too long to respond. Check your connection and try again.',
+        kind: FajiAuthFailureKind.network,
+      );
+    } on http.ClientException {
+      throw const FajiAuthException(
+        'The authentication service is temporarily unavailable. Check your connection and try again.',
+        kind: FajiAuthFailureKind.network,
+      );
+    }
+    final cookies = response.headers['set-cookie'];
+    if (cookies != null && requestGeneration == _generation) {
+      for (final cookie in cookies.split(RegExp(r',(?=[^;,]+=)'))) {
+        final pair = cookie.split(';').first;
+        final i = pair.indexOf('=');
+        if (i > 0) {
+          final key = pair.substring(0, i).trim();
+          if (key.contains('better-auth.') && !key.contains('session_token'))
+            _challengeCookies[key] = pair.substring(i + 1);
+        }
+      }
+    }
+    final rotated = response.headers['set-auth-token'];
+    String? backendCode;
+    String? requestId;
+    var responseTokenReceived = false;
+    if ((response.headers['content-type'] ?? '').toLowerCase().contains(
+      'json',
+    )) {
+      try {
+        final decodedError = jsonDecode(response.body);
+        if (decodedError is Map) {
+          final token = decodedError['token'];
+          responseTokenReceived = token is String && token.isNotEmpty;
+          final nestedError = decodedError['error'];
+          final error = nestedError is Map ? nestedError : decodedError;
+          final code = error['code'];
+          final id = error['requestId'];
+          backendCode = code is String ? code : null;
+          requestId = id is String ? id : null;
+        }
+      } on FormatException {
+        // Do not retain or log response bodies.
+      }
+    }
+    _authDiagnostic(
+      'response',
+      requestMethod,
+      path,
+      response.statusCode,
+      backendCode: backendCode,
+      requestId: requestId,
+      tokenReceived: responseTokenReceived,
+      reason: response.statusCode == 401 && !authenticated
+          ? 'unauthenticated request rejected; not a session invalidation'
+          : 'response received',
+    );
+    if (response.statusCode >= 200 &&
+        response.statusCode < 300 &&
+        rotated != null &&
+        authenticated &&
+        !useBearerOverride &&
+        token != null &&
+        requestGeneration == _generation) {
+      await _rotateToken(token, rotated, requestGeneration);
+    }
+    if (response.statusCode == 401 && authenticated) {
+      if (!useBearerOverride) {
+        await _deleteTokenIfCurrent(token, requestGeneration);
+      }
+      _authDiagnostic(
+        'rejected',
+        requestMethod,
+        path,
+        response.statusCode,
+        backendCode: backendCode,
+        requestId: requestId,
+        tokenReceived: token != null,
+        reason: 'authenticated request returned 401',
+      );
+      throw const FajiAuthException(
+        'Your session is no longer valid. Please sign in again.',
+        kind: FajiAuthFailureKind.invalidSession,
+      );
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw FajiAuthException(
+        response.statusCode == 429
+            ? 'Too many attempts. Please try later.'
+            : response.statusCode == 403
+            ? 'This account cannot access this resource.'
+            : 'Unable to complete authentication. Check your details and retry.',
+        kind: response.statusCode == 429
+            ? FajiAuthFailureKind.rateLimited
+            : response.statusCode == 403
+            ? FajiAuthFailureKind.forbidden
+            : response.statusCode == 400 || response.statusCode == 422
+            ? FajiAuthFailureKind.validation
+            : response.statusCode >= 500
+            ? FajiAuthFailureKind.unavailable
+            : FajiAuthFailureKind.other,
+      );
+    }
+    if (response.body.isEmpty || response.body == 'null') return null;
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } on FormatException {
+      throw const FajiAuthException(
+        'The service returned an unexpected response. Please try again.',
+        kind: FajiAuthFailureKind.invalidResponse,
+      );
+    }
+    if (decoded is Map<String, dynamic> && rotated != null) {
+      decoded['token'] = rotated;
+    }
+    return decoded;
+  }
+
+  void _authDiagnostic(
+    String stage,
+    String method,
+    String path,
+    int? status, {
+    String? backendCode,
+    String? requestId,
+    bool? tokenReceived,
+    bool? storageSucceeded,
+    String? reason,
+  }) {
+    if (!kDebugMode) return;
+    debugPrint(
+      'FAJI_AUTH_DIAG stage=$stage method=$method endpoint=$path '
+      'status=${status ?? '-'} backendCode=${backendCode ?? '-'} '
+      'requestId=${requestId ?? '-'} tokenReceived=${tokenReceived ?? '-'} '
+      'secureStorageSucceeded=${storageSucceeded ?? '-'} reason=${reason ?? '-'}',
+    );
+  }
+
+  Future<void> signIn(String email, String password) async {
+    final epoch = ++_generation;
+    challengePending = false;
+    _challengeCookies.clear();
+    await _prepareForAuthentication(epoch);
+    final result = await request(
+      '/api/auth/sign-in/email',
+      body: {'email': email.trim(), 'password': password},
+      authenticated: false,
+    );
+    if (epoch != _generation) return;
+    if (result?['twoFactorRedirect'] == true) {
+      challengePending = true;
+      throw const FajiAuthException(
+        'Enter your authenticator or recovery code.',
+        mfaRequired: true,
+      );
+    }
+    if (epoch == _generation) await _save(result, epoch);
+  }
+
+  Future<void> register(
+    String name,
+    String email,
+    String password, {
+    Map<String, dynamic> profile = const {},
+  }) async {
+    final epoch = ++_generation;
+    await _prepareForAuthentication(epoch);
+    final result = await request(
+      '/api/auth/sign-up/email',
+      body: {
+        ...profile,
+        'name': name.trim(),
+        'email': email.trim(),
+        'password': password,
+        'accountType': accountType,
+      },
+      authenticated: false,
+    );
+    if (epoch == _generation) await _save(result, epoch);
+  }
+
+  Future<Map<String, dynamic>?> session() async {
+    final epoch = _generation;
+    final token = await _readUsableToken();
+    if (token == null) return null;
+    final result = await request('/api/auth/get-session');
+    if (result == null) {
+      await _deleteTokenIfCurrent(token, epoch);
+      return null;
+    }
+    return result;
+  }
+
+  Future<Map<String, dynamic>> identity() async =>
+      (await request('/api/v1/auth/me'))!;
+  Future<void> recover(String email) async {
+    const target = String.fromEnvironment('FAJI_RECOVERY_URL');
+    if (!target.startsWith('https://'))
+      throw const FajiAuthException(
+        'Configure FAJI_RECOVERY_URL with the trusted web reset page.',
+      );
+    await request(
+      '/api/auth/request-password-reset',
+      body: {'email': email.trim(), 'redirectTo': target},
+      authenticated: false,
+    );
+  }
+
+  Future<void> reset(String token, String password) async {
+    await request(
+      '/api/auth/reset-password',
+      body: {'token': token, 'newPassword': password},
+      authenticated: false,
+    );
+  }
+
+  Future<void> recoverPhone(String phone) async {
+    await request(
+      '/api/auth/phone-number/request-password-reset',
+      body: {'phoneNumber': phone},
+      authenticated: false,
+    );
+  }
+
+  Future<void> resetPhone(String phone, String code, String password) async {
+    await request(
+      '/api/auth/phone-number/reset-password',
+      body: {'phoneNumber': phone, 'otp': code, 'newPassword': password},
+      authenticated: false,
+    );
+  }
+
+  void cancelChallenge() {
+    ++_generation;
+    challengePending = false;
+    _challengeCookies.clear();
+  }
+
+  Future<void> verifyMfa(String code, {bool backup = false}) async {
+    final epoch = _generation;
+    final result = await request(
+      '/api/auth/two-factor/${backup ? 'verify-backup-code' : 'verify-totp'}',
+      body: {'code': code, 'trustDevice': false},
+      authenticated: false,
+    );
+    if (epoch == _generation) await _save(result, epoch);
+  }
+
+  Future<void> sendPhoneOtp(String phone) async {
+    await request(
+      '/api/auth/phone-number/send-otp',
+      body: {'phoneNumber': phone},
+      authenticated: false,
+    );
+  }
+
+  Future<void> phoneLogin(String phone, String code) async {
+    final epoch = ++_generation;
+    await _prepareForAuthentication(epoch);
+    final result = await request(
+      '/api/auth/phone-number/verify',
+      body: {'phoneNumber': phone, 'code': code},
+      authenticated: false,
+    );
+    if (epoch == _generation) await _save(result, epoch);
+  }
+
+  Future<Map<String, dynamic>?> security(
+    String action, {
+    required String password,
+    String code = '',
+    String phone = '',
+    String backupCode = '',
+  }) {
+    switch (action) {
+      case 'step-up':
+        return request(
+          '/api/auth/faji/step-up',
+          body: {
+            'password': password,
+            if (code.isNotEmpty) 'code': code,
+            if (backupCode.isNotEmpty) 'backupCode': backupCode,
+          },
+        );
+      case 'enable':
+        return request(
+          '/api/auth/two-factor/enable',
+          body: {'password': password},
+        );
+      case 'verify':
+        return request(
+          '/api/auth/two-factor/verify-totp',
+          body: {'code': code, 'trustDevice': false},
+        );
+      case 'disable':
+        return request(
+          '/api/auth/two-factor/disable',
+          body: {'password': password},
+        );
+      case 'codes':
+        return request(
+          '/api/auth/two-factor/generate-backup-codes',
+          body: {'password': password},
+        );
+      case 'verify-phone':
+        return request(
+          '/api/auth/phone-number/verify',
+          body: {
+            'phoneNumber': phone,
+            'code': code,
+            'updatePhoneNumber': true,
+            'disableSession': true,
+          },
+        );
+      default:
+        return request('/api/auth/faji/unlink-phone', body: {});
+    }
+  }
+
+  Future<void> signOut() async {
+    final result = await signOutWithResult();
+    if (!result.localCredentialsRemoved ||
+        !result.restartRestoreBlocked ||
+        !result.remoteRevocationConfirmed) {
+      throw FajiAuthException(
+        result.restartRestoreBlocked
+            ? 'Sign-out could not be fully confirmed.'
+            : 'Secure sign-out could not be guaranteed on this device.',
+        kind: FajiAuthFailureKind.logoutIncomplete,
+        signOutResult: result,
+      );
+    }
+  }
+
+  Future<FajiSignOutResult> signOutWithResult() async {
+    final epoch = ++_generation;
+    challengePending = false;
+    _challengeCookies.clear();
+    final local = await _secure(() async {
+      String? token;
+      var readSucceeded = true;
+      try {
+        token = await _tokenStorage.read(_key);
+      } catch (_) {
+        readSucceeded = false;
+      }
+
+      var restartBlocked = false;
+      try {
+        await _tokenStorage.write(_logoutBlockKey, '1');
+        restartBlocked = true;
+      } catch (_) {
+        // Token deletion below is still attempted; if both fail, report that
+        // local logout cannot be guaranteed across an application restart.
+      }
+      if (epoch != _generation) {
+        return (
+          token: token,
+          readSucceeded: readSucceeded,
+          removed: false,
+          restartBlocked: restartBlocked,
+        );
+      }
+      var removed = false;
+      try {
+        await _tokenStorage.delete(_key);
+        removed = true;
+      } catch (_) {
+        // A persistent non-secret marker still prevents session restoration.
+      }
+      if (removed && restartBlocked) {
+        try {
+          await _tokenStorage.delete(_logoutBlockKey);
+        } catch (_) {
+          // Retaining the marker is safe; the next restore retries cleanup.
+        }
+      }
+      return (
+        token: token,
+        readSucceeded: readSucceeded,
+        removed: removed,
+        restartBlocked: restartBlocked || removed,
+      );
+    });
+
+    var remoteConfirmed = local.readSucceeded && local.token == null;
+    if (local.token != null) {
+      try {
+        await request(
+          '/api/auth/sign-out',
+          body: {},
+          bearerOverride: local.token,
+          useBearerOverride: true,
+        );
+        remoteConfirmed = true;
+      } catch (_) {
+        remoteConfirmed = false;
+      }
+    }
+    return FajiSignOutResult(
+      localCredentialsRemoved: local.removed,
+      restartRestoreBlocked: local.restartBlocked,
+      remoteRevocationConfirmed: remoteConfirmed,
+    );
+  }
+}

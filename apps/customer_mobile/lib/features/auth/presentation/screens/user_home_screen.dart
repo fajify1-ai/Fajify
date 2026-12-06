@@ -1,139 +1,311 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:faji_flutter_api_client/faji_flutter_api_client.dart';
 
 import '../../../../core/theme/faji_colors.dart';
-import '../../../home/data/models/home_business.dart';
+import '../../../../core/theme/faji_tokens.dart';
+import '../auth_scope.dart';
+import '../../application/auth_controller.dart';
+import '../customer_auth_navigation.dart';
+import '../../../home/data/models/discovery_presentations.dart';
+import '../../../home/data/models/home_discovery_query.dart';
+import '../../../home/data/development_discovery_placeholders.dart';
+import '../../../home/data/repositories/customer_profile_repository.dart';
 import '../../../home/data/repositories/home_business_repository.dart';
 import '../../../home/presentation/widgets/home_filter_sheet.dart';
 import '../../../home/presentation/widgets/home_category_filter.dart';
 import '../../../home/presentation/widgets/home_header.dart';
 import '../../../home/presentation/widgets/home_search_bar.dart';
-import '../../../home/presentation/widgets/promo_banner_carousel.dart';
-import '../../../home/data/models/whats_on_item.dart';
-import '../../../home/presentation/widgets/whats_on_section.dart';
 import '../../../home/presentation/widgets/venue_card.dart';
 import '../../../home/presentation/screens/temporary_home_destinations.dart';
 import '../../../home/presentation/screens/plan_for_me_step_one_screen.dart';
 import '../../../home/presentation/widgets/floating_home_nav.dart';
-import '../../../wishlist/data/models/wishlist_item.dart';
 import '../../../wishlist/data/repositories/wishlist_repository.dart';
+import '../../../wishlist/data/models/wishlist_item.dart';
 
 class UserHomeScreen extends StatefulWidget {
-  const UserHomeScreen({super.key});
+  const UserHomeScreen({
+    super.key,
+    this.repository,
+    this.profileRepository,
+    this.demoConfiguration = DiscoveryDemoConfiguration.development,
+  });
+  final CustomerDiscoveryRepository? repository;
+  final CustomerProfileRepository? profileRepository;
+  final DiscoveryDemoConfiguration demoConfiguration;
 
   @override
   State<UserHomeScreen> createState() => _UserHomeScreenState();
 }
 
 class _UserHomeScreenState extends State<UserHomeScreen> {
-  final _repository = HomeBusinessRepository();
+  late final CustomerDiscoveryRepository _repository =
+      widget.repository ?? HomeBusinessRepository();
   final _searchController = TextEditingController();
+  final _scrollController = ScrollController();
 
-  List<HomeBusiness> _businesses = const [];
-  String _query = '';
-  Set<String> _locations = <String>{};
-  Set<String> _budgets = <String>{};
-  String _rating = 'Any';
-  String _category = 'All';
+  List<VenueSummary> _businesses = const [];
+  Set<String> _demoVenueIds = const {};
+  String _searchText = '';
+  HomeDiscoveryQuery _query = const HomeDiscoveryQuery();
+  String? _location;
+  Timer? _searchDebounce;
+  int _requestGeneration = 0;
+  AuthController? _observedAuth;
+  String? _lastAccountSubject;
   bool _loading = true;
+  bool _unavailable = false;
+  bool _loadingMore = false;
+  int? _nextOffset;
+  String? _loadError;
+  String? _pageError;
+  final Set<int> _requestedOffsets = {};
 
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_maybeLoadMore);
     WishlistRepository.instance.loadForCurrentUser();
-    _loadBusinesses();
+    _loadBusinesses(const HomeDiscoveryQuery());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = context.getInheritedWidgetOfExactType<AuthScope>()?.notifier;
+    if (identical(auth, _observedAuth)) return;
+    _observedAuth?.removeListener(_handleAuthChange);
+    _observedAuth = auth;
+    _lastAccountSubject = auth?.state.session?.subject;
+    auth?.addListener(_handleAuthChange);
   }
 
   @override
   void dispose() {
+    _observedAuth?.removeListener(_handleAuthChange);
+    _searchDebounce?.cancel();
+    _requestGeneration++;
     _searchController.dispose();
+    _scrollController
+      ..removeListener(_maybeLoadMore)
+      ..dispose();
     super.dispose();
   }
 
-  Future<void> _loadBusinesses() async {
-    final businesses = await _repository.loadHomeBusinesses();
-    if (!mounted) return;
+  void _handleAuthChange() {
+    final subject = _observedAuth?.state.session?.subject;
+    if (subject == _lastAccountSubject) return;
+    _lastAccountSubject = subject;
+    _searchDebounce?.cancel();
+    _searchController.clear();
     setState(() {
-      _businesses = businesses;
-      _loading = false;
+      _searchText = '';
+      _query = const HomeDiscoveryQuery();
+      _location = null;
     });
+    _loadBusinesses(const HomeDiscoveryQuery());
   }
 
-  List<HomeBusiness> get _results {
-    final normalizedQuery = _query.trim().toLowerCase();
-    return _businesses.where((business) {
-      final matchesQuery =
-          normalizedQuery.isEmpty ||
-          business.businessName.toLowerCase().contains(normalizedQuery);
-      final matchesLocation =
-          _locations.isEmpty ||
-          _locations.any(
-            (location) =>
-                business.location.toLowerCase() == location.toLowerCase(),
-          );
-      final matchesBudget =
-          _budgets.isEmpty ||
-          _budgets.any((budget) => _matchesBudget(business.priceMin, budget));
-      final matchesRating =
-          _rating == 'Any' || business.rating >= _ratingThreshold(_rating);
-      final matchesCategory =
-          _category == 'All' ||
-          business.categories.any(
-            (value) => value.toLowerCase() == _category.toLowerCase(),
-          );
-      return matchesQuery &&
-          matchesCategory &&
-          matchesLocation &&
-          matchesBudget &&
-          matchesRating;
-    }).toList();
+  Future<void> _loadBusinesses(HomeDiscoveryQuery query) async {
+    final request = ++_requestGeneration;
+    _requestedOffsets.clear();
+    if (mounted) {
+      setState(() {
+        _businesses = const [];
+        _demoVenueIds = const {};
+        _query = query;
+        _loading = true;
+        _unavailable = false;
+        _loadingMore = false;
+        _nextOffset = null;
+        _loadError = null;
+        _pageError = null;
+      });
+    }
+    DiscoveryPage<VenueSummary> page;
+    try {
+      page = await _repository.loadHomeVenuePage(query: query);
+    } catch (error) {
+      if (mounted && request == _requestGeneration) {
+        setState(() {
+          _loading = false;
+          _demoVenueIds = const {};
+          _unavailable = _businesses.isEmpty;
+          _loadError = _discoveryMessage(error);
+        });
+      }
+      return;
+    }
+    if (!mounted || request != _requestGeneration) return;
+    final realVenues = _uniqueVenues(page.items);
+    final useDemoVenues =
+        widget.demoConfiguration.isEnabled &&
+        query.q == null &&
+        query.location == null &&
+        realVenues.isEmpty &&
+        page.nextOffset == null;
+    final displayedVenues = useDemoVenues
+        ? DiscoveryDemoPlaceholders.venues
+              .map((record) => record.summary)
+              .toList(growable: false)
+        : realVenues;
+    setState(() {
+      _businesses = displayedVenues;
+      _demoVenueIds = useDemoVenues
+          ? displayedVenues.map((venue) => venue.id).toSet()
+          : const {};
+      _loading = false;
+      _nextOffset = page.nextOffset;
+      _query = query;
+    });
+    _scheduleFillViewport();
   }
 
-  bool _matchesBudget(int price, String budget) {
-    switch (budget) {
-      case 'Under ₦10K':
-        return price < 10000;
-      case '₦10K–₦30K':
-        return price >= 10000 && price <= 30000;
-      case '₦30K–₦60K':
-        return price > 30000 && price <= 60000;
-      case '₦60K–₦100K':
-        return price > 60000 && price <= 100000;
-      case '₦100K+':
-        return price > 100000;
-      default:
-        return true;
+  Future<void> _loadMoreBusinesses() async {
+    final offset = _nextOffset;
+    if (offset == null ||
+        _loading ||
+        _loadingMore ||
+        _requestedOffsets.contains(offset)) {
+      return;
+    }
+    final request = _requestGeneration;
+    _requestedOffsets.add(offset);
+    setState(() {
+      _loadingMore = true;
+      _pageError = null;
+    });
+    try {
+      final page = await _repository.loadHomeVenuePage(
+        query: _query,
+        offset: offset,
+      );
+      if ((page.nextOffset != null &&
+              (page.nextOffset! <= offset || page.nextOffset! > 10000)) ||
+          (page.items.isEmpty && page.nextOffset != null)) {
+        throw const ApiFailure(
+          ApiFailureKind.invalidResponse,
+          message: 'The discovery response contained invalid pagination.',
+          code: 'INVALID_NEXT_OFFSET',
+        );
+      }
+      if (!mounted || request != _requestGeneration) return;
+      final existing = _businesses.map((venue) => venue.id).toSet();
+      final additions = page.items
+          .where((venue) => existing.add(venue.id))
+          .toList(growable: false);
+      setState(() {
+        _businesses = [..._businesses, ...additions];
+        _loadingMore = false;
+        _nextOffset = page.nextOffset;
+      });
+      _scheduleFillViewport();
+    } catch (error) {
+      if (!mounted || request != _requestGeneration) return;
+      _requestedOffsets.remove(offset);
+      setState(() {
+        _loadingMore = false;
+        _pageError = _discoveryMessage(error);
+      });
     }
   }
 
-  double _ratingThreshold(String rating) {
-    if (rating.contains('4.5')) return 4.5;
-    if (rating.contains('4.0')) return 4.0;
-    if (rating.contains('3.5')) return 3.5;
-    return 0;
+  List<VenueSummary> _uniqueVenues(List<VenueSummary> venues) {
+    final byId = <String, VenueSummary>{};
+    for (final venue in venues) {
+      byId.putIfAbsent(venue.id, () => venue);
+    }
+    return byId.values.toList(growable: false);
   }
 
-  bool get _filtersActive =>
-      _locations.isNotEmpty || _budgets.isNotEmpty || _rating != 'Any';
+  void _maybeLoadMore() {
+    if (_scrollController.hasClients &&
+        _scrollController.position.extentAfter < 320) {
+      _loadMoreBusinesses();
+    }
+  }
 
-  void _updateFilters(
-    Set<String> locations,
-    Set<String> budgets,
-    String rating,
-  ) {
-    setState(() {
-      _locations = locations;
-      _budgets = budgets;
-      _rating = rating;
+  void _scheduleFillViewport() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _maybeLoadMore();
     });
+  }
+
+  String _discoveryMessage(Object error) {
+    if (error is ApiFailure) {
+      return switch (error.kind) {
+        ApiFailureKind.configuration => 'Discovery is not configured yet.',
+        ApiFailureKind.timeout =>
+          'Discovery took too long to respond. Try again.',
+        ApiFailureKind.network =>
+          'Check your connection and try discovery again.',
+        ApiFailureKind.tls =>
+          'A secure connection could not be verified. Try again later.',
+        ApiFailureKind.rateLimited =>
+          'Too many discovery requests. Try again shortly.',
+        ApiFailureKind.unavailable =>
+          'Discovery is temporarily unavailable. Try again later.',
+        ApiFailureKind.invalidResponse =>
+          'Discovery returned data we could not read. Try again later.',
+        ApiFailureKind.redirect => 'Discovery could not be reached securely.',
+        ApiFailureKind.http => switch (error.statusCode) {
+          400 => 'This discovery request was not accepted.',
+          404 => 'That discovery item is no longer available.',
+          _ => 'Discovery could not complete the request. Try again later.',
+        },
+      };
+    }
+    return 'Discovery is temporarily unavailable. Try again later.';
+  }
+
+  bool get _filtersActive => _location != null;
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    setState(() => _searchText = value);
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      _submitSearch(value);
+    });
+  }
+
+  void _submitSearch(String value) {
+    _searchDebounce?.cancel();
+    final q = HomeDiscoveryQuery.normalize(value);
+    final query = HomeDiscoveryQuery(q: q, location: _location);
+    if (query.q == _query.q && query.location == _query.location) {
+      return;
+    }
+    _loadBusinesses(query);
   }
 
   void _clearFilters() {
     setState(() {
-      _locations = <String>{};
-      _budgets = <String>{};
-      _rating = 'Any';
+      _location = null;
     });
+    _loadBusinesses(HomeDiscoveryQuery(q: _query.q));
+  }
+
+  void _navigateCustomer(
+    BuildContext context,
+    String destination,
+    Widget fallback, {
+    bool replace = false,
+  }) {
+    final auth = context.getInheritedWidgetOfExactType<AuthScope>()?.notifier;
+    if (auth != null) {
+      openCustomerDestination(context, auth, destination, replace: replace);
+      return;
+    }
+    final navigator = Navigator.of(context);
+    final route = MaterialPageRoute<void>(builder: (_) => fallback);
+    if (replace) {
+      navigator.pushReplacement(route);
+    } else {
+      navigator.push(route);
+    }
   }
 
   void _openFilters() {
@@ -141,17 +313,17 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: FajiColors.surfaceDark,
+      backgroundColor: FajiColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
       ),
       builder: (_) => HomeFilterSheet(
-        locations: _locations,
-        budgets: _budgets,
-        rating: _rating,
-        onChanged: _updateFilters,
-        onClear: _clearFilters,
-        onApply: () => Navigator.of(context).pop(),
+        location: _location,
+        onApply: (location) {
+          setState(() => _location = location);
+          Navigator.of(context).pop();
+          _loadBusinesses(HomeDiscoveryQuery(q: _query.q, location: location));
+        },
       ),
     );
   }
@@ -161,133 +333,234 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     return AnimatedBuilder(
       animation: WishlistRepository.instance,
       builder: (context, _) {
-        final results = _results;
+        final results = _businesses;
         final wishlist = WishlistRepository.instance;
         return Scaffold(
-      backgroundColor: FajiColors.backgroundDark,
-      body: Stack(
-        children: [
-          SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  color: FajiColors.backgroundDark,
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const HomeHeader(),
-                      const SizedBox(height: 18),
-                      HomeSearchBar(
-                        controller: _searchController,
-                        onChanged: (value) => setState(() => _query = value),
-                        onFilter: _openFilters,
-                        filterActive: _filtersActive,
-                      ),
-                      const SizedBox(height: 14),
-                      const PromoBannerCarousel(),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(18, 18, 18, 170),
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    children: [
-                      WhatsOnSection(
-                        savedIds: wishlist.savedIds,
-                        onSaved: (item) => wishlist.toggle(WishlistItem.fromWhatsOn(item)),
-                        onCtaPressed: (item) => _showWhatsOnMessage(item),
-                        onSeeAll: () =>
-                            _showMessage('All events and offers coming next'),
-                      ),
-                      const SizedBox(height: 18),
-                      HomeCategoryFilter(
-                        selectedCategory: _category,
-                        onSelected: (value) =>
-                            setState(() => _category = value),
-                      ),
-                      const SizedBox(height: 18),
-                      if (_loading)
-                        const SizedBox(
-                          height: 220,
-                          child: Center(
-                            child: CircularProgressIndicator(
-                              color: FajiColors.primary,
+          backgroundColor: FajiColors.background,
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 430),
+              child: SizedBox.expand(
+                child: Stack(
+                  children: [
+                    CustomScrollView(
+                      key: const ValueKey('customer-home-scroll'),
+                      controller: _scrollController,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      slivers: [
+                        SliverAppBar(
+                          pinned: true,
+                          primary: true,
+                          toolbarHeight: 76,
+                          backgroundColor: FajiColors.background,
+                          surfaceTintColor: Colors.transparent,
+                          scrolledUnderElevation: 0,
+                          automaticallyImplyLeading: false,
+                          titleSpacing: 0,
+                          title: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            child: HomeHeader(
+                              repository: widget.profileRepository,
                             ),
                           ),
-                        )
-                      else if (results.isEmpty)
-                        _EmptySearchState(
-                          query: _query,
-                          category: _category,
-                          filtersActive: _filtersActive,
-                          onClear: _clearFilters,
-                        )
-                      else
-                        for (var index = 0; index < results.length; index++) ...[
-                          VenueCard(
-                            business: results[index],
-                            saved: wishlist.isSaved('venue_${results[index].id}'),
-                            onSaved: (_) => wishlist.toggle(WishlistItem.fromBusiness(results[index])),
-                            onBook: () => _showMessage(
-                              'Booking details coming next for ${results[index].businessName}.',
+                        ),
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                          sliver: SliverToBoxAdapter(
+                            child: HomeSearchBar(
+                              controller: _searchController,
+                              onChanged: _onSearchChanged,
+                              onSubmitted: _submitSearch,
+                              onFilter: _openFilters,
+                              filterActive: _filtersActive,
                             ),
                           ),
-                          if (index < results.length - 1)
-                            const SizedBox(height: 10),
-                        ],
-                    ],
-                  ),
+                        ),
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                          sliver: const SliverToBoxAdapter(
+                            child: _UnavailableHomeBanner(),
+                          ),
+                        ),
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                          sliver: const SliverToBoxAdapter(
+                            child: _UnavailableFeaturedSection(),
+                          ),
+                        ),
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                          sliver: SliverToBoxAdapter(
+                            child: HomeCategoryFilter(
+                              selectedCategory: 'All',
+                              onSelected: (_) {},
+                            ),
+                          ),
+                        ),
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            20,
+                            18,
+                            20,
+                            192 + MediaQuery.viewPaddingOf(context).bottom,
+                          ),
+                          sliver: SliverList.list(
+                            children: [
+                              if (_loading)
+                                const _DiscoveryLoadingState()
+                              else if (_unavailable)
+                                _DiscoveryErrorState(
+                                  message:
+                                      _loadError ?? 'Discovery is unavailable.',
+                                  onRetry: () => _loadBusinesses(_query),
+                                )
+                              else if (results.isEmpty)
+                                _loadError != null
+                                    ? _DiscoveryErrorState(
+                                        message: _loadError!,
+                                        onRetry: () => _loadBusinesses(_query),
+                                      )
+                                    : _EmptySearchState(
+                                        query: _searchText,
+                                        category: 'All',
+                                        filtersActive: _filtersActive,
+                                        onClear: _clearFilters,
+                                      )
+                              else ...[
+                                if (_demoVenueIds.isNotEmpty)
+                                  const _DemoFeedNotice(),
+                                if (_loadError != null)
+                                  _DiscoveryInlineError(
+                                    message: _loadError!,
+                                    onRetry: () => _loadBusinesses(_query),
+                                  ),
+                                for (
+                                  var index = 0;
+                                  index < results.length;
+                                  index++
+                                ) ...[
+                                  VenueCard(
+                                    venue: results[index],
+                                    isPlaceholder: _demoVenueIds.contains(
+                                      results[index].id,
+                                    ),
+                                    demoCategoryLabel:
+                                        DiscoveryDemoPlaceholders.venueById(
+                                          results[index].id,
+                                        )?.presentation.categoryLabel,
+                                    saved: wishlist.isSaved(
+                                      'venue_${results[index].id}',
+                                    ),
+                                    onSaved:
+                                        _demoVenueIds.contains(
+                                          results[index].id,
+                                        )
+                                        ? null
+                                        : (save) {
+                                            try {
+                                              if (save) {
+                                                wishlist.add(
+                                                  WishlistItem.fromVenue(
+                                                    results[index],
+                                                  ),
+                                                );
+                                              } else {
+                                                wishlist.remove(
+                                                  'venue_${results[index].id}',
+                                                );
+                                              }
+                                            } catch (_) {
+                                              _showMessage(wishlist.loadError);
+                                            }
+                                          },
+                                    onSelected: (selection) {
+                                      final auth = context
+                                          .getInheritedWidgetOfExactType<
+                                            AuthScope
+                                          >()
+                                          ?.notifier;
+                                      if (auth == null ||
+                                          !openCustomerVenueDestination(
+                                            context,
+                                            auth,
+                                            CustomerVenueDestination.fromSelection(
+                                              selection,
+                                              isPlaceholder: _demoVenueIds
+                                                  .contains(selection.id),
+                                            ),
+                                          )) {
+                                        _showMessage(
+                                          'Venue details are unavailable right now.',
+                                        );
+                                      }
+                                    },
+                                  ),
+                                  if (index < results.length - 1)
+                                    const SizedBox(height: 12),
+                                ],
+                                if (_nextOffset != null)
+                                  _PaginationFooter(
+                                    loading: _loadingMore,
+                                    error: _pageError,
+                                    onRetry: _loadMoreBusinesses,
+                                  ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    Positioned.fill(
+                      child: FloatingHomeNav(
+                        currentItem: HomeNavItem.home,
+                        onNavigation: (item) {
+                          switch (item) {
+                            case HomeNavItem.home:
+                              break;
+                            case HomeNavItem.wishlist:
+                              _navigateCustomer(
+                                context,
+                                CustomerDestination.wishlist,
+                                const WishlistScreen(),
+                                replace: true,
+                              );
+                            case HomeNavItem.bookings:
+                              _navigateCustomer(
+                                context,
+                                CustomerDestination.bookings,
+                                const BookingsScreen(),
+                                replace: true,
+                              );
+                            case HomeNavItem.profile:
+                              _navigateCustomer(
+                                context,
+                                CustomerDestination.profile,
+                                const ProfileScreen(),
+                                replace: true,
+                              );
+                          }
+                        },
+                        onPlanForMe: () => _navigateCustomer(
+                          context,
+                          CustomerDestination.planForMe,
+                          const PlanForMeStepOneScreen(),
+                        ),
+                        onBrowsePlans: () => _navigateCustomer(
+                          context,
+                          CustomerDestination.browsePlans,
+                          const BrowsePlansScreen(),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-              ),
-          ),
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 16,
-            child: FloatingHomeNav(
-              currentItem: HomeNavItem.home,
-              onNavigation: (item) {
-                switch (item) {
-                  case HomeNavItem.home:
-                    break;
-                  case HomeNavItem.wishlist:
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(builder: (_) => const WishlistScreen()),
-                    );
-                  case HomeNavItem.bookings:
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(builder: (_) => const BookingsScreen()),
-                    );
-                  case HomeNavItem.profile:
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(builder: (_) => const ProfileScreen()),
-                    );
-                }
-              },
-              onPlanForMe: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const PlanForMeStepOneScreen(),
-                ),
-              ),
-              onBrowsePlans: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const BrowsePlansScreen()),
               ),
             ),
           ),
-        ],
-      ),
-    );
+        );
       },
     );
-  }
-
-  void _showWhatsOnMessage(WhatsOnItem item) {
-    _showMessage('${item.ctaText} details coming next.');
   }
 
   void _showMessage(String message) {
@@ -295,9 +568,218 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
       SnackBar(
         content: Text(message),
         behavior: SnackBarBehavior.floating,
-        backgroundColor: FajiColors.surfaceDark,
+        backgroundColor: FajiColors.surface,
       ),
     );
+  }
+}
+
+class _UnavailableHomeBanner extends StatelessWidget {
+  const _UnavailableHomeBanner();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('home-promotions-unavailable'),
+    height: 130,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: FajiColors.secondary,
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: FajiColors.border),
+    ),
+    child: const Padding(
+      padding: EdgeInsets.all(18),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.local_offer_outlined, color: FajiColors.primary, size: 28),
+          SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              'Promotions will appear here when they are available.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: FajiColors.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _UnavailableFeaturedSection extends StatelessWidget {
+  const _UnavailableFeaturedSection();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        "What's On",
+        style: Theme.of(context).textTheme.titleLarge
+            ?.copyWith(fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: 10),
+      Container(
+        key: const ValueKey('home-whats-on-unavailable'),
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: FajiColors.surface,
+          borderRadius: BorderRadius.circular(FajiRadii.card),
+          border: Border.all(color: FajiColors.border),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.event_busy_outlined, color: FajiColors.textSecondary),
+            SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Featured events and offers are not available yet.',
+                style: TextStyle(color: FajiColors.textSecondary, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+class _DemoFeedNotice extends StatelessWidget {
+  const _DemoFeedNotice();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('home-demo-data-notice'),
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+    decoration: BoxDecoration(
+      color: FajiColors.secondary,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: FajiColors.border),
+    ),
+    child: const Row(
+      children: [
+        Icon(Icons.science_outlined, color: FajiColors.primary, size: 18),
+        SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'Development demo content · not live merchant inventory',
+            style: TextStyle(
+              color: FajiColors.textSecondary,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _DiscoveryLoadingState extends StatelessWidget {
+  const _DiscoveryLoadingState();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+    height: 220,
+    child: Center(child: CircularProgressIndicator(color: FajiColors.primary)),
+  );
+}
+
+class _DiscoveryErrorState extends StatelessWidget {
+  const _DiscoveryErrorState({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.wifi_off_rounded, color: FajiColors.textSecondary),
+          const SizedBox(height: 8),
+          Text(message, textAlign: TextAlign.center),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Retry'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _DiscoveryInlineError extends StatelessWidget {
+  const _DiscoveryInlineError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Material(
+      color: FajiColors.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: ListTile(
+        leading: const Icon(Icons.cloud_off_outlined),
+        title: Text(message, maxLines: 3, overflow: TextOverflow.ellipsis),
+        trailing: IconButton(
+          tooltip: 'Retry discovery',
+          onPressed: onRetry,
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ),
+    ),
+  );
+}
+
+class _PaginationFooter extends StatelessWidget {
+  const _PaginationFooter({
+    required this.loading,
+    required this.error,
+    required this.onRetry,
+  });
+
+  final bool loading;
+  final String? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) {
+      return const Padding(
+        padding: EdgeInsets.all(20),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (error != null) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Text(error!, textAlign: TextAlign.center),
+            TextButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Retry loading venues'),
+            ),
+          ],
+        ),
+      );
+    }
+    return const SizedBox(height: 16);
   }
 }
 
@@ -323,7 +805,7 @@ class _EmptySearchState extends StatelessWidget {
           const Icon(
             Icons.search_off_rounded,
             size: 42,
-            color: FajiColors.textSecondaryDark,
+            color: FajiColors.textSecondary,
           ),
           const SizedBox(height: 12),
           Text(
@@ -334,7 +816,7 @@ class _EmptySearchState extends StatelessWidget {
                 : 'No places found for “${query.trim()}”',
             textAlign: TextAlign.center,
             style: const TextStyle(
-              color: Colors.white,
+              color: FajiColors.textPrimary,
               fontSize: 16,
               fontWeight: FontWeight.w600,
             ),

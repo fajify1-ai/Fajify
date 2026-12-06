@@ -5,6 +5,7 @@ import {AccountGuard} from '../auth/account.guard';
 import {RequireResource, ResourceGuard} from '../auth/resource.guard';
 import type {VerifiedIdentity} from '../auth/identity.types';
 import {CustomerWriteGuard} from './customer-write.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import {MarketplaceService} from './marketplace.service';
 import {CategoriesView, ChangedView, MediaPage, MediaReplacement, PackagePublicInput, PlanPage, PlanQuery, PlanQuoteInput, PlanQuoteView, PublicProfileInput, VenueDetail, VenuePage, VenueQuery} from './marketplace.dto';
 import {ReviewPage} from './account.dto';
@@ -27,16 +28,17 @@ export class MarketplaceController {
  @ApiQuery({name:'minBudgetMinor',required:false,schema:{type:'string',pattern:'^(0|[1-9][0-9]{0,18})$'}})
  @ApiQuery({name:'maxBudgetMinor',required:false,schema:{type:'string',pattern:'^(0|[1-9][0-9]{0,18})$'}})
  @ApiQuery({name:'currency',required:false,schema:{type:'string',pattern:'^[A-Z]{3}$',default:'NGN'}})
- @ApiQuery({name:'guests',required:false,schema:{type:'integer',minimum:1,maximum:10000,default:1}})
+ @ApiQuery({name:'guests',required:false,schema:{type:'integer',minimum:1,maximum:10000}})
  @ApiQuery({name:'startsAt',required:false,schema:{type:'string',format:'date-time'}})
  plans(@Query(validated(PlanQuery)) input:PlanQuery){return this.service.plans(input);}
  @Post('plans/:id/quote') @HttpCode(200) @ApiOkResponse({type:PlanQuoteView}) @ApiBody({type:PlanQuoteInput}) @resourceId()
  quote(@Param('id',new ParseUUIDPipe()) id:string,@Body(validated(PlanQuoteInput)) input:PlanQuoteInput){return this.service.quote(id,input);}
 }
 
-@ApiTags('merchant-public-content') @ApiBearerAuth('keycloak')
+@ApiTags('merchant-public-content') @ApiBearerAuth('session')
 @Controller({path:'businesses/:businessId/branches/:branchId',version:'1'})
 @UseGuards(IdentityGuard,AccountGuard,ResourceGuard,CustomerWriteGuard)
+@RequireAccountType('business')
 @RequireResource('business','businessId','owner','manager')
 @resourceId('businessId') @resourceId('branchId')
 export class MerchantPublicController {

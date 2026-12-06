@@ -14,9 +14,9 @@ class BookingTicketScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: FajiColors.backgroundDark,
+      backgroundColor: FajiColors.background,
       appBar: AppBar(
-        backgroundColor: FajiColors.backgroundDark,
+        backgroundColor: FajiColors.background,
         title: const Text('Booking Ticket'),
         actions: [
           IconButton(
@@ -30,9 +30,9 @@ class BookingTicketScreen extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
           decoration: BoxDecoration(
-            color: FajiColors.surfaceDark,
+            color: FajiColors.surface,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: FajiColors.borderDark),
+            border: Border.all(color: FajiColors.border),
           ),
           child: Column(
             children: [
@@ -41,16 +41,41 @@ class BookingTicketScreen extends StatelessWidget {
                   const Expanded(
                     child: Text(
                       'FAJI BOOKING TICKET',
-                      style: TextStyle(color: FajiColors.primary, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1),
+                      style: TextStyle(
+                        color: FajiColors.primary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1,
+                      ),
                     ),
                   ),
-                  Text(booking.id, style: const TextStyle(color: FajiColors.textSecondaryDark, fontSize: 11)),
+                  Text(
+                    booking.id,
+                    style: const TextStyle(
+                      color: FajiColors.textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 18),
-              Text(booking.plan.title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
+              Text(
+                booking.plan.title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: FajiColors.textPrimary,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 5),
-              Text(booking.plan.businessName, style: const TextStyle(color: FajiColors.textSecondaryDark, fontSize: 14)),
+              Text(
+                booking.plan.businessName,
+                style: const TextStyle(
+                  color: FajiColors.textSecondary,
+                  fontSize: 14,
+                ),
+              ),
               const SizedBox(height: 18),
               BookingQrCode(booking: booking),
               const SizedBox(height: 18),
@@ -60,7 +85,11 @@ class BookingTicketScreen extends StatelessWidget {
               _TicketRow(label: 'Location', value: booking.plan.location),
               _TicketRow(label: 'Amount', value: '₦${booking.totalPrice}'),
               const SizedBox(height: 10),
-              const Text('Placeholder QR — verify this ticket with Faji before entry.', textAlign: TextAlign.center, style: TextStyle(color: FajiColors.textSecondaryDark, fontSize: 11)),
+              const Text(
+                'Placeholder QR — verify this ticket with Faji before entry.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: FajiColors.textSecondary, fontSize: 11),
+              ),
             ],
           ),
         ),
@@ -77,13 +106,26 @@ class _TicketRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: Row(
-          children: [
-            Text(label, style: const TextStyle(color: FajiColors.textSecondaryDark, fontSize: 13)),
-            const Spacer(),
-            Flexible(child: Text(value, textAlign: TextAlign.right, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600))),
-          ],
+    padding: const EdgeInsets.only(top: 10),
+    child: Row(
+      children: [
+        Text(
+          label,
+          style: const TextStyle(color: FajiColors.textSecondary, fontSize: 13),
         ),
-      );
+        const Spacer(),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              color: FajiColors.textPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }

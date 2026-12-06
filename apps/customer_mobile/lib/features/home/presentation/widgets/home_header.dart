@@ -1,13 +1,15 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import '../../data/repositories/customer_profile_repository.dart';
+import '../../../auth/presentation/auth_scope.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/theme/faji_colors.dart';
+import '../../../../core/theme/faji_typography.dart';
 
 class HomeHeader extends StatefulWidget {
-  const HomeHeader({super.key});
+  const HomeHeader({super.key, this.repository});
+  final CustomerProfileRepository? repository;
 
   @override
   State<HomeHeader> createState() => _HomeHeaderState();
@@ -19,76 +21,73 @@ class _HomeHeaderState extends State<HomeHeader> {
   String? _photoUrl;
   bool _loading = true;
 
+  Object? _session;
+  bool _allowed = false;
+  bool _initialized = false;
+  int _request = 0;
+
   @override
-  void initState() {
-    super.initState();
-    _loadHeader();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _resolveProfile();
   }
 
-  Future<void> _loadHeader() async {
-    final user = FirebaseAuth.instance.currentUser;
-    final now = DateTime.now();
-    final today = _dateKey(now);
-    var greeting = _greetingForTime(now);
-    var name = _fallbackName(user);
-    String? photoUrl;
-    var firstEntry = false;
-
-    try {
-      if (user != null) {
-        final preferences = await SharedPreferences.getInstance();
-        final key = 'last_home_greeting_date_${user.uid}';
-        final lastDate = preferences.getString(key);
-        firstEntry = lastDate != today;
-        greeting = firstEntry ? _greetingForTime(now) : 'Welcome Back';
-
-        try {
-          final snapshot = await FirebaseFirestore.instance
-              .collection('users')
-              .doc(user.uid)
-              .get();
-          final data = snapshot.data();
-          final firestoreName = data?['fullName'];
-          final firestorePhoto =
-              data?['photoUrl'] ??
-              data?['profileImage'] ??
-              data?['profileImageUrl'];
-          if (firestoreName is String && firestoreName.trim().isNotEmpty) {
-            name = firestoreName.trim();
-          }
-          if (firestorePhoto is String && firestorePhoto.trim().isNotEmpty) {
-            photoUrl = firestorePhoto.trim();
-          }
-        } catch (_) {
-          // Auth and local fallbacks keep the header usable while offline.
-        }
-
-        if (firstEntry) {
-          await preferences.setString(key, today);
-        }
-      }
-    } catch (_) {
-      greeting = user == null ? _greetingForTime(now) : greeting;
+  @override
+  void didUpdateWidget(HomeHeader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repository != widget.repository) {
+      _initialized = false;
+      _resolveProfile();
     }
+  }
 
-    if (!mounted) return;
+  void _resolveProfile() {
+    final injected = widget.repository;
+    if (injected != null) {
+      if (!_initialized) {
+        _initialized = true;
+        _loadHeader(injected);
+      }
+      return;
+    }
+    final auth = context
+        .dependOnInheritedWidgetOfExactType<AuthScope>()
+        ?.notifier;
+    if (auth == null) {
+      if (!_initialized) {
+        _initialized = true;
+        _loadHeader(const UnavailableCustomerProfileRepository());
+      }
+      return;
+    }
+    final session = auth.state.session;
+    final allowed = auth.canAccessCustomer;
+    if (!_initialized || !identical(session, _session) || allowed != _allowed) {
+      _initialized = true;
+      _session = session;
+      _allowed = allowed;
+      _loadHeader(AuthenticatedCustomerProfileRepository(auth));
+    }
+  }
+
+  Future<void> _loadHeader(CustomerProfileRepository repository) async {
+    final request = ++_request;
+    _name = 'Loading profile…';
+    _photoUrl = null;
+    _loading = true;
+    CustomerProfile? profile;
+    try {
+      profile = await repository.loadCurrentProfile();
+    } catch (_) {
+      // A real network/profile error can fail independently of sign-in.
+    }
+    if (!mounted || request != _request) return;
     setState(() {
-      _greeting = greeting;
-      _name = name;
-      _photoUrl = photoUrl;
+      _greeting = _greetingForTime(DateTime.now());
+      _name = profile?.fullName ?? 'Profile unavailable';
+      _photoUrl = profile?.photoUrl;
       _loading = false;
     });
-  }
-
-  String _fallbackName(User? user) {
-    final displayName = user?.displayName?.trim();
-    if (displayName != null && displayName.isNotEmpty) return displayName;
-    final email = user?.email;
-    if (email != null && email.contains('@')) {
-      final username = email.split('@').first.trim();
-      if (username.isNotEmpty) return username;
-    }
-    return 'Faji User';
   }
 
   @override
@@ -111,8 +110,9 @@ class _HomeHeaderState extends State<HomeHeader> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: FajiColors.textPrimaryDark,
-                        fontSize: 21,
+                        color: FajiColors.textPrimary,
+                        fontFamily: FajiTypography.bodyFamily,
+                        fontSize: 20,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -136,8 +136,9 @@ class _HomeHeaderState extends State<HomeHeader> {
                         'Loading profile…',
                         key: ValueKey('loading'),
                         style: TextStyle(
-                          color: FajiColors.textSecondaryDark,
-                          fontSize: 15,
+                          color: FajiColors.textSecondary,
+                          fontFamily: FajiTypography.bodyFamily,
+                          fontSize: 14,
                         ),
                       )
                     : Text(
@@ -146,8 +147,9 @@ class _HomeHeaderState extends State<HomeHeader> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xffc3c3c8),
-                          fontSize: 15,
+                          color: FajiColors.textSecondary,
+                          fontFamily: FajiTypography.bodyFamily,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -163,7 +165,7 @@ class _HomeHeaderState extends State<HomeHeader> {
               const SnackBar(
                 content: Text('Notifications will be available here.'),
                 behavior: SnackBarBehavior.floating,
-                backgroundColor: FajiColors.surfaceDark,
+                backgroundColor: FajiColors.surface,
               ),
             );
           },
@@ -171,12 +173,6 @@ class _HomeHeaderState extends State<HomeHeader> {
       ],
     );
   }
-}
-
-String _dateKey(DateTime date) {
-  final month = date.month.toString().padLeft(2, '0');
-  final day = date.day.toString().padLeft(2, '0');
-  return '${date.year}-$month-$day';
 }
 
 String _greetingForTime(DateTime time) {
@@ -198,13 +194,13 @@ class _ProfileAvatar extends StatelessWidget {
     if (url == null || url.isEmpty) return fallback;
 
     return CircleAvatar(
-      radius: 28,
-      backgroundColor: FajiColors.surfaceDark,
+      radius: 24,
+      backgroundColor: FajiColors.surface,
       child: ClipOval(
         child: Image.network(
           url,
-          width: 56,
-          height: 56,
+          width: 48,
+          height: 48,
           fit: BoxFit.cover,
           loadingBuilder: (context, child, progress) =>
               progress == null ? child : fallback,
@@ -222,17 +218,21 @@ class _InitialsAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final parts = name.trim().split(RegExp(r'\s+'));
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .toList();
     final initials = parts.isEmpty
         ? 'F'
         : parts.take(2).map((part) => part[0]).join().toUpperCase();
     return CircleAvatar(
-      radius: 28,
-      backgroundColor: FajiColors.surfaceDark,
+      radius: 24,
+      backgroundColor: FajiColors.surface,
       child: Text(
         initials,
         style: const TextStyle(
-          color: FajiColors.textPrimaryDark,
+          color: FajiColors.textPrimary,
           fontSize: 17,
           fontWeight: FontWeight.w800,
         ),
@@ -249,35 +249,27 @@ class _NotificationButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: FajiColors.surfaceDark,
+      color: FajiColors.surface,
       shape: const CircleBorder(),
       child: InkWell(
         onTap: onTap,
         customBorder: const CircleBorder(),
-        child: SizedBox(
-          width: 50,
-          height: 50,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              const Icon(
-                Icons.notifications_none_rounded,
-                color: FajiColors.textPrimaryDark,
-                size: 27,
-              ),
-              Positioned(
-                right: 10,
-                top: 9,
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: const BoxDecoration(
-                    color: FajiColors.primary,
-                    shape: BoxShape.circle,
-                  ),
+        child: Tooltip(
+          message: 'Notifications unavailable',
+          child: Semantics(
+            label: 'Notifications, unavailable',
+            button: true,
+            child: const SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: Icon(
+                  Icons.notifications_none_rounded,
+                  color: FajiColors.primary,
+                  size: 22,
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),

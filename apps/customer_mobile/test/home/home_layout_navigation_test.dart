@@ -1,0 +1,313 @@
+import 'dart:async';
+
+import 'package:faji_app/core/theme/faji_theme.dart';
+import 'package:faji_app/features/auth/application/auth_controller.dart';
+import 'package:faji_app/features/auth/domain/auth_session.dart';
+import 'package:faji_app/features/auth/presentation/auth_scope.dart';
+import 'package:faji_app/features/auth/presentation/customer_access_gate.dart';
+import 'package:faji_app/features/auth/presentation/screens/user_home_screen.dart';
+import 'package:faji_app/features/home/data/models/discovery_presentations.dart';
+import 'package:faji_app/features/home/data/models/home_discovery_query.dart';
+import 'package:faji_app/features/home/data/repositories/customer_profile_repository.dart';
+import 'package:faji_app/features/home/data/repositories/home_business_repository.dart';
+import 'package:faji_app/features/home/presentation/widgets/floating_home_nav.dart';
+import 'package:faji_app/features/home/presentation/widgets/home_header.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../auth/fake_auth_repository.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Home keeps its sections and does not present sample venues', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: FajiTheme.light, home: const UserHomeScreen()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomeHeader), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('home-promotions-unavailable')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('home-whats-on-unavailable')),
+      findsOneWidget,
+    );
+    expect(find.text('All'), findsOneWidget);
+    expect(
+      find.textContaining('Discovery is not configured yet'),
+      findsOneWidget,
+    );
+    expect(find.text('Shiro Lagos'), findsNothing);
+    expect(find.text('Alex Johnson'), findsNothing);
+    expect(find.text('12 ROOFTOPS AVAILABLE'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Home header uses supplied customer identity and initials fallback',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: FajiTheme.light,
+          home: const Scaffold(
+            body: HomeHeader(repository: _ProfileRepository()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tola Adeyemi'), findsOneWidget);
+      expect(find.text('TA'), findsOneWidget);
+      expect(find.text('Alex Johnson'), findsNothing);
+      expect(find.byTooltip('Notifications unavailable'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Notifications, unavailable'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('Home distinguishes loading from a successful empty response', (
+    tester,
+  ) async {
+    final repository = _PendingDiscoveryRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        home: UserHomeScreen(repository: repository),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.textContaining('Discovery is unavailable'), findsNothing);
+
+    repository.result.complete(const []);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('No places match your search and filters.'),
+      findsOneWidget,
+    );
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('compact Home remains scrollable with enlarged text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.7)),
+          child: child!,
+        ),
+        home: const UserHomeScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final scroll = find.byKey(const ValueKey('customer-home-scroll'));
+    final headerTop = tester.getTopLeft(find.byType(HomeHeader)).dy;
+    await tester.drag(scroll, const Offset(0, -360));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeHeader), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byType(HomeHeader)).dy,
+      closeTo(headerTop, 1),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('plan action menu dismisses on outside tap and Android Back', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(_navApp());
+    await tester.tap(find.byKey(const ValueKey('home-plan-actions-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('Plan For Me'), findsOneWidget);
+    expect(find.text('Browse Plans'), findsOneWidget);
+
+    await tester.tapAt(const Offset(20, 260));
+    await tester.pumpAndSettle();
+    expect(_quickActionIsIgnored(tester, 'Plan For Me'), isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('home-plan-actions-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('Browse Plans'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(_quickActionIsIgnored(tester, 'Browse Plans'), isTrue);
+    expect(find.text('Home navigation test'), findsOneWidget);
+  });
+
+  testWidgets(
+    'plan menu actions invoke only their guarded destination callbacks',
+    (tester) async {
+      String? selected;
+      await tester.pumpWidget(
+        _navApp(
+          onPlanForMe: () => selected = 'plan-for-me',
+          onBrowsePlans: () => selected = 'browse-plans',
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('home-plan-actions-toggle')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Plan For Me'));
+      await tester.pumpAndSettle();
+      expect(selected, 'plan-for-me');
+      expect(_quickActionIsIgnored(tester, 'Plan For Me'), isTrue);
+    },
+  );
+
+  testWidgets('Browse Plans menu action invokes its destination callback', (
+    tester,
+  ) async {
+    String? selected;
+    await tester.pumpWidget(
+      _navApp(onBrowsePlans: () => selected = 'browse-plans'),
+    );
+    await tester.tap(find.byKey(const ValueKey('home-plan-actions-toggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Browse Plans'));
+    await tester.pumpAndSettle();
+    expect(selected, 'browse-plans');
+  });
+
+  testWidgets('Profile tab keeps the protected Customer route', (tester) async {
+    final repository = FakeAuthRepository()
+      ..session = AuthSession(
+        subject: 'home-customer',
+        provider: IdentityProvider.betterAuth,
+        expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        emailVerified: true,
+        customerAccess: true,
+      );
+    final auth = AuthController(repository);
+    await auth.restore();
+
+    await tester.pumpWidget(
+      AuthScope(
+        controller: auth,
+        child: MaterialApp(
+          theme: FajiTheme.light,
+          home: const UserHomeScreen(),
+          onGenerateRoute: (settings) => MaterialPageRoute<void>(
+            settings: settings,
+            builder: (_) => CustomerAccessGate(
+              controller: auth,
+              builder: (_) =>
+                  const Scaffold(body: Text('Protected Customer profile')),
+              deniedBuilder: (_) =>
+                  const Scaffold(body: Text('Customer access denied')),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-nav-profile')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Protected Customer profile'), findsOneWidget);
+    expect(find.text('Customer access denied'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    auth.dispose();
+    await repository.changes.close();
+  });
+
+  testWidgets('reduced motion menu opens without a transition', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: FloatingHomeNav(
+                  onNavigation: (_) {},
+                  onPlanForMe: () {},
+                  onBrowsePlans: () {},
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('home-plan-actions-toggle')));
+    await tester.pump();
+    expect(find.text('Plan For Me'), findsOneWidget);
+  });
+}
+
+Widget _navApp({VoidCallback? onPlanForMe, VoidCallback? onBrowsePlans}) =>
+    MaterialApp(
+      theme: FajiTheme.light,
+      home: Scaffold(
+        body: Stack(
+          children: [
+            const Center(child: Text('Home navigation test')),
+            Positioned.fill(
+              child: FloatingHomeNav(
+                onNavigation: (_) {},
+                onPlanForMe: onPlanForMe ?? () {},
+                onBrowsePlans: onBrowsePlans ?? () {},
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+bool _quickActionIsIgnored(WidgetTester tester, String label) {
+  final ignorePointer = find.ancestor(
+    of: find.text(label),
+    matching: find.byType(IgnorePointer),
+  );
+  return tester.widget<IgnorePointer>(ignorePointer.first).ignoring;
+}
+
+class _ProfileRepository implements CustomerProfileRepository {
+  const _ProfileRepository();
+
+  @override
+  Future<CustomerProfile> loadCurrentProfile() async =>
+      const CustomerProfile(fullName: 'Tola Adeyemi');
+}
+
+class _PendingDiscoveryRepository extends CustomerDiscoveryRepository {
+  final result = Completer<List<VenueSummary>>();
+  final queries = <HomeDiscoveryQuery>[];
+
+  @override
+  Future<List<VenueSummary>> loadBusinesses() => result.future;
+
+  @override
+  Future<List<VenueSummary>> loadHomeBusinesses({
+    HomeDiscoveryQuery query = const HomeDiscoveryQuery(),
+  }) {
+    queries.add(query);
+    return result.future;
+  }
+}

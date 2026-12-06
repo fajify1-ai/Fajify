@@ -5,6 +5,7 @@ import {IsBoolean,IsEmail,IsIn,IsInt,IsOptional,IsString,IsUUID,Length,Max,Min,I
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {ResourceGuard,RequireResource} from '../auth/resource.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import type {VerifiedIdentity} from '../auth/identity.types';
 import {ManagementService} from './management.service';
 type Request={identity:VerifiedIdentity};
@@ -30,9 +31,10 @@ class PackageLine { @ApiProperty({type:String}) @IsUUID() catalogueId!:string; @
 class PackageConfig { @ApiProperty({type:()=>[PackageLine]}) @IsArray() @ArrayMaxSize(50) @ValidateNested({each:true}) @Type(()=>PackageLine) components!:PackageLine[]; }
 class WeeklyHour { @ApiProperty({type:Number}) @IsInt() @Min(0) @Max(6) weekday!:number; @ApiProperty({type:Number}) @IsInt() @Min(0) @Max(1439) opensMinute!:number; @ApiProperty({type:Number}) @IsInt() @Min(1) @Max(1440) closesMinute!:number; }
 class WeeklyHours { @ApiProperty({type:()=>[WeeklyHour]}) @IsArray() @ArrayMaxSize(70) @ValidateNested({each:true}) @Type(()=>WeeklyHour) slots!:WeeklyHour[]; }
-@ApiTags('merchant-administration') @ApiBearerAuth('keycloak')
+@ApiTags('merchant-administration') @ApiBearerAuth('session')
 @Controller({path:'businesses/:businessId',version:'1'})
 @UseGuards(IdentityGuard,AccountGuard,ResourceGuard)
+@RequireAccountType('business')
 export class ManagementController{
  constructor(@Inject(ManagementService)private readonly service:ManagementService){}
  @Get('branches/:branchId/hours') @RequireResource('business','businessId','owner','manager')

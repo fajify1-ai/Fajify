@@ -6,10 +6,16 @@ import '../core/models.dart';
 import '../shared/business_ui.dart';
 
 class DashboardPage extends StatelessWidget {
-  const DashboardPage({super.key, required this.controller});
+  const DashboardPage({
+    super.key,
+    required this.controller,
+    this.onThemeChanged,
+  });
   final BusinessController controller;
+  final ValueChanged<bool>? onThemeChanged;
   @override
   Widget build(BuildContext context) {
+    final mutedColor = Theme.of(context).colorScheme.onSurfaceVariant;
     final data = controller.data;
     final live = !controller.isSample;
     if (controller.state == LoadState.empty) {
@@ -60,6 +66,7 @@ class DashboardPage extends StatelessWidget {
         .where((order) => order.stage == OrderStage.completed)
         .length;
     final pending = data.reservations.where((r) => !r.confirmed).length;
+    final handled = data.reservations.length - pending;
     return PageBody(
       title: 'Dashboard',
       subtitle: live
@@ -77,12 +84,23 @@ class DashboardPage extends StatelessWidget {
                       live
                           ? 'FULFILLED ORDER VALUE · NOT SETTLEMENT'
                           : 'TODAY’S SAMPLE REVENUE',
-                      style: const TextStyle(color: muted, fontSize: 12),
+                      style: TextStyle(color: mutedColor, fontSize: 12),
                     ),
                   ),
                   if (!live)
                     TextButton(
                       onPressed: () => context.go('/earnings'),
+                      style: TextButton.styleFrom(
+                        backgroundColor: brand.withValues(alpha: .1),
+                        foregroundColor: brand,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                      ),
                       child: const Text('View balance'),
                     ),
                 ],
@@ -106,13 +124,129 @@ class DashboardPage extends StatelessWidget {
                   padding: EdgeInsets.symmetric(vertical: 12),
                   child: Divider(),
                 ),
-                const Row(
+                Row(
                   children: [
                     Expanded(child: _Metric('Available balance', '₦320,000')),
-                    Expanded(child: _Metric('Customer rating', '4.8 / 5')),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Customer rating',
+                            style: TextStyle(color: mutedColor, fontSize: 12),
+                          ),
+                          const SizedBox(height: 6),
+                          const Row(
+                            children: [
+                              Text(
+                                '4.8',
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              SizedBox(width: 4),
+                              Icon(Icons.star_rounded, color: amber, size: 20),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ],
+            ],
+          ),
+        ),
+        Panel(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                label: 'Business health 91 out of 100',
+                child: SizedBox(
+                  width: 58,
+                  height: 58,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CircularProgressIndicator(
+                        value: .91,
+                        strokeWidth: 4,
+                        backgroundColor: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHighest,
+                        valueColor: const AlwaysStoppedAnimation<Color>(good),
+                      ),
+                      const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '91',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              height: 1,
+                            ),
+                          ),
+                          Text(
+                            '/100',
+                            style: TextStyle(fontSize: 9, height: 1),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Business health',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        StatusPill('Excellent', color: good),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 2,
+                      children: [
+                        const Text(
+                          '+ 2 points',
+                          style: TextStyle(
+                            color: good,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Text(
+                          '· Updated 5 min ago',
+                          style: TextStyle(color: mutedColor, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Response speed has dipped. Two booking requests still need attention.',
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ],
           ),
         ),
@@ -135,20 +269,20 @@ class DashboardPage extends StatelessWidget {
             ),
           )
         else
-          const Panel(
+          Panel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     Expanded(child: Text("Today’s capacity")),
-                    Text('8 / 12 tables', style: TextStyle(color: brand)),
+                    Text('8 / 12', style: TextStyle(color: brand)),
                   ],
                 ),
                 SizedBox(height: 6),
                 Text(
                   'Table capacity',
-                  style: TextStyle(color: muted, fontSize: 12),
+                  style: TextStyle(color: mutedColor, fontSize: 12),
                 ),
                 SizedBox(height: 14),
                 LinearProgressIndicator(
@@ -157,11 +291,21 @@ class DashboardPage extends StatelessWidget {
                   semanticsLabel: 'Eight of twelve tables booked',
                 ),
                 SizedBox(height: 10),
-                Wrap(
-                  spacing: 24,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('67% booked', style: TextStyle(color: muted)),
-                    Text('4 tables available'),
+                    Expanded(
+                      child: Text(
+                        '67% booked',
+                        style: TextStyle(color: mutedColor),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        '4 tables available',
+                        textAlign: TextAlign.end,
+                      ),
+                    ),
                   ],
                 ),
               ],
@@ -177,8 +321,8 @@ class DashboardPage extends StatelessWidget {
                 child: Panel(
                   child: _Metric(
                     'RESERVATIONS',
-                    '${data.reservations.length}',
-                    detail: '$pending pending',
+                    '$handled',
+                    detail: 'handled · $pending pending',
                   ),
                 ),
               ),
@@ -187,8 +331,8 @@ class DashboardPage extends StatelessWidget {
                 child: Panel(
                   child: _Metric(
                     'ORDERS',
-                    '$active active',
-                    detail: '$completed completed',
+                    '$completed',
+                    detail: 'completed · $active active',
                   ),
                 ),
               ),
@@ -242,15 +386,25 @@ class DashboardPage extends StatelessWidget {
           ],
         ),
         if (!live) const RevenueChart(),
-        SectionHeading(
-          'Upcoming',
-          action: TextButton(
-            onPressed: () => context.go('/reservations'),
-            child: const Text('View all'),
-          ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SectionHeading(
+              'Upcoming',
+              action: TextButton(
+                onPressed: () => context.go('/reservations'),
+                child: const Text('View all'),
+              ),
+            ),
+            Text(
+              'Your next confirmed bookings',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
         ),
         ...data.reservations
             .where((r) => !r.date.isBefore(DateTime(2026, 8, 30)))
+            .take(2)
             .map((r) => ReservationTile(reservation: r)),
       ],
     );
@@ -266,7 +420,13 @@ class _Metric extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: const TextStyle(color: muted, fontSize: 12)),
+      Text(
+        label,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          fontSize: 12,
+        ),
+      ),
       const SizedBox(height: 6),
       Text(
         value,
@@ -274,7 +434,13 @@ class _Metric extends StatelessWidget {
       ),
       if (detail != null) ...[
         const SizedBox(height: 6),
-        Text(detail!, style: const TextStyle(color: muted, fontSize: 12)),
+        Text(
+          detail!,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 12,
+          ),
+        ),
       ],
     ],
   );
@@ -293,7 +459,16 @@ class _QuickAction extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: brand),
+          Container(
+            width: 36,
+            height: 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: brand.withValues(alpha: .12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: brand),
+          ),
           const SizedBox(height: 8),
           Text(label),
         ],
@@ -306,29 +481,48 @@ class ReservationTile extends StatelessWidget {
   const ReservationTile({super.key, required this.reservation});
   final Reservation reservation;
   @override
-  Widget build(BuildContext context) => Panel(
-    padding: EdgeInsets.zero,
-    child: ListTile(
-      leading: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: brand.withValues(alpha: .1),
-          borderRadius: BorderRadius.circular(10),
+  Widget build(BuildContext context) {
+    const weekdays = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+    final weekday = weekdays[reservation.date.weekday - DateTime.monday];
+    return Panel(
+      padding: EdgeInsets.zero,
+      child: ListTile(
+        leading: Container(
+          width: 52,
+          height: 56,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: brand.withValues(alpha: .1),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                weekday,
+                style: const TextStyle(
+                  color: brand,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                '${reservation.date.day}',
+                style: const TextStyle(color: brand, fontSize: 18, height: 1.1),
+              ),
+            ],
+          ),
         ),
-        child: Text(
-          '${reservation.date.day}',
-          style: const TextStyle(color: brand, fontSize: 18),
+        title: Text(reservation.guest),
+        subtitle: Text('${reservation.time} · ${reservation.party} guests'),
+        trailing: StatusPill(
+          reservation.confirmed ? 'Confirmed' : 'Pending',
+          color: reservation.confirmed ? good : amber,
         ),
+        onTap: () => context.go('/reservations/${reservation.id}'),
       ),
-      title: Text(reservation.guest),
-      subtitle: Text('${reservation.time} · ${reservation.party} guests'),
-      trailing: StatusPill(
-        reservation.confirmed ? 'Confirmed' : 'Pending',
-        color: reservation.confirmed ? good : amber,
-      ),
-      onTap: () => context.go('/reservations/${reservation.id}'),
-    ),
-  );
+    );
+  }
 }
 
 class RevenueChart extends StatelessWidget {
@@ -336,51 +530,69 @@ class RevenueChart extends StatelessWidget {
   static const values = [65000, 110000, 90000, 140000, 115000, 180000, 153000];
   static const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   @override
-  Widget build(BuildContext context) => Panel(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Row(
-          children: [
-            Expanded(child: Text('Revenue this week')),
-            StatusPill('+18.4%'),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          money(values.reduce((a, b) => a + b) * 100),
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 20),
-        SizedBox(
-          height: 120,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: List.generate(
-              values.length,
-              (i) => Expanded(
-                child: Semantics(
-                  label: '${days[i]} sample revenue ${money(values[i] * 100)}',
-                  child: Tooltip(
-                    message: money(values[i] * 100),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Container(
-                            height: values[i] / 180000 * 80,
-                            decoration: BoxDecoration(
-                              color: i == 6 ? brand : const Color(0xFF383838),
-                              borderRadius: BorderRadius.circular(5),
+  Widget build(BuildContext context) {
+    final peakIndex = values.indexOf(values.reduce((a, b) => a > b ? a : b));
+    return Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Expanded(child: Text('Revenue this week')),
+              StatusPill('+18.4%'),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            money(values.reduce((a, b) => a + b) * 100),
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 120,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: List.generate(
+                values.length,
+                (i) => Expanded(
+                  child: Semantics(
+                    label:
+                        '${days[i]} sample revenue ${money(values[i] * 100)}',
+                    child: Tooltip(
+                      message: money(values[i] * 100),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Container(
+                              height: values[i] / 180000 * 80,
+                              decoration: BoxDecoration(
+                                color: i == peakIndex
+                                    ? brand
+                                    : Theme.of(
+                                        context,
+                                      ).colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            days[i],
-                            style: const TextStyle(color: muted, fontSize: 10),
-                          ),
-                        ],
+                            const SizedBox(height: 8),
+                            Text(
+                              days[i],
+                              style: TextStyle(
+                                color: i == peakIndex
+                                    ? brand
+                                    : Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                fontSize: 10,
+                                fontWeight: i == peakIndex
+                                    ? FontWeight.w600
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -388,8 +600,8 @@ class RevenueChart extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

@@ -16,7 +16,7 @@ import {apiDocument, setupApi} from '../src/main';
 const id='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
 test('customer HTTP contract: public filters, strict input, signed ownership, revoked access',async()=>{
  let revoked=false,suspended=false;const calls:{method:string;args:unknown[]}[]=[];
- const identity={subject:'customer-A',issuer:'https://example.invalid',audience:['faji-api'],roles:['customer'],issuedAt:1790000000,expiresAt:1990000000,sessionId:'sid'};
+ const identity={subject:'customer-A',issuer:'https://example.invalid',audience:['faji-api'],roles:['customer'],accountType:'customer' as const,issuedAt:1790000000,expiresAt:1990000000,sessionId:'sid'};
  const service=Object.fromEntries(['discover','detail','slots','reserve','reservations','reservationDetail','cancelReservation','placeOrder','orders','orderDetail','cancelOrder'].map(method=>[method,(...args:unknown[])=>{calls.push({method,args});return {items:[],nextOffset:null};}]));
  const module=await Test.createTestingModule({controllers:[DiscoveryController,CustomerController],providers:[
   IdentityGuard,AccountGuard,{provide:CustomerService,useValue:service},
@@ -52,7 +52,7 @@ test('customer HTTP contract: public filters, strict input, signed ownership, re
   revoked=false;suspended=true;assert.equal((await auth(request(http).get('/api/v1/customer/reservations'))).status,403);
   const doc=apiDocument(app);
   assert.equal(doc.paths['/api/v1/discovery/offerings'].get?.security,undefined);
-  assert.deepEqual(doc.paths['/api/v1/customer/orders'].post?.security,[{keycloak:[]}]);
+  assert.deepEqual(doc.paths['/api/v1/customer/orders'].post?.security,[{session:[]}]);
   assert.ok(doc.paths['/api/v1/customer/orders'].post?.responses['201']);
   assert.ok(doc.components?.schemas?.CustomerOrderInput);
   assert.ok(doc.components?.schemas?.OrderDetail);

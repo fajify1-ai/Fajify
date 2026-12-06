@@ -1,0 +1,85 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import Overview from '../connected/Overview';
+
+Object.assign(globalThis,{React});
+
+test('business dashboard shows real operational values without invented trends or ratings',()=>{
+ const resource=<T,>(data:T|null)=>({data,loading:false,error:'',reload(){}});
+ const html=renderToStaticMarkup(React.createElement(Overview,{
+  overview:resource({branches:1,catalogue_items:3,reservations:4,orders:5,fulfilled_order_total_minor:'14500000'}),
+  finance:resource({payableMinor:'320000',recoveryDebtMinor:'0'}),
+  businessStatus:'approved',businessStatusLoading:false,
+  slots:resource([{id:'slot-1',active:true,capacity:12,reserved:8,ends_at:new Date(Date.now()+3600000).toISOString()}]),
+  reservations:resource([{id:'reservation-1',status:'confirmed',guests:4,created_at:'2026-11-22T09:00:00.000Z'}]),
+  orders:resource([{id:'order-1',status:'preparing',total_minor:'25000',currency:'NGN'}]),
+  onTab(){},
+ }));
+ assert.match(html,/Fulfilled order value/);
+ assert.match(html,/₦145,000/);
+ assert.match(html,/₦3,200/);
+ assert.match(html,/Scheduled capacity/);
+ assert.match(html,/8 \/ 12/);
+ assert.match(html,/67% booked/);
+ assert.match(html,/1 confirmed reservation/);
+ assert.match(html,/1 active order/);
+ assert.match(html,/Recent reservations/);
+ assert.match(html,/Orders in progress/);
+ assert.match(html,/Customer rating<\/p><strong>—<\/strong>/);
+ assert.match(html,/Requires at least five recent reviews/);
+ assert.match(html,/Daily collections unavailable/);
+ assert.doesNotMatch(html,/last week|Revenue trends|₦140,000/);
+});
+
+test('business dashboard empty states do not present unavailable data as zeroed metrics',()=>{
+ const resource=<T,>(data:T|null)=>({data,loading:false,error:'',reload(){}});
+ const html=renderToStaticMarkup(React.createElement(Overview,{
+  overview:resource({branches:1,catalogue_items:0,reservations:0,orders:0,fulfilled_order_total_minor:'0'}),
+  finance:resource({payableMinor:'0',recoveryDebtMinor:'0'}),
+  businessStatus:'approved',businessStatusLoading:false,
+  slots:resource([]),
+  reservations:resource([]),
+  orders:resource([]),
+  onTab(){},
+ }));
+ assert.match(html,/No active capacity is scheduled for this branch/);
+ assert.match(html,/You’re all caught up/);
+ assert.match(html,/No confirmed reservations for this branch yet/);
+ assert.match(html,/No active orders for this branch right now/);
+});
+
+test('recent reservations and orders are sorted newest-first and capacity stays non-negative',()=>{
+ const resource=<T,>(data:T|null)=>({data,loading:false,error:'',reload(){}});
+ const html=renderToStaticMarkup(React.createElement(Overview,{
+  overview:resource({branches:1,catalogue_items:0,reservations:2,orders:2,fulfilled_order_total_minor:'0'}),
+  finance:resource({payableMinor:'0',recoveryDebtMinor:'0'}),
+  businessStatus:'approved',businessStatusLoading:false,
+  slots:resource([{id:'slot-1',active:true,capacity:4,reserved:6,ends_at:new Date(Date.now()+3600000).toISOString()}]),
+  reservations:resource([
+   {id:'older-reservation',status:'confirmed',created_at:'2026-11-20T09:00:00.000Z'},
+   {id:'newer-reservation',status:'confirmed',created_at:'2026-11-27T09:00:00.000Z'},
+  ]),
+  orders:resource([
+   {id:'older-order',status:'preparing',created_at:'2026-11-20T09:00:00.000Z'},
+   {id:'newer-order',status:'preparing',created_at:'2026-11-27T09:00:00.000Z'},
+  ]),
+  onTab(){},
+ }));
+ assert.ok(html.indexOf('Received 27 Nov')<html.indexOf('Received 20 Nov'));
+ assert.ok(html.indexOf('newer-or')<html.indexOf('older-or'));
+ assert.match(html,/0 places available/);
+});
+
+test('unapproved businesses see one clear finance restriction instead of generic permission errors',()=>{
+ const resource=<T,>(data:T|null,error='')=>({data,loading:false,error,reload(){}});
+ const html=renderToStaticMarkup(React.createElement(Overview,{
+  overview:resource({branches:1,catalogue_items:0,reservations:0,orders:0,fulfilled_order_total_minor:'0'}),
+  finance:resource(null,'Your account does not have permission for this operation.'),
+  businessStatus:'pending',businessStatusLoading:false,
+  slots:resource([]),reservations:resource([]),orders:resource([]),onTab(){},
+ }));
+ assert.equal((html.match(/Financial balances become available after your business is approved/g)??[]).length,1);
+ assert.doesNotMatch(html,/Your account does not have permission|Try again/);
+});

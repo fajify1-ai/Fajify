@@ -1,0 +1,73 @@
+import 'server-only';
+import {isIP} from 'node:net';
+import { authConfiguration, authCookies, trustedUpstreamOrigin } from '@faji/web-auth/config';
+import type { NextRequest } from 'next/server';
+import rules from './routes.json';
+
+export function allowedRoute(path:string,method:string,audience:'customer'|'business'|'unified'|'admin') {
+  if (!/^[A-Za-z0-9_/-]+$/.test(path) || path.includes('//')) return false;
+  return rules.some(rule => (rule.audience===audience||rule.audience==='both'||(audience==='unified'&&(rule.audience==='customer'||rule.audience==='business'))) && rule.method===method && new RegExp('^'+rule.path.replace(/\{[^}]+\}/g,'[A-Za-z0-9_-]+')+'$').test(path));
+}
+function trustedWebOrigins(fallback:string) {
+ const configured=process.env.FAJI_WEB_ORIGINS;
+ if(!configured)return [fallback];
+ const origins=configured.split(',').map(value=>value.trim());
+ if(!origins.length||origins.some(value=>!value))throw Error('Invalid web origins');
+ return [...new Set(origins.map(value=>{
+  const parsed=new URL(value);
+  if(parsed.origin!==value||parsed.pathname!=='/'||parsed.username||parsed.password||parsed.search||parsed.hash||!['http:','https:'].includes(parsed.protocol))throw Error('Invalid web origin');
+  return parsed.origin;
+ }))];
+}
+/** Same-origin, fixed upstream BFF. NestJS remains the authorization authority. */
+export async function platformProxy(request:NextRequest,audience:'customer'|'business'|'unified'|'admin') {
+ const responseHeaders={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'};
+ const path=request.nextUrl.pathname.replace(/^\/api\/platform\//,'');
+ if(!allowedRoute(path,request.method,audience))return Response.json({message:'This operation is unavailable.'},{status:404,headers:responseHeaders});
+ try {
+  const {api,origin}=authConfiguration();
+  const requestOrigin=request.headers.get('origin');
+  const trustedOrigins=trustedWebOrigins(origin);
+  const upstreamOrigin=trustedUpstreamOrigin(requestOrigin,trustedOrigins,api,origin,request.nextUrl.origin);
+  if(request.method!=='GET'&&!upstreamOrigin)return Response.json({message:'Invalid request origin.'},{status:403,headers:responseHeaders});
+  const body=request.method==='GET'?undefined:await request.text();
+  if(body&&new TextEncoder().encode(body).length>(/^business\/onboarding\/[^/]+\/verification-documents$/.test(path)||path==='business/onboarding/account/kyc/documents'?7_200_000:65_536))return new Response(null,{status:413,headers:responseHeaders});
+  const target=new URL('/api/v1/'+path+request.nextUrl.search,api);
+  const headers:Record<string,string>={'content-type':'application/json',origin:request.method==='GET'?origin:upstreamOrigin!};
+  if(path!=='waitlist'&&path!=='waitlist/business')headers.cookie=authCookies(request.headers.get('cookie')??'');
+  else if(process.env.FAJI_TRUSTED_INGRESS==='true'){
+   const clientIp=request.headers.get('x-faji-client-ip');
+   if(clientIp&&isIP(clientIp))headers['x-faji-client-ip']=clientIp;
+  }
+  const upstream=await fetch(target,{method:request.method,headers,body,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(10000)});
+  if(upstream.status>=300&&upstream.status<400)throw Error('Redirect refused');
+  if(upstream.status>=500)throw Error('Service unavailable');
+  if(upstream.status===204)return new Response(null,{status:204,headers:responseHeaders});
+  const raw=await upstream.text();
+  const privateDocument=/^(?:admin\/governance\/(?:approvals|kyc)\/[^/]+\/documents|business\/onboarding\/[^/]+\/verification-documents)\/[^/]+$/.test(path);
+  if(raw.length>(privateDocument?7_200_000:2_000_000))throw Error('Response too large');
+  if(!upstream.ok){
+   let message=upstream.status===401?'Sign in to continue.':upstream.status===403?'Your account does not have permission for this operation.':upstream.status===409?'This item changed or is no longer available. Refresh and try again.':upstream.status===429?'Too many requests. Please try again later.':'The request could not be completed. Check your details and try again.';
+   if(privateDocument&&upstream.status===404)message='This verification document could not be found.';
+   if(path.startsWith('waitlist')&&upstream.status===403)message='This signup request was blocked. Refresh the page and try again.';
+   if(path.startsWith('waitlist')&&upstream.status===400){
+    try{
+     const errorBody:unknown=JSON.parse(raw);
+     if(typeof errorBody==='object'&&errorBody!==null){
+      const apiError='error'in errorBody?errorBody.error:undefined;
+      const detail=apiError&&typeof apiError==='object'&&'message'in apiError
+       ?apiError.message
+       :'message'in errorBody?errorBody.message:undefined;
+      if(typeof detail==='string'&&detail.length<=200)message=detail;
+      else if(Array.isArray(detail)&&detail.length<=10&&detail.every(item=>typeof item==='string'&&item.length<=200)){
+       const validationMessage=detail.join(' ');
+       if(validationMessage.length<=500)message=validationMessage;
+      }
+     }
+    }catch{message='The request could not be completed. Check your details and try again.';}
+   }
+   return Response.json({message},{status:upstream.status,headers:responseHeaders});
+  }
+  return Response.json(raw?JSON.parse(raw):null,{status:upstream.status,headers:responseHeaders});
+ }catch{return Response.json({message:'The service is currently unavailable. No action has been confirmed.'},{status:503,headers:responseHeaders});}
+}

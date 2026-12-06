@@ -1,148 +1,144 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/faji_colors.dart';
-
-const homeLocations = [
-  'Lekki',
-  'Victoria Island',
-  'Ikeja',
-  'Ikoyi',
-  'Yaba',
-  'Surulere',
-];
-
-const homeBudgets = [
-  'Under ₦10K',
-  '₦10K–₦30K',
-  '₦30K–₦60K',
-  '₦60K–₦100K',
-  '₦100K+',
-];
-
-const homeRatings = ['★ 4.5+', '★ 4.0+', '★ 3.5+', 'Any'];
+import '../../../../core/theme/faji_typography.dart';
 
 class HomeFilterSheet extends StatefulWidget {
-  const HomeFilterSheet({
-    super.key,
-    required this.locations,
-    required this.budgets,
-    required this.rating,
-    required this.onChanged,
-    required this.onClear,
-    required this.onApply,
-  });
+  const HomeFilterSheet({super.key, this.location, required this.onApply});
 
-  final Set<String> locations;
-  final Set<String> budgets;
-  final String rating;
-  final void Function(Set<String> locations, Set<String> budgets, String rating)
-  onChanged;
-  final VoidCallback onClear;
-  final VoidCallback onApply;
+  final String? location;
+  final ValueChanged<String?> onApply;
 
   @override
   State<HomeFilterSheet> createState() => _HomeFilterSheetState();
 }
 
 class _HomeFilterSheetState extends State<HomeFilterSheet> {
-  late Set<String> locations = {...widget.locations};
-  late Set<String> budgets = {...widget.budgets};
-  late String rating = widget.rating;
+  late final TextEditingController _locationController = TextEditingController(
+    text: widget.location ?? '',
+  );
+  bool _applying = false;
 
-  void _changed() {
+  @override
+  void dispose() {
+    _locationController.dispose();
+    super.dispose();
+  }
+
+  void _clear() {
+    _locationController.clear();
     setState(() {});
-    widget.onChanged({...locations}, {...budgets}, rating);
+  }
+
+  void _apply() {
+    if (_applying) return;
+    setState(() => _applying = true);
+    final literalLocation = _locationController.text.trim();
+    widget.onApply(literalLocation.isEmpty ? null : literalLocation);
   }
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          18,
+          20,
+          18 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Row(
                 children: [
-                  const Text(
+                  Text(
                     'Filter',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 21,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   const Spacer(),
                   TextButton(
-                    onPressed: () {
-                      locations.clear();
-                      budgets.clear();
-                      rating = 'Any';
-                      _changed();
-                      widget.onClear();
-                    },
+                    key: const ValueKey('home-filter-clear'),
+                    onPressed: _clear,
                     child: const Text(
                       'Clear all',
                       style: TextStyle(
                         color: FajiColors.primary,
-                        fontSize: 15,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
+                  IconButton(
+                    tooltip: 'Close filters',
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               _label('LOCATION'),
-              _multiChoice(homeLocations, locations, (value) {
-                locations.contains(value)
-                    ? locations.remove(value)
-                    : locations.add(value);
-                _changed();
-              }),
-              const SizedBox(height: 17),
+              TextField(
+                key: const ValueKey('home-filter-location'),
+                controller: _locationController,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.done,
+                maxLength: 120,
+                decoration: InputDecoration(
+                  hintText: 'Enter a location',
+                  prefixIcon: const Icon(Icons.location_on_outlined),
+                  counterText: '',
+                  filled: true,
+                  fillColor: FajiColors.background,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: FajiColors.border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: FajiColors.border),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Matches the location text you enter. Multiple locations and map radius are not available.',
+                style: TextStyle(
+                  color: FajiColors.textSecondary,
+                  fontSize: 12,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 20),
               _label('BUDGET'),
-              _multiChoice(homeBudgets, budgets, (value) {
-                budgets.contains(value)
-                    ? budgets.remove(value)
-                    : budgets.add(value);
-                _changed();
-              }),
-              const SizedBox(height: 17),
+              const _UnavailableFilterNote(
+                key: ValueKey('home-filter-budget-unavailable'),
+                text: 'Budget filtering is not available yet.',
+                icon: Icons.payments_outlined,
+              ),
+              const SizedBox(height: 18),
               _label('RATING'),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: homeRatings
-                    .map(
-                      (value) => _ChoicePill(
-                        label: value,
-                        selected: rating == value,
-                        onTap: () {
-                          rating = value;
-                          _changed();
-                        },
-                      ),
-                    )
-                    .toList(),
+              const _UnavailableFilterNote(
+                key: ValueKey('home-filter-rating-unavailable'),
+                text: 'Rating filtering is not available yet.',
+                icon: Icons.star_outline_rounded,
               ),
               const SizedBox(height: 22),
               SizedBox(
                 width: double.infinity,
                 height: 52,
                 child: FilledButton(
-                  onPressed: widget.onApply,
+                  key: const ValueKey('home-filter-apply'),
+                  onPressed: _applying ? null : _apply,
                   style: FilledButton.styleFrom(
                     backgroundColor: FajiColors.primary,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: const Text(
-                    'Apply Filters',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                  ),
+                  child: Text(_applying ? 'Applying…' : 'Apply Filters'),
                 ),
               ),
             ],
@@ -157,72 +153,54 @@ class _HomeFilterSheetState extends State<HomeFilterSheet> {
     child: Text(
       text,
       style: const TextStyle(
-        color: FajiColors.textSecondaryDark,
+        fontFamily: FajiTypography.bodyFamily,
+        color: FajiColors.textSecondary,
         fontSize: 12,
         fontWeight: FontWeight.w800,
         letterSpacing: .7,
       ),
     ),
   );
-
-  Widget _multiChoice(
-    List<String> values,
-    Set<String> selected,
-    ValueChanged<String> onTap,
-  ) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: values
-          .map(
-            (value) => _ChoicePill(
-              label: value,
-              selected: selected.contains(value),
-              onTap: () => onTap(value),
-            ),
-          )
-          .toList(),
-    );
-  }
 }
 
-class _ChoicePill extends StatelessWidget {
-  const _ChoicePill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
+class _UnavailableFilterNote extends StatelessWidget {
+  const _UnavailableFilterNote({
+    super.key,
+    required this.text,
+    required this.icon,
   });
 
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
+  final String text;
+  final IconData icon;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? FajiColors.primary : FajiColors.surfaceDark,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: selected ? FajiColors.primary : FajiColors.borderDark,
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected ? Colors.white : FajiColors.textSecondaryDark,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => Semantics(
+    enabled: false,
+    label: text,
+    child: Container(
+      width: double.infinity,
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: FajiColors.background,
+        border: Border.all(color: FajiColors.border),
+        borderRadius: BorderRadius.circular(12),
       ),
-    );
-  }
+      child: Row(
+        children: [
+          Icon(icon, color: FajiColors.textSecondary, size: 20),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                color: FajiColors.textSecondary,
+                fontSize: 13,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

@@ -30,7 +30,7 @@ RequireResource('business','businessId','owner','manager')(
 test('HTTP scoped business endpoint blocks cross-tenant access and revoked membership',async()=>{
  let suspended=false,revoked=false;
  const memberships=new Set([tenantA]);
- const identity={subject:'business-operator',issuer:'https://issuer.example/realms/faji',
+ const identity={subject:'business-operator',issuer:'https://api.example.test',
   audience:['faji-api'],roles:['merchant'],issuedAt:1800000000,expiresAt:1900000000,sessionId:'sid-1'};
  const verifier:IdentityVerifier={verifyAccessToken:async()=>identity};
  const access={
@@ -57,7 +57,7 @@ test('HTTP scoped business endpoint blocks cross-tenant access and revoked membe
   assert.equal((await get(tenantA)).status,403,'revoked membership must immediately stop access');
   memberships.add(tenantA);
   revoked=true;
-  assert.equal((await get(tenantA)).status,403,'revoked Keycloak session cannot use a retained membership');
+  assert.equal((await get(tenantA)).status,403,'revoked Better Auth session cannot use a retained membership');
   revoked=false;suspended=true;
   assert.equal((await get(tenantA)).status,403,'suspended account cannot use a retained membership');
  }finally{await app.close();}

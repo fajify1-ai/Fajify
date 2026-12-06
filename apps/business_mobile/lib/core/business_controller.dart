@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'business_api.dart';
 import 'models.dart';
 import 'services.dart';
-import 'keycloak_identity_service.dart';
+import 'better_auth_identity_service.dart';
 
 enum SessionStatus { signedOut, merchant, denied }
 
@@ -724,7 +724,6 @@ class BusinessController extends ChangeNotifier {
   String _identityError(Exception exception) => exception is IdentityFailure
       ? exception.message
       : 'Authentication could not be completed. Please try again.';
-
   String _repositoryError(Exception exception) =>
       exception is BusinessApiFailure
       ? exception.message

@@ -2,17 +2,90 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:faji_flutter_core/better_auth.dart';
 import 'package:faji_business/core/business_api.dart';
 import 'package:faji_business/core/business_controller.dart';
 import 'package:faji_business/core/config.dart';
 import 'package:faji_business/core/models.dart';
 import 'package:faji_business/core/services.dart';
 import 'package:faji_business/features/operations.dart';
+import 'package:faji_business/features/orders.dart';
 import 'package:faji_business/features/reservations.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test(
+    'Better Auth API requests keep the business audience and versioned path',
+    () async {
+      final tokenStorage = _MemorySessionTokenStorage()
+        ..values['faji.better_auth.https://api.example.test.session'] =
+            'business-session';
+      final client = MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(
+          request.url,
+          Uri.parse(
+            'https://api.example.test/api/v1/businesses/business-1/branches',
+          ),
+        );
+        expect(request.headers['authorization'], 'Bearer business-session');
+        expect(request.headers['x-faji-auth-audience'], 'business');
+        return http.Response(
+          jsonEncode([
+            {'id': 'branch-1'},
+          ]),
+          200,
+        );
+      });
+      final authClient = FajiAuthClient(
+        baseUrl: 'https://api.example.test/api/v1',
+        accountType: 'business',
+        tokenStorage: tokenStorage,
+        client: client,
+      );
+      final api = BusinessApiClient.withBetterAuth(
+        const BusinessConfig(apiBaseUrl: 'https://api.example.test/api/v1'),
+        authClient: authClient,
+      );
+
+      expect(await api.get(['businesses', 'business-1', 'branches']), [
+        {'id': 'branch-1'},
+      ]);
+      client.close();
+    },
+  );
+
+  test('Better Auth failures preserve business API status handling', () async {
+    final tokenStorage = _MemorySessionTokenStorage()
+      ..values['faji.better_auth.https://api.example.test.session'] =
+          'business-session';
+    final client = MockClient(
+      (_) async => http.Response('{"message":"Forbidden"}', 403),
+    );
+    final api = BusinessApiClient.withBetterAuth(
+      const BusinessConfig(apiBaseUrl: 'https://api.example.test/api/v1'),
+      authClient: FajiAuthClient(
+        baseUrl: 'https://api.example.test/api/v1',
+        accountType: 'business',
+        tokenStorage: tokenStorage,
+        client: client,
+      ),
+    );
+
+    await expectLater(
+      api.get(['businesses', 'business-1', 'branches']),
+      throwsA(
+        isA<BusinessApiFailure>().having(
+          (failure) => failure.statusCode,
+          'status',
+          403,
+        ),
+      ),
+    );
+    client.close();
+  });
+
   test(
     'API requests carry the current bearer token and exact versioned path',
     () async {
@@ -35,6 +108,29 @@ void main() {
       client.close();
     },
   );
+
+  test('default API base URL and dart-define override are supported', () async {
+    const defaults = BusinessConfig();
+    expect(defaults.apiBaseUrl, 'https://api.fajify.com/api/v1');
+
+    final client = MockClient((request) async {
+      expect(
+        request.url,
+        Uri.parse(
+          'https://api.fajify.com/api/v1/businesses/business-1/branches',
+        ),
+      );
+      return http.Response('[]', 200);
+    });
+    final api = BusinessApiClient(
+      defaults,
+      accessToken: () async => 'test-access-token',
+      client: client,
+    );
+
+    await api.get(['businesses', 'business-1', 'branches']);
+    client.close();
+  });
 
   test('API failures preserve server status and message', () async {
     final client = MockClient(
@@ -84,6 +180,7 @@ void main() {
             200,
           );
         }
+
         if (path.endsWith('/catalogue') ||
             path.endsWith('/availability') ||
             path.endsWith('/reservations') ||
@@ -102,6 +199,7 @@ void main() {
             200,
           );
         }
+
         return http.Response('Not found', 404);
       });
       final repository = BusinessApiRepository(
@@ -173,6 +271,20 @@ void main() {
                 'total_minor': '3250',
                 'currency': 'NGN',
                 'created_at': '2026-08-30T17:15:00Z',
+                'items': [
+                  {
+                    'name': 'Jollof Rice',
+                    'quantity': 2,
+                    'unit_price_minor': '1250',
+                    'total_minor': '2500',
+                  },
+                  {
+                    'catalogue_id': 'drink-1',
+                    'quantity': 1,
+                    'unit_price_minor': '750',
+                    'total_minor': '750',
+                  },
+                ],
               },
             ]),
             200,
@@ -216,6 +328,10 @@ void main() {
         controller.data.orders.single.createdAt,
         DateTime.utc(2026, 8, 30, 17, 15),
       );
+      expect(controller.data.orders.single.lines, hasLength(2));
+      expect(controller.data.orders.single.lines.first.name, 'Jollof Rice');
+      expect(controller.data.orders.single.lines.first.quantity, 2);
+      expect(controller.data.orders.single.lines.last.totalMinor, 750);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -231,9 +347,25 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(home: ReservationsPage(controller: controller)),
       );
-      expect(find.text('8 capacity'), findsOneWidget);
-      expect(find.text('3 reserved'), findsOneWidget);
-      expect(find.text('40 capacity'), findsNothing);
+      expect(
+        find.bySemanticsLabel('3 of 8 guest spaces reserved'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('3 of 40 guest spaces reserved'),
+        findsNothing,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OrderDetailPage(controller: controller, id: 'order-1'),
+        ),
+      );
+      expect(find.text('2 × Jollof Rice'), findsOneWidget);
+      expect(find.text('1 × drink-1'), findsOneWidget);
+      expect(find.text('₦25'), findsOneWidget);
+      expect(find.text('₦7.50'), findsOneWidget);
+      expect(find.text('private-subject'), findsNothing);
 
       includeOrders = false;
       await controller.reload();
@@ -245,35 +377,58 @@ void main() {
     },
   );
 
-  test('identity opens only approved business membership scopes', () {
-    final identity = BusinessIdentity.fromAuthResponse({
-      'subject': 'existing-subject',
-      'roles': ['merchant'],
-      'memberships': [
-        {
-          'resourceType': 'business',
-          'resourceId': 'approved-business',
-          'role': 'manager',
-          'status': 'approved',
-        },
-        {
-          'resourceType': 'business',
-          'resourceId': 'pending-business',
-          'role': 'owner',
-          'status': 'pending',
-        },
-        {
-          'resourceType': 'branch',
-          'resourceId': 'branch-1',
-          'role': 'staff',
-          'status': 'approved',
-        },
-      ],
-    });
+  test(
+    'identity includes owner setup scopes but excludes other unapproved memberships',
+    () {
+      final identity = BusinessIdentity.fromAuthResponse({
+        'subject': 'existing-subject',
+        'roles': ['merchant'],
+        'memberships': [
+          {
+            'resourceType': 'business',
+            'resourceId': 'approved-business',
+            'role': 'manager',
+            'status': 'approved',
+          },
+          {
+            'resourceType': 'business',
+            'resourceId': 'pending-business',
+            'role': 'owner',
+            'status': 'pending',
+          },
+          {
+            'resourceType': 'business',
+            'resourceId': 'rejected-business',
+            'role': 'owner',
+            'status': 'rejected',
+          },
+          {
+            'resourceType': 'business',
+            'resourceId': 'pending-manager-business',
+            'role': 'manager',
+            'status': 'pending',
+          },
+          {
+            'resourceType': 'branch',
+            'resourceId': 'branch-1',
+            'role': 'staff',
+            'status': 'approved',
+          },
+        ],
+      });
 
-    expect(identity.businessMemberships, {'approved-business'});
-    expect(identity.membershipRoles, {'approved-business': 'manager'});
-  });
+      expect(identity.businessMemberships, {
+        'approved-business',
+        'pending-business',
+        'rejected-business',
+      });
+      expect(identity.membershipRoles, {
+        'approved-business': 'manager',
+        'pending-business': 'owner',
+        'rejected-business': 'owner',
+      });
+    },
+  );
 
   testWidgets(
     'branch edits submit only fields supported by the PATCH contract',
@@ -375,4 +530,21 @@ void main() {
       client.close();
     },
   );
+}
+
+class _MemorySessionTokenStorage implements FajiSessionTokenStorage {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
 }

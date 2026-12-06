@@ -18,7 +18,7 @@ const id='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
 test('marketplace and account HTTP contracts validate public filters and preserve private signed ownership',async()=>{
  const calls:{method:string;args:unknown[]}[]=[];
  const mock=(names:string[])=>Object.fromEntries(names.map(method=>[method,(...args:unknown[])=>{calls.push({method,args});return {items:[],nextOffset:null};}]));
- const identity={subject:'customer-A',issuer:'https://example.invalid',audience:['faji-api'],roles:['customer'],issuedAt:1790000000,expiresAt:1990000000};
+ const identity={subject:'customer-A',issuer:'https://example.invalid',audience:['faji-api'],roles:['customer'],accountType:'customer' as const,issuedAt:1790000000,expiresAt:1990000000};
  const module=await Test.createTestingModule({controllers:[MarketplaceController,MerchantPublicController,CustomerAccountController],providers:[
   IdentityGuard,AccountGuard,ResourceGuard,
   {provide:IDENTITY_VERIFIER,useValue:{verifyAccessToken:async()=>identity}},
@@ -51,7 +51,7 @@ test('marketplace and account HTTP contracts validate public filters and preserv
   assert.deepEqual(calls.at(-1)?.args[0],identity);
   assert.equal((await auth(request(http).put('/api/v1/businesses/'+id+'/branches/'+id+'/public-profile').send({summary:'Welcome',city:'Lagos'}))).status,403);
   const doc=apiDocument(app);
-  assert.deepEqual(doc.paths['/api/v1/customer/support'].post?.security,[{keycloak:[]}]);
+  assert.deepEqual(doc.paths['/api/v1/customer/support'].post?.security,[{session:[]}]);
   assert.equal(doc.paths['/api/v1/discovery/plans/{id}/quote'].post?.security,undefined);
   assert.ok(doc.components?.schemas?.VenueDetail);assert.ok(doc.components?.schemas?.SupportCaseView);
  }finally{await app.close();}

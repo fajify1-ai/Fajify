@@ -1,0 +1,564 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:faji_app/core/theme/faji_theme.dart';
+import 'package:faji_app/features/auth/application/auth_controller.dart';
+import 'package:faji_app/features/auth/domain/auth_session.dart';
+import 'package:faji_app/features/auth/presentation/auth_scope.dart';
+import 'package:faji_app/features/auth/presentation/customer_auth_navigation.dart';
+import 'package:faji_app/features/auth/presentation/screens/user_home_screen.dart';
+import 'package:faji_app/features/home/data/models/discovery_presentations.dart';
+import 'package:faji_app/features/home/data/models/home_discovery_query.dart';
+import 'package:faji_app/features/home/data/development_discovery_placeholders.dart';
+import 'package:faji_app/features/home/data/repositories/home_business_repository.dart';
+import 'package:faji_app/features/home/presentation/screens/venue_detail_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:faji_flutter_api_client/faji_flutter_api_client.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import '../auth/fake_auth_repository.dart';
+
+void main() {
+  testWidgets(
+    'production discovery repository renders decoded venues and pages deduplicated IDs',
+    (tester) async {
+      final requests = <http.Request>[];
+      final repository = HomeBusinessRepository(
+        baseUrl: 'https://api.fajify.com',
+        client: PublicApiClient(
+          baseUrl: 'https://api.fajify.com',
+          client: MockClient((request) async {
+            requests.add(request);
+            final offset = request.url.queryParameters['offset'];
+            final items = offset == '0'
+                ? [_venueResponse('venue-one', 'Venue One')]
+                : [
+                    _venueResponse('venue-one', 'Venue One duplicate'),
+                    _venueResponse('venue-two', 'Venue Two'),
+                  ];
+            return http.Response(
+              jsonEncode({
+                'items': items,
+                'nextOffset': offset == '0' ? 20 : null,
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: FajiTheme.light,
+          home: UserHomeScreen(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const ValueKey('customer-home-scroll')),
+        const Offset(0, -900),
+      );
+      await tester.pumpAndSettle();
+
+      expect(requests, hasLength(2));
+      expect(requests.every((request) => request.method == 'GET'), isTrue);
+      expect(
+        requests.every(
+          (request) => request.url.path == '/api/v1/discovery/venues',
+        ),
+        isTrue,
+      );
+      expect(requests.map((request) => request.url.queryParameters['offset']), [
+        '0',
+        '20',
+      ]);
+      expect(find.text('Venue One'), findsOneWidget);
+      expect(find.text('Venue Two'), findsOneWidget);
+      expect(find.text('Venue One duplicate'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Home debounces normalized q and sends only approved criteria', (
+    tester,
+  ) async {
+    final repository = _QueuedDiscoveryRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        home: UserHomeScreen(repository: repository),
+      ),
+    );
+    expect(repository.requests, hasLength(1));
+    repository.complete(0, const []);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('home-search-field')),
+      '  Dinner   near me ',
+    );
+    await tester.pump(const Duration(milliseconds: 299));
+    expect(repository.requests, hasLength(1));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(repository.requests, hasLength(2));
+    expect(repository.requests.last.toQueryParameters(), {
+      'q': 'Dinner near me',
+    });
+
+    repository.complete(1, const []);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-filter-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('home-filter-location')),
+      '  Victoria Island  ',
+    );
+    await tester.tap(find.byKey(const ValueKey('home-filter-apply')));
+    await tester.pump();
+    expect(repository.requests.last.toQueryParameters(), {
+      'q': 'Dinner near me',
+      'location': 'Victoria Island',
+    });
+    expect(
+      repository.requests.last.toQueryParameters().keys,
+      isNot(
+        contains(
+          anyOf('category', 'budget', 'rating', 'latitude', 'longitude'),
+        ),
+      ),
+    );
+    repository.complete(2, const []);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('home-category-Restaurant')));
+    await tester.pump();
+    expect(repository.requests, hasLength(3));
+  });
+
+  testWidgets(
+    'venue card opens its protected detail route and preserves Home',
+    (tester) async {
+      final identity = FakeAuthRepository()..session = _session('customer-one');
+      final auth = AuthController(identity);
+      await auth.restore();
+      final discovery = _QueuedDiscoveryRepository();
+      await tester.pumpWidget(
+        AuthScope(
+          controller: auth,
+          child: MaterialApp(
+            theme: FajiTheme.light,
+            home: UserHomeScreen(repository: discovery),
+            onGenerateRoute: (settings) {
+              if (settings.name != CustomerDestination.venueDetail ||
+                  !CustomerDestination.validateArguments(
+                    settings.name,
+                    settings.arguments,
+                  )) {
+                return null;
+              }
+              final destination =
+                  settings.arguments as CustomerVenueDestination;
+              return MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) => Scaffold(
+                  appBar: AppBar(),
+                  body: Text(
+                    '${destination.venueId}|${destination.businessId}',
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      discovery.complete(0, [_realVenue('Initial venue')]);
+      await tester.pumpAndSettle();
+
+      final search = find.byKey(const ValueKey('home-search-field'));
+      await tester.enterText(search, 'Coffee');
+      await tester.pump(const Duration(milliseconds: 300));
+      discovery.complete(1, [_realVenue('Coffee place')]);
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const ValueKey('customer-home-scroll')),
+        const Offset(0, -500),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('venue-view-details')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('venue-view-details')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          '11111111-1111-4111-8111-111111111111|22222222-2222-4222-8222-222222222222',
+        ),
+        findsOneWidget,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const ValueKey('customer-home-scroll')),
+        const Offset(0, 1400),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(search).controller!.text, 'Coffee');
+      expect(find.text('Coffee place'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      auth.dispose();
+      await identity.changes.close();
+    },
+  );
+
+  testWidgets('older discovery responses cannot replace the newest query', (
+    tester,
+  ) async {
+    final repository = _QueuedDiscoveryRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        home: UserHomeScreen(repository: repository),
+      ),
+    );
+    repository.complete(0, const []);
+    await tester.pumpAndSettle();
+
+    final search = find.byKey(const ValueKey('home-search-field'));
+    await tester.enterText(search, 'first');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(repository.requests.last.q, 'first');
+    await tester.enterText(search, 'second');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(repository.requests.last.q, 'second');
+
+    repository.complete(2, [_venue('newest result')]);
+    await tester.pumpAndSettle();
+    expect(find.text('newest result'), findsOneWidget);
+    repository.complete(1, [_venue('stale result')]);
+    await tester.pumpAndSettle();
+    expect(find.text('newest result'), findsOneWidget);
+    expect(find.text('stale result'), findsNothing);
+  });
+
+  testWidgets(
+    'enabled demo feed opens local detail without calling live detail APIs',
+    (tester) async {
+      final identity = FakeAuthRepository()
+        ..session = _session('demo-customer');
+      final auth = AuthController(identity);
+      await auth.restore();
+      final discovery = _QueuedDiscoveryRepository();
+      const demo = DiscoveryDemoConfiguration(requestedEnabled: true);
+      await tester.pumpWidget(
+        AuthScope(
+          controller: auth,
+          child: MaterialApp(
+            theme: FajiTheme.light,
+            home: UserHomeScreen(
+              repository: discovery,
+              demoConfiguration: demo,
+            ),
+            onGenerateRoute: (settings) {
+              if (settings.name != CustomerDestination.venueDetail ||
+                  !CustomerDestination.validateArguments(
+                    settings.name,
+                    settings.arguments,
+                  )) {
+                return null;
+              }
+              final destination =
+                  settings.arguments as CustomerVenueDestination;
+              return MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) => VenueDetailScreen(
+                  destination: destination,
+                  repository: discovery,
+                  demoConfiguration: demo,
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      discovery.complete(0, const []);
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const ValueKey('customer-home-scroll')),
+        const Offset(0, -560),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('home-demo-data-notice')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('DEMO · RESTAURANT'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('venue-view-details')).first,
+      );
+      await tester.tap(find.byKey(const ValueKey('venue-view-details')).first);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('venue-detail-demo-notice')),
+        findsOneWidget,
+      );
+      expect(find.text('Shiro Restaurant'), findsWidgets);
+      await tester.drag(
+        find.byKey(const ValueKey('venue-detail-scroll')),
+        const Offset(0, -1300),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('A welcoming atmosphere and a memorable meal.'),
+        findsOneWidget,
+      );
+      expect(discovery.detailRequests, isEmpty);
+      expect(discovery.reviewRequests, isEmpty);
+
+      await tester.drag(
+        find.byKey(const ValueKey('venue-detail-scroll')),
+        const Offset(0, 1600),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const ValueKey('customer-home-scroll')),
+        const Offset(0, 1200),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('home-demo-data-notice')),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      auth.dispose();
+      await identity.changes.close();
+    },
+  );
+
+  testWidgets('demo feed is suppressed for real, filtered, or failed results', (
+    tester,
+  ) async {
+    const demo = DiscoveryDemoConfiguration(requestedEnabled: true);
+    final realRepository = _QueuedDiscoveryRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        home: UserHomeScreen(
+          repository: realRepository,
+          demoConfiguration: demo,
+        ),
+      ),
+    );
+    realRepository.complete(0, [_realVenue('Live venue')]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-demo-data-notice')), findsNothing);
+    expect(find.text('Live venue'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final filteredRepository = _QueuedDiscoveryRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        home: UserHomeScreen(
+          repository: filteredRepository,
+          demoConfiguration: demo,
+        ),
+      ),
+    );
+    filteredRepository.complete(0, const []);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('home-search-field')),
+      'coffee',
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    filteredRepository.complete(1, const []);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-demo-data-notice')), findsNothing);
+    expect(find.text('Shiro Restaurant'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final failedRepository = _QueuedDiscoveryRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        home: UserHomeScreen(
+          repository: failedRepository,
+          demoConfiguration: demo,
+        ),
+      ),
+    );
+    failedRepository.fail(0, Exception('fixture transport failure'));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const ValueKey('customer-home-scroll')),
+      const Offset(0, -600),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-demo-data-notice')), findsNothing);
+    expect(find.textContaining('temporarily unavailable'), findsOneWidget);
+  });
+
+  testWidgets('account changes clear Home search and location state', (
+    tester,
+  ) async {
+    final identity = FakeAuthRepository()..session = _session('customer-one');
+    final auth = AuthController(identity);
+    await auth.restore();
+    final discovery = _QueuedDiscoveryRepository();
+    await tester.pumpWidget(
+      AuthScope(
+        controller: auth,
+        child: MaterialApp(
+          theme: FajiTheme.light,
+          home: UserHomeScreen(repository: discovery),
+        ),
+      ),
+    );
+    discovery.complete(0, const []);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('home-search-field')),
+      'late dinner',
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    discovery.complete(1, const []);
+    await tester.pumpAndSettle();
+    expect(discovery.requests[1].q, 'late dinner');
+
+    await tester.tap(find.byKey(const ValueKey('home-filter-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('home-filter-location')),
+      'Ikoyi',
+    );
+    await tester.tap(find.byKey(const ValueKey('home-filter-apply')));
+    await tester.pump();
+    expect(discovery.requests[2].location, 'Ikoyi');
+
+    identity.session = _session('customer-two');
+    identity.changes.add(identity.session);
+    await tester.pump();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('home-search-field')))
+          .controller!
+          .text,
+      isEmpty,
+    );
+    expect(discovery.requests.last.toQueryParameters(), isEmpty);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    auth.dispose();
+    await identity.changes.close();
+  });
+}
+
+AuthSession _session(String subject) => AuthSession(
+  subject: subject,
+  provider: IdentityProvider.betterAuth,
+  expiresAt: DateTime.now().add(const Duration(hours: 1)),
+  emailVerified: true,
+  customerAccess: true,
+);
+
+VenueSummary _venue(String name) => VenueSummary(
+  id: name,
+  businessId: 'business-$name',
+  businessName: name,
+  name: name,
+  address: 'Lagos',
+  timezone: 'Africa/Lagos',
+  summary: '',
+  city: 'Lagos',
+  publicPhone: null,
+  latitude: null,
+  longitude: null,
+  distanceKm: null,
+  rating: '4.2',
+  reviewCount: 3,
+);
+
+VenueSummary _realVenue(String name) => VenueSummary(
+  id: '11111111-1111-4111-8111-111111111111',
+  businessId: '22222222-2222-4222-8222-222222222222',
+  businessName: 'Business $name',
+  name: name,
+  address: 'Lagos',
+  timezone: 'Africa/Lagos',
+  summary: '',
+  city: 'Lagos',
+  publicPhone: null,
+  latitude: null,
+  longitude: null,
+  distanceKm: null,
+  rating: '0',
+  reviewCount: 0,
+);
+
+class _QueuedDiscoveryRepository extends CustomerDiscoveryRepository {
+  final requests = <HomeDiscoveryQuery>[];
+  final responses = <Completer<List<VenueSummary>>>[];
+  final detailRequests = <String>[];
+  final reviewRequests = <String>[];
+
+  @override
+  Future<List<VenueSummary>> loadBusinesses() => loadHomeBusinesses();
+
+  @override
+  Future<List<VenueSummary>> loadHomeBusinesses({
+    HomeDiscoveryQuery query = const HomeDiscoveryQuery(),
+  }) {
+    requests.add(query);
+    final response = Completer<List<VenueSummary>>();
+    responses.add(response);
+    return response.future;
+  }
+
+  void complete(int index, List<VenueSummary> values) =>
+      responses[index].complete(values);
+
+  void fail(int index, Object error) => responses[index].completeError(error);
+
+  @override
+  Future<VenueDetail> loadVenue(String id) async {
+    detailRequests.add(id);
+    throw StateError('Live detail must not be requested by this test.');
+  }
+
+  @override
+  Future<DiscoveryPage<VenueReview>> loadVenueReviews(
+    String id, {
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    reviewRequests.add(id);
+    throw StateError('Live reviews must not be requested by this test.');
+  }
+}
+
+Map<String, Object?> _venueResponse(String id, String name) => {
+  'id': id,
+  'businessId': 'business-$id',
+  'businessName': '$name Merchant',
+  'name': name,
+  'address': 'Victoria Island',
+  'timezone': 'Africa/Lagos',
+  'summary': 'Real public venue response',
+  'city': 'Lagos',
+  'publicPhone': null,
+  'latitude': null,
+  'longitude': null,
+  'distanceKm': null,
+  'rating': '0',
+  'reviewCount': 0,
+};

@@ -1,3 +1,5 @@
+import 'package:faji_flutter_core/security_screen.dart';
+import '../core/better_auth_identity_service.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -5,6 +7,7 @@ import '../core/business_controller.dart';
 import '../core/models.dart';
 import '../core/services.dart';
 import '../shared/business_ui.dart';
+import 'business_auth_screen.dart';
 import 'dashboard.dart';
 
 class WelcomePage extends StatelessWidget {
@@ -70,7 +73,14 @@ class LoginPage extends StatelessWidget {
   final VoidCallback? onExit;
   @override
   Widget build(BuildContext context) {
-    final demoMode = controller.identity is MockIdentityService;
+    final identity = controller.identity;
+    if (identity is BetterAuthIdentityService) {
+      return BusinessAuthScreen(
+        client: identity.client,
+        onAuthenticated: controller.signIn,
+      );
+    }
+    final demoMode = identity is MockIdentityService;
     return Scaffold(
       body: SafeArea(
         child: PageBody(
@@ -91,7 +101,7 @@ class LoginPage extends StatelessWidget {
                   Text(
                     demoMode
                         ? 'Explore sample business workflows. No live merchant data or account access is used.'
-                        : 'Sign in or create a Faji identity with Keycloak. Only backend-confirmed merchant accounts can continue.',
+                        : 'Sign in or create a Faji identity with Better Auth. Only backend-confirmed merchant accounts can continue.',
                     style: const TextStyle(color: muted),
                   ),
                 ],
@@ -130,7 +140,7 @@ class LoginPage extends StatelessWidget {
               ),
               TextButton(
                 onPressed: controller.signingIn ? null : controller.signIn,
-                child: const Text('Forgot password? Continue to Keycloak'),
+                child: const Text('Forgot password? Continue to Better Auth'),
               ),
             ],
             TextButton(
@@ -150,18 +160,22 @@ class LoginPage extends StatelessWidget {
 }
 
 class IdentityHandoffPage extends StatelessWidget {
-  const IdentityHandoffPage({
-    super.key,
-    required this.controller,
-    this.onExit,
-  });
+  const IdentityHandoffPage({super.key, required this.controller, this.onExit});
 
   final BusinessController controller;
   final VoidCallback? onExit;
 
   @override
   Widget build(BuildContext context) {
-    final demoMode = controller.identity is MockIdentityService;
+    final identity = controller.identity;
+    if (identity is BetterAuthIdentityService) {
+      return BusinessAuthScreen(
+        client: identity.client,
+        onAuthenticated: controller.signIn,
+        initialMode: 'register',
+      );
+    }
+    final demoMode = identity is MockIdentityService;
     return Scaffold(
       body: SafeArea(
         child: PageBody(
@@ -170,14 +184,14 @@ class IdentityHandoffPage extends StatelessWidget {
           children: [
             const Panel(
               child: Text(
-                'Continue to Keycloak to create or sign in to a Faji identity. '
+                'Continue to Better Auth to create or sign in to a Faji identity. '
                 'Identity registration does not register, approve, or grant access '
                 'to a business. Merchant onboarding and approval are handled separately.',
               ),
             ),
             if (demoMode)
               const Text(
-                'Identity registration is unavailable in sample mode. Use a configured Keycloak build.',
+                'Identity registration is unavailable in sample mode. Use a configured Better Auth build.',
                 style: TextStyle(color: muted),
               )
             else
@@ -411,13 +425,27 @@ class _ProfilePageState extends State<ProfilePage> {
         title: 'Profile & settings',
         subtitle: 'Authenticated business workspace',
         children: [
+          if (controller.identity is BetterAuthIdentityService)
+            TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => FajiSecurityScreen(
+                    client: (controller.identity as BetterAuthIdentityService)
+                        .client,
+                  ),
+                ),
+              ),
+              child: const Text('Account security'),
+            ),
           Panel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(controller.businessName),
                 const SizedBox(height: 8),
-                Text('Membership role: ${controller.membershipRole ?? 'unavailable'}'),
+                Text(
+                  'Membership role: ${controller.membershipRole ?? 'unavailable'}',
+                ),
                 const SizedBox(height: 8),
                 const Text(
                   'Profile editing is not part of the Business API contract.',
@@ -437,54 +465,51 @@ class _ProfilePageState extends State<ProfilePage> {
       title: 'Profile & settings',
       subtitle: controller.businessName,
       children: [
-      Panel(
-        child: Form(
-          key: form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                widget.controller.businessName,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: contact,
-                decoration: const InputDecoration(
-                  labelText: 'Sample contact email',
+        Panel(
+          child: Form(
+            key: form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  widget.controller.businessName,
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-                keyboardType: TextInputType.emailAddress,
-                validator: (v) =>
-                    v == null ||
-                        !RegExp(
-                          r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                        ).hasMatch(v.trim())
-                    ? 'Enter a valid email address'
-                    : null,
-              ),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: () {
-                  if (form.currentState!.validate()) {
-                    controller.profileContact = contact.text.trim();
-                    feedback(context, true);
-                  }
-                },
-                child: const Text('Save local profile preview'),
-              ),
-            ],
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: contact,
+                  decoration: const InputDecoration(
+                    labelText: 'Sample contact email',
+                  ),
+                  keyboardType: TextInputType.emailAddress,
+                  validator: (v) =>
+                      v == null ||
+                          !RegExp(
+                            r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                          ).hasMatch(v.trim())
+                      ? 'Enter a valid email address'
+                      : null,
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () {
+                    if (form.currentState!.validate()) {
+                      controller.profileContact = contact.text.trim();
+                      feedback(context, true);
+                    }
+                  },
+                  child: const Text('Save local profile preview'),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-      OutlinedButton(
-        onPressed: () => context.go('/business-setup'),
-        child: const Text('Business setup preview'),
-      ),
-      TextButton(
-        onPressed: controller.logout,
-        child: const Text('Log Out'),
-      ),
-    ],
+        OutlinedButton(
+          onPressed: () => context.go('/business-setup'),
+          child: const Text('Business setup preview'),
+        ),
+        TextButton(onPressed: controller.logout, child: const Text('Log Out')),
+      ],
     );
   }
 }
@@ -514,10 +539,17 @@ class _ScanPageState extends State<ScanPage> {
   );
   @override
   Widget build(BuildContext context) {
+    if (widget.order) {
+      return _OrderQrScannerPage(
+        controller: widget.controller,
+        onClose: () => context.go('/orders'),
+      );
+    }
     if (!widget.controller.isSample) {
       return PageBody(
         title: 'QR verification unavailable',
-        subtitle: 'This Business API does not expose a QR verification contract.',
+        subtitle:
+            'This Business API does not expose a QR verification contract.',
         children: [
           const Panel(
             child: Text(
@@ -526,7 +558,8 @@ class _ScanPageState extends State<ScanPage> {
             ),
           ),
           TextButton(
-            onPressed: () => context.go(widget.order ? '/orders' : '/reservations'),
+            onPressed: () =>
+                context.go(widget.order ? '/orders' : '/reservations'),
             child: const Text('Back'),
           ),
         ],
@@ -536,56 +569,525 @@ class _ScanPageState extends State<ScanPage> {
       title: widget.order ? 'Verify order recipient' : 'Guest check-in',
       subtitle: 'Mock scan preview · no camera access required',
       children: [
-      const Panel(
-        child: Column(
+        const Panel(
+          child: Column(
+            children: [
+              Icon(Icons.qr_code_scanner, size: 90, color: brand),
+              SizedBox(height: 14),
+              Text(
+                'Enter a sample code or choose a result below. This preview does not redeem tickets or verify payments.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: muted),
+              ),
+            ],
+          ),
+        ),
+        TextField(
+          controller: code,
+          decoration: InputDecoration(
+            labelText: 'Sample code',
+            hintText: widget.order ? 'order-1' : 'booking-1',
+          ),
+          onSubmitted: scan,
+        ),
+        FilledButton(
+          onPressed: () => scan(code.text),
+          child: const Text('Check sample code'),
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            Icon(Icons.qr_code_scanner, size: 90, color: brand),
-            SizedBox(height: 14),
-            Text(
-              'Enter a sample code or choose a result below. This preview does not redeem tickets or verify payments.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: muted),
-            ),
+            for (final entry in {
+              'Valid': widget.order ? 'order-1' : 'booking-1',
+              'Invalid': 'INVALID',
+              'Already used': 'USED',
+              'Failure': 'FAIL',
+            }.entries)
+              OutlinedButton(
+                onPressed: () => scan(entry.value),
+                child: Text(entry.key),
+              ),
           ],
         ),
-      ),
-      TextField(
-        controller: code,
-        decoration: InputDecoration(
-          labelText: 'Sample code',
-          hintText: widget.order ? 'order-1' : 'booking-1',
+        if (result != null)
+          Semantics(liveRegion: true, child: Panel(child: Text(result!))),
+        TextButton(
+          onPressed: () =>
+              context.go(widget.order ? '/orders' : '/reservations'),
+          child: const Text('Back'),
         ),
-        onSubmitted: scan,
-      ),
-      FilledButton(
-        onPressed: () => scan(code.text),
-        child: const Text('Check sample code'),
-      ),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final entry in {
-            'Valid': widget.order ? 'order-1' : 'booking-1',
-            'Invalid': 'INVALID',
-            'Already used': 'USED',
-            'Failure': 'FAIL',
-          }.entries)
-            OutlinedButton(
-              onPressed: () => scan(entry.value),
-              child: Text(entry.key),
-            ),
-        ],
-      ),
-      if (result != null)
-        Semantics(liveRegion: true, child: Panel(child: Text(result!))),
-      TextButton(
-        onPressed: () => context.go(widget.order ? '/orders' : '/reservations'),
-        child: const Text('Back'),
-      ),
       ],
     );
   }
+}
+
+class _OrderQrScannerPage extends StatefulWidget {
+  const _OrderQrScannerPage({required this.controller, required this.onClose});
+  final BusinessController controller;
+  final VoidCallback onClose;
+
+  @override
+  State<_OrderQrScannerPage> createState() => _OrderQrScannerPageState();
+}
+
+class _OrderQrScannerPageState extends State<_OrderQrScannerPage>
+    with SingleTickerProviderStateMixin {
+  String? scanResult;
+  final recentScans =
+      <
+        ({
+          String code,
+          String result,
+          String customer,
+          String detail,
+          String time,
+          bool successful,
+        })
+      >[];
+  late final AnimationController _scanAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _scanAnimation = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    if (widget.controller.isSample) {
+      _scanAnimation.repeat();
+      recentScans.addAll(
+        widget.controller.data.orders
+            .take(3)
+            .map(
+              (order) => (
+                code: order.id,
+                result: 'Demo recipient verified locally.',
+                customer: 'DEMO · ${order.guest}',
+                detail:
+                    '${order.title} · ${money(order.amount, currency: order.currency)}',
+                time: '${order.minutesAgo}m ago',
+                successful: true,
+              ),
+            ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scanAnimation.dispose();
+    super.dispose();
+  }
+
+  void _scan(String value) {
+    final trimmed = value.trim();
+    if (!widget.controller.isSample || trimmed.isEmpty) return;
+    final result = widget.controller.scan(order: true, code: trimmed);
+    MerchantOrder? order;
+    for (final item in widget.controller.data.orders) {
+      if (item.id == trimmed) {
+        order = item;
+        break;
+      }
+    }
+    final successful =
+        result.contains('verified') || result.contains('verified locally');
+    setState(() {
+      scanResult = result;
+      recentScans.insert(0, (
+        code: trimmed,
+        result: successful ? 'Verified successfully' : result,
+        customer: order == null ? 'Demo sample scan' : 'DEMO · ${order.guest}',
+        detail: order == null
+            ? 'Sample order code · $trimmed'
+            : '${order.title} · ${order.id}',
+        time: 'Just now',
+        successful: successful,
+      ));
+      if (recentScans.length > 3) recentScans.removeLast();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isSample = widget.controller.isSample;
+    return Scaffold(
+      backgroundColor: const Color(0xFF0B0B0B),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) => CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(18, 5, 18, 0),
+                sliver: SliverToBoxAdapter(
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'FAJIFY',
+                                  style: TextStyle(
+                                    color: muted,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 1.5,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Close scanner',
+                                onPressed: widget.onClose,
+                                style: IconButton.styleFrom(
+                                  backgroundColor: const Color(0xFF242424),
+                                  fixedSize: const Size(44, 44),
+                                ),
+                                icon: const Icon(Icons.close, size: 19),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 1),
+                          const Text(
+                            'QR Scanner',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 21,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            'Verify an order recipient',
+                            style: TextStyle(color: muted, fontSize: 12),
+                          ),
+                          const SizedBox(height: 13),
+                          Center(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: 248,
+                                maxHeight: constraints.maxHeight * .34,
+                              ),
+                              child: AspectRatio(
+                                aspectRatio: 1,
+                                child: Semantics(
+                                  button: isSample,
+                                  label: isSample
+                                      ? 'Simulate scan using sample order code order-1'
+                                      : 'Live scanning is unavailable',
+                                  child: Material(
+                                    color: const Color(0xFF141414),
+                                    clipBehavior: Clip.antiAlias,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                      side: const BorderSide(
+                                        color: Color(0xFF292929),
+                                      ),
+                                    ),
+                                    child: InkWell(
+                                      key: const ValueKey(
+                                        'simulate-order-scan',
+                                      ),
+                                      onTap: isSample
+                                          ? () => _scan('order-1')
+                                          : null,
+                                      borderRadius: BorderRadius.circular(18),
+                                      child: Stack(
+                                        children: [
+                                          const Positioned.fill(
+                                            child: CustomPaint(
+                                              painter: _QrScannerCorners(),
+                                            ),
+                                          ),
+                                          if (isSample)
+                                            Positioned.fill(
+                                              child: AnimatedBuilder(
+                                                animation: _scanAnimation,
+                                                builder: (context, _) => Align(
+                                                  alignment: Alignment(
+                                                    0,
+                                                    -.8 +
+                                                        1.6 *
+                                                            _scanAnimation
+                                                                .value,
+                                                  ),
+                                                  child: Padding(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 20,
+                                                        ),
+                                                    child: Container(
+                                                      height: 2,
+                                                      decoration: BoxDecoration(
+                                                        color: brand,
+                                                        boxShadow: [
+                                                          BoxShadow(
+                                                            color: brand
+                                                                .withValues(
+                                                                  alpha: .65,
+                                                                ),
+                                                            blurRadius: 9,
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          Center(
+                                            child: Icon(
+                                              Icons.qr_code_2,
+                                              size: 74,
+                                              color: Colors.white.withValues(
+                                                alpha: .14,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          if (isSample) ...[
+                            const Text(
+                              'Tap to simulate scan',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            const Text(
+                              'Tap the scanning frame to try a sample order recipient.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 11,
+                                height: 1.35,
+                              ),
+                            ),
+                          ] else
+                            const Text(
+                              'Live camera scanning and order-recipient verification are not available.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 12,
+                                height: 1.4,
+                              ),
+                            ),
+                          const SizedBox(height: 11),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 9,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF181818),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.search,
+                                  color: muted,
+                                  size: 15,
+                                ),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Text(
+                                    isSample
+                                        ? 'Supports order recipient QR codes only.'
+                                        : 'Live QR verification is unavailable.',
+                                    style: const TextStyle(
+                                      color: muted,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            isSample
+                                ? 'DEMO · Simulated results only; no order or payment is changed.'
+                                : 'No order status or payment will be changed.',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: muted, fontSize: 9),
+                          ),
+                          if (scanResult != null) ...[
+                            const SizedBox(height: 8),
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                scanResult!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: good,
+                                  fontSize: 11,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                sliver: SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Spacer(),
+                          Text(
+                            'RECENT SCANS',
+                            style: const TextStyle(
+                              color: muted,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w500,
+                              letterSpacing: .4,
+                            ),
+                          ),
+                          const SizedBox(height: 7),
+                          if (recentScans.isEmpty)
+                            Text(
+                              isSample
+                                  ? 'No sample scans yet.'
+                                  : 'No live scan history is available.',
+                              style: const TextStyle(
+                                color: muted,
+                                fontSize: 11,
+                              ),
+                            )
+                          else
+                            for (final scan in recentScans)
+                              Container(
+                                margin: const EdgeInsets.only(bottom: 5),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF1A1A1A),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 6,
+                                      height: 6,
+                                      decoration: BoxDecoration(
+                                        color: scan.successful
+                                            ? good
+                                            : const Color(0xFF7A7A7A),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            scan.customer,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 1),
+                                          Text(
+                                            scan.detail,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: muted,
+                                              fontSize: 9,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 7),
+                                    Text(
+                                      scan.time,
+                                      textAlign: TextAlign.end,
+                                      style: const TextStyle(
+                                        color: muted,
+                                        fontSize: 9,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QrScannerCorners extends CustomPainter {
+  const _QrScannerCorners();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const color = brand;
+    const arm = 32.0;
+    const inset = 16.0;
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final corners = [
+      (Offset(inset, inset), 1.0, 1.0),
+      (Offset(size.width - inset, inset), -1.0, 1.0),
+      (Offset(inset, size.height - inset), 1.0, -1.0),
+      (Offset(size.width - inset, size.height - inset), -1.0, -1.0),
+    ];
+    for (final (point, x, y) in corners) {
+      canvas
+        ..drawLine(point, point + Offset(arm * x, 0), paint)
+        ..drawLine(point, point + Offset(0, arm * y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _QrScannerCorners oldDelegate) => false;
 }
 
 class NotificationsPage extends StatelessWidget {
@@ -600,21 +1102,19 @@ class NotificationsPage extends StatelessWidget {
     children: [
       if (!controller.isSample)
         const Panel(
-          child: Text(
-            'No live notifications are available in this milestone.',
-          ),
+          child: Text('No live notifications are available in this milestone.'),
         )
       else
-      Panel(
-        child: ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(Icons.notifications_outlined, color: brand),
-          title: Text('Welcome to your Business demo'),
-          subtitle: Text(
-            'Explore your dashboard, bookings and menu. No live notifications are sent.',
+        Panel(
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.notifications_outlined, color: brand),
+            title: Text('Welcome to your Business demo'),
+            subtitle: Text(
+              'Explore your dashboard, bookings and menu. No live notifications are sent.',
+            ),
           ),
         ),
-      ),
     ],
   );
 }

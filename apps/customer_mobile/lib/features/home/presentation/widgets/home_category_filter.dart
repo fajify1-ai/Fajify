@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../../core/theme/faji_colors.dart';
+import '../../../../core/theme/faji_typography.dart';
 
 const homeCategories = [
   'All',
@@ -19,16 +19,21 @@ class HomeCategoryFilter extends StatelessWidget {
     super.key,
     required this.selectedCategory,
     required this.onSelected,
+    this.enabledCategories = const {'All'},
   });
 
   final String selectedCategory;
   final ValueChanged<String> onSelected;
 
+  /// Presentation labels are venue types, not the API's offering categories.
+  final Set<String> enabledCategories;
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 36,
+      height: 48,
       child: ListView.separated(
+        key: const ValueKey('home-category-scroll'),
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.only(right: 16),
@@ -36,39 +41,53 @@ class HomeCategoryFilter extends StatelessWidget {
         separatorBuilder: (_, index) => const SizedBox(width: 9),
         itemBuilder: (context, index) {
           final category = homeCategories[index];
-          final selected = category == selectedCategory;
-          return Material(
-            color: selected ? FajiColors.primary : FajiColors.surfaceDark,
+          final enabled = enabledCategories.contains(category);
+          final selected = enabled && category == selectedCategory;
+          final chip = Material(
+            color: selected ? FajiColors.primary : FajiColors.surface,
             borderRadius: BorderRadius.circular(24),
             child: InkWell(
-              onTap: () {
-                HapticFeedback.lightImpact();
-                onSelected(category);
-              },
+              onTap: enabled ? () => onSelected(category) : null,
               borderRadius: BorderRadius.circular(24),
               child: Container(
-                constraints: const BoxConstraints(minHeight: 36),
-                padding: const EdgeInsets.symmetric(horizontal: 18),
+                constraints: const BoxConstraints(minHeight: 44),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(
-                    color: selected
-                        ? FajiColors.primary
-                        : FajiColors.borderDark,
+                    color: selected ? FajiColors.primary : FajiColors.border,
                   ),
                 ),
                 child: Text(
                   category,
                   style: TextStyle(
+                    fontFamily: FajiTypography.bodyFamily,
                     color: selected
                         ? Colors.white
-                        : FajiColors.textSecondaryDark,
-                    fontSize: 16,
+                        : enabled
+                        ? FajiColors.textSecondary
+                        : FajiColors.textSecondary.withValues(alpha: .62),
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
+            ),
+          );
+          return Semantics(
+            key: ValueKey('home-category-$category'),
+            button: true,
+            enabled: enabled,
+            selected: selected,
+            label: enabled
+                ? '$category category'
+                : '$category venue filter unavailable',
+            child: Tooltip(
+              message: enabled
+                  ? category
+                  : 'Venue type filtering is not available yet',
+              child: chip,
             ),
           );
         },

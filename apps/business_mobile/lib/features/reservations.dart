@@ -20,8 +20,19 @@ const monthNames = [
   'November',
   'December',
 ];
+const weekdayNames = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
 String dateLabel(DateTime date) =>
     '${date.day} ${monthNames[date.month - 1]} ${date.year}';
+String selectedDayLabel(DateTime date) =>
+    '${weekdayNames[date.weekday - DateTime.monday]}, ${date.day} ${monthNames[date.month - 1]}';
 
 class ReservationsPage extends StatefulWidget {
   const ReservationsPage({
@@ -40,6 +51,8 @@ class _ReservationsPageState extends State<ReservationsPage> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
+    final theme = Theme.of(context);
+    final tokens = context.businessTokens;
     final month = c.calendarMonth;
     final selected = c.data.reservations
         .where((r) => sameDay(r.date, c.selectedDate))
@@ -65,22 +78,35 @@ class _ReservationsPageState extends State<ReservationsPage> {
     final days = DateTime(month.year, month.month + 1, 0).day;
     return PageBody(
       title: 'Reservations',
-      subtitle: c.isSample
-          ? 'Review sample guest bookings'
-          : 'Branch reservations · server-confirmed status',
+      subtitle: 'Review and manage guest bookings',
       children: [
         if (c.isSample)
-          OutlinedButton.icon(
-            onPressed: () => context.go('/scan?type=reservation'),
-            icon: const Icon(Icons.qr_code_scanner, color: brand),
-            label: const Text('Preview guest QR check-in'),
-          ),
+          _ScanGuestQrCard(onTap: () => context.go('/scan?type=reservation')),
         SegmentedButton<bool>(
           segments: const [
             ButtonSegment(value: true, label: Text('Calendar')),
             ButtonSegment(value: false, label: Text('All Reservations')),
           ],
+          showSelectedIcon: false,
           selected: {c.calendarView && !widget.pendingOnly},
+          style: ButtonStyle(
+            backgroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.selected)
+                  ? tokens.selectedSegmentSurface
+                  : tokens.unselectedSegmentSurface,
+            ),
+            foregroundColor: WidgetStatePropertyAll(
+              theme.colorScheme.onSurface,
+            ),
+            side: WidgetStatePropertyAll(
+              BorderSide(color: tokens.border, width: tokens.borderWidth),
+            ),
+            shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(tokens.radius16),
+              ),
+            ),
+          ),
           onSelectionChanged: (value) {
             setState(() => c.calendarView = value.first);
             if (widget.pendingOnly) context.go('/reservations');
@@ -106,7 +132,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                       child: Text(
                         '${monthNames[month.month - 1]} ${month.year}',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        style: theme.textTheme.titleSmall,
                       ),
                     ),
                     IconButton(
@@ -121,50 +147,67 @@ class _ReservationsPageState extends State<ReservationsPage> {
                     ),
                   ],
                 ),
-                const Text(
+                Text(
                   'Tap a day to see reservations',
-                  style: TextStyle(color: muted, fontSize: 12),
+                  style: theme.textTheme.bodySmall,
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: tokens.spacing12),
                 Row(
-                  children: ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+                  children: const ['S', 'M', 'T', 'W', 'T', 'F', 'S']
                       .map(
                         (d) => Expanded(
                           child: Center(
-                            child: Text(
-                              d,
-                              style: const TextStyle(color: muted),
-                            ),
+                            child: Text(d, style: theme.textTheme.labelSmall),
                           ),
                         ),
                       )
                       .toList(),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: tokens.spacing8),
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: ((offset + days + 6) ~/ 7) * 7,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 7,
-                    mainAxisExtent: 64,
-                    crossAxisSpacing: 2,
-                    mainAxisSpacing: 2,
+                    childAspectRatio: tokens.calendarAspectRatio,
+                    crossAxisSpacing: tokens.spacing4,
+                    mainAxisSpacing: tokens.spacing4,
                   ),
                   itemBuilder: (context, index) {
                     final day = index - offset + 1;
                     if (day < 1 || day > days) return const SizedBox.shrink();
                     final date = DateTime(month.year, month.month, day);
-                    final bookings = c.data.reservations
+                    final dayBookings = c.data.reservations
                         .where((r) => sameDay(r.date, date))
-                        .length;
+                        .toList();
+                    final bookings = dayBookings.length;
                     final chosen = sameDay(date, c.selectedDate);
+                    final dayCapacitySlots = c.availabilityRecords
+                        .where((slot) => sameDay(slot.startsAt, date))
+                        .toList();
+                    final dayCapacity = c.isSample
+                        ? capacity
+                        : dayCapacitySlots.fold(
+                            0,
+                            (sum, slot) => sum + slot.capacity,
+                          );
+                    final dayReserved = c.isSample
+                        ? dayBookings.fold(0, (sum, reservation) {
+                            return sum + reservation.party;
+                          })
+                        : dayCapacitySlots.fold(
+                            0,
+                            (sum, slot) => sum + slot.reserved,
+                          );
                     return Semantics(
-                      label: '${dateLabel(date)}, $bookings bookings',
+                      label: dayCapacity > 0
+                          ? '${dateLabel(date)}, $bookings bookings, $dayReserved of $dayCapacity guests'
+                          : '${dateLabel(date)}, $bookings bookings',
                       selected: chosen,
                       child: InkWell(
                         key: ValueKey('day-${date.year}-${date.month}-$day'),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(tokens.radius12),
                         onTap: () => setState(() {
                           c.selectedDate = date;
                           expanded = false;
@@ -172,23 +215,58 @@ class _ReservationsPageState extends State<ReservationsPage> {
                         child: Container(
                           decoration: BoxDecoration(
                             color: chosen
-                                ? brand
+                                ? theme.colorScheme.primary
                                 : bookings > 0
-                                ? brand.withValues(alpha: .10)
+                                ? tokens.bookedDaySurface
                                 : null,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(
+                              tokens.radius12,
+                            ),
+                            border: bookings > 0 && !chosen
+                                ? Border.all(
+                                    color: tokens.bookedDayBorder,
+                                    width: tokens.calendarCellBorderWidth,
+                                  )
+                                : null,
                           ),
                           child: Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text('$day'),
-                                if (bookings > 0)
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
                                   Text(
-                                    '$bookings bk',
-                                    style: const TextStyle(fontSize: 10),
+                                    '$day',
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      color: chosen
+                                          ? theme.colorScheme.onPrimary
+                                          : theme.colorScheme.onSurface,
+                                    ),
                                   ),
-                              ],
+                                  if (bookings > 0)
+                                    Text(
+                                      '$bookings bk',
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: chosen
+                                                ? theme.colorScheme.onPrimary
+                                                : theme.colorScheme.primary,
+                                          ),
+                                    ),
+                                  if (bookings > 0 && dayCapacity > 0)
+                                    Text(
+                                      '$dayReserved/$dayCapacity',
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: chosen
+                                                ? theme.colorScheme.onPrimary
+                                                : theme
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                          ),
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -196,68 +274,61 @@ class _ReservationsPageState extends State<ReservationsPage> {
                     );
                   },
                 ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Booking count shown below each date',
-                  style: TextStyle(color: muted, fontSize: 12),
+                SizedBox(height: tokens.spacing8),
+                Divider(
+                  height: tokens.spacing16,
+                  thickness: tokens.borderWidth,
+                  color: tokens.border,
+                ),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: tokens.spacing12,
+                  runSpacing: tokens.spacing8,
+                  children: [
+                    _CalendarLegendItem(
+                      color: tokens.available,
+                      label: 'Available',
+                    ),
+                    _CalendarLegendItem(
+                      color: tokens.fillingUp,
+                      label: 'Filling up',
+                    ),
+                    _CalendarLegendItem(
+                      color: tokens.nearFull,
+                      label: 'Near full',
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
           Panel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  dateLabel(c.selectedDate),
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  '${selected.length} bookings · ${c.isSample ? 'sample' : 'branch'} capacity',
-                  style: const TextStyle(color: muted),
-                ),
-                const SizedBox(height: 14),
-                LinearProgressIndicator(
-                  value: capacity == 0
-                      ? 0
-                      : (reserved / capacity).clamp(0, 1).toDouble(),
-                  semanticsLabel:
-                      '$reserved of $capacity guest spaces reserved',
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 24,
-                  runSpacing: 8,
-                  children: [
-                    Text('$capacity capacity'),
-                    Text('$reserved reserved'),
-                    Text(
-                      '${(capacity - reserved).clamp(0, capacity)} remaining',
-                      style: const TextStyle(color: good),
-                    ),
-                  ],
-                ),
-                if (!c.isSample && capacitySlots.isEmpty) ...[
-                  const SizedBox(height: 10),
-                  const Text(
-                    'No availability slots are configured for this date.',
-                    style: TextStyle(color: muted),
-                  ),
-                ],
-              ],
+            padding: EdgeInsets.all(tokens.spacing12),
+            child: _SelectedDayCapacity(
+              date: c.selectedDate,
+              bookingCount: selected.length,
+              capacity: capacity,
+              reserved: reserved,
+              showNoAvailability: !c.isSample && capacitySlots.isEmpty,
             ),
           ),
           Panel(
             padding: EdgeInsets.zero,
             child: ExpansionTile(
-              title: Text('View ${selected.length} reservations'),
-              subtitle: const Text('Guest details and actions'),
+              title: Text(
+                'View ${selected.length} reservations',
+                style: theme.textTheme.titleSmall,
+              ),
+              subtitle: Text(
+                'Guest details, food orders and actions',
+                style: theme.textTheme.bodySmall,
+              ),
               initiallyExpanded: expanded,
               onExpansionChanged: (value) => expanded = value,
               children: selected.isEmpty
                   ? [
-                      const Padding(
-                        padding: EdgeInsets.all(18),
+                      Padding(
+                        padding: EdgeInsets.all(tokens.spacing18),
                         child: Text('No reservations on this date.'),
                       ),
                     ]
@@ -280,11 +351,232 @@ class _ReservationsPageState extends State<ReservationsPage> {
                       ? 'Pending sample reservations'
                       : 'Confirmed reservations')
                 : (c.isSample ? 'All sample reservations' : 'All reservations'),
+            style: theme.textTheme.titleSmall,
           ),
           if (filtered.isEmpty) emptyState('No reservations match this view.'),
           ...filtered.map((r) => ReservationTile(reservation: r)),
         ],
       ],
+    );
+  }
+}
+
+class _ScanGuestQrCard extends StatelessWidget {
+  const _ScanGuestQrCard({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = context.businessTokens;
+    return Material(
+      color: tokens.scanSurface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(tokens.radius16),
+        side: BorderSide(color: tokens.scanBorder, width: tokens.borderWidth),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.all(tokens.spacing12),
+          child: Row(
+            children: [
+              Container(
+                width: tokens.scanIconTileSize,
+                height: tokens.scanIconTileSize,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary,
+                  borderRadius: BorderRadius.circular(tokens.radius10),
+                ),
+                child: Icon(
+                  Icons.qr_code_2,
+                  color: theme.colorScheme.onPrimary,
+                  size: tokens.scanIconSize,
+                ),
+              ),
+              SizedBox(width: tokens.spacing12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Scan Guest QR — Check-in',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                    Text(
+                      'Verify ticket before entry',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: theme.colorScheme.primary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CalendarLegendItem extends StatelessWidget {
+  const _CalendarLegendItem({required this.color, required this.label});
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.businessTokens;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: tokens.legendDotSize,
+          height: tokens.legendDotSize,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        SizedBox(width: tokens.spacing4),
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
+class _SelectedDayCapacity extends StatelessWidget {
+  const _SelectedDayCapacity({
+    required this.date,
+    required this.bookingCount,
+    required this.capacity,
+    required this.reserved,
+    required this.showNoAvailability,
+  });
+  final DateTime date;
+  final int bookingCount;
+  final int capacity;
+  final int reserved;
+  final bool showNoAvailability;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = context.businessTokens;
+    final remaining = (capacity - reserved).clamp(0, capacity);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    selectedDayLabel(date),
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  Text(
+                    '$bookingCount bookings',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              'Guest capacity',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: tokens.spacing12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(tokens.progressHeight),
+          child: LinearProgressIndicator(
+            value: capacity == 0
+                ? 0
+                : (reserved / capacity).clamp(0, 1).toDouble(),
+            minHeight: tokens.progressHeight,
+            backgroundColor: tokens.capacityTrack,
+            valueColor: AlwaysStoppedAnimation<Color>(
+              theme.colorScheme.primary,
+            ),
+            semanticsLabel: '$reserved of $capacity guest spaces reserved',
+          ),
+        ),
+        SizedBox(height: tokens.spacing12),
+        Row(
+          children: [
+            Expanded(
+              child: _CapacityStatTile(value: '$capacity', label: 'Capacity'),
+            ),
+            SizedBox(width: tokens.spacing8),
+            Expanded(
+              child: _CapacityStatTile(value: '$reserved', label: 'Reserved'),
+            ),
+            SizedBox(width: tokens.spacing8),
+            Expanded(
+              child: _CapacityStatTile(
+                value: '$remaining',
+                label: 'Remaining',
+                valueColor: tokens.success,
+              ),
+            ),
+          ],
+        ),
+        if (showNoAvailability) ...[
+          SizedBox(height: tokens.spacing10),
+          Text(
+            'No availability slots are configured for this date.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _CapacityStatTile extends StatelessWidget {
+  const _CapacityStatTile({
+    required this.value,
+    required this.label,
+    this.valueColor,
+  });
+  final String value;
+  final String label;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = context.businessTokens;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        vertical: tokens.statTileVerticalPadding,
+        horizontal: tokens.spacing8,
+      ),
+      decoration: BoxDecoration(
+        color: tokens.statTileSurface,
+        borderRadius: BorderRadius.circular(tokens.radius12),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: valueColor ?? theme.colorScheme.onSurface,
+            ),
+          ),
+          SizedBox(height: tokens.spacing2),
+          Text(label, style: theme.textTheme.bodySmall),
+        ],
+      ),
     );
   }
 }

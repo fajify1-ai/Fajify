@@ -91,9 +91,11 @@ export class MarketplaceService {
  async plans(input:PlanQuery){
   const values:unknown[]=[],filters:string[]=[];const bind=(v:unknown)=>{values.push(v);return '$'+values.length;};
   if(input.minBudgetMinor&&input.maxBudgetMinor&&BigInt(input.minBudgetMinor)>BigInt(input.maxBudgetMinor))throw new BadRequestException('Invalid budget range');
-  const guests=bind(input.guests),currency=bind(input.currency);
-  const total=`i.price_minor::numeric*CASE WHEN p.pricing_model='per_guest' THEN ${guests}::integer ELSE 1 END`;
-  filters.push(`${guests}::integer BETWEEN p.min_guests AND p.max_guests`,`i.currency=${currency}`,packageReady);
+  const guests=input.guests===undefined?undefined:bind(input.guests),currency=bind(input.currency);
+  const guestCount=guests??'p.min_guests';
+  const total=`i.price_minor::numeric*CASE WHEN p.pricing_model='per_guest' THEN ${guestCount}::integer ELSE 1 END`;
+  if(guests)filters.push(`${guests}::integer BETWEEN p.min_guests AND p.max_guests`);
+  filters.push(`i.currency=${currency}`,packageReady);
   if(input.minBudgetMinor!==undefined)filters.push(`${total}>=${bind(input.minBudgetMinor)}::numeric`);
   if(input.maxBudgetMinor!==undefined)filters.push(`${total}<=${bind(input.maxBudgetMinor)}::numeric`);
   if(input.q){const v=bind(searchPattern(input.q));filters.push(`(i.name ILIKE ${v} OR b.name ILIKE ${v} OR m.display_name ILIKE ${v})`);}
@@ -102,7 +104,7 @@ export class MarketplaceService {
   if(input.category&&input.category!=='package')throw new BadRequestException('Browse Plans contains packages');
   if(input.startsAt){
    if(Date.parse(input.startsAt)<=Date.now())throw new BadRequestException('Start time must be in the future');
-   const start=bind(input.startsAt);filters.push(`EXISTS(SELECT 1 FROM business_availability a WHERE a.catalogue_id=i.id AND a.active AND a.starts_at=${start}::timestamptz AND a.starts_at>now() AND a.capacity-a.reserved>=${guests}::integer)`);
+   const start=bind(input.startsAt);filters.push(`EXISTS(SELECT 1 FROM business_availability a WHERE a.catalogue_id=i.id AND a.active AND a.starts_at=${start}::timestamptz AND a.starts_at>now() AND a.capacity-a.reserved>=${guestCount}::integer)`);
   }
   if(this.geo(input)){
    const lat=bind(input.latitude),lon=bind(input.longitude),radius=bind((input.radiusKm??10)*1000);
@@ -189,6 +191,8 @@ export class MarketplaceService {
    await this.merchant(c,identity.subject,businessId,branchId);
    const pack=await c.query("SELECT currency FROM business_catalogue WHERE id=$1 AND business_id=$2 AND branch_id=$3 AND kind='package' AND active FOR UPDATE",[id,businessId,branchId]);
    if(!pack.rowCount)throw new NotFoundException('Package unavailable');
+   const active=await c.query("SELECT 1 FROM paid_holds h LEFT JOIN business_reservations r ON r.id=h.reservation_id WHERE h.catalogue_id=$1 AND h.business_id=$2 AND h.branch_id=$3 AND (h.status='held' OR (h.status='confirmed' AND r.status IN ('confirmed','checked_in'))) LIMIT 1",[id,businessId,branchId]);
+   if(active.rowCount)throw new ConflictException('Package has active paid commitments');
    if(input.addOns.length){
     const products=await c.query("SELECT id FROM business_catalogue WHERE id=ANY($1::uuid[]) AND business_id=$2 AND branch_id=$3 AND kind IN ('product','service') AND active AND published AND currency=$4 ORDER BY id FOR SHARE",[input.addOns.map(v=>v.catalogueId),businessId,branchId,pack.rows[0].currency]);
     if(products.rowCount!==input.addOns.length)throw new ConflictException('Invalid add-on branch, currency or publication');

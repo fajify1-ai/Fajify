@@ -3,13 +3,18 @@ import {Pool} from 'pg';
 import {DATABASE_POOL} from '../tokens';
 export type ResourceType='business'|'branch'|'dispatch_area';
 export type ResourceRole='owner'|'manager'|'staff'|'driver'|'dispatcher';
+export type AccountType='customer'|'business'|'admin';
 export interface AccessState {suspended:boolean;revokedAfter:Date|null;}
-export interface ApprovedBusinessMembership {resourceType:'business';resourceId:string;role:ResourceRole;status:'approved';}
+export interface ApprovedBusinessMembership {resourceType:'business';resourceId:string;role:ResourceRole;status:'pending'|'approved'|'rejected';}
 const validTypes=new Set<ResourceType>(['business','branch','dispatch_area']);
 const validRoles=new Set<ResourceRole>(['owner','manager','staff','driver','dispatcher']);
 @Injectable()
 export class AccessService {
  constructor(@Inject(DATABASE_POOL)private readonly pool:Pool){}
+ async accountType(subject:string):Promise<AccountType|null>{
+  const result=await this.pool.query<{account_type:AccountType|null}>('SELECT account_type FROM account_access WHERE identity_subject=$1',[subject]);
+  return result.rows[0]?.account_type??null;
+ }
  async state(subject:string):Promise<AccessState>{
   const result=await this.pool.query<{suspended:boolean;revoked_after:Date|null}>(
    'SELECT suspended,revoked_after FROM account_access WHERE identity_subject=$1',[subject]);
@@ -26,8 +31,7 @@ export class AccessService {
   const result=await this.pool.query('SELECT 1 FROM revoked_identity_sessions WHERE identity_subject=$1 AND session_id=$2 LIMIT 1',[subject,sessionId]);
   return result.rowCount===1;
  }
- /** Revoke the current signed session. The client must also call Keycloak end-session
-  * to revoke refresh tokens; this API blocks any still-valid access bearer. */
+ /** Revoke the Better Auth session and audit the decision atomically. */
  async revokeSession(subject:string,sessionId:string):Promise<void>{
   if(!subject||!sessionId||sessionId.length>255)throw Error('Invalid session');
   const client=await this.pool.connect();
@@ -36,24 +40,31 @@ export class AccessService {
    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['session:'+subject+':'+sessionId]);
    await client.query('INSERT INTO revoked_identity_sessions(identity_subject,session_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[subject,sessionId]);
    await client.query("INSERT INTO identity_security_events(actor_subject,event_type) VALUES($1,'session_revoked')",[subject]);
+   await client.query('DELETE FROM auth_session WHERE id=$1 AND user_id=$2',[sessionId,subject]);
    await client.query('COMMIT');
   }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
  }
- /** Only verified, active account memberships for approved businesses are exposed.
-  * No Keycloak realm role can independently grant a business scope. */
+ /** Expose owner setup workspaces before business verification; other memberships
+  * remain unavailable until the business is approved. */
  async approvedBusinessMemberships(subject:string):Promise<ApprovedBusinessMembership[]>{
-  const result=await this.pool.query<{resource_id:string;role:ResourceRole}>(`
-   SELECT DISTINCT m.resource_id,m.role FROM resource_memberships m
-   JOIN business_onboarding b ON b.id=m.resource_id AND b.status='approved'
+  const result=await this.pool.query<{resource_id:string;role:ResourceRole;status:'pending'|'approved'|'rejected'}>(`
+   SELECT DISTINCT m.resource_id,m.role,b.status FROM resource_memberships m
+   JOIN business_onboarding b ON b.id=m.resource_id
    JOIN account_access a ON a.identity_subject=m.identity_subject AND a.suspended=false
    JOIN user_profiles p ON p.identity_subject=m.identity_subject AND p.suspended=false
    WHERE m.identity_subject=$1 AND m.resource_type='business' AND m.active=true
+    AND (b.status='approved' OR (m.role='owner' AND b.status IN ('pending','rejected')))
    ORDER BY m.resource_id,m.role`,[subject]);
-  return result.rows.map(m=>({resourceType:'business',resourceId:m.resource_id,role:m.role,status:'approved'}));
+  return result.rows.map(m=>({resourceType:'business',resourceId:m.resource_id,role:m.role,status:m.status}));
+ }
+ async accountKycStatus(subject:string){
+  const result=await this.pool.query<{status:string;rejection_reason:string|null;submitted_at:Date|null;reviewed_at:Date|null}>(
+   "SELECT status,rejection_reason,submitted_at,reviewed_at FROM account_kyc_verifications WHERE identity_subject=$1",[subject]);
+  return result.rows[0]??{status:'unverified',rejection_reason:null,submitted_at:null,reviewed_at:null};
  }
  async member(subject:string,type:ResourceType,id:string,roles:readonly string[]):Promise<boolean>{
   if(!validTypes.has(type)||!roles.length||roles.some(r=>!validRoles.has(r as ResourceRole)))return false;
-  const result=await this.pool.query(`SELECT 1 FROM resource_memberships m JOIN account_access a ON a.identity_subject=m.identity_subject JOIN user_profiles p ON p.identity_subject=m.identity_subject WHERE m.identity_subject=$1 AND m.resource_type=$2 AND m.resource_id=$3::uuid AND m.role=ANY($4::varchar[]) AND m.active=true AND a.suspended=false AND p.suspended=false AND (m.resource_type<>'business' OR EXISTS (SELECT 1 FROM business_onboarding b WHERE b.id=m.resource_id AND b.status='approved')) LIMIT 1`,[subject,type,id,roles]);
+  const result=await this.pool.query(`SELECT 1 FROM resource_memberships m JOIN account_access a ON a.identity_subject=m.identity_subject JOIN user_profiles p ON p.identity_subject=m.identity_subject WHERE m.identity_subject=$1 AND m.resource_type=$2 AND m.resource_id=$3::uuid AND m.role=ANY($4::varchar[]) AND m.active=true AND a.suspended=false AND p.suspended=false AND (m.resource_type<>'business' OR EXISTS (SELECT 1 FROM business_onboarding b WHERE b.id=m.resource_id AND (b.status='approved' OR (m.role='owner' AND b.status IN ('pending','rejected'))))) LIMIT 1`,[subject,type,id,roles]);
   return result.rowCount===1;
  }
  /** Trusted identity event handler. Default is suspended until an authorized onboarding decision. */

@@ -1,7 +1,10 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/theme/faji_colors.dart';
+import '../../../../core/theme/faji_tokens.dart';
 
 class FloatingHomeNav extends StatefulWidget {
   const FloatingHomeNav({
@@ -27,7 +30,7 @@ class _FloatingHomeNavState extends State<FloatingHomeNav>
     with SingleTickerProviderStateMixin {
   late final AnimationController _animation = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 280),
+    duration: FajiMotion.standard,
   );
   bool _open = false;
 
@@ -40,6 +43,7 @@ class _FloatingHomeNavState extends State<FloatingHomeNav>
   void _toggle() {
     HapticFeedback.lightImpact();
     setState(() => _open = !_open);
+    _syncMotion();
     if (_open) {
       _animation.forward();
     } else {
@@ -50,93 +54,124 @@ class _FloatingHomeNavState extends State<FloatingHomeNav>
   void _close() {
     if (!_open) return;
     setState(() => _open = false);
+    _syncMotion();
     _animation.reverse();
   }
 
+  void _syncMotion() {
+    _animation.duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : FajiMotion.standard;
+  }
+
   void _navigate(VoidCallback callback) {
+    if (!_open) return;
     _close();
     callback();
   }
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 310,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          if (_open)
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: _close,
-                child: const SizedBox.expand(),
-              ),
-            ),
-          if (widget.showQuickActions) ...[
-            _QuickAction(
-              bottom: 238,
-              visible: _open,
-              label: '✦  Plan For Me',
-              primary: true,
-              onTap: () => _navigate(widget.onPlanForMe),
-            ),
-            _QuickAction(
-              bottom: 170,
-              visible: _open,
-              label: 'Browse Plans',
-              primary: false,
-              onTap: () => _navigate(widget.onBrowsePlans),
-            ),
-          ],
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: _NavigationBar(
-              currentItem: widget.currentItem,
-              onTap: widget.onNavigation,
-            ),
-          ),
-          if (widget.showQuickActions)
-            Positioned(
-              right: 26,
-              bottom: 90,
-              child: Material(
-              color: const Color(0xff202020),
-              elevation: 8,
-              shadowColor: Colors.black87,
-              shape: const CircleBorder(),
-              child: InkWell(
-                onTap: _toggle,
-                customBorder: const CircleBorder(),
-                child: AnimatedBuilder(
-                  animation: _animation,
-                  builder: (context, child) => Transform.rotate(
-                    angle: _animation.value * .785,
-                    child: child,
+    final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
+    final navBottom = 12.0 + safeBottom;
+    final fabBottom = navBottom + 82;
+    final quickActionBottom = fabBottom + 66;
+
+    return PopScope<Object?>(
+      canPop: !_open,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
+      child: SizedBox.expand(
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            if (_open)
+              Positioned.fill(
+                child: Semantics(
+                  label: 'Dismiss plan actions',
+                  button: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _close,
+                    child: const ColoredBox(color: Color(0x52000000)),
                   ),
-                  child: SizedBox(
-                    width: 68,
-                    height: 68,
-                    child: DecoratedBox(
-                      decoration: const ShapeDecoration(
-                        shape: CircleBorder(
-                          side: BorderSide(color: Color(0xff363636)),
+                ),
+              ),
+            if (widget.showQuickActions) ...[
+              _QuickAction(
+                bottom: quickActionBottom + 56,
+                visible: _open,
+                label: 'Plan For Me',
+                primary: true,
+                onTap: () => _navigate(widget.onPlanForMe),
+              ),
+              _QuickAction(
+                bottom: quickActionBottom,
+                visible: _open,
+                label: 'Browse Plans',
+                primary: false,
+                onTap: () => _navigate(widget.onBrowsePlans),
+              ),
+              Positioned(
+                right: 28,
+                bottom: fabBottom,
+                child: Semantics(
+                  button: true,
+                  label: _open ? 'Close plan actions' : 'Open plan actions',
+                  child: Tooltip(
+                    message: _open ? 'Close actions' : 'Plan actions',
+                    child: Material(
+                      color: FajiColors.surface.withValues(alpha: .97),
+                      shape: const CircleBorder(),
+                      elevation: 8,
+                      shadowColor: const Color(0x33000000),
+                      child: InkWell(
+                        key: const ValueKey('home-plan-actions-toggle'),
+                        onTap: _toggle,
+                        customBorder: const CircleBorder(),
+                        child: SizedBox.square(
+                          dimension: 56,
+                          child: AnimatedRotation(
+                            turns: _open ? .125 : 0,
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : FajiMotion.standard,
+                            child: Icon(
+                              _open ? Icons.close : Icons.add,
+                              semanticLabel: _open
+                                  ? 'Close plan actions'
+                                  : 'Open plan actions',
+                              color: FajiColors.primary,
+                              size: 30,
+                            ),
+                          ),
                         ),
-                      ),
-                      child: Icon(
-                        _open ? Icons.close : Icons.add,
-                        color: FajiColors.primary,
-                        size: 31,
                       ),
                     ),
                   ),
                 ),
               ),
+            ],
+            Positioned(
+              left: 24,
+              right: 24,
+              bottom: navBottom,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 380),
+                  child: _NavigationBar(
+                    currentItem: widget.currentItem,
+                    onTap: (item) {
+                      _close();
+                      widget.onNavigation(item);
+                    },
+                  ),
+                ),
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -159,41 +194,51 @@ class _QuickAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : FajiMotion.standard;
     return Positioned(
-      right: 0,
+      right: 18,
       bottom: bottom,
       child: IgnorePointer(
         ignoring: !visible,
         child: AnimatedSlide(
-          offset: visible ? Offset.zero : const Offset(0, .35),
-          duration: const Duration(milliseconds: 280),
+          offset: visible ? Offset.zero : const Offset(0, .18),
+          duration: duration,
           curve: Curves.easeOutCubic,
           child: AnimatedOpacity(
             opacity: visible ? 1 : 0,
-            duration: const Duration(milliseconds: 220),
-            child: Material(
-              color: primary ? FajiColors.primary : FajiColors.surfaceDark,
-              borderRadius: BorderRadius.circular(31),
-              elevation: 8,
-              child: InkWell(
-                onTap: onTap,
-                borderRadius: BorderRadius.circular(31),
-                child: Container(
-                  width: 139,
-                  height: 48,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(31),
-                    border: primary
-                        ? null
-                        : Border.all(color: FajiColors.borderDark, width: 2),
-                  ),
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: primary ? FontWeight.w800 : FontWeight.w700,
+            duration: duration,
+            child: Semantics(
+              button: true,
+              label: label,
+              child: Material(
+                color: primary ? FajiColors.primary : FajiColors.surface,
+                borderRadius: BorderRadius.circular(FajiRadii.pill),
+                elevation: 7,
+                child: InkWell(
+                  onTap: onTap,
+                  borderRadius: BorderRadius.circular(FajiRadii.pill),
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      minWidth: 150,
+                      minHeight: 48,
+                    ),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(FajiRadii.pill),
+                      border: primary
+                          ? null
+                          : Border.all(color: FajiColors.border),
+                    ),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        color: primary ? Colors.white : FajiColors.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
@@ -214,66 +259,94 @@ class _NavigationBar extends StatelessWidget {
   final HomeNavItem currentItem;
   final ValueChanged<HomeNavItem> onTap;
 
+  static const _items = [
+    (HomeNavItem.home, Icons.home_outlined, 'Home'),
+    (HomeNavItem.wishlist, Icons.favorite_border_rounded, 'Wishlist'),
+    (HomeNavItem.bookings, Icons.confirmation_num_outlined, 'Bookings'),
+    (HomeNavItem.profile, Icons.person_outline_rounded, 'Profile'),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    const items = [
-      (HomeNavItem.home, Icons.home_outlined, 'Home'),
-      (HomeNavItem.wishlist, Icons.favorite_border, 'Wishlist'),
-      (HomeNavItem.bookings, Icons.confirmation_num_outlined, 'Bookings'),
-      (HomeNavItem.profile, Icons.person_outline, 'Profile'),
-    ];
-    return Container(
-      height: 74,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: const Color(0xff202020),
-        borderRadius: BorderRadius.circular(37),
-        border: Border.all(color: const Color(0xff363636)),
-        boxShadow: const [
-          BoxShadow(
-            color: Colors.black87,
-            blurRadius: 22,
-            offset: Offset(0, 10),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(30),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        child: Container(
+          height: 72,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+          decoration: BoxDecoration(
+            color: (dark ? FajiColors.darkSurface : FajiColors.surface)
+                .withValues(alpha: .96),
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(
+              color: dark
+                  ? Colors.white.withValues(alpha: .08)
+                  : Colors.white.withValues(alpha: .92),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: dark ? .25 : .12),
+                blurRadius: 26,
+                offset: const Offset(0, 10),
+              ),
+              BoxShadow(
+                color: Colors.black.withValues(alpha: dark ? .16 : .05),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: items.map((item) {
-          final active = item.$1 == currentItem;
-          return Expanded(
-            child: InkWell(
-              onTap: () => onTap(item.$1),
-              borderRadius: BorderRadius.circular(24),
-              child: SizedBox(
-                height: 68,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      item.$2,
-                      size: 26,
-                      color: active
-                          ? FajiColors.primary
-                          : FajiColors.textSecondaryDark,
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      item.$3,
-                      style: TextStyle(
-                        color: active
-                            ? FajiColors.primary
-                            : FajiColors.textSecondaryDark,
-                        fontSize: 12,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+          child: Row(
+            children: _items.map((item) {
+              final selected = item.$1 == currentItem;
+              final color = selected
+                  ? FajiColors.primary
+                  : dark
+                  ? FajiColors.darkMutedForeground
+                  : const Color(0xFF9A9A9A);
+              return Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: selected,
+                  label: item.$3,
+                  child: InkWell(
+                    key: ValueKey('home-nav-${item.$1.name}'),
+                    onTap: () => onTap(item.$1),
+                    borderRadius: BorderRadius.circular(24),
+                    child: SizedBox(
+                      height: 60,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(item.$2, size: 24, color: color),
+                          const SizedBox(height: 2),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                item.$3,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  color: color,
+                                  fontSize: 10,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          );
-        }).toList(),
+              );
+            }).toList(),
+          ),
+        ),
       ),
     );
   }

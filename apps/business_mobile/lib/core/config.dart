@@ -2,34 +2,28 @@ class BusinessConfig {
   const BusinessConfig({
     this.environment = 'development',
     this.useMocks = true,
-    this.oidcIssuer = '',
-    this.oidcClientId = 'faji-business-mobile',
-    this.oidcRedirectUri = 'com.faji.business:/oauth/callback',
-    this.apiBaseUrl = '',
+    this.apiBaseUrl = 'https://api.fajify.com/api/v1',
+    this.allowedLiveAuthApiOrigin = '',
   });
 
   final String environment;
   final bool useMocks;
-  final String oidcIssuer;
-  final String oidcClientId;
-  final String oidcRedirectUri;
   final String apiBaseUrl;
+  final String allowedLiveAuthApiOrigin;
 
   static const fromBuild = BusinessConfig(
     environment: String.fromEnvironment('APP_ENV', defaultValue: 'development'),
     useMocks:
         String.fromEnvironment('USE_MOCK_SERVICES', defaultValue: 'false') ==
         'true',
-    oidcIssuer: String.fromEnvironment('OIDC_ISSUER'),
-    oidcClientId: String.fromEnvironment(
-      'OIDC_CLIENT_ID',
-      defaultValue: 'faji-business-mobile',
+    apiBaseUrl: String.fromEnvironment(
+      'API_BASE_URL',
+      defaultValue: 'https://api.fajify.com/api/v1',
     ),
-    oidcRedirectUri: String.fromEnvironment(
-      'OIDC_REDIRECT_URI',
-      defaultValue: 'com.faji.business:/oauth/callback',
+    allowedLiveAuthApiOrigin: String.fromEnvironment(
+      'ALLOW_LIVE_AUTH_API_ORIGIN',
+      defaultValue: '',
     ),
-    apiBaseUrl: String.fromEnvironment('API_BASE_URL'),
   );
 
   String? get problem {
@@ -38,23 +32,18 @@ class BusinessConfig {
     }
     if (useMocks) return null;
 
-    final issuer = Uri.tryParse(oidcIssuer);
     final api = Uri.tryParse(apiBaseUrl);
-    final redirect = Uri.tryParse(oidcRedirectUri);
-    if (!_isSafeEndpoint(issuer) ||
-        !_isSafeEndpoint(api) ||
-        issuer!.pathSegments.isEmpty ||
-        (api!.path.isNotEmpty && api.path != '/') ||
-        oidcClientId.trim().isEmpty ||
-        redirect == null ||
-        redirect.scheme != 'com.faji.business' ||
-        redirect.path != '/oauth/callback' ||
-        redirect.hasQuery ||
-        redirect.hasFragment) {
-      return 'Configure OIDC_ISSUER, API_BASE_URL, OIDC_CLIENT_ID and the registered OIDC_REDIRECT_URI before using live authentication.';
+    final allowedOrigin = Uri.tryParse(allowedLiveAuthApiOrigin);
+    if (!_isSafeEndpoint(api) ||
+        !_isSafeOrigin(allowedOrigin) ||
+        api!.origin != allowedOrigin!.origin) {
+      return 'Configure API_BASE_URL and ALLOW_LIVE_AUTH_API_ORIGIN to the approved API origin for live authentication.';
     }
     return null;
   }
+
+  bool _isSafeOrigin(Uri? uri) =>
+      _isSafeEndpoint(uri) && (uri!.path.isEmpty || uri.path == '/');
 
   bool _isSafeEndpoint(Uri? uri) =>
       uri != null &&

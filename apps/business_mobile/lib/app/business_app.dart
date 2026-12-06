@@ -1,3 +1,4 @@
+import 'package:faji_flutter_core/security_screen.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -6,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../core/business_controller.dart';
 import '../core/business_api.dart';
 import '../core/config.dart';
-import '../core/keycloak_identity_service.dart';
+import '../core/better_auth_identity_service.dart';
 import '../core/models.dart';
 import '../core/services.dart';
 import '../features/account.dart';
@@ -57,6 +58,7 @@ GoRouter businessRouter(
   BusinessController controller, {
   String? initialLocation,
   VoidCallback? onExit,
+  ValueChanged<bool>? onThemeChanged,
   bool embedded = false,
 }) {
   Widget watch(Widget Function() build) =>
@@ -125,10 +127,7 @@ GoRouter businessRouter(
       page('/login', (_) => LoginPage(controller: controller, onExit: onExit)),
       page(
         '/register',
-        (_) => IdentityHandoffPage(
-          controller: controller,
-          onExit: onExit,
-        ),
+        (_) => IdentityHandoffPage(controller: controller, onExit: onExit),
       ),
       page(
         '/access-denied',
@@ -136,9 +135,26 @@ GoRouter businessRouter(
           body: SafeArea(
             child: PageBody(
               title: 'Merchant access required',
-              subtitle: controller.error ??
+              subtitle:
+                  controller.error ??
                   'Your Faji identity is valid, but no merchant access was confirmed.',
               children: [
+                if (controller.identity is BetterAuthIdentityService)
+                  Builder(
+                    builder: (context) => TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => FajiSecurityScreen(
+                            client:
+                                (controller.identity
+                                        as BetterAuthIdentityService)
+                                    .client,
+                          ),
+                        ),
+                      ),
+                      child: const Text('Account security'),
+                    ),
+                  ),
                 FilledButton(
                   onPressed: controller.logout,
                   child: const Text('Return to login'),
@@ -151,11 +167,17 @@ GoRouter businessRouter(
       ShellRoute(
         builder: (context, state, child) => BusinessShell(
           controller: controller,
-          location: state.uri.path,
+          location: state.uri.toString(),
           child: child,
         ),
         routes: [
-          page('/dashboard', (_) => DashboardPage(controller: controller)),
+          page(
+            '/dashboard',
+            (_) => DashboardPage(
+              controller: controller,
+              onThemeChanged: onThemeChanged,
+            ),
+          ),
           page('/operations', (_) => OperationsPage(controller: controller)),
           page('/staff', (_) => StaffPage(controller: controller)),
           page(
@@ -303,10 +325,10 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
         identity: MockIdentityService(),
       );
     }
-    final identity = KeycloakIdentityService(widget.config);
-    final api = BusinessApiClient(
+    final identity = BetterAuthIdentityService(widget.config);
+    final api = BusinessApiClient.withBetterAuth(
       widget.config,
-      accessToken: identity.accessTokenForApi,
+      authClient: identity.client,
     );
     return BusinessController(
       identity: identity,
@@ -325,7 +347,7 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed && widget.config.problem == null) {
       unawaited(controller.revalidateBusinessAccess(force: true));
     }
   }
@@ -334,7 +356,7 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
     if (_leaving) return;
     _leaving = true;
     try {
-      await controller.logout();
+      if (widget.config.problem == null) await controller.logout();
       if (mounted) widget.onExit?.call();
     } finally {
       _leaving = false;
@@ -342,6 +364,10 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
   }
 
   void _back() {
+    if (widget.config.problem != null) {
+      unawaited(_exit());
+      return;
+    }
     if (router.canPop()) {
       router.pop();
       return;
@@ -369,8 +395,10 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    router.dispose();
-    if (widget.controller == null) controller.dispose();
+    if (widget.config.problem == null) {
+      router.dispose();
+      if (widget.controller == null) controller.dispose();
+    }
     super.dispose();
   }
 
@@ -404,7 +432,10 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
           if (!didPop) _back();
         },
         child: Theme(
-          data: businessTheme(fontPackage: 'faji_business'),
+          data: businessTheme(
+            fontPackage: 'faji_business',
+            darkMode: businessThemeMode == ThemeMode.dark,
+          ),
           child: ScaffoldMessenger(
             child: HeroControllerScope(
               controller: _heroes,
@@ -421,12 +452,19 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
       );
     }
     if (problem != null) {
-      return MaterialApp(theme: businessTheme(), home: errorPage);
+      return MaterialApp(
+        theme: businessTheme(),
+        darkTheme: businessTheme(darkMode: true),
+        themeMode: businessThemeMode,
+        home: errorPage,
+      );
     }
     return MaterialApp.router(
       title: 'Faji Business',
       debugShowCheckedModeBanner: false,
       theme: businessTheme(),
+      darkTheme: businessTheme(darkMode: true),
+      themeMode: businessThemeMode,
       routerConfig: router,
     );
   }
@@ -446,123 +484,189 @@ class BusinessShell extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: controller,
     builder: (context, _) {
-      final index = destinations.indexWhere(
-        (path) => location == path || location.startsWith('$path/'),
-      );
+      final orderScanner = location == '/scan?type=order';
+      final index = orderScanner
+          ? destinations.indexOf('/orders')
+          : destinations.indexWhere(
+              (path) => location == path || location.startsWith('$path/'),
+            );
       final selected = index < 0 ? 0 : index;
       return LayoutBuilder(
         builder: (context, constraints) {
+          final theme = Theme.of(context);
+          final tokens = context.businessTokens;
           final wide = constraints.maxWidth >= 760;
           return Scaffold(
-            appBar: AppBar(
-              toolbarHeight: 80,
-              backgroundColor: surface,
-              titleSpacing: 16,
-              title: Row(
-                children: [
-                  const CircleAvatar(
-                    backgroundColor: brand,
-                    foregroundColor: Colors.white,
-                    child: Text('D'),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: PopupMenuButton<String>(
-                      tooltip: controller.isSample
-                          ? 'Switch sample data'
-                          : 'Select business or branch',
-                      enabled: !controller.busy,
-                      onSelected: (value) {
-                        if (controller.isSample) {
-                          controller.selectBusiness(value);
-                        } else if (value.startsWith('business:')) {
-                          controller.selectBusiness(value.substring(9));
-                        } else {
-                          controller.selectBranch(value);
-                        }
-                      },
-                      itemBuilder: (_) => controller.isSample
-                          ? const [
-                              PopupMenuItem(
-                                value: 'demo-lagos',
-                                child: Text('Sample · Lagos'),
-                              ),
-                              PopupMenuItem(
-                                value: 'demo-island',
-                                child: Text('Sample · Island'),
-                              ),
-                            ]
-                          : [
-                              for (final business
-                                  in (controller.account?.businessMemberships ??
-                                          {})
-                                      .toList()
-                                    ..sort())
-                                PopupMenuItem(
-                                  value: 'business:$business',
-                                  child: Text(
-                                    'Business · ${business.substring(0, business.length < 8 ? business.length : 8)}',
+            appBar: orderScanner
+                ? null
+                : AppBar(
+                    toolbarHeight: tokens.toolbarHeight,
+                    titleSpacing: tokens.toolbarTitleSpacing,
+                    title: Row(
+                      children: [
+                        Container(
+                          width: tokens.avatarSize,
+                          height: tokens.avatarSize,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary,
+                            borderRadius: BorderRadius.circular(
+                              tokens.radius12,
+                            ),
+                          ),
+                          child: Text(
+                            'D',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: theme.colorScheme.onPrimary,
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: tokens.spacing10),
+                        Expanded(
+                          child: PopupMenuButton<String>(
+                            tooltip: controller.isSample
+                                ? 'Switch sample data'
+                                : 'Select business or branch',
+                            enabled: !controller.busy,
+                            onSelected: (value) {
+                              if (controller.isSample) {
+                                controller.selectBusiness(value);
+                              } else if (value.startsWith('business:')) {
+                                controller.selectBusiness(value.substring(9));
+                              } else {
+                                controller.selectBranch(value);
+                              }
+                            },
+                            itemBuilder: (_) => controller.isSample
+                                ? const [
+                                    PopupMenuItem(
+                                      value: 'demo-lagos',
+                                      child: Text('Sample · Lagos'),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'demo-island',
+                                      child: Text('Sample · Island'),
+                                    ),
+                                  ]
+                                : [
+                                    for (final business
+                                        in (controller
+                                                    .account
+                                                    ?.businessMemberships ??
+                                                {})
+                                            .toList()
+                                          ..sort())
+                                      PopupMenuItem(
+                                        value: 'business:$business',
+                                        child: Text(
+                                          'Business · ${business.substring(0, business.length < 8 ? business.length : 8)}',
+                                        ),
+                                      ),
+                                    for (final branch in controller.branches)
+                                      PopupMenuItem(
+                                        value: branch.id,
+                                        child: Text('Branch · ${branch.name}'),
+                                      ),
+                                  ],
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        controller.businessName,
+                                        style: theme.textTheme.labelLarge,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    Icon(
+                                      Icons.expand_more,
+                                      size: tokens.spacing16,
+                                    ),
+                                  ],
+                                ),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.circle,
+                                      size: tokens.businessStatusDotSize,
+                                      color: tokens.success,
+                                    ),
+                                    SizedBox(width: tokens.spacing4),
+                                    Text(
+                                      'Open for business',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(color: tokens.success),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    actions: [
+                      IconButton(
+                        tooltip: 'Notifications',
+                        onPressed: () => context.go('/notifications'),
+                        style: IconButton.styleFrom(
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.surfaceContainerHighest,
+                          shape: const CircleBorder(),
+                          fixedSize: Size(
+                            tokens.actionButtonSize,
+                            tokens.actionButtonSize,
+                          ),
+                          padding: EdgeInsets.zero,
+                        ),
+                        icon: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            const Icon(Icons.notifications_none),
+                            Positioned(
+                              top: -1,
+                              right: -1,
+                              child: Container(
+                                width: tokens.unreadDotSize,
+                                height: tokens.unreadDotSize,
+                                decoration: BoxDecoration(
+                                  color: tokens.unreadDotColor,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.surface,
+                                    width: tokens.borderWidth,
                                   ),
                                 ),
-                              for (final branch in controller.branches)
-                                PopupMenuItem(
-                                  value: branch.id,
-                                  child: Text('Branch · ${branch.name}'),
-                                ),
-                            ],
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  controller.businessName,
-                                  style: const TextStyle(fontSize: 14),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
                               ),
-                              const Icon(Icons.expand_more, size: 16),
-                            ],
-                          ),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.circle,
-                                size: 6,
-                                color: controller.isSample ? good : brand,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                controller.isSample
-                                    ? 'Sample data'
-                                    : 'Live business API',
-                                style: TextStyle(
-                                  color: controller.isSample ? good : brand,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                      IconButton(
+                        tooltip: 'Profile and settings',
+                        onPressed: () => context.go('/profile'),
+                        style: IconButton.styleFrom(
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.surfaceContainerHighest,
+                          shape: const CircleBorder(),
+                          fixedSize: Size(
+                            tokens.actionButtonSize,
+                            tokens.actionButtonSize,
+                          ),
+                          padding: EdgeInsets.zero,
+                        ),
+                        icon: const Icon(Icons.settings_outlined),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              actions: [
-                IconButton(
-                  tooltip: 'Notifications',
-                  onPressed: () => context.go('/notifications'),
-                  icon: const Icon(Icons.notifications_none),
-                ),
-                IconButton(
-                  tooltip: 'Profile and settings',
-                  onPressed: () => context.go('/profile'),
-                  icon: const Icon(Icons.settings_outlined),
-                ),
-              ],
-            ),
             body: SafeArea(
               top: false,
               child: Row(
@@ -583,37 +687,40 @@ class BusinessShell extends StatelessWidget {
                   Expanded(
                     child: Column(
                       children: [
-                        Container(
-                          color: brand.withValues(alpha: .06),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 2,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  controller.isSample
-                                      ? 'DEMO · Sample data'
-                                      : 'LIVE · Server-authoritative business data',
-                                  style: const TextStyle(
-                                    color: muted,
-                                    fontSize: 11,
+                        if (!orderScanner)
+                          Container(
+                            color: brand.withValues(alpha: .06),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 2,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    controller.isSample
+                                        ? 'DEMO · Sample data'
+                                        : 'LIVE · Server-authoritative business data',
+                                    style: TextStyle(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                      fontSize: 11,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (controller.isSample)
-                                TextButton(
-                                  onPressed: () =>
-                                      demoControls(context, controller),
-                                  child: const Text(
-                                    'Demo controls',
-                                    style: TextStyle(fontSize: 11),
+                                if (controller.isSample)
+                                  TextButton(
+                                    onPressed: () =>
+                                        demoControls(context, controller),
+                                    child: const Text(
+                                      'Demo controls',
+                                      style: TextStyle(fontSize: 11),
+                                    ),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
                         if (controller.error != null &&
                             controller.state != LoadState.error)
                           Padding(
@@ -632,7 +739,7 @@ class BusinessShell extends StatelessWidget {
                 ],
               ),
             ),
-            bottomNavigationBar: wide
+            bottomNavigationBar: wide || orderScanner
                 ? null
                 : NavigationBar(
                     selectedIndex: selected,
@@ -655,68 +762,121 @@ class BusinessShell extends StatelessWidget {
   );
 }
 
-Future<void> demoControls(
-  BuildContext context,
-  BusinessController c,
-) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  builder: (sheet) => SafeArea(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'Demo controls',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+Future<void> demoControls(BuildContext context, BusinessController c) {
+  final orderCode = TextEditingController();
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (sheet) {
+      void testOrderScan(String value) {
+        final result = c.scan(order: true, code: value.trim());
+        Navigator.pop(sheet);
+        preview(context, 'Order scan test', result);
+      }
+
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Demo controls',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Use these controls to inspect loading, empty and error states. Changes are local to this session.',
+                style: TextStyle(color: muted),
+              ),
+              if (c.isSample) ...[
+                const SizedBox(height: 16),
+                const Text(
+                  'Order scanner tests',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('demo-order-sample-code'),
+                        controller: orderCode,
+                        decoration: const InputDecoration(
+                          hintText: 'Sample order code',
+                          isDense: true,
+                        ),
+                        onSubmitted: testOrderScan,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () => testOrderScan(orderCode.text),
+                      child: const Text('Check'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final entry in const {
+                      'Valid': 'order-1',
+                      'Invalid': 'INVALID',
+                      'Already used': 'USED',
+                      'Failure': 'FAIL',
+                    }.entries)
+                      OutlinedButton(
+                        onPressed: () => testOrderScan(entry.value),
+                        child: Text(entry.key),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
+              for (final scenario in DemoScenario.values)
+                ListTile(
+                  title: Text('Load ${scenario.name} scenario'),
+                  enabled: !c.busy,
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    c.scenario(scenario);
+                  },
+                ),
+              ListTile(
+                title: const Text('Fail next sample write'),
+                enabled: !c.busy && c.repository is MockBusinessRepository,
+                onTap: () {
+                  (c.repository as MockBusinessRepository).failNextWrite = true;
+                  Navigator.pop(sheet);
+                  preview(
+                    context,
+                    'Failure armed',
+                    'The next menu, order or service change will fail without changing its data.',
+                  );
+                },
+              ),
+              ListTile(
+                title: const Text('Reset sample data'),
+                enabled: !c.busy,
+                onTap: () {
+                  Navigator.pop(sheet);
+                  c.reset();
+                },
+              ),
+              ListTile(
+                title: const Text('Log Out'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  c.logout();
+                },
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          const Text(
-            'Use these controls to inspect loading, empty and error states. Changes are local to this session.',
-            style: TextStyle(color: muted),
-          ),
-          const SizedBox(height: 12),
-          for (final scenario in DemoScenario.values)
-            ListTile(
-              title: Text('Load ${scenario.name} scenario'),
-              enabled: !c.busy,
-              onTap: () {
-                Navigator.pop(sheet);
-                c.scenario(scenario);
-              },
-            ),
-          ListTile(
-            title: const Text('Fail next sample write'),
-            enabled: !c.busy && c.repository is MockBusinessRepository,
-            onTap: () {
-              (c.repository as MockBusinessRepository).failNextWrite = true;
-              Navigator.pop(sheet);
-              preview(
-                context,
-                'Failure armed',
-                'The next menu, order or service change will fail without changing its data.',
-              );
-            },
-          ),
-          ListTile(
-            title: const Text('Reset sample data'),
-            enabled: !c.busy,
-            onTap: () {
-              Navigator.pop(sheet);
-              c.reset();
-            },
-          ),
-          ListTile(
-            title: const Text('Log Out'),
-            onTap: () {
-              Navigator.pop(sheet);
-              c.logout();
-            },
-          ),
-        ],
-      ),
-    ),
-  ),
-);
+        ),
+      );
+    },
+  ).whenComplete(orderCode.dispose);
+}

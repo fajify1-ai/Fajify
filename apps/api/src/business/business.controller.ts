@@ -5,6 +5,7 @@ import {Type} from 'class-transformer';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {ResourceGuard,RequireResource} from '../auth/resource.guard';
+import {RequireAccountType} from '../auth/account-type.policy';
 import {BusinessService} from './business.service';
 import type {VerifiedIdentity} from '../auth/identity.types';
 class BranchInput{
@@ -45,9 +46,10 @@ class OrderInput{
 class OrderTransition { @ApiProperty({enum:['accepted','preparing','ready','fulfilled','cancelled']}) @IsIn(['accepted','preparing','ready','fulfilled','cancelled']) status!:'accepted'|'preparing'|'ready'|'fulfilled'|'cancelled'; }
 class ReservationTransition { @ApiProperty({enum:['checked_in','completed','cancelled']}) @IsIn(['checked_in','completed','cancelled']) status!:'checked_in'|'completed'|'cancelled'; }
 type Request={identity:VerifiedIdentity};
-@ApiTags('merchant-operations') @ApiBearerAuth('keycloak')
+@ApiTags('merchant-operations') @ApiBearerAuth('session')
 @Controller({path:'businesses/:businessId',version:'1'})
 @UseGuards(IdentityGuard,AccountGuard,ResourceGuard)
+@RequireAccountType('business')
 export class BusinessController{
  constructor(@Inject(BusinessService)private readonly service:BusinessService){}
  @Post('branches') @RequireResource('business','businessId','owner','manager')
@@ -78,6 +80,8 @@ export class BusinessController{
  placeOrder(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:OrderInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:OrderInput){return this.service.placeOrder(r.identity.subject,b,v,i);}
  @Get('branches/:branchId/orders') @RequireResource('business','businessId','owner','manager','staff')
  orders(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string){return this.service.orders(r.identity.subject,b,v);}
+ @Get('branches/:branchId/orders/:id') @RequireResource('business','businessId','owner','manager','staff')
+ order(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Param('id',new ParseUUIDPipe())id:string){return this.service.orderDetail(r.identity.subject,b,v,id);}
  @Patch('branches/:branchId/orders/:id/status') @RequireResource('business','businessId','owner','manager','staff')
  @ApiBody({type:OrderTransition})
  orderStatus(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Param('id',new ParseUUIDPipe())id:string,@Body(new ValidationPipe({expectedType:OrderTransition,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:OrderTransition){return this.service.orderStatus(r.identity.subject,b,v,id,i.status);}

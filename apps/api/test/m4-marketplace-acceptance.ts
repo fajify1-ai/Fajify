@@ -24,7 +24,7 @@ const merchant=new BusinessService(runtime,new AccessService(runtime)),manage=ne
 let business:string,branch:string,product:string,service:string,pack:string;
 const originalHosts=process.env.PUBLIC_MEDIA_HOSTS;
 before(async()=>{
- assert.match(process.env.FAJI_DISPOSABLE_DATABASE??'',/^fajify_m4_test_[a-z0-9_]+$/);
+ assert.match(process.env.FAJI_DISPOSABLE_DATABASE??'',/^fajify_m[345]_test_[a-z0-9_]+$/);
  await assertDisposable(admin);await assertDisposable(runtime);
  for(const subject of [owner,a,b]){
   await admin.query('INSERT INTO user_profiles(identity_subject,suspended) VALUES($1,false)',[subject]);
@@ -57,6 +57,8 @@ test('Browse Plans obeys currency, guest/date/budget filters and quotes exact ad
  await market.configurePackage(identity(owner),business,branch,pack,{pricingModel:'per_guest',minGuests:2,maxGuests:4,addOns:[{catalogueId:product,maxQuantity:2}]});
  const startsAt=new Date(Date.now()+86400000).toISOString();
  await merchant.createSlot(owner,business,branch,{catalogueId:pack,startsAt,endsAt:new Date(Date.now()+90000000).toISOString(),capacity:4});
+ const anyGuestQuery=Object.assign(new PlanQuery(),{maxBudgetMinor:'20000',branchId:branch});
+ assert.ok((await market.plans(anyGuestQuery)).items.some(v=>v.id===pack&&v.groupTotalMinor==='20000'));
  const query=Object.assign(new PlanQuery(),{guests:2,minBudgetMinor:'20000',maxBudgetMinor:'20000',startsAt,branchId:branch});
  assert.ok((await market.plans(query)).items.some(v=>v.id===pack&&v.groupTotalMinor==='20000'));
  assert.ok(!(await market.plans({...query,maxBudgetMinor:'19999',minBudgetMinor:'0'})).items.some(v=>v.id===pack));

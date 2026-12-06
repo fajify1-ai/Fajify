@@ -29,7 +29,8 @@ class BusinessIdentity {
   final Set<String> businessMemberships;
   final Map<String, String> membershipRoles;
 
-  bool get canAccessBusiness => businessMemberships.isNotEmpty;
+  bool get canAccessBusiness =>
+      roles.contains('merchant') && businessMemberships.isNotEmpty;
 
   factory BusinessIdentity.fromAuthResponse(Object? payload) {
     if (payload is! Map<String, dynamic> ||
@@ -49,7 +50,9 @@ class BusinessIdentity {
                   membership['resourceId'] is! String ||
                   (membership['resourceId'] as String).isEmpty ||
                   membership['role'] is! String ||
-                  membership['status'] is! String;
+                  !const {'pending', 'approved', 'rejected'}.contains(
+                    membership['status'],
+                  );
             }))) {
       throw const FormatException('Invalid membership response.');
     }
@@ -59,9 +62,12 @@ class BusinessIdentity {
         in (rawMemberships as List? ?? const []).cast<Map<String, dynamic>>()) {
       final resourceId = membership['resourceId'] as String;
       final role = membership['role'] as String;
+      final status = membership['status'] as String;
       if (membership['resourceType'] == 'business' &&
-          membership['status'] == 'approved' &&
-          const {'owner', 'manager', 'staff'}.contains(role)) {
+          const {'owner', 'manager', 'staff'}.contains(role) &&
+          (status == 'approved' ||
+              (role == 'owner' &&
+                  const {'pending', 'rejected'}.contains(status)))) {
         membershipRoles[resourceId] = role;
       }
     }
@@ -298,18 +304,49 @@ BusinessSnapshot fixtures(String businessId) {
       ),
     ]),
     menu: List.unmodifiable(const [
-      MenuItem('menu-1', 'Grilled Snapper', 'Mains', 2200000),
-      MenuItem('menu-2', 'Jollof Rice', 'Mains', 700000),
-      MenuItem('menu-3', 'Suya Platter', 'Starters', 1200000),
+      MenuItem(
+        'menu-1',
+        'Grilled Snapper',
+        'Mains',
+        2200000,
+        imageAsset: 'assets/menu/grilled-snapper.jpg',
+      ),
+      MenuItem(
+        'menu-2',
+        'Jollof Rice',
+        'Mains',
+        700000,
+        imageAsset: 'assets/menu/jollof-rice.jpg',
+      ),
+      MenuItem(
+        'menu-3',
+        'Suya Platter',
+        'Starters',
+        1200000,
+        imageAsset: 'assets/menu/suya-platter.jpg',
+      ),
       MenuItem(
         'menu-4',
         'Mocktail Pitcher',
         'Drinks',
         400000,
         available: false,
+        imageAsset: 'assets/menu/drinks.jpg',
       ),
-      MenuItem('menu-5', 'Champagne 750ml', 'Drinks', 4500000),
-      MenuItem('menu-6', 'Dessert Platter', 'Desserts', 850000),
+      MenuItem(
+        'menu-5',
+        'Champagne 750ml',
+        'Drinks',
+        4500000,
+        imageAsset: 'assets/menu/drinks.jpg',
+      ),
+      MenuItem(
+        'menu-6',
+        'Dessert Platter',
+        'Desserts',
+        850000,
+        imageAsset: 'assets/menu/dessert.jpg',
+      ),
     ]),
     services: List.unmodifiable(const [
       BusinessCapability(
