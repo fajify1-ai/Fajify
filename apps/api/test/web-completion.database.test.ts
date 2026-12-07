@@ -73,14 +73,16 @@ test('business evidence uploads are encrypted, bounded and approval requires eac
  const stored=(await owner.query('SELECT ciphertext FROM web_verification_documents WHERE id=$1',[id])).rows[0];assert.notDeepEqual(stored.ciphertext,Buffer.from(base64,'base64'));
  assert.equal((await api().get(`${route}/${id}`).set(auth(a))).body.data.base64,base64);assert.equal((await api().get(`${route}/${id}`).set(auth(b))).status,404);assert.equal((await api().post(route).set(auth(b)).send({name:'test.png',mime:'image/png',base64})).status,404);
  assert.equal((await api().post(route).set(auth(a)).send({name:'wrong.png',mime:'image/png',base64:Buffer.from('not-a-png-document').toString('base64')})).status,400);
+ const registrationPdf=Buffer.from('%PDF-1.4\\nregistration').toString('base64');
+ assert.equal((await api().post(route).set(auth(a)).send({name:"Ada's CAC.pdf",documentType:'business_registration',mime:'application/pdf',base64:registrationPdf})).status,400);
  assert.equal((await owner.query('SELECT status FROM business_onboarding WHERE id=$1',[application])).rows[0].status,'pending');
  const photo=Buffer.from('ffd8ff112233445566','hex').toString('base64');
  for(const [name,type,mime,evidence] of [
-  ['registration.pdf','business_registration','application/pdf',Buffer.from('%PDF-1.4\\nregistration').toString('base64')],
+    ['Ada_s CAC.pdf','business_registration','application/pdf',registrationPdf],
   ['business.jpg','business_photo','image/jpeg',photo]
  ] as const){
   const uploaded=await api().post(route).set(auth(a)).send({name,documentType:type,mime,base64:evidence});
-  assert.equal(uploaded.status,200,JSON.stringify(uploaded.body));
+    assert.equal(uploaded.status,200,JSON.stringify(uploaded.body));assert.equal(uploaded.body.data.document.name,name);
  }
  await assert.doesNotReject(()=>new BusinessApprovalService(runtime).review('synthetic-admin',application,'approved'));
  assert.equal((await owner.query('SELECT status FROM business_onboarding WHERE id=$1',[application])).rows[0].status,'approved');

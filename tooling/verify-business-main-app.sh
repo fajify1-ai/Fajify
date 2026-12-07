@@ -22,14 +22,14 @@ cd apps/business_mobile
 flutter pub get
 dart format --output=none --set-exit-if-changed lib test
 flutter analyze --no-pub
-flutter test --no-pub --reporter expanded
+flutter test --no-pub --reporter expanded --dart-define=USE_MOCK_SERVICES=true
 cd ../customer_mobile
 flutter pub get
 dart format --output=none --set-exit-if-changed lib/features/auth/presentation/screens/business_login_screen.dart test integration_test
 flutter analyze --no-pub
-flutter test --no-pub --reporter expanded
+flutter test --no-pub --reporter expanded --dart-define=USE_MOCK_SERVICES=true
 if [[ -n "$device" ]]; then
-  flutter test integration_test/business_entry_test.dart -d "$device" --no-pub
+  flutter test integration_test/business_entry_test.dart -d "$device" --no-pub --dart-define=USE_MOCK_SERVICES=true
 fi
 if "$android"; then
   # Restore the normal app after the device test replaces it with a test runner.

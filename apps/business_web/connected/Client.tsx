@@ -17,6 +17,7 @@ import {SignOut} from '@faji/web-auth/form';
 import DraftOnboarding from './DraftOnboarding';
 import type {BusinessSubmission} from '../webapp/screens/BusinessOnboardingScreen';
 import {journey} from './journeys';
+import {verificationUploadPayload} from './verificationUpload';
 import {AccountVerification,ApplicationRecovery} from './ApplicationRecovery';
 import BusinessNotifications,{NotificationBell,useUnreadNotifications,type BusinessNotice} from './BusinessNotifications';
 import {MultiHours as HoursEditor,PublicProfile as PublicProfileEditor,ExperienceSettings as ExperienceEditor,SlotControls,Reports,MerchantTools} from './Features';
@@ -63,10 +64,10 @@ export default function BusinessClient({identity,experienceHref,initialTab='Home
  async function apply(draft?:BusinessSubmission&{draftRevision?:number}){
   setSubmitting(true);setRequestError('');
   try{
+   const evidence=await Promise.all((draft?.evidence??[]).map(({file,documentType})=>verificationUploadPayload(file,documentType)));
    const application=correction??(await platform<{id:string}>('business/onboarding',{displayName:draft?.businessName??'',...(draft?.draftRevision?{draftRevision:draft.draftRevision}:{})})).id;
-   for(const {file,documentType} of draft?.evidence??[]){
-    const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);
-    await journey(`business/onboarding/${application}/verification-documents`,{name:file.name,mime:file.type,documentType,base64:btoa(binary)});
+   for(const payload of evidence){
+    await journey(`business/onboarding/${application}/verification-documents`,payload);
    }
    if(correction)await platform(`business/onboarding/${correction}/resubmit`,{draftRevision:draft?.draftRevision});
    location.hash=`#notifications/${application}`;window.location.reload();

@@ -123,7 +123,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionIdentityResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17135,6 +17142,115 @@
         },
         "required": [
           "unread"
+        ]
+      },
+      "BusinessMembershipResponse": {
+        "type": "object",
+        "properties": {
+          "resourceType": {
+            "type": "string",
+            "enum": [
+              "business"
+            ]
+          },
+          "resourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "manager",
+              "staff"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ]
+          }
+        },
+        "required": [
+          "resourceType",
+          "resourceId",
+          "role",
+          "status"
+        ]
+      },
+      "AccountKycResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "unverified",
+              "pending",
+              "verified",
+              "rejected"
+            ]
+          },
+          "rejection_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "reviewed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "rejection_reason",
+          "submitted_at",
+          "reviewed_at"
+        ]
+      },
+      "SessionIdentityResponse": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "accountType": {
+            "type": "string",
+            "enum": [
+              "customer",
+              "business",
+              "admin"
+            ],
+            "nullable": true
+          },
+          "memberships": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessMembershipResponse"
+            }
+          },
+          "accountKyc": {
+            "$ref": "#/components/schemas/AccountKycResponse"
+          }
+        },
+        "required": [
+          "subject",
+          "roles",
+          "memberships",
+          "accountKyc"
         ]
       }
     }
