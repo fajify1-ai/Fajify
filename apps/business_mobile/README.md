@@ -214,3 +214,42 @@ Generate visual review PNGs separately with
 
 [Execution guide](../../docs/engineering/DEVELOPER_3A_M1_BUSINESS_GUIDE.md) ·
 [Original screenshot index](../../docs/design/business-m1/README.md)
+
+## Current integration status — 7 December 2026
+
+- Backend PR [#53](https://github.com/fajify1-ai/Fajify/pull/53) and follow-up
+  PR [#54](https://github.com/fajify1-ai/Fajify/pull/54) are merged. Current
+  `main` baseline: `b7135231c9b6cb484e829a1029b0346616c854c8`.
+- The Business Mobile integration is on
+  `feat/business-mobile-clean-integration`; draft technical-review PR
+  [#55](https://github.com/fajify1-ai/Fajify/pull/55) is open. It includes the
+  shared Better Auth response handling and the current `/api/v1/auth/me`
+  membership/KYC contract from `main`.
+- Verified on the integrated branch with Flutter 3.47.7 / Dart 3.13.5:
+  `flutter pub get`, `flutter analyze --no-pub` (zero issues), and
+  `flutter test --no-pub --reporter expanded
+  --dart-define=USE_MOCK_SERVICES=true` (70 tests passed).
+- Backend disposable database regression previously passed 25/25. No database
+  migrations are introduced by the Business Mobile PR.
+- Private HTTPS integration and physical Android/iOS acceptance remain
+  outstanding. Automated checks are not device acceptance. The original
+  blocked merchant account remains unconfirmed.
+- Remaining work: review and required CI for PR #55, then perform authorized
+  device acceptance against an approved test environment. No private
+  environment or production deployment is claimed.
+
+### Resume from a fresh clone
+
+```bash
+git clone https://github.com/fajify1-ai/Fajify.git
+cd Fajify
+git fetch origin
+git switch --track origin/feat/business-mobile-clean-integration
+cd apps/business_mobile
+flutter pub get
+flutter analyze --no-pub
+flutter test --no-pub --reporter expanded --dart-define=USE_MOCK_SERVICES=true
+```
+
+Keep local API configuration and credentials out of Git. Physical-device checks
+require an authorized Android/iOS device and an approved private HTTPS API.
