@@ -6,7 +6,7 @@ import rules from './routes.json';
 
 export function allowedRoute(path:string,method:string,audience:'customer'|'business'|'unified'|'admin') {
   if (!/^[A-Za-z0-9_/-]+$/.test(path) || path.includes('//')) return false;
-  return rules.some(rule => (rule.audience===audience||rule.audience==='both'||(audience==='unified'&&(rule.audience==='customer'||rule.audience==='business'))) && rule.method===method && new RegExp('^'+rule.path.replace(/\{[^}]+\}/g,'[A-Za-z0-9_-]+')+'$').test(path));
+  return rules.some(rule => (rule.audience===audience||rule.audience==='all'||rule.audience==='both'||(audience==='unified'&&(rule.audience==='customer'||rule.audience==='business'))) && rule.method===method && new RegExp('^'+rule.path.replace(/\{[^}]+\}/g,'[A-Za-z0-9_-]+')+'$').test(path));
 }
 function trustedWebOrigins(fallback:string) {
  const configured=process.env.FAJI_WEB_ORIGINS;
@@ -41,6 +41,8 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
   }
   const upstream=await fetch(target,{method:request.method,headers,body,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(10000)});
   if(upstream.status>=300&&upstream.status<400)throw Error('Redirect refused');
+  if(upstream.status===503&&path==='mapping/web-load')return Response.json({message:'The interactive map is unavailable. You can still use the location details on this page.'},{status:503,headers:responseHeaders});
+  if(upstream.status===503&&path==='business/onboarding/location-search')return Response.json({message:'Address lookup is unavailable. You can still use GPS or enter coordinates.'},{status:503,headers:responseHeaders});
   if(upstream.status>=500)throw Error('Service unavailable');
   if(upstream.status===204)return new Response(null,{status:204,headers:responseHeaders});
   const raw=await upstream.text();
@@ -48,6 +50,7 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
   if(raw.length>(privateDocument?7_200_000:2_000_000))throw Error('Response too large');
   if(!upstream.ok){
    let message=upstream.status===401?'Sign in to continue.':upstream.status===403?'Your account does not have permission for this operation.':upstream.status===409?'This item changed or is no longer available. Refresh and try again.':upstream.status===429?'Too many requests. Please try again later.':'The request could not be completed. Check your details and try again.';
+   if(upstream.status===429&&(path==='mapping/web-load'||path==='business/onboarding/location-search'))message='The monthly mapping allowance has been reached.';
    if(privateDocument&&upstream.status===404)message='This verification document could not be found.';
    if(path.startsWith('waitlist')&&upstream.status===403)message='This signup request was blocked. Refresh the page and try again.';
    if(path.startsWith('waitlist')&&upstream.status===400){

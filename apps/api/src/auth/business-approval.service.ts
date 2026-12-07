@@ -1,3 +1,5 @@
+import {applyApprovedLocation} from '../location/location.service';
+import {optionalCoordinates} from '../location/coordinates';
 import {BadRequestException,ConflictException,Inject,Injectable,NotFoundException} from '@nestjs/common';
 import {Pool,type PoolClient} from 'pg';
 import {createHash} from 'node:crypto';
@@ -102,6 +104,36 @@ export class BusinessApprovalService {
    if((reviewRevision??0)!==found.rows[0].review_revision)throw new ConflictException('Application changed. Reopen it before recording a decision.');
    if(decision==='approved'){
     await this.requireApprovalEvidence(client,found.rows[0].applicant_subject,id);
+    const snapshot=(await client.query<{snapshot:ReturnType<typeof applicationSnapshot>}>('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[id])).rows[0]?.snapshot;
+    if(snapshot){
+     const point=optionalCoordinates(snapshot.location.latitude,snapshot.location.longitude);
+     if(point.latitude!==undefined&&point.longitude!==undefined){
+      const branches=(await client.query<{id:string;address:string|null;active:boolean}>(
+       'SELECT id,address,active FROM business_branches WHERE business_id=$1 ORDER BY id FOR UPDATE',[id])).rows;
+      const sameAddress=branches.filter(branch=>branch.active&&branch.address?.trim().toLowerCase()===snapshot.business.address.trim().toLowerCase());
+      const setupBranch=sameAddress.length===1?sameAddress[0]:branches.length===1&&branches[0].active&&!branches[0].address?.trim()?branches[0]:undefined;
+      let branchId:string|undefined;
+      if(setupBranch){
+       const existing=(await client.query(`SELECT 1 FROM business_public_profiles WHERE branch_id=$1 AND (city IS NOT NULL OR latitude IS NOT NULL OR longitude IS NOT NULL)
+        UNION ALL SELECT 1 FROM branch_location_reviews WHERE branch_id=$1 AND status IN ('draft','pending','approved') LIMIT 1`,[setupBranch.id])).rowCount;
+       if(!existing)branchId=setupBranch.id;
+      }else if(!branches.length){
+       branchId=(await client.query<{id:string}>(`INSERT INTO business_branches(business_id,name,address,contact_email)
+        VALUES($1,$2,$3,$4) RETURNING id`,[id,snapshot.businessName,snapshot.business.address,snapshot.contact.email])).rows[0].id;
+      }
+      if(branchId){
+       const location={address:snapshot.business.address,city:snapshot.location.city,area:snapshot.location.area,
+        landmark:snapshot.location.landmark,latitude:point.latitude,longitude:point.longitude};
+       const previous={address:setupBranch?.address??null,city:null,area:'',landmark:'',latitude:null,longitude:null};
+       await applyApprovedLocation(client,id,branchId,location);
+       await client.query(`INSERT INTO branch_location_reviews(business_id,branch_id,proposed,previous,status,author,reviewer,reason,decided_at)
+        VALUES($1,$2,$3,$4,'approved',$5,$6,'Initial business approval',now())`,
+        [id,branchId,JSON.stringify(location),JSON.stringify(previous),found.rows[0].applicant_subject,actor]);
+      }
+
+     }
+    }
+
    }
    await client.query('UPDATE business_onboarding SET status=$2,reviewer_subject=$3,reviewed_at=now(),review_reason=$4 WHERE id=$1::uuid',[id,decision,actor,reason?.trim()||null]);
    if(decision==='approved'){

@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const {mkdir,readFile}=require('node:fs/promises');
 const path=require('node:path');
+const {setTimeout:delay}=require('node:timers/promises');
 
 function localOrigin(value){
  const origin=new URL(value);
@@ -68,6 +69,10 @@ async function main(){
   await customer.waitForURL('**/customer#home');
   await customer.getByPlaceholder('Search venues, events, movies...').waitFor();
   await customer.screenshot({path:path.join(out,'customer-registration-dashboard.png'),fullPage:true});
+  await customer.getByRole('button',{name:'Map',exact:true}).click();
+  await customer.getByRole('button',{name:'Map',exact:true,pressed:true}).waitFor();
+  await customer.screenshot({path:path.join(out,'customer-map-mobile.png')});
+  await customer.getByRole('button',{name:'List',exact:true}).click();
   await customer.goto(web+'/business/dashboard');
   await customer.waitForURL('**/customer#home');
   const wrongExperience=await browser.newContext();
@@ -77,8 +82,13 @@ async function main(){
   await wrongExperience.close();
 
   const businessPage=await browser.newPage();
+  const mappingRequests=[];
+  businessPage.on('request',request=>{
+   const url=new URL(request.url());
+   if(['maps.googleapis.com','maps.gstatic.com','places.googleapis.com'].includes(url.hostname)||url.pathname.endsWith('/mapping/web-load')||url.pathname.endsWith('/location-search'))mappingRequests.push(url.pathname);
+  });
   const reviewer=await browser.newPage({acceptDownloads:true});
-  const fields={category:'restaurant',services:['reservations','ordering'],scale:'small',fullName:'Synthetic Review Contact',email:'synthetic-contact@example.test',phone:'+2348012345678',regNum:'SYNTH-2026-17',bizAddr:'12 Synthetic Street',city:'Lagos',lga:'Lekki',landmark:'Synthetic landmark'};
+  const fields={category:'restaurant',services:['reservations','ordering'],scale:'small',fullName:'Synthetic Review Contact',email:'synthetic-contact@example.test',phone:'+2348012345678',regNum:'SYNTH-2026-17',bizAddr:'12 Synthetic Street',city:'Lagos',lga:'Lekki',landmark:'Synthetic landmark',latitude:6.5244,longitude:3.3792};
   const name=`Synthetic Review Restaurant ${randomUUID().slice(0,8)}`;
   const email=`review-business-${randomUUID()}@example.test`;
   await businessPage.goto(web+'/business/register');
@@ -96,7 +106,44 @@ async function main(){
 
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=','base64');
   await platform(businessPage,web,'business/onboarding/account/kyc/documents',200,'POST',{name:'synthetic-id.png',mime:'image/png',base64:png.toString('base64')});
-  const saved=await platform(businessPage,web,'business/onboarding/draft/current',200,'PUT',{revision:0,step:8,businessName:name,fields:JSON.stringify(fields)});
+  await platform(businessPage,web,'business/onboarding/draft/current',200,'PUT',{revision:0,step:7,businessName:name,fields:JSON.stringify(fields)});
+  await businessPage.goto(web+'/business/dashboard#onboarding');
+  const picker=businessPage.getByRole('region',{name:'Select business location'});
+  await picker.getByRole('button',{name:'Use my location'}).click();
+  await picker.getByText('Location access was denied or unavailable.',{exact:false}).waitFor();
+  await picker.getByText('Enter coordinates',{exact:true}).click();
+  await picker.getByLabel('Latitude',{exact:true}).fill('91');
+  await picker.getByLabel('Longitude',{exact:true}).fill('0');
+  await picker.getByRole('button',{name:'Use coordinates'}).click();
+  await picker.getByText(/Enter a latitude/).waitFor();
+  await picker.getByLabel('Latitude',{exact:true}).fill('0');
+  await picker.getByRole('button',{name:'Use coordinates'}).click();
+  const savedCoordinates=(latitude,longitude)=>businessPage.waitForResponse(response=>{
+   if(!response.url().endsWith('/api/platform/business/onboarding/draft/current')||response.request().method()!=='PUT'||!response.ok())return false;
+   const point=JSON.parse(response.request().postDataJSON().fields);
+   return point.latitude===latitude&&point.longitude===longitude;
+  });
+  const manualSave=savedCoordinates(0,0);
+  await picker.getByRole('button',{name:'Confirm location'}).click();
+  await manualSave;
+  const manual=await platform(businessPage,web,'business/onboarding/draft/current',200);
+  assert.equal(JSON.parse(manual.data.fields).latitude,0);
+  assert.equal(JSON.parse(manual.data.fields).longitude,0);
+  assert.deepEqual(mappingRequests,[]);
+  await businessPage.context().grantPermissions(['geolocation'],{origin:web});
+  await businessPage.context().setGeolocation({latitude:fields.latitude,longitude:fields.longitude});
+  await picker.getByRole('button',{name:'Use my location'}).click();
+  const autosave=savedCoordinates(fields.latitude,fields.longitude);
+  await picker.getByRole('button',{name:'Confirm location'}).click();
+  await autosave;
+  await picker.getByText('Business location confirmed.').waitFor();
+  await businessPage.screenshot({path:path.join(out,'business-location-picker.png')});
+  const draft=await platform(businessPage,web,'business/onboarding/draft/current',200);
+  assert.equal(JSON.parse(draft.data.fields).latitude,fields.latitude);
+  assert.equal(JSON.parse(draft.data.fields).longitude,fields.longitude);
+  assert.deepEqual(mappingRequests,[]);
+  await businessPage.goto(web+'/business/dashboard');
+  const saved=await platform(businessPage,web,'business/onboarding/draft/current',200,'PUT',{revision:draft.revision,step:8,businessName:name,fields:JSON.stringify(fields)});
   const application=await platform(businessPage,web,'business/onboarding',201,'POST',{displayName:name,draftRevision:saved.revision});
   const evidence=`business/onboarding/${application.id}/verification-documents`;
   const pdf=samplePdf();
@@ -110,8 +157,8 @@ async function main(){
   assert.equal(await businessPage.getByRole('region',{name:'Verification notifications'}).count(),0);
   await bell.click();
   const notifications=businessPage.getByRole('region',{name:'Verification notifications'});
-  await notifications.getByText('Business verification: Pending').waitFor();
-  await notifications.getByText('Account identity: pending').waitFor();
+  await notifications.getByText('Business verification: Under review').waitFor();
+  await notifications.getByText('Account identity: Under review').waitFor();
   assert.equal(await businessPage.locator('.merchant-shell').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(11, 11, 11)');
   assert.equal(await notifications.getByRole('article').first().evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(25, 25, 25)');
   await businessPage.setViewportSize({width:390,height:900});
@@ -136,6 +183,9 @@ async function main(){
   await reviewer.getByRole('row').filter({hasText:name}).getByRole('button',{name:'Review',exact:true}).click();
   const dialog=reviewer.getByRole('dialog');
   await dialog.getByText(fields.regNum,{exact:true}).waitFor();
+  await dialog.getByRole('heading',{name:'Submitted location'}).waitFor();
+  await dialog.getByText(`${fields.latitude}, ${fields.longitude}`,{exact:true}).scrollIntoViewIfNeeded();
+  await reviewer.screenshot({path:path.join(out,'admin-submitted-location.png')});
   assert.equal(await dialog.locator('pre').count(),0);
   assert.equal(await dialog.getByText('Governance review',{exact:true}).count(),0);
   assert.equal(await dialog.getByRole('button',{name:'Approve business'}).isEnabled(),false);
@@ -200,7 +250,41 @@ async function main(){
   await approvalDecision.waitFor({state:'hidden'});
   const approved=await platform(businessPage,web,'business/onboarding/applications/mine',200);
   assert.equal(approved.items.find(item=>item.id===application.id).status,'approved');
-  console.log('PASS browser registration, verified session refresh, large private PDF retrieval, canvas PDF and image previews, original download, ineligible approval, responsive Admin review, rejection, KYC, resubmission and approval');
+  const branches=await platform(businessPage,web,`businesses/${application.id}/branches`,200);
+  const branch=branches.find(item=>item.name===name);
+  assert.ok(branch);
+  const locationPath=`businesses/${application.id}/branches/${branch.id}/location`;
+  await businessPage.goto(web+'/business/dashboard');
+  await businessPage.getByRole('button',{name:'Settings',exact:true}).click();
+  await businessPage.getByRole('button',{name:'Location & Contact',exact:true}).click();
+  await businessPage.getByRole('heading',{name:'Branch location'}).waitFor();
+  const replacement='15 Synthetic Street';
+  await businessPage.getByLabel('Address',{exact:true}).fill(replacement);
+  const submittedLocation=businessPage.waitForResponse(response=>response.url().includes('/location/')&&response.url().endsWith('/submit'));
+  await businessPage.getByRole('button',{name:'Submit for review'}).click();
+  assert.equal((await submittedLocation).status(),201);
+  const pendingLocation=await platform(businessPage,web,locationPath,200);
+  assert.equal(pendingLocation.approved.address,fields.bizAddr);
+  assert.equal(pendingLocation.proposal.proposed.address,replacement);
+  await reviewer.getByRole('button',{name:'Refresh location reviews',exact:true}).click();
+  await reviewer.getByRole('button',{name:`Review ${name}`,exact:true}).click();
+  await reviewer.getByRole('heading',{name:'Current location',exact:true}).waitFor();
+  await reviewer.getByRole('heading',{name:'Proposed location',exact:true}).scrollIntoViewIfNeeded();
+  await reviewer.screenshot({path:path.join(out,'admin-branch-location-review.png')});
+  await reviewer.getByLabel('Decision reason').fill('Synthetic branch location verified.');
+  const approveLocation=async()=>{
+   const decision=reviewer.waitForResponse(response=>response.url().endsWith('/location-reviews/'+pendingLocation.proposal.id+'/decision'));
+   await reviewer.getByRole('button',{name:'Approve location'}).click();
+   return (await decision).status();
+  };
+  let locationStatus=await approveLocation();
+  if(locationStatus===429){
+   await delay(61_000);
+   locationStatus=await approveLocation();
+  }
+  assert.equal(locationStatus,201);
+  assert.equal((await platform(businessPage,web,locationPath,200)).approved.address,replacement);
+  console.log('PASS browser registration, verified session refresh, large private PDF retrieval, canvas PDF and image previews, original download, ineligible approval, responsive Admin review, rejection, KYC, resubmission, approval, and reviewed branch location changes');
  }finally{await browser.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

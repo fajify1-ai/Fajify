@@ -37,6 +37,7 @@ import {Badge} from '../../components/ui/badge';
 import {Button} from '../../components/ui/button';
 import {Card,CardContent,CardDescription,CardHeader,CardTitle} from '../../components/ui/card';
 import {Checkbox} from '../../components/ui/checkbox';
+import LocationReviews from '../../components/admin/LocationReviews';
 import {BusinessReviewDetails,approvalRequirements} from '../../components/admin/BusinessReviewDetails';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '../../components/ui/dialog';
 import {Skeleton} from '../../components/ui/skeleton';
@@ -336,6 +337,7 @@ export default function Console(){
    <p className="sr-only" aria-live="polite">{activitySummary} operational records loaded.</p>
   </div>}
 
+  {activeView==='applications'&&<LocationReviews/>}
   {activeView==='applications'&&<QueueSection title="Business application queue" description="Applications returned by the platform review endpoint. Decisions are recorded individually and require explicit confirmation." loading={applications.loading} error={applications.error} onRetry={()=>void refreshApplications()} onLoadMore={loadMoreApplications} loadingMore={applications.loadingMore} hasMore={applications.nextOffset!==null} loadedCount={applications.items.length}>
    <DataTable rows={applications.items} columns={applicationColumns} rowKey={row=>row.id} searchText={row=>`${row.displayName} ${row.id} ${row.status}`} emptyTitle="No business applications awaiting review" emptyDescription="New submissions will appear here when the governance service returns them." filter={{label:'Filter by status',options:[...new Set(applications.items.map(row=>row.status))].map(status=>({label:capitalize(status),value:status})),getValue:row=>row.status}} actions={row=><Button type="button" size="sm" variant="outline" onClick={()=>void inspect(row)}>Review<ChevronRight className="size-3.5"/></Button>}/>
   </QueueSection>}

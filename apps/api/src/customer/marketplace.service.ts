@@ -153,12 +153,16 @@ export class MarketplaceService {
   if(!result.rowCount)throw new ForbiddenException('Approved merchant owner or manager required');
  }
  async publicProfile(identity:VerifiedIdentity,businessId:string,branchId:string,input:PublicProfileInput){
-  if((input.latitude==null)!==(input.longitude==null))throw new BadRequestException('Coordinates must be supplied or cleared together');
   return this.customer.withAccountTransaction(identity,async c=>{
    await this.merchant(c,identity.subject,businessId,branchId);
-   await c.query(`INSERT INTO business_public_profiles(business_id,branch_id,summary,city,public_phone,latitude,longitude)
-    VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(branch_id) DO UPDATE SET summary=EXCLUDED.summary,city=EXCLUDED.city,
-    public_phone=EXCLUDED.public_phone,latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude`,[businessId,branchId,input.summary.trim(),input.city.trim(),input.publicPhone??null,input.latitude??null,input.longitude??null]);
+   const existing=(await c.query('SELECT city,latitude,longitude FROM business_public_profiles WHERE branch_id=$1',[branchId])).rows[0];
+   if((input.latitude!==undefined&&input.latitude!==(existing?.latitude??null))
+    ||(input.longitude!==undefined&&input.longitude!==(existing?.longitude??null))
+    ||(input.city!==undefined&&(typeof input.city!=='string'||input.city.trim()!==(existing?.city??''))))
+    throw new BadRequestException('Submit location changes for review using Location & Contact');
+   await c.query(`INSERT INTO business_public_profiles(business_id,branch_id,summary,public_phone)
+    VALUES($1,$2,$3,$4) ON CONFLICT(branch_id) DO UPDATE SET summary=EXCLUDED.summary,public_phone=EXCLUDED.public_phone`,
+    [businessId,branchId,input.summary.trim(),input.publicPhone??null]);
    await this.audit(c,identity.subject,'merchant_public_profile_updated',branchId);return {changed:true};
   });
  }

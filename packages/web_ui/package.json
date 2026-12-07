@@ -11,6 +11,7 @@
     "typescript": "^5.8.0"
   },
   "exports": {
+    "./location": "./location.tsx",
     "./client": "./client.tsx",
     "./server": "./server.ts",
     "./contracts": "./contracts.ts",
@@ -20,6 +21,7 @@
   },
   "dependencies": {
     "@faji/web-auth": "workspace:*",
+    "@vis.gl/react-google-maps": "1.10.2",
     "next": "^15.0.0",
     "react": "^19.0.0",
     "server-only": "0.0.1"

@@ -185,7 +185,12 @@ async function run(){
     if(!isDeepStrictEqual(current,old))throw new Error('Legacy wishlist fields changed');
    }else if(!name.startsWith('Web')&&!changedPaymentSchemas.has(name)&&activePathContracts.includes('#/components/schemas/'+name)&&!isDeepStrictEqual(doc.components?.schemas?.[name],schema))throw new Error('Existing schema changed: '+name);
   }
-  writeFileSync(resolve(__dirname,'../../../packages/api_contracts/openapi.json'),JSON.stringify(doc,null,2)+"\n");
+  // Keep checked-in entry order so adding modules does not reorder existing contracts.
+  const inSnapshotOrder=<T>(old:Record<string,T>,current:Record<string,T>)=>Object.fromEntries(
+   [...new Set([...Object.keys(old),...Object.keys(current)])].filter(key=>Object.hasOwn(current,key)).map(key=>[key,current[key]]));
+  doc.paths=inSnapshotOrder(previous.paths,doc.paths);
+  if(doc.components?.schemas)doc.components.schemas=inSnapshotOrder(previous.components?.schemas??{},doc.components.schemas);
+  writeFileSync(snapshot,JSON.stringify(doc,null,2)+"\n");
  }finally{await app.close();}
 }
 run().catch(err=>{console.error(err);process.exitCode=1;});

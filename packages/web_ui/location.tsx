@@ -1,0 +1,86 @@
+'use client';
+import {useState,type ComponentType} from 'react';
+import {platform} from './client';
+
+export type Coordinates={latitude:number;longitude:number};
+export type MapPin=Coordinates&{id:string;name:string};
+const mapKey=process.env.NEXT_PUBLIC_FAJI_GOOGLE_MAPS_KEY;
+export const isCoordinate=(point:Coordinates|null|undefined):point is Coordinates=>!!point&&Number.isFinite(point.latitude)&&Math.abs(point.latitude)<=90&&Number.isFinite(point.longitude)&&Math.abs(point.longitude)<=180;
+export type MapProps={pins:MapPin[];center?:Coordinates|null;focus?:Coordinates|null;onPick?:(point:Coordinates)=>void;onSelect?:(id:string)=>void};
+
+export function LocationMap(props:MapProps){
+ const [Renderer,setRenderer]=useState<ComponentType<MapProps&{apiKey:string}>|null>(null);
+ const [loading,setLoading]=useState(false);
+ const [error,setError]=useState('');
+ if(!mapKey)return <p role="status">Google Maps is not configured for this site.</p>;
+ if(Renderer)return <Renderer apiKey={mapKey} {...props}/>;
+ async function open(){
+  setLoading(true);setError('');
+  try{
+   const permit=await platform<{allowed:boolean}>('mapping/web-load',{});
+   if(permit?.allowed!==true)throw Error('Interactive map permission could not be verified.');
+   const {default:provider}=await import('./location-google');
+   setRenderer(()=>provider);
+  }catch(error){setError(error instanceof Error?error.message:'Interactive map unavailable.');}
+  finally{setLoading(false);}
+ }
+ return <div>
+  <button type="button" className="faji-outline" disabled={loading} onClick={()=>void open()}>{loading?'Checking map availability…':'Open interactive map'}</button>
+  {error&&<p role="status">{error}</p>}
+ </div>;
+}
+export function LocationPicker({value,onChange,lookup}:{value:Coordinates|null;onChange:(value:Coordinates)=>void;lookup:(input:{query?:string}&Partial<Coordinates>)=>Promise<(Coordinates&{address:string})[]>}){
+ const [query,setQuery]=useState('');
+ const [manual,setManual]=useState({latitude:'',longitude:''});
+ const [suggestions,setSuggestions]=useState<(Coordinates&{address:string})[]>([]);
+ const [message,setMessage]=useState('');
+ const [busy,setBusy]=useState(false);
+ const [focus,setFocus]=useState<Coordinates|null>(null);
+ const [pending,setPending]=useState<Coordinates|null>(null);
+ const pick=(point:Coordinates)=>{if(isCoordinate(point)){setPending(point);setMessage('Confirm the pin when it marks your business premises.');}};
+ async function search(reverse=false){
+  setBusy(true);setMessage('');setSuggestions([]);
+  try{
+   const points=await lookup(reverse?(pending??value??{}):{query:query.trim()});
+   setSuggestions(points);
+   if(!points.length)setMessage('No matching address found. You can use GPS or enter coordinates.');
+  }catch(error){setMessage(error instanceof Error?error.message:'Location search failed. Try again.');}finally{setBusy(false);}
+ }
+ function locate(){
+  if(!navigator.geolocation){setMessage('Location access is unavailable. Enter coordinates or select a point on the map.');return;}
+  setBusy(true);setMessage('Requesting device location…');
+  navigator.geolocation.getCurrentPosition(({coords})=>{
+   const point={latitude:coords.latitude,longitude:coords.longitude};
+   pick(point);setFocus(point);setBusy(false);
+  },()=>{setMessage('Location access was denied or unavailable. Enter coordinates or select a point on the map.');setBusy(false);},{enableHighAccuracy:true,timeout:10000,maximumAge:0});
+ }
+ const pin=pending??value;
+ return <section aria-label="Select business location" style={{display:'grid',gap:12}}>
+  <button type="button" className="faji-outline" disabled={busy} onClick={locate}>Use my location</button>
+  <details>
+   <summary>Enter coordinates</summary>
+   <label>Latitude<input value={manual.latitude} inputMode="decimal" onChange={event=>setManual({...manual,latitude:event.target.value})}/></label>
+   <label>Longitude<input value={manual.longitude} inputMode="decimal" onChange={event=>setManual({...manual,longitude:event.target.value})}/></label>
+   <button type="button" className="faji-outline" onClick={()=>{
+    const point={latitude:Number(manual.latitude),longitude:Number(manual.longitude)};
+    if(!manual.latitude.trim()||!manual.longitude.trim()||!isCoordinate(point)){
+     setMessage('Enter a latitude from −90 to 90 and a longitude from −180 to 180.');return;
+    }
+    pick(point);setFocus(point);
+   }}>Use coordinates</button>
+  </details>
+  <details>
+   <summary>Optional address lookup</summary>
+   <label>Search address<input value={query} onChange={event=>setQuery(event.target.value)} maxLength={160}/></label>
+   <button type="button" className="faji-outline" disabled={busy||query.trim().length<3} onClick={()=>void search()}>Search</button>
+   {pin&&<button type="button" className="faji-outline" disabled={busy} onClick={()=>void search(true)}>Look up pin address</button>}
+   {suggestions.length>0&&<ul aria-label="Address results">{suggestions.map((item,index)=><li key={index}>
+    <button type="button" className="faji-outline" onClick={()=>{setFocus(item);setMessage('Open the map to inspect this address and select the premises.');}}>{item.address}</button>
+   </li>)}</ul>}
+  </details>
+  <LocationMap pins={pin?[{...pin,id:'premises',name:'Business premises'}]:[]} center={pin} focus={focus} onPick={pick}/>
+  {message&&<p role="status">{message}</p>}
+  {pin&&<p>{pending?'Selected':'Confirmed'}: {pin.latitude.toFixed(6)}, {pin.longitude.toFixed(6)}</p>}
+  {pending&&<button type="button" className="faji-primary" onClick={()=>{onChange(pending);setPending(null);setMessage('Business location confirmed.');}}>Confirm location</button>}
+ </section>;
+}
