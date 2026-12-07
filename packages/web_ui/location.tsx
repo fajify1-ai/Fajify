@@ -34,9 +34,10 @@ function FitPins({pins}:{pins:MapPin[]}){
  const map=useMap();
  useEffect(()=>{
   if(!map)return;
-  const bounds=new google.maps.LatLngBounds();
-  for(const pin of pins)bounds.extend(position(pin));
-  if(!bounds.getNorthEast().equals(bounds.getSouthWest()))map.fitBounds(bounds,40);
+  const latitudes=pins.map(pin=>pin.latitude);
+  const longitudes=pins.map(pin=>pin.longitude);
+  const bounds={north:Math.max(...latitudes),south:Math.min(...latitudes),east:Math.max(...longitudes),west:Math.min(...longitudes)};
+  if(bounds.north!==bounds.south||bounds.east!==bounds.west)map.fitBounds(bounds,40);
  },[map,pins]);
  return null;
 }

@@ -68,6 +68,10 @@ async function main(){
   await customer.waitForURL('**/customer#home');
   await customer.getByPlaceholder('Search venues, events, movies...').waitFor();
   await customer.screenshot({path:path.join(out,'customer-registration-dashboard.png'),fullPage:true});
+  await customer.getByRole('button',{name:'Map',exact:true}).click();
+  await customer.getByRole('button',{name:'Map',exact:true,pressed:true}).waitFor();
+  await customer.screenshot({path:path.join(out,'customer-map-mobile.png')});
+  await customer.getByRole('button',{name:'List',exact:true}).click();
   await customer.goto(web+'/business/dashboard');
   await customer.waitForURL('**/customer#home');
   const wrongExperience=await browser.newContext();
@@ -136,6 +140,9 @@ async function main(){
   await reviewer.getByRole('row').filter({hasText:name}).getByRole('button',{name:'Review',exact:true}).click();
   const dialog=reviewer.getByRole('dialog');
   await dialog.getByText(fields.regNum,{exact:true}).waitFor();
+  await dialog.getByRole('heading',{name:'Submitted location'}).waitFor();
+  await dialog.getByText(`${fields.latitude}, ${fields.longitude}`,{exact:true}).scrollIntoViewIfNeeded();
+  await reviewer.screenshot({path:path.join(out,'admin-submitted-location.png')});
   assert.equal(await dialog.locator('pre').count(),0);
   assert.equal(await dialog.getByText('Governance review',{exact:true}).count(),0);
   assert.equal(await dialog.getByRole('button',{name:'Approve business'}).isEnabled(),false);
