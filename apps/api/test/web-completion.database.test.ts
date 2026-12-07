@@ -149,7 +149,7 @@ test('new journey lists paginate, cap requests and do not expose foreign custome
 test('merchant support reuses the operations queue without a customer-route access backdoor after revocation',async()=>{const result=await api().post(`/api/v1/businesses/${business}/support`).set(auth(a)).send({title:'Scoped queue test',message:'Private business case.'});assert.equal(result.status,200);const row=(await owner.query('SELECT customer_case_id FROM web_merchant_support WHERE id=$1',[result.body.data.id])).rows[0];assert.ok(row.customer_case_id);await owner.query("UPDATE resource_memberships SET active=false WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2",[a.id,business]);assert.equal((await api().get(`/api/v1/customer/support/${row.customer_case_id}`).set(auth(a))).status,403);assert.equal((await api().get(`/api/v1/businesses/${business}/support/${result.body.data.id}/messages`).set(auth(a))).status,403);await owner.query("UPDATE resource_memberships SET active=true WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2",[a.id,business]);assert.equal((await api().get(`/api/v1/customer/support/${row.customer_case_id}`).set(auth(a))).status,403);});
 
 test('complete merchant submissions are immutable, retry-safe and visible only to a fresh scoped Admin reviewer',async()=>{
- const fields={category:'restaurant',services:['reservations','ordering'],scale:'small',fullName:'Submitted Merchant',email:'merchant@example.test',phone:'+2348012345678',regNum:'RC-12345',bizAddr:'12 Submitted Street',city:'Lagos',lga:'Lekki',landmark:'Near the park'};
+ const fields={category:'restaurant',services:['reservations','ordering'],scale:'small',fullName:'Submitted Merchant',email:'merchant@example.test',phone:'+2348012345678',regNum:'RC-12345',bizAddr:'12 Submitted Street',city:'Lagos',lga:'Lekki',landmark:'Near the park',latitude:6.5244,longitude:3.3792};
  const current=(await api().get('/api/v1/business/onboarding/draft/current').set(auth(a))).body.data;
  const save=await api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({revision:current.revision,step:8,businessName:'Full submitted business',fields:JSON.stringify(fields)});
  assert.equal(save.status,200,JSON.stringify(save.body));const draftRevision=save.body.data.revision;
@@ -162,7 +162,7 @@ test('complete merchant submissions are immutable, retry-safe and visible only t
  const actor=await scopedReviewer();
  assert.equal((await api().get(path).set(auth(actor))).status,403);
  await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,'governance.read','disposable-operator')",[actor.id]);
- const detail=await api().get(path).set(auth(actor));assert.equal(detail.status,200,JSON.stringify(detail.body));assert.deepEqual(detail.body.application.contact,{fullName:fields.fullName,email:fields.email,phone:fields.phone});assert.equal(detail.body.application.business.registrationNumber,fields.regNum);assert.equal(detail.body.application.location.area,'Lekki');assert.equal(detail.body.application.verificationStatus,'not_reviewed');
+ const detail=await api().get(path).set(auth(actor));assert.equal(detail.status,200,JSON.stringify(detail.body));assert.deepEqual(detail.body.application.contact,{fullName:fields.fullName,email:fields.email,phone:fields.phone});assert.equal(detail.body.application.business.registrationNumber,fields.regNum);assert.equal(detail.body.application.location.area,'Lekki');assert.equal(detail.body.application.location.latitude,fields.latitude);assert.equal(detail.body.application.verificationStatus,'not_reviewed');
  await api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({revision:draftRevision,step:8,businessName:'Later private edits',fields:JSON.stringify({...fields,fullName:'Changed private draft'})});
  assert.equal((await api().get(path).set(auth(actor))).body.application.contact.fullName,fields.fullName);
  await assert.rejects(()=>runtime.query("UPDATE web_business_submissions SET subject='replacement' WHERE application_id=$1",[id]),/permission denied/);
@@ -188,7 +188,7 @@ test('complete merchant submissions are immutable, retry-safe and visible only t
  assert.equal(correctionDraft.data.businessName,'Full submitted business');
  assert.equal(JSON.parse(correctionDraft.data.fields).fullName,fields.fullName);
  const corrected=await api().put(correction).set(auth(a)).send({
-  ...correctionDraft.data,revision:0,fields:JSON.stringify({...fields,fullName:'Corrected selected application'}),
+  ...correctionDraft.data,revision:0,fields:JSON.stringify({...fields,fullName:'Corrected selected application',longitude:3.4}),
  });
  assert.equal(corrected.status,200);
  assert.equal((await api().get(correction).set(auth(a))).body.data.revision,1);
@@ -202,6 +202,10 @@ test('complete merchant submissions are immutable, retry-safe and visible only t
  assert.equal((await owner.query('SELECT snapshot FROM web_business_review_history WHERE application_id=$1',[id])).rows[0].snapshot.contact.fullName,fields.fullName);
  assert.equal((await api().post(review).set(auth(actor)).send({decision:'approved',reviewRevision:0})).status,409);
  assert.equal((await api().post(review).set(auth(actor)).send({decision:'approved',reviewRevision:1})).status,201);
+ const provisioned=(await owner.query('SELECT b.address,p.latitude,p.longitude FROM business_branches b JOIN business_public_profiles p ON p.branch_id=b.id WHERE b.business_id=$1',[id])).rows;
+ assert.deepEqual(provisioned,[{address:fields.bizAddr,latitude:fields.latitude,longitude:3.4}]);
+ assert.equal((await owner.query("SELECT count(*)::int AS count FROM branch_location_reviews WHERE business_id=$1 AND status='approved'",[id])).rows[0].count,1);
+ assert.equal((await api().post(review).set(auth(actor)).send({decision:'approved',reviewRevision:1})).status,409);
  assert.equal((await api().get(`/api/v1/business/onboarding/${id}/workspace`).set(auth(a))).status,200);assert.equal((await api().get(`/api/v1/business/onboarding/${id}/workspace`).set(auth(b))).status,403);
  assert.ok((await owner.query("SELECT 1 FROM admin_action_events WHERE actor_subject=$1 AND resource_id='AdminGovernanceController:application'",[actor.id])).rowCount);
  const latest=(await api().get('/api/v1/business/onboarding/draft/current').set(auth(a))).body.data;

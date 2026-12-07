@@ -1,5 +1,5 @@
 'use client';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {APIProvider,APILoadingStatus,Map,Marker,useApiLoadingStatus,useMap} from '@vis.gl/react-google-maps';
 
 export type Coordinates={latitude:number;longitude:number};
@@ -25,15 +25,30 @@ function MapPanel({pins,center,onPick,onSelect,children}:MapProps){
    onClick={event=>{if(onPick&&event.detail.latLng)onPick({latitude:event.detail.latLng.lat,longitude:event.detail.latLng.lng});}}>
    {pins.map(pin=><Marker key={pin.id} title={pin.name} position={position(pin)} draggable={!!onPick}
     onClick={()=>onSelect?.(pin.id)} onDragEnd={event=>{if(onPick&&event.latLng)onPick({latitude:event.latLng.lat(),longitude:event.latLng.lng()});}}/>)}
+   {!onPick&&pins.length>1&&<FitPins pins={pins}/>}
    {children}
   </Map>
  </>;
 }
-function CenterButton({point,label,onDone}:{point:Coordinates;label:string;onDone?:()=>void}){
+function FitPins({pins}:{pins:MapPin[]}){
  const map=useMap();
- if(!map)return null;
- return <button type="button" onClick={()=>{map.panTo(position(point));map.setZoom(15);onDone?.();}}
-  style={{position:'absolute',top:10,left:10,background:'#232323',color:'#fff',padding:'8px 12px',borderRadius:8}}>{label}</button>;
+ useEffect(()=>{
+  if(!map)return;
+  const bounds=new google.maps.LatLngBounds();
+  for(const pin of pins)bounds.extend(position(pin));
+  if(!bounds.getNorthEast().equals(bounds.getSouthWest()))map.fitBounds(bounds,40);
+ },[map,pins]);
+ return null;
+}
+
+function CenterOnLocation({point}:{point:Coordinates}){
+ const map=useMap();
+ useEffect(()=>{
+  if(!map)return;
+  map.panTo(position(point));
+  map.setZoom(15);
+ },[map,point]);
+ return null;
 }
 
 export function LocationPicker({value,onChange,lookup}:{value:Coordinates|null;onChange:(value:Coordinates)=>void;lookup:(input:{query?:string}&Partial<Coordinates>)=>Promise<(Coordinates&{address:string})[]>}){
@@ -72,7 +87,7 @@ export function LocationPicker({value,onChange,lookup}:{value:Coordinates|null;o
    <button type="button" className="faji-outline" onClick={()=>{setFocus(item);setMessage('Find the premises on the map and select the pin independently.');}}>{item.address}</button>
   </li>)}</ul>}
   <LocationMap pins={pin?[{...pin,id:'premises',name:'Business premises'}]:[]} center={pin} onPick={pick}>
-   {focus&&<CenterButton point={focus} label="Center map here" onDone={()=>setFocus(null)}/>}
+   {focus&&<CenterOnLocation point={focus}/>}
   </LocationMap>
   {message&&<p role="status">{message}</p>}
   {pin&&<p>{pending?'Selected':'Confirmed'}: {pin.latitude.toFixed(6)}, {pin.longitude.toFixed(6)}</p>}
