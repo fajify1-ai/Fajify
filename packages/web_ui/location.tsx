@@ -17,7 +17,8 @@ export function LocationMap(props:MapProps){
  async function open(){
   setLoading(true);setError('');
   try{
-   await platform('mapping/web-load',{});
+   const permit=await platform<{allowed:boolean}>('mapping/web-load',{});
+   if(permit?.allowed!==true)throw Error('Interactive map permission could not be verified.');
    const {default:provider}=await import('./location-google');
    setRenderer(()=>provider);
   }catch(error){setError(error instanceof Error?error.message:'Interactive map unavailable.');}

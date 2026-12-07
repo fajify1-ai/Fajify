@@ -118,7 +118,12 @@ async function main(){
   await picker.getByText(/Enter a latitude/).waitFor();
   await picker.getByLabel('Latitude',{exact:true}).fill('0');
   await picker.getByRole('button',{name:'Use coordinates'}).click();
-  const manualSave=businessPage.waitForResponse(response=>response.url().endsWith('/api/platform/business/onboarding/draft/current')&&response.request().method()==='PUT'&&response.ok());
+  const savedCoordinates=(latitude,longitude)=>businessPage.waitForResponse(response=>{
+   if(!response.url().endsWith('/api/platform/business/onboarding/draft/current')||response.request().method()!=='PUT'||!response.ok())return false;
+   const point=JSON.parse(response.request().postDataJSON().fields);
+   return point.latitude===latitude&&point.longitude===longitude;
+  });
+  const manualSave=savedCoordinates(0,0);
   await picker.getByRole('button',{name:'Confirm location'}).click();
   await manualSave;
   const manual=await platform(businessPage,web,'business/onboarding/draft/current',200);
@@ -128,7 +133,7 @@ async function main(){
   await businessPage.context().grantPermissions(['geolocation'],{origin:web});
   await businessPage.context().setGeolocation({latitude:fields.latitude,longitude:fields.longitude});
   await picker.getByRole('button',{name:'Use my location'}).click();
-  const autosave=businessPage.waitForResponse(response=>response.url().endsWith('/api/platform/business/onboarding/draft/current')&&response.request().method()==='PUT'&&response.ok());
+  const autosave=savedCoordinates(fields.latitude,fields.longitude);
   await picker.getByRole('button',{name:'Confirm location'}).click();
   await autosave;
   await picker.getByText('Business location confirmed.').waitFor();
