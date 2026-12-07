@@ -229,14 +229,15 @@ Generate visual review PNGs separately with
   `flutter pub get`, `flutter analyze --no-pub` (zero issues), and
   `flutter test --no-pub --reporter expanded
   --dart-define=USE_MOCK_SERVICES=true` (70 tests passed).
+- Draft PR #55 GitHub CI `node` job passed on the current PR head.
 - Backend disposable database regression previously passed 25/25. No database
   migrations are introduced by the Business Mobile PR.
 - Private HTTPS integration and physical Android/iOS acceptance remain
   outstanding. Automated checks are not device acceptance. The original
   blocked merchant account remains unconfirmed.
-- Remaining work: review and required CI for PR #55, then perform authorized
-  device acceptance against an approved test environment. No private
-  environment or production deployment is claimed.
+- Remaining work: technical review of PR #55, then perform authorized device
+  acceptance against an approved test environment. No private environment or
+  production deployment is claimed.
 
 ### Resume from a fresh clone
 
