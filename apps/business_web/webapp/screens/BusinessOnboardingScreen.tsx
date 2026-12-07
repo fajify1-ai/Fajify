@@ -1,5 +1,6 @@
 import {LocationPicker,isCoordinate,type Coordinates} from '@faji/web-ui/location'
 import {platform} from '@faji/web-ui/client'
+import {validVerificationFile} from '../../connected/verificationUpload'
 import { useState, useEffect } from 'react'
 import { useDarkMode } from '../store/darkMode'
 
@@ -138,7 +139,7 @@ export default function BusinessOnboardingScreen({ onComplete, onBack, connected
   const [idFile, setIdFile] = useState<File|null>(null)
   const [photos, setPhotos] = useState<File[]>([])
   const [fileError, setFileError] = useState('')
-  const validFile=(file:File,types:string[])=>types.includes(file.type)&&file.size>=8&&file.size<=5*1024*1024&&file.name.length<=120
+  const validFile=validVerificationFile
   const evidence:BusinessEvidence[]=[...(idFile&&idType?[{file:idFile,documentType:idType}]:[]),...photos.map(file=>({file,documentType:'business_photo'}))]
   const [city,        setCity]        = useState(String(fields.city??''))
   const [lga,         setLga]         = useState(String(fields.lga??''))
