@@ -25,9 +25,10 @@ class PromoBannerCarousel extends StatefulWidget {
 
 class _PromoBannerCarouselState extends State<PromoBannerCarousel>
     with WidgetsBindingObserver {
-  final _pageController = PageController();
   Timer? _autoplayTimer;
   int _currentPage = 0;
+  double _dragStartX = 0;
+  bool _animating = false;
 
   @override
   void initState() {
@@ -47,7 +48,6 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel>
     if (widget.items.length != oldWidget.items.length &&
         _currentPage >= widget.items.length) {
       _currentPage = 0;
-      if (_pageController.hasClients) _pageController.jumpToPage(0);
     }
     _syncAutoplay();
   }
@@ -69,15 +69,10 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel>
     }
     if (_autoplayTimer != null) return;
     _autoplayTimer = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (!mounted || !_pageController.hasClients || widget.items.length < 2) {
+      if (!mounted || widget.items.length < 2) {
         return;
       }
-      final nextPage = (_currentPage + 1) % widget.items.length;
-      _pageController.animateToPage(
-        nextPage,
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeOut,
-      );
+      _goToPage((_currentPage + 1) % widget.items.length);
     });
   }
 
@@ -85,7 +80,6 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _autoplayTimer?.cancel();
-    _pageController.dispose();
     super.dispose();
   }
 
@@ -95,74 +89,103 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel>
       return const SizedBox(key: ValueKey('promo-carousel-empty'), height: 130);
     }
     final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final height = (130 * textScale).clamp(130.0, 220.0).toDouble();
+    final height = (130 * textScale).clamp(130.0, 210.0).toDouble();
     return Semantics(
       label: 'Promotional content, ${widget.items.length} items',
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(22),
         child: SizedBox(
+          key: const ValueKey('home-promo-viewport'),
           width: double.infinity,
           height: height,
           child: Stack(
             children: [
-              PageView.builder(
+              GestureDetector(
                 key: const ValueKey('promo-carousel-pages'),
-                controller: _pageController,
-                itemCount: widget.items.length,
-                onPageChanged: (page) => setState(() => _currentPage = page),
-                itemBuilder: (context, index) => _PromoSlide(
-                  promo: widget.items[index],
-                  onTap: widget.onCtaPressed == null
-                      ? null
-                      : () {
-                          HapticFeedback.lightImpact();
-                          widget.onCtaPressed!(widget.items[index]);
-                        },
-                ),
-              ),
-              if (widget.items.length > 1)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 10,
-                  child: Semantics(
-                    key: const ValueKey('promo-page-indicator'),
-                    label:
-                        'Slide ${_currentPage + 1} of ${widget.items.length}',
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(
-                        widget.items.length,
-                        (index) => AnimatedContainer(
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 180),
-                          width: index == _currentPage ? 18 : 7,
-                          height: 7,
-                          margin: const EdgeInsets.symmetric(horizontal: 3),
-                          decoration: BoxDecoration(
-                            color: index == _currentPage
-                                ? Colors.white
-                                : Colors.white54,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                      ),
-                    ),
+                onHorizontalDragStart: (details) =>
+                    _dragStartX = details.localPosition.dx,
+                onHorizontalDragEnd: (details) {
+                  final dx = details.localPosition.dx - _dragStartX;
+                  if (dx < -40) {
+                    _goToPage((_currentPage + 1) % widget.items.length);
+                  } else if (dx > 40) {
+                    _goToPage(
+                      (_currentPage - 1 + widget.items.length) %
+                          widget.items.length,
+                    );
+                  }
+                },
+                child: AnimatedOpacity(
+                  opacity: _animating ? 0 : 1,
+                  duration: const Duration(milliseconds: 320),
+                  curve: Curves.ease,
+                  child: _PromoSlide(
+                    promo: widget.items[_currentPage],
+                    slideIndex: _currentPage,
+                    currentPage: _currentPage,
+                    pageCount: widget.items.length,
+                    onPageSelected: _selectPage,
+                    onTap: widget.onCtaPressed == null
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            widget.onCtaPressed!(widget.items[_currentPage]);
+                          },
                   ),
                 ),
+              ),
             ],
           ),
         ),
       ),
     );
   }
+
+  void _selectPage(int page) {
+    if (page == _currentPage || page < 0 || page >= widget.items.length) {
+      return;
+    }
+    HapticFeedback.selectionClick();
+    _goToPage(page);
+  }
+
+  void _goToPage(int page) {
+    if (_animating ||
+        page == _currentPage ||
+        page < 0 ||
+        page >= widget.items.length) {
+      return;
+    }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _currentPage = page);
+    } else {
+      setState(() => _animating = true);
+      Future<void>.delayed(const Duration(milliseconds: 300), () {
+        if (!mounted) return;
+        setState(() {
+          _currentPage = page;
+          _animating = false;
+        });
+      });
+    }
+  }
 }
 
 class _PromoSlide extends StatelessWidget {
-  const _PromoSlide({required this.promo, required this.onTap});
+  const _PromoSlide({
+    required this.promo,
+    required this.slideIndex,
+    required this.currentPage,
+    required this.pageCount,
+    required this.onPageSelected,
+    required this.onTap,
+  });
 
   final HomePromo promo;
+  final int slideIndex;
+  final int currentPage;
+  final int pageCount;
+  final ValueChanged<int> onPageSelected;
   final VoidCallback? onTap;
 
   @override
@@ -183,29 +206,34 @@ class _PromoSlide extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0x11000000), Color(0xCC000000)],
+              colors: [
+                Colors.transparent,
+                Color(0x1A000000),
+                Color(0xC7000000),
+              ],
+              stops: [0, .55, 1],
             ),
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               Text(
-                promo.eyebrow,
+                promo.eyebrow.toUpperCase(),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontFamily: FajiTypography.bodyFamily,
                   color: Colors.white70,
-                  fontSize: 11,
+                  fontSize: 10,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: .5,
+                  letterSpacing: 1,
                 ),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 4),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -217,35 +245,82 @@ class _PromoSlide extends StatelessWidget {
                       style: const TextStyle(
                         fontFamily: FajiTypography.headingFamily,
                         color: Colors.white,
-                        fontSize: 19,
-                        height: 1.08,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 17,
+                        height: 1.2,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -.34,
                       ),
                     ),
                   ),
                   if (promo.ctaText.trim().isNotEmpty) ...[
                     const SizedBox(width: 10),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 120),
-                      child: OutlinedButton(
-                        onPressed: onTap,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: Colors.white70),
-                          minimumSize: const Size(48, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(9),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        FilledButton(
+                          onPressed: onTap,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Color(promo.accentColor),
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(48, 29),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: const StadiumBorder(),
+                          ),
+                          child: Text(
+                            promo.ctaText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
-                        child: Text(
-                          promo.ctaText,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                      ),
+                        if (pageCount > 1 && slideIndex == currentPage) ...[
+                          const SizedBox(height: 6),
+                          Semantics(
+                            key: const ValueKey('promo-page-indicator'),
+                            label: 'Slide ${currentPage + 1} of $pageCount',
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: List.generate(
+                                pageCount,
+                                (index) => Semantics(
+                                  button: true,
+                                  selected: index == currentPage,
+                                  label: 'Show promotion ${index + 1}',
+                                  child: InkWell(
+                                    onTap: () => onPageSelected(index),
+                                    customBorder: const StadiumBorder(),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(4),
+                                      child: AnimatedContainer(
+                                        duration:
+                                            MediaQuery.disableAnimationsOf(
+                                              context,
+                                            )
+                                            ? Duration.zero
+                                            : const Duration(milliseconds: 300),
+                                        width: index == currentPage ? 14 : 4,
+                                        height: 4,
+                                        decoration: BoxDecoration(
+                                          color: index == currentPage
+                                              ? Colors.white
+                                              : Colors.white54,
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ],
                 ],

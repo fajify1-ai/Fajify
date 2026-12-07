@@ -23,6 +23,7 @@ class FajiAuthException implements Exception {
 enum FajiAuthFailureKind {
   network,
   invalidSession,
+  invalidCredentials,
   forbidden,
   rateLimited,
   validation,
@@ -157,6 +158,15 @@ class FajiAuthClient {
         await _tokenStorage.delete(_key);
         if (epoch != _generation) return;
         await _tokenStorage.delete(_logoutBlockKey);
+        _authDiagnostic(
+          'authentication_prepare',
+          '-',
+          '-',
+          null,
+          tokenReceived: false,
+          storageSucceeded: true,
+          reason: 'previous token and restore-block marker cleared',
+        );
       });
 
   Future<void> _save(Map<String, dynamic>? result, int epoch) async {
@@ -167,10 +177,6 @@ class FajiAuthClient {
     await _secure(() async {
       if (epoch != _generation) return;
       await _tokenStorage.delete(_logoutBlockKey);
-      _authDiagnostic('authentication_prepare', '-', '-', null,
-          tokenReceived: false,
-          storageSucceeded: true,
-          reason: 'prior token and restore block cleared');
       if (epoch != _generation) return;
       await _tokenStorage.write(_key, token);
       if (epoch != _generation && await _tokenStorage.read(_key) == token) {
@@ -249,7 +255,9 @@ class FajiAuthClient {
     if (body != null) req.body = jsonEncode(body);
     late final http.Response response;
     _authDiagnostic('request', requestMethod, path, null,
-        tokenReceived: token != null, reason: 'request started');
+        audience: headers['x-faji-auth-audience'],
+        tokenReceived: token != null,
+        reason: 'request started');
     try {
       response = await (() async => http.Response.fromStream(
                 await client.send(req),
@@ -281,30 +289,73 @@ class FajiAuthClient {
     final rotated = response.headers['set-auth-token'];
     String? backendCode;
     String? requestId;
+    String? backendMessage;
     var responseTokenReceived = false;
-    if ((response.headers['content-type'] ?? '')
-        .toLowerCase()
-        .contains('json')) {
+    final responseContentType = _diagnosticContentType(
+      response.headers['content-type'],
+    );
+    if (response.bodyBytes.length <= 32768) {
       try {
         final decodedError = jsonDecode(response.body);
         if (decodedError is Map && decodedError['token'] is String) {
           responseTokenReceived = (decodedError['token'] as String).isNotEmpty;
         }
-        if (decodedError is Map && decodedError['error'] is Map) {
-          final error = decodedError['error'] as Map;
-          backendCode =
-              error['code'] is String ? error['code'] as String : null;
-          requestId = error['requestId'] is String
-              ? error['requestId'] as String
+        if (decodedError is Map) {
+          final error = decodedError['error'];
+          final errorObject = error is Map ? error : decodedError;
+          final message = errorObject['message'] ?? decodedError['message'];
+          final messageCode = message is String &&
+                  RegExp(r'^[A-Z0-9_]{3,80}$').hasMatch(message)
+              ? message
               : null;
+          backendCode = _diagnosticValue(
+            errorObject['code'] ??
+                decodedError['code'] ??
+                decodedError['errorCode'] ??
+                (error is String ? error : null) ??
+                messageCode,
+            RegExp(r'^[A-Za-z0-9_.-]{1,80}$'),
+          );
+          requestId = _diagnosticValue(
+                errorObject['requestId'] ??
+                    decodedError['requestId'] ??
+                    response.headers['request-id'] ??
+                    response.headers['x-request-id'] ??
+                    response.headers['x-correlation-id'],
+                RegExp(r'^[A-Za-z0-9_.:-]{1,96}$'),
+              ) ??
+              'unavailable';
+          backendMessage = message is String ? message : null;
         }
       } on FormatException {
         // Do not retain or log response bodies.
       }
     }
+    requestId ??= _diagnosticValue(
+          response.headers['x-request-id'] ??
+              response.headers['request-id'] ??
+              response.headers['x-correlation-id'],
+          RegExp(r'^[A-Za-z0-9_.:-]{1,96}$'),
+        ) ??
+        'unavailable';
+    final safeBackendCode = backendCode == null
+        ? 'unavailable'
+        : _diagnosticValue(backendCode, RegExp(r'^[A-Za-z0-9_.-]{1,80}$')) ??
+            'unrecognized';
+    final classification = _safeErrorClassification(
+      response.statusCode,
+      path,
+      authenticated,
+      responseContentType,
+      safeBackendCode,
+      backendMessage,
+    );
     _authDiagnostic('response', requestMethod, path, response.statusCode,
-        backendCode: backendCode,
+        contentType: responseContentType,
+        backendCode: safeBackendCode,
         requestId: requestId,
+        classification: classification,
+        audience: headers['x-faji-auth-audience'],
         tokenReceived: responseTokenReceived,
         reason: response.statusCode == 401 && !authenticated
             ? 'unauthenticated request rejected; not a session invalidation'
@@ -317,6 +368,28 @@ class FajiAuthClient {
         token != null &&
         requestGeneration == _generation) {
       await _rotateToken(token, rotated, requestGeneration);
+    }
+    if (response.statusCode == 401 &&
+        !authenticated &&
+        path == '/api/auth/sign-in/email') {
+      final normalizedMessage = backendMessage?.trim().toLowerCase();
+      if (normalizedMessage?.contains('for this experience') == true) {
+        throw const FajiAuthException(
+          'This account belongs to a different app experience.',
+          kind: FajiAuthFailureKind.forbidden,
+        );
+      }
+      final credentialRejection =
+          backendCode == 'INVALID_EMAIL_OR_PASSWORD' ||
+          backendCode == 'INVALID_CREDENTIALS' ||
+          normalizedMessage == 'invalid email or password' ||
+          normalizedMessage == 'email or password is incorrect';
+      if (credentialRejection) {
+        throw const FajiAuthException(
+          'Email or password is incorrect. Check your details and try again.',
+          kind: FajiAuthFailureKind.invalidCredentials,
+        );
+      }
     }
     if (response.statusCode == 401 && authenticated) {
       if (!useBearerOverride) {
@@ -378,15 +451,75 @@ class FajiAuthClient {
     int? status, {
     String? backendCode,
     String? requestId,
+    String? contentType,
+    String? classification,
+    String? audience,
     bool? tokenReceived,
     bool? storageSucceeded,
     String? reason,
   }) {
     if (!kDebugMode) return;
     debugPrint('FAJI_AUTH_DIAG stage=$stage method=$method endpoint=$path '
+        'contentType=${contentType ?? '-'} '
         'status=${status ?? '-'} backendCode=${backendCode ?? '-'} '
-        'requestId=${requestId ?? '-'} tokenReceived=${tokenReceived ?? '-'} '
+        'requestId=${requestId ?? '-'} classification=${classification ?? '-'} '
+        'audience=${audience ?? '-'} '
+        'tokenReceived=${tokenReceived ?? '-'} '
         'secureStorageSucceeded=${storageSucceeded ?? '-'} reason=${reason ?? '-'}');
+  }
+
+  static String _diagnosticContentType(String? value) {
+    final mediaType = value?.split(';').first.trim().toLowerCase();
+    return mediaType != null &&
+            RegExp(r'^[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+$')
+                .hasMatch(mediaType)
+        ? mediaType
+        : 'missing-or-unrecognized';
+  }
+
+  static String? _diagnosticValue(Object? value, RegExp allowed) {
+    if (value is! String) return null;
+    final normalized = value.trim();
+    return allowed.hasMatch(normalized) ? normalized : null;
+  }
+
+  static String _safeErrorClassification(
+    int status,
+    String path,
+    bool authenticated,
+    String contentType,
+    String backendCode,
+    String? backendMessage,
+  ) {
+    if (backendCode == 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') {
+      return 'account_already_exists';
+    }
+    if (status == 401 && authenticated) return 'authenticated_session_rejected';
+    if (status == 401 &&
+        !authenticated &&
+        path == '/api/auth/sign-in/email' &&
+        backendMessage?.toLowerCase().contains('for this experience') == true) {
+      return 'account_audience_rejected';
+    }
+    if (status == 401 &&
+        !authenticated &&
+        path == '/api/auth/sign-in/email' &&
+        (backendCode == 'INVALID_EMAIL_OR_PASSWORD' ||
+            backendCode == 'INVALID_CREDENTIALS')) {
+      return 'invalid_credentials';
+    }
+    if (status == 401) return 'unauthenticated_request_rejected';
+    if (status == 422) return 'validation_rejected';
+    if (status == 403) return 'forbidden';
+    if (status == 429) return 'rate_limited';
+    if (status >= 500) return 'server_error';
+    if (status >= 400 &&
+        !contentType.contains('json') &&
+        backendCode == 'unavailable') {
+      return 'non_json_error_response';
+    }
+    if (status >= 400) return 'client_error';
+    return 'success';
   }
 
   Future<void> signIn(String email, String password) async {

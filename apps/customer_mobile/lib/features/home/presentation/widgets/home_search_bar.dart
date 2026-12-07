@@ -25,7 +25,8 @@ class HomeSearchBar extends StatelessWidget {
       children: [
         Expanded(
           child: Container(
-            height: 52,
+            key: const ValueKey('home-search-field-container'),
+            height: 48,
             decoration: BoxDecoration(
               color: FajiColors.surface,
               borderRadius: BorderRadius.circular(28),
@@ -39,7 +40,7 @@ class HomeSearchBar extends StatelessWidget {
               style: const TextStyle(
                 fontFamily: FajiTypography.bodyFamily,
                 color: FajiColors.textPrimary,
-                fontSize: 15,
+                fontSize: 14,
               ),
               cursorColor: FajiColors.primary,
               textInputAction: TextInputAction.search,
@@ -47,17 +48,22 @@ class HomeSearchBar extends StatelessWidget {
               textCapitalization: TextCapitalization.sentences,
               maxLength: 120,
               decoration: InputDecoration(
-                hintText: 'Search venues and experiences',
+                hintText: 'Search venues, events, movies...',
                 hintStyle: const TextStyle(
                   fontFamily: FajiTypography.bodyFamily,
                   color: FajiColors.textSecondary,
-                  fontSize: 13,
+                  fontSize: 14,
                 ),
                 prefixIcon: const Icon(
                   Icons.search_rounded,
-                  size: 22,
+                  size: 20,
                   color: FajiColors.textSecondary,
                   semanticLabel: 'Search',
+                ),
+                prefixIconConstraints: const BoxConstraints(
+                  minWidth: 52,
+                  maxWidth: 52,
+                  minHeight: 48,
                 ),
                 suffixIcon: ValueListenableBuilder<TextEditingValue>(
                   valueListenable: controller,
@@ -76,7 +82,8 @@ class HomeSearchBar extends StatelessWidget {
                 border: InputBorder.none,
                 focusedBorder: InputBorder.none,
                 counterText: '',
-                contentPadding: const EdgeInsets.symmetric(vertical: 15),
+                isDense: true,
+                contentPadding: const EdgeInsets.only(right: 16),
               ),
             ),
           ),
@@ -95,12 +102,22 @@ class HomeSearchBar extends StatelessWidget {
                   onTap: onFilter,
                   customBorder: const CircleBorder(),
                   child: const SizedBox(
-                    width: 52,
-                    height: 52,
-                    child: Icon(
-                      Icons.tune_rounded,
-                      size: 22,
-                      color: FajiColors.textPrimary,
+                    width: 48,
+                    height: 48,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.fromBorderSide(
+                          BorderSide(color: FajiColors.border),
+                        ),
+                      ),
+                      child: Center(
+                        child: Icon(
+                          Icons.tune_rounded,
+                          size: 19,
+                          color: FajiColors.textSecondary,
+                        ),
+                      ),
                     ),
                   ),
                 ),

@@ -287,17 +287,16 @@ void main() {
       );
       discovery.complete(0, const []);
       await tester.pumpAndSettle();
+      expect(find.text('DEMO ONLY · SAMPLE OFFER'), findsOneWidget);
       await tester.drag(
         find.byKey(const ValueKey('customer-home-scroll')),
         const Offset(0, -560),
       );
       await tester.pumpAndSettle();
-
-      expect(
-        find.byKey(const ValueKey('home-demo-data-notice')),
-        findsOneWidget,
+      expect(find.text('DEMO ONLY'), findsWidgets);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('venue-view-details')).first,
       );
-      expect(find.textContaining('DEMO · RESTAURANT'), findsOneWidget);
       await tester.ensureVisible(
         find.byKey(const ValueKey('venue-view-details')).first,
       );
@@ -330,13 +329,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.drag(
         find.byKey(const ValueKey('customer-home-scroll')),
-        const Offset(0, 1200),
+        const Offset(0, 1400),
       );
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('home-demo-data-notice')),
-        findsOneWidget,
-      );
+      expect(find.text('DEMO ONLY · SAMPLE OFFER'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       auth.dispose();
       await identity.changes.close();
@@ -359,7 +355,6 @@ void main() {
     );
     realRepository.complete(0, [_realVenue('Live venue')]);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('home-demo-data-notice')), findsNothing);
     expect(find.text('Live venue'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -382,7 +377,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     filteredRepository.complete(1, const []);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('home-demo-data-notice')), findsNothing);
     expect(find.text('Shiro Restaurant'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -403,7 +397,6 @@ void main() {
       const Offset(0, -600),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('home-demo-data-notice')), findsNothing);
     expect(find.textContaining('temporarily unavailable'), findsOneWidget);
   });
 

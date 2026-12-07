@@ -31,32 +31,37 @@ class HomeCategoryFilter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 48,
+      key: const ValueKey('home-category-viewport'),
+      height: 44,
       child: ListView.separated(
         key: const ValueKey('home-category-scroll'),
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.only(right: 16),
+        padding: const EdgeInsets.only(right: 16, bottom: 4),
         itemCount: homeCategories.length,
-        separatorBuilder: (_, index) => const SizedBox(width: 9),
+        separatorBuilder: (_, index) => const SizedBox(width: 10),
         itemBuilder: (context, index) {
           final category = homeCategories[index];
           final enabled = enabledCategories.contains(category);
           final selected = enabled && category == selectedCategory;
           final chip = Material(
-            color: selected ? FajiColors.primary : FajiColors.surface,
-            borderRadius: BorderRadius.circular(24),
+            type: MaterialType.transparency,
             child: InkWell(
               onTap: enabled ? () => onSelected(category) : null,
               borderRadius: BorderRadius.circular(24),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
+              child: AnimatedContainer(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 160),
+                constraints: const BoxConstraints(minHeight: 40),
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
+                  color: selected ? FajiColors.primary : FajiColors.surface,
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(
-                    color: selected ? FajiColors.primary : FajiColors.border,
+                    color: selected ? FajiColors.primary : Colors.transparent,
+                    width: 2,
                   ),
                 ),
                 child: Text(

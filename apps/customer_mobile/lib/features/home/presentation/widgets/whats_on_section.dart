@@ -25,9 +25,7 @@ class WhatsOnSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final cardHeight = (165 * textScale).clamp(165.0, 250.0).toDouble();
-    final cardWidth = (MediaQuery.sizeOf(context).width * .74)
-        .clamp(220.0, 250.0)
-        .toDouble();
+    const cardWidth = 220.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -36,12 +34,14 @@ class WhatsOnSection extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                "What's On",
+                "What's On 🔥",
                 style: const TextStyle(
-                  fontFamily: FajiTypography.headingFamily,
+                  fontFamily: FajiTypography.bodyFamily,
                   color: FajiColors.textPrimary,
-                  fontSize: 20,
+                  fontSize: 19,
+                  height: 1.5,
                   fontWeight: FontWeight.w700,
+                  letterSpacing: -0.57,
                 ),
               ),
             ),
@@ -49,21 +49,22 @@ class WhatsOnSection extends StatelessWidget {
               key: const ValueKey('whats-on-see-all'),
               onPressed: onSeeAll,
               style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                minimumSize: const Size(48, 48),
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 0),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               child: const Text(
                 'See all',
                 style: TextStyle(
                   color: FajiColors.primary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         if (items.isEmpty)
           Container(
             key: const ValueKey('whats-on-empty'),
@@ -82,12 +83,12 @@ class WhatsOnSection extends StatelessWidget {
           )
         else
           SizedBox(
-            height: cardHeight,
+            height: cardHeight + 8,
             child: ListView.separated(
               key: const ValueKey('whats-on-scroll'),
               scrollDirection: Axis.horizontal,
               physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.only(right: 16),
+              padding: const EdgeInsets.only(right: 16, bottom: 8),
               itemCount: items.length,
               separatorBuilder: (_, index) => const SizedBox(width: 12),
               itemBuilder: (context, index) {

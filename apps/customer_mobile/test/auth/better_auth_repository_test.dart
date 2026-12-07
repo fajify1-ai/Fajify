@@ -12,6 +12,33 @@ import 'package:faji_app/features/auth/domain/auth_session.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Customer repository preserves invalid credential classification', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final repository = BetterAuthRepository(
+      FajiAuthClient(
+        baseUrl: 'https://api.example.test',
+        client: MockClient((request) async {
+          expect(request.url.path, '/api/auth/sign-in/email');
+          return http.Response(
+            jsonEncode({
+              'code': 'INVALID_EMAIL_OR_PASSWORD',
+              'message': 'Invalid email or password',
+            }),
+            401,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      ),
+    );
+    await expectLater(
+      repository.signIn('person@example.test', 'safe-test-password'),
+      throwsA(isA<AuthFailure>().having(
+        (failure) => failure.code,
+        'code',
+        AuthErrorCode.invalidCredentials,
+      )),
+    );
+  });
   test('native registration normalizes form profile and verifies backend access before opening home', () async {
     FlutterSecureStorage.setMockInitialValues({});
     final paths = <String>[];

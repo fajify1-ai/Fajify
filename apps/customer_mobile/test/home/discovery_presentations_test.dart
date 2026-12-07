@@ -213,6 +213,48 @@ void main() {
       },
     );
 
+    testWidgets('demo venue metrics and action share one source-sized row', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await _pump(
+        tester,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: VenueCard(
+            venue: _venue(rating: '0', reviewCount: 0),
+            isPlaceholder: true,
+            demoRatingLabel: 'Demo rating · 4.8',
+            demoHealthScores: const [92, 80, 70],
+            onSelected: (_) {},
+          ),
+        ),
+      );
+
+      expect(find.text('Resp.'), findsOneWidget);
+      expect(find.text('Satis.'), findsOneWidget);
+      expect(find.text('Qual.'), findsOneWidget);
+      expect(find.text('Book'), findsOneWidget);
+      expect(find.byIcon(Icons.info_outline_rounded), findsNothing);
+      expect(
+        find.byKey(const ValueKey('venue-demo-health-information')),
+        findsNothing,
+      );
+      expect(
+        tester.getCenter(find.text('Resp.')).dy,
+        closeTo(tester.getCenter(find.text('Book')).dy, 1),
+      );
+      expect(
+        tester.getCenter(find.text('Qual.')).dy,
+        closeTo(tester.getCenter(find.text('Book')).dy, 1),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
       'venue card selection carries venue and business IDs separately',
       (tester) async {
@@ -225,7 +267,7 @@ void main() {
           ),
         );
         expect(find.text('4.8'), findsOneWidget);
-        expect(find.text('(6 reviews)'), findsOneWidget);
+        expect(find.text('(6)'), findsNothing);
         await tester.tap(find.byKey(const ValueKey('venue-view-details')));
         expect(selected?.type, DiscoverySelectionType.venue);
         expect(selected?.id, 'venue-id');

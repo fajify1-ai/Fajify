@@ -93,10 +93,11 @@ class _HomeHeaderState extends State<HomeHeader> {
   @override
   Widget build(BuildContext context) {
     return Row(
+      key: const ValueKey('home-header'),
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         _ProfileAvatar(name: _name, photoUrl: _photoUrl),
-        const SizedBox(width: 13),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -114,6 +115,7 @@ class _HomeHeaderState extends State<HomeHeader> {
                         fontFamily: FajiTypography.bodyFamily,
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
+                        letterSpacing: -0.7,
                       ),
                     ),
                   ),
@@ -150,7 +152,7 @@ class _HomeHeaderState extends State<HomeHeader> {
                           color: FajiColors.textSecondary,
                           fontFamily: FajiTypography.bodyFamily,
                           fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
               ),
@@ -176,9 +178,9 @@ class _HomeHeaderState extends State<HomeHeader> {
 }
 
 String _greetingForTime(DateTime time) {
-  if (time.hour >= 5 && time.hour < 12) return 'Good Morning';
-  if (time.hour >= 12 && time.hour < 17) return 'Good Afternoon';
-  return 'Good Night';
+  if (time.hour >= 5 && time.hour < 12) return 'Good morning';
+  if (time.hour >= 12 && time.hour < 17) return 'Good afternoon';
+  return 'Good night';
 }
 
 class _ProfileAvatar extends StatelessWidget {
@@ -191,20 +193,29 @@ class _ProfileAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final fallback = _InitialsAvatar(name: name);
     final url = photoUrl;
-    if (url == null || url.isEmpty) return fallback;
+    if (url == null || url.isEmpty) {
+      return CircleAvatar(
+        radius: 24,
+        backgroundColor: Colors.white,
+        child: fallback,
+      );
+    }
 
     return CircleAvatar(
       radius: 24,
-      backgroundColor: FajiColors.surface,
-      child: ClipOval(
-        child: Image.network(
-          url,
-          width: 48,
-          height: 48,
-          fit: BoxFit.cover,
-          loadingBuilder: (context, child, progress) =>
-              progress == null ? child : fallback,
-          errorBuilder: (_, _, _) => fallback,
+      backgroundColor: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: ClipOval(
+          child: Image.network(
+            url,
+            width: 44,
+            height: 44,
+            fit: BoxFit.cover,
+            loadingBuilder: (context, child, progress) =>
+                progress == null ? child : fallback,
+            errorBuilder: (_, _, _) => fallback,
+          ),
         ),
       ),
     );
@@ -250,7 +261,9 @@ class _NotificationButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: FajiColors.surface,
-      shape: const CircleBorder(),
+      shape: CircleBorder(side: BorderSide(color: FajiColors.border)),
+      elevation: 1,
+      shadowColor: const Color(0x1f000000),
       child: InkWell(
         onTap: onTap,
         customBorder: const CircleBorder(),
@@ -259,15 +272,32 @@ class _NotificationButton extends StatelessWidget {
           child: Semantics(
             label: 'Notifications, unavailable',
             button: true,
-            child: const SizedBox(
-              width: 48,
-              height: 48,
-              child: Center(
-                child: Icon(
-                  Icons.notifications_none_rounded,
-                  color: FajiColors.primary,
-                  size: 22,
-                ),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Stack(
+                children: [
+                  const Center(
+                    child: Icon(
+                      Icons.notifications_none_rounded,
+                      color: FajiColors.primary,
+                      size: 20,
+                    ),
+                  ),
+                  Positioned(
+                    top: 9,
+                    right: 9,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: FajiColors.primary,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: FajiColors.surface, width: 2),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

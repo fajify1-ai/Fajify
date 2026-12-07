@@ -1,5 +1,6 @@
 import 'package:faji_app/features/auth/presentation/customer_auth_navigation.dart';
 import 'package:faji_app/features/home/data/models/discovery_presentations.dart';
+import 'package:faji_app/features/home/data/models/home_discovery_query.dart';
 import 'package:faji_app/features/home/data/development_discovery_placeholders.dart';
 import 'package:faji_app/features/home/data/repositories/home_business_repository.dart';
 import 'package:faji_app/features/home/presentation/screens/venue_detail_screen.dart';
@@ -60,6 +61,45 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(repository.reviewOffsets, [0, 0]);
+  });
+
+  testWidgets('catalogue and review retries reload only their own sections', (
+    tester,
+  ) async {
+    final repository = _VenueRepository(
+      detail: _detail(),
+      offeringFailures: 1,
+      reviewFailures: 1,
+    );
+    await tester.pumpWidget(_app(repository));
+    await tester.pumpAndSettle();
+
+    expect(repository.offeringBranchIds, [venueId]);
+    expect(repository.reviewOffsets, [0]);
+    await tester.drag(
+      find.byKey(const ValueKey('venue-detail-scroll')),
+      const Offset(0, -1000),
+    );
+    await tester.pumpAndSettle();
+    final catalogueRetry = find.byKey(const ValueKey('venue-catalogue-retry'));
+    expect(catalogueRetry, findsOneWidget);
+
+    await tester.ensureVisible(catalogueRetry);
+    await tester.tap(catalogueRetry);
+    await tester.pumpAndSettle();
+    expect(repository.offeringBranchIds, [venueId, venueId]);
+    expect(repository.reviewOffsets, [0]);
+    expect(catalogueRetry, findsNothing);
+    await _scrollToReviews(tester);
+    final reviewsRetry = find.byKey(const ValueKey('venue-reviews-retry'));
+    expect(reviewsRetry, findsOneWidget);
+
+    await tester.ensureVisible(reviewsRetry);
+    await tester.tap(reviewsRetry);
+    await tester.pumpAndSettle();
+    expect(repository.offeringBranchIds, [venueId, venueId]);
+    expect(repository.reviewOffsets, [0, 0]);
+    expect(reviewsRetry, findsNothing);
   });
 
   testWidgets('paginates reviews and prevents duplicate records', (
@@ -303,6 +343,7 @@ class _VenueRepository extends CustomerDiscoveryRepository {
     required this.detail,
     this.reviews = const DiscoveryPage(items: [], nextOffset: null),
     this.reviewPages = const {},
+    this.offeringFailures = 0,
     this.reviewFailures = 0,
     this.detailError = false,
   });
@@ -310,10 +351,12 @@ class _VenueRepository extends CustomerDiscoveryRepository {
   final VenueDetail detail;
   final DiscoveryPage<VenueReview> reviews;
   final Map<int, DiscoveryPage<VenueReview>> reviewPages;
+  int offeringFailures;
   int reviewFailures;
   bool detailError;
   final List<String> detailCalls = [];
   final List<int> reviewOffsets = [];
+  final List<String?> offeringBranchIds = [];
 
   @override
   Future<VenueDetail> loadVenue(String id) async {
@@ -323,6 +366,22 @@ class _VenueRepository extends CustomerDiscoveryRepository {
       throw Exception('private backend diagnostic');
     }
     return detail;
+  }
+
+  @override
+  Future<DiscoveryPage<OfferingSummary>> loadOfferings({
+    HomeDiscoveryQuery query = const HomeDiscoveryQuery(),
+    OfferingKind? category,
+    String? branchId,
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    offeringBranchIds.add(branchId);
+    if (offeringFailures > 0) {
+      offeringFailures--;
+      throw Exception('private backend diagnostic');
+    }
+    return const DiscoveryPage(items: [], nextOffset: null);
   }
 
   @override

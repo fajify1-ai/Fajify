@@ -600,6 +600,7 @@ class _VenueCatalogue extends StatelessWidget {
             message: error!,
             actionLabel: 'Retry',
             onPressed: onRetry,
+            actionKey: const ValueKey('venue-catalogue-retry'),
           )
         else if (offerings.isEmpty)
           const _CatalogueMessage(
@@ -762,10 +763,12 @@ class _CatalogueMessage extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onPressed,
+    this.actionKey,
   });
   final String message;
   final String? actionLabel;
   final VoidCallback? onPressed;
+  final Key? actionKey;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 22),
@@ -774,7 +777,11 @@ class _CatalogueMessage extends StatelessWidget {
         children: [
           Text(message, textAlign: TextAlign.center),
           if (actionLabel != null && onPressed != null)
-            TextButton(onPressed: onPressed, child: Text(actionLabel!)),
+            TextButton(
+              key: actionKey,
+              onPressed: onPressed,
+              child: Text(actionLabel!),
+            ),
         ],
       ),
     ),
@@ -1336,7 +1343,11 @@ class _ReviewsSection extends StatelessWidget {
           ),
         )
       else if (error != null && reviews.isEmpty)
-        _InlineError(message: error!, onRetry: onRetry)
+        _InlineError(
+          message: error!,
+          onRetry: onRetry,
+          retryKey: const ValueKey('venue-reviews-retry'),
+        )
       else if (reviews.isEmpty)
         const Text(
           'No public reviews yet.',
@@ -1344,7 +1355,12 @@ class _ReviewsSection extends StatelessWidget {
         )
       else ...[
         for (final review in reviews) _ReviewCard(review: review),
-        if (error != null) _InlineError(message: error!, onRetry: onRetry),
+        if (error != null)
+          _InlineError(
+            message: error!,
+            onRetry: onRetry,
+            retryKey: const ValueKey('venue-reviews-retry'),
+          ),
         if (hasMore)
           Center(
             child: TextButton.icon(
@@ -1440,9 +1456,14 @@ class _ReviewCard extends StatelessWidget {
 }
 
 class _InlineError extends StatelessWidget {
-  const _InlineError({required this.message, required this.onRetry});
+  const _InlineError({
+    required this.message,
+    required this.onRetry,
+    required this.retryKey,
+  });
   final String message;
   final VoidCallback onRetry;
+  final Key retryKey;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1461,7 +1482,11 @@ class _InlineError extends StatelessWidget {
         ),
         Align(
           alignment: Alignment.centerRight,
-          child: TextButton(onPressed: onRetry, child: const Text('Retry')),
+          child: TextButton(
+            key: retryKey,
+            onPressed: onRetry,
+            child: const Text('Retry'),
+          ),
         ),
       ],
     ),

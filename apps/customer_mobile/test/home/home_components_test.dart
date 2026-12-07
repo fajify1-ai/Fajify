@@ -3,6 +3,7 @@ import 'package:faji_app/features/home/data/models/home_discovery_query.dart';
 import 'package:faji_app/features/home/data/models/home_promo.dart';
 import 'package:faji_app/features/home/data/models/whats_on_item.dart';
 import 'package:faji_app/features/home/presentation/widgets/home_category_filter.dart';
+import 'package:faji_app/features/home/presentation/widgets/floating_home_nav.dart';
 import 'package:faji_app/features/home/presentation/widgets/home_filter_sheet.dart';
 import 'package:faji_app/features/home/presentation/widgets/home_search_bar.dart';
 import 'package:faji_app/features/home/presentation/widgets/promo_banner_carousel.dart';
@@ -51,6 +52,12 @@ void main() {
         ),
       ),
     );
+    expect(
+      tester
+          .getSize(find.byKey(const ValueKey('home-search-field-container')))
+          .height,
+      48,
+    );
 
     await tester.enterText(
       find.byKey(const ValueKey('home-search-field')),
@@ -96,6 +103,12 @@ void main() {
         'Club',
         'Outdoor',
       ]);
+      expect(
+        tester
+            .getSize(find.byKey(const ValueKey('home-category-viewport')))
+            .height,
+        44,
+      );
       expect(
         find.bySemanticsLabel(RegExp('Restaurant venue filter unavailable')),
         findsOneWidget,
@@ -197,11 +210,15 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('First approved fixture'), findsOneWidget);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('home-promo-viewport'))),
+        const Size(390, 130),
+      );
       expect(find.byIcon(Icons.local_offer_outlined), findsOneWidget);
-      final disabledCta = tester.widget<OutlinedButton>(
+      final disabledCta = tester.widget<FilledButton>(
         find.ancestor(
           of: find.text('Open details'),
-          matching: find.byType(OutlinedButton),
+          matching: find.byType(FilledButton),
         ),
       );
       expect(disabledCta.onPressed, isNull);
@@ -274,6 +291,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('floating navigation and action match source dimensions', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FloatingHomeNav(
+            onNavigation: (_) {},
+            onPlanForMe: () {},
+            onBrowsePlans: () {},
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('home-nav-bar'))),
+      const Size(342, 67),
+    );
+    expect(
+      tester
+          .getSize(find.byKey(const ValueKey('home-plan-actions-toggle')))
+          .width,
+      60,
+    );
+  });
+
   testWidgets('What’s On cards scroll and unavailable actions stay disabled', (
     tester,
   ) async {
@@ -301,6 +348,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('whats-on-scroll')), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('whats-on-card-fixture-1'))),
+      const Size(220, 165),
+    );
     final seeAll = tester.widget<TextButton>(
       find.ancestor(
         of: find.text('See all'),
@@ -308,10 +359,10 @@ void main() {
       ),
     );
     expect(seeAll.onPressed, isNull);
-    final eventCta = tester.widget<OutlinedButton>(
+    final eventCta = tester.widget<FilledButton>(
       find.ancestor(
         of: find.text('Open event'),
-        matching: find.byType(OutlinedButton),
+        matching: find.byType(FilledButton),
       ),
     );
     expect(eventCta.onPressed, isNull);

@@ -21,10 +21,17 @@ class DiscoveryMediaImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final safeMedia = media;
     final label = semanticLabel ?? safeMedia?.alt.trim();
-    final image =
-        safeMedia == null ||
-            !safeMedia.isSafeHttpsUrl ||
-            safeMedia.url.trim().isEmpty
+    final assetPath = safeMedia?.assetPath?.trim();
+    final image = assetPath != null && assetPath.isNotEmpty
+        ? Image.asset(
+            assetPath,
+            fit: fit,
+            semanticLabel: label?.isEmpty == true ? null : label,
+            errorBuilder: (_, _, _) => const _MediaFallback(),
+          )
+        : safeMedia == null ||
+              !safeMedia.isSafeHttpsUrl ||
+              safeMedia.url.trim().isEmpty
         ? const _MediaFallback()
         : Image.network(
             safeMedia.url,

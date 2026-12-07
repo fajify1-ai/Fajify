@@ -8,10 +8,13 @@ import 'package:faji_app/features/auth/presentation/customer_access_gate.dart';
 import 'package:faji_app/features/auth/presentation/screens/user_home_screen.dart';
 import 'package:faji_app/features/home/data/models/discovery_presentations.dart';
 import 'package:faji_app/features/home/data/models/home_discovery_query.dart';
+import 'package:faji_app/features/home/data/development_discovery_placeholders.dart';
 import 'package:faji_app/features/home/data/repositories/customer_profile_repository.dart';
 import 'package:faji_app/features/home/data/repositories/home_business_repository.dart';
 import 'package:faji_app/features/home/presentation/widgets/floating_home_nav.dart';
 import 'package:faji_app/features/home/presentation/widgets/home_header.dart';
+import 'package:faji_app/features/home/presentation/widgets/promo_banner_carousel.dart';
+import 'package:faji_app/features/home/presentation/widgets/whats_on_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -96,6 +99,98 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'opted-in debug empty feed presents local demo home content clearly',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: FajiTheme.light,
+          home: UserHomeScreen(
+            repository: _SuccessfulEmptyDiscoveryRepository(),
+            demoConfiguration: const DiscoveryDemoConfiguration(
+              requestedEnabled: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(PromoBannerCarousel), findsOneWidget);
+      expect(find.text('Get 20% off your next reservation'), findsOneWidget);
+      expect(find.text('DEMO ONLY · SAMPLE OFFER'), findsWidgets);
+      expect(find.byType(WhatsOnSection), findsOneWidget);
+      expect(find.textContaining('not live merchant inventory'), findsNothing);
+      expect(find.text('DEMO ONLY'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('demo category chips filter locally without another API query', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _SuccessfulEmptyDiscoveryRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        home: UserHomeScreen(
+          repository: repository,
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final beachChip = find.descendant(
+      of: find.byKey(const ValueKey('home-category-Beach')),
+      matching: find.text('Beach'),
+    );
+    await tester.tap(beachChip);
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const ValueKey('customer-home-scroll')),
+      const Offset(0, -750),
+    );
+    await tester.pumpAndSettle();
+
+    expect(repository.queries, hasLength(1));
+    expect(find.text('Landmark Beach'), findsOneWidget);
+    expect(find.text('Ilashe Beach Resort'), findsWidgets);
+    expect(find.text('Shiro Lagos'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'real venue results take priority over development home content',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: FajiTheme.light,
+          home: UserHomeScreen(
+            repository: _SuccessfulVenueDiscoveryRepository(),
+            demoConfiguration: const DiscoveryDemoConfiguration(
+              requestedEnabled: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(PromoBannerCarousel), findsNothing);
+      expect(find.byType(WhatsOnSection), findsNothing);
+      expect(find.text('Real venue from API'), findsOneWidget);
+      expect(find.textContaining('not live merchant inventory'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('compact Home remains scrollable with enlarged text', (
     tester,
@@ -310,4 +405,47 @@ class _PendingDiscoveryRepository extends CustomerDiscoveryRepository {
     queries.add(query);
     return result.future;
   }
+}
+
+class _SuccessfulEmptyDiscoveryRepository extends CustomerDiscoveryRepository {
+  final queries = <HomeDiscoveryQuery>[];
+
+  @override
+  Future<DiscoveryPage<VenueSummary>> loadHomeVenuePage({
+    HomeDiscoveryQuery query = const HomeDiscoveryQuery(),
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    queries.add(query);
+    return const DiscoveryPage(items: [], nextOffset: null);
+  }
+}
+
+class _SuccessfulVenueDiscoveryRepository extends CustomerDiscoveryRepository {
+  @override
+  Future<DiscoveryPage<VenueSummary>> loadHomeVenuePage({
+    HomeDiscoveryQuery query = const HomeDiscoveryQuery(),
+    int offset = 0,
+    int limit = 20,
+  }) async => const DiscoveryPage(
+    items: [
+      VenueSummary(
+        id: 'live-venue-id',
+        businessId: 'live-business-id',
+        businessName: 'Live business',
+        name: 'Real venue from API',
+        address: 'Victoria Island',
+        timezone: 'Africa/Lagos',
+        summary: 'A real API listing.',
+        city: 'Lagos',
+        publicPhone: null,
+        latitude: null,
+        longitude: null,
+        distanceKm: null,
+        rating: '4.2',
+        reviewCount: 2,
+      ),
+    ],
+    nextOffset: null,
+  );
 }
