@@ -1,3 +1,4 @@
+import {BranchLocationService} from '../src/location/location.service';
 import 'reflect-metadata';
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,7 +45,12 @@ after(async()=>{if(originalHosts===undefined)delete process.env.PUBLIC_MEDIA_HOS
 test('venue configuration enforces merchant authority and supports indexed geographic discovery',async()=>{
  await assert.rejects(()=>market.publicProfile(identity(a),business,branch,{summary:'Unauthorized',city:'Lagos'}),ForbiddenException);
  await assert.rejects(()=>market.publicProfile(identity(owner),business,branch,{summary:'Welcome',city:'Lagos',latitude:6.5244}),BadRequestException);
- await market.publicProfile(identity(owner),business,branch,{summary:'Public venue',city:'Lagos',latitude:6.5244,longitude:3.3792});
+ await assert.rejects(()=>market.publicProfile(identity(owner),business,branch,{summary:'Public venue',city:'Lagos',latitude:6.5244,longitude:3.3792}),BadRequestException);
+ const locations=new BranchLocationService(runtime);
+ const draft=await locations.save(owner,business,branch,{revision:0,address:'Lagos Nigeria',city:'Lagos',area:'Ikeja',landmark:'',latitude:6.5244,longitude:3.3792});
+ const submitted=await locations.submit(owner,business,branch,draft.id,draft.revision);
+ await locations.decide('synthetic-reviewer',submitted.id,{revision:submitted.revision,decision:'approved',reason:'Confirmed synthetic coordinates'});
+ await market.publicProfile(identity(owner),business,branch,{summary:'Public venue'});
  const nearby=await market.venues({limit:20,offset:0,latitude:6.52,longitude:3.38,radiusKm:1});
  assert.ok(nearby.items.some(v=>v.id===branch));
  const far=await market.venues({limit:20,offset:0,latitude:0,longitude:0,radiusKm:1});assert.ok(!far.items.some(v=>v.id===branch));

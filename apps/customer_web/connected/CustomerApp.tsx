@@ -67,7 +67,7 @@ export default function CustomerApp({initial='landing'}:{initial?:string}) {
   const results=await platform<Schema<'CustomerPlanRecommendationPage'>>(`plans/${saved.id}/recommendations`);
   return results.items.map(item=>({id:item.id,name:item.name,location:answers.location,desc:'Recommended from current availability',people:`${answers.guests} guests`,price:money(item.totalMinor,item.currency),image:illustration,tag:'Best Match'}));
  }
- const liveVenues=(venues.data?.items??[]).map(venue=>({id:venue.id,name:venue.name,cat:'Experience',location:venue.city||venue.address||'Location not published',tag:venue.businessName,rating:Number(venue.rating),reviewCount:venue.reviewCount,summary:venue.summary,price:'View prices',open:false,image:illustration}));
+ const liveVenues=(venues.data?.items??[]).map(venue=>({id:venue.id,name:venue.name,address:venue.address,latitude:venue.latitude,longitude:venue.longitude,distanceKm:venue.distanceKm,cat:'Experience',location:venue.city||venue.address||'Location not published',tag:venue.businessName,rating:Number(venue.rating),reviewCount:venue.reviewCount,summary:venue.summary,price:'View prices',open:false,image:illustration}));
  const homeVenues=liveVenues.map(venue=>({...venue,image:''}));
  return <div className="connected">
  {view.name==='landing'?<LandingScreen live venues={liveVenues} onExplore={()=>go('home')} onSearch={value=>{setQuery(value);go('home');}} onGetStarted={()=>location.assign('/register')} onSignIn={()=>location.assign('/login')} onBusiness={()=>location.assign('/business')} onRide={()=>go('comingSoon')} onVenue={id=>go('restaurant',id)} onPlan={()=>go('planForMe')}/>:null}

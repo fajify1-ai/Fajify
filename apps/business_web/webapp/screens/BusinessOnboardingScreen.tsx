@@ -1,3 +1,5 @@
+import {LocationPicker,isCoordinate,type Coordinates} from '@faji/web-ui/location'
+import {platform} from '@faji/web-ui/client'
 import { useState, useEffect } from 'react'
 import { useDarkMode } from '../store/darkMode'
 
@@ -54,55 +56,6 @@ interface S {
 }
 
 // ── Dummy map (street-grid SVG) ───────────────────────────────────────────────
-
-function DummyMap({ accent, dark, height = 160 }: { accent: string; dark: boolean; height?: number }) {
-  const road  = dark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.10)'
-  const block = dark ? '#141820'                 : '#DDEAE0'
-  const bg2   = dark ? '#1A2030'                 : '#E4EEF0'
-  const park  = dark ? '#142014'                 : '#C8DCB8'
-  return (
-    <svg width="100%" height={height} viewBox="0 0 380 160" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-      <rect width="380" height="160" fill={bg2}/>
-      {/* Horizontal roads */}
-      <rect x="0"   y="36"  width="380" height="9" fill={road}/>
-      <rect x="0"   y="74"  width="380" height="9" fill={road}/>
-      <rect x="0"   y="114" width="380" height="11" fill={road}/>
-      {/* Vertical roads */}
-      <rect x="62"  y="0"   width="9" height="160" fill={road}/>
-      <rect x="136" y="0"   width="9" height="160" fill={road}/>
-      <rect x="210" y="0"   width="11" height="160" fill={road}/>
-      <rect x="292" y="0"   width="9" height="160" fill={road}/>
-      {/* City blocks */}
-      <rect x="0"   y="0"   width="62"  height="36"  fill={block} rx="2"/>
-      <rect x="71"  y="0"   width="65"  height="36"  fill={block} rx="2"/>
-      <rect x="145" y="0"   width="65"  height="36"  fill={block} rx="2"/>
-      <rect x="221" y="0"   width="71"  height="36"  fill={block} rx="2"/>
-      <rect x="301" y="0"   width="79"  height="36"  fill={block} rx="2"/>
-      <rect x="0"   y="45"  width="62"  height="29"  fill={block} rx="2"/>
-      <rect x="71"  y="45"  width="65"  height="29"  fill={park}  rx="2"/>
-      <rect x="145" y="45"  width="65"  height="29"  fill={block} rx="2"/>
-      <rect x="221" y="45"  width="71"  height="29"  fill={block} rx="2"/>
-      <rect x="301" y="45"  width="79"  height="29"  fill={block} rx="2"/>
-      <rect x="0"   y="83"  width="62"  height="31"  fill={block} rx="2"/>
-      <rect x="71"  y="83"  width="65"  height="31"  fill={block} rx="2"/>
-      <rect x="145" y="83"  width="65"  height="31"  fill={block} rx="2"/>
-      <rect x="221" y="83"  width="71"  height="31"  fill={park}  rx="2"/>
-      <rect x="301" y="83"  width="79"  height="31"  fill={block} rx="2"/>
-      <rect x="0"   y="125" width="62"  height="35"  fill={block} rx="2"/>
-      <rect x="71"  y="125" width="65"  height="35"  fill={park}  rx="2"/>
-      <rect x="145" y="125" width="65"  height="35"  fill={block} rx="2"/>
-      <rect x="221" y="125" width="71"  height="35"  fill={block} rx="2"/>
-      <rect x="301" y="125" width="79"  height="35"  fill={block} rx="2"/>
-      {/* Location pulse */}
-      <circle cx="190" cy="80" r="22" fill={accent} opacity="0.15"/>
-      <circle cx="190" cy="80" r="13" fill={accent} opacity="0.25"/>
-      <circle cx="190" cy="80" r="6"  fill={accent}/>
-      <ellipse cx="190" cy="97" rx="5" ry="2" fill="rgba(0,0,0,0.18)"/>
-    </svg>
-  )
-}
-
-// ── StepHeader — module-level so React never unmounts it on state change ──────
 
 function StepHeader({ step, s, onPrev }: { step: number; s: S; onPrev: () => void }) {
   return (
@@ -169,7 +122,7 @@ function Cta({ label, action, disabled, bg, connected = false }: { label: string
 export default function BusinessOnboardingScreen({ onComplete, onBack, connected = false, submitting = false, initialDraft, onDraftChange, correction=false }: Props) {
   const { dark } = useDarkMode()
 
-  const fields=JSON.parse(initialDraft?.fields??'{}') as Record<string,string|string[]>;
+  const fields=JSON.parse(initialDraft?.fields??'{}') as Record<string,string|string[]|number>;
   const [step, setStep] = useState(initialDraft?.step??1)
 
   const [category,    setCategory]    = useState(String(fields.category??''))
@@ -187,11 +140,15 @@ export default function BusinessOnboardingScreen({ onComplete, onBack, connected
   const [fileError, setFileError] = useState('')
   const validFile=(file:File,types:string[])=>types.includes(file.type)&&file.size>=8&&file.size<=5*1024*1024&&file.name.length<=120
   const evidence:BusinessEvidence[]=[...(idFile&&idType?[{file:idFile,documentType:idType}]:[]),...photos.map(file=>({file,documentType:'business_photo'}))]
-  const [city,        setCity]        = useState(String(fields.city??'Lagos'))
+  const [city,        setCity]        = useState(String(fields.city??''))
   const [lga,         setLga]         = useState(String(fields.lga??''))
   const [landmark,    setLandmark]    = useState(String(fields.landmark??''))
 
-  useEffect(()=>{onDraftChange?.({step,businessName:bizName,fields:JSON.stringify({category,services,scale,fullName,email,phone,regNum,bizAddr,city,lga,landmark,idType})});},[step,bizName,category,services,scale,fullName,email,phone,regNum,bizAddr,city,lga,landmark,idType,onDraftChange]);
+  const [point,setPoint]=useState<Coordinates|null>(()=>{
+    const initial={latitude:typeof fields.latitude==="number"?fields.latitude:NaN,longitude:typeof fields.longitude==="number"?fields.longitude:NaN};
+    return isCoordinate(initial)?initial:null;
+  })
+  useEffect(()=>{onDraftChange?.({step,businessName:bizName,fields:JSON.stringify({category,services,scale,fullName,email,phone,regNum,bizAddr,city,lga,landmark,idType,...point})});},[step,bizName,category,services,scale,fullName,email,phone,regNum,bizAddr,city,lga,landmark,idType,point,onDraftChange]);
 
 
   const s: S = {
@@ -215,7 +172,8 @@ export default function BusinessOnboardingScreen({ onComplete, onBack, connected
     if (current === 4) return fullName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && /^[+()\d\s-]{7,30}$/.test(phone.trim())
     if (current === 5) return bizName.trim().length >= 2 && bizName.trim().length <= 120 && !!bizAddr.trim()
     if (current === 6) return !fileError && (correction ? (!idFile || !!idType) : !!(idType && idFile && photos.length))
-    if (current === 7) return !!lga.trim()
+    if (current === 7 && connected&&!point) return false
+    if (current === 7) return !!city.trim()&&!!lga.trim()
     return true
   }
 
@@ -394,7 +352,7 @@ export default function BusinessOnboardingScreen({ onComplete, onBack, connected
         <p className="text-[13px]" style={{color:s.muted}}>Required to keep fajify safe for everyone.</p>
         <p className="mt-3 text-[13px]" style={{color:s.ink}}>Corporate registration (CAC) is recommended for business verification however other ID documents can be accepted if Corporate registration (CAC) is not available</p>
       </div>
-      <div className="px-5 pb-8 flex flex-col gap-4">
+      <div className="px-5 pb-32 flex flex-col gap-4">
         <fieldset className="flex flex-col gap-2">
           <legend className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{color:s.muted}}>ID Type</legend>
           {ID_TYPES.map(t=><label key={t.value} className="evidence-choice rounded-[14px] px-4 py-3.5" style={{display:'flex',flexDirection:'row',alignItems:'center',gap:12,background:idType===t.value?AMBER+'12':s.surface,border:`1.5px solid ${idType===t.value?AMBER:s.border}`,color:s.ink}}><input type="radio" name="business-evidence-type" checked={idType===t.value} style={{appearance:'none',width:20,height:20,minHeight:20,flex:'0 0 20px',margin:0,padding:0,borderRadius:'50%',border:`2px solid ${idType===t.value?AMBER:s.muted}`,background:idType===t.value?`radial-gradient(circle, ${AMBER} 0 44%, transparent 48%)`:'transparent'}} onChange={()=>{setIdType(t.value);setIdFile(null);setFileError('')}}/><span className="text-[13px] font-semibold">{t.label}</span></label>)}
@@ -435,37 +393,9 @@ export default function BusinessOnboardingScreen({ onComplete, onBack, connected
         </h1>
         <p className="text-[13px]" style={{ color: s.muted }}>Customers nearby will discover you on fajify.</p>
       </div>
-      <div className="px-5 pb-8 flex flex-col gap-4">
-        <div className="relative rounded-[20px] overflow-hidden" style={{ height: 160 }}>
-          <DummyMap accent={AMBER} dark={s.dark} height={160} />
-          <div className="absolute inset-0 flex items-end justify-end p-3">
-            <button onClick={() => setLandmark('Demo location selected')} className="rounded-full px-3 py-2 text-[11px] font-black text-white flex items-center gap-1.5 backdrop-blur-sm"
-              style={{ background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(255,255,255,0.15)' }}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5">
-                <circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>
-              </svg>
-              Use my location
-            </button>
-          </div>
-        </div>
-
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: s.muted }}>City</p>
-          <div className="flex gap-2 flex-wrap">
-            {['Lagos', 'Abuja', 'Port Harcourt', 'Ibadan'].map(c => (
-              <button key={c} onClick={() => setCity(c)}
-                className="rounded-full px-4 py-2 text-[12px] font-bold transition-all"
-                style={{
-                  background: city === c ? AMBER : s.surface,
-                  color: city === c ? (connected ? '#1A1A1A' : '#fff') : s.ink,
-                  border: `1.5px solid ${city === c ? AMBER : s.border}`,
-                }}>
-                {c}
-              </button>
-            ))}
-          </div>
-        </div>
-
+      <div className="px-5 pb-32 flex flex-col gap-4">
+        {connected&&<LocationPicker value={point} onChange={setPoint} lookup={input=>platform('business/onboarding/location-search',input)}/>}
+        <Field label="City" value={city} onChange={setCity} placeholder="City or town" s={s} />
         <Field label="LGA / Area"        value={lga}      onChange={setLga}      placeholder="e.g. Victoria Island, Lekki Phase 1" s={s} />
         <Field label="Closest Landmark"  value={landmark} onChange={setLandmark} placeholder="e.g. Near Eko Hotel"                 s={s} />
       </div>
@@ -494,7 +424,7 @@ export default function BusinessOnboardingScreen({ onComplete, onBack, connected
           { title: 'Contact',       step: 4, content: [fullName, email, phone].filter(Boolean).join(' · ') || '—' },
           { title: 'Business',      step: 5, content: [bizName, bizAddr].filter(Boolean).join(' — ')    || '—' },
           { title: 'Verification',  step: 6, content: evidence.length ? `${ID_TYPES.find(type=>type.value===idType)?.label??'Document'} · ${photos.length} business photo(s) selected` : correction ? 'Existing evidence remains attached' : 'Documents not selected' },
-          { title: 'Location',      step: 7, content: [city, lga, landmark].filter(Boolean).join(', ') || '—' },
+          { title: 'Location',      step: 7, content: [city, lga, landmark,point&&`${point.latitude}, ${point.longitude}`].filter(Boolean).join(' · ') || '—' },
         ].map(row => (
           <div key={row.title} className="rounded-[18px] p-4 flex items-start justify-between gap-3"
             style={{ background: s.surface, border: `1px solid ${s.border}` }}>

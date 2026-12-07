@@ -17,7 +17,7 @@ export type ApplicationDetails=Application & {
   category?:string;scale?:string;services?:string[];
   business?:{registrationNumber?:string;address?:string};
   contact?:{fullName?:string;email?:string;phone?:string};
-  location?:{city?:string;area?:string;address?:string;landmark?:string};
+  location?:{city?:string;area?:string;address?:string;landmark?:string;latitude?:number;longitude?:number};
  }|null;
  submittedAt:string|null;
 };

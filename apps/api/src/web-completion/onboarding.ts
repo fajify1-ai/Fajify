@@ -1,5 +1,6 @@
+import {optionalCoordinates} from '../location/coordinates';
 import {BadRequestException} from '@nestjs/common';
-export type ApplicationSnapshot={businessName:string;category:string;services:string[];scale:string;contact:{fullName:string;email:string;phone:string};business:{registrationNumber:string;address:string};location:{city:string;area:string;landmark:string};verificationStatus:'not_reviewed'};
+export type ApplicationSnapshot={businessName:string;category:string;services:string[];scale:string;contact:{fullName:string;email:string;phone:string};business:{registrationNumber:string;address:string};location:{city:string;area:string;landmark:string;latitude?:number;longitude?:number};verificationStatus:'not_reviewed'};
 /** Validate the complete application independently of the browser's current step. */
 export function applicationSnapshot(data:{step:number;businessName:string;fields?:string}):ApplicationSnapshot{
  let fields:Record<string,unknown>;
@@ -10,7 +11,7 @@ export function applicationSnapshot(data:{step:number;businessName:string;fields
  if(data.step!==8||!['restaurant','hotel','venue','spa','cinema','retail','park','other'].includes(category)||!['solo','small','medium','enterprise'].includes(scale)||!Array.isArray(services)||!services.length||new Set(services).size!==services.length||services.some(value=>!['reservations','ordering','tickets','delivery','transport','loyalty','packages','gifting'].includes(value)))throw new BadRequestException('Complete the business type, services and scale');
  const businessName=data.businessName?.trim(),fullName=text('fullName',2,120),email=text('email',3,254),phone=text('phone',7,30);
  if(!businessName||businessName.length<2||businessName.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||! /^[+()\d\s-]{7,30}$/.test(phone))throw new BadRequestException('Invalid application contact details');
- return {businessName,category,services:[...services].sort(),scale,contact:{fullName,email,phone},business:{registrationNumber:text('regNum',0,120),address:text('bizAddr',1,1000)},location:{city:text('city',1,120),area:text('lga',1,120),landmark:text('landmark',0,300)},verificationStatus:'not_reviewed'};
+ return {businessName,category,services:[...services].sort(),scale,contact:{fullName,email,phone},business:{registrationNumber:text('regNum',0,120),address:text('bizAddr',1,1000)},location:{city:text('city',1,120),area:text('lga',1,120),landmark:text('landmark',0,300),...optionalCoordinates(fields.latitude,fields.longitude)},verificationStatus:'not_reviewed'};
 }
 
 /** Seed corrections from the selected submission without touching the new-business draft. */
@@ -20,6 +21,6 @@ export function correctionDraft(name:string,snapshot:ApplicationSnapshot|null){
   category:snapshot.category,services:snapshot.services,scale:snapshot.scale,
   fullName:snapshot.contact.fullName,email:snapshot.contact.email,phone:snapshot.contact.phone,
   regNum:snapshot.business.registrationNumber,bizAddr:snapshot.business.address,
-  city:snapshot.location.city,lga:snapshot.location.area,landmark:snapshot.location.landmark,
+  city:snapshot.location.city,lga:snapshot.location.area,landmark:snapshot.location.landmark,latitude:snapshot.location.latitude,longitude:snapshot.location.longitude,
  })};
 }
