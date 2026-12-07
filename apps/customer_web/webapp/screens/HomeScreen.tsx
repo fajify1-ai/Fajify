@@ -333,7 +333,7 @@ function VenueMap({venues,onOpen}:{venues:HomeVenue[];onOpen:(id:string)=>void})
   const selected=venues.find(venue=>venue.id===marker)
   function changePage(next:number){setPage(next);setMarker(null)}
   return <section className="mx-5 mb-6 grid gap-3" aria-label="Venue map">
-    <LocationMap key={page} pins={current} onSelect={setMarker}/>
+    {current.length>0&&<LocationMap pins={current} onSelect={setMarker}/>}
     <p role="status">{pins.length
       ?`Showing markers ${start+1}–${start+current.length} of ${pins.length} loaded venues with coordinates.`
       :'No loaded venues have map coordinates.'}</p>

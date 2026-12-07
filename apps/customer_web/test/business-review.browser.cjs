@@ -82,6 +82,11 @@ async function main(){
   await wrongExperience.close();
 
   const businessPage=await browser.newPage();
+  const mappingRequests=[];
+  businessPage.on('request',request=>{
+   const url=new URL(request.url());
+   if(['maps.googleapis.com','maps.gstatic.com','places.googleapis.com'].includes(url.hostname)||url.pathname.endsWith('/mapping/web-load')||url.pathname.endsWith('/location-search'))mappingRequests.push(url.pathname);
+  });
   const reviewer=await browser.newPage({acceptDownloads:true});
   const fields={category:'restaurant',services:['reservations','ordering'],scale:'small',fullName:'Synthetic Review Contact',email:'synthetic-contact@example.test',phone:'+2348012345678',regNum:'SYNTH-2026-17',bizAddr:'12 Synthetic Street',city:'Lagos',lga:'Lekki',landmark:'Synthetic landmark',latitude:6.5244,longitude:3.3792};
   const name=`Synthetic Review Restaurant ${randomUUID().slice(0,8)}`;
@@ -106,6 +111,20 @@ async function main(){
   const picker=businessPage.getByRole('region',{name:'Select business location'});
   await picker.getByRole('button',{name:'Use my location'}).click();
   await picker.getByText('Location access was denied or unavailable.',{exact:false}).waitFor();
+  await picker.getByText('Enter coordinates',{exact:true}).click();
+  await picker.getByLabel('Latitude',{exact:true}).fill('91');
+  await picker.getByLabel('Longitude',{exact:true}).fill('0');
+  await picker.getByRole('button',{name:'Use coordinates'}).click();
+  await picker.getByText(/Enter a latitude/).waitFor();
+  await picker.getByLabel('Latitude',{exact:true}).fill('0');
+  await picker.getByRole('button',{name:'Use coordinates'}).click();
+  const manualSave=businessPage.waitForResponse(response=>response.url().endsWith('/api/platform/business/onboarding/draft/current')&&response.request().method()==='PUT'&&response.ok());
+  await picker.getByRole('button',{name:'Confirm location'}).click();
+  await manualSave;
+  const manual=await platform(businessPage,web,'business/onboarding/draft/current',200);
+  assert.equal(JSON.parse(manual.data.fields).latitude,0);
+  assert.equal(JSON.parse(manual.data.fields).longitude,0);
+  assert.deepEqual(mappingRequests,[]);
   await businessPage.context().grantPermissions(['geolocation'],{origin:web});
   await businessPage.context().setGeolocation({latitude:fields.latitude,longitude:fields.longitude});
   await picker.getByRole('button',{name:'Use my location'}).click();
@@ -117,6 +136,7 @@ async function main(){
   const draft=await platform(businessPage,web,'business/onboarding/draft/current',200);
   assert.equal(JSON.parse(draft.data.fields).latitude,fields.latitude);
   assert.equal(JSON.parse(draft.data.fields).longitude,fields.longitude);
+  assert.deepEqual(mappingRequests,[]);
   await businessPage.goto(web+'/business/dashboard');
   const saved=await platform(businessPage,web,'business/onboarding/draft/current',200,'PUT',{revision:draft.revision,step:8,businessName:name,fields:JSON.stringify(fields)});
   const application=await platform(businessPage,web,'business/onboarding',201,'POST',{displayName:name,draftRevision:saved.revision});

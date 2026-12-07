@@ -28,7 +28,7 @@ For Flutter, use native map and permission APIs for GPS, pin selection and rende
 
 Apply forward-only migration `0121_branch_location_reviews.sql` and refresh runtime grants using the existing migration and grant commands. Back up the database before migration. Preserve user records, volumes and existing image tags. Deploy only the API, unified Customer/Business preview and Admin images from the validated release. Verify onboarding, branch update review and published discovery with synthetic data. Roll back to the previous API and web images if needed and retain the additive migration and recorded reviews. During rollback, disable location editing paths if the previous release permits bypassing review.
 
-Set `FAJI_GOOGLE_MAPS_SERVER_KEY` only in the API secret configuration. Restrict it to Places API (New) and Geocoding API and to authorized egress IPs where available. Provide `NEXT_PUBLIC_FAJI_GOOGLE_MAPS_KEY` at web build time, restricted to the Maps JavaScript API and intended preview and Admin HTTP referrers. Use separate credentials for Android package/signing fingerprint and iOS bundle ID when native mapping is integrated. Enable Google billing and configure quotas. Required Google endpoints include `places.googleapis.com`, `maps.googleapis.com` and browser static assets from `maps.gstatic.com`. Authentication, drafts and list browsing remain available during provider outages. An unavailable map is displayed explicitly.
+Optional Google Maps operations default to disabled. See [mapping cost controls](MAPPING_COST_CONTROLS.md) for migration 0122, provider limits, quota requirements, and credential restrictions.
 
 ## Acceptance
 

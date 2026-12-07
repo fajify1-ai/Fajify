@@ -316,3 +316,25 @@ test('branch location remains published until scoped review approves the exact r
  await owner.query('UPDATE business_branches SET active=false WHERE id=$1',[branch]);
  assert.equal(await visible(0,0),false);
 });
+
+test('mapping budgets default off and enforce a shared monthly cap under concurrent requests',async t=>{
+ const variable='FAJI_MAPS_WEB_MONTHLY_LIMIT';
+ const original=process.env[variable];
+ t.after(()=>{if(original===undefined)delete process.env[variable];else process.env[variable]=original;});
+ delete process.env[variable];
+ const path='/api/v1/mapping/web-load';
+ assert.equal((await api().post(path).send({})).status,401);
+ assert.equal((await api().post(path).set(auth(customer)).send({})).status,503);
+ process.env[variable]='9001';
+ assert.equal((await api().post(path).set(auth(customer)).send({})).status,503);
+ await owner.query(`INSERT INTO mapping_monthly_usage(month_start,operation,used)
+  VALUES((date_trunc('month',statement_timestamp() AT TIME ZONE 'America/Los_Angeles')-interval '1 month')::date,'web_map',9000)`);
+ process.env[variable]='2';
+ const grants=await Promise.all([customer,otherCustomer,a,b].map(actor=>api().post(path).set(auth(actor)).send({})));
+ assert.deepEqual(grants.map(grant=>grant.status).sort(),[201,201,429,429]);
+ assert.ok(grants.filter(grant=>grant.status===201).every(grant=>grant.body.allowed===true));
+ const usage=await runtime.query("SELECT used FROM mapping_monthly_usage WHERE operation='web_map' ORDER BY month_start DESC");
+ assert.deepEqual(usage.rows.map(row=>row.used),[2,9000]);
+ assert.equal((await api().get('/api/v1/discovery/venues')).status,200);
+ assert.equal((await api().get('/api/v1/business/onboarding/draft/current').set(auth(a))).status,200);
+});

@@ -1,13 +1,15 @@
 import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
 import {BadRequestException,ServiceUnavailableException} from '@nestjs/common';
+import type {MappingBudget} from '../src/location/mapping-budget';
 import {GooglePlaces} from '../src/location/location-provider';
 
 test('location provider translates text search and reverse lookup into valid coordinates',async t=>{
  const original=process.env.FAJI_GOOGLE_MAPS_SERVER_KEY;
  t.after(()=>{if(original===undefined)delete process.env.FAJI_GOOGLE_MAPS_SERVER_KEY;else process.env.FAJI_GOOGLE_MAPS_SERVER_KEY=original;});
  delete process.env.FAJI_GOOGLE_MAPS_SERVER_KEY;
- const provider=new GooglePlaces();
+ const reserve=t.mock.fn<MappingBudget['reserve']>(async()=>{});
+ const provider=new GooglePlaces({reserve} as unknown as MappingBudget);
  await assert.rejects(provider.search({query:'Synthetic premises'}),ServiceUnavailableException);
  process.env.FAJI_GOOGLE_MAPS_SERVER_KEY='synthetic-test-key';
  const request=t.mock.method(globalThis,'fetch',async(input:URL|string,options?:RequestInit)=>{
@@ -28,7 +30,11 @@ test('location provider translates text search and reverse lookup into valid coo
  assert.deepEqual(await provider.search({latitude:0,longitude:0}),[{address:'Mocked result',latitude:0,longitude:0}]);
  await assert.rejects(provider.search({latitude:0}),BadRequestException);
  await assert.rejects(provider.search({query:'Both inputs',latitude:0,longitude:0}),BadRequestException);
+ assert.deepEqual(reserve.mock.calls.map(call=>call.arguments[0]),['text_search','reverse_geocode']);
  assert.equal(request.mock.callCount(),2);
  request.mock.mockImplementation(async()=>new Response(null,{status:429}));
  await assert.rejects(provider.search({query:'Synthetic premises'}),ServiceUnavailableException);
+ reserve.mock.mockImplementation(async()=>{throw new ServiceUnavailableException('Optional lookup disabled');});
+ await assert.rejects(provider.search({query:'Synthetic premises'}),ServiceUnavailableException);
+ assert.equal(request.mock.callCount(),3);
 });

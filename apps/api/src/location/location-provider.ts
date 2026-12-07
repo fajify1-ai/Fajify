@@ -1,5 +1,6 @@
-import {BadRequestException,Injectable,ServiceUnavailableException} from '@nestjs/common';
+import {BadRequestException,Inject,Injectable,ServiceUnavailableException} from '@nestjs/common';
 import {optionalCoordinates,validCoordinatePair} from './coordinates';
+import {MappingBudget} from './mapping-budget';
 import type {LocationSearchInput} from './location.dto';
 
 export interface PlaceSearch {
@@ -8,12 +9,14 @@ export interface PlaceSearch {
 
 @Injectable()
 export class GooglePlaces implements PlaceSearch {
+ constructor(@Inject(MappingBudget) private readonly budget:MappingBudget){}
  async search(input:LocationSearchInput){
   const key=process.env.FAJI_GOOGLE_MAPS_SERVER_KEY;
   if(!key)throw new ServiceUnavailableException('Location search is not configured');
   const point=optionalCoordinates(input.latitude,input.longitude);
   const query=input.query?.trim();
   if(query&&'latitude' in point||!query&&!('latitude' in point))throw new BadRequestException('Supply a search query or coordinates');
+  await this.budget.reserve(query?'text_search':'reverse_geocode');
   try{
    const response=query
     ?await fetch('https://places.googleapis.com/v1/places:searchText',{method:'POST',headers:{

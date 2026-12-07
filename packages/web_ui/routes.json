@@ -1,4 +1,5 @@
 [
+  {"path":"mapping/web-load","method":"POST","audience":"all"},
   {"path": "businesses/{id}/branches/{branchId}/location", "method": "GET", "audience": "business"},
   {"path": "businesses/{id}/branches/{branchId}/location/draft", "method": "PUT", "audience": "business"},
   {"path": "businesses/{id}/branches/{branchId}/location/{revision}/submit", "method": "POST", "audience": "business"},

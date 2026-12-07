@@ -10274,6 +10274,12 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Monthly mapping allowance reached"
+          },
+          "503": {
+            "description": "Optional lookup disabled or unavailable"
           }
         },
         "security": [
@@ -10745,6 +10751,46 @@
         ],
         "tags": [
           "admin-account-kyc"
+        ]
+      }
+    },
+    "/api/v1/mapping/web-load": {
+      "post": {
+        "operationId": "WebMapLoadController_reserve_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "allowed"
+                  ],
+                  "properties": {
+                    "allowed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Monthly mapping allowance reached"
+          },
+          "503": {
+            "description": "Optional web mapping disabled or unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "mapping-usage"
         ]
       }
     }

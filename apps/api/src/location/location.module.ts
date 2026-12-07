@@ -1,6 +1,6 @@
 import {AdminReadAuditGuard} from '../admin/admin-read-audit.guard';
 import {Body,Controller,Get,Header,Inject,Module,Param,ParseUUIDPipe,Post,Put,Query,Req,UseGuards} from '@nestjs/common';
-import {ApiBearerAuth,ApiBody,ApiCreatedResponse,ApiOkResponse,ApiParam,ApiTags} from '@nestjs/swagger';
+import {ApiBearerAuth,ApiBody,ApiCreatedResponse,ApiResponse,ApiOkResponse,ApiParam,ApiTags} from '@nestjs/swagger';
 import {IdentityModule} from '../auth/identity.module';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
@@ -13,6 +13,8 @@ import {PageQuery} from '../customer/customer.dto';
 import {LocationQueueView,LocationReviewView,LocationStateView,PlaceResult,LocationDraftInput,LocationRevisionInput,LocationDecisionInput,LocationSearchInput} from './location.dto';
 import {BranchLocationService} from './location.service';
 import {GooglePlaces,type PlaceSearch} from './location-provider';
+
+import {MappingBudget} from './mapping-budget';
 
 type ActorRequest={identity:{subject:string}};
 const PLACE_SEARCH=Symbol('PLACE_SEARCH');
@@ -44,7 +46,23 @@ export class BusinessLocationController {
 class LocationSearchController {
  constructor(@Inject(PLACE_SEARCH)private readonly provider:PlaceSearch){}
  @Header('Cache-Control','no-store') @Post() @ApiBody({type:LocationSearchInput}) @ApiCreatedResponse({type:[PlaceResult]})
+ @ApiResponse({status:429,description:'Monthly mapping allowance reached'}) @ApiResponse({status:503,description:'Optional lookup disabled or unavailable'})
  search(@Body(validated(LocationSearchInput)) input:LocationSearchInput){return this.provider.search(input);}
+}
+
+@ApiTags('mapping-usage') @ApiBearerAuth('session')
+@Controller({path:'mapping/web-load',version:'1'})
+@UseGuards(IdentityGuard,AccountGuard)
+class WebMapLoadController {
+ constructor(@Inject(MappingBudget) private readonly budget:MappingBudget){}
+ @Header('Cache-Control','no-store') @Post()
+ @ApiCreatedResponse({schema:{type:'object',required:['allowed'],properties:{allowed:{type:'boolean'}}}})
+ @ApiResponse({status:429,description:'Monthly mapping allowance reached'})
+ @ApiResponse({status:503,description:'Optional web mapping disabled or unavailable'})
+ async reserve(){
+  await this.budget.reserve('web_map');
+  return {allowed:true};
+ }
 }
 
 @ApiTags('branch-location-review') @ApiBearerAuth('session')
@@ -60,6 +78,6 @@ export class AdminLocationController {
  }
 }
 
-@Module({imports:[IdentityModule],controllers:[BusinessLocationController,LocationSearchController,AdminLocationController],
- providers:[BranchLocationService,AdminReadAuditGuard,{provide:PLACE_SEARCH,useClass:GooglePlaces}]})
+@Module({imports:[IdentityModule],controllers:[BusinessLocationController,LocationSearchController,WebMapLoadController,AdminLocationController],
+ providers:[MappingBudget,BranchLocationService,AdminReadAuditGuard,{provide:PLACE_SEARCH,useClass:GooglePlaces}]})
 export class LocationModule {}
