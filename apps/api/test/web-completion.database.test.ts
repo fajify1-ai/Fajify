@@ -317,6 +317,45 @@ test('branch location remains published until scoped review approves the exact r
  assert.equal(await visible(0,0),false);
 });
 
+test('merchant inbox has durable account-wide unread counts, scoped receipts, and verification/location history',async()=>{
+ const inbox='/api/v1/business/onboarding/account/notifications';
+ const count=async(user:typeof a)=>{const response=await api().get(inbox+'/unread-count').set(auth(user));assert.equal(response.status,200,JSON.stringify(response.body));assert.equal(response.headers['cache-control'],'no-store');return response.body.data.unread as number;};
+ const list=async(user:typeof a,limit=50)=>{const response=await api().get(inbox+'?limit='+limit).set(auth(user));assert.equal(response.status,200,JSON.stringify(response.body));return response.body.data.items as {id:string;kind:string;title:string;read:boolean;businessId:string|null}[];};
+ const before=await count(a),notices=await list(a);
+ assert.ok(notices.some(row=>row.title==='Business verification submitted successfully'));
+ assert.ok(notices.some(row=>row.title==='Business verification approved'));
+ assert.ok(notices.some(row=>row.title==='Account identity: Under review'&&row.businessId===null));
+ assert.ok(notices.some(row=>row.kind==='location'));
+ assert.equal(before,notices.filter(row=>!row.read).length);
+ assert.equal((await list(a,1)).length,1);
+ assert.equal(await count(a),before,'Listing a page must not clear or undercount unread items');
+ const selected=notices.find(row=>row.kind==='business_verification'&&!row.read)!;
+ assert.ok(selected);
+ assert.equal((await api().put(inbox+'/'+selected.id+'/read').set(auth(b)).send({})).status,404);
+ assert.equal((await api().get(inbox).set(auth(customer))).status,403);
+ assert.equal((await api().get(inbox+'/unread-count')).status,401);
+ assert.equal(await count(a),before);
+ const reads=await Promise.all([1,2].map(()=>api().put(inbox+'/'+selected.id+'/read').set(auth(a)).send({})));
+ assert.deepEqual(reads.map(row=>row.status),[200,200]);
+ assert.equal(await count(a),before-1);
+ assert.equal((await list(a)).find(row=>row.id===selected.id)?.read,true);
+ const legacy=(await api().get(`/api/v1/businesses/${selected.businessId}/notifications?limit=50`).set(auth(a))).body.data.items;
+ assert.equal(legacy.find((row:{id:string})=>row.id===selected.id).read,true);
+ const identity=notices.find(row=>row.kind==='account_verification'&&!row.read)!;
+ assert.ok(identity);
+ assert.equal((await api().put(inbox+'/'+identity.id+'/read').set(auth(b)).send({})).status,404);
+ assert.equal((await api().put(inbox+'/'+identity.id+'/read').set(auth(a)).send({})).status,200);
+ assert.equal(await count(a),before-2);
+ assert.equal((await list(a)).find(row=>row.id===identity.id)?.read,true);
+ const other=await list(b);
+ assert.ok(other.every(row=>row.businessId!==business));
+ assert.ok(other.some(row=>row.title==='Account identity verification rejected'));
+ const scoped=await api().get(`/api/v1/businesses/${business}/notifications/unread-count`).set(auth(a));
+ assert.equal(scoped.status,200);
+ assert.equal(scoped.body.data.unread,(await list(a)).filter(row=>row.businessId===business&&!row.read).length);
+ assert.equal((await api().get(`/api/v1/businesses/${business}/notifications/unread-count`).set(auth(b))).status,403);
+});
+
 test('mapping budgets default off and enforce a shared monthly cap under concurrent requests',async t=>{
  const variable='FAJI_MAPS_WEB_MONTHLY_LIMIT';
  const original=process.env[variable];

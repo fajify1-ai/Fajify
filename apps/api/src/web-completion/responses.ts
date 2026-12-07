@@ -131,6 +131,10 @@ export class WebReport {
  @ApiProperty({type:String}) metric!:string;
 }
 export class WebMerchantNotification {
+ @ApiProperty({type:String,nullable:true}) businessId!:string|null;
+ @ApiProperty({type:String,nullable:true}) businessName!:string|null;
+ @ApiProperty({type:String}) kind!:string;
+ @ApiProperty({type:String,nullable:true}) description!:string|null;
  @ApiProperty({type:String}) id!:string;
  @ApiProperty({type:String}) title!:string;
  @ApiProperty({type:String}) created_at!:string;
@@ -139,6 +143,9 @@ export class WebMerchantNotification {
 export class WebMerchantNotifications {
  @ApiProperty({type:Number,nullable:true}) nextOffset!:number|null;
  @ApiProperty({type:()=>[WebMerchantNotification]}) items!:WebMerchantNotification[];
+}
+export class WebNotificationUnread {
+ @ApiProperty({type:Number}) unread!:number;
 }
 export class WebNotificationRead {
  @ApiProperty({type:Boolean}) read!:boolean;

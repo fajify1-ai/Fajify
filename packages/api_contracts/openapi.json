@@ -10793,6 +10793,165 @@
           "mapping-usage"
         ]
       }
+    },
+    "/api/v1/businesses/{businessId}/notifications/unread-count": {
+      "get": {
+        "operationId": "WebMerchantController_unread_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WebNotificationUnread"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-merchant-journeys"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/account/notifications": {
+      "get": {
+        "operationId": "WebOnboardingController_inbox_v1",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WebMerchantNotifications"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/account/notifications/unread-count": {
+      "get": {
+        "operationId": "WebOnboardingController_unread_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WebNotificationUnread"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/account/notifications/{id}/read": {
+      "put": {
+        "operationId": "WebOnboardingController_read_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WebNotificationRead"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
     }
   },
   "info": {
@@ -13419,6 +13578,21 @@
       "WebMerchantNotification": {
         "type": "object",
         "properties": {
+          "businessId": {
+            "type": "string",
+            "nullable": true
+          },
+          "businessName": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
           "id": {
             "type": "string"
           },
@@ -13433,6 +13607,10 @@
           }
         },
         "required": [
+          "businessId",
+          "businessName",
+          "kind",
+          "description",
           "id",
           "title",
           "created_at",
@@ -16946,6 +17124,17 @@
         },
         "required": [
           "requestKey"
+        ]
+      },
+      "WebNotificationUnread": {
+        "type": "object",
+        "properties": {
+          "unread": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "unread"
         ]
       }
     }

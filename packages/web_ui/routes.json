@@ -1,12 +1,4 @@
 [
-  {"path":"mapping/web-load","method":"POST","audience":"all"},
-  {"path": "businesses/{id}/branches/{branchId}/location", "method": "GET", "audience": "business"},
-  {"path": "businesses/{id}/branches/{branchId}/location/draft", "method": "PUT", "audience": "business"},
-  {"path": "businesses/{id}/branches/{branchId}/location/{revision}/submit", "method": "POST", "audience": "business"},
-  {"path": "business/onboarding/location-search", "method": "POST", "audience": "business"},
-  {"path": "admin/governance/location-reviews", "method": "GET", "audience": "admin"},
-  {"path": "admin/governance/location-reviews/{id}/decision", "method": "POST", "audience": "admin"},
-  {"path":"auth/admin-session","method":"GET","audience":"admin"},
   {
     "path": "auth/me",
     "method": "GET",
@@ -478,36 +470,6 @@
     "audience": "business"
   },
   {
-    "path": "business/onboarding/account/kyc",
-    "method": "GET",
-    "audience": "business"
-  },
-  {
-    "path": "business/onboarding/account/kyc/documents",
-    "method": "POST",
-    "audience": "business"
-  },
-  {
-    "path": "business/onboarding/account/kyc/documents/{documentId}",
-    "method": "GET",
-    "audience": "business"
-  },
-  {
-    "path": "business/onboarding/{id}/correction-draft",
-    "method": "GET",
-    "audience": "business"
-  },
-  {
-    "path": "business/onboarding/{id}/correction-draft",
-    "method": "PUT",
-    "audience": "business"
-  },
-  {
-    "path": "business/onboarding/{id}/resubmit",
-    "method": "POST",
-    "audience": "business"
-  },
-  {
     "path": "business/onboarding/{id}/verification-documents",
     "method": "GET",
     "audience": "business"
@@ -693,36 +655,6 @@
     "audience": "admin"
   },
   {
-    "path": "admin/governance/approvals/{id}/documents",
-    "method": "GET",
-    "audience": "admin"
-  },
-  {
-    "path": "admin/governance/approvals/{id}/documents/{documentId}",
-    "method": "GET",
-    "audience": "admin"
-  },
-  {
-    "path": "admin/governance/kyc",
-    "method": "GET",
-    "audience": "admin"
-  },
-  {
-    "path": "admin/governance/kyc/{subject}/documents",
-    "method": "GET",
-    "audience": "admin"
-  },
-  {
-    "path": "admin/governance/kyc/{subject}/documents/{documentId}",
-    "method": "GET",
-    "audience": "admin"
-  },
-  {
-    "path": "admin/governance/kyc/{subject}/review",
-    "method": "POST",
-    "audience": "admin"
-  },
-  {
     "path": "admin/governance/reviews",
     "method": "GET",
     "audience": "admin"
@@ -856,5 +788,125 @@
     "path": "admin/waitlist/business",
     "method": "GET",
     "audience": "admin"
+  },
+  {
+    "path": "businesses/{business}/branches/{branch}/location",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{business}/branches/{branch}/location/draft",
+    "method": "PUT",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{business}/branches/{branch}/location/{id}/submit",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/location-search",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "admin/governance/location-reviews",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/governance/location-reviews/{id}/decision",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "auth/admin-session",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "business/onboarding/{id}/resubmit",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/{id}/correction-draft",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/{id}/correction-draft",
+    "method": "PUT",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/kyc",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/kyc/documents",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/kyc/documents/{documentId}",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "admin/governance/approvals/{id}/documents",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/governance/approvals/{id}/documents/{documentId}",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/governance/kyc",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/governance/kyc/{subject}/documents",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/governance/kyc/{subject}/documents/{documentId}",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/governance/kyc/{subject}/review",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "mapping/web-load",
+    "method": "POST",
+    "audience": "all"
+  },
+  {
+    "path": "businesses/{businessId}/notifications/unread-count",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/notifications",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/notifications/unread-count",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/notifications/{id}/read",
+    "method": "PUT",
+    "audience": "business"
   }
 ]
