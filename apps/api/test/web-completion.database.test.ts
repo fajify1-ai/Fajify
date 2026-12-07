@@ -251,6 +251,20 @@ test('branch location remains published until scoped review approves the exact r
   return response.body.items.some((item:{id:string})=>item.id===branch);
  };
  assert.equal(await visible(6.52,3.37),true);
+ const nearbyBranch=(await owner.query(
+  "INSERT INTO business_branches(business_id,name,address) VALUES($1,'Second location fixture','Second published address') RETURNING id",[business])).rows[0].id;
+ await owner.query("INSERT INTO business_public_profiles(branch_id,business_id,city,latitude,longitude) VALUES($1,$2,'Lagos',6.522,3.37)",[nearbyBranch,business]);
+ const nearby=async()=>{
+  const response=await api().get('/api/v1/discovery/venues').query({latitude:6.52,longitude:3.37,radiusKm:1});
+  assert.equal(response.status,200);
+  return response.body.items.filter((row:{id:string})=>[branch,nearbyBranch].includes(row.id));
+ };
+ assert.deepEqual((await nearby()).map((row:{id:string})=>row.id),[branch],'an approved branch without published catalogue entries is excluded');
+ await owner.query("INSERT INTO business_catalogue(business_id,branch_id,name,kind,price_minor,published) VALUES($1,$2,'Second location item','service',1000,true)",[business,nearbyBranch]);
+ const matches=await nearby();
+ assert.deepEqual(matches.map((row:{id:string})=>row.id),[branch,nearbyBranch]);
+ assert.equal(matches[0].distanceKm,0);
+ assert.ok(Math.abs(matches[1].distanceKm-0.221)<0.01);
  assert.equal((await api().put(path+'/draft').set(auth(b)).send(proposed)).status,404);
  assert.equal((await api().put(path+'/draft').set(auth(a)).send({...proposed,latitude:91})).status,400);
  assert.equal((await api().patch(root).set(auth(a)).send({address:'Unauthorized replacement'})).status,400);

@@ -32,4 +32,6 @@ Set `FAJI_GOOGLE_MAPS_SERVER_KEY` only in the API secret configuration. Restrict
 
 ## Acceptance
 
-A disposable PostgreSQL/PostGIS test verifies that the previous location stays public during review, only a scoped Admin can decide, direct legacy profile and branch edits are rejected, approval changes indexed discovery, and deactivation removes the branch. Run the workspace checks and the browser review path with synthetic accounts before deployment. A provider-backed test also requires the restricted browser and server keys in the deployment environment.
+Local acceptance passed 272 workspace tests and 20 disposable PostgreSQL/PostGIS tests across the web-completion and marketplace suites. The database suite checked onboarding correction and approval, initial branch provisioning, direct-edit rejection, old-location visibility during review, scoped decisions, notifications, distance sorting and branch deactivation. Chromium verified geolocation denial and success, persisted coordinates, the review layout at 390, 768 and 1440 pixels, and a Settings → Location & Contact submission that became current after Admin approval.
+
+The local browser used the missing-provider fallback. Live Google search, map panning and marker placement, and post-deployment discovery still require restricted Google keys and access to the deployed services.
