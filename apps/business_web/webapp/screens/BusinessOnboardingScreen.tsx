@@ -106,7 +106,7 @@ function Field({ label, value, onChange, placeholder, type = 'text', s }: {
 
 function Cta({ label, action, disabled, bg, connected = false }: { label: string; action: () => void; disabled: boolean; bg: string; connected?:boolean }) {
   return (
-    <div className="sticky bottom-0 z-10 mt-auto mx-auto w-full max-w-[430px] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 md:max-w-[720px]"
+    <div className="mt-auto mx-auto w-full max-w-[430px] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 md:max-w-[720px]"
       style={{ background: bg }}>
       <button onClick={action} disabled={disabled}
         className="w-full rounded-[18px] py-4 text-[15px] font-black text-white transition-opacity"
@@ -348,30 +348,37 @@ export default function BusinessOnboardingScreen({ onComplete, onBack, connected
   if (step === 6) return wrap(
     <>
       <div className="px-5 pb-4">
-        <h1 className="text-[26px] font-black leading-tight mb-1" style={{color:s.ink}}>Verify your<br/>business</h1>
+        <h1 className="text-[26px] font-black leading-tight mb-1" style={{color:s.ink}}>Verify your business</h1>
         <p className="text-[13px]" style={{color:s.muted}}>Required to keep fajify safe for everyone.</p>
         <p className="mt-3 text-[13px]" style={{color:s.ink}}>Corporate registration (CAC) is recommended for business verification however other ID documents can be accepted if Corporate registration (CAC) is not available</p>
       </div>
       <div className="px-5 pb-32 flex flex-col gap-4">
         <fieldset className="flex flex-col gap-2">
           <legend className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{color:s.muted}}>ID Type</legend>
-          {ID_TYPES.map(t=><label key={t.value} className="flex items-center gap-3 rounded-[14px] px-4 py-3.5" style={{background:idType===t.value?AMBER+'12':s.surface,border:`1.5px solid ${idType===t.value?AMBER:s.border}`,color:s.ink}}><input type="radio" name="business-evidence-type" checked={idType===t.value} onChange={()=>{setIdType(t.value);setIdFile(null);setFileError('')}}/><span>{t.label}</span></label>)}
+          {ID_TYPES.map(t=><label key={t.value} className="evidence-choice rounded-[14px] px-4 py-3.5" style={{display:'flex',flexDirection:'row',alignItems:'center',gap:12,background:idType===t.value?AMBER+'12':s.surface,border:`1.5px solid ${idType===t.value?AMBER:s.border}`,color:s.ink}}><input type="radio" name="business-evidence-type" checked={idType===t.value} style={{appearance:'none',width:20,height:20,minHeight:20,flex:'0 0 20px',margin:0,padding:0,borderRadius:'50%',border:`2px solid ${idType===t.value?AMBER:s.muted}`,background:idType===t.value?`radial-gradient(circle, ${AMBER} 0 44%, transparent 48%)`:'transparent'}} onChange={()=>{setIdType(t.value);setIdFile(null);setFileError('')}}/><span className="text-[13px] font-semibold">{t.label}</span></label>)}
         </fieldset>
-        <label className="flex flex-col gap-2 rounded-[18px] p-5" style={{background:s.surface,border:`2px dashed ${s.border}`,color:s.ink}}>
-          <span className="font-semibold">Upload ID document</span>
-          <span className="text-[11px]" style={{color:s.muted}}>JPEG, PNG or PDF · up to 5 MB</span>
-          <input aria-label="Upload ID document" type="file" accept="image/jpeg,image/png,application/pdf" disabled={!idType} onChange={event=>{const file=event.target.files?.[0];setIdFile(null);setFileError('');if(file){if(!validFile(file,['image/jpeg','image/png','application/pdf'])){setFileError('Choose a JPEG, PNG or PDF document up to 5 MB.');event.target.value='';return;}setIdFile(file);}}}/>
-          {idFile&&<span className="break-all text-xs">Selected: {idFile.name}</span>}
-        </label>
-        <label className="flex flex-col gap-2 rounded-[18px] p-5" style={{background:s.surface,border:`2px dashed ${s.border}`,color:s.ink}}>
-          <span className="font-semibold">Business Photos</span>
-          <span className="text-[11px]" style={{color:s.muted}}>Clear photos showcasing your business</span>
-          <span className="text-[11px]" style={{color:s.muted}}>JPEG or PNG · up to 5 photos, 5 MB each</span>
-          <input aria-label="Business Photos" type="file" accept="image/jpeg,image/png" multiple onChange={event=>{const files=Array.from(event.target.files??[]);setPhotos([]);setFileError('');if(files.length>5||files.some(file=>!validFile(file,['image/jpeg','image/png']))){setFileError('Choose up to five JPEG or PNG photos, each up to 5 MB.');event.target.value='';return;}setPhotos(files);}}/>
-          {photos.map((file,index)=><span key={index} className="break-all text-xs">Selected: {file.name}</span>)}
-        </label>
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{color:s.muted}}>Upload ID document</p>
+          <label className="rounded-[18px] py-5 px-4 cursor-pointer" style={{position:'relative',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:8,textAlign:'center',background:idFile?'#22C55E15':s.surface,border:`2px dashed ${idFile?'#22C55E':s.border}`,color:s.ink,opacity:idType?1:0.6}}>
+            <input key={idType} aria-label="Upload ID document" type="file" accept="image/jpeg,image/png,application/pdf" disabled={!idType} style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity:0,cursor:idType?'pointer':'not-allowed'}} onChange={event=>{const file=event.target.files?.[0];if(!file)return;setIdFile(null);setFileError('');if(!validFile(file,['image/jpeg','image/png','application/pdf'])){setFileError('Choose a JPEG, PNG or PDF document up to 5 MB.');event.target.value='';return;}setIdFile(file);}}/>
+            <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={idFile?'#22C55E':s.muted} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{idFile?<path d="m5 12 4 4L19 6"/>:<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 8 5-5 5 5M12 3v12"/></>}</svg>
+            <span className="text-[13px] font-semibold break-all" style={{color:idFile?'#22C55E':s.ink}}>{idFile?idFile.name:'Choose document'}</span>
+            <span className="text-[11px]" style={{color:s.muted}}>{idFile?'Tap to replace':'JPEG, PNG or PDF · up to 5 MB'}</span>
+          </label>
+        </div>
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{color:s.muted}}>Business Photos</p>
+          <label className="rounded-[18px] py-5 px-4 cursor-pointer" style={{position:'relative',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:8,textAlign:'center',background:photos.length?'#22C55E15':s.surface,border:`2px dashed ${photos.length?'#22C55E':s.border}`,color:s.ink}}>
+            <input aria-label="Business Photos" type="file" accept="image/jpeg,image/png" multiple style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity:0,cursor:'pointer'}} onChange={event=>{const files=Array.from(event.target.files??[]);if(!files.length)return;setPhotos([]);setFileError('');if(files.length>5||files.some(file=>!validFile(file,['image/jpeg','image/png']))){setFileError('Choose up to five JPEG or PNG photos, each up to 5 MB.');event.target.value='';return;}setPhotos(files);}}/>
+            <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke={photos.length?'#22C55E':s.muted} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M14 4H10L8 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-4Z"/><circle cx="12" cy="14" r="4"/></svg>
+            <span className="text-[13px] font-semibold" style={{color:photos.length?'#22C55E':s.ink}}>{photos.length?`${photos.length} photo(s) selected`:'Choose business photos'}</span>
+            <span className="text-[11px]" style={{color:s.muted}}>Clear photos showcasing your business</span>
+            <span className="text-[11px]" style={{color:s.muted}}>JPEG or PNG · up to 5 photos, 5 MB each</span>
+            {photos.map((file,index)=><span key={index} className="break-all text-xs">{file.name}</span>)}
+          </label>
+        </div>
         {fileError&&<p role="alert" className="text-sm" style={{color:s.ink}}>{fileError}</p>}
-        {connected?<p className="text-xs" style={{color:s.muted}}>{correction?'New files will be added to your existing application.':'Selected files will be uploaded when you submit. If you refresh before submitting, select the files again.'}</p>:<p className="text-xs" style={{color:s.muted}}>Sign in to submit business evidence.</p>}
+        {connected?(!correction&&(idFile||photos.length>0)&&<p className="text-xs" style={{color:s.muted}}>If you refresh before submitting, select the files again.</p>):<p className="text-xs" style={{color:s.muted}}>Sign in to submit business evidence.</p>}
       </div>
       <Cta connected={connected} label="Continue" action={next} disabled={!canAdvance()} bg={s.bg}/>
     </>
@@ -435,7 +442,7 @@ export default function BusinessOnboardingScreen({ onComplete, onBack, connected
 
       </div>
 
-      <div className="sticky bottom-0 z-10 mt-auto mx-auto w-full max-w-[430px] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 md:max-w-[720px]"
+      <div className="mt-auto mx-auto w-full max-w-[430px] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 md:max-w-[720px]"
         style={{ background: s.bg }}>
         <button disabled={submitting} onClick={() => {if(connected){for(let current=1;current<8;current++){if(!canAdvance(current)){setStep(current);return;}}}void onComplete({businessName:bizName,evidence});}}
           className="w-full rounded-[18px] py-4 text-[15px] font-black text-white"
