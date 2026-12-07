@@ -26,3 +26,13 @@ test('verification payload preserves document bytes, MIME type, and classificati
  assert.equal(payload.documentType,'business_registration');
  assert.equal(payload.base64,Buffer.from(bytes).toString('base64'));
 });
+
+test('account identity uploads normalize names without adding a business classification',async()=>{
+ const bytes=Uint8Array.from([0,1,255,42,19,7,9,10]);
+ const file=new File([bytes],"Ada's ID.pdf",{type:'application/pdf'});
+ const payload=await verificationUploadPayload(file);
+ assert.equal(payload.name,'Ada_s ID.pdf');
+ assert.equal(payload.mime,'application/pdf');
+ assert.equal('documentType' in payload,false);
+ assert.equal(payload.base64,Buffer.from(bytes).toString('base64'));
+});
