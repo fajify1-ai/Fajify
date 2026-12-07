@@ -10086,7 +10086,26 @@
     "/api/v1/businesses/{business}/branches/{branch}/location": {
       "get": {
         "operationId": "BusinessLocationController_view_v1",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "branch",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "business",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -10112,7 +10131,26 @@
     "/api/v1/businesses/{business}/branches/{branch}/location/draft": {
       "put": {
         "operationId": "BusinessLocationController_save_v1",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "branch",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "business",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -10148,7 +10186,35 @@
     "/api/v1/businesses/{business}/branches/{branch}/location/{id}/submit": {
       "post": {
         "operationId": "BusinessLocationController_submit_v1",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branch",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "business",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -10272,7 +10338,17 @@
     "/api/v1/admin/governance/location-reviews/{id}/decision": {
       "post": {
         "operationId": "AdminLocationController_decide_v1",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
