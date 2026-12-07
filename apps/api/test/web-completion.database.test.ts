@@ -200,10 +200,18 @@ test('complete merchant submissions are immutable, retry-safe and visible only t
  assert.equal((await api().post(resubmit).set(auth(a)).send({})).status,409);
  assert.equal((await api().get(path).set(auth(actor))).body.application.contact.fullName,'Corrected selected application');
  assert.equal((await owner.query('SELECT snapshot FROM web_business_review_history WHERE application_id=$1',[id])).rows[0].snapshot.contact.fullName,fields.fullName);
+ const setup=await api().post(`/api/v1/businesses/${id}/branches`).set(auth(a)).send({name:'Existing setup branch',address:fields.bizAddr});
+ assert.equal(setup.status,201);
+ const other=await api().post(`/api/v1/businesses/${id}/branches`).set(auth(a)).send({name:'Independent branch',address:'Other premises'});
+ assert.equal(other.status,201);
+ await owner.query("INSERT INTO business_public_profiles(branch_id,business_id,city,latitude,longitude) VALUES($1,$2,'Abuja',9,7)",[other.body.id,id]);
  assert.equal((await api().post(review).set(auth(actor)).send({decision:'approved',reviewRevision:0})).status,409);
  assert.equal((await api().post(review).set(auth(actor)).send({decision:'approved',reviewRevision:1})).status,201);
- const provisioned=(await owner.query('SELECT b.address,p.latitude,p.longitude FROM business_branches b JOIN business_public_profiles p ON p.branch_id=b.id WHERE b.business_id=$1',[id])).rows;
- assert.deepEqual(provisioned,[{address:fields.bizAddr,latitude:fields.latitude,longitude:3.4}]);
+ const provisioned=(await owner.query('SELECT b.id,b.name,b.address,p.latitude,p.longitude FROM business_branches b JOIN business_public_profiles p ON p.branch_id=b.id WHERE b.business_id=$1 ORDER BY b.name',[id])).rows;
+ assert.deepEqual(provisioned,[
+  {id:setup.body.id,name:'Existing setup branch',address:fields.bizAddr,latitude:fields.latitude,longitude:3.4},
+  {id:other.body.id,name:'Independent branch',address:'Other premises',latitude:9,longitude:7},
+ ]);
  assert.equal((await owner.query("SELECT count(*)::int AS count FROM branch_location_reviews WHERE business_id=$1 AND status='approved'",[id])).rows[0].count,1);
  assert.equal((await api().post(review).set(auth(actor)).send({decision:'approved',reviewRevision:1})).status,409);
  assert.equal((await api().get(`/api/v1/business/onboarding/${id}/workspace`).set(auth(a))).status,200);assert.equal((await api().get(`/api/v1/business/onboarding/${id}/workspace`).set(auth(b))).status,403);

@@ -108,16 +108,27 @@ export class BusinessApprovalService {
     if(snapshot){
      const point=optionalCoordinates(snapshot.location.latitude,snapshot.location.longitude);
      if(point.latitude!==undefined&&point.longitude!==undefined){
-      const branch=await client.query<{id:string}>(`INSERT INTO business_branches(business_id,name,address,contact_email)
-       SELECT $1,$2,$3,$4 WHERE NOT EXISTS(SELECT 1 FROM business_branches WHERE business_id=$1) RETURNING id`,
-       [id,snapshot.businessName,snapshot.business.address,snapshot.contact.email]);
-      if(branch.rows[0]){
+      const branches=(await client.query<{id:string;address:string|null;active:boolean}>(
+       'SELECT id,address,active FROM business_branches WHERE business_id=$1 ORDER BY id FOR UPDATE',[id])).rows;
+      const sameAddress=branches.filter(branch=>branch.active&&branch.address?.trim().toLowerCase()===snapshot.business.address.trim().toLowerCase());
+      const setupBranch=sameAddress.length===1?sameAddress[0]:branches.length===1&&branches[0].active&&!branches[0].address?.trim()?branches[0]:undefined;
+      let branchId:string|undefined;
+      if(setupBranch){
+       const existing=(await client.query(`SELECT 1 FROM business_public_profiles WHERE branch_id=$1 AND (city IS NOT NULL OR latitude IS NOT NULL OR longitude IS NOT NULL)
+        UNION ALL SELECT 1 FROM branch_location_reviews WHERE branch_id=$1 AND status IN ('draft','pending','approved') LIMIT 1`,[setupBranch.id])).rowCount;
+       if(!existing)branchId=setupBranch.id;
+      }else if(!branches.length){
+       branchId=(await client.query<{id:string}>(`INSERT INTO business_branches(business_id,name,address,contact_email)
+        VALUES($1,$2,$3,$4) RETURNING id`,[id,snapshot.businessName,snapshot.business.address,snapshot.contact.email])).rows[0].id;
+      }
+      if(branchId){
        const location={address:snapshot.business.address,city:snapshot.location.city,area:snapshot.location.area,
         landmark:snapshot.location.landmark,latitude:point.latitude,longitude:point.longitude};
-       await applyApprovedLocation(client,id,branch.rows[0].id,location);
+       const previous={address:setupBranch?.address??null,city:null,area:'',landmark:'',latitude:null,longitude:null};
+       await applyApprovedLocation(client,id,branchId,location);
        await client.query(`INSERT INTO branch_location_reviews(business_id,branch_id,proposed,previous,status,author,reviewer,reason,decided_at)
-        VALUES($1,$2,$3,'{}','approved',$4,$5,'Initial business approval',now())`,
-        [id,branch.rows[0].id,JSON.stringify(location),found.rows[0].applicant_subject,actor]);
+        VALUES($1,$2,$3,$4,'approved',$5,$6,'Initial business approval',now())`,
+        [id,branchId,JSON.stringify(location),JSON.stringify(previous),found.rows[0].applicant_subject,actor]);
       }
 
      }
