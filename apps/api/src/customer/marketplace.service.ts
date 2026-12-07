@@ -158,7 +158,7 @@ export class MarketplaceService {
    const existing=(await c.query('SELECT city,latitude,longitude FROM business_public_profiles WHERE branch_id=$1',[branchId])).rows[0];
    if((input.latitude!==undefined&&input.latitude!==(existing?.latitude??null))
     ||(input.longitude!==undefined&&input.longitude!==(existing?.longitude??null))
-    ||(input.city!==undefined&&input.city.trim()!==(existing?.city??'')))
+    ||(input.city!==undefined&&(typeof input.city!=='string'||input.city.trim()!==(existing?.city??''))))
     throw new BadRequestException('Submit location changes for review using Location & Contact');
    await c.query(`INSERT INTO business_public_profiles(business_id,branch_id,summary,public_phone)
     VALUES($1,$2,$3,$4) ON CONFLICT(branch_id) DO UPDATE SET summary=EXCLUDED.summary,public_phone=EXCLUDED.public_phone`,

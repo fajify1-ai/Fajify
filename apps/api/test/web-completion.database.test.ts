@@ -277,6 +277,7 @@ test('branch location remains published until scoped review approves the exact r
  assert.equal((await api().put(path+'/draft').set(auth(a)).send({...proposed,latitude:91})).status,400);
  assert.equal((await api().patch(root).set(auth(a)).send({address:'Unauthorized replacement'})).status,400);
  assert.equal((await api().put(root+'/public-profile').set(auth(a)).send({summary:'Bypass attempt',city:'Lagos',latitude:0,longitude:0})).status,400);
+ assert.equal((await api().put(root+'/public-profile').set(auth(a)).send({summary:'Bypass attempt',city:null})).status,400);
  const saved=await api().put(path+'/draft').set(auth(a)).send(proposed);
  assert.equal(saved.status,200,JSON.stringify(saved.body));
  const draft=saved.body;
