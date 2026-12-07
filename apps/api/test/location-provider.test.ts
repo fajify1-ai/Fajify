@@ -1,0 +1,34 @@
+import {strict as assert} from 'node:assert';
+import {test} from 'node:test';
+import {BadRequestException,ServiceUnavailableException} from '@nestjs/common';
+import {GooglePlaces} from '../src/location/location-provider';
+
+test('location provider translates text search and reverse lookup into valid coordinates',async t=>{
+ const original=process.env.FAJI_GOOGLE_MAPS_SERVER_KEY;
+ t.after(()=>{if(original===undefined)delete process.env.FAJI_GOOGLE_MAPS_SERVER_KEY;else process.env.FAJI_GOOGLE_MAPS_SERVER_KEY=original;});
+ delete process.env.FAJI_GOOGLE_MAPS_SERVER_KEY;
+ const provider=new GooglePlaces();
+ await assert.rejects(provider.search({query:'Synthetic premises'}),ServiceUnavailableException);
+ process.env.FAJI_GOOGLE_MAPS_SERVER_KEY='synthetic-test-key';
+ const request=t.mock.method(globalThis,'fetch',async(input:URL|string,options?:RequestInit)=>{
+  const url=new URL(input);
+  if(url.hostname==='places.googleapis.com'){
+   assert.equal(options?.method,'POST');
+   assert.equal(JSON.parse(String(options?.body)).textQuery,'Synthetic premises');
+   return Response.json({places:[
+    {formattedAddress:'12 Example Road',location:{latitude:6.52,longitude:3.38}},
+    {formattedAddress:'Invalid fixture',location:{latitude:95,longitude:3}},
+   ]});
+  }
+  assert.equal(url.hostname,'maps.googleapis.com');
+  assert.equal(url.searchParams.get('latlng'),'0,0');
+  return Response.json({status:'OK',results:[{formatted_address:'Mocked result'}]});
+ });
+ assert.deepEqual(await provider.search({query:'Synthetic premises'}),[{address:'12 Example Road',latitude:6.52,longitude:3.38}]);
+ assert.deepEqual(await provider.search({latitude:0,longitude:0}),[{address:'Mocked result',latitude:0,longitude:0}]);
+ await assert.rejects(provider.search({latitude:0}),BadRequestException);
+ await assert.rejects(provider.search({query:'Both inputs',latitude:0,longitude:0}),BadRequestException);
+ assert.equal(request.mock.callCount(),2);
+ request.mock.mockImplementation(async()=>new Response(null,{status:429}));
+ await assert.rejects(provider.search({query:'Synthetic premises'}),ServiceUnavailableException);
+});

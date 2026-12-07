@@ -30,7 +30,10 @@ export default function LocationReviews(){
  },[]);
  useEffect(()=>{void load();},[load]);
  return <section className="mt-6 space-y-3 rounded-xl border p-4">
-  <h2 className="font-semibold">Branch location changes</h2>
+  <div className="flex flex-wrap items-center justify-between gap-2">
+   <h2 className="font-semibold">Branch location changes</h2>
+   {!selected&&<Button type="button" variant="outline" disabled={busy} onClick={()=>void load()}>Refresh location reviews</Button>}
+  </div>
   {!items.length&&!busy&&!error&&<p>No location changes awaiting review.</p>}
   {!selected&&items.map(item=><Button key={item.id} type="button" variant="outline" onClick={()=>setSelected(item)}>Review {item.branch_name}</Button>)}
   {!selected&&offset!==null&&<Button type="button" variant="outline" disabled={busy} onClick={()=>void load(offset)}>Load more</Button>}

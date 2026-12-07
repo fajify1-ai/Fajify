@@ -224,7 +224,33 @@ async function main(){
   await approvalDecision.waitFor({state:'hidden'});
   const approved=await platform(businessPage,web,'business/onboarding/applications/mine',200);
   assert.equal(approved.items.find(item=>item.id===application.id).status,'approved');
-  console.log('PASS browser registration, verified session refresh, large private PDF retrieval, canvas PDF and image previews, original download, ineligible approval, responsive Admin review, rejection, KYC, resubmission and approval');
+  const branches=await platform(businessPage,web,`businesses/${application.id}/branches`,200);
+  const branch=branches.find(item=>item.name===name);
+  assert.ok(branch);
+  const locationPath=`businesses/${application.id}/branches/${branch.id}/location`;
+  await businessPage.goto(web+'/business/dashboard');
+  await businessPage.getByRole('button',{name:'Settings',exact:true}).click();
+  await businessPage.getByRole('button',{name:'Location & Contact',exact:true}).click();
+  await businessPage.getByRole('heading',{name:'Branch location'}).waitFor();
+  const replacement='15 Synthetic Street';
+  await businessPage.getByLabel('Address',{exact:true}).fill(replacement);
+  const submittedLocation=businessPage.waitForResponse(response=>response.url().includes('/location/')&&response.url().endsWith('/submit'));
+  await businessPage.getByRole('button',{name:'Submit for review'}).click();
+  assert.equal((await submittedLocation).status(),201);
+  const pendingLocation=await platform(businessPage,web,locationPath,200);
+  assert.equal(pendingLocation.approved.address,fields.bizAddr);
+  assert.equal(pendingLocation.proposal.proposed.address,replacement);
+  await reviewer.getByRole('button',{name:'Refresh location reviews',exact:true}).click();
+  await reviewer.getByRole('button',{name:`Review ${name}`,exact:true}).click();
+  await reviewer.getByRole('heading',{name:'Current location',exact:true}).waitFor();
+  await reviewer.getByRole('heading',{name:'Proposed location',exact:true}).scrollIntoViewIfNeeded();
+  await reviewer.screenshot({path:path.join(out,'admin-branch-location-review.png')});
+  await reviewer.getByLabel('Decision reason').fill('Synthetic branch location verified.');
+  const locationDecision=reviewer.waitForResponse(response=>response.url().endsWith('/location-reviews/'+pendingLocation.proposal.id+'/decision'));
+  await reviewer.getByRole('button',{name:'Approve location'}).click();
+  assert.equal((await locationDecision).status(),201);
+  assert.equal((await platform(businessPage,web,locationPath,200)).approved.address,replacement);
+  console.log('PASS browser registration, verified session refresh, large private PDF retrieval, canvas PDF and image previews, original download, ineligible approval, responsive Admin review, rejection, KYC, resubmission, approval, and reviewed branch location changes');
  }finally{await browser.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
