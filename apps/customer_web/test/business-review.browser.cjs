@@ -100,7 +100,19 @@ async function main(){
 
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=','base64');
   await platform(businessPage,web,'business/onboarding/account/kyc/documents',200,'POST',{name:'synthetic-id.png',mime:'image/png',base64:png.toString('base64')});
-  const saved=await platform(businessPage,web,'business/onboarding/draft/current',200,'PUT',{revision:0,step:8,businessName:name,fields:JSON.stringify(fields)});
+  await platform(businessPage,web,'business/onboarding/draft/current',200,'PUT',{revision:0,step:7,businessName:name,fields:JSON.stringify(fields)});
+  await businessPage.goto(web+'/business/dashboard#onboarding');
+  const picker=businessPage.getByRole('region',{name:'Select business location'});
+  await picker.getByRole('button',{name:'Use my location'}).click();
+  await picker.getByText('Location access was denied or unavailable.',{exact:false}).waitFor();
+  await businessPage.context().grantPermissions(['geolocation'],{origin:web});
+  await businessPage.context().setGeolocation({latitude:fields.latitude,longitude:fields.longitude});
+  await picker.getByRole('button',{name:'Use my location'}).click();
+  await picker.getByRole('button',{name:'Confirm location'}).click();
+  await picker.getByText('Business location confirmed.').waitFor();
+  await businessPage.screenshot({path:path.join(out,'business-location-picker.png')});
+  const draft=await platform(businessPage,web,'business/onboarding/draft/current',200);
+  const saved=await platform(businessPage,web,'business/onboarding/draft/current',200,'PUT',{revision:draft.revision,step:8,businessName:name,fields:JSON.stringify(fields)});
   const application=await platform(businessPage,web,'business/onboarding',201,'POST',{displayName:name,draftRevision:saved.revision});
   const evidence=`business/onboarding/${application.id}/verification-documents`;
   const pdf=samplePdf();
@@ -114,8 +126,8 @@ async function main(){
   assert.equal(await businessPage.getByRole('region',{name:'Verification notifications'}).count(),0);
   await bell.click();
   const notifications=businessPage.getByRole('region',{name:'Verification notifications'});
-  await notifications.getByText('Business verification: Pending').waitFor();
-  await notifications.getByText('Account identity: pending').waitFor();
+  await notifications.getByText('Business verification: Under review').waitFor();
+  await notifications.getByText('Account identity: Under review').waitFor();
   assert.equal(await businessPage.locator('.merchant-shell').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(11, 11, 11)');
   assert.equal(await notifications.getByRole('article').first().evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(25, 25, 25)');
   await businessPage.setViewportSize({width:390,height:900});

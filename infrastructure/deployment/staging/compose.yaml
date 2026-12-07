@@ -103,6 +103,7 @@ services:
       dockerfile: infrastructure/deployment/staging/web.Dockerfile
       args:
         WEB_APP: customer_web
+        NEXT_PUBLIC_FAJI_GOOGLE_MAPS_KEY: ${NEXT_PUBLIC_FAJI_GOOGLE_MAPS_KEY:-}
     environment:
       FAJI_API_URL: http://api:3001
       FAJI_WEB_ORIGIN: https://preview.fajify.com
@@ -123,6 +124,7 @@ services:
       dockerfile: infrastructure/deployment/staging/web.Dockerfile
       args:
         WEB_APP: admin_web
+        NEXT_PUBLIC_FAJI_GOOGLE_MAPS_KEY: ${NEXT_PUBLIC_FAJI_GOOGLE_MAPS_KEY:-}
     environment:
       FAJI_API_URL: http://api:3001
       FAJI_WEB_ORIGIN: https://admin.faji.test:8443
