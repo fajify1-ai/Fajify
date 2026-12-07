@@ -8,6 +8,8 @@ const adminRoutes=new Set([
  'GET /api/v1/admin/waitlist/business',
  'GET /api/v1/admin/governance/approvals',
  'GET /api/v1/admin/governance/approvals/{id}',
+ 'GET /api/v1/admin/governance/location-reviews',
+ 'POST /api/v1/admin/governance/location-reviews/{id}/decision',
  'POST /api/v1/business/onboarding/{id}/review',
  'GET /api/v1/admin/finance/simulations',
  'POST /api/v1/admin/finance/payments/{id}/simulation',

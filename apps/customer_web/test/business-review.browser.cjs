@@ -108,10 +108,15 @@ async function main(){
   await businessPage.context().grantPermissions(['geolocation'],{origin:web});
   await businessPage.context().setGeolocation({latitude:fields.latitude,longitude:fields.longitude});
   await picker.getByRole('button',{name:'Use my location'}).click();
+  const autosave=businessPage.waitForResponse(response=>response.url().endsWith('/api/platform/business/onboarding/draft/current')&&response.request().method()==='PUT'&&response.ok());
   await picker.getByRole('button',{name:'Confirm location'}).click();
+  await autosave;
   await picker.getByText('Business location confirmed.').waitFor();
   await businessPage.screenshot({path:path.join(out,'business-location-picker.png')});
   const draft=await platform(businessPage,web,'business/onboarding/draft/current',200);
+  assert.equal(JSON.parse(draft.data.fields).latitude,fields.latitude);
+  assert.equal(JSON.parse(draft.data.fields).longitude,fields.longitude);
+  await businessPage.goto(web+'/business/dashboard');
   const saved=await platform(businessPage,web,'business/onboarding/draft/current',200,'PUT',{revision:draft.revision,step:8,businessName:name,fields:JSON.stringify(fields)});
   const application=await platform(businessPage,web,'business/onboarding',201,'POST',{displayName:name,draftRevision:saved.revision});
   const evidence=`business/onboarding/${application.id}/verification-documents`;

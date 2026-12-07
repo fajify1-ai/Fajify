@@ -266,6 +266,16 @@
       "post": {
         "operationId": "BusinessApprovalController_review_v1",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessReviewInput"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": ""
@@ -10294,6 +10304,373 @@
           "branch-location-review"
         ]
       }
+    },
+    "/api/v1/auth/admin-session": {
+      "get": {
+        "operationId": "SessionController_adminSession_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/{id}/resubmit": {
+      "post": {
+        "operationId": "BusinessApprovalController_resubmit_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessResubmitInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "business-onboarding"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/{id}/correction-draft": {
+      "get": {
+        "operationId": "WebOnboardingController_correction_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WebDraftView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      },
+      "put": {
+        "operationId": "WebOnboardingController_saveCorrection_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WebDraftView"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/account/kyc": {
+      "get": {
+        "operationId": "WebOnboardingController_kyc_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/account/kyc/documents": {
+      "post": {
+        "operationId": "WebOnboardingController_uploadKyc_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/account/kyc/documents/{documentId}": {
+      "get": {
+        "operationId": "WebOnboardingController_kycDocument_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
+    },
+    "/api/v1/admin/governance/accounts/{subject}/account-type": {
+      "post": {
+        "operationId": "AdminGovernanceController_resolveAccountType_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountTypeResolutionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-governance"
+        ]
+      }
+    },
+    "/api/v1/admin/governance/approvals/{id}/documents": {
+      "get": {
+        "operationId": "AdminGovernanceController_businessDocuments_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-governance"
+        ]
+      }
+    },
+    "/api/v1/admin/governance/approvals/{id}/documents/{documentId}": {
+      "get": {
+        "operationId": "AdminGovernanceController_businessDocument_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-governance"
+        ]
+      }
+    },
+    "/api/v1/admin/governance/kyc": {
+      "get": {
+        "operationId": "AdminKycController_queue_v1",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-account-kyc"
+        ]
+      }
+    },
+    "/api/v1/admin/governance/kyc/{subject}/documents": {
+      "get": {
+        "operationId": "AdminKycController_documents_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-account-kyc"
+        ]
+      }
+    },
+    "/api/v1/admin/governance/kyc/{subject}/documents/{documentId}": {
+      "get": {
+        "operationId": "AdminKycController_document_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-account-kyc"
+        ]
+      }
+    },
+    "/api/v1/admin/governance/kyc/{subject}/review": {
+      "post": {
+        "operationId": "AdminKycController_decide_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KycDecisionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-account-kyc"
+        ]
+      }
     }
   },
   "info": {
@@ -13272,17 +13649,31 @@
             "type": "string",
             "maxLength": 120
           },
+          "documentType": {
+            "type": "string",
+            "enum": [
+              "business_document",
+              "business_registration",
+              "business_nin",
+              "business_passport",
+              "business_drivers_license",
+              "business_photo",
+              "business_video"
+            ]
+          },
           "mime": {
             "type": "string",
             "enum": [
               "image/jpeg",
               "image/png",
-              "application/pdf"
+              "application/pdf",
+              "video/mp4",
+              "video/webm"
             ]
           },
           "base64": {
             "type": "string",
-            "maxLength": 349528
+            "maxLength": 7000000
           }
         },
         "required": [
@@ -15009,6 +15400,36 @@
               "rejected"
             ]
           },
+          "applicantSubject": {
+            "type": "string"
+          },
+          "reviewReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "reviewRevision": {
+            "type": "number"
+          },
+          "accountKycStatus": {
+            "type": "string",
+            "enum": [
+              "unverified",
+              "pending",
+              "verified",
+              "rejected"
+            ]
+          },
+          "verificationDocuments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebBusinessReviewDocument"
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -15032,6 +15453,12 @@
           "id",
           "displayName",
           "status",
+          "applicantSubject",
+          "reviewReason",
+          "reviewedAt",
+          "reviewRevision",
+          "accountKycStatus",
+          "verificationDocuments",
           "createdAt",
           "submittedAt",
           "application"
@@ -16327,6 +16754,76 @@
           "revision",
           "decision",
           "reason"
+        ]
+      },
+      "BusinessResubmitInput": {
+        "type": "object",
+        "properties": {
+          "draftRevision": {
+            "type": "number",
+            "minimum": 1
+          }
+        }
+      },
+      "BusinessReviewInput": {
+        "type": "object",
+        "properties": {}
+      },
+      "AccountTypeResolutionInput": {
+        "type": "object",
+        "properties": {
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$"
+          }
+        },
+        "required": [
+          "requestKey"
+        ]
+      },
+      "WebBusinessReviewDocument": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "documentType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "mime",
+          "documentType",
+          "sizeBytes",
+          "createdAt"
+        ]
+      },
+      "KycDecisionInput": {
+        "type": "object",
+        "properties": {
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$"
+          }
+        },
+        "required": [
+          "requestKey"
         ]
       }
     }
