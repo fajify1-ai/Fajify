@@ -226,14 +226,32 @@ void main() {
     expect(
       const BusinessConfig(
         useMocks: false,
-        apiBaseUrl: 'https://api.example.test',
+        apiBaseUrl: 'https://api.example.test/api/v1',
+        allowedLiveAuthApiOrigin: 'https://api.example.test',
       ).problem,
       isNull,
     );
     expect(
       const BusinessConfig(
         useMocks: false,
-        apiBaseUrl: 'http://api.example.test',
+        apiBaseUrl: 'https://api.example.test/api/v1',
+        allowedLiveAuthApiOrigin: 'https://other.example.test',
+      ).problem,
+      isNotNull,
+    );
+    expect(
+      const BusinessConfig(
+        useMocks: false,
+        apiBaseUrl: 'http://localhost:3000/api/v1',
+        allowedLiveAuthApiOrigin: 'http://localhost:3000',
+      ).problem,
+      isNull,
+    );
+    expect(
+      const BusinessConfig(
+        useMocks: false,
+        apiBaseUrl: 'http://api.example.test/api/v1',
+        allowedLiveAuthApiOrigin: 'https://api.example.test',
       ).problem,
       isNotNull,
     );

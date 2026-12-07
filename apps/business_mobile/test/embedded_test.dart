@@ -72,6 +72,11 @@ void main() {
     await tester.tap(find.text('Demo controls'));
     await tester.pumpAndSettle();
     expect(find.text('Reset sample data'), findsOneWidget);
+    expect(find.text('Order scanner tests'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('demo-order-sample-code')),
+      findsOneWidget,
+    );
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Reset sample data'), findsNothing);

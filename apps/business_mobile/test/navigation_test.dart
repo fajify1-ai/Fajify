@@ -13,6 +13,7 @@ Future<BusinessController> merchant(
   String route = '/dashboard',
   Size size = const Size(390, 844),
   double scale = 1,
+  EdgeInsets viewInsets = EdgeInsets.zero,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -24,7 +25,11 @@ Future<BusinessController> merchant(
   await tester.runAsync(() => c.enterDemo());
   await tester.pumpWidget(
     MediaQuery(
-      data: MediaQueryData(size: size, textScaler: TextScaler.linear(scale)),
+      data: MediaQueryData(
+        size: size,
+        textScaler: TextScaler.linear(scale),
+        viewInsets: viewInsets,
+      ),
       child: BusinessApp(
         controller: c,
         initialLocation: route,
@@ -32,12 +37,32 @@ Future<BusinessController> merchant(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (route == '/scan?type=order') {
+    await tester.pump(const Duration(milliseconds: 350));
+  } else {
+    await tester.pumpAndSettle();
+  }
   addTearDown(c.dispose);
   return c;
 }
 
 void main() {
+  testWidgets('mock configuration starts an offline sample session', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const BusinessApp(
+        initialLocation: '/login',
+        config: BusinessConfig(useMocks: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('enter-demo')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('enter-demo')));
+    await tester.pumpAndSettle();
+    expect(find.text('Dashboard'), findsOneWidget);
+  });
+
   testWidgets('protected deep link restores after explicit demo login', (
     tester,
   ) async {
@@ -108,11 +133,17 @@ void main() {
     tester,
   ) async {
     await merchant(tester, route: '/reservations');
-    expect(find.text('6 reserved'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('6 of 40 guest spaces reserved'),
+      findsOneWidget,
+    );
     await tester.ensureVisible(find.byKey(const ValueKey('day-2026-8-31')));
     await tester.tap(find.byKey(const ValueKey('day-2026-8-31')));
     await tester.pumpAndSettle();
-    expect(find.text('2 reserved'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('2 of 40 guest spaces reserved'),
+      findsOneWidget,
+    );
     await tester.ensureVisible(find.byTooltip('Next month'));
     await tester.tap(find.byTooltip('Next month'));
     await tester.pumpAndSettle();
@@ -129,18 +160,92 @@ void main() {
     expect(c.data.orders.first.stage, OrderStage.preparing);
     expect(find.text('Preparing 2'), findsOneWidget);
   });
-  testWidgets('menu form validates and saves a local item', (tester) async {
-    final c = await merchant(tester, route: '/menu/new');
-    await tester.tap(find.text('Save sample item'));
+  testWidgets('menu uses compact cards and saves from the Add Menu sheet', (
+    tester,
+  ) async {
+    final c = await merchant(tester, route: '/menu');
+    expect(find.text('6 Menu'), findsOneWidget);
+    expect(find.byType(MenuThumbnail), findsNWidgets(6));
+    expect(find.byType(Image), findsNWidgets(6));
+    expect(find.text('₦22,000'), findsOneWidget);
+    final availabilitySwitch = find.byType(Switch).first;
+    await tester.tap(availabilitySwitch);
     await tester.pumpAndSettle();
-    expect(find.text('Enter an item name'), findsOneWidget);
-    await tester.enterText(find.byType(TextFormField).at(0), 'Soup');
-    await tester.enterText(find.byType(TextFormField).at(1), '2500.50');
-    await tester.ensureVisible(find.text('Save sample item'));
-    await tester.tap(find.text('Save sample item'));
+    expect(c.data.menu.first.available, isFalse);
+    await tester.tap(availabilitySwitch);
     await tester.pumpAndSettle();
+    expect(c.data.menu.first.available, isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('add-menu')));
+    await tester.pumpAndSettle();
+    expect(find.text('ITEM PHOTO'), findsOneWidget);
+    expect(find.text('Select a category'), findsOneWidget);
+    expect(find.text('Tap to upload photo'), findsOneWidget);
+    expect(find.text('Add sample item'), findsNothing);
+    expect(tester.takeException(), isNull);
+    final saveButton = find.widgetWithText(FilledButton, 'Save Item');
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
+
+    await tester.enterText(find.byType(TextFormField).first, 'Soup');
+    await tester.ensureVisible(find.byType(DropdownButtonFormField<String>));
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Starters').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, '2500.50');
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+
     expect(c.data.menu.length, 7);
-    expect(find.text('7 menu items'), findsOneWidget);
+    expect(c.data.menu.last.name, 'Soup');
+    expect(find.text('7 Menu'), findsOneWidget);
+    expect(find.text('Add Menu'), findsOneWidget);
+  });
+
+  testWidgets('Add Menu sheet remains scrollable on compact screens', (
+    tester,
+  ) async {
+    await merchant(
+      tester,
+      route: '/menu',
+      size: const Size(375, 640),
+      viewInsets: const EdgeInsets.only(bottom: 270),
+    );
+    await tester.tap(find.byKey(const ValueKey('add-menu')));
+    await tester.pumpAndSettle();
+    expect(find.text('ITEM PHOTO'), findsOneWidget);
+    final saveButton = find.widgetWithText(FilledButton, 'Save Item');
+    await tester.ensureVisible(saveButton);
+    expect(tester.getRect(saveButton).bottom, lessThanOrEqualTo(370));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('demo category creation validates and selects local categories', (
+    tester,
+  ) async {
+    await merchant(tester, route: '/menu');
+    await tester.tap(find.byKey(const ValueKey('add-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('+ Create category'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a category name'), findsOneWidget);
+
+    final categoryInput = find.byKey(const ValueKey('new-menu-category'));
+    await tester.enterText(categoryInput, 'mains');
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+    expect(find.text('That category already exists'), findsOneWidget);
+
+    await tester.enterText(categoryInput, 'Tacos');
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tacos'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
   });
   testWidgets(
     'service confirmation can cancel or update derived active count',
@@ -160,6 +265,52 @@ void main() {
       expect(find.text('3 of 8 active'), findsOneWidget);
     },
   );
+  testWidgets(
+    'service activation controls are compact and use the real state',
+    (tester) async {
+      final c = await merchant(
+        tester,
+        route: '/services',
+        size: const Size(375, 640),
+      );
+      final inactiveSwitch = tester.widget<Switch>(find.byType(Switch).at(2));
+      expect(inactiveSwitch.value, isFalse);
+      expect(inactiveSwitch.inactiveThumbColor, Colors.white);
+
+      final enableButton = find.widgetWithText(
+        OutlinedButton,
+        'Enable Event Tickets',
+      );
+      await tester.ensureVisible(enableButton);
+      expect(tester.getSize(enableButton).width, greaterThan(250));
+      await tester.tap(enableButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply demo change'));
+      await tester.pumpAndSettle();
+
+      expect(c.data.services.where((service) => service.enabled).length, 5);
+      expect(find.text('5 of 8 active'), findsOneWidget);
+    },
+  );
+  testWidgets('service bottom actions remain reachable and preserve behavior', (
+    tester,
+  ) async {
+    final c = await merchant(tester, route: '/services');
+    final customerAppButton = find.text('Switch to Customer App');
+    await tester.ensureVisible(customerAppButton);
+    await tester.tap(customerAppButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Customer app handoff'), findsOneWidget);
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
+
+    final logout = find.text('Log Out');
+    await tester.ensureVisible(logout);
+    await tester.tap(logout);
+    await tester.pumpAndSettle();
+    expect(c.session, SessionStatus.signedOut);
+    expect(find.text('Welcome to Faji Business'), findsOneWidget);
+  });
   testWidgets('loading and error states do not expose stale page data', (
     tester,
   ) async {
@@ -184,14 +335,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Active 3'), findsOneWidget);
   });
-  testWidgets('unsupported configuration does not open demo session', (
-    tester,
-  ) async {
+  testWidgets('missing live API configuration fails closed', (tester) async {
     await tester.pumpWidget(
-      const BusinessApp(config: BusinessConfig(useMocks: false)),
+      const BusinessApp(
+        config: BusinessConfig(useMocks: false, apiBaseUrl: ''),
+      ),
     );
-    expect(find.textContaining('Configure HTTPS API_BASE_URL'), findsOneWidget);
-    expect(find.byKey(const ValueKey('enter-demo')), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ALLOW_LIVE_AUTH_API_ORIGIN'), findsOneWidget);
+    expect(find.text('TODAY’S SAMPLE REVENUE'), findsNothing);
   });
   testWidgets('business identity registration never grants sample access', (
     tester,
@@ -262,20 +414,30 @@ void main() {
       expect(find.text('FAJI BUSINESS SUITE'), findsNothing);
     },
   );
-  testWidgets('scan page displays contextual sample verification results', (
+  testWidgets('reservation scanner displays sample verification results', (
     tester,
   ) async {
-    await merchant(tester, route: '/scan?type=order');
-    expect(find.text('Verify order recipient'), findsOneWidget);
+    await merchant(tester, route: '/scan?type=reservation');
+    expect(find.text('Guest check-in'), findsOneWidget);
+    await tester.ensureVisible(find.text('Valid'));
     await tester.tap(find.text('Valid'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(
-      find.textContaining('Demo recipient verified locally'),
+      find.textContaining('Demo guest checked in locally'),
       findsOneWidget,
     );
+    await tester.ensureVisible(find.text('Valid'));
     await tester.tap(find.text('Valid'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(find.textContaining('already been used'), findsOneWidget);
+    await tester.ensureVisible(find.text('Invalid'));
+    await tester.tap(find.text('Invalid'));
+    await tester.pump();
+    expect(find.textContaining('Invalid sample code'), findsOneWidget);
+    await tester.ensureVisible(find.text('Failure'));
+    await tester.tap(find.text('Failure'));
+    await tester.pump();
+    expect(find.textContaining('scanner unavailable'), findsOneWidget);
   });
   for (final width in [375.0, 768.0, 1024.0, 1440.0]) {
     testWidgets('main pages fit viewport width $width', (tester) async {

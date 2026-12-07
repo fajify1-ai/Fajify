@@ -1,0 +1,274 @@
+import 'dart:convert';
+
+import 'package:faji_flutter_core/better_auth.dart';
+import 'package:faji_business/core/better_auth_identity_service.dart';
+import 'package:faji_business/core/config.dart';
+import 'package:faji_business/features/business_auth_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+const _baseUrl = 'https://api.example.test/api/v1';
+const _sessionKey = 'faji.better_auth.https://api.example.test.session';
+
+void main() {
+  testWidgets('registration requires consent and submits Business audience', (
+    tester,
+  ) async {
+    final requests = <http.Request>[];
+    final client = _authClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/api/auth/sign-up/email') {
+        return http.Response('{"token":"business-session"}', 200);
+      }
+      if (request.url.path == '/api/v1/auth/me') {
+        return http.Response(jsonEncode(_identity('business')), 200);
+      }
+      return http.Response('Not found', 404);
+    });
+    var authenticated = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BusinessAuthScreen(
+          client: client,
+          initialMode: 'register',
+          onAuthenticated: () => authenticated = true,
+        ),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('business-auth-name')),
+      'Demo Business',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('business-auth-email')),
+      'owner@example.test',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('business-auth-password')),
+      'strong-example-password',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('business-auth-confirm-password')),
+      'strong-example-password',
+    );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('business-auth-submit')),
+    );
+    await tester.tap(find.byKey(const ValueKey('business-auth-submit')));
+    await tester.pump();
+
+    expect(requests, isEmpty);
+    expect(
+      find.text('Accept the Terms & Conditions to register.'),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('business-auth-terms')),
+    );
+    await tester.tap(find.byKey(const ValueKey('business-auth-terms')));
+    await tester.pump();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('business-auth-submit')),
+    );
+    await tester.tap(find.byKey(const ValueKey('business-auth-submit')));
+    await tester.pumpAndSettle();
+
+    expect(authenticated, isTrue);
+    expect(requests, hasLength(2));
+    final registration = requests.first;
+    expect(registration.method, 'POST');
+    expect(registration.url.path, '/api/auth/sign-up/email');
+    expect(registration.headers['x-faji-auth-audience'], 'business');
+    expect(jsonDecode(registration.body), {
+      'name': 'Demo Business',
+      'email': 'owner@example.test',
+      'password': 'strong-example-password',
+      'accountType': 'business',
+      'termsAccepted': true,
+    });
+    final identityRequest = requests.last;
+    expect(identityRequest.url.path, '/api/v1/auth/me');
+    expect(identityRequest.headers['authorization'], 'Bearer business-session');
+    expect(identityRequest.headers['x-faji-auth-audience'], 'business');
+    client.client.close();
+  });
+
+  testWidgets('login refuses an identity returned for another account type', (
+    tester,
+  ) async {
+    final requests = <http.Request>[];
+    final client = _authClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/api/auth/sign-in/email') {
+        return http.Response('{"token":"business-session"}', 200);
+      }
+      if (request.url.path == '/api/v1/auth/me') {
+        return http.Response(jsonEncode(_identity('customer')), 200);
+      }
+      return http.Response('Not found', 404);
+    });
+    var authenticated = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BusinessAuthScreen(
+          client: client,
+          onAuthenticated: () => authenticated = true,
+        ),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('business-auth-email')),
+      'owner@example.test',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('business-auth-password')),
+      'business-password',
+    );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('business-auth-submit')),
+    );
+    await tester.tap(find.byKey(const ValueKey('business-auth-submit')));
+    await tester.pumpAndSettle();
+
+    expect(authenticated, isFalse);
+    expect(
+      find.text(
+        'This identity is not a Business account. Use the Customer app instead.',
+      ),
+      findsOneWidget,
+    );
+    expect(requests.first.url.path, '/api/auth/sign-in/email');
+    expect(requests.first.headers['x-faji-auth-audience'], 'business');
+    expect(jsonDecode(requests.first.body), {
+      'email': 'owner@example.test',
+      'password': 'business-password',
+    });
+    client.client.close();
+  });
+
+  test(
+    'session restore and logout use the Business identity and secure token',
+    () async {
+      final storage = _MemorySessionTokenStorage()
+        ..values[_sessionKey] = 'business-session';
+      final requests = <http.Request>[];
+      final httpClient = MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/api/auth/get-session') {
+          return http.Response(
+            '{"session":{"id":"session-1"},"user":{"id":"business-user"}}',
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/auth/me') {
+          return http.Response(jsonEncode(_identity('business')), 200);
+        }
+        if (request.url.path == '/api/auth/sign-out') {
+          return http.Response('{}', 200);
+        }
+        return http.Response('Not found', 404);
+      });
+      final service = BetterAuthIdentityService(
+        const BusinessConfig(apiBaseUrl: _baseUrl),
+        client: FajiAuthClient(
+          baseUrl: _baseUrl,
+          accountType: 'business',
+          tokenStorage: storage,
+          client: httpClient,
+        ),
+      );
+
+      final identity = await service.restoreSession();
+
+      expect(identity?.subject, 'business-user');
+      expect(identity?.canAccessBusiness, isTrue);
+      expect(requests[0].url.path, '/api/auth/get-session');
+      expect(requests[0].headers['x-faji-auth-audience'], 'business');
+      expect(requests[1].url.path, '/api/v1/auth/me');
+      expect(requests[1].headers['authorization'], 'Bearer business-session');
+
+      await service.signOut();
+      expect(requests.last.url.path, '/api/auth/sign-out');
+      expect(requests.last.headers['authorization'], 'Bearer business-session');
+      expect(storage.values, isEmpty);
+      httpClient.close();
+    },
+  );
+
+  test('session restore rejects a Customer identity', () async {
+    final storage = _MemorySessionTokenStorage()
+      ..values[_sessionKey] = 'customer-session';
+    final httpClient = MockClient((request) async {
+      if (request.url.path == '/api/auth/get-session') {
+        return http.Response(
+          '{"session":{"id":"session-1"},"user":{"id":"customer-user"}}',
+          200,
+        );
+      }
+      if (request.url.path == '/api/v1/auth/me') {
+        return http.Response(jsonEncode(_identity('customer')), 200);
+      }
+      return http.Response('Not found', 404);
+    });
+    final service = BetterAuthIdentityService(
+      const BusinessConfig(apiBaseUrl: _baseUrl),
+      client: FajiAuthClient(
+        baseUrl: _baseUrl,
+        accountType: 'business',
+        tokenStorage: storage,
+        client: httpClient,
+      ),
+    );
+
+    await expectLater(
+      service.restoreSession(),
+      throwsA(isA<IdentityFailure>()),
+    );
+    httpClient.close();
+  });
+}
+
+FajiAuthClient _authClient(
+  Future<http.Response> Function(http.Request) handler,
+) => FajiAuthClient(
+  baseUrl: _baseUrl,
+  accountType: 'business',
+  tokenStorage: _MemorySessionTokenStorage(),
+  client: MockClient(handler),
+);
+
+Map<String, Object> _identity(String accountType) => {
+  'subject': '$accountType-user',
+  'accountType': accountType,
+  'roles': ['merchant'],
+  'memberships': [
+    {
+      'resourceType': 'business',
+      'resourceId': 'business-1',
+      'role': 'owner',
+      'status': 'approved',
+    },
+  ],
+};
+
+class _MemorySessionTokenStorage implements FajiSessionTokenStorage {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
+}
