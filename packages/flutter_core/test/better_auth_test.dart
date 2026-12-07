@@ -11,6 +11,40 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   const key = 'faji.better_auth.https://api.example.test.session';
+  test('requestData accepts list-shaped API responses', () async {
+    final store = const FlutterSecureStorage();
+    await store.write(key: key, value: 'opaque-session');
+    final auth = FajiAuthClient(
+      baseUrl: 'https://api.example.test',
+      storage: store,
+      client: MockClient((request) async {
+        expect(request.headers['authorization'], 'Bearer opaque-session');
+        expect(request.headers['x-faji-auth-audience'], 'customer');
+        if (request.url.path == '/api/v1/object') {
+          return http.Response(
+            jsonEncode({'id': 'object'}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          jsonEncode([
+            {'id': 'first'},
+            {'id': 'second'},
+          ]),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+
+    final data = await auth.requestData('/api/v1/list');
+    expect(data, isA<List<dynamic>>());
+    expect((data as List<dynamic>).length, 2);
+
+    final object = await auth.requestData('/api/v1/object');
+    expect(object, {'id': 'object'});
+  });
   test(
     'credentials stay in the request and only opaque session token is stored',
     () async {

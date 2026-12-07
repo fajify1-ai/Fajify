@@ -1,10 +1,32 @@
 import {BadRequestException,Controller,Get,Post,Req,UseGuards,Inject} from '@nestjs/common';
-import {ApiBearerAuth,ApiOperation,ApiTags} from '@nestjs/swagger';
+import {ApiBearerAuth,ApiOkResponse,ApiOperation,ApiProperty,ApiPropertyOptional,ApiTags} from '@nestjs/swagger';
 import {IdentityGuard} from './identity.guard';
 import {PrivilegedGuard} from './privileged.guard';
 import {AccountGuard} from './account.guard';
 import {AccessService} from './access.service';
 import type {VerifiedIdentity} from './identity.types';
+
+class BusinessMembershipResponse {
+ @ApiProperty({enum:['business']}) resourceType!: 'business';
+ @ApiProperty({type:String,format:'uuid'}) resourceId!: string;
+ @ApiProperty({enum:['owner','manager','staff']}) role!: 'owner'|'manager'|'staff';
+ @ApiProperty({enum:['pending','approved','rejected']}) status!: 'pending'|'approved'|'rejected';
+}
+
+class AccountKycResponse {
+ @ApiProperty({enum:['unverified','pending','verified','rejected']}) status!: string;
+ @ApiProperty({type:String,nullable:true}) rejection_reason!: string|null;
+ @ApiProperty({type:String,format:'date-time',nullable:true}) submitted_at!: Date|null;
+ @ApiProperty({type:String,format:'date-time',nullable:true}) reviewed_at!: Date|null;
+}
+
+class SessionIdentityResponse {
+ @ApiProperty({type:String}) subject!: string;
+ @ApiProperty({type:()=>[String]}) roles!: string[];
+ @ApiPropertyOptional({enum:['customer','business','admin'],nullable:true}) accountType?: 'customer'|'business'|'admin'|null;
+ @ApiProperty({type:()=>[BusinessMembershipResponse]}) memberships!: BusinessMembershipResponse[];
+ @ApiProperty({type:AccountKycResponse}) accountKyc!: AccountKycResponse;
+}
 
 /** Server-side proof of verified identity and active Faji account. */
 @ApiTags('identity')
@@ -28,6 +50,7 @@ export class SessionController {
  }
  @Get('me')
  @UseGuards(IdentityGuard,AccountGuard)
+ @ApiOkResponse({type:SessionIdentityResponse})
  @ApiOperation({summary:'Get validated identity and active-account status'})
  async me(@Req() req:{identity:VerifiedIdentity}){
   const memberships=await this.access.approvedBusinessMemberships(req.identity.subject);

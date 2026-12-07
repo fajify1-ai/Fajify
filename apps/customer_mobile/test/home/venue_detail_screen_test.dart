@@ -54,10 +54,24 @@ void main() {
     await tester.pumpAndSettle();
     await _scrollToReviews(tester);
     expect(find.text('Harbor Branch'), findsWidgets);
-    expect(find.text('Retry'), findsOneWidget);
-    expect(find.textContaining('temporarily unavailable'), findsOneWidget);
+    final reviewSection = find
+        .ancestor(
+          of: find.textContaining('Reviews'),
+          matching: find.byType(Column),
+        )
+        .first;
+    final reviewMessage = find.descendant(
+      of: reviewSection,
+      matching: find.textContaining('temporarily unavailable'),
+    );
+    expect(reviewMessage, findsOneWidget);
+    final reviewRetry = find.descendant(
+      of: reviewSection,
+      matching: find.text('Retry'),
+    );
+    expect(reviewRetry, findsOneWidget);
 
-    await tester.tap(find.text('Retry'));
+    await tester.tap(reviewRetry);
     await tester.pumpAndSettle();
     expect(repository.reviewOffsets, [0, 0]);
   });
