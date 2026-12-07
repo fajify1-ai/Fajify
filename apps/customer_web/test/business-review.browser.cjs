@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const {mkdir,readFile}=require('node:fs/promises');
 const path=require('node:path');
+const {setTimeout:delay}=require('node:timers/promises');
 
 function localOrigin(value){
  const origin=new URL(value);
@@ -246,9 +247,17 @@ async function main(){
   await reviewer.getByRole('heading',{name:'Proposed location',exact:true}).scrollIntoViewIfNeeded();
   await reviewer.screenshot({path:path.join(out,'admin-branch-location-review.png')});
   await reviewer.getByLabel('Decision reason').fill('Synthetic branch location verified.');
-  const locationDecision=reviewer.waitForResponse(response=>response.url().endsWith('/location-reviews/'+pendingLocation.proposal.id+'/decision'));
-  await reviewer.getByRole('button',{name:'Approve location'}).click();
-  assert.equal((await locationDecision).status(),201);
+  const approveLocation=async()=>{
+   const decision=reviewer.waitForResponse(response=>response.url().endsWith('/location-reviews/'+pendingLocation.proposal.id+'/decision'));
+   await reviewer.getByRole('button',{name:'Approve location'}).click();
+   return (await decision).status();
+  };
+  let locationStatus=await approveLocation();
+  if(locationStatus===429){
+   await delay(61_000);
+   locationStatus=await approveLocation();
+  }
+  assert.equal(locationStatus,201);
   assert.equal((await platform(businessPage,web,locationPath,200)).approved.address,replacement);
   console.log('PASS browser registration, verified session refresh, large private PDF retrieval, canvas PDF and image previews, original download, ineligible approval, responsive Admin review, rejection, KYC, resubmission, approval, and reviewed branch location changes');
  }finally{await browser.close();}
