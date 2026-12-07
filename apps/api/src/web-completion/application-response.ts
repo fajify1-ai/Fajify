@@ -1,4 +1,4 @@
-import {ApiProperty} from '@nestjs/swagger';
+import {ApiProperty,ApiPropertyOptional} from '@nestjs/swagger';
 export class WebApplicationContact {
  @ApiProperty({type:String}) fullName!:string;
  @ApiProperty({type:String,format:'email'}) email!:string;
@@ -12,6 +12,9 @@ export class WebApplicationLocation {
  @ApiProperty({type:String}) city!:string;
  @ApiProperty({type:String}) area!:string;
  @ApiProperty({type:String}) landmark!:string;
+ @ApiPropertyOptional({type:Number,minimum:-90,maximum:90}) latitude?:number;
+ @ApiPropertyOptional({type:Number,minimum:-180,maximum:180}) longitude?:number;
+
 }
 export class WebApplicationSnapshot {
  @ApiProperty({type:String}) businessName!:string;

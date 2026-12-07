@@ -78,7 +78,7 @@ async function main(){
 
   const businessPage=await browser.newPage();
   const reviewer=await browser.newPage({acceptDownloads:true});
-  const fields={category:'restaurant',services:['reservations','ordering'],scale:'small',fullName:'Synthetic Review Contact',email:'synthetic-contact@example.test',phone:'+2348012345678',regNum:'SYNTH-2026-17',bizAddr:'12 Synthetic Street',city:'Lagos',lga:'Lekki',landmark:'Synthetic landmark'};
+  const fields={category:'restaurant',services:['reservations','ordering'],scale:'small',fullName:'Synthetic Review Contact',email:'synthetic-contact@example.test',phone:'+2348012345678',regNum:'SYNTH-2026-17',bizAddr:'12 Synthetic Street',city:'Lagos',lga:'Lekki',landmark:'Synthetic landmark',latitude:6.5244,longitude:3.3792};
   const name=`Synthetic Review Restaurant ${randomUUID().slice(0,8)}`;
   const email=`review-business-${randomUUID()}@example.test`;
   await businessPage.goto(web+'/business/register');

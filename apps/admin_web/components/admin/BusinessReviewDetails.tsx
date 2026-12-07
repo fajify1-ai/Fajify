@@ -3,6 +3,7 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {CheckCircle2,Download,Eye} from 'lucide-react';
 import {Button} from '../ui/button';
+import {ReviewLocation} from './LocationReviews';
 import type {ApplicationDetails} from './types';
 
 const documentLabels:Record<string,string>={
@@ -55,6 +56,7 @@ export function BusinessReviewDetails({detail,retrieve}:{detail:ApplicationDetai
     ['Address',application.location?.address??application.business?.address],['Landmark',application.location?.landmark],
    ]}/></Section>
   </div>:<p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">This application has no submitted form details.</p>}
+  {application&&<ReviewLocation title="Submitted location" location={{...application.location,address:application.business?.address}}/>}
   <Section title="Verification documents">
    {detail.verificationDocuments.length?detail.verificationDocuments.map(file=><DocumentRow key={file.id} file={file} status={detail.status} retrieve={retrieve}/>):<p className="text-sm text-muted-foreground">No documents have been uploaded.</p>}
   </Section>

@@ -1,4 +1,10 @@
 [
+  {"path": "businesses/{id}/branches/{branchId}/location", "method": "GET", "audience": "business"},
+  {"path": "businesses/{id}/branches/{branchId}/location/draft", "method": "PUT", "audience": "business"},
+  {"path": "businesses/{id}/branches/{branchId}/location/{revision}/submit", "method": "POST", "audience": "business"},
+  {"path": "business/onboarding/location-search", "method": "POST", "audience": "business"},
+  {"path": "admin/governance/location-reviews", "method": "GET", "audience": "admin"},
+  {"path": "admin/governance/location-reviews/{id}/decision", "method": "POST", "audience": "admin"},
   {"path":"auth/admin-session","method":"GET","audience":"admin"},
   {
     "path": "auth/me",

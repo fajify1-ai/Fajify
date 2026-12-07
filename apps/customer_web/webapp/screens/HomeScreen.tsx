@@ -1,3 +1,4 @@
+import {LocationMap} from '@faji/web-ui/location'
 import { upcomingEvents } from '../data'
 import { useState, useEffect, useRef } from 'react'
 import type { NavigateFn } from '../App'
@@ -18,6 +19,10 @@ type HomeVenue = {
   price?: string
   open: boolean
   image?: string
+  address?: string|null
+  latitude?: number|null
+  longitude?: number|null
+  distanceKm?: number|null
 }
 
 type CategoryOption = string | { id: string; name: string }
@@ -322,6 +327,8 @@ function HeroBanner({ navigate }: { navigate: NavigateFn }) {
 export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '', initialCategory = 'All', venues, live = false, categoryOptions, searchFilters = {}, profileName, profileError, loading = false, error, onRetry, onQuery, onFilters }: Props) {
   const { dark } = useDarkMode()
   const [activeCategory, setActiveCategory] = useState(initialCategory)
+  const [mapMode,setMapMode]=useState(false)
+  const [marker,setMarker]=useState<string|null>(null)
   const [search, setSearch] = useState(initialSearch)
   const [filterOpen, setFilterOpen] = useState(false)
   const [fabOpen, setFabOpen] = useState(false)
@@ -473,6 +480,19 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
         </div>
       </section> : null}
 
+      {live&&<div className="flex gap-2 px-5 pb-4">
+        <button type="button" aria-pressed={!mapMode} className="faji-outline" onClick={()=>setMapMode(false)}>List</button>
+        <button type="button" aria-pressed={mapMode} className="faji-outline" onClick={()=>setMapMode(true)}>Map</button>
+      </div>}
+      {mapMode&&!loading&&!error&&<section className="mx-5 mb-6 grid gap-3" aria-label="Venue map">
+        <LocationMap key={JSON.stringify(searchFilters)} pins={filteredVenues.flatMap(venue=>venue.latitude!=null&&venue.longitude!=null?[{id:venue.id,name:venue.name,latitude:venue.latitude,longitude:venue.longitude}]:[]).slice(0,100)} onSelect={setMarker}/>
+        <p>Markers show up to 100 loaded venues with coordinates. Load more results below to see additional venues.</p>
+        {filteredVenues.filter(venue=>venue.id===marker).map(venue=><article key={venue.id} className="faji-card">
+          <h3>{venue.name}</h3><p>{venue.address??venue.location}</p>
+          {venue.distanceKm!=null&&<p>{Number(venue.distanceKm).toFixed(1)} km away</p>}
+          <button className="faji-outline" type="button" onClick={()=>navigate({name:'restaurant',id:venue.id})}>View venue</button>
+        </article>)}
+      </section>}
       {/* ── Venue grid ── */}
       <section className="grid w-full grid-cols-1 gap-5 px-5 sm:grid-cols-2 lg:grid-cols-3 lg:px-10 xl:grid-cols-4 xl:px-16" aria-label="Recommended places">
         {loading ? (

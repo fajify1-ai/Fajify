@@ -1,3 +1,4 @@
+import {LocationModule} from '../src/location/location.module';
 import 'reflect-metadata';
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,7 +34,7 @@ const api=()=>request(app.getHttpServer());
 before(async()=>{
  await assertDisposable(owner);await applyMigrations(owner);await grantM7Runtime(owner,process.env.FAJI_RUNTIME_DATABASE_URL!);
  process.env.NODE_ENV='test';process.env.FAJI_TRUSTED_PROXY_CIDRS='127.0.0.1/32';process.env.BETTER_AUTH_SECRET='disposable-web-continuation-secret-over-thirty-two-characters';process.env.BETTER_AUTH_URL='http://localhost:3041';process.env.FAJI_WEB_ORIGINS='http://localhost:3000';process.env.FAJI_VERIFICATION_ENCRYPTION_KEY='12'.repeat(32);
- const module=await Test.createTestingModule({imports:[DatabaseModule,IdentityModule,WebCompletionModule,AdminOperationsModule,BusinessModule]}).overrideProvider(DATABASE_POOL).useValue(runtime).compile(); app=module.createNestApplication<NestExpressApplication>({bodyParser:false});app.use('/api/auth',(req:import('node:http').IncomingMessage,res:import('node:http').ServerResponse,next:(error?:unknown)=>void)=>{module.get(BetterAuthService).handle(req,res).catch(next);});app.useBodyParser('json',{limit:'8mb'});setupApi(app);await app.init();
+ const module=await Test.createTestingModule({imports:[DatabaseModule,IdentityModule,WebCompletionModule,AdminOperationsModule,BusinessModule,LocationModule]}).overrideProvider(DATABASE_POOL).useValue(runtime).compile(); app=module.createNestApplication<NestExpressApplication>({bodyParser:false});app.use('/api/auth',(req:import('node:http').IncomingMessage,res:import('node:http').ServerResponse,next:(error?:unknown)=>void)=>{module.get(BetterAuthService).handle(req,res).catch(next);});app.useBodyParser('json',{limit:'8mb'});setupApi(app);await app.init();
  let signupIp=1;
  async function signup(accountType:'business'|'customer'='business'){const result=await api().post('/api/auth/sign-up/email').set('x-faji-client-ip',`198.51.100.${signupIp++}`).send({name:'Disposable Web Test',email:`web-${randomUUID()}@example.test`,password:'Disposable-web-test-password-2026!',termsAccepted:true,accountType});assert.equal(result.status,200);return {id:result.body.user.id as string,token:result.body.token as string,email:result.body.user.email as string};}
  a=await signup();b=await signup();customer=await signup('customer');otherCustomer=await signup('customer');
@@ -230,4 +231,46 @@ test('public event availability exposes only configured active approved inventor
  const available=await api().get(path);assert.equal(available.status,200);assert.deepEqual(Object.keys(available.body.data).sort(),['capacity','endsAt','held','issued','remaining','startsAt']);assert.equal(available.body.data.remaining,10);assert.equal(available.body.data.issued,0);
  await owner.query('UPDATE business_catalogue SET published=false WHERE id=$1',[event]);assert.equal((await api().get(path)).status,404);
  await owner.query('UPDATE business_catalogue SET published=true WHERE id=$1',[event]);await owner.query("UPDATE business_onboarding SET status='rejected' WHERE id=$1",[business]);assert.equal((await api().get(path)).status,404);await owner.query("UPDATE business_onboarding SET status='approved' WHERE id=$1",[business]);
+});
+
+test('branch location remains published until scoped review approves the exact revision',async()=>{
+ const branch=(await owner.query(
+  "INSERT INTO business_branches(business_id,name,address) VALUES($1,'Location approval fixture','Old published address') RETURNING id",[business])).rows[0].id;
+ await owner.query("INSERT INTO business_public_profiles(branch_id,business_id,city,latitude,longitude) VALUES($1,$2,'Lagos',6.52,3.37)",[branch,business]);
+ await owner.query("INSERT INTO business_catalogue(business_id,branch_id,name,kind,price_minor,published) VALUES($1,$2,'Location fixture item','service',1000,true)",[business,branch]);
+ const root=`/api/v1/businesses/${business}/branches/${branch}`;
+ const path=root+'/location';
+ const proposed={revision:0,address:'Updated premises',city:'Lagos',area:'Ikeja',landmark:'Fixture landmark',latitude:0,longitude:0};
+ const visible=async(latitude:number,longitude:number)=>{
+  const response=await api().get('/api/v1/discovery/venues').query({latitude,longitude,radiusKm:1});
+  assert.equal(response.status,200);
+  return response.body.items.some((item:{id:string})=>item.id===branch);
+ };
+ assert.equal(await visible(6.52,3.37),true);
+ assert.equal((await api().put(path+'/draft').set(auth(b)).send(proposed)).status,404);
+ assert.equal((await api().put(path+'/draft').set(auth(a)).send({...proposed,latitude:91})).status,400);
+ assert.equal((await api().patch(root).set(auth(a)).send({address:'Unauthorized replacement'})).status,400);
+ assert.equal((await api().put(root+'/public-profile').set(auth(a)).send({summary:'Bypass attempt',city:'Lagos',latitude:0,longitude:0})).status,400);
+ const saved=await api().put(path+'/draft').set(auth(a)).send(proposed);
+ assert.equal(saved.status,200,JSON.stringify(saved.body));
+ const draft=saved.body;
+ assert.equal((await api().put(path+'/draft').set(auth(a)).send(proposed)).body.id,draft.id);
+ const submit=path+'/'+draft.id+'/submit';
+ assert.equal((await api().post(submit).set(auth(a)).send({revision:draft.revision})).status,201);
+ assert.equal((await api().post(submit).set(auth(a)).send({revision:draft.revision})).status,201);
+ assert.equal(await visible(6.52,3.37),true);
+ assert.equal(await visible(0,0),false);
+ const review='/api/v1/admin/governance/location-reviews/'+draft.id+'/decision';
+ const actor=await scopedReviewer();
+ const decision={decision:'approved',revision:draft.revision,reason:'Verified synthetic premises'};
+ assert.equal((await api().post(review).set(auth(actor)).send(decision)).status,403);
+ await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,'governance.write','disposable-operator')",[actor.id]);
+ assert.equal((await api().post(review).set(auth(actor)).send({...decision,revision:draft.revision+1})).status,409);
+ assert.equal((await api().post(review).set(auth(actor)).send(decision)).status,201);
+ assert.equal((await api().post(review).set(auth(actor)).send(decision)).status,201);
+ assert.equal(await visible(6.52,3.37),false);
+ assert.equal(await visible(0,0),true);
+ assert.equal((await api().get(path).set(auth(a))).body.approved.address,proposed.address);
+ await owner.query('UPDATE business_branches SET active=false WHERE id=$1',[branch]);
+ assert.equal(await visible(0,0),false);
 });

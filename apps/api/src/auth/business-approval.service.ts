@@ -1,3 +1,5 @@
+import {applyApprovedLocation} from '../location/location.service';
+import {optionalCoordinates} from '../location/coordinates';
 import {BadRequestException,ConflictException,Inject,Injectable,NotFoundException} from '@nestjs/common';
 import {Pool,type PoolClient} from 'pg';
 import {createHash} from 'node:crypto';
@@ -102,6 +104,25 @@ export class BusinessApprovalService {
    if((reviewRevision??0)!==found.rows[0].review_revision)throw new ConflictException('Application changed. Reopen it before recording a decision.');
    if(decision==='approved'){
     await this.requireApprovalEvidence(client,found.rows[0].applicant_subject,id);
+    const snapshot=(await client.query<{snapshot:ReturnType<typeof applicationSnapshot>}>('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[id])).rows[0]?.snapshot;
+    if(snapshot){
+     const point=optionalCoordinates(snapshot.location.latitude,snapshot.location.longitude);
+     if(point.latitude!==undefined&&point.longitude!==undefined){
+      const branch=await client.query<{id:string}>(`INSERT INTO business_branches(business_id,name,address,contact_email)
+       SELECT $1,$2,$3,$4 WHERE NOT EXISTS(SELECT 1 FROM business_branches WHERE business_id=$1) RETURNING id`,
+       [id,snapshot.businessName,snapshot.business.address,snapshot.contact.email]);
+      if(branch.rows[0]){
+       const location={address:snapshot.business.address,city:snapshot.location.city,area:snapshot.location.area,
+        landmark:snapshot.location.landmark,latitude:point.latitude,longitude:point.longitude};
+       await applyApprovedLocation(client,id,branch.rows[0].id,location);
+       await client.query(`INSERT INTO branch_location_reviews(business_id,branch_id,proposed,previous,status,author,reviewer,reason,decided_at)
+        VALUES($1,$2,$3,'{}','approved',$4,$5,'Initial business approval',now())`,
+        [id,branch.rows[0].id,JSON.stringify(location),found.rows[0].applicant_subject,actor]);
+      }
+
+     }
+    }
+
    }
    await client.query('UPDATE business_onboarding SET status=$2,reviewer_subject=$3,reviewed_at=now(),review_reason=$4 WHERE id=$1::uuid',[id,decision,actor,reason?.trim()||null]);
    if(decision==='approved'){

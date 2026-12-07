@@ -3181,6 +3181,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/businesses/{business}/branches/{branch}/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BusinessLocationController_view_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business}/branches/{branch}/location/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["BusinessLocationController_save_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business}/branches/{branch}/location/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BusinessLocationController_submit_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/onboarding/location-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LocationSearchController_search_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/governance/location-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminLocationController_queue_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/governance/location-reviews/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminLocationController_decide_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3557,7 +3653,7 @@ export interface components {
         };
         PublicProfileInput: {
             summary: string;
-            city: string;
+            city?: string;
             publicPhone?: string | null;
             latitude?: number | null;
             longitude?: number | null;
@@ -4380,6 +4476,8 @@ export interface components {
             city: string;
             area: string;
             landmark: string;
+            latitude?: number;
+            longitude?: number;
         };
         WebApplicationSnapshot: {
             businessName: string;
@@ -4667,6 +4765,78 @@ export interface components {
         BusinessWaitlistPage: {
             items: components["schemas"]["BusinessWaitlistSignupView"][];
             nextOffset: number | null;
+        };
+        LocationStateView: {
+            approved: components["schemas"]["BranchLocationView"];
+            proposal: components["schemas"]["LocationReviewView"] | null;
+            history: components["schemas"]["LocationReviewView"][];
+        };
+        BranchLocationView: {
+            address: string | null;
+            city: string | null;
+            area: string;
+            landmark: string;
+            latitude: number | null;
+            longitude: number | null;
+        };
+        LocationReviewView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            business_id: string;
+            /** Format: uuid */
+            branch_id: string;
+            revision: number;
+            /** @enum {string} */
+            status: "draft" | "pending" | "approved" | "rejected";
+            proposed: components["schemas"]["BranchLocationInput"];
+            previous: components["schemas"]["BranchLocationView"];
+            branch_name?: string;
+            reason: string | null;
+            /** Format: date-time */
+            submitted_at: string | null;
+            /** Format: date-time */
+            decided_at: string | null;
+        };
+        BranchLocationInput: {
+            address: string;
+            city: string;
+            area: string;
+            landmark: string;
+            latitude: number;
+            longitude: number;
+        };
+        LocationDraftInput: {
+            address: string;
+            city: string;
+            area: string;
+            landmark: string;
+            latitude: number;
+            longitude: number;
+            revision: number;
+        };
+        LocationRevisionInput: {
+            revision: number;
+        };
+        LocationSearchInput: {
+            query?: string;
+            latitude?: number;
+            longitude?: number;
+        };
+        PlaceResult: {
+            address: string;
+            latitude: number;
+            longitude: number;
+        };
+        LocationQueueView: {
+            items: components["schemas"]["LocationReviewView"][];
+            nextOffset: number | null;
+        };
+        LocationDecisionInput: {
+            revision: number;
+            /** @enum {string} */
+            decision: "approved" | "rejected";
+            reason: string;
         };
     };
     responses: never;
@@ -10461,6 +10631,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BusinessWaitlistPage"];
+                };
+            };
+        };
+    };
+    BusinessLocationController_view_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationStateView"];
+                };
+            };
+        };
+    };
+    BusinessLocationController_save_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationDraftInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationReviewView"];
+                };
+            };
+        };
+    };
+    BusinessLocationController_submit_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationRevisionInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationReviewView"];
+                };
+            };
+        };
+    };
+    LocationSearchController_search_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationSearchInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceResult"][];
+                };
+            };
+        };
+    };
+    AdminLocationController_queue_v1: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationQueueView"];
+                };
+            };
+        };
+    };
+    AdminLocationController_decide_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationDecisionInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationReviewView"];
                 };
             };
         };
