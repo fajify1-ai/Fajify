@@ -251,7 +251,9 @@ class _MenuCard extends StatelessWidget {
                     child: Switch(
                       value: item.available,
                       onChanged:
-                          controller.busy || !controller.canManageBusiness || (!item.available && !controller.canTransact)
+                          controller.busy ||
+                              !controller.canManageBusiness ||
+                              (!item.available && !controller.canTransact)
                           ? null
                           : (value) async {
                               final ok = await controller.saveMenu(
@@ -977,8 +979,12 @@ class _MenuFormPageState extends State<MenuFormPage> {
               SwitchListTile(
                 title: const Text('Available'),
                 value: available,
-                subtitle: widget.controller.canTransact ? null : const Text('Publishing requires business approval.'),
-                onChanged: widget.controller.canTransact || available ? (value) => setState(() => available = value) : null,
+                subtitle: widget.controller.canTransact
+                    ? null
+                    : const Text('Publishing requires business approval.'),
+                onChanged: widget.controller.canTransact || available
+                    ? (value) => setState(() => available = value)
+                    : null,
               ),
               const SizedBox(height: 16),
               FilledButton(

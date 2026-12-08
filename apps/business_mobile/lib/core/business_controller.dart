@@ -121,8 +121,9 @@ class BusinessController extends ChangeNotifier {
     _generation++;
     try {
       final restored = await identity.restoreSession();
-      if (_disposed || generation != _authGeneration || restored == null)
+      if (_disposed || generation != _authGeneration || restored == null) {
         return;
+      }
       _lastValidatedDestination = null;
       await _activateBusiness(restored);
       if (session == SessionStatus.denied) {
@@ -289,8 +290,9 @@ class BusinessController extends ChangeNotifier {
       }
       if (_disposed ||
           authGeneration != _authGeneration ||
-          session != SessionStatus.merchant)
+          session != SessionStatus.merchant) {
         return false;
+      }
       _lastValidatedDestination = destination;
       return true;
     } on Exception catch (exception) {
@@ -494,8 +496,9 @@ class BusinessController extends ChangeNotifier {
       : _write((business) => repository.setService(business, id, enabled));
 
   Future<bool> setReservationStatus(String id, String status) {
-    if (!canTransact || repository is! BusinessApiRepository)
+    if (!canTransact || repository is! BusinessApiRepository) {
       return Future.value(false);
+    }
     final live = repository as BusinessApiRepository;
     return _write((business) async {
       await live.setReservation(business, id, status);
@@ -503,7 +506,9 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<bool> setAvailabilityActive(String id, bool active) {
-    if ((active && !canTransact) || repository is! BusinessApiRepository) return Future.value(false);
+    if ((active && !canTransact) || repository is! BusinessApiRepository) {
+      return Future.value(false);
+    }
     final live = repository as BusinessApiRepository;
     return _write((business) async {
       await live.setSlot(business, id, active);

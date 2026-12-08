@@ -66,7 +66,8 @@ class _OrdersPageState extends State<OrdersPage> {
       title: 'Orders',
       subtitle: 'Track every order from new to completed',
       children: [
-        if (!controller.canTransact) const Text('Order actions require business approval.'),
+        if (!controller.canTransact)
+          const Text('Order actions require business approval.'),
         _OrderQrBanner(isSample: controller.isSample),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,

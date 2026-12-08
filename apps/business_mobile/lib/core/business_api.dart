@@ -709,7 +709,11 @@ class BusinessApiRepository implements services.BusinessRepository {
   }
 
   @override
-  Future<ui.MenuItem> saveMenu(String businessId, ui.MenuItem item, {bool canPublish = true}) async {
+  Future<ui.MenuItem> saveMenu(
+    String businessId,
+    ui.MenuItem item, {
+    bool canPublish = true,
+  }) async {
     final branchId = _requireBranch();
     final body = <String, Object?>{
       'name': item.name.trim(),

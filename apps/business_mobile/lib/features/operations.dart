@@ -228,7 +228,8 @@ class _OperationsPageState extends State<OperationsPage> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: slot.active,
-                onChanged: controller.busy || (!slot.active && !controller.canTransact)
+                onChanged:
+                    controller.busy || (!slot.active && !controller.canTransact)
                     ? null
                     : (active) async {
                         final saved = await controller.setAvailabilityActive(

@@ -93,9 +93,9 @@ compiled app and must never contain credentials.
 Live configuration requires a safe HTTPS API endpoint whose origin matches the
 explicit allowlist and fails closed if either is absent or mismatched. Better
 Auth opaque session tokens use platform secure storage. New and restored
-sessions are validated through `/api/v1/auth/me`; account type, membership,
-approval state and role are checked by the server. An identity role alone does
-not grant workspace access. Access is revalidated by the API, and an API `401`
+sessions are validated through `/api/v1/auth/me`. A Business account can open
+the dashboard without a membership or completed verification. The server checks
+active membership, approval state and role for business-scoped operations. Access is revalidated by the API, and an API `401`
 clears the local session.
 
 ## Live Business operations (M3-P3)
