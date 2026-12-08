@@ -12,8 +12,6 @@ permissions:
 jobs:
   flutter:
     runs-on: ubuntu-latest
-    env:
-      PUB_CACHE: ${{ runner.temp }}/pub-cache
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
