@@ -11,7 +11,11 @@ import {PageQuery} from './customer.dto';
 import {ChangedView} from './marketplace.dto';
 import {NotificationPage, NotificationView, PrivateReviewPage, PrivateReviewView, ProfileInput, ProfileView, ReviewInput, SupportCasePage, SupportCaseView, SupportInput, SupportMessageInput, SupportMessagePage, SupportMessageView, UnreadView, WishlistPage} from './account.dto';
 import {pagination, resourceId, validated} from './customer-http';
+import {IsIn,IsOptional} from 'class-validator';
 type AuthRequest={identity:VerifiedIdentity};
+class NotificationQuery extends PageQuery {
+ @IsOptional() @IsIn(['all','unread','read']) state:'all'|'unread'|'read'='all';
+}
 
 @ApiTags('customer-account') @ApiBearerAuth('session')
 @Controller({path:'customer',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard)
@@ -37,9 +41,11 @@ export class CustomerAccountController {
  @Delete('reviews/:id') @ApiOkResponse({type:ChangedView}) @resourceId()
  withdrawReview(@Req() r:AuthRequest,@Param('id',new ParseUUIDPipe()) id:string){return this.service.withdrawReview(r.identity,id);}
  @Get('notifications') @ApiOkResponse({type:NotificationPage}) @pagination()
- notifications(@Req() r:AuthRequest,@Query(validated(PageQuery)) input:PageQuery){return this.service.notifications(r.identity.subject,input);}
+ notifications(@Req() r:AuthRequest,@Query(validated(NotificationQuery)) input:NotificationQuery){return this.service.notifications(r.identity.subject,input,input.state);}
  @Get('notifications/unread-count') @ApiOkResponse({type:UnreadView})
  unread(@Req() r:AuthRequest){return this.service.unread(r.identity.subject);}
+ @Put('notifications/read-all') @ApiOkResponse({type:UnreadView})
+ readAll(@Req() r:AuthRequest){return this.service.readAllNotifications(r.identity);}
  @Put('notifications/:id/read') @ApiOkResponse({type:NotificationView}) @resourceId()
  read(@Req() r:AuthRequest,@Param('id',new ParseUUIDPipe()) id:string){return this.service.readNotification(r.identity,id);}
  @Get('support') @ApiOkResponse({type:SupportCasePage}) @pagination()

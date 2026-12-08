@@ -17,6 +17,9 @@ import {AdminSupportService} from './admin-support.service';
 import {AdminIncidentService} from './admin-incidents.service';
 import {AdminPagedResult,AdminCommandKey,AdminModerateInput,AdminRestrictionInput,AdminAssignInput,AdminReplyInput,AdminSupportStatusInput,AdminIncidentInput,AdminIncidentTransitionInput,AdminIncidentView,AdminSupportListQuery,AdminModerationResultView,AdminRestrictionResultView,AdminSupportAssignmentView,AdminSupportStatusView,AdminIncidentStatusView,AdminSupportMessageView,AdminSupportDetailView} from './admin.dto';
 import {IsIn,IsOptional,IsString,Length} from 'class-validator';
+class ApplicationHistoryQuery extends PageQuery {
+ @IsOptional() @IsIn(['all','approved','rejected','pending']) status:'all'|'approved'|'rejected'|'pending'='all';
+}
 type ActorRequest={identity:VerifiedIdentity};
 const guards=[IdentityGuard,AccountGuard,PrivilegedGuard,AdminScopeGuard,AdminRateGuard,AdminReadAuditGuard];
 class KycDecisionInput extends AdminCommandKey {
@@ -48,7 +51,10 @@ export class AdminGovernanceController {
  }
  @Get('approvals') @RequireAdminScope('governance.read') @Header('Cache-Control','no-store')
  @pagination() @ApiOkResponse({type:AdminPagedResult})
- applications(@Query(validated(PageQuery)) q:PageQuery){return this.service.applications(q);}
+ applications(@Query(validated(ApplicationHistoryQuery)) q:ApplicationHistoryQuery){return this.service.applications(q,q.status);}
+ @Get('approvals/history') @RequireAdminScope('governance.read') @Header('Cache-Control','no-store')
+ @pagination() @ApiOkResponse({type:AdminPagedResult})
+ applicationHistory(@Query(validated(ApplicationHistoryQuery)) q:ApplicationHistoryQuery){return this.service.applicationHistory(q,q.status);}
  @Get('approvals/:id') @RequireAdminScope('governance.read') @Header('Cache-Control','no-store')
  @ApiParam({name:'id',schema:{type:'string',format:'uuid'}}) @ApiOkResponse({type:WebApplicationReviewDetail})
  application(@Param('id',new ParseUUIDPipe()) id:string){return this.service.application(id);}

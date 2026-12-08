@@ -157,6 +157,8 @@ export default function Console(){
  const [managerSubject,setManagerSubject]=useState<string|null>(null);
  const [accessManagerError,setAccessManagerError]=useState<string|null>(null);
  const [applications,setApplications]=useState<QueueState<Application>>({items:[],nextOffset:null,loading:true,loadingMore:false,error:null});
+ const [applicationMode,setApplicationMode]=useState<'pending'|'history'>('pending');
+ const [applicationHistory,setApplicationHistory]=useState<QueueState<Application>>({items:[],nextOffset:null,loading:false,loadingMore:false,error:null});
  const [payments,setPayments]=useState<QueueState<Payment>>({items:[],nextOffset:null,loading:true,loadingMore:false,error:null});
  const [selectedApplication,setSelectedApplication]=useState<{row:Application;detail:ApplicationDetails|null;loading:boolean;error:string|null}|null>(null);
  const selectedCanApprove=!!selectedApplication?.detail&&approvalRequirements(selectedApplication.detail).every(item=>item.met);
@@ -188,6 +190,16 @@ export default function Console(){
   }
  },[]);
 
+ const refreshApplicationHistory=useCallback(async()=>{
+  setApplicationHistory(current=>({...current,loading:true,error:null}));
+  try{
+   const result=await adminRequest<Page<Application>>('admin/governance/approvals/history?limit=50&offset=0');
+   setApplicationHistory({items:result.items,nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null});
+  }catch(error){
+   setApplicationHistory(current=>({...current,loading:false,error:error instanceof Error?error.message:'Unable to load application history.'}));
+  }
+ },[]);
+
  const refreshPayments=useCallback(async()=>{
   setPayments(current=>({...current,loading:true,error:null}));
   try{
@@ -200,6 +212,19 @@ export default function Console(){
  },[]);
 
  useEffect(()=>{void refreshApplications();void refreshPayments();},[refreshApplications,refreshPayments]);
+ useEffect(()=>{if(applicationMode==='history'&&!applicationHistory.items.length&&!applicationHistory.loading)void refreshApplicationHistory();},[applicationMode,applicationHistory.items.length,applicationHistory.loading,refreshApplicationHistory]);
+
+ async function loadMoreApplicationHistory(){
+  const offset=applicationHistory.nextOffset;
+  if(offset===null||applicationHistory.loadingMore)return;
+  setApplicationHistory(current=>({...current,loadingMore:true,error:null}));
+  try{
+   const result=await adminRequest<Page<Application>>(`admin/governance/approvals/history?limit=50&offset=${offset}`);
+   setApplicationHistory(current=>({items:appendUnique(current.items,result.items),nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null}));
+  }catch(error){
+   setApplicationHistory(current=>({...current,loadingMore:false,error:error instanceof Error?error.message:'Unable to load more application history.'}));
+  }
+ }
 
  async function loadMoreApplications(){
   const offset=applications.nextOffset;
@@ -338,9 +363,17 @@ export default function Console(){
   </div>}
 
   {activeView==='applications'&&<LocationReviews/>}
-  {activeView==='applications'&&<QueueSection title="Business application queue" description="Applications returned by the platform review endpoint. Decisions are recorded individually and require explicit confirmation." loading={applications.loading} error={applications.error} onRetry={()=>void refreshApplications()} onLoadMore={loadMoreApplications} loadingMore={applications.loadingMore} hasMore={applications.nextOffset!==null} loadedCount={applications.items.length}>
-   <DataTable rows={applications.items} columns={applicationColumns} rowKey={row=>row.id} searchText={row=>`${row.displayName} ${row.id} ${row.status}`} emptyTitle="No business applications awaiting review" emptyDescription="New submissions will appear here when the governance service returns them." filter={{label:'Filter by status',options:[...new Set(applications.items.map(row=>row.status))].map(status=>({label:capitalize(status),value:status})),getValue:row=>row.status}} actions={row=><Button type="button" size="sm" variant="outline" onClick={()=>void inspect(row)}>Review<ChevronRight className="size-3.5"/></Button>}/>
-  </QueueSection>}
+  {activeView==='applications'&&<>
+   <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Business approvals view">
+    <Button type="button" size="sm" variant={applicationMode==='pending'?'default':'outline'} onClick={()=>setApplicationMode('pending')}>Pending queue</Button>
+    <Button type="button" size="sm" variant={applicationMode==='history'?'default':'outline'} onClick={()=>setApplicationMode('history')}>Activity history</Button>
+   </div>
+   {applicationMode==='pending'?<QueueSection title="Business application queue" description="Applications returned by the platform review endpoint. Decisions are recorded individually and require explicit confirmation." loading={applications.loading} error={applications.error} onRetry={()=>void refreshApplications()} onLoadMore={loadMoreApplications} loadingMore={applications.loadingMore} hasMore={applications.nextOffset!==null} loadedCount={applications.items.length}>
+    <DataTable rows={applications.items} columns={applicationColumns} rowKey={row=>row.id} searchText={row=>`${row.displayName} ${row.id} ${row.status}`} emptyTitle="No business applications awaiting review" emptyDescription="New submissions will appear here when the governance service returns them." filter={{label:'Filter by status',options:[...new Set(applications.items.map(row=>row.status))].map(status=>({label:capitalize(status),value:status})),getValue:row=>row.status}} actions={row=><Button type="button" size="sm" variant="outline" onClick={()=>void inspect(row)}>Review<ChevronRight className="size-3.5"/></Button>}/>
+   </QueueSection>:<QueueSection title="Business application activity history" description="Current application states and stored prior review decisions. Historical approvals are not the current business authorization status." loading={applicationHistory.loading} error={applicationHistory.error} onRetry={()=>void refreshApplicationHistory()} onLoadMore={loadMoreApplicationHistory} loadingMore={applicationHistory.loadingMore} hasMore={applicationHistory.nextOffset!==null} loadedCount={applicationHistory.items.length}>
+    <DataTable<Application> rows={applicationHistory.items} columns={[{id:'displayName',header:'Business',cell:(row:Application)=><span className="font-semibold">{row.displayName}</span>},{id:'status',header:'Current status',cell:(row:Application)=><StatusBadge status={row.status}/>},{id:'createdAt',header:'Submitted',cell:(row:Application)=>formatDate(row.createdAt,{dateStyle:'medium',timeStyle:'short'})},{id:'id',header:'Reference',cell:(row:Application)=><span className="font-mono text-xs">{row.id}</span>}]} rowKey={row=>row.id} searchText={row=>`${row.displayName} ${row.id} ${row.status}`} emptyTitle="No application history" emptyDescription="Completed and submitted application events will appear here." actions={row=><Button type="button" size="sm" variant="outline" onClick={()=>void inspect(row)}>View<ChevronRight className="size-3.5"/></Button>}/>
+   </QueueSection>}
+  </>}
 
   {activeView==='payments'&&<QueueSection title="Pending payment simulations" description="Synthetic outcomes are for acceptance and testing only. No provider is contacted and no real money moves." loading={payments.loading} error={payments.error} onRetry={()=>void refreshPayments()} onLoadMore={loadMorePayments} loadingMore={payments.loadingMore} hasMore={payments.nextOffset!==null} loadedCount={payments.items.length}>
    <div className="mb-4 flex gap-3 rounded-xl border border-warning-foreground/15 bg-warning p-4 text-sm text-warning-foreground">
