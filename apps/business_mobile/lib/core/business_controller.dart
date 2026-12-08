@@ -343,8 +343,9 @@ class BusinessController extends ChangeNotifier {
         selectedBranchId = live.selectedBranchId;
         if (selectedBranchId == null) {
           final loadedOverview = await live.overview(id);
-          if (_disposed || generation != _generation || id != businessId)
+          if (_disposed || generation != _generation || id != businessId) {
             return;
+          }
           overview = loadedOverview;
           state = LoadState.empty;
           error = 'This business has no active branches yet.';
