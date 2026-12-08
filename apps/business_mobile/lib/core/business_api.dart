@@ -514,8 +514,12 @@ class BusinessApiRepository implements services.BusinessRepository {
   List<MerchantAvailability> lastAvailability = const [];
   Map<String, MerchantOrder> _ordersById = const {};
 
+  int _scopeGeneration = 0;
+
   void selectBranch(String? branchId) {
-    if (selectedBranchId != branchId) {
+    if (branchId == null || selectedBranchId != branchId) {
+      _scopeGeneration++;
+      lastOverview = null;
       lastAvailability = const [];
       _ordersById = const {};
     }
@@ -523,7 +527,10 @@ class BusinessApiRepository implements services.BusinessRepository {
   }
 
   Future<List<MerchantBranch>> loadBranches(String businessId) async {
-    lastBranches = await branches(businessId);
+    final generation = _scopeGeneration;
+    final result = await branches(businessId);
+    if (generation != _scopeGeneration) return result;
+    lastBranches = result;
     if (!lastBranches.any(
       (branch) => branch.id == selectedBranchId && branch.active,
     )) {
@@ -537,27 +544,44 @@ class BusinessApiRepository implements services.BusinessRepository {
   }
 
   @override
-  Future<ui.BusinessSnapshot> load(String businessId) async {
+  Future<ui.BusinessSnapshot> load(String businessId) =>
+      _load(businessId, includeReservations: true);
+
+  Future<ui.BusinessSnapshot> loadSetup(String businessId) =>
+      _load(businessId, includeReservations: false);
+
+  Future<ui.BusinessSnapshot> _load(
+    String businessId, {
+    required bool includeReservations,
+  }) async {
+    final generation = _scopeGeneration;
     final branchId = selectedBranchId;
     if (branchId == null) {
-      lastOverview = await overview(businessId);
+      final result = await overview(businessId);
+      if (generation == _scopeGeneration) lastOverview = result;
       return ui.BusinessSnapshot.empty;
     }
     final values = await Future.wait<Object>([
       catalogue(businessId, branchId),
       availability(businessId, branchId),
-      reservations(businessId, branchId),
+      if (includeReservations)
+        reservations(businessId, branchId)
+      else
+        Future.value(<MerchantReservation>[]),
       orders(businessId, branchId),
       overview(businessId),
     ]);
     final items = values[0] as List<MerchantCatalogueItem>;
-    lastAvailability = values[1] as List<MerchantAvailability>;
+    final availabilityRows = values[1] as List<MerchantAvailability>;
     final reservationRows = values[2] as List<MerchantReservation>;
     final orderRows = values[3] as List<MerchantOrder>;
-    lastOverview = values[4] as MerchantOverview;
-    _ordersById = {for (final order in orderRows) order.id: order};
+    if (generation == _scopeGeneration) {
+      lastAvailability = availabilityRows;
+      lastOverview = values[4] as MerchantOverview;
+      _ordersById = {for (final order in orderRows) order.id: order};
+    }
     final starts = {
-      for (final slot in lastAvailability) slot.id: slot.startsAt,
+      for (final slot in availabilityRows) slot.id: slot.startsAt,
     };
     return ui.BusinessSnapshot(
       reservations: reservationRows
@@ -685,21 +709,21 @@ class BusinessApiRepository implements services.BusinessRepository {
   }
 
   @override
-  Future<ui.MenuItem> saveMenu(String businessId, ui.MenuItem item) async {
+  Future<ui.MenuItem> saveMenu(String businessId, ui.MenuItem item, {bool canPublish = true}) async {
     final branchId = _requireBranch();
     final body = <String, Object?>{
       'name': item.name.trim(),
       'kind': item.kind,
       'priceMinor': item.amount,
       'currency': item.currency,
-      'published': item.available,
+      'published': canPublish && item.available,
     };
     final saved = item.id.startsWith('menu-local-')
         ? await createCatalogueItem(businessId, branchId, body)
         : await updateCatalogueItem(businessId, branchId, item.id, {
             'name': body['name'],
             'priceMinor': body['priceMinor'],
-            'published': body['published'],
+            if (canPublish || !item.available) 'published': body['published'],
             'active': item.active,
           });
     return ui.MenuItem(

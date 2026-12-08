@@ -100,6 +100,17 @@ GoRouter businessRouter(
               ? '/login'
               : '/access-denied';
         }
+        if (!controller.canTransact && path.startsWith('/reservations/')) {
+          return '/reservations';
+        }
+        if (!controller.hasBusinessScope &&
+            !const {
+              '/dashboard',
+              '/profile',
+              '/business-setup',
+            }.contains(path)) {
+          return '/dashboard';
+        }
         return null;
       }
       if (public || path == '/' || path == '/access-denied') {
@@ -136,8 +147,7 @@ GoRouter businessRouter(
             child: PageBody(
               title: 'Merchant access required',
               subtitle:
-                  controller.error ??
-                  'Your Faji identity is valid, but no merchant access was confirmed.',
+                  controller.error ?? 'A valid Business session is required.',
               children: [
                 if (controller.identity is BetterAuthIdentityService)
                   Builder(
@@ -182,10 +192,17 @@ GoRouter businessRouter(
           page('/staff', (_) => StaffPage(controller: controller)),
           page(
             '/reservations',
-            (state) => ReservationsPage(
-              controller: controller,
-              pendingOnly: state.uri.queryParameters['pending'] == 'true',
-            ),
+            (state) => controller.canTransact
+                ? ReservationsPage(
+                    controller: controller,
+                    pendingOnly: state.uri.queryParameters['pending'] == 'true',
+                  )
+                : const PageBody(
+                    title: 'Reservations',
+                    subtitle:
+                        'Reservations are available after business approval.',
+                    children: [],
+                  ),
           ),
           page(
             '/reservations/:id',
@@ -256,12 +273,13 @@ GoRouter businessRouter(
             (_) => controller.isSample
                 ? const BusinessSetupPage()
                 : const PageBody(
-                    title: 'Business onboarding unavailable',
-                    subtitle: 'This route is a local sample preview.',
+                    title: 'Business setup',
+                    subtitle:
+                        'Complete setup on Business Web with this account.',
                     children: [
                       Panel(
                         child: Text(
-                          'No business onboarding or approval request was submitted.',
+                          'Once your business is linked, return to the dashboard and refresh access.',
                         ),
                       ),
                     ],
@@ -527,7 +545,14 @@ class BusinessShell extends StatelessWidget {
                             tooltip: controller.isSample
                                 ? 'Switch sample data'
                                 : 'Select business or branch',
-                            enabled: !controller.busy,
+                            enabled:
+                                !controller.busy &&
+                                (controller.hasBusinessScope ||
+                                    controller
+                                            .account
+                                            ?.businessMemberships
+                                            .isNotEmpty ==
+                                        true),
                             onSelected: (value) {
                               if (controller.isSample) {
                                 controller.selectBusiness(value);
@@ -591,11 +616,21 @@ class BusinessShell extends StatelessWidget {
                                     Icon(
                                       Icons.circle,
                                       size: tokens.businessStatusDotSize,
-                                      color: tokens.success,
+                                      color: controller.canTransact
+                                          ? tokens.success
+                                          : theme.colorScheme.onSurfaceVariant,
                                     ),
                                     SizedBox(width: tokens.spacing4),
                                     Text(
-                                      'Open for business',
+                                      controller.isSample
+                                          ? 'Open for business'
+                                          : switch (controller
+                                                .businessApproval) {
+                                              'approved' => 'Business approved',
+                                              'pending' => 'Approval pending',
+                                              'rejected' => 'Approval declined',
+                                              _ => 'Business setup incomplete',
+                                            },
                                       style: Theme.of(context)
                                           .textTheme
                                           .labelSmall

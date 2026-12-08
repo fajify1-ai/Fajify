@@ -1,0 +1,32 @@
+name: Business Flutter integration
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/business_mobile/**'
+      - 'packages/flutter_core/**'
+      - '.github/workflows/business-flutter-integration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    env:
+      PUB_CACHE: ${{ runner.temp }}/pub-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+      - name: Shared Flutter Core
+        working-directory: packages/flutter_core
+        run: |
+          flutter pub get
+          flutter test --no-pub
+      - name: Business Mobile
+        working-directory: apps/business_mobile
+        run: |
+          flutter pub get
+          flutter analyze --no-pub
+          flutter test --no-pub --reporter expanded --dart-define=USE_MOCK_SERVICES=true

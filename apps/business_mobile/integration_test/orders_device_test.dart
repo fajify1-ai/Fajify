@@ -16,6 +16,7 @@ class _ApprovedIdentity implements IdentityService {
     roles: {'merchant'},
     businessMemberships: {'device-business'},
     membershipRoles: {'device-business': 'owner'},
+    membershipStatuses: {'device-business': 'approved'},
   );
 
   @override

@@ -133,19 +133,22 @@ void main() {
       await controller.signIn();
       expect(controller.session, SessionStatus.denied);
       expect(controller.data.orders, isEmpty);
-      expect(controller.error, contains('business membership'));
+      expect(controller.error, contains('Business account'));
       controller.dispose();
     },
   );
   test(
-    'merchant role without backend membership does not open workspace',
+    'Business identity without membership can open the dashboard shell',
     () async {
       final controller = BusinessController(
         repository: repository,
         identity: _StaticIdentity({'merchant'}, businessMemberships: {}),
       );
       await controller.signIn();
-      expect(controller.session, SessionStatus.denied);
+      expect(controller.session, SessionStatus.merchant);
+      expect(await controller.revalidateBusinessAccess(force: true), isTrue);
+      expect(controller.hasBusinessScope, isFalse);
+      expect(await controller.advance('order-1'), isFalse);
       expect(controller.data.orders, isEmpty);
       controller.dispose();
     },
@@ -377,6 +380,7 @@ class _StaticIdentity implements IdentityService {
   Future<BusinessIdentity?> validateSession() async => BusinessIdentity(
     subject: 'test-subject',
     roles: roles,
+    accountType: roles.contains('customer') ? 'customer' : 'business',
     businessMemberships: businessMemberships,
   );
 
@@ -384,6 +388,7 @@ class _StaticIdentity implements IdentityService {
   Future<BusinessIdentity> signIn() async => BusinessIdentity(
     subject: 'test-subject',
     roles: roles,
+    accountType: roles.contains('customer') ? 'customer' : 'business',
     businessMemberships: businessMemberships,
   );
 

@@ -16,7 +16,7 @@ class BusinessController extends ChangeNotifier {
   final BusinessRepository repository;
   final IdentityService identity;
   SessionStatus session = SessionStatus.signedOut;
-  String businessId = 'demo-lagos';
+  String businessId = '';
   String? selectedBranchId;
   MerchantBranch? get selectedBranch {
     for (final branch in branches) {
@@ -31,7 +31,13 @@ class BusinessController extends ChangeNotifier {
     if (repository is BusinessApiRepository) return 'Business workspace';
     return businessId == 'demo-island' ? 'Demo Island' : 'Demo Lagos';
   }
+
   bool get isSample => repository is MockBusinessRepository;
+  bool get hasBusinessScope =>
+      businessId.isNotEmpty &&
+      (isSample || account?.businessMemberships.contains(businessId) == true);
+  String? get businessApproval => account?.membershipStatuses[businessId];
+  bool get canTransact => isSample || businessApproval == 'approved';
   String? get membershipRole => account?.membershipRoles[businessId];
   bool get canManageBusiness =>
       isSample || membershipRole == 'owner' || membershipRole == 'manager';
@@ -67,55 +73,63 @@ class BusinessController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  void _clearBusinessScope() {
+    businessId = '';
+    selectedBranchId = null;
+    branches = const [];
+    overview = null;
+    data = BusinessSnapshot.empty;
+    state = LoadState.empty;
+    busy = false;
+    checkedIn.clear();
+    verifiedOrders.clear();
+    final live = repository;
+    if (live is BusinessApiRepository) live.selectBranch(null);
+  }
+
   Future<void> _activateBusiness(BusinessIdentity identity) async {
     account = identity;
     if (!identity.canAccessBusiness) {
+      _clearBusinessScope();
       session = SessionStatus.denied;
+      error = 'A Business account is required.';
       return;
     }
     session = SessionStatus.merchant;
+    final available = identity.businessMemberships.toList()..sort();
+    if (available.isEmpty) {
+      _clearBusinessScope();
+      _emit();
+      return;
+    }
+    final selected = available.contains(businessId)
+        ? businessId
+        : available.first;
     if (repository is BusinessApiRepository) {
       final now = DateTime.now();
       calendarMonth = DateTime(now.year, now.month);
       selectedDate = DateTime(now.year, now.month, now.day);
-      final live = repository as BusinessApiRepository;
-      final availableBusinessIds = identity.businessMemberships.toList()
-        ..sort();
-      if (!availableBusinessIds.contains(businessId)) {
-        businessId = availableBusinessIds.first;
-      }
-      if (identity.membershipRoles[businessId] == null) {
-        session = SessionStatus.denied;
-        return;
-      }
-      branches = await live.loadBranches(businessId);
-      selectedBranchId = live.selectedBranchId;
-      if (selectedBranchId == null) {
-        data = BusinessSnapshot.empty;
-        overview = await live.overview(businessId);
-        state = LoadState.empty;
-        error = 'This approved business has no active branches yet.';
-        _emit();
-        return;
-      }
+      await selectBusiness(selected);
+      return;
     }
+    businessId = selected;
     await reload();
   }
 
   Future<void> restoreSession() async {
-    final generation = ++_generation;
-    _authGeneration++;
+    final generation = ++_authGeneration;
+    _generation++;
     try {
       final restored = await identity.restoreSession();
-      if (_disposed || generation != _generation || restored == null) return;
+      if (_disposed || generation != _authGeneration || restored == null)
+        return;
       _lastValidatedDestination = null;
       await _activateBusiness(restored);
       if (session == SessionStatus.denied) {
-        error = 'The backend did not confirm an approved business membership.';
         _emit();
       }
     } on Exception catch (exception) {
-      if (_disposed || generation != _generation) return;
+      if (_disposed || generation != _authGeneration) return;
       error = _identityError(exception);
       _emit();
     }
@@ -127,25 +141,21 @@ class BusinessController extends ChangeNotifier {
     if (signingIn) return;
     signingIn = true;
     error = null;
-    final generation = ++_generation;
-    _authGeneration++;
+    final generation = ++_authGeneration;
+    _generation++;
     _emit();
     try {
       final authenticated = await identity.signIn();
-      if (_disposed || generation != _generation) return;
+      if (_disposed || generation != _authGeneration) return;
       _lastValidatedDestination = null;
       await _activateBusiness(authenticated);
-      if (session == SessionStatus.denied) {
-        error =
-            'Your identity is verified, but the backend did not confirm an approved business membership.';
-      }
     } on IdentityCancelled {
       error = null;
     } on Exception catch (exception) {
-      if (_disposed || generation != _generation) return;
+      if (_disposed || generation != _authGeneration) return;
       error = _identityError(exception);
     } finally {
-      if (!_disposed && generation == _generation) {
+      if (!_disposed && generation == _authGeneration) {
         signingIn = false;
         _emit();
       }
@@ -163,6 +173,7 @@ class BusinessController extends ChangeNotifier {
       final authenticated = await identity.signIn();
       if (_disposed || generation != _generation) return;
       account = authenticated;
+      businessId = 'demo-lagos';
       session = merchant ? SessionStatus.merchant : SessionStatus.denied;
     } on Exception catch (exception) {
       if (_disposed || generation != _generation) return;
@@ -186,7 +197,7 @@ class BusinessController extends ChangeNotifier {
     signingIn = false;
     error = null;
     _lastValidatedDestination = null;
-    businessId = 'demo-lagos';
+    businessId = '';
     selectedBranchId = null;
     branches = const [];
     overview = null;
@@ -225,8 +236,7 @@ class BusinessController extends ChangeNotifier {
     }
     final authGeneration = _authGeneration;
     final existingCheck = _accessCheck;
-    if (existingCheck != null &&
-        _accessCheckGeneration == authGeneration) {
+    if (existingCheck != null && _accessCheckGeneration == authGeneration) {
       return existingCheck;
     }
 
@@ -256,17 +266,31 @@ class BusinessController extends ChangeNotifier {
       }
       if (validated == null ||
           !validated.canAccessBusiness ||
-          !validated.businessMemberships.contains(businessId)) {
+          validated.subject != account?.subject) {
+        _generation++;
+        _clearBusinessScope();
+        account = null;
         session = SessionStatus.denied;
-        error = 'Your account no longer has an approved business membership.';
-        data = BusinessSnapshot.empty;
-        state = LoadState.loading;
-        checkedIn.clear();
-        verifiedOrders.clear();
+        error = 'Your Business session is no longer available.';
         _emit();
         return false;
       }
+      final previousApproval = businessApproval;
+      final previousRole = membershipRole;
       account = validated;
+      if (businessId.isNotEmpty && !hasBusinessScope) {
+        _generation++;
+        _clearBusinessScope();
+        _emit();
+      } else if (hasBusinessScope &&
+          (previousApproval != businessApproval ||
+              previousRole != membershipRole)) {
+        await selectBusiness(businessId);
+      }
+      if (_disposed ||
+          authGeneration != _authGeneration ||
+          session != SessionStatus.merchant)
+        return false;
       _lastValidatedDestination = destination;
       return true;
     } on Exception catch (exception) {
@@ -275,14 +299,21 @@ class BusinessController extends ChangeNotifier {
           session == SessionStatus.merchant) {
         session = SessionStatus.denied;
         error = _identityError(exception);
-        data = BusinessSnapshot.empty;
-        state = LoadState.loading;
-        checkedIn.clear();
-        verifiedOrders.clear();
+        _generation++;
+        _clearBusinessScope();
+        account = null;
         _emit();
       }
       return false;
     }
+  }
+
+  Future<void> refreshWorkspace() async {
+    if (!await revalidateBusinessAccess(force: true)) return;
+    final available = account?.businessMemberships.toList() ?? [];
+    if (available.isEmpty) return;
+    available.sort();
+    if (!hasBusinessScope) await selectBusiness(available.first);
   }
 
   Future<void> selectBusiness(String id) async {
@@ -292,6 +323,9 @@ class BusinessController extends ChangeNotifier {
       final generation = ++_generation;
       businessId = id;
       selectedBranchId = null;
+      branches = const [];
+      overview = null;
+      busy = false;
       data = BusinessSnapshot.empty;
       state = LoadState.loading;
       error = null;
@@ -301,13 +335,17 @@ class BusinessController extends ChangeNotifier {
       live.selectBranch(null);
       _emit();
       try {
-        branches = await live.loadBranches(id);
+        final loadedBranches = await live.loadBranches(id);
         if (_disposed || generation != _generation || id != businessId) return;
+        branches = loadedBranches;
         selectedBranchId = live.selectedBranchId;
         if (selectedBranchId == null) {
-          overview = await live.overview(id);
+          final loadedOverview = await live.overview(id);
+          if (_disposed || generation != _generation || id != businessId)
+            return;
+          overview = loadedOverview;
           state = LoadState.empty;
-          error = 'This approved business has no active branches yet.';
+          error = 'This business has no active branches yet.';
           _emit();
           return;
         }
@@ -347,15 +385,22 @@ class BusinessController extends ChangeNotifier {
     await reload();
   }
 
+  Future<BusinessSnapshot> _loadWorkspace(String id) {
+    final live = repository;
+    return live is BusinessApiRepository && !canTransact
+        ? live.loadSetup(id)
+        : repository.load(id);
+  }
+
   Future<void> reload() async {
-    if (session != SessionStatus.merchant) return;
+    if (session != SessionStatus.merchant || !hasBusinessScope) return;
     final generation = ++_generation;
     final id = businessId;
     state = LoadState.loading;
     error = null;
     _emit();
     try {
-      final snapshot = await repository.load(id);
+      final snapshot = await _loadWorkspace(id);
       if (_disposed || generation != _generation || id != businessId) return;
       data = snapshot;
       if (repository is BusinessApiRepository) {
@@ -380,6 +425,7 @@ class BusinessController extends ChangeNotifier {
   Future<bool> _write(Future<void> Function(String) action) async {
     if (busy ||
         session != SessionStatus.merchant ||
+        !hasBusinessScope ||
         state == LoadState.loading) {
       return false;
     }
@@ -390,7 +436,7 @@ class BusinessController extends ChangeNotifier {
     _emit();
     try {
       await action(id);
-      final snapshot = await repository.load(id);
+      final snapshot = await _loadWorkspace(id);
       if (_disposed || generation != _generation || id != businessId) {
         return false;
       }
@@ -413,12 +459,16 @@ class BusinessController extends ChangeNotifier {
     }
   }
 
-  Future<bool> advance(String id) => _write((business) async {
-    await repository.advanceOrder(business, id);
-  });
+  Future<bool> advance(String id) => canTransact
+      ? _write((business) async {
+          await repository.advanceOrder(business, id);
+        })
+      : Future.value(false);
 
   Future<bool> cancelOrder(String id) {
-    if (repository is! BusinessApiRepository || selectedBranchId == null) {
+    if (!canTransact ||
+        repository is! BusinessApiRepository ||
+        selectedBranchId == null) {
       return Future.value(false);
     }
     return _write(
@@ -432,13 +482,20 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<bool> saveMenu(MenuItem item) => _write((business) async {
-    await repository.saveMenu(business, item);
+    final live = repository;
+    if (live is BusinessApiRepository) {
+      await live.saveMenu(business, item, canPublish: canTransact);
+    } else {
+      await repository.saveMenu(business, item);
+    }
   });
-  Future<bool> setService(String id, bool enabled) =>
-      _write((business) => repository.setService(business, id, enabled));
+  Future<bool> setService(String id, bool enabled) => enabled && !canTransact
+      ? Future.value(false)
+      : _write((business) => repository.setService(business, id, enabled));
 
   Future<bool> setReservationStatus(String id, String status) {
-    if (repository is! BusinessApiRepository) return Future.value(false);
+    if (!canTransact || repository is! BusinessApiRepository)
+      return Future.value(false);
     final live = repository as BusinessApiRepository;
     return _write((business) async {
       await live.setReservation(business, id, status);
@@ -446,7 +503,7 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<bool> setAvailabilityActive(String id, bool active) {
-    if (repository is! BusinessApiRepository) return Future.value(false);
+    if ((active && !canTransact) || repository is! BusinessApiRepository) return Future.value(false);
     final live = repository as BusinessApiRepository;
     return _write((business) async {
       await live.setSlot(business, id, active);
@@ -533,10 +590,7 @@ class BusinessController extends ChangeNotifier {
     }
   }
 
-  Future<bool> configureEvent(
-    String itemId,
-    Map<String, Object?> input,
-  ) {
+  Future<bool> configureEvent(String itemId, Map<String, Object?> input) {
     final branchId = selectedBranchId;
     if (repository is! BusinessApiRepository || branchId == null) {
       return Future.value(false);
@@ -624,7 +678,8 @@ class BusinessController extends ChangeNotifier {
   Future<bool> _liveMutation(Future<Object?> Function() action) async {
     if (busy ||
         session != SessionStatus.merchant ||
-        repository is! BusinessApiRepository) {
+        repository is! BusinessApiRepository ||
+        !hasBusinessScope) {
       return false;
     }
     final generation = _generation;
@@ -634,7 +689,7 @@ class BusinessController extends ChangeNotifier {
     _emit();
     try {
       await action();
-      final snapshot = await repository.load(id);
+      final snapshot = await _loadWorkspace(id);
       if (_disposed || generation != _generation || id != businessId) {
         return false;
       }

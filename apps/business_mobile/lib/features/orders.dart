@@ -66,6 +66,7 @@ class _OrdersPageState extends State<OrdersPage> {
       title: 'Orders',
       subtitle: 'Track every order from new to completed',
       children: [
+        if (!controller.canTransact) const Text('Order actions require business approval.'),
         _OrderQrBanner(isSample: controller.isSample),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -342,7 +343,7 @@ class OrderCard extends StatelessWidget {
                       style: TextStyle(fontSize: 11),
                     ),
                   ),
-                  if (_canAdvance(order.stage))
+                  if (controller.canTransact && _canAdvance(order.stage))
                     _OrderActionButton(
                       orderId: order.id,
                       stage: order.stage,
@@ -874,6 +875,12 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
   }
 
   Widget _sheetActionArea(bool liveApi) {
+    if (!widget.controller.canTransact) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Text('Order actions require business approval.'),
+      );
+    }
     final busy = widget.controller.busy;
     if (_confirmingCancellation) {
       return SafeArea(

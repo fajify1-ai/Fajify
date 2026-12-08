@@ -18,6 +18,37 @@ class DashboardPage extends StatelessWidget {
     final mutedColor = Theme.of(context).colorScheme.onSurfaceVariant;
     final data = controller.data;
     final live = !controller.isSample;
+    if (!controller.hasBusinessScope) {
+      return PageBody(
+        title: 'Dashboard',
+        subtitle: 'Welcome to your Business workspace',
+        children: [
+          const Panel(
+            child: Text(
+              'Link a business through Business Web using this account. '
+              'Publishing and transactions remain restricted until approval.',
+            ),
+          ),
+          FilledButton(
+            onPressed: controller.refreshWorkspace,
+            child: const Text('Refresh business access'),
+          ),
+          OutlinedButton(
+            onPressed: () => context.go('/profile'),
+            child: const Text('Profile & settings'),
+          ),
+        ],
+      );
+    }
+    final approvalNotice = !controller.canTransact
+        ? Panel(
+            child: Text(
+              controller.businessApproval == 'rejected'
+                  ? 'Business approval was declined. Review your setup on Business Web. Transactions remain restricted.'
+                  : 'Business approval is pending. Setup tools are available. Transactions remain restricted.',
+            ),
+          )
+        : null;
     if (controller.state == LoadState.empty) {
       return PageBody(
         title: 'Dashboard',
@@ -26,6 +57,7 @@ class DashboardPage extends StatelessWidget {
             : 'Your business at a glance',
         children: live
             ? [
+                if (approvalNotice != null) approvalNotice,
                 Panel(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -73,6 +105,7 @@ class DashboardPage extends StatelessWidget {
           ? 'Branch operations · ${controller.businessName}'
           : 'Sunday, 30 August 2026 · Sample data',
       children: [
+        if (approvalNotice != null) approvalNotice,
         Panel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

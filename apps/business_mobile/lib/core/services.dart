@@ -20,22 +20,26 @@ class BusinessIdentity {
   const BusinessIdentity({
     required this.subject,
     required this.roles,
+    this.accountType = 'business',
+    this.membershipStatuses = const {},
     this.businessMemberships = const {},
     this.membershipRoles = const {},
   });
 
   final String subject;
   final Set<String> roles;
+  final String accountType;
+  final Map<String, String> membershipStatuses;
   final Set<String> businessMemberships;
   final Map<String, String> membershipRoles;
 
-  bool get canAccessBusiness =>
-      roles.contains('merchant') && businessMemberships.isNotEmpty;
+  bool get canAccessBusiness => accountType == 'business';
 
   factory BusinessIdentity.fromAuthResponse(Object? payload) {
     if (payload is! Map<String, dynamic> ||
         payload['subject'] is! String ||
         (payload['subject'] as String).isEmpty ||
+        payload['accountType'] is! String ||
         payload['roles'] is! List ||
         (payload['roles'] as List).any((role) => role is! String)) {
       throw const FormatException('Invalid identity response.');
@@ -50,14 +54,18 @@ class BusinessIdentity {
                   membership['resourceId'] is! String ||
                   (membership['resourceId'] as String).isEmpty ||
                   membership['role'] is! String ||
-                  !const {'pending', 'approved', 'rejected'}.contains(
-                    membership['status'],
-                  );
+                  !const {
+                    'pending',
+                    'approved',
+                    'rejected',
+                  }.contains(membership['status']);
             }))) {
       throw const FormatException('Invalid membership response.');
     }
 
     final membershipRoles = <String, String>{};
+    final membershipStatuses = <String, String>{};
+    const rolePriority = {'owner': 0, 'manager': 1, 'staff': 2};
     for (final membership
         in (rawMemberships as List? ?? const []).cast<Map<String, dynamic>>()) {
       final resourceId = membership['resourceId'] as String;
@@ -68,11 +76,17 @@ class BusinessIdentity {
           (status == 'approved' ||
               (role == 'owner' &&
                   const {'pending', 'rejected'}.contains(status)))) {
-        membershipRoles[resourceId] = role;
+        final previous = membershipRoles[resourceId];
+        if (previous == null || rolePriority[role]! < rolePriority[previous]!) {
+          membershipRoles[resourceId] = role;
+          membershipStatuses[resourceId] = status;
+        }
       }
     }
     return BusinessIdentity(
       subject: payload['subject'] as String,
+      accountType: payload['accountType'] as String,
+      membershipStatuses: membershipStatuses,
       roles: (payload['roles'] as List).cast<String>().toSet(),
       businessMemberships: membershipRoles.keys.toSet(),
       membershipRoles: membershipRoles,

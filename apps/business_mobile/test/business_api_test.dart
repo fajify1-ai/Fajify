@@ -315,7 +315,14 @@ void main() {
         ..session = SessionStatus.merchant
         ..businessId = 'business-1'
         ..selectedBranchId = 'branch-1'
-        ..selectedDate = DateTime(2026, 8, 30);
+        ..selectedDate = DateTime(2026, 8, 30)
+        ..account = const BusinessIdentity(
+          subject: 'owner',
+          roles: {'merchant'},
+          businessMemberships: {'business-1'},
+          membershipRoles: {'business-1': 'owner'},
+          membershipStatuses: {'business-1': 'approved'},
+        );
 
       await controller.reload();
 
@@ -382,6 +389,7 @@ void main() {
     () {
       final identity = BusinessIdentity.fromAuthResponse({
         'subject': 'existing-subject',
+        'accountType': 'business',
         'roles': ['merchant'],
         'memberships': [
           {

@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:faji_flutter_core/better_auth.dart';
 import 'package:faji_business/core/better_auth_identity_service.dart';
 import 'package:faji_business/core/config.dart';
+import 'package:faji_business/core/business_controller.dart';
+import 'package:faji_business/core/business_api.dart';
+import 'package:faji_business/app/business_app.dart';
 import 'package:faji_business/features/business_auth_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -96,6 +99,66 @@ void main() {
     expect(identityRequest.headers['x-faji-auth-audience'], 'business');
     client.client.close();
   });
+
+  testWidgets(
+    'restored Business session without membership opens the dashboard',
+    (tester) async {
+      final storage = _MemorySessionTokenStorage()
+        ..values[_sessionKey] = 'business-session';
+      final client = MockClient((request) async {
+        if (request.url.path == '/api/auth/get-session') {
+          return http.Response(
+            '{"session":{"id":"session-1"},"user":{"id":"business-user","emailVerified":false}}',
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/auth/me') {
+          return http.Response(
+            jsonEncode({..._identity('business'), 'memberships': []}),
+            200,
+          );
+        }
+        throw StateError('Unexpected scoped request: ${request.url.path}');
+      });
+      const config = BusinessConfig(
+        useMocks: false,
+        apiBaseUrl: _baseUrl,
+        allowedLiveAuthApiOrigin: 'https://api.example.test',
+      );
+      final auth = FajiAuthClient(
+        baseUrl: _baseUrl,
+        accountType: 'business',
+        tokenStorage: storage,
+        client: client,
+      );
+      final controller = BusinessController(
+        identity: BetterAuthIdentityService(config, client: auth),
+        repository: BusinessApiRepository(
+          BusinessApiClient(
+            config,
+            accessToken: () async => 'business-session',
+            client: client,
+          ),
+        ),
+      );
+      await controller.restoreSession();
+      await tester.pumpWidget(
+        BusinessApp(
+          controller: controller,
+          config: config,
+          initialLocation: '/orders',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Welcome to your Business workspace'), findsOneWidget);
+      expect(controller.account?.subject, 'business-user');
+      expect(controller.hasBusinessScope, isFalse);
+      expect(await controller.advance('foreign-order'), isFalse);
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+      client.close();
+    },
+  );
 
   testWidgets('login refuses an identity returned for another account type', (
     tester,
