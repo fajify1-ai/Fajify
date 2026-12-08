@@ -20,15 +20,78 @@ class BusinessIdentity {
   const BusinessIdentity({
     required this.subject,
     required this.roles,
+    this.accountType = 'business',
+    this.membershipStatuses = const {},
     this.businessMemberships = const {},
+    this.membershipRoles = const {},
   });
 
   final String subject;
   final Set<String> roles;
+  final String accountType;
+  final Map<String, String> membershipStatuses;
   final Set<String> businessMemberships;
+  final Map<String, String> membershipRoles;
 
-  bool get canAccessBusiness =>
-      roles.contains('merchant') && businessMemberships.isNotEmpty;
+  bool get canAccessBusiness => accountType == 'business';
+
+  factory BusinessIdentity.fromAuthResponse(Object? payload) {
+    if (payload is! Map<String, dynamic> ||
+        payload['subject'] is! String ||
+        (payload['subject'] as String).isEmpty ||
+        payload['accountType'] is! String ||
+        payload['roles'] is! List ||
+        (payload['roles'] as List).any((role) => role is! String)) {
+      throw const FormatException('Invalid identity response.');
+    }
+
+    final rawMemberships = payload['memberships'];
+    if (rawMemberships != null &&
+        (rawMemberships is! List ||
+            rawMemberships.any((membership) {
+              if (membership is! Map<String, dynamic>) return true;
+              return membership['resourceType'] is! String ||
+                  membership['resourceId'] is! String ||
+                  (membership['resourceId'] as String).isEmpty ||
+                  membership['role'] is! String ||
+                  !const {
+                    'pending',
+                    'approved',
+                    'rejected',
+                  }.contains(membership['status']);
+            }))) {
+      throw const FormatException('Invalid membership response.');
+    }
+
+    final membershipRoles = <String, String>{};
+    final membershipStatuses = <String, String>{};
+    const rolePriority = {'owner': 0, 'manager': 1, 'staff': 2};
+    for (final membership
+        in (rawMemberships as List? ?? const []).cast<Map<String, dynamic>>()) {
+      final resourceId = membership['resourceId'] as String;
+      final role = membership['role'] as String;
+      final status = membership['status'] as String;
+      if (membership['resourceType'] == 'business' &&
+          const {'owner', 'manager', 'staff'}.contains(role) &&
+          (status == 'approved' ||
+              (role == 'owner' &&
+                  const {'pending', 'rejected'}.contains(status)))) {
+        final previous = membershipRoles[resourceId];
+        if (previous == null || rolePriority[role]! < rolePriority[previous]!) {
+          membershipRoles[resourceId] = role;
+          membershipStatuses[resourceId] = status;
+        }
+      }
+    }
+    return BusinessIdentity(
+      subject: payload['subject'] as String,
+      accountType: payload['accountType'] as String,
+      membershipStatuses: membershipStatuses,
+      roles: (payload['roles'] as List).cast<String>().toSet(),
+      businessMemberships: membershipRoles.keys.toSet(),
+      membershipRoles: membershipRoles,
+    );
+  }
 }
 
 class MockIdentityService implements IdentityService {
@@ -46,6 +109,7 @@ class MockIdentityService implements IdentityService {
       subject: 'demo-subject',
       roles: {'merchant'},
       businessMemberships: {'demo-lagos'},
+      membershipRoles: {'demo-lagos': 'owner'},
     );
     return _identity!;
   }
@@ -62,6 +126,10 @@ class DemoFailure implements Exception {
   String toString() => 'The sample request failed. Please try again.';
 }
 
+class DemoSessionReset implements Exception {
+  const DemoSessionReset();
+}
+
 class MockBusinessRepository implements BusinessRepository {
   MockBusinessRepository({this.delay = const Duration(milliseconds: 250)});
   final Duration delay;
@@ -76,7 +144,7 @@ class MockBusinessRepository implements BusinessRepository {
   Future<void> _wait({bool write = false}) async {
     final epoch = _epoch;
     await Future<void>.delayed(delay);
-    if (epoch != _epoch) throw StateError('Demo session was reset.');
+    if (epoch != _epoch) throw const DemoSessionReset();
     if (scenario == DemoScenario.error || (write && failNextWrite)) {
       failNextWrite = false;
       throw const DemoFailure();
@@ -108,12 +176,16 @@ class MockBusinessRepository implements BusinessRepository {
     await _wait(write: true);
     final data = _get(businessId);
     final current = data.orders.firstWhere((o) => o.id == orderId);
-    if (current.stage == OrderStage.completed) {
-      throw StateError('This demo order is already complete.');
+    final nextStage = switch (current.stage) {
+      OrderStage.fresh || OrderStage.accepted => OrderStage.preparing,
+      OrderStage.preparing => OrderStage.ready,
+      OrderStage.ready => OrderStage.completed,
+      OrderStage.completed || OrderStage.cancelled => null,
+    };
+    if (nextStage == null) {
+      throw const DemoFailure();
     }
-    final updated = current.withStage(
-      OrderStage.values[current.stage.index + 1],
-    );
+    final updated = current.withStage(nextStage);
     _store[businessId] = BusinessSnapshot(
       reservations: data.reservations,
       orders: List.unmodifiable(
@@ -246,18 +318,49 @@ BusinessSnapshot fixtures(String businessId) {
       ),
     ]),
     menu: List.unmodifiable(const [
-      MenuItem('menu-1', 'Grilled Snapper', 'Mains', 2200000),
-      MenuItem('menu-2', 'Jollof Rice', 'Mains', 700000),
-      MenuItem('menu-3', 'Suya Platter', 'Starters', 1200000),
+      MenuItem(
+        'menu-1',
+        'Grilled Snapper',
+        'Mains',
+        2200000,
+        imageAsset: 'assets/menu/grilled-snapper.jpg',
+      ),
+      MenuItem(
+        'menu-2',
+        'Jollof Rice',
+        'Mains',
+        700000,
+        imageAsset: 'assets/menu/jollof-rice.jpg',
+      ),
+      MenuItem(
+        'menu-3',
+        'Suya Platter',
+        'Starters',
+        1200000,
+        imageAsset: 'assets/menu/suya-platter.jpg',
+      ),
       MenuItem(
         'menu-4',
         'Mocktail Pitcher',
         'Drinks',
         400000,
         available: false,
+        imageAsset: 'assets/menu/drinks.jpg',
       ),
-      MenuItem('menu-5', 'Champagne 750ml', 'Drinks', 4500000),
-      MenuItem('menu-6', 'Dessert Platter', 'Desserts', 850000),
+      MenuItem(
+        'menu-5',
+        'Champagne 750ml',
+        'Drinks',
+        4500000,
+        imageAsset: 'assets/menu/drinks.jpg',
+      ),
+      MenuItem(
+        'menu-6',
+        'Dessert Platter',
+        'Desserts',
+        850000,
+        imageAsset: 'assets/menu/dessert.jpg',
+      ),
     ]),
     services: List.unmodifiable(const [
       BusinessCapability(

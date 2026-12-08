@@ -379,3 +379,25 @@ test('mapping budgets default off and enforce a shared monthly cap under concurr
  assert.equal((await api().get('/api/v1/discovery/venues')).status,200);
  assert.equal((await api().get('/api/v1/business/onboarding/draft/current').set(auth(a))).status,200);
 });
+
+test('Business authentication is independent of transaction and workspace authority',async()=>{
+ const identity=await api().get('/api/v1/auth/me').set(auth(b));
+ assert.equal(identity.status,200);
+ assert.equal(identity.body.accountType,'business');
+ assert.deepEqual(identity.body.memberships,[]);
+ assert.equal((await api().get(`/api/v1/businesses/${business}/branches`).set(auth(b))).status,403);
+
+ const pending=await api().post('/api/v1/business/onboarding').set(auth(b)).send({displayName:'Approval restriction test'});
+ assert.equal(pending.status,201);
+ const root=`/api/v1/businesses/${pending.body.id}`;
+ const branch=await api().post(root+'/branches').set(auth(b)).send({name:'Pending workspace branch'});
+ assert.equal(branch.status,201);
+ const path=root+'/branches/'+branch.body.id;
+ assert.equal((await api().get(path+'/orders').set(auth(b))).status,200);
+ assert.equal((await api().get(path+'/reservations').set(auth(b))).status,403);
+ assert.equal((await api().patch(path+'/orders/'+randomUUID()+'/status').set(auth(b)).send({status:'accepted'})).status,403);
+ assert.equal((await api().patch(path+'/reservations/'+randomUUID()+'/status').set(auth(b)).send({status:'checked_in'})).status,403);
+ const draft=await api().post(path+'/catalogue').set(auth(b)).send({name:'Draft product',kind:'product',priceMinor:1000,published:false});
+ assert.equal(draft.status,201);
+ assert.equal((await api().post(path+'/catalogue').set(auth(b)).send({name:'Publish attempt',kind:'product',priceMinor:1000,published:true})).status,409);
+});

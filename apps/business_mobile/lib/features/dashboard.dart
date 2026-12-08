@@ -6,106 +6,344 @@ import '../core/models.dart';
 import '../shared/business_ui.dart';
 
 class DashboardPage extends StatelessWidget {
-  const DashboardPage({super.key, required this.controller});
+  const DashboardPage({
+    super.key,
+    required this.controller,
+    this.onThemeChanged,
+  });
   final BusinessController controller;
+  final ValueChanged<bool>? onThemeChanged;
   @override
   Widget build(BuildContext context) {
+    final mutedColor = Theme.of(context).colorScheme.onSurfaceVariant;
     final data = controller.data;
+    final live = !controller.isSample;
+    if (!controller.hasBusinessScope) {
+      return PageBody(
+        title: 'Dashboard',
+        subtitle: 'Welcome to your Business workspace',
+        children: [
+          const Panel(
+            child: Text(
+              'Link a business through Business Web using this account. '
+              'Publishing and transactions remain restricted until approval.',
+            ),
+          ),
+          FilledButton(
+            onPressed: controller.refreshWorkspace,
+            child: const Text('Refresh business access'),
+          ),
+          OutlinedButton(
+            onPressed: () => context.go('/profile'),
+            child: const Text('Profile & settings'),
+          ),
+        ],
+      );
+    }
+    final approvalNotice = !controller.canTransact
+        ? Panel(
+            child: Text(
+              controller.businessApproval == 'rejected'
+                  ? 'Business approval was declined. Review your setup on Business Web. Transactions remain restricted.'
+                  : 'Business approval is pending. Setup tools are available. Transactions remain restricted.',
+            ),
+          )
+        : null;
     if (controller.state == LoadState.empty) {
       return PageBody(
         title: 'Dashboard',
-        subtitle: 'Your business at a glance',
-        children: [
-          emptyState(
-            'No sample activity. Use Demo controls to restore the populated scenario.',
-          ),
-        ],
+        subtitle: live
+            ? 'Server-confirmed business overview'
+            : 'Your business at a glance',
+        children: live
+            ? [
+                if (approvalNotice != null) approvalNotice,
+                Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${controller.overview?.branches ?? 0} active branches',
+                      ),
+                      Text(
+                        '${controller.overview?.catalogueItems ?? 0} active catalogue items',
+                      ),
+                      Text('${controller.overview?.orders ?? 0} orders'),
+                      Text(
+                        '${controller.overview?.reservations ?? 0} reservations',
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                        onPressed: () => context.go('/operations'),
+                        child: const Text('Manage branch operations'),
+                      ),
+                    ],
+                  ),
+                ),
+                emptyState(
+                  'No activity has been returned for this branch yet.',
+                ),
+              ]
+            : [
+                emptyState(
+                  'No sample activity. Use Demo controls to restore the populated scenario.',
+                ),
+              ],
       );
     }
     final active = data.orders
         .where((o) => o.stage != OrderStage.completed)
         .length;
-    final completed = data.orders.length - active;
+    final completed = data.orders
+        .where((order) => order.stage == OrderStage.completed)
+        .length;
     final pending = data.reservations.where((r) => !r.confirmed).length;
+    final handled = data.reservations.length - pending;
     return PageBody(
       title: 'Dashboard',
-      subtitle: 'Sunday, 30 August 2026 · Sample data',
+      subtitle: live
+          ? 'Branch operations · ${controller.businessName}'
+          : 'Sunday, 30 August 2026 · Sample data',
       children: [
+        if (approvalNotice != null) approvalNotice,
         Panel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      "TODAY’S REVENUE",
-                      style: TextStyle(color: muted, fontSize: 12),
+                      live
+                          ? 'FULFILLED ORDER VALUE · NOT SETTLEMENT'
+                          : 'TODAY’S SAMPLE REVENUE',
+                      style: TextStyle(color: mutedColor, fontSize: 12),
                     ),
                   ),
-                  TextButton(
-                    onPressed: () => context.go('/earnings'),
-                    child: const Text('View balance'),
-                  ),
+                  if (!live)
+                    TextButton(
+                      onPressed: () => context.go('/earnings'),
+                      style: TextButton.styleFrom(
+                        backgroundColor: brand.withValues(alpha: .1),
+                        foregroundColor: brand,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                      ),
+                      child: const Text('View balance'),
+                    ),
                 ],
               ),
               Text(
-                money(14000000),
+                live
+                    ? money(controller.overview?.fulfilledOrderTotalMinor ?? 0)
+                    : money(14000000),
                 style: const TextStyle(
                   fontSize: 32,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 8),
-              const Text(
-                '+18.4% from last week',
-                style: TextStyle(color: good, fontSize: 12),
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Divider(),
-              ),
-              const Row(
-                children: [
-                  Expanded(child: _Metric('Available balance', '₦320,000')),
-                  Expanded(child: _Metric('Customer rating', '4.8 / 5')),
-                ],
-              ),
+              if (!live) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  '+18.4% from last week',
+                  style: TextStyle(color: good, fontSize: 12),
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Divider(),
+                ),
+                Row(
+                  children: [
+                    Expanded(child: _Metric('Available balance', '₦320,000')),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Customer rating',
+                            style: TextStyle(color: mutedColor, fontSize: 12),
+                          ),
+                          const SizedBox(height: 6),
+                          const Row(
+                            children: [
+                              Text(
+                                '4.8',
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              SizedBox(width: 4),
+                              Icon(Icons.star_rounded, color: amber, size: 20),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
-        const Panel(
-          child: Column(
+        Panel(
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(child: Text("Today’s capacity")),
-                  Text('8 / 12 tables', style: TextStyle(color: brand)),
-                ],
+              Semantics(
+                label: 'Business health 91 out of 100',
+                child: SizedBox(
+                  width: 58,
+                  height: 58,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CircularProgressIndicator(
+                        value: .91,
+                        strokeWidth: 4,
+                        backgroundColor: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHighest,
+                        valueColor: const AlwaysStoppedAnimation<Color>(good),
+                      ),
+                      const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '91',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              height: 1,
+                            ),
+                          ),
+                          Text(
+                            '/100',
+                            style: TextStyle(fontSize: 9, height: 1),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              SizedBox(height: 6),
-              Text(
-                'Table capacity',
-                style: TextStyle(color: muted, fontSize: 12),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Business health',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        StatusPill('Excellent', color: good),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 2,
+                      children: [
+                        const Text(
+                          '+ 2 points',
+                          style: TextStyle(
+                            color: good,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Text(
+                          '· Updated 5 min ago',
+                          style: TextStyle(color: mutedColor, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Response speed has dipped. Two booking requests still need attention.',
+                    ),
+                  ],
+                ),
               ),
-              SizedBox(height: 14),
-              LinearProgressIndicator(
-                value: 8 / 12,
-                minHeight: 7,
-                semanticsLabel: 'Eight of twelve tables booked',
-              ),
-              SizedBox(height: 10),
-              Wrap(
-                spacing: 24,
-                children: [
-                  Text('67% booked', style: TextStyle(color: muted)),
-                  Text('4 tables available'),
-                ],
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ],
           ),
         ),
+        if (live)
+          Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Business operations'),
+                const SizedBox(height: 10),
+                Text('${controller.overview?.branches ?? 0} active branches'),
+                Text(
+                  '${controller.overview?.catalogueItems ?? 0} active catalogue items',
+                ),
+                OutlinedButton(
+                  onPressed: () => context.go('/operations'),
+                  child: const Text('Manage branch operations'),
+                ),
+              ],
+            ),
+          )
+        else
+          Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: Text("Today’s capacity")),
+                    Text('8 / 12', style: TextStyle(color: brand)),
+                  ],
+                ),
+                SizedBox(height: 6),
+                Text(
+                  'Table capacity',
+                  style: TextStyle(color: mutedColor, fontSize: 12),
+                ),
+                SizedBox(height: 14),
+                LinearProgressIndicator(
+                  value: 8 / 12,
+                  minHeight: 7,
+                  semanticsLabel: 'Eight of twelve tables booked',
+                ),
+                SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '67% booked',
+                        style: TextStyle(color: mutedColor),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        '4 tables available',
+                        textAlign: TextAlign.end,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         LayoutBuilder(
           builder: (context, constraints) => Wrap(
             spacing: 12,
@@ -116,8 +354,8 @@ class DashboardPage extends StatelessWidget {
                 child: Panel(
                   child: _Metric(
                     'RESERVATIONS',
-                    '${data.reservations.length}',
-                    detail: '$pending pending',
+                    '$handled',
+                    detail: 'handled · $pending pending',
                   ),
                 ),
               ),
@@ -126,8 +364,8 @@ class DashboardPage extends StatelessWidget {
                 child: Panel(
                   child: _Metric(
                     'ORDERS',
-                    '$active active',
-                    detail: '$completed completed',
+                    '$completed',
+                    detail: 'completed · $active active',
                   ),
                 ),
               ),
@@ -165,29 +403,41 @@ class DashboardPage extends StatelessWidget {
           spacing: 10,
           runSpacing: 10,
           children: [
-            _QuickAction(
-              Icons.qr_code_scanner,
-              'Scan QR',
-              () => context.go('/scan?type=reservation'),
-            ),
+            if (!live)
+              _QuickAction(
+                Icons.qr_code_scanner,
+                'Scan QR',
+                () => context.go('/scan?type=reservation'),
+              ),
             _QuickAction(Icons.add, 'Add item', () => context.go('/menu/new')),
-            _QuickAction(
-              Icons.account_balance_wallet_outlined,
-              'Withdraw',
-              () => context.go('/earnings?withdraw=true'),
+            if (!live)
+              _QuickAction(
+                Icons.account_balance_wallet_outlined,
+                'Withdraw',
+                () => context.go('/earnings?withdraw=true'),
+              ),
+          ],
+        ),
+        if (!live) const RevenueChart(),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SectionHeading(
+              'Upcoming',
+              action: TextButton(
+                onPressed: () => context.go('/reservations'),
+                child: const Text('View all'),
+              ),
+            ),
+            Text(
+              'Your next confirmed bookings',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),
-        const RevenueChart(),
-        SectionHeading(
-          'Upcoming',
-          action: TextButton(
-            onPressed: () => context.go('/reservations'),
-            child: const Text('View all'),
-          ),
-        ),
         ...data.reservations
             .where((r) => !r.date.isBefore(DateTime(2026, 8, 30)))
+            .take(2)
             .map((r) => ReservationTile(reservation: r)),
       ],
     );
@@ -203,7 +453,13 @@ class _Metric extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: const TextStyle(color: muted, fontSize: 12)),
+      Text(
+        label,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          fontSize: 12,
+        ),
+      ),
       const SizedBox(height: 6),
       Text(
         value,
@@ -211,7 +467,13 @@ class _Metric extends StatelessWidget {
       ),
       if (detail != null) ...[
         const SizedBox(height: 6),
-        Text(detail!, style: const TextStyle(color: muted, fontSize: 12)),
+        Text(
+          detail!,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 12,
+          ),
+        ),
       ],
     ],
   );
@@ -230,7 +492,16 @@ class _QuickAction extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: brand),
+          Container(
+            width: 36,
+            height: 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: brand.withValues(alpha: .12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: brand),
+          ),
           const SizedBox(height: 8),
           Text(label),
         ],
@@ -243,29 +514,48 @@ class ReservationTile extends StatelessWidget {
   const ReservationTile({super.key, required this.reservation});
   final Reservation reservation;
   @override
-  Widget build(BuildContext context) => Panel(
-    padding: EdgeInsets.zero,
-    child: ListTile(
-      leading: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: brand.withValues(alpha: .1),
-          borderRadius: BorderRadius.circular(10),
+  Widget build(BuildContext context) {
+    const weekdays = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+    final weekday = weekdays[reservation.date.weekday - DateTime.monday];
+    return Panel(
+      padding: EdgeInsets.zero,
+      child: ListTile(
+        leading: Container(
+          width: 52,
+          height: 56,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: brand.withValues(alpha: .1),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                weekday,
+                style: const TextStyle(
+                  color: brand,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                '${reservation.date.day}',
+                style: const TextStyle(color: brand, fontSize: 18, height: 1.1),
+              ),
+            ],
+          ),
         ),
-        child: Text(
-          '${reservation.date.day}',
-          style: const TextStyle(color: brand, fontSize: 18),
+        title: Text(reservation.guest),
+        subtitle: Text('${reservation.time} · ${reservation.party} guests'),
+        trailing: StatusPill(
+          reservation.confirmed ? 'Confirmed' : 'Pending',
+          color: reservation.confirmed ? good : amber,
         ),
+        onTap: () => context.go('/reservations/${reservation.id}'),
       ),
-      title: Text(reservation.guest),
-      subtitle: Text('${reservation.time} · ${reservation.party} guests'),
-      trailing: StatusPill(
-        reservation.confirmed ? 'Confirmed' : 'Pending',
-        color: reservation.confirmed ? good : amber,
-      ),
-      onTap: () => context.go('/reservations/${reservation.id}'),
-    ),
-  );
+    );
+  }
 }
 
 class RevenueChart extends StatelessWidget {
@@ -273,51 +563,69 @@ class RevenueChart extends StatelessWidget {
   static const values = [65000, 110000, 90000, 140000, 115000, 180000, 153000];
   static const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   @override
-  Widget build(BuildContext context) => Panel(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Row(
-          children: [
-            Expanded(child: Text('Revenue this week')),
-            StatusPill('+18.4%'),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          money(values.reduce((a, b) => a + b) * 100),
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 20),
-        SizedBox(
-          height: 120,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: List.generate(
-              values.length,
-              (i) => Expanded(
-                child: Semantics(
-                  label: '${days[i]} sample revenue ${money(values[i] * 100)}',
-                  child: Tooltip(
-                    message: money(values[i] * 100),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Container(
-                            height: values[i] / 180000 * 80,
-                            decoration: BoxDecoration(
-                              color: i == 6 ? brand : const Color(0xFF383838),
-                              borderRadius: BorderRadius.circular(5),
+  Widget build(BuildContext context) {
+    final peakIndex = values.indexOf(values.reduce((a, b) => a > b ? a : b));
+    return Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Expanded(child: Text('Revenue this week')),
+              StatusPill('+18.4%'),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            money(values.reduce((a, b) => a + b) * 100),
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 120,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: List.generate(
+                values.length,
+                (i) => Expanded(
+                  child: Semantics(
+                    label:
+                        '${days[i]} sample revenue ${money(values[i] * 100)}',
+                    child: Tooltip(
+                      message: money(values[i] * 100),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Container(
+                              height: values[i] / 180000 * 80,
+                              decoration: BoxDecoration(
+                                color: i == peakIndex
+                                    ? brand
+                                    : Theme.of(
+                                        context,
+                                      ).colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            days[i],
-                            style: const TextStyle(color: muted, fontSize: 10),
-                          ),
-                        ],
+                            const SizedBox(height: 8),
+                            Text(
+                              days[i],
+                              style: TextStyle(
+                                color: i == peakIndex
+                                    ? brand
+                                    : Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                fontSize: 10,
+                                fontWeight: i == peakIndex
+                                    ? FontWeight.w600
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -325,8 +633,8 @@ class RevenueChart extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

@@ -1,8 +1,24 @@
-enum OrderStage { fresh, preparing, ready, completed }
+import 'dart:typed_data';
+
+enum OrderStage { fresh, accepted, preparing, ready, completed, cancelled }
 
 enum LoadState { loading, data, empty, error }
 
 enum DemoScenario { populated, empty, error }
+
+class MerchantOrderLine {
+  const MerchantOrderLine({
+    required this.name,
+    required this.quantity,
+    required this.unitPriceMinor,
+    required this.totalMinor,
+  });
+
+  final String name;
+  final int quantity;
+  final int unitPriceMinor;
+  final int totalMinor;
+}
 
 class Reservation {
   const Reservation(
@@ -12,6 +28,8 @@ class Reservation {
     this.time,
     this.party, {
     this.confirmed = true,
+    this.status = 'confirmed',
+    this.guestName,
   });
   final String id;
   final String guest;
@@ -19,6 +37,8 @@ class Reservation {
   final String time;
   final int party;
   final bool confirmed;
+  final String status;
+  final String? guestName;
 }
 
 class MerchantOrder {
@@ -28,16 +48,41 @@ class MerchantOrder {
     this.guest,
     this.amount,
     this.stage,
-    this.minutesAgo,
-  );
+    this.minutesAgo, {
+    this.currency = 'NGN',
+    this.status = 'placed',
+    this.createdAt,
+    this.lines = const [],
+  });
   final String id;
   final String title;
   final String guest;
   final int amount;
   final OrderStage stage;
   final int minutesAgo;
-  MerchantOrder withStage(OrderStage value) =>
-      MerchantOrder(id, title, guest, amount, value, minutesAgo);
+  final String currency;
+  final String status;
+  final DateTime? createdAt;
+  final List<MerchantOrderLine> lines;
+  MerchantOrder withStage(OrderStage value) => MerchantOrder(
+    id,
+    title,
+    guest,
+    amount,
+    value,
+    minutesAgo,
+    currency: currency,
+    status: switch (value) {
+      OrderStage.fresh => 'placed',
+      OrderStage.accepted => 'accepted',
+      OrderStage.preparing => 'preparing',
+      OrderStage.ready => 'ready',
+      OrderStage.completed => 'fulfilled',
+      OrderStage.cancelled => 'cancelled',
+    },
+    createdAt: createdAt,
+    lines: lines,
+  );
 }
 
 class MenuItem {
@@ -48,6 +93,11 @@ class MenuItem {
     this.amount, {
     this.available = true,
     this.imageAsset,
+    this.imageBytes,
+    this.kind = 'product',
+    this.description,
+    this.currency = 'NGN',
+    this.active = true,
   });
   final String id;
   final String name;
@@ -55,6 +105,11 @@ class MenuItem {
   final int amount;
   final bool available;
   final String? imageAsset;
+  final Uint8List? imageBytes;
+  final String kind;
+  final String? description;
+  final String currency;
+  final bool active;
   MenuItem withAvailability(bool value) => MenuItem(
     id,
     name,
@@ -62,6 +117,11 @@ class MenuItem {
     amount,
     available: value,
     imageAsset: imageAsset,
+    imageBytes: imageBytes,
+    kind: kind,
+    description: description,
+    currency: currency,
+    active: value || active,
   );
 }
 
@@ -115,14 +175,15 @@ class BusinessSnapshot {
   );
 }
 
-String money(int minorUnits) {
+String money(int minorUnits, {String currency = 'NGN'}) {
   final digits = (minorUnits.abs() ~/ 100).toString();
   final whole = digits.replaceAllMapped(
     RegExp(r'\B(?=(\d{3})+(?!\d))'),
     (_) => ',',
   );
   final cents = minorUnits.abs() % 100;
-  return '${minorUnits < 0 ? '-' : ''}₦$whole${cents == 0 ? '' : '.${cents.toString().padLeft(2, '0')}'}';
+  final symbol = currency == 'NGN' ? '₦' : '$currency ';
+  return '${minorUnits < 0 ? '-' : ''}$symbol$whole${cents == 0 ? '' : '.${cents.toString().padLeft(2, '0')}'}';
 }
 
 int? parsePrice(String value) {
@@ -137,9 +198,11 @@ int? parsePrice(String value) {
 
 String stageLabel(OrderStage stage) => switch (stage) {
   OrderStage.fresh => 'New',
+  OrderStage.accepted => 'Accepted',
   OrderStage.preparing => 'Preparing',
   OrderStage.ready => 'Ready',
   OrderStage.completed => 'Completed',
+  OrderStage.cancelled => 'Cancelled',
 };
 
 bool sameDay(DateTime a, DateTime b) =>
