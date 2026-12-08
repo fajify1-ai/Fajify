@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeVerificationFilename,verificationUploadPayload} from '../connected/verificationUpload';
+import {normalizeVerificationFilename,verificationUploadPayload,validVerificationFile} from '../connected/verificationUpload';
 
 test('verification filenames normalize to backend-safe names',()=>{
  assert.equal(normalizeVerificationFilename("Ada's CAC.pdf",'application/pdf'),'Ada_s CAC.pdf');
@@ -35,4 +35,27 @@ test('account identity uploads normalize names without adding a business classif
  assert.equal(payload.mime,'application/pdf');
  assert.equal('documentType' in payload,false);
  assert.equal(payload.base64,Buffer.from(bytes).toString('base64'));
+});
+
+test('filename normalization covers unicode, separators, classifications and file limits',()=>{
+ const cases=[
+ ['Café résumé.png','image/png','Cafe resume.png'],
+ ['你好.pdf','application/pdf','document.pdf'],
+ ['../../outside/report.pdf','application/pdf','report.pdf'],
+ ['C:\\docs\\CAC.pdf','application/pdf','CAC.pdf'],
+ ] as const;
+ for(const [name,mime,expected] of cases){
+ assert.equal(normalizeVerificationFilename(name,mime),expected);
+ }
+ const long=normalizeVerificationFilename(`${'A'.repeat(250)}.pdf`,'application/pdf');
+ assert.equal(long.length,120);
+ assert.ok(long.endsWith('.pdf'));
+
+ const bytes=new Uint8Array(8);
+ assert.equal(validVerificationFile(new File([bytes],'CAC.pdf',{type:'application/pdf'}),['application/pdf']),true);
+ assert.equal(validVerificationFile(new File([bytes],'photo.png',{type:'image/png'}),['image/png']),true);
+ assert.equal(validVerificationFile(new File([bytes],'video.mp4',{type:'video/mp4'}),['video/mp4']),true);
+ assert.equal(validVerificationFile(new File([bytes],'a.exe',{type:'application/octet-stream'}),['application/pdf']),false);
+ assert.equal(validVerificationFile(new File([new Uint8Array(7)],'tiny.pdf',{type:'application/pdf'}),['application/pdf']),false);
+ assert.equal(validVerificationFile(new File([new Uint8Array(5*1024*1024+1)],'large.pdf',{type:'application/pdf'}),['application/pdf']),false);
 });
