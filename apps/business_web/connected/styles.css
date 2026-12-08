@@ -399,5 +399,60 @@
 .merchant-notice-actions{display:flex;flex-direction:column;gap:8px;align-items:stretch;flex:none}
 .merchant-notice-actions .faji-primary,.merchant-notice-actions .faji-outline{min-height:36px;padding:8px 14px;font-size:12px;white-space:normal}
 .merchant-read-label{font-size:12px;color:#a3a3a3;text-align:right}
+.merchant-notification-header h2{margin:0;color:var(--ink);font-size:18px;letter-spacing:-.02em}
+.merchant-notification-header p{margin:3px 0 0!important}
+.merchant-notification-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0}
+.merchant-notification-filters{display:inline-flex;align-items:center;gap:3px;padding:3px;border:1px solid #303030;border-radius:10px;background:#151515}
+.merchant-notification-filters button{min-height:34px;padding:6px 12px;border:0;border-radius:7px;background:transparent;color:#aaa;font-size:12px;font-weight:700;cursor:pointer}
+.merchant-notification-filters button.is-active{background:#303030;color:#fff}
+.merchant-notification-text-button{min-height:36px;border:0;background:transparent;color:#d5d5d5;font-size:12px;font-weight:700;cursor:pointer;padding:6px 8px}
+.merchant-notification-text-button:hover{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.merchant-notification-error{margin:0;color:#ff7771;font-size:12px}
+.merchant-notification-empty{display:flex;align-items:center;justify-content:center;gap:8px;min-height:132px;border:1px dashed #343434;border-radius:14px;color:#9a9a9a;text-align:center}
+.merchant-notification-empty p{margin:0}
+.merchant-notice{position:relative;display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:start;gap:12px;min-width:0;margin:0;padding:12px 14px;border:1px solid #303030;border-radius:14px;background:var(--surface)}
+.merchant-notice.is-read{opacity:.78}
+.merchant-notice.is-unread{border-left:3px solid #d2a84a;padding-left:12px}
+.merchant-notice.tone-success.is-unread{border-left-color:#4ade80}
+.merchant-notice.tone-rejected.is-unread{border-left-color:#ff665e}
+.merchant-notice.tone-pending.is-unread{border-left-color:#eabf63}
+.merchant-notice.tone-info.is-unread{border-left-color:#72a8ff}
+.merchant-notice-icon{display:grid;width:36px;height:36px;place-items:center;border-radius:10px;background:#252525;color:#a7bfff}
+.merchant-notice-icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.merchant-notice-icon.is-success{background:#183326;color:#72d99a}
+.merchant-notice-icon.is-rejected{background:#361e1d;color:#ff8179}
+.merchant-notice-icon.is-pending{background:#332914;color:#e7bf66}
+.merchant-notice-icon.is-info{background:#1d2a3b;color:#82afe8}
+.merchant-notice-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px!important}
+.merchant-notice-meta span:not(:last-child)::after{content:'·';margin-left:5px;color:#666}
+.merchant-notice-actions{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.merchant-notice-actions>div{width:auto}
+.merchant-notice-actions .faji-primary,.merchant-notice-actions .faji-outline{min-height:32px;padding:5px 9px;border-radius:8px;font-size:11px;line-height:1.2}
+.merchant-notice-actions .faji-primary{background:transparent!important;border:1px solid #404040!important;color:#f5f5f5!important}
+.merchant-notice-title strong{color:#f5f5f5;font-size:13px;font-weight:800}
+.merchant-notice-copy>p:not(.merchant-notice-meta){color:#c0c0c0;font-size:12px;line-height:1.45}
+.merchant-notice.is-read .merchant-notice-title strong{color:#cfcfcf}
+.merchant-notice-actions .faji-outline{color:var(--ink)!important;border-color:#505050!important;background:#202020!important}
 @media(max-width:600px){.merchant-notice-actions{width:100%}.merchant-notice-actions .faji-primary{width:100%}.merchant-read-label{text-align:left}}
+@media(max-width:600px){
+ .merchant-notification-header{align-items:flex-start}
+ .merchant-notification-header h2{font-size:16px}
+ .merchant-notification-toolbar{align-items:stretch;flex-direction:column}
+ .merchant-notification-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .merchant-notification-filters button{width:100%;padding-inline:6px}
+ .merchant-notification-text-button{align-self:flex-end}
+ .merchant-notice{grid-template-columns:32px minmax(0,1fr);gap:10px;padding:10px 11px}
+ .merchant-notice-icon{width:32px;height:32px}
+ .merchant-notice-actions{grid-column:2;align-items:flex-start}
+ .merchant-notice-actions>div,.merchant-notice-actions .faji-primary,.merchant-notice-actions .faji-outline{width:auto}
+ .merchant-notice-actions .merchant-read-label{text-align:left}
+}
+@media(min-width:601px) and (max-width:1024px){
+ .merchant-notice{grid-template-columns:36px minmax(0,1fr) minmax(112px,auto)}
+ .merchant-notice-actions{flex-direction:row;flex-wrap:wrap;justify-content:flex-end}
+}
+@media(min-width:1025px){
+ .verification-notification-list{max-width:920px}
+ .merchant-notice{min-height:82px}
+}
 .business-onboarding label:focus-within{outline:2px solid #e3ae43;outline-offset:2px}

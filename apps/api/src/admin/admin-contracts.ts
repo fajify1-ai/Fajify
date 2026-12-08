@@ -10,6 +10,7 @@ export const M8_OPERATIONS:ReadonlyArray<AdminOperation>=[
  entry('operations/overview','get'),entry('operations/audit','get',false,200,true),
  entry('operations/command-audit','get',false,200,true),
  entry('governance/approvals','get',false,200,true),
+ entry('governance/approvals/history','get',false,200,true),
  entry('governance/reviews','get',false,200,true),
  entry('governance/restrictions','get',false,200,true),
  entry('governance/reviews/{id}/moderation','post',true),

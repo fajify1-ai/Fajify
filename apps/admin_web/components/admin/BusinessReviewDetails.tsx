@@ -60,6 +60,14 @@ export function BusinessReviewDetails({detail,retrieve}:{detail:ApplicationDetai
   <Section title="Verification documents">
    {detail.verificationDocuments.length?detail.verificationDocuments.map(file=><DocumentRow key={file.id} file={file} status={detail.status} retrieve={retrieve}/>):<p className="text-sm text-muted-foreground">No documents have been uploaded.</p>}
   </Section>
+  <Section title="Application activity history">
+   {detail.history?.length?<ol className="space-y-3">{detail.history.map((item,index)=><li key={`${item.reviewedAt}-${index}`} className="border-l-2 border-border pl-3">
+    <p className="text-sm font-semibold">{item.reviewedAt?'Administrative review':item.resubmittedAt?'Application correction':'Activity record'}</p>
+    <p className="mt-1 text-xs text-muted-foreground">{date(item.reviewedAt??item.resubmittedAt)}</p>
+    {item.reviewReason&&<p className="mt-1 break-words text-sm">{item.reviewReason}</p>}
+    {item.reviewerSubject&&<p className="mt-1 text-xs text-muted-foreground">Administrator: {item.reviewerSubject}</p>}
+   </li>)}</ol>:<p className="text-sm text-muted-foreground">No prior review history is recorded.</p>}
+  </Section>
   <Section title="Review and decision">
    <ul className="space-y-2 text-sm">{approvalRequirements(detail).map(item=><li className="flex items-center gap-2" key={item.label}>
     {item.met&&<CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true"/>}
