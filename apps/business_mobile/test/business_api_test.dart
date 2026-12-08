@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -15,6 +16,90 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test(
+    'staff loads authorized branch records without requesting owner overview',
+    () async {
+      final requests = <String>[];
+      final client = MockClient((request) async {
+        requests.add(request.url.path);
+        return request.url.path.endsWith('/overview')
+            ? http.Response('{}', 403)
+            : http.Response('[]', 200);
+      });
+      final repository = BusinessApiRepository(
+        BusinessApiClient(
+          const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+          accessToken: () async => 'staff-session',
+          client: client,
+        ),
+      )..selectBranch('branch-1');
+      final controller = BusinessController(repository: repository)
+        ..session = SessionStatus.merchant
+        ..businessId = 'business-1'
+        ..selectedBranchId = 'branch-1'
+        ..account = const BusinessIdentity(
+          subject: 'staff',
+          roles: {'merchant'},
+          businessMemberships: {'business-1'},
+          membershipRoles: {'business-1': 'staff'},
+          membershipStatuses: {'business-1': 'approved'},
+        );
+      await controller.reload();
+      expect(controller.state, LoadState.empty);
+      for (final path in [
+        'catalogue',
+        'availability',
+        'orders',
+        'reservations',
+      ]) {
+        expect(requests.any((request) => request.endsWith('/$path')), isTrue);
+      }
+      expect(requests.any((request) => request.endsWith('/overview')), isFalse);
+      expect(controller.overview, isNull);
+      controller.dispose();
+      client.close();
+    },
+  );
+
+  testWidgets(
+    'branch switch reloads hours and a split interval survives saving',
+    (tester) async {
+      final controller = _HoursController();
+      await tester.pumpWidget(
+        MaterialApp(home: OperationsPage(controller: controller)),
+      );
+      final save = find.widgetWithText(FilledButton, 'Save operating hours');
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      controller.changeBranch();
+      await tester.pump();
+      controller.first.complete([const BranchHour(1, 420, 480)]);
+      await tester.pump();
+      expect(controller.requests, ['first', 'second']);
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      controller.second.complete([
+        const BranchHour(1, 540, 720),
+        const BranchHour(1, 840, 1080),
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.text('Also open 14:00–18:00'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, '08:00');
+      await tester.pump();
+      tester.widget<FilledButton>(save).onPressed!();
+      await tester.pump();
+      expect(
+        controller.saved?.map(
+          (hour) => [hour.weekday, hour.opensMinute, hour.closesMinute],
+        ),
+        [
+          [1, 480, 720],
+          [1, 840, 1080],
+        ],
+      );
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    },
+  );
+
   test(
     'Better Auth API requests keep the business audience and versioned path',
     () async {
@@ -554,5 +639,57 @@ class _MemorySessionTokenStorage implements FajiSessionTokenStorage {
   @override
   Future<void> delete(String key) async {
     values.remove(key);
+  }
+}
+
+class _HoursController extends BusinessController {
+  _HoursController()
+    : super(
+        repository: BusinessApiRepository(
+          BusinessApiClient(
+            const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+            accessToken: () async => 'unused',
+          ),
+        ),
+      ) {
+    businessId = 'business-1';
+    selectedBranchId = 'first';
+    account = const BusinessIdentity(
+      subject: 'owner',
+      roles: {'merchant'},
+      businessMemberships: {'business-1'},
+      membershipRoles: {'business-1': 'owner'},
+    );
+    branches = [
+      for (final id in ['first', 'second'])
+        MerchantBranch(
+          id: id,
+          businessId: businessId,
+          name: id,
+          active: true,
+          timezone: 'Africa/Lagos',
+        ),
+    ];
+  }
+  final first = Completer<List<BranchHour>>();
+  final second = Completer<List<BranchHour>>();
+  final requests = <String>[];
+  List<BranchHour>? saved;
+
+  void changeBranch() {
+    selectedBranchId = 'second';
+    notifyListeners();
+  }
+
+  @override
+  Future<List<BranchHour>> loadBranchHours() {
+    requests.add(selectedBranchId!);
+    return selectedBranchId == 'first' ? first.future : second.future;
+  }
+
+  @override
+  Future<bool> saveBranchHours(List<BranchHour> hours) async {
+    saved = List.of(hours);
+    return true;
   }
 }

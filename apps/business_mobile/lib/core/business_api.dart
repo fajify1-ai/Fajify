@@ -545,23 +545,27 @@ class BusinessApiRepository implements services.BusinessRepository {
 
   @override
   Future<ui.BusinessSnapshot> load(String businessId) =>
-      _load(businessId, includeReservations: true);
+      _load(businessId, includeReservations: true, includeOverview: true);
 
   Future<ui.BusinessSnapshot> loadSetup(String businessId) =>
-      _load(businessId, includeReservations: false);
+      _load(businessId, includeReservations: false, includeOverview: true);
+
+  Future<ui.BusinessSnapshot> loadStaffWorkspace(String businessId) =>
+      _load(businessId, includeReservations: true, includeOverview: false);
 
   Future<ui.BusinessSnapshot> _load(
     String businessId, {
     required bool includeReservations,
+    required bool includeOverview,
   }) async {
     final generation = _scopeGeneration;
     final branchId = selectedBranchId;
     if (branchId == null) {
-      final result = await overview(businessId);
+      final result = includeOverview ? await overview(businessId) : null;
       if (generation == _scopeGeneration) lastOverview = result;
       return ui.BusinessSnapshot.empty;
     }
-    final values = await Future.wait<Object>([
+    final values = await Future.wait<Object?>([
       catalogue(businessId, branchId),
       availability(businessId, branchId),
       if (includeReservations)
@@ -569,7 +573,7 @@ class BusinessApiRepository implements services.BusinessRepository {
       else
         Future.value(<MerchantReservation>[]),
       orders(businessId, branchId),
-      overview(businessId),
+      if (includeOverview) overview(businessId),
     ]);
     final items = values[0] as List<MerchantCatalogueItem>;
     final availabilityRows = values[1] as List<MerchantAvailability>;
@@ -577,7 +581,7 @@ class BusinessApiRepository implements services.BusinessRepository {
     final orderRows = values[3] as List<MerchantOrder>;
     if (generation == _scopeGeneration) {
       lastAvailability = availabilityRows;
-      lastOverview = values[4] as MerchantOverview;
+      lastOverview = includeOverview ? values[4] as MerchantOverview : null;
       _ordersById = {for (final order in orderRows) order.id: order};
     }
     final starts = {

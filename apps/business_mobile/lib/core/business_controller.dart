@@ -342,7 +342,9 @@ class BusinessController extends ChangeNotifier {
         branches = loadedBranches;
         selectedBranchId = live.selectedBranchId;
         if (selectedBranchId == null) {
-          final loadedOverview = await live.overview(id);
+          final loadedOverview = canManageBusiness
+              ? await live.overview(id)
+              : null;
           if (_disposed || generation != _generation || id != businessId) {
             return;
           }
@@ -390,9 +392,11 @@ class BusinessController extends ChangeNotifier {
 
   Future<BusinessSnapshot> _loadWorkspace(String id) {
     final live = repository;
-    return live is BusinessApiRepository && !canTransact
-        ? live.loadSetup(id)
-        : repository.load(id);
+    if (live is BusinessApiRepository) {
+      if (membershipRole == 'staff') return live.loadStaffWorkspace(id);
+      if (!canTransact) return live.loadSetup(id);
+    }
+    return repository.load(id);
   }
 
   Future<void> reload() async {

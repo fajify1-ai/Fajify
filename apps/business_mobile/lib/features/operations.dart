@@ -18,8 +18,9 @@ class OperationsPage extends StatefulWidget {
 class _OperationsPageState extends State<OperationsPage> {
   List<BranchHour> _hours = const [];
   bool _loadingHours = false;
-  bool _hoursValid = true;
+  final _invalidWeekdays = <int>{};
   String? _loadedBranch;
+  String? _requestedBranch;
 
   @override
   void initState() {
@@ -36,26 +37,35 @@ class _OperationsPageState extends State<OperationsPage> {
 
   void _controllerChanged() {
     final branchId = widget.controller.selectedBranchId;
-    if (branchId != _loadedBranch && !_loadingHours) _loadHours();
+    if (branchId != _requestedBranch && !_loadingHours) _loadHours();
   }
 
   Future<void> _loadHours() async {
     final branchId = widget.controller.selectedBranchId;
-    if (branchId == null || widget.controller.isSample) return;
-    _loadedBranch = branchId;
-    setState(() => _loadingHours = true);
+    if (widget.controller.isSample) return;
+    setState(() {
+      _requestedBranch = branchId;
+      _loadedBranch = null;
+      _hours = const [];
+      _invalidWeekdays.clear();
+      _loadingHours = branchId != null;
+    });
+    if (branchId == null) return;
     try {
       final hours = await widget.controller.loadBranchHours();
       if (mounted && widget.controller.selectedBranchId == branchId) {
         setState(() {
           _hours = hours;
-          _hoursValid = true;
+          _loadedBranch = branchId;
         });
       }
     } on Exception {
       // The controller exposes the server error in the operations page.
     } finally {
-      if (mounted) setState(() => _loadingHours = false);
+      if (mounted) {
+        setState(() => _loadingHours = false);
+        _controllerChanged();
+      }
     }
   }
 
@@ -150,55 +160,89 @@ class _OperationsPageState extends State<OperationsPage> {
     },
   );
 
-  Widget _hoursSection(BusinessController controller) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Operating hours',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          if (_loadingHours)
-            const LinearProgressIndicator()
-          else
-            for (var weekday = 0; weekday <= 6; weekday++)
-              _HourRow(
-                weekday: weekday,
-                hour: _hours
-                    .where((hour) => hour.weekday == weekday)
-                    .firstOrNull,
-                onValidityChanged: (valid) {
-                  if (_hoursValid != valid) setState(() => _hoursValid = valid);
-                },
-                onChanged: (hour) => setState(() {
-                  _hours = [
-                    ..._hours.where((value) => value.weekday != weekday),
-                    if (hour != null) hour,
-                  ]..sort((a, b) => a.weekday.compareTo(b.weekday));
-                }),
-              ),
-          if (!_hoursValid)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text(
-                'Enter valid 24-hour times and ensure closing is after opening.',
-                style: TextStyle(color: Colors.red),
-              ),
+  Widget _hoursSection(BusinessController controller) {
+    final current =
+        _loadedBranch != null && _loadedBranch == controller.selectedBranchId;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Operating hours',
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-          const SizedBox(height: 8),
-          FilledButton(
-            onPressed: controller.busy || _loadingHours || !_hoursValid
-                ? null
-                : _saveHours,
-            child: const Text('Save operating hours'),
-          ),
-        ],
+            const SizedBox(height: 8),
+            if (_loadingHours)
+              const LinearProgressIndicator()
+            else if (!current)
+              TextButton(
+                onPressed: _loadHours,
+                child: const Text('Retry loading hours'),
+              )
+            else
+              for (var weekday = 0; weekday <= 6; weekday++)
+                _weekdayHours(weekday, controller.canManageBusiness),
+            if (_invalidWeekdays.isNotEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'Enter valid 24-hour times and ensure closing is after opening.',
+                  style: TextStyle(color: Colors.red),
+                ),
+              ),
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed:
+                  !current ||
+                      !controller.canManageBusiness ||
+                      controller.busy ||
+                      _loadingHours ||
+                      _invalidWeekdays.isNotEmpty
+                  ? null
+                  : _saveHours,
+              child: const Text('Save operating hours'),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
+
+  Widget _weekdayHours(int weekday, bool canManage) {
+    final intervals = _hours.where((hour) => hour.weekday == weekday).toList();
+    final first = intervals.firstOrNull;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _HourRow(
+          key: ValueKey('$_loadedBranch:$weekday'),
+          weekday: weekday,
+          hour: first,
+          editable: canManage,
+          onValidityChanged: (valid) => setState(() {
+            if (valid) {
+              _invalidWeekdays.remove(weekday);
+            } else {
+              _invalidWeekdays.add(weekday);
+            }
+          }),
+          onChanged: (hour) => setState(() {
+            _hours = [
+              for (final value in _hours)
+                if (!identical(value, first)) value else if (hour != null) hour,
+              if (first == null && hour != null) hour,
+            ];
+          }),
+        ),
+        for (final interval in intervals.skip(1))
+          Text(
+            'Also open ${_format(interval.opensMinute)}–${_format(interval.closesMinute)}',
+          ),
+      ],
+    );
+  }
 
   Widget _availabilitySection(BusinessController controller) => Card(
     child: Padding(
@@ -250,6 +294,13 @@ class _OperationsPageState extends State<OperationsPage> {
   );
 
   Future<void> _saveHours() async {
+    if (_loadingHours ||
+        _loadedBranch != widget.controller.selectedBranchId ||
+        _loadedBranch == null ||
+        _invalidWeekdays.isNotEmpty ||
+        !widget.controller.canManageBusiness) {
+      return;
+    }
     final saved = await widget.controller.saveBranchHours(_hours);
     if (mounted && !saved) _showError(widget.controller.error);
     if (mounted && saved) {
@@ -424,13 +475,16 @@ class _BranchDialogState extends State<_BranchDialog> {
 
 class _HourRow extends StatefulWidget {
   const _HourRow({
+    super.key,
     required this.weekday,
+    required this.editable,
     required this.hour,
     required this.onValidityChanged,
     required this.onChanged,
   });
 
   final int weekday;
+  final bool editable;
   final BranchHour? hour;
   final ValueChanged<bool> onValidityChanged;
   final ValueChanged<BranchHour?> onChanged;
@@ -479,10 +533,12 @@ class _HourRowState extends State<_HourRow> {
       SizedBox(width: 92, child: Text(_weekdayLabel(widget.weekday))),
       Checkbox(
         value: !_closed,
-        onChanged: (open) {
-          setState(() => _closed = !(open ?? false));
-          _notify();
-        },
+        onChanged: !widget.editable
+            ? null
+            : (open) {
+                setState(() => _closed = !(open ?? false));
+                _notify();
+              },
       ),
       if (_closed)
         const Expanded(child: Text('Closed'))
@@ -490,6 +546,7 @@ class _HourRowState extends State<_HourRow> {
         Expanded(
           child: TextField(
             controller: _opens,
+            readOnly: !widget.editable,
             decoration: InputDecoration(
               labelText: 'Opens',
               hintText: '09:00',
@@ -502,6 +559,7 @@ class _HourRowState extends State<_HourRow> {
         Expanded(
           child: TextField(
             controller: _closes,
+            readOnly: !widget.editable,
             decoration: InputDecoration(
               labelText: 'Closes',
               hintText: '17:00',
