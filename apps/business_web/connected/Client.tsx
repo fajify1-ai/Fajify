@@ -38,8 +38,9 @@ export default function BusinessClient({identity,experienceHref,initialTab='Home
  const member=memberships.find(value=>value.resourceId===businessId),canManage=member?.role==='owner'||member?.role==='manager',isOwner=member?.role==='owner';
  const overview=useResource<BusinessOverview>(businessId&&canManage?`${root}/overview`:null);
  const finance=useResource<Finance>(businessId&&canManage&&business.data?.status==='approved'?`${root}/finance`:null);
+ const canTransact=business.data?.status==='approved';
  const catalogue=useResource<MerchantRow[]>(selectedBranch?`${branch}/catalogue`:null);
- const reservations=useResource<MerchantRow[]>(selectedBranch?`${branch}/reservations`:null),orders=useResource<MerchantRow[]>(selectedBranch?`${branch}/orders`:null),slots=useResource<MerchantRow[]>(selectedBranch?`${branch}/availability`:null);
+ const reservations=useResource<MerchantRow[]>(selectedBranch&&canTransact?`${branch}/reservations`:null),orders=useResource<MerchantRow[]>(selectedBranch?`${branch}/orders`:null),slots=useResource<MerchantRow[]>(selectedBranch?`${branch}/availability`:null);
  const [correction,setCorrection]=useState<string|null>(null);
  useEffect(()=>{
   const restore=()=>{
@@ -105,10 +106,10 @@ export default function BusinessClient({identity,experienceHref,initialTab='Home
  {tab==='Notifications'&&<BusinessNotifications key={identity.subject} onRead={()=>void notificationCount.refresh()} onReview={reviewNotification}/>}
  {!memberships.length?(tab==='Notifications'?null:tab==='Verification'?<section className="business-workspace-setup"><AccountVerification onSubmitted={()=>{kyc.reload();void notificationCount.refresh();}}/><ApplicationRecovery onEdit={editApplication} onSubmitted={id=>{setBusinessId(id);setBranchId('');business.reload();kyc.reload();chooseTab('Notifications');}}/><button className="faji-primary" disabled={!['pending','verified'].includes(kyc.data?.data.status??'')} onClick={()=>{location.hash='#onboarding';setRegister(true);}}>Register your business</button></section>:tab==='Home'?<section className="business-workspace-setup"><h2>Welcome to your Business workspace</h2><p>Your Business dashboard is ready. Complete account verification and add your business details to activate business-specific tools. Publishing and transactions remain restricted until the required checks pass.</p><button className="faji-primary" onClick={()=>chooseTab('Verification')}>Continue business setup</button></section>:<section className="business-workspace-setup"><h2>Finish business setup to use {tab.toLowerCase()}</h2><p>This section becomes available after you add a business to your workspace. Your account and Business dashboard remain accessible while you complete verification.</p><button className="faji-primary" onClick={()=>chooseTab('Verification')}>Continue business setup</button></section>):<>
  {tab==='Home'?<Overview overview={overview} finance={finance} businessStatus={business.data?.status} businessStatusLoading={business.loading} workspaceLoading={business.loading||branches.loading} slots={slots} reservations={reservations} orders={orders} onTab={chooseTab}/>:null}
- {tab==='Reservations'?<ReservationsView key={branch} reservations={reservations} slots={slots} catalogue={catalogue.data??[]} branch={selectedBranch?branch:''} onCheckIn={()=>chooseTab('QR')}/>:null}
- {tab==='Orders'?<OrdersView resource={orders} key={branch} branch={selectedBranch?branch:''}/>:null}
- {tab==='Reservations'&&canManage&&selectedBranch?<details className="reservation-card"><summary>Manage availability</summary><SlotEditor branch={branch} items={catalogue.data??[]} refresh={slots.reload}/><SlotControls branch={branch} slots={slots.data??[]} items={catalogue.data??[]} reload={slots.reload}/></details>:null}
- {tab==='Menu'?<MenuView resource={catalogue} key={branch} branch={selectedBranch?branch:''} canManage={canManage}/>:null}
+ {tab==='Reservations'?(canTransact?<ReservationsView key={branch} reservations={reservations} slots={slots} catalogue={catalogue.data??[]} branch={selectedBranch?branch:''} onCheckIn={()=>chooseTab('QR')}/>:<p role="status">Reservations are available after business approval.</p>):null}
+ {tab==='Orders'?<OrdersView resource={orders} canTransact={canTransact} key={branch} branch={selectedBranch?branch:''}/>:null}
+ {tab==='Reservations'&&canManage&&selectedBranch?<details className="reservation-card"><summary>Manage availability</summary><SlotEditor branch={branch} items={catalogue.data??[]} refresh={slots.reload}/><SlotControls canTransact={canTransact} branch={branch} slots={slots.data??[]} items={catalogue.data??[]} reload={slots.reload}/></details>:null}
+ {tab==='Menu'?<MenuView canTransact={canTransact} resource={catalogue} key={branch} branch={selectedBranch?branch:''} canManage={canManage}/>:null}
  {tab==='Services'?<ServicesView businessName={businessName} onTab={chooseTab} signInHref={experienceHref?'/business/login':'/login'}/>:null}
 
  {tab==='Finance'&&business.data?.status==='approved'?<FinanceView data={finance.data} error={finance.error} loading={finance.loading} refresh={finance.reload}/>:null}
