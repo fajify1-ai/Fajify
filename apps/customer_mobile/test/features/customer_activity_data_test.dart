@@ -1,0 +1,370 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:faji_app/core/customer_api/customer_api.dart';
+import 'package:faji_app/features/notifications/application/customer_notifications_controller.dart';
+import 'package:faji_app/features/notifications/data/models/customer_notification.dart';
+import 'package:faji_app/features/notifications/data/repositories/customer_notifications_repository.dart';
+import 'package:faji_app/features/offers/data/repositories/customer_promotions_repository.dart';
+import 'package:faji_app/features/support/data/models/customer_support.dart';
+import 'package:faji_app/features/support/data/repositories/customer_support_repository.dart';
+import 'package:faji_app/features/wishlist/data/models/customer_wishlist_entry.dart';
+import 'package:faji_app/features/wishlist/data/models/wishlist_item.dart';
+import 'package:faji_app/features/wishlist/data/repositories/wishlist_repository.dart';
+
+const uuid = '123e4567-e89b-42d3-a456-426614174000';
+const entry = {
+  'id': uuid,
+  'businessId': uuid,
+  'branchId': uuid,
+  'businessName': 'Cafe',
+  'branchName': 'Central',
+  'address': null,
+  'name': 'Tea',
+  'description': null,
+  'category': 'product',
+  'priceMinor': '250',
+  'currency': 'NGN',
+  'media': [],
+  'savedAt': '2026-01-01T10:00:00Z',
+};
+const notification = {
+  'id': uuid,
+  'resourceType': 'reservation',
+  'resourceId': uuid,
+  'status': 'confirmed',
+  'title': 'Reservation confirmed',
+  'readAt': null,
+  'createdAt': '2026-01-01T10:00:00Z',
+};
+const supportCase = {
+  'id': uuid,
+  'category': 'account',
+  'resourceId': null,
+  'subject': 'Profile',
+  'status': 'open',
+  'createdAt': '2026-01-01T10:00:00Z',
+  'updatedAt': '2026-01-01T10:00:00Z',
+};
+
+class MockTransport implements AuthenticatedCustomerTransport {
+  final calls =
+      <
+        ({
+          String method,
+          List<String> path,
+          Map<String, String> query,
+          Map<String, dynamic>? body,
+          String? key,
+        })
+      >[];
+  FutureOr<Object?> Function(
+    String,
+    List<String>,
+    Map<String, String>,
+    Map<String, dynamic>?,
+    String?,
+  )
+  handler = (_, __, ___, ____, _____) => null;
+  @override
+  Future<T> request<T>(
+    String method,
+    List<String> pathSegments, {
+    Map<String, String> queryParameters = const {},
+    Map<String, dynamic>? body,
+    String? requestKey,
+    required CustomerJsonDecoder<T> decode,
+  }) async {
+    calls.add((
+      method: method,
+      path: pathSegments,
+      query: queryParameters,
+      body: body,
+      key: requestKey,
+    ));
+    return decode(
+      await handler(method, pathSegments, queryParameters, body, requestKey),
+    );
+  }
+}
+
+void main() {
+  group('Customer activity repositories', () {
+    test(
+      'wishlist decoder identifies a catalogue offering and paginates',
+      () async {
+        final api = MockTransport()
+          ..handler = (_, __, ___, ____, _____) => {
+            'items': [entry],
+            'nextOffset': 20,
+          };
+        final page = await api.request<CustomerPage<CustomerWishlistEntry>>(
+          'GET',
+          ['customer', 'wishlist'],
+          queryParameters: {'limit': '20', 'offset': '0'},
+          decode: (json) => decodeCustomerPage(
+            json,
+            CustomerWishlistEntry.fromJson,
+            requestedOffset: 0,
+            idOf: (row) => row.id,
+          ),
+        );
+        expect(page.items.single.id, uuid);
+        expect(page.nextOffset, 20);
+        expect(api.calls.single.path, ['customer', 'wishlist']);
+      },
+    );
+    test(
+      'wishlist save and remove use offering UUID with empty bodies',
+      () async {
+        final api = MockTransport()
+          ..handler = (method, _, __, ___, ____) => method == 'GET'
+              ? {
+                  'items': [entry],
+                  'nextOffset': null,
+                }
+              : {'changed': true};
+        final repository = WishlistRepository.instance
+          ..bind(api: api, subject: 'customer-A');
+        await repository.add(
+          WishlistItem(
+            id: uuid,
+            sourceId: uuid,
+            catalogueId: uuid,
+            sourceType: WishlistSourceType.business,
+            title: 'Tea',
+            imageUrl: '',
+            category: 'product',
+            location: 'Central',
+            price: 250,
+            rating: null,
+            isPlaceholder: false,
+            createdAt: DateTime.utc(2026),
+          ),
+        );
+        expect(api.calls.first.path, ['customer', 'wishlist', uuid]);
+        expect(api.calls.first.method, 'PUT');
+        expect(api.calls.first.body, isNull);
+        expect(repository.entries.single.id, uuid);
+        await repository.remove(uuid);
+        expect(api.calls.last.path, ['customer', 'wishlist', uuid]);
+        expect(api.calls.last.method, 'DELETE');
+        expect(api.calls.last.body, isNull);
+        repository.bind(api: api, subject: 'customer-B');
+        expect(repository.entries, isEmpty);
+      },
+    );
+    test('notification read uses typed reservation/order reference and exact route', () async {
+      final api = MockTransport()
+        ..handler = (_, __, ___, ____, _____) => notification;
+      final repo = CustomerNotificationsRepository(api);
+      final item = await repo.markRead(uuid);
+      expect(item.resourceType, CustomerNotificationResourceType.reservation);
+      expect(api.calls.single.path, [
+        'customer',
+        'notifications',
+        uuid,
+        'read',
+      ]);
+      expect(api.calls.single.method, 'PUT');
+    });
+    test(
+      'support case and replies carry backend request keys exactly once',
+      () async {
+        final api = MockTransport()
+          ..handler = (_, __, ___, ____, _____) => supportCase;
+        final repo = CustomerSupportRepository(api);
+        await repo.create(
+          requestKey: 'create_001',
+          category: SupportCategory.account,
+          subject: 'Profile',
+          message: 'Help',
+        );
+        expect(api.calls.single.body?['requestKey'], 'create_001');
+        expect(api.calls.single.key, 'create_001');
+        api.handler = (_, __, ___, ____, _____) => {
+          'id': uuid,
+          'body': 'Reply',
+          'createdAt': '2026-01-01T10:00:00Z',
+        };
+        await repo.reply(uuid, requestKey: 'reply_001', message: 'More detail');
+        expect(api.calls.last.path, ['customer', 'support', uuid, 'messages']);
+        expect(api.calls.last.body?['requestKey'], 'reply_001');
+      },
+    );
+    test(
+      'support details, messages and closure use owner-scoped paths',
+      () async {
+        final api = MockTransport()
+          ..handler = (method, path, _, __, ___) {
+            if (method == 'GET' && path.last != 'messages') return supportCase;
+            if (method == 'GET') {
+              return {
+                'items': [
+                  {
+                    'id': uuid,
+                    'body': 'Initial message',
+                    'createdAt': '2026-01-01T10:00:00Z',
+                  },
+                ],
+                'nextOffset': null,
+              };
+            }
+            return {...supportCase, 'status': 'closed'};
+          };
+        final repository = CustomerSupportRepository(api);
+        await repository.detail(uuid);
+        await repository.messages(uuid);
+        await repository.close(uuid);
+        expect(api.calls.map((call) => call.path).toList(), [
+          ['customer', 'support', uuid],
+          ['customer', 'support', uuid, 'messages'],
+          ['customer', 'support', uuid, 'closure'],
+        ]);
+        expect(api.calls.last.method, 'PUT');
+        expect(api.calls.last.body, isNull);
+      },
+    );
+    test(
+      'promotion paging decodes server content and rejects malformed cursor',
+      () async {
+        final api = MockTransport()
+          ..handler = (_, __, ___, ____, _____) => {
+            'items': [
+              {
+                'id': uuid,
+                'business_id': uuid,
+                'title': 'Today only',
+                'description': 'Server copy',
+                'expires_at': '2026-01-02T00:00:00Z',
+              },
+            ],
+            'nextOffset': 10,
+          };
+        final page = await CustomerPromotionsRepository(api)
+            .list(limit: 10, offset: 0);
+        expect(page.items.single.description, 'Server copy');
+        expect(api.calls.single.path, ['customer', 'promotions']);
+        expect(
+          () => decodeCustomerPage(
+            {'items': [], 'nextOffset': 0},
+            (x) => x,
+            requestedOffset: 0,
+          ),
+          throwsFormatException,
+        );
+      },
+    );
+    test('support notice uses support-notifications route and includes case reference', () async {
+      final api = MockTransport()
+        ..handler = (_, __, ___, ____, _____) => {
+          'items': [],
+          'nextOffset': null,
+        };
+      await CustomerNotificationsRepository(api).supportNotices();
+      expect(api.calls.single.path, ['customer', 'support-notifications']);
+    });
+    test(
+      'unread count and support notice read use their confirmed routes',
+      () async {
+        final notice = {
+          'id': uuid,
+          'caseId': uuid,
+          'title': 'Support replied',
+          'readAt': '2026-01-01T11:00:00Z',
+          'createdAt': '2026-01-01T10:00:00Z',
+        };
+        final api = MockTransport()
+          ..handler = (_, __, ___, ____, _____) => {'unread': 3};
+        final repository = CustomerNotificationsRepository(api);
+        expect(await repository.unreadCount(), 3);
+        api.handler = (_, __, ___, ____, _____) => notice;
+        final read = await repository.markSupportNoticeRead(uuid);
+        expect(read.caseId, uuid);
+        expect(api.calls.last.path, [
+          'customer',
+          'support-notifications',
+          uuid,
+          'read',
+        ]);
+        expect(api.calls.last.body, isNull);
+      },
+    );
+    test('malformed resource enum and malformed wishlist fail closed', () {
+      expect(
+        () => CustomerNotification.fromJson({
+          ...notification,
+          'resourceType': 'venue',
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => CustomerWishlistEntry.fromJson({...entry, 'category': 'venue'}),
+        throwsFormatException,
+      );
+    });
+    test(
+      'network errors propagate without retrying a non-idempotent write',
+      () async {
+        final api = MockTransport()
+          ..handler = (_, __, ___, ____, _____) => throw const CustomerApiError(
+            CustomerApiErrorKind.network,
+            message: 'offline',
+          );
+        await expectLater(
+          CustomerSupportRepository(api).create(
+            requestKey: 'create_002',
+            category: SupportCategory.other,
+            subject: 'Help',
+            message: 'Offline',
+          ),
+          throwsA(isA<CustomerApiError>()),
+        );
+        expect(api.calls.length, 1);
+      },
+    );
+    test(
+      'stale notification response cannot populate a switched account',
+      () async {
+        final api = MockTransport();
+        final pending = Completer<Object?>();
+        api.handler = (_, __, ___, ____, _____) => pending.future;
+        final controller = CustomerNotificationsController(
+          CustomerNotificationsRepository(api),
+        );
+        controller.switchAccount('account-A');
+        final load = controller.load();
+        controller.switchAccount('account-B');
+        pending.complete({
+          'items': [notification],
+          'nextOffset': null,
+        });
+        await load;
+        expect(controller.notifications, isEmpty);
+        expect(controller.subject, 'account-B');
+      },
+    );
+    test(
+      'demonstration resource identifiers are rejected before request',
+      () async {
+        final api = MockTransport();
+        await expectLater(
+          CustomerSupportRepository(api).detail('demo-case'),
+          throwsArgumentError,
+        );
+        expect(api.calls, isEmpty);
+      },
+    );
+    test('support case shape decoder accepts only supported status', () {
+      expect(
+        CustomerSupportCase.fromJson(supportCase).status,
+        SupportCaseStatus.open,
+      );
+      expect(
+        () =>
+            CustomerSupportCase.fromJson({...supportCase, 'status': 'pending'}),
+        throwsFormatException,
+      );
+    });
+  });
+}

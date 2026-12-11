@@ -41,11 +41,8 @@ void main() {
     final repository = WishlistRepository.instance;
     final fixture = WishlistItem.fromPlan(placeholderPlans.first);
     await repository.loadForCurrentUser();
-    expect(() => repository.add(fixture), throwsA(isA<ServiceUnavailable>()));
-    expect(
-      () => repository.remove(fixture.id),
-      throwsA(isA<ServiceUnavailable>()),
-    );
+    await expectLater(repository.add(fixture), throwsArgumentError);
+    await expectLater(repository.remove(fixture.id), throwsArgumentError);
     expect(repository.items, isEmpty);
     expect(repository.savedIds, isEmpty);
     expect(repository.loadError, contains('unavailable'));

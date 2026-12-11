@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../home/data/models/discovery_presentations.dart';
 import '../../../home/data/models/whats_on_item.dart';
 import '../../../plans/data/models/plan_option.dart';
+import 'customer_wishlist_entry.dart';
 
 enum WishlistSourceType { venue, event, plan, business }
 
@@ -22,6 +23,7 @@ class WishlistItem {
     required this.createdAt,
     this.businessId = '',
     this.planId = '',
+    this.catalogueId,
   });
 
   final String id;
@@ -29,6 +31,9 @@ class WishlistItem {
   final WishlistSourceType sourceType;
   final String businessId;
   final String planId;
+
+  /// Live backend key: business_catalogue.id, the offering ID.
+  final String? catalogueId;
   final String title;
   final String imageUrl;
   final String category;
@@ -37,6 +42,23 @@ class WishlistItem {
   final double? rating;
   final bool isPlaceholder;
   final DateTime createdAt;
+
+  factory WishlistItem.fromCustomerEntry(CustomerWishlistEntry entry) =>
+      WishlistItem(
+        id: entry.id,
+        sourceId: entry.id,
+        sourceType: WishlistSourceType.business,
+        businessId: entry.businessId,
+        title: entry.name,
+        imageUrl: entry.media.isEmpty ? '' : entry.media.first.url,
+        category: entry.category,
+        location: entry.address ?? entry.branchName,
+        price: int.tryParse(entry.priceMinor),
+        rating: null,
+        isPlaceholder: false,
+        createdAt: entry.savedAt,
+        catalogueId: entry.id,
+      );
 
   factory WishlistItem.fromVenue(VenueSummary venue) => WishlistItem(
     id: 'venue_${venue.id}',
