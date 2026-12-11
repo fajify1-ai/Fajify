@@ -1,0 +1,17 @@
+# Customer planning and package data integration
+
+## Backend contracts checked
+
+- `GET /api/v1/discovery/plans`: public read, `{items,nextOffset}`. Supported query keys are `branchId`, `q`, text `location`, `category` (`package` only), `latitude`, `longitude`, `radiusKm`, `minBudgetMinor`, `maxBudgetMinor`, `currency`, `guests`, `startsAt`, `limit`, and `offset`. The service validates budgets, package guest limits, date availability and currency; paired coordinates plus radius use `ST_DWithin` against the branch PostGIS location. `startsAt` is one exact slot start, not a date range.
+- `GET /api/v1/discovery/offerings/{id}`: public offering detail, including configured package components, add-ons, prices and guest bounds.
+- `POST /api/v1/discovery/plans/{id}/quote`: public unauthenticated quote. Body requires `guests` and `addOns`; `startsAt` is optional. Add-on lines contain `catalogueId` and positive integer `quantity`. There is no caller supplied currency or catalogue identifier for the package; currency and base price come from the server package. Response uses integer minor-unit strings and returns `capacityHeld:false`, `checkoutEnabled:false`.
+- Authenticated `POST /api/v1/plans`, then `GET /api/v1/plans/{id}/recommendations`: saves planning preferences and returns deterministic, server-ranked candidates. It is not an AI capability. Saved-plan categories support `service`, `package`, and `event`; attributes and occasion are evaluated against candidate name/description. Planning guest count is 1–50 and the date window is at most 31 days.
+- Other authenticated planning routes present in the backend contract are `GET /api/v1/plans`, `GET /api/v1/plans/{id}`, `PUT /api/v1/plans/{id}`, `POST /api/v1/plans/{id}/archive`, `POST` and `GET /api/v1/plans/{id}/feedback`, and `POST /api/v1/plans/{id}/booking-holds`. This integration only implements plan creation and recommendations. Feedback, editing, and booking holds are outside this planning/packages data layer; booking holds belong to the separate booking workstream.
+
+## UI wiring
+
+Create `HttpPackageDiscoveryRepository(baseUrl: const String.fromEnvironment('API_BASE_URL'))`. Pass it to `BrowsePlansController` for query/filter/pagination state. Its state distinguishes idle, loading, data, empty, and error; `clearForAccountSwitch()` invalidates in-flight results and clears selections. Call `details(id)` before presenting selectable add-ons. Create a `PackageSelectionController(repository)`, call `selectPackage(details.package, addons: details.addOns)`, then update guest/date/add-on selections and call `refreshQuote()`. Any selection change invalidates the previous quote; generation checks ignore late responses. Always describe the resulting quote as an estimate: it holds no capacity and enables no checkout.
+
+For Plan for Me, collect `PlanningPreferences`, then pass it to `CustomerPlanningRepository(authenticatedCustomerTransport).create(preferences)` and call `recommendations(plan.id)`. `toPackageSearch()` maps the subset usable by public package discovery. Occasion and activity preferences remain local to that query; the saved authenticated plan can send them as supported `occasion` and `attributes`. A date range cannot be represented as a range by Browse Plans, so only its start is mapped to the exact-slot `startsAt` filter.
+
+No reservation, order, cart or payment APIs are exposed here. Booking work must separately revalidate recommendation availability and use the dedicated booking integration.
