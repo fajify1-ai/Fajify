@@ -1,0 +1,460 @@
+import 'dart:async';
+
+import 'package:faji_app/features/cart/application/cart_controller.dart';
+import 'package:faji_app/features/cart/data/cart_models.dart';
+import 'package:faji_app/features/cart/data/cart_repository.dart';
+import 'package:faji_app/features/cart/data/customer_api_transport.dart';
+import 'package:faji_app/features/orders/application/orders_controller.dart';
+import 'package:faji_app/features/orders/data/order_models.dart';
+import 'package:faji_app/features/orders/data/orders_repository.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const branch = '2f1a9e8c-62c3-4dd2-9874-0fdc50123456';
+const business = '3f1a9e8c-62c3-4dd2-9874-0fdc50123456';
+const product = '4f1a9e8c-62c3-4dd2-9874-0fdc50123456';
+const orderId = '5f1a9e8c-62c3-4dd2-9874-0fdc50123456';
+
+Map<String, dynamic> quote(String id, {String price = '125'}) => {
+  'id': id,
+  'name': 'Tea',
+  'branch_id': branch,
+  'branch_name': 'Central',
+  'business_name': 'Cafe',
+  'media': <dynamic>[],
+  'price_minor': price,
+  'currency': 'NGN',
+};
+Map<String, dynamic> cartJson({
+  int revision = 0,
+  List<dynamic>? items,
+  List<dynamic>? quotes,
+}) => {
+  'revision': revision,
+  'items': items ?? <dynamic>[],
+  'quotes': quotes ?? <dynamic>[],
+  'checkoutEnabled': false,
+};
+Map<String, dynamic> orderJson({String status = 'placed'}) => {
+  'id': orderId,
+  'businessId': business,
+  'branchId': branch,
+  'status': status,
+  'totalMinor': '250',
+  'currency': 'NGN',
+  'createdAt': '2026-12-11T10:00:00.000Z',
+  'items': [
+    {'catalogueId': product, 'quantity': 2, 'unitPriceMinor': '125'},
+  ],
+};
+
+class FakeTransport implements CustomerApiTransport {
+  final calls =
+      <
+        ({
+          String method,
+          String path,
+          Map<String, dynamic>? body,
+          String subject,
+        })
+      >[];
+  Future<Map<String, dynamic>> Function(
+    String method,
+    String path,
+    Map<String, dynamic>? body,
+  )?
+  respond;
+  @override
+  Future<Map<String, dynamic>> send({
+    required String expectedSubject,
+    required String method,
+    required String path,
+    Map<String, dynamic>? body,
+  }) async {
+    calls.add((
+      method: method,
+      path: path,
+      body: body,
+      subject: expectedSubject,
+    ));
+    return await respond?.call(method, path, body) ?? {};
+  }
+}
+
+class FakeCartRepository implements CustomerCartRepository {
+  CustomerCart current = CustomerCart.fromJson(cartJson());
+  CustomerApiException? nextError;
+  int saves = 0;
+  @override
+  Future<CustomerCart> load(String subject) async => current;
+  @override
+  Future<CustomerCart> save(
+    String subject, {
+    required int revision,
+    required List<CartLine> items,
+  }) async {
+    saves++;
+    final error = nextError;
+    nextError = null;
+    if (error != null) throw error;
+    current = CustomerCart(
+      revision: revision + 1,
+      items: List.of(items),
+      quotes: current.quotes,
+      checkoutEnabled: false,
+    );
+    return current;
+  }
+}
+
+class FakeOrdersRepository implements CustomerOrdersRepository {
+  int createCount = 0;
+  Completer<CustomerOrderDetail>? pending;
+  CreateOrderRequest? lastRequest;
+  @override
+  Future<CustomerOrderDetail> create(
+    String subject,
+    CreateOrderRequest request,
+  ) {
+    createCount++;
+    lastRequest = request;
+    return pending?.future ??
+        Future.value(CustomerOrderDetail.fromJson(orderJson()));
+  }
+
+  @override
+  Future<CustomerOrderPage> history(
+    String subject, {
+    int limit = 20,
+    int offset = 0,
+  }) async => const CustomerOrderPage(items: [], nextOffset: null);
+  @override
+  Future<CustomerOrderDetail> detail(String subject, String id) async =>
+      CustomerOrderDetail.fromJson(orderJson());
+  @override
+  Future<CustomerOrderDetail> cancel(String subject, String id) async =>
+      CustomerOrderDetail.fromJson(orderJson(status: 'cancelled'));
+}
+
+void main() {
+  test(
+    'cart retrieval parses server quote, subtotal and disabled checkout',
+    () async {
+      final transport = FakeTransport()
+        ..respond = (_, _, _) async => {
+          'data': cartJson(
+            revision: 7,
+            items: [
+              {'catalogueId': product, 'quantity': 2},
+            ],
+            quotes: [quote(product)],
+          ),
+        };
+      final cart = await ApiCustomerCartRepository(transport).load('account-a');
+      expect(cart.revision, 7);
+      expect(cart.subtotalMinor, BigInt.from(250));
+      expect(cart.currency, 'NGN');
+      expect(cart.checkoutEnabled, isFalse);
+      expect(transport.calls.single.subject, 'account-a');
+    },
+  );
+
+  test(
+    'empty cart and invalid cart quantity are handled without floating point',
+    () async {
+      final transport = FakeTransport()
+        ..respond = (_, _, _) async => {'data': cartJson()};
+      final repository = ApiCustomerCartRepository(transport);
+      final empty = await repository.load('account-a');
+      expect(empty.items, isEmpty);
+      expect(empty.subtotalMinor, BigInt.zero);
+      expect(empty.currency, isNull);
+      await expectLater(
+        repository.save(
+          'account-a',
+          revision: 0,
+          items: [const CartLine(catalogueId: product, quantity: 101)],
+        ),
+        throwsA(isA<CustomerApiException>()),
+      );
+      expect(transport.calls, hasLength(1));
+    },
+  );
+
+  test(
+    'branch preparation keeps unrelated branch products out of an order',
+    () {
+      const otherBranch = '6f1a9e8c-62c3-4dd2-9874-0fdc50123456';
+      final cart = CustomerCart.fromJson(
+        cartJson(
+          items: [
+            {'catalogueId': product, 'quantity': 2},
+            {'catalogueId': otherBranch, 'quantity': 1},
+          ],
+          quotes: [
+            quote(product),
+            {...quote(otherBranch), 'branch_id': otherBranch},
+          ],
+        ),
+      );
+      final request = CreateOrderRequest.fromBranchCart(
+        cart,
+        branchId: branch,
+        requestKey: 'branch_key_01',
+      );
+      expect(request.items.map((e) => e.catalogueId), [product]);
+      expect(request.items.single.expectedPriceMinor, '125');
+    },
+  );
+
+  test(
+    'cart save sends revision; stale revision reloads and reapplies once',
+    () async {
+      final fake = FakeCartRepository();
+      fake.nextError = const CustomerApiException(
+        CustomerApiFailureKind.conflict,
+        'stale',
+      );
+      fake.current = CustomerCart(
+        revision: 4,
+        items: [],
+        quotes: [CartQuote.fromJson(quote(product))],
+        checkoutEnabled: false,
+      );
+      final controller = CartController(fake);
+      await controller.load('account-a');
+      await controller.add(product);
+      expect(fake.saves, 2);
+      expect(controller.cart!.revision, 5);
+      expect(controller.cart!.items.single.quantity, 1);
+    },
+  );
+
+  test(
+    'ambiguous cart PUT reloads server state without replaying the increment',
+    () async {
+      final fake = FakeCartRepository()
+        ..current = CustomerCart(
+          revision: 2,
+          items: [],
+          quotes: [CartQuote.fromJson(quote(product))],
+          checkoutEnabled: false,
+        )
+        ..nextError = const CustomerApiException(
+          CustomerApiFailureKind.network,
+          'timeout',
+        );
+      final controller = CartController(fake);
+      await controller.load('account-a');
+      await controller.add(product);
+      expect(fake.saves, 1);
+      expect(controller.cart!.items, isEmpty);
+      expect(controller.state, CartLoadState.loaded);
+      expect(controller.errorMessage, contains('Review it'));
+    },
+  );
+
+  test(
+    'account switch clears state and stale cart response cannot repopulate',
+    () async {
+      final completer = Completer<CustomerCart>();
+      final repo = _DelayedCartRepository(completer);
+      final controller = CartController(repo);
+      final loading = controller.load('account-a');
+      controller.clearAccount();
+      completer.complete(CustomerCart.fromJson(cartJson()));
+      await loading;
+      expect(controller.subject, isNull);
+      expect(controller.cart, isNull);
+    },
+  );
+
+  test(
+    'order contract validates exact quantities, UUIDs and minor unit strings',
+    () {
+      final valid = CreateOrderRequest(
+        branchId: branch,
+        requestKey: 'request_0001',
+        items: [
+          const CreateOrderLine(
+            catalogueId: product,
+            quantity: 2,
+            expectedPriceMinor: '125',
+          ),
+        ],
+      );
+      valid.validate();
+      expect(
+        () => CreateOrderRequest(
+          branchId: branch,
+          requestKey: 'request_0001',
+          items: [
+            const CreateOrderLine(
+              catalogueId: product,
+              quantity: 0,
+              expectedPriceMinor: '125',
+            ),
+          ],
+        ).validate(),
+        throwsFormatException,
+      );
+      expect(() => parseMinorUnits('01'), throwsFormatException);
+      expect(formatMinorUnits(12345, 'NGN'), 'NGN 123.45');
+    },
+  );
+
+  test(
+    'orders repository uses confirmed routes and preserves request key',
+    () async {
+      final transport = FakeTransport()
+        ..respond = (method, path, _) async => path == '/api/v1/customer/orders'
+            ? orderJson()
+            : path.contains('cancellation')
+            ? orderJson(status: 'cancelled')
+            : path.contains('?')
+            ? {
+                'items': [orderJson()],
+                'nextOffset': null,
+              }
+            : orderJson();
+      final repository = ApiCustomerOrdersRepository(transport);
+      final request = CreateOrderRequest(
+        branchId: branch,
+        requestKey: 'request_0001',
+        items: [
+          const CreateOrderLine(
+            catalogueId: product,
+            quantity: 2,
+            expectedPriceMinor: '125',
+          ),
+        ],
+      );
+      expect(
+        (await repository.create('account-a', request)).order.totalMinorUnits,
+        250,
+      );
+      expect(transport.calls.first.body!['requestKey'], 'request_0001');
+      expect(
+        (await repository.history('account-a')).items.single.status,
+        CustomerOrderStatus.placed,
+      );
+      expect(
+        (await repository.detail('account-a', orderId)).items.single.quantity,
+        2,
+      );
+      expect(
+        (await repository.cancel('account-a', orderId)).order.status,
+        CustomerOrderStatus.cancelled,
+      );
+      expect(
+        transport.calls.map((call) => call.path),
+        contains('/api/v1/customer/orders/$orderId'),
+      );
+    },
+  );
+
+  test(
+    'demonstration identifiers are rejected before authenticated order calls',
+    () async {
+      final transport = FakeTransport();
+      final repository = ApiCustomerOrdersRepository(transport);
+      await expectLater(
+        repository.detail('account-a', 'demo-product-1'),
+        throwsFormatException,
+      );
+      expect(transport.calls, isEmpty);
+    },
+  );
+
+  test(
+    'late order history from a prior account cannot replace current history',
+    () async {
+      final delayed = _DelayedOrdersRepository();
+      final controller = OrdersController(delayed);
+      final oldLoad = controller.loadHistory('account-a');
+      await controller.loadHistory('account-b');
+      delayed.oldHistory.complete(
+        CustomerOrderPage.fromJson({
+          'items': [orderJson()],
+          'nextOffset': null,
+        }),
+      );
+      await oldLoad;
+      expect(controller.subject, 'account-b');
+      expect(controller.history, isEmpty);
+    },
+  );
+
+  test('duplicate in-flight order submit is suppressed and timeout retry retains key', () async {
+    final repo = FakeOrdersRepository()
+      ..pending = Completer<CustomerOrderDetail>();
+    final controller = OrdersController(repo);
+    final request = CreateOrderRequest(
+      branchId: branch,
+      requestKey: 'same_key_0001',
+      items: [
+        const CreateOrderLine(
+          catalogueId: product,
+          quantity: 1,
+          expectedPriceMinor: '125',
+        ),
+      ],
+    );
+    final first = controller.submit('account-a', request);
+    final duplicate = await controller.submit('account-a', request);
+    expect(duplicate, isNull);
+    expect(repo.createCount, 1);
+    repo.pending!.completeError(
+      const CustomerApiException(CustomerApiFailureKind.network, 'timeout'),
+    );
+    await expectLater(first, throwsA(isA<CustomerApiException>()));
+    final differentKey = CreateOrderRequest(
+      branchId: branch,
+      requestKey: 'new_request_0001',
+      items: request.items,
+    );
+    await expectLater(
+      controller.submit('account-a', differentKey),
+      throwsA(isA<CustomerApiException>()),
+    );
+    repo.pending = null;
+    await controller.submit('account-a', request);
+    expect(repo.createCount, 2);
+    expect(repo.lastRequest!.requestKey, 'same_key_0001');
+  });
+}
+
+class _DelayedCartRepository implements CustomerCartRepository {
+  _DelayedCartRepository(this.completer);
+  final Completer<CustomerCart> completer;
+  @override
+  Future<CustomerCart> load(String subject) => completer.future;
+  @override
+  Future<CustomerCart> save(
+    String subject, {
+    required int revision,
+    required List<CartLine> items,
+  }) async => throw StateError('unused');
+}
+
+class _DelayedOrdersRepository implements CustomerOrdersRepository {
+  final oldHistory = Completer<CustomerOrderPage>();
+  @override
+  Future<CustomerOrderDetail> create(
+    String subject,
+    CreateOrderRequest request,
+  ) async => CustomerOrderDetail.fromJson(orderJson());
+  @override
+  Future<CustomerOrderPage> history(
+    String subject, {
+    int limit = 20,
+    int offset = 0,
+  }) => subject == 'account-a'
+      ? oldHistory.future
+      : Future.value(const CustomerOrderPage(items: [], nextOffset: null));
+  @override
+  Future<CustomerOrderDetail> detail(String subject, String id) async =>
+      CustomerOrderDetail.fromJson(orderJson());
+  @override
+  Future<CustomerOrderDetail> cancel(String subject, String id) async =>
+      CustomerOrderDetail.fromJson(orderJson(status: 'cancelled'));
+}
