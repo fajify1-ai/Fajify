@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -82,6 +83,45 @@ void main() {
       expect(await store.read(key: key), null);
     },
   );
+  test('stale 401 cannot invalidate a newer signed-in session', () async {
+    final store = const FlutterSecureStorage();
+    await store.write(key: key, value: 'old-session');
+    final requestStarted = Completer<void>();
+    final staleResponse = Completer<http.Response>();
+    final auth = FajiAuthClient(
+      baseUrl: 'https://api.example.test',
+      storage: store,
+      client: MockClient((request) async {
+        if (request.url.path == '/api/v1/customer/profile') {
+          requestStarted.complete();
+          return staleResponse.future;
+        }
+        if (request.url.path == '/api/auth/sign-in/email') {
+          return http.Response(
+            jsonEncode({'token': 'new-session'}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        throw StateError('Unexpected request path.');
+      }),
+    );
+    final pending = auth.request('/api/v1/customer/profile');
+    await requestStarted.future;
+    await auth.signIn('new@example.test', 'safe-new-password');
+    staleResponse.complete(http.Response(
+      jsonEncode({'error': {'code': 'SESSION_EXPIRED'}}),
+      401,
+      headers: {'content-type': 'application/json'},
+    ));
+    await expectLater(
+      pending,
+      throwsA(isA<FajiAuthException>()
+          .having((error) => error.kind, 'kind', FajiAuthFailureKind.other)
+          .having((error) => error.code, 'code', 'ACCOUNT_CHANGED')),
+    );
+    expect(await store.read(key: key), 'new-session');
+  });
   test('recognized password rejection is invalid credentials',
       () async {
     final auth = FajiAuthClient(

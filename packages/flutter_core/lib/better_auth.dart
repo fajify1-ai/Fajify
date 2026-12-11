@@ -11,11 +11,19 @@ class FajiAuthException implements Exception {
     this.mfaRequired = false,
     this.kind = FajiAuthFailureKind.other,
     this.signOutResult,
+    this.statusCode,
+    this.code,
+    this.requestId,
+    this.isTimeout = false,
   });
   final bool mfaRequired;
   final String message;
   final FajiAuthFailureKind kind;
   final FajiSignOutResult? signOutResult;
+  final int? statusCode;
+  final String? code;
+  final String? requestId;
+  final bool isTimeout;
   @override
   String toString() => message;
 }
@@ -199,12 +207,13 @@ class FajiAuthClient {
         await _tokenStorage.write(_key, rotated);
       });
 
-  Future<void> _deleteTokenIfCurrent(String? token, int epoch) =>
+  Future<bool> _deleteTokenIfCurrent(String? token, int epoch) =>
       _secure(() async {
-        if (token == null || epoch != _generation) return;
-        if (await _tokenStorage.read(_key) == token) {
-          await _tokenStorage.delete(_key);
-        }
+        if (token == null) return true;
+        if (epoch != _generation) return false;
+        if (await _tokenStorage.read(_key) != token) return false;
+        await _tokenStorage.delete(_key);
+        return true;
       });
   Future<Map<String, dynamic>?> request(
     String path, {
@@ -213,6 +222,7 @@ class FajiAuthClient {
     bool authenticated = true,
     String? bearerOverride,
     bool useBearerOverride = false,
+    bool requireCurrentSession = false,
   }) async {
     final requestGeneration = _generation;
     final token = useBearerOverride
@@ -267,11 +277,21 @@ class FajiAuthClient {
       throw const FajiAuthException(
         'The authentication service is taking too long to respond. Check your connection and try again.',
         kind: FajiAuthFailureKind.network,
+        isTimeout: true,
       );
     } on http.ClientException {
       throw const FajiAuthException(
         'The authentication service is temporarily unavailable. Check your connection and try again.',
         kind: FajiAuthFailureKind.network,
+      );
+    }
+    if (authenticated &&
+        requireCurrentSession &&
+        requestGeneration != _generation) {
+      throw const FajiAuthException(
+        'The signed-in account changed. Reload and try again.',
+        kind: FajiAuthFailureKind.other,
+        code: 'ACCOUNT_CHANGED',
       );
     }
     final cookies = response.headers['set-cookie'];
@@ -392,17 +412,35 @@ class FajiAuthClient {
       }
     }
     if (response.statusCode == 401 && authenticated) {
+      var sessionInvalidated = true;
       if (!useBearerOverride) {
-        await _deleteTokenIfCurrent(token, requestGeneration);
+        sessionInvalidated =
+            await _deleteTokenIfCurrent(token, requestGeneration);
+      }
+      if (!sessionInvalidated || requestGeneration != _generation) {
+        throw FajiAuthException(
+          'The signed-in session changed. Reload and try again.',
+          kind: FajiAuthFailureKind.other,
+          code: requestGeneration == _generation
+              ? 'SESSION_CHANGED'
+              : 'ACCOUNT_CHANGED',
+        );
       }
       _authDiagnostic('rejected', requestMethod, path, response.statusCode,
           backendCode: backendCode,
           requestId: requestId,
           tokenReceived: token != null,
           reason: 'authenticated request returned 401');
-      throw const FajiAuthException(
+      throw FajiAuthException(
         'Your session is no longer valid. Please sign in again.',
         kind: FajiAuthFailureKind.invalidSession,
+        statusCode: 401,
+        code: _diagnosticValue(
+              backendCode,
+              RegExp(r'^[A-Za-z0-9_.-]{1,80}$'),
+            ) ??
+            'UNAUTHENTICATED',
+        requestId: requestId == 'unavailable' ? null : requestId,
       );
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -421,6 +459,22 @@ class FajiAuthClient {
                     : response.statusCode >= 500
                         ? FajiAuthFailureKind.unavailable
                         : FajiAuthFailureKind.other,
+        statusCode: response.statusCode,
+        code: _diagnosticValue(
+          backendCode,
+          RegExp(r'^[A-Za-z0-9_.-]{1,80}$'),
+        ),
+        requestId: requestId == 'unavailable' ? null : requestId,
+      );
+    }
+    if (response.headers.containsKey('content-type') &&
+        response.bodyBytes.isNotEmpty &&
+        !responseContentType.contains('json')) {
+      throw const FajiAuthException(
+        'The service returned an unsupported response format. Please try again.',
+        kind: FajiAuthFailureKind.invalidResponse,
+        statusCode: 200,
+        code: 'UNSUPPORTED_CONTENT_TYPE',
       );
     }
     if (response.body.isEmpty || response.body == 'null') return null;
@@ -459,7 +513,8 @@ class FajiAuthClient {
     String? reason,
   }) {
     if (!kDebugMode) return;
-    debugPrint('FAJI_AUTH_DIAG stage=$stage method=$method endpoint=$path '
+    final endpoint = path.split('?').first.split('#').first;
+    debugPrint('FAJI_AUTH_DIAG stage=$stage method=$method endpoint=$endpoint '
         'contentType=${contentType ?? '-'} '
         'status=${status ?? '-'} backendCode=${backendCode ?? '-'} '
         'requestId=${requestId ?? '-'} classification=${classification ?? '-'} '
