@@ -218,7 +218,7 @@ class _DeliveryCartScreenState extends State<DeliveryCartScreen> {
                                   height: 80,
                                   width: 120,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) =>
+                                  errorBuilder: (_, _, _) =>
                                       const SizedBox(height: 80),
                                 ),
                                 Padding(

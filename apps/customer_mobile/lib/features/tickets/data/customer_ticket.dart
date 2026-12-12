@@ -7,8 +7,8 @@ class CustomerTicket {
     required this.startsAt,
     required this.endsAt,
     required this.redeemedAt,
-    String? qrToken,
-  }) : _qrToken = qrToken;
+    this._qrToken,
+  });
 
   final String id;
   final String holdId;

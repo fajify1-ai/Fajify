@@ -50,6 +50,22 @@ class WishlistRepository extends ChangeNotifier
     notifyListeners();
   }
 
+  /// Immediately drops cached entries and transport ownership at logout or
+  /// account switching. Late responses from the prior generation are ignored.
+  void clearAccount() {
+    _generation++;
+    _subject = null;
+    _api = null;
+    _entries.clear();
+    _nextOffset = null;
+    _loadError = null;
+    _actionError = null;
+    _pending.clear();
+    _loading = false;
+    _saving = false;
+    notifyListeners();
+  }
+
   List<CustomerWishlistEntry> get entries => List.unmodifiable(_entries);
   @override
   List<WishlistItem> get items =>
@@ -63,6 +79,7 @@ class WishlistRepository extends ChangeNotifier
       _loadError ?? 'Wishlist is unavailable until your account is connected.';
   String get actionError => _actionError ?? '';
 
+  @override
   Future<void> loadForCurrentUser() async {
     final api = _api;
     final subject = _subject;
@@ -132,8 +149,9 @@ class WishlistRepository extends ChangeNotifier
       throw ArgumentError('A catalogue offering UUID is required.');
     }
     final id = requireLiveId(catalogueId, name: 'catalogueId');
-    if (item.isPlaceholder)
+    if (item.isPlaceholder) {
       throw ArgumentError('Only a live catalogue offering can be saved.');
+    }
     if (_pending.contains(id) || isSaved(id)) return;
     await _write(
       id,

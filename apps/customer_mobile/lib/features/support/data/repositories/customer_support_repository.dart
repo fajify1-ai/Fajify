@@ -57,8 +57,9 @@ class CustomerSupportRepository {
     validateRequestKey(requestKey);
     if ((category == SupportCategory.order ||
             category == SupportCategory.reservation) !=
-        (resourceId != null))
+        (resourceId != null)) {
       throw ArgumentError('Only order/reservation cases take a resourceId.');
+    }
     if (resourceId != null) requireLiveId(resourceId);
     return api.request(
       'POST',
@@ -103,7 +104,8 @@ class CustomerSupportRepository {
 }
 
 Map<String, String> _query(int limit, int offset) {
-  if (limit < 1 || limit > 50 || offset < 0 || offset > 10000)
+  if (limit < 1 || limit > 50 || offset < 0 || offset > 10000) {
     throw ArgumentError('Invalid pagination.');
+  }
   return {'limit': '$limit', 'offset': '$offset'};
 }

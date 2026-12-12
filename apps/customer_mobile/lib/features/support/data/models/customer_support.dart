@@ -24,8 +24,9 @@ class CustomerSupportCase {
   factory CustomerSupportCase.fromJson(Object? value) {
     final r = _map(value);
     final resource = r['resourceId'];
-    if (resource != null && resource is! String)
+    if (resource != null && resource is! String) {
       throw const FormatException('Invalid resourceId.');
+    }
     return CustomerSupportCase(
       id: _str(r, 'id'),
       category: decodeStrictEnum(r['category'], const {

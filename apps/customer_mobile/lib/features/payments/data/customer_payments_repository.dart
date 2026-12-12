@@ -20,10 +20,9 @@ typedef CustomerAccountIdentity = Future<String?> Function();
 
 class CustomerPaymentsRepository {
   CustomerPaymentsRepository({
-    required AuthenticatedCustomerRequest request,
-    required CustomerAccountIdentity accountIdentity,
-  }) : _request = request,
-       _accountIdentity = accountIdentity;
+    required this._request,
+    required this._accountIdentity,
+  });
 
   final AuthenticatedCustomerRequest _request;
   final CustomerAccountIdentity _accountIdentity;

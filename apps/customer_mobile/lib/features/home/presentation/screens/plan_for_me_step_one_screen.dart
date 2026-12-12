@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/theme/faji_colors.dart';
 import '../../../plans/presentation/screens/plan_results_screen.dart';
+import '../../../plans/application/planning_preferences.dart';
+import '../../../customer_transactions_screens.dart';
+import '../../../customer_app_services.dart';
 
 enum PlanType {
   date('👩‍❤️‍👨', 'Date'),
@@ -1693,11 +1696,50 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
   void _showPlans() {
     if (_selectedVibes.isEmpty) return;
     widget.flowState.selectedVibes = {..._selectedVibes};
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => PlanResultsScreen(flowState: widget.flowState),
-      ),
-    );
+    final services = CustomerServicesScope.maybeOf(context);
+    final state = widget.flowState;
+    final selectedDate = state.selectedDate;
+    if (services != null && selectedDate != null) {
+      final day = DateTime(
+        selectedDate.year,
+        selectedDate.month,
+        selectedDate.day,
+      );
+      final guests = switch (state.peopleRange) {
+        PeopleRange.oneToTwo => 2,
+        PeopleRange.threeToFive => 5,
+        PeopleRange.sixToTen => 10,
+        PeopleRange.elevenToTwenty => 20,
+        PeopleRange.twentyPlus => 50,
+        null => state.exactPeopleCount ?? 6,
+      };
+      final maxMajor = state.selectedBudget?.max ?? 200000;
+      final preferences = PlanningPreferences(
+        occasion: state.planType?.label ?? 'Plan',
+        budgetMinor: BigInt.from(maxMajor) * BigInt.from(100),
+        currency: 'NGN',
+        guests: guests,
+        startsAfter: day.isAfter(DateTime.now())
+            ? day
+            : DateTime.now().add(const Duration(hours: 1)),
+        startsBefore: day.isAfter(DateTime.now())
+            ? day.add(const Duration(days: 1))
+            : DateTime.now().add(const Duration(days: 1, hours: 1)),
+        location: state.selectedLocation,
+        categories: const [],
+        activityPreferences: state.selectedVibes.map((v) => v.label).toList(),
+      );
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              CustomerPlanRecommendationsScreen(preferences: preferences),
+        ),
+      );
+    } else {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => PlanResultsScreen(flowState: state)),
+      );
+    }
   }
 
   @override

@@ -45,7 +45,7 @@ class ConfirmationScreen extends StatelessWidget {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xffeee)),
+            border: Border.all(color: const Color(0x000ffeee)),
           ),
           child: const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -110,7 +110,7 @@ class ConfirmationScreen extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border.all(color: const Color(0xffeee)),
+        border: Border.all(color: const Color(0x000ffeee)),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(

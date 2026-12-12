@@ -199,7 +199,7 @@ void main() {
         'catalogueId': id,
         'guests': 2,
         'baseMinor': '10',
-        'totalMinor': '12',
+        'totalMinor': '11',
         'currency': 'NGN',
         'addOns': [
           {

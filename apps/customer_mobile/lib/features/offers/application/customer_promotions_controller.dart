@@ -40,8 +40,9 @@ class CustomerPromotionsController extends ChangeNotifier {
       promotions.addAll(page.items.where((item) => ids.add(item.id)));
       nextOffset = page.nextOffset;
     } catch (e) {
-      if (_active(owner, generation))
+      if (_active(owner, generation)) {
         error = e is CustomerApiError ? e.message : 'Unable to load offers.';
+      }
     } finally {
       if (_active(owner, generation)) {
         loading = false;

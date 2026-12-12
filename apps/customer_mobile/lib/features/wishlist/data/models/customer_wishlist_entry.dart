@@ -36,8 +36,9 @@ class CustomerWishlistEntry {
   factory CustomerWishlistEntry.fromJson(Object? value) {
     final row = _object(value);
     final rawMedia = row['media'];
-    if (rawMedia is! List)
+    if (rawMedia is! List) {
       throw const FormatException('Invalid wishlist media.');
+    }
     return CustomerWishlistEntry(
       id: _string(row, 'id'),
       businessId: _string(row, 'businessId'),
@@ -75,8 +76,9 @@ class WishlistMedia {
   factory WishlistMedia.fromJson(Object? value) {
     final row = _object(value);
     final position = row['position'];
-    if (position is! int)
+    if (position is! int) {
       throw const FormatException('Invalid media position.');
+    }
     return WishlistMedia(
       id: _string(row, 'id'),
       url: _string(row, 'url'),

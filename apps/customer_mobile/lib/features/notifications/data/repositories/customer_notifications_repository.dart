@@ -26,8 +26,9 @@ class CustomerNotificationsRepository {
     decode: (json) {
       final row = _map(json);
       final count = row['unread'];
-      if (count is! int || count < 0)
+      if (count is! int || count < 0) {
         throw const FormatException('Invalid unread count.');
+      }
       return count;
     },
   );
@@ -69,8 +70,9 @@ class CustomerNotificationsRepository {
 }
 
 Map<String, String> _pageQuery(int limit, int offset) {
-  if (limit < 1 || limit > 50 || offset < 0 || offset > 10000)
+  if (limit < 1 || limit > 50 || offset < 0 || offset > 10000) {
     throw ArgumentError('Invalid pagination.');
+  }
   return {'limit': '$limit', 'offset': '$offset'};
 }
 

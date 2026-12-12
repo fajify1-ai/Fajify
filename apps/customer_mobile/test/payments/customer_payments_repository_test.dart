@@ -281,7 +281,7 @@ void main() {
       expect(await second, isA<PaidHold>());
       expect(transport.calls.length, 1);
       account = 'customer-b';
-      transport.response = _hold();
+      transport.response = {'items': <Object?>[], 'nextOffset': null};
       final changed = repository.listHolds();
       account = 'customer-c';
       await expectLater(changed, throwsStateError);

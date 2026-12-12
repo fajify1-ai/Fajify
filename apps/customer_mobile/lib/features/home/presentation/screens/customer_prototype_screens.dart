@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/theme/faji_colors.dart';
+import '../../../customer_activity_screens.dart';
 import '../../../auth/presentation/customer_auth_navigation.dart';
 import '../../../home/data/development_discovery_placeholders.dart';
 
@@ -377,199 +378,37 @@ class _EventDetailParticipationScreenState
   }
 }
 
-class BrowsePlansPrototypeScreen extends StatefulWidget {
+class BrowsePlansPrototypeScreen extends StatelessWidget {
   const BrowsePlansPrototypeScreen({super.key});
   @override
-  State<BrowsePlansPrototypeScreen> createState() =>
-      _BrowsePlansPrototypeScreenState();
-}
-
-class _BrowsePlansPrototypeScreenState
-    extends State<BrowsePlansPrototypeScreen> {
-  String budget = 'Under ₦100k';
-  final Map<String, String> guests = {};
-  String? selectedPlanId;
-  @override
-  Widget build(BuildContext context) {
-    final demo = DiscoveryDemoConfiguration.development.isEnabled;
-    const budgets = [
-      'Under ₦100k',
-      'Under ₦500k',
-      'Under ₦50k',
-      'Under ₦1M',
-      'All Plans',
-    ];
-    final plans = demo
-        ? DiscoveryDemoPlaceholders.browsePlans.where(_withinBudget).toList()
-        : const <DemoBrowsePlanPresentation>[];
-    return Scaffold(
-      backgroundColor: FajiColors.background,
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Back',
-          onPressed: () => Navigator.maybePop(context),
-          icon: const Icon(Icons.arrow_back),
-        ),
-        title: const Text(
-          'Browse Plans',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-        ),
-        backgroundColor: FajiColors.background,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 30),
-        children: [
-          SizedBox(
-            height: 54,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: budgets
-                  .map(
-                    (value) => Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: ChoiceChip(
-                        label: Text(value),
-                        selected: budget == value,
-                        onSelected: (_) => setState(() => budget = value),
-                        selectedColor: FajiColors.primary,
-                        labelStyle: TextStyle(
-                          color: budget == value
-                              ? Colors.white
-                              : FajiColors.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        backgroundColor: Colors.white,
-                        side: const BorderSide(
-                          color: FajiColors.primary,
-                          width: 2,
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-          if (demo) const _DemoDisclosure(),
-          if (demo && plans.isEmpty)
-            const _UnavailableInline(
-              message: 'No plans in this range · Try a higher budget filter.',
-            ),
-          if (demo)
-            ...plans.map(
-              (plan) => _BrowsePlanCard(
-                plan: plan,
-                guests: guests[plan.id] ?? '2 people',
-                selected: selectedPlanId == plan.id,
-                onGuests: (value) => setState(() => guests[plan.id] = value),
-                onSelect: () {
-                  setState(() => selectedPlanId = plan.id);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Sample package selected. No reservation was created.',
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          if (!demo)
-            const _UnavailableInline(
-              message: 'Plan catalogue is not connected yet.',
-            ),
-        ],
-      ),
-    );
-  }
-
-  bool _withinBudget(DemoBrowsePlanPresentation plan) {
-    final ceiling = switch (budget) {
-      'Under ₦50k' => 50000,
-      'Under ₦500k' => 500000,
-      'Under ₦1M' => 1000000,
-      'All Plans' => null,
-      _ => 100000,
-    };
-    return ceiling == null || plan.priceNaira <= ceiling;
-  }
+  Widget build(BuildContext context) => const CustomerBrowsePlansScreen();
 }
 
 class NotificationsPrototypeScreen extends StatelessWidget {
   const NotificationsPrototypeScreen({super.key});
   @override
-  Widget build(BuildContext context) => _SampleFeedPage(
-    title: 'Notifications',
-    subtitle: 'Stay up to date with your activity',
-    icon: Icons.notifications_none,
-    rows: const [
-      (
-        'Today',
-        'Booking Confirmed!',
-        'Your reservation at Shiro Lagos on Sep 6 is confirmed. Get ready for an amazing evening.',
-        '2m ago',
-      ),
-      (
-        'Today',
-        'Special Discount Just for You',
-        'Use code DATE10 for 10% off your next date booking. Valid until Sunday!',
-        '1h ago',
-      ),
-      (
-        'Today',
-        'Movie Reminder',
-        'Karate Kid screening tomorrow at 7:30 PM. Don’t forget to pick up your tickets.',
-        '3h ago',
-      ),
-      (
-        'Yesterday',
-        'Someone liked your hangout',
-        'Marcus T. joined your Friday Jazz Night event at Terra Kulture.',
-        'Yesterday 6pm',
-      ),
-      (
-        'Yesterday',
-        'Payment Successful',
-        'Your payment of ₦35,000 for Ilashe Beach Day has been processed successfully.',
-        'Yesterday 2pm',
-      ),
-      (
-        'Earlier',
-        'Welcome to fajify!',
-        'Start planning unforgettable outings. Browse restaurants, parks, beaches and events near you.',
-        '3 days ago',
-      ),
-      (
-        'Earlier',
-        'Leave a Review',
-        'How was your experience at Sky Bar Lagos? Share your thoughts to help others.',
-        '5 days ago',
-      ),
-      (
-        'Earlier',
-        'New Venue Near You',
-        'Ilashe Beach Resort is now on fajify! Perfect for a weekend getaway.',
-        '1 week ago',
-      ),
-    ],
-  );
+  Widget build(BuildContext context) => const CustomerNotificationsScreen();
 }
 
 class OffersPrototypeScreen extends StatelessWidget {
   const OffersPrototypeScreen({super.key});
   @override
-  Widget build(BuildContext context) => _OffersPage();
+  Widget build(BuildContext context) => const CustomerPromotionsScreen();
 }
 
 class InviteFriendsPrototypeScreen extends StatelessWidget {
   const InviteFriendsPrototypeScreen({super.key});
   @override
-  Widget build(BuildContext context) => _InvitePage();
+  Widget build(BuildContext context) =>
+      DiscoveryDemoConfiguration.development.isEnabled
+      ? _InvitePage()
+      : const _Unavailable(title: 'Referrals are unavailable');
 }
 
 class HelpPrototypeScreen extends StatelessWidget {
   const HelpPrototypeScreen({super.key});
   @override
-  Widget build(BuildContext context) => _HelpPage();
+  Widget build(BuildContext context) => const CustomerSupportScreen();
 }
 
 class SettingsPrototypeScreen extends StatefulWidget {
@@ -629,67 +468,84 @@ class _SettingsPrototypeScreenState extends State<SettingsPrototypeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: FajiColors.background,
-    appBar: AppBar(
-      title: const Text('Settings'),
-      backgroundColor: FajiColors.background,
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(18),
-      children: [
-        const _SectionTitle('Preferences'),
-        SwitchListTile(
-          title: const Text('Push notifications'),
-          value: push,
-          onChanged: (value) => setState(() => push = value),
-        ),
-        SwitchListTile(
-          title: const Text('Email updates'),
-          value: email,
-          onChanged: (value) => setState(() => email = value),
-        ),
-        SwitchListTile(
-          title: const Text('Location Services'),
-          value: location,
-          onChanged: (value) => setState(() => location = value),
-        ),
-        const _SectionTitle('App'),
-        ListTile(
-          leading: Icon(Icons.language),
-          title: Text('Language'),
-          trailing: Text(language),
-          onTap: () => _pick(
-            'Language',
-            const ['English', 'Yoruba', 'Igbo', 'Hausa', 'Pidgin', 'French'],
-            language,
-            (value) => setState(() => language = value),
+  Widget build(BuildContext context) =>
+      DiscoveryDemoConfiguration.development.isEnabled
+      ? Scaffold(
+          backgroundColor: FajiColors.background,
+          appBar: AppBar(
+            title: const Text('Settings'),
+            backgroundColor: FajiColors.background,
           ),
-        ),
-        ListTile(
-          leading: Icon(Icons.payments_outlined),
-          title: Text('Currency'),
-          trailing: Text(currency),
-          onTap: () => _pick(
-            'Currency',
-            const ['NGN ₦', 'USD \$', 'GBP £', 'EUR €', 'GHS ₵', 'KES KSh'],
-            currency,
-            (value) => setState(() => currency = value),
+          body: ListView(
+            padding: const EdgeInsets.all(18),
+            children: [
+              const _SectionTitle('Preferences'),
+              SwitchListTile(
+                title: const Text('Push notifications'),
+                value: push,
+                onChanged: (value) => setState(() => push = value),
+              ),
+              SwitchListTile(
+                title: const Text('Email updates'),
+                value: email,
+                onChanged: (value) => setState(() => email = value),
+              ),
+              SwitchListTile(
+                title: const Text('Location Services'),
+                value: location,
+                onChanged: (value) => setState(() => location = value),
+              ),
+              const _SectionTitle('App'),
+              ListTile(
+                leading: Icon(Icons.language),
+                title: Text('Language'),
+                trailing: Text(language),
+                onTap: () => _pick(
+                  'Language',
+                  const [
+                    'English',
+                    'Yoruba',
+                    'Igbo',
+                    'Hausa',
+                    'Pidgin',
+                    'French',
+                  ],
+                  language,
+                  (value) => setState(() => language = value),
+                ),
+              ),
+              ListTile(
+                leading: Icon(Icons.payments_outlined),
+                title: Text('Currency'),
+                trailing: Text(currency),
+                onTap: () => _pick(
+                  'Currency',
+                  const [
+                    'NGN ₦',
+                    'USD \$',
+                    'GBP £',
+                    'EUR €',
+                    'GHS ₵',
+                    'KES KSh',
+                  ],
+                  currency,
+                  (value) => setState(() => currency = value),
+                ),
+              ),
+              const ListTile(
+                leading: Icon(Icons.palette_outlined),
+                title: Text('Appearance'),
+                trailing: Text('System'),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Preferences are stored for this preview session only.',
+                style: TextStyle(color: FajiColors.textSecondary, fontSize: 12),
+              ),
+            ],
           ),
-        ),
-        const ListTile(
-          leading: Icon(Icons.palette_outlined),
-          title: Text('Appearance'),
-          trailing: Text('System'),
-        ),
-        const SizedBox(height: 14),
-        const Text(
-          'Preferences are stored for this preview session only.',
-          style: TextStyle(color: FajiColors.textSecondary, fontSize: 12),
-        ),
-      ],
-    ),
-  );
+        )
+      : const _Unavailable(title: 'Account preferences');
 }
 
 class TransportationPrototypeScreen extends StatelessWidget {
@@ -1418,255 +1274,6 @@ class _Bar extends StatelessWidget {
   );
 }
 
-class _SampleFeedPage extends StatelessWidget {
-  const _SampleFeedPage({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.rows,
-  });
-  final String title, subtitle;
-  final IconData icon;
-  final List<(String, String, String, String)> rows;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: FajiColors.background,
-    appBar: AppBar(
-      title: Text(title),
-      backgroundColor: FajiColors.background,
-      actions: title == 'Notifications'
-          ? [
-              IconButton(
-                tooltip: 'Settings',
-                onPressed: () =>
-                    Navigator.of(context)
-                        .pushNamed(CustomerDestination.settings),
-                icon: const Icon(Icons.settings_outlined),
-              ),
-            ]
-          : null,
-    ),
-    body: DiscoveryDemoConfiguration.development.isEnabled
-        ? ListView(
-            padding: const EdgeInsets.all(18),
-            children: [
-              Text(
-                subtitle,
-                style: const TextStyle(color: FajiColors.textSecondary),
-              ),
-              const SizedBox(height: 14),
-              const _DemoDisclosure(),
-              for (final period in const ['Today', 'Yesterday', 'Earlier']) ...[
-                if (rows.any((row) => row.$1 == period))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10, bottom: 8),
-                    child: Text(
-                      period.toUpperCase(),
-                      style: const TextStyle(
-                        color: FajiColors.textSecondary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                  ),
-                for (final row in rows.where((row) => row.$1 == period))
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(15),
-                    decoration: _card(),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(icon, color: FajiColors.primary),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      row.$2,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                  Text(
-                                    row.$4,
-                                    style: const TextStyle(
-                                      color: FajiColors.textSecondary,
-                                      fontSize: 10,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                row.$3,
-                                style: const TextStyle(
-                                  color: FajiColors.textSecondary,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ],
-          )
-        : const _Unavailable(title: 'This feed is not available'),
-  );
-}
-
-class _OffersPage extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: FajiColors.background,
-    appBar: AppBar(
-      title: const Text('Offers & Promos'),
-      backgroundColor: FajiColors.background,
-    ),
-    body: DiscoveryDemoConfiguration.development.isEnabled
-        ? ListView(
-            padding: const EdgeInsets.all(18),
-            children: [
-              const Text(
-                'Special offers for your next experience',
-                style: TextStyle(color: FajiColors.textSecondary),
-              ),
-              const SizedBox(height: 12),
-              const _DemoDisclosure(),
-              for (final offer in const [
-                (
-                  '10% OFF',
-                  'Get 10% Off on Date Bookings',
-                  'DATE10',
-                  'Book any restaurant or venue for a date and get 10% off your total bill.',
-                  'Expires Aug 31, 2026',
-                ),
-                (
-                  '15% OFF',
-                  'Weekend Special on All Events',
-                  'EVENT15',
-                  'Attend any event on the weekend and enjoy 15% off.',
-                  'Expires Sep 7, 2026',
-                ),
-                (
-                  '₦2,000 OFF',
-                  'Flat ₦2,000 Off on Park Bookings',
-                  'PARK2000',
-                  'Book a park visit and save ₦2,000.',
-                  'Expires Aug 15, 2026',
-                ),
-                (
-                  '20% OFF',
-                  'First Booking Discount',
-                  'NEWFAJIFY',
-                  'Get 20% off your first reservation.',
-                  'One-time use',
-                ),
-              ])
-                Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: FajiColors.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: FajiColors.primary,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              offer.$1,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 25,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              offer.$2,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        offer.$4,
-                        style: const TextStyle(
-                          color: FajiColors.textSecondary,
-                          height: 1.5,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              offer.$3,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1,
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () async {
-                              await Clipboard.setData(
-                                ClipboardData(text: offer.$3),
-                              );
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Preview code copied. It cannot be applied to checkout.',
-                                    ),
-                                  ),
-                                );
-                              }
-                            },
-                            child: const Text('Copy'),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        offer.$5,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: FajiColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          )
-        : const _Unavailable(title: 'Offers are unavailable'),
-  );
-}
-
 class _InvitePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -1876,159 +1483,6 @@ class _HelpPageState extends State<_HelpPage> {
       ],
     ),
   );
-}
-
-class _BrowsePlanCard extends StatelessWidget {
-  const _BrowsePlanCard({
-    required this.plan,
-    required this.guests,
-    required this.selected,
-    required this.onGuests,
-    required this.onSelect,
-  });
-  final DemoBrowsePlanPresentation plan;
-  final String guests;
-  final bool selected;
-  final ValueChanged<String> onGuests;
-  final VoidCallback onSelect;
-  static const peopleOptions = [
-    '1 person',
-    '2 people',
-    '3–4 people',
-    '5–6 people',
-    '7–10 people',
-    '10+ people',
-  ];
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 16),
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(
-        color: selected ? FajiColors.primary : FajiColors.border,
-        width: selected ? 2 : 1,
-      ),
-    ),
-    child: SizedBox(
-      height: 175,
-      child: Row(
-        children: [
-          SizedBox(
-            width: 130,
-            height: double.infinity,
-            child: Image.asset(
-              plan.imageAsset,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const _HeroFallback(),
-            ),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    plan.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final line in plan.inclusions.take(4))
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 2),
-                            child: Text(
-                              '· $line',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                color: FajiColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            isExpanded: true,
-                            value: peopleOptions.contains(guests)
-                                ? guests
-                                : '2 people',
-                            items: peopleOptions
-                                .map(
-                                  (item) => DropdownMenuItem(
-                                    value: item,
-                                    child: Text(
-                                      item,
-                                      style: const TextStyle(fontSize: 10),
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (value) {
-                              if (value != null) onGuests(value);
-                            },
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          _money(plan.priceNaira),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: FajiColors.primary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(
-                    height: 34,
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: onSelect,
-                      style: FilledButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        shape: const StadiumBorder(),
-                      ),
-                      child: Text(
-                        selected ? 'Selected' : 'Book Now',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-  String _money(int amount) =>
-      '₦${amount.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (match) => ',')}';
 }
 
 class _DemoDisclosure extends StatelessWidget {

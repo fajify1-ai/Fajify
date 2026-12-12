@@ -38,10 +38,11 @@ class CustomerSupportController extends ChangeNotifier {
       final result = await repository.detail(id);
       if (!_active(owner, generation)) return null;
       final index = cases.indexWhere((item) => item.id == id);
-      if (index < 0)
+      if (index < 0) {
         cases.insert(0, result);
-      else
+      } else {
         cases[index] = result;
+      }
       notifyListeners();
       return result;
     } catch (e) {

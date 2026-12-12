@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:faji_business/faji_business.dart';
+import 'package:faji_business/core/config.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/faji_colors.dart';
@@ -8,7 +9,8 @@ import '../auth_scope.dart';
 
 /// Business starts with a choice; selecting either action never signs in.
 class BusinessLoginScreen extends StatefulWidget {
-  const BusinessLoginScreen({super.key});
+  const BusinessLoginScreen({super.key, this.config});
+  final BusinessConfig? config;
 
   @override
   State<BusinessLoginScreen> createState() => _BusinessLoginScreenState();
@@ -23,12 +25,16 @@ class _BusinessLoginScreenState extends State<BusinessLoginScreen> {
     if (destination != null) {
       return BusinessApp(
         embedded: true,
+        config: widget.config ?? BusinessConfig.fromBuild,
         initialLocation: destination,
         onExit: () async {
-          final auth = context.getInheritedWidgetOfExactType<AuthScope>()?.notifier;
+          final navigator = Navigator.of(context);
+          final auth = context
+              .getInheritedWidgetOfExactType<AuthScope>()
+              ?.notifier;
           if (auth != null) await auth.restore();
           if (!mounted) return;
-          Navigator.of(context).pop();
+          navigator.pop();
         },
       );
     }

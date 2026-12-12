@@ -25,6 +25,8 @@ abstract final class CustomerDestination {
   static const checkout = '/customer/checkout-preview';
   static const confirmation = '/customer/confirmation-preview';
   static const myTickets = '/customer/my-tickets';
+  static const orders = '/customer/orders';
+  static const savedPlans = '/customer/saved-plans';
   static const orderTracking = '/customer/order-tracking-preview';
   static const notifications = '/customer/notifications';
   static const offers = '/customer/offers';
@@ -50,6 +52,8 @@ abstract final class CustomerDestination {
     checkout,
     confirmation,
     myTickets,
+    orders,
+    savedPlans,
     orderTracking,
     notifications,
     offers,
@@ -69,6 +73,8 @@ abstract final class CustomerDestination {
     checkout,
     confirmation,
     myTickets,
+    orders,
+    savedPlans,
     orderTracking,
   };
 

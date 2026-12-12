@@ -150,7 +150,7 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: const Color(0xffeee)),
+      border: Border.all(color: const Color(0x000ffeee)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,

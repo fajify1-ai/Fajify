@@ -7,6 +7,8 @@ import '../../../../core/theme/faji_colors.dart';
 import '../../../../core/theme/faji_typography.dart';
 import '../../../auth/presentation/auth_scope.dart';
 import '../../../auth/presentation/customer_auth_navigation.dart';
+import '../../../wishlist/data/models/wishlist_item.dart';
+import '../../../wishlist/data/repositories/wishlist_repository.dart';
 import '../../data/development_discovery_placeholders.dart';
 import '../../data/models/discovery_presentations.dart';
 import '../../data/repositories/home_business_repository.dart';
@@ -512,7 +514,12 @@ class _OfferingDetailScreenState extends State<OfferingDetailScreen> {
               )
             : CustomScrollView(
                 slivers: [
-                  SliverToBoxAdapter(child: _OfferingHero(offering: offering)),
+                  SliverToBoxAdapter(
+                    child: _OfferingHero(
+                      offering: offering,
+                      canSave: _demo == null,
+                    ),
+                  ),
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(
@@ -556,8 +563,9 @@ class _OfferingDetailScreenState extends State<OfferingDetailScreen> {
 }
 
 class _OfferingHero extends StatelessWidget {
-  const _OfferingHero({required this.offering});
+  const _OfferingHero({required this.offering, required this.canSave});
   final OfferingDetail offering;
+  final bool canSave;
 
   @override
   Widget build(BuildContext context) {
@@ -623,7 +631,22 @@ class _OfferingHero extends StatelessWidget {
             Positioned(
               top: 52,
               right: 16,
-              child: _EventPriceChip(offering: offering),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _EventPriceChip(offering: offering),
+                  if (canSave) ...[
+                    const SizedBox(width: 8),
+                    _SaveOfferingButton(offering: offering),
+                  ],
+                ],
+              ),
+            ),
+          if (!isEvent && canSave)
+            Positioned(
+              top: safeTop + 10,
+              right: 16,
+              child: _SaveOfferingButton(offering: offering),
             ),
           Positioned(
             left: isEvent ? 18 : 20,
@@ -877,6 +900,57 @@ class _EventPriceChip extends StatelessWidget {
           fontWeight: FontWeight.w700,
         ),
       ),
+    );
+  }
+}
+
+class _SaveOfferingButton extends StatelessWidget {
+  const _SaveOfferingButton({required this.offering});
+
+  final OfferingDetail offering;
+
+  @override
+  Widget build(BuildContext context) {
+    final repository = WishlistRepository.instance;
+    return AnimatedBuilder(
+      animation: repository,
+      builder: (context, _) {
+        final saved = repository.isSaved(offering.id);
+        return IconButton(
+          tooltip: saved ? 'Remove from wishlist' : 'Save to wishlist',
+          onPressed: repository.isSaving
+              ? null
+              : () async {
+                  final item = WishlistItem(
+                    id: offering.id,
+                    sourceId: offering.id,
+                    sourceType: WishlistSourceType.business,
+                    businessId: offering.businessId,
+                    title: offering.name,
+                    imageUrl: offering.media.isEmpty
+                        ? ''
+                        : offering.media.first.url,
+                    category: offering.kind.name,
+                    location: offering.branchName,
+                    price: int.tryParse(offering.priceMinor),
+                    rating: null,
+                    isPlaceholder: false,
+                    createdAt: DateTime.now(),
+                    catalogueId: offering.id,
+                  );
+                  try {
+                    await repository.toggle(item);
+                  } catch (_) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(repository.actionError)),
+                      );
+                    }
+                  }
+                },
+          icon: Icon(saved ? Icons.favorite : Icons.favorite_border),
+        );
+      },
     );
   }
 }

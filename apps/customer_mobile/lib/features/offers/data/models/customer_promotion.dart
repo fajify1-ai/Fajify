@@ -17,8 +17,9 @@ class CustomerPromotion {
   final DateTime expiresAt;
   bool get isExpired => !expiresAt.isAfter(DateTime.now().toUtc());
   factory CustomerPromotion.fromJson(Object? value) {
-    if (value is! Map)
+    if (value is! Map) {
       throw const FormatException('Expected promotion object.');
+    }
     final row = value.map((k, v) => MapEntry('$k', v));
     String str(String key) {
       final item = row[key];

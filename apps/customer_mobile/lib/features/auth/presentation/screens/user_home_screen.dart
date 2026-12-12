@@ -133,7 +133,9 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_maybeLoadMore);
-    WishlistRepository.instance.loadForCurrentUser();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) WishlistRepository.instance.loadForCurrentUser();
+    });
     _loadBusinesses(const HomeDiscoveryQuery());
     if (widget.demoConfiguration.isEnabled && !_presentationDisclosureShown) {
       _presentationDisclosureShown = true;

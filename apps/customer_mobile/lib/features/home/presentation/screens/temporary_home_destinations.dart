@@ -25,7 +25,14 @@ class _WishlistScreenState extends State<WishlistScreen> {
   @override
   void initState() {
     super.initState();
-    _load = WishlistRepository.instance.loadForCurrentUser();
+    _load = Future<void>.value();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final load = WishlistRepository.instance.loadForCurrentUser();
+      setState(() {
+        _load = load;
+      });
+    });
   }
 
   @override
@@ -41,9 +48,7 @@ class _WishlistScreenState extends State<WishlistScreen> {
               items: WishlistRepository.instance.items,
               loading: snapshot.connectionState != ConnectionState.done,
               error: WishlistRepository.instance.loadError,
-              onRetry: () => setState(
-                () => _load = WishlistRepository.instance.loadForCurrentUser(),
-              ),
+              onRetry: _retry,
               onOpen: (item) => _showItemMessage(context, item),
             ),
           ),
@@ -53,6 +58,13 @@ class _WishlistScreenState extends State<WishlistScreen> {
       HomeNavItem.wishlist,
     ),
   );
+
+  void _retry() {
+    final load = WishlistRepository.instance.loadForCurrentUser();
+    setState(() {
+      _load = load;
+    });
+  }
 
   void _showItemMessage(BuildContext context, WishlistItem item) {
     final action = switch (item.sourceType) {
@@ -870,9 +882,12 @@ class ProfileScreen extends StatelessWidget {
     backgroundColor: FajiColors.background,
     body: _withNavigation(
       CustomerProfileContent(
-        onTickets: () => Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(builder: (_) => const BookingsScreen()),
-        ),
+        onTickets: () =>
+            Navigator.of(context).pushNamed(CustomerDestination.myTickets),
+        onOrders: () =>
+            Navigator.of(context).pushNamed(CustomerDestination.orders),
+        onSavedPlans: () =>
+            Navigator.of(context).pushNamed(CustomerDestination.savedPlans),
         onOffers: () =>
             Navigator.of(context).pushNamed(CustomerDestination.offers),
         onInviteFriends: () =>

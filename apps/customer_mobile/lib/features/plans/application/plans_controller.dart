@@ -106,6 +106,19 @@ class PackageSelectionController extends ChangeNotifier {
   QuoteLoadState state = QuoteLoadState.idle;
   Object? error;
   int _generation = 0;
+  void clearForAccountSwitch() {
+    _generation++;
+    package = null;
+    availableAddons = const [];
+    guests = 1;
+    startsAt = null;
+    selectedAddons.clear();
+    quote = null;
+    error = null;
+    state = QuoteLoadState.idle;
+    notifyListeners();
+  }
+
   void selectPackage(
     PlanPackage value, {
     List<PackageAddon> addons = const [],
@@ -194,16 +207,5 @@ class PackageSelectionController extends ChangeNotifier {
       state = QuoteLoadState.error;
       notifyListeners();
     }
-  }
-
-  void clearForAccountSwitch() {
-    _generation++;
-    package = null;
-    availableAddons = const [];
-    selectedAddons.clear();
-    quote = null;
-    error = null;
-    state = QuoteLoadState.idle;
-    notifyListeners();
   }
 }

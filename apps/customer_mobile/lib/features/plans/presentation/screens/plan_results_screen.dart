@@ -42,7 +42,9 @@ class _PlanResultsScreenState extends State<PlanResultsScreen> {
   @override
   void initState() {
     super.initState();
-    WishlistRepository.instance.loadForCurrentUser();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) WishlistRepository.instance.loadForCurrentUser();
+    });
     _recommendations = _loadRecommendations();
   }
 

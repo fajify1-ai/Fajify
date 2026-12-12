@@ -23,8 +23,9 @@ class CustomerNotification {
   factory CustomerNotification.fromJson(Object? value) {
     final row = _obj(value);
     final readAt = row['readAt'];
-    if (readAt != null && readAt is! String)
+    if (readAt != null && readAt is! String) {
       throw const FormatException('Invalid readAt.');
+    }
     return CustomerNotification(
       id: _str(row, 'id'),
       resourceType: decodeStrictEnum(row['resourceType'], const {
@@ -56,8 +57,9 @@ class CustomerSupportNotice {
   factory CustomerSupportNotice.fromJson(Object? value) {
     final row = _obj(value);
     final readAt = row['readAt'];
-    if (readAt != null && readAt is! String)
+    if (readAt != null && readAt is! String) {
       throw const FormatException('Invalid readAt.');
+    }
     return CustomerSupportNotice(
       id: _str(row, 'id'),
       caseId: _str(row, 'caseId'),

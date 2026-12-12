@@ -117,31 +117,33 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         ),
         const SizedBox(height: 12),
         _panel(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Payment Method',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              for (final option in const [
-                ('card', 'Credit / Debit Card', 'Visa · Mastercard'),
-                ('transfer', 'Bank Transfer', 'Secure bank transfer'),
-                ('wallet', 'Fajify Wallet', 'Balance payment'),
-              ])
-                RadioListTile<String>(
-                  contentPadding: EdgeInsets.zero,
-                  activeColor: _red,
-                  value: option.$1,
-                  groupValue: _payment,
-                  onChanged: (v) => setState(() => _payment = v!),
-                  title: Text(option.$2),
-                  subtitle: Text(
-                    option.$3,
-                    style: const TextStyle(fontSize: 12),
-                  ),
+          RadioGroup<String>(
+            groupValue: _payment,
+            onChanged: (value) => setState(() => _payment = value ?? _payment),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Payment Method',
+                  style: TextStyle(fontWeight: FontWeight.w800),
                 ),
-            ],
+                for (final option in const [
+                  ('card', 'Credit / Debit Card', 'Visa · Mastercard'),
+                  ('transfer', 'Bank Transfer', 'Secure bank transfer'),
+                  ('wallet', 'Fajify Wallet', 'Balance payment'),
+                ])
+                  RadioListTile<String>(
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: _red,
+                    value: option.$1,
+                    title: Text(option.$2),
+                    subtitle: Text(
+                      option.$3,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 10),
@@ -178,7 +180,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
       color: Colors.white,
-      border: Border.all(color: const Color(0xffeee)),
+      border: Border.all(color: const Color(0x000ffeee)),
       borderRadius: BorderRadius.circular(18),
     ),
     child: Material(

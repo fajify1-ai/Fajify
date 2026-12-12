@@ -65,7 +65,7 @@ class MockTransport implements AuthenticatedCustomerTransport {
     Map<String, dynamic>?,
     String?,
   )
-  handler = (_, __, ___, ____, _____) => null;
+  handler = (_, _, _, _, _) => null;
   @override
   Future<T> request<T>(
     String method,
@@ -94,7 +94,7 @@ void main() {
       'wishlist decoder identifies a catalogue offering and paginates',
       () async {
         final api = MockTransport()
-          ..handler = (_, __, ___, ____, _____) => {
+          ..handler = (_, _, _, _, _) => {
             'items': [entry],
             'nextOffset': 20,
           };
@@ -118,7 +118,7 @@ void main() {
       'wishlist save and remove use offering UUID with empty bodies',
       () async {
         final api = MockTransport()
-          ..handler = (method, _, __, ___, ____) => method == 'GET'
+          ..handler = (method, _, _, _, _) => method == 'GET'
               ? {
                   'items': [entry],
                   'nextOffset': null,
@@ -156,7 +156,7 @@ void main() {
     );
     test('notification read uses typed reservation/order reference and exact route', () async {
       final api = MockTransport()
-        ..handler = (_, __, ___, ____, _____) => notification;
+        ..handler = (_, _, _, _, _) => notification;
       final repo = CustomerNotificationsRepository(api);
       final item = await repo.markRead(uuid);
       expect(item.resourceType, CustomerNotificationResourceType.reservation);
@@ -172,7 +172,7 @@ void main() {
       'support case and replies carry backend request keys exactly once',
       () async {
         final api = MockTransport()
-          ..handler = (_, __, ___, ____, _____) => supportCase;
+          ..handler = (_, _, _, _, _) => supportCase;
         final repo = CustomerSupportRepository(api);
         await repo.create(
           requestKey: 'create_001',
@@ -182,7 +182,7 @@ void main() {
         );
         expect(api.calls.single.body?['requestKey'], 'create_001');
         expect(api.calls.single.key, 'create_001');
-        api.handler = (_, __, ___, ____, _____) => {
+        api.handler = (_, _, _, _, _) => {
           'id': uuid,
           'body': 'Reply',
           'createdAt': '2026-01-01T10:00:00Z',
@@ -196,7 +196,7 @@ void main() {
       'support details, messages and closure use owner-scoped paths',
       () async {
         final api = MockTransport()
-          ..handler = (method, path, _, __, ___) {
+          ..handler = (method, path, _, _, _) {
             if (method == 'GET' && path.last != 'messages') return supportCase;
             if (method == 'GET') {
               return {
@@ -229,7 +229,7 @@ void main() {
       'promotion paging decodes server content and rejects malformed cursor',
       () async {
         final api = MockTransport()
-          ..handler = (_, __, ___, ____, _____) => {
+          ..handler = (_, _, _, _, _) => {
             'items': [
               {
                 'id': uuid,
@@ -257,7 +257,7 @@ void main() {
     );
     test('support notice uses support-notifications route and includes case reference', () async {
       final api = MockTransport()
-        ..handler = (_, __, ___, ____, _____) => {
+        ..handler = (_, _, _, _, _) => {
           'items': [],
           'nextOffset': null,
         };
@@ -275,10 +275,10 @@ void main() {
           'createdAt': '2026-01-01T10:00:00Z',
         };
         final api = MockTransport()
-          ..handler = (_, __, ___, ____, _____) => {'unread': 3};
+          ..handler = (_, _, _, _, _) => {'unread': 3};
         final repository = CustomerNotificationsRepository(api);
         expect(await repository.unreadCount(), 3);
-        api.handler = (_, __, ___, ____, _____) => notice;
+        api.handler = (_, _, _, _, _) => notice;
         final read = await repository.markSupportNoticeRead(uuid);
         expect(read.caseId, uuid);
         expect(api.calls.last.path, [
@@ -307,7 +307,7 @@ void main() {
       'network errors propagate without retrying a non-idempotent write',
       () async {
         final api = MockTransport()
-          ..handler = (_, __, ___, ____, _____) => throw const CustomerApiError(
+          ..handler = (_, _, _, _, _) => throw const CustomerApiError(
             CustomerApiErrorKind.network,
             message: 'offline',
           );
@@ -328,7 +328,7 @@ void main() {
       () async {
         final api = MockTransport();
         final pending = Completer<Object?>();
-        api.handler = (_, __, ___, ____, _____) => pending.future;
+        api.handler = (_, _, _, _, _) => pending.future;
         final controller = CustomerNotificationsController(
           CustomerNotificationsRepository(api),
         );
@@ -348,8 +348,8 @@ void main() {
       'demonstration resource identifiers are rejected before request',
       () async {
         final api = MockTransport();
-        await expectLater(
-          CustomerSupportRepository(api).detail('demo-case'),
+        expect(
+          () => CustomerSupportRepository(api).detail('demo-case'),
           throwsArgumentError,
         );
         expect(api.calls, isEmpty);

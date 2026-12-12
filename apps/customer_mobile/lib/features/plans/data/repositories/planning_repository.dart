@@ -100,28 +100,65 @@ class PlanRecommendationPage {
 class CustomerPlanningRepository {
   CustomerPlanningRepository(this.transport);
   final AuthenticatedCustomerTransport transport;
+  Future<CustomerSavedPlanPage> list({int limit = 20, int offset = 0}) async {
+    if (limit < 1 || limit > 50 || offset < 0 || offset > 10000) {
+      throw ArgumentError('Invalid page.');
+    }
+    return transport.request(
+      'GET',
+      ['plans'],
+      queryParameters: {'limit': '$limit', 'offset': '$offset'},
+      decode: CustomerSavedPlanPage.fromJson,
+    );
+  }
+
+  Future<SavedCustomerPlan> get(String id) => transport.request('GET', [
+    'plans',
+    _id(id),
+  ], decode: SavedCustomerPlan.fromJson);
+  Future<SavedCustomerPlan> update(
+    String id,
+    PlanningPreferences p, {
+    required int revision,
+  }) {
+    p.validate();
+    return transport.request(
+      'PUT',
+      ['plans', _id(id)],
+      body: {..._body(p), 'revision': revision},
+      decode: SavedCustomerPlan.fromJson,
+    );
+  }
+
+  Future<SavedCustomerPlan> archive(String id) => transport.request('POST', [
+    'plans',
+    _id(id),
+    'archive',
+  ], decode: SavedCustomerPlan.fromJson);
   Future<SavedCustomerPlan> create(PlanningPreferences p) {
     p.validate();
     return transport.request(
       'POST',
       ['plans'],
-      body: {
-        'occasion': _required(p.occasion, 'occasion'),
-        'budgetMinor': '${p.budgetMinor}',
-        'currency': p.currency,
-        'guests': p.guests,
-        'startsAfter': p.startsAfter.toUtc().toIso8601String(),
-        'startsBefore': p.startsBefore.toUtc().toIso8601String(),
-        if (p.location != null) 'location': p.location,
-        if (p.latitude != null) 'latitude': p.latitude,
-        if (p.longitude != null) 'longitude': p.longitude,
-        if (p.radiusKm != null) 'radiusKm': p.radiusKm,
-        'categories': p.categories,
-        'attributes': p.activityPreferences,
-      },
+      body: _body(p),
       decode: SavedCustomerPlan.fromJson,
     );
   }
+
+  Map<String, dynamic> _body(PlanningPreferences p) => {
+    'occasion': _required(p.occasion, 'occasion'),
+    'budgetMinor': '${p.budgetMinor}',
+    'currency': p.currency,
+    'guests': p.guests,
+    'startsAfter': p.startsAfter.toUtc().toIso8601String(),
+    'startsBefore': p.startsBefore.toUtc().toIso8601String(),
+    if (p.location != null) 'location': p.location,
+    if (p.latitude != null) 'latitude': p.latitude,
+    if (p.longitude != null) 'longitude': p.longitude,
+    if (p.radiusKm != null) 'radiusKm': p.radiusKm,
+    'categories': p.categories,
+    'attributes': p.activityPreferences,
+  };
 
   Future<PlanRecommendationPage> recommendations(String planId) async {
     requireLiveId(planId);
@@ -149,6 +186,28 @@ class CustomerPlanningRepository {
       },
     );
   }
+}
+
+class CustomerSavedPlanPage {
+  const CustomerSavedPlanPage(this.items, this.nextOffset);
+  final List<SavedCustomerPlan> items;
+  final int? nextOffset;
+  factory CustomerSavedPlanPage.fromJson(Object? value) {
+    final m = _obj(value), raw = m['items'], next = m['nextOffset'];
+    if (raw is! List || (next != null && (next is! int || next < 1))) {
+      throw const FormatException('Invalid saved-plan page.');
+    }
+    return CustomerSavedPlanPage(
+      List.unmodifiable(raw.map(SavedCustomerPlan.fromJson)),
+      next as int?,
+    );
+  }
+}
+
+String _id(String value) {
+  requireLiveId(value);
+  if (!isUuid(value)) throw ArgumentError.value(value, 'id');
+  return value;
 }
 
 Map<String, dynamic> _obj(Object? v) {

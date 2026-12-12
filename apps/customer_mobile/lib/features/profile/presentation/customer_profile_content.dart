@@ -12,6 +12,8 @@ class CustomerProfileContent extends StatefulWidget {
   const CustomerProfileContent({
     super.key,
     this.onTickets,
+    this.onOrders,
+    this.onSavedPlans,
     this.onOffers,
     this.onInviteFriends,
     this.onNotifications,
@@ -20,6 +22,8 @@ class CustomerProfileContent extends StatefulWidget {
   });
 
   final VoidCallback? onTickets;
+  final VoidCallback? onOrders;
+  final VoidCallback? onSavedPlans;
   final VoidCallback? onOffers;
   final VoidCallback? onInviteFriends;
   final VoidCallback? onNotifications;
@@ -174,6 +178,18 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
   Widget _menuCard(BuildContext context) {
     final rows =
         <({IconData icon, String label, bool active, VoidCallback? onTap})>[
+          (
+            icon: Icons.event_note_outlined,
+            label: 'Saved Plans',
+            active: widget.onSavedPlans != null,
+            onTap: widget.onSavedPlans,
+          ),
+          (
+            icon: Icons.receipt_long_outlined,
+            label: 'My Orders',
+            active: widget.onOrders != null,
+            onTap: widget.onOrders,
+          ),
           (
             icon: Icons.confirmation_number_outlined,
             label: 'My Tickets',

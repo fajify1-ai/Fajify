@@ -79,7 +79,7 @@ class _CartScreenState extends State<CartScreen> {
                     width: 58,
                     height: 58,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox(
+                    errorBuilder: (_, _, _) => const SizedBox(
                       width: 58,
                       height: 58,
                       child: Icon(Icons.card_giftcard),

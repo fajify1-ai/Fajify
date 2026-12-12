@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/faji_colors.dart';
 import '../../../../core/theme/faji_typography.dart';
 import '../../../auth/presentation/customer_auth_navigation.dart';
+import '../../../customer_app_services.dart';
+import '../../../bookings/data/models/customer_reservation.dart';
+import '../../../bookings/data/repositories/customer_reservation_repository.dart';
 import '../../data/models/discovery_presentations.dart';
 import '../../data/development_discovery_placeholders.dart';
 
@@ -29,6 +34,7 @@ class _CustomerSelectionHandoffScreenState
   int _guests = 2;
   DateTime _date = DateTime.now().add(const Duration(days: 1));
   String? _time = '6:00 PM';
+  ReservationRequest? _pendingReservation;
 
   CustomerSelectionHandoff get handoff => widget.handoff;
   bool get _demoEnabled =>
@@ -36,6 +42,19 @@ class _CustomerSelectionHandoffScreenState
   bool get _reservation =>
       handoff.action == CustomerSelectionAction.venueReservation ||
       handoff.action == CustomerSelectionAction.serviceReservation;
+
+  bool get _liveFreeServiceReservation =>
+      !handoff.isPlaceholder &&
+      handoff.action == CustomerSelectionAction.serviceReservation &&
+      handoff.slotId != null &&
+      handoff.priceMinor == '0' &&
+      CustomerServicesScope.maybeOf(context)?.subject != null;
+
+  bool get _liveProductOrder =>
+      !handoff.isPlaceholder &&
+      handoff.action == CustomerSelectionAction.productOrder &&
+      handoff.offeringId != null &&
+      CustomerServicesScope.maybeOf(context)?.subject != null;
 
   @override
   void initState() {
@@ -156,7 +175,11 @@ class _CustomerSelectionHandoffScreenState
             ),
             _BottomAction(
               label: _action,
-              enabled: _demoEnabled && (!_reservation || _time != null),
+            enabled:
+                (_demoEnabled ||
+                    _liveFreeServiceReservation ||
+                    _liveProductOrder) &&
+                (!_reservation || _time != null),
               onPressed: () => _continue(
                 MoneyPresentation.tryParse(
                   total?.toString(),
@@ -188,6 +211,14 @@ class _CustomerSelectionHandoffScreenState
   }
 
   void _continue(String? price) {
+    if (_liveProductOrder) {
+      unawaited(_addLiveProductToCart());
+      return;
+    }
+    if (_liveFreeServiceReservation) {
+      unawaited(_createLiveFreeReservation());
+      return;
+    }
     if (handoff.action == CustomerSelectionAction.productOrder) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -208,6 +239,120 @@ class _CustomerSelectionHandoffScreenState
           unitPrice: price,
         ),
       ),
+    );
+  }
+
+  Future<void> _addLiveProductToCart() async {
+    final services = CustomerServicesScope.maybeOf(context);
+    final subject = services?.subject;
+    if (services == null || subject == null) return;
+    try {
+      if (services.cart.cart == null) {
+        await services.cart.load(subject);
+      }
+      if (services.cart.cart == null) {
+        _showTransactionError(
+          services.cart.errorMessage ?? 'Cart is still loading. Retry shortly.',
+        );
+        return;
+      }
+      await services.cart.add(handoff.offeringId!, quantity: _quantity);
+      if (!mounted) return;
+      if (services.cart.errorMessage != null) {
+        _showTransactionError(services.cart.errorMessage!);
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Added to your cart. Server pricing was refreshed.')),
+      );
+      Navigator.of(context).pushNamed<void>(CustomerDestination.cart);
+    } catch (error) {
+      if (mounted) _showTransactionError('$error');
+    }
+  }
+
+  Future<void> _createLiveFreeReservation() async {
+    final services = CustomerServicesScope.maybeOf(context);
+    final availabilityId = handoff.slotId;
+    if (services == null || availabilityId == null) return;
+    final pending = _pendingReservation;
+    if (pending != null) {
+      await _submitLiveFreeReservation(services, pending);
+      return;
+    }
+    final name = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Guest details'),
+        content: TextField(
+          controller: name,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Guest name'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Confirm reservation')),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted) {
+      name.dispose();
+      return;
+    }
+    final guestName = name.text.trim();
+    name.dispose();
+    if (guestName.isEmpty) {
+      _showTransactionError('Enter the guest name to continue.');
+      return;
+    }
+    try {
+      final request = ReservationRequest(
+        requestKey: 'reservation_${DateTime.now().microsecondsSinceEpoch}',
+        availabilityId: availabilityId,
+        guests: _guests,
+        guestName: guestName,
+      );
+      _pendingReservation = request;
+      await _submitLiveFreeReservation(services, request);
+    } catch (error) {
+      if (mounted) _showTransactionError('$error');
+    }
+  }
+
+  Future<void> _submitLiveFreeReservation(
+    CustomerAppServices services,
+    ReservationRequest request,
+  ) async {
+    try {
+      final record = await services.reservation.create(request);
+      if (!mounted) return;
+      if (!record.isConfirmed) {
+        _showTransactionError('The server did not confirm this reservation.');
+        return;
+      }
+      _pendingReservation = null;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Reservation confirmed · ${record.id}')),
+      );
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (error is ReservationFailure && !error.ambiguous) {
+        _pendingReservation = null;
+      }
+      if (mounted) {
+        _showTransactionError(
+          error is ReservationFailure && error.ambiguous
+              ? 'The result is not known yet. Retry this same reservation to reconcile it.'
+              : '$error',
+        );
+      }
+    }
+  }
+
+  void _showTransactionError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
     );
   }
 }

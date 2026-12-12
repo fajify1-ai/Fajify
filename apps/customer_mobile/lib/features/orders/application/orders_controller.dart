@@ -82,7 +82,10 @@ class OrdersController extends ChangeNotifier {
         offset: offset,
       );
       if (generation != _generation || subject != accountSubject) return;
-      history = page.items;
+      final combined = offset == 0 ? <CustomerOrder>[] : [...history];
+      final seen = combined.map((item) => item.id).toSet();
+      combined.addAll(page.items.where((item) => seen.add(item.id)));
+      history = List.unmodifiable(combined);
       nextOffset = page.nextOffset;
     } catch (error) {
       if (generation == _generation) errorMessage = _message(error);

@@ -8,8 +8,9 @@ class CustomerPromotionsRepository {
     int limit = 20,
     int offset = 0,
   }) {
-    if (limit < 1 || limit > 50 || offset < 0 || offset > 10000)
+    if (limit < 1 || limit > 50 || offset < 0 || offset > 10000) {
       throw ArgumentError('Invalid pagination.');
+    }
     return api.request(
       'GET',
       ['customer', 'promotions'],

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/customer_api/customer_api.dart' show requireLiveId;
 import '../data/cart_models.dart';
 import '../data/cart_repository.dart';
 import '../data/customer_api_transport.dart';
@@ -39,15 +40,16 @@ class CartController extends ChangeNotifier {
     base,
     items,
   ) {
-    if (base.quotes.every((quote) => quote.catalogueId != catalogueId)) {
+    final liveId = requireLiveId(catalogueId, name: 'catalogueId');
+    if (!isUuid(liveId)) {
       throw const CustomerApiException(
         CustomerApiFailureKind.validation,
-        'Choose a currently quoted product before adding it.',
+        'Choose a valid live product before adding it.',
       );
     }
-    final index = items.indexWhere((line) => line.catalogueId == catalogueId);
+    final index = items.indexWhere((line) => line.catalogueId == liveId);
     if (index < 0) {
-      items.add(CartLine(catalogueId: catalogueId, quantity: quantity));
+      items.add(CartLine(catalogueId: liveId, quantity: quantity));
     } else {
       final updated = items[index].quantity + quantity;
       items[index] = CartLine(catalogueId: catalogueId, quantity: updated);
@@ -70,13 +72,14 @@ class CartController extends ChangeNotifier {
     } else if (index >= 0) {
       items[index] = CartLine(catalogueId: catalogueId, quantity: quantity);
     } else {
-      if (base.quotes.every((quote) => quote.catalogueId != catalogueId)) {
+      final liveId = requireLiveId(catalogueId, name: 'catalogueId');
+      if (!isUuid(liveId)) {
         throw const CustomerApiException(
           CustomerApiFailureKind.validation,
-          'Choose a currently quoted product before adding it.',
+          'Choose a valid live product before adding it.',
         );
       }
-      items.add(CartLine(catalogueId: catalogueId, quantity: quantity));
+      items.add(CartLine(catalogueId: liveId, quantity: quantity));
     }
   });
 

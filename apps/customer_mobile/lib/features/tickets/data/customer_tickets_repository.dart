@@ -3,10 +3,9 @@ import 'customer_ticket.dart';
 
 class CustomerTicketsRepository {
   const CustomerTicketsRepository({
-    required AuthenticatedCustomerRequest request,
-    required CustomerAccountIdentity accountIdentity,
-  }) : _request = request,
-       _accountIdentity = accountIdentity;
+    required this._request,
+    required this._accountIdentity,
+  });
 
   final AuthenticatedCustomerRequest _request;
   final CustomerAccountIdentity _accountIdentity;

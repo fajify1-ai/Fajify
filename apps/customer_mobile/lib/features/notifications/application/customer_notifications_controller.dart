@@ -114,8 +114,9 @@ class CustomerNotificationsController extends ChangeNotifier {
       final i = notifications.indexWhere((item) => item.id == id);
       final wasUnread = i >= 0 && notifications[i].readAt == null;
       if (i >= 0) notifications[i] = result;
-      if (wasUnread && result.readAt != null && unread != null)
+      if (wasUnread && result.readAt != null && unread != null) {
         unread = unread! > 0 ? unread! - 1 : 0;
+      }
     } catch (e) {
       if (_active(owner, generation)) error = _error(e);
     } finally {
