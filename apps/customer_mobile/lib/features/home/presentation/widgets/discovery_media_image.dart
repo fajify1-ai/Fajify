@@ -10,12 +10,14 @@ class DiscoveryMediaImage extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.borderRadius = 0,
     this.semanticLabel,
+    this.showLoadingIndicator = true,
   });
 
   final DiscoveryMedia? media;
   final BoxFit fit;
   final double borderRadius;
   final String? semanticLabel;
+  final bool showLoadingIndicator;
 
   @override
   Widget build(BuildContext context) {
@@ -37,8 +39,13 @@ class DiscoveryMediaImage extends StatelessWidget {
             safeMedia.url,
             fit: fit,
             semanticLabel: label?.isEmpty == true ? null : label,
-            loadingBuilder: (context, child, progress) =>
-                progress == null ? child : const _MediaFallback(loading: true),
+            loadingBuilder: (context, child, progress) {
+              if (progress == null) return child;
+              if (!showLoadingIndicator) {
+                return const ColoredBox(color: FajiColors.background);
+              }
+              return const _MediaFallback(loading: true);
+            },
             errorBuilder: (_, _, _) => const _MediaFallback(),
           );
     if (borderRadius <= 0) return image;

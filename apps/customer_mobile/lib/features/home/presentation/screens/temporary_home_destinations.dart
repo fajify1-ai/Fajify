@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/faji_colors.dart';
 import '../../../auth/presentation/screens/user_home_screen.dart';
+import '../../../auth/presentation/customer_auth_navigation.dart';
 import '../../../bookings/data/repositories/booking_repository.dart';
 import '../../../bookings/data/models/confirmed_booking.dart';
 import '../../../bookings/presentation/screens/booking_ticket_screen.dart';
@@ -9,6 +10,7 @@ import '../widgets/floating_home_nav.dart';
 import '../../../wishlist/data/models/wishlist_item.dart';
 import '../../../wishlist/data/repositories/wishlist_repository.dart';
 import '../../../profile/presentation/customer_profile_content.dart';
+import 'customer_prototype_screens.dart';
 
 class WishlistScreen extends StatefulWidget {
   const WishlistScreen({super.key});
@@ -871,6 +873,15 @@ class ProfileScreen extends StatelessWidget {
         onTickets: () => Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(builder: (_) => const BookingsScreen()),
         ),
+        onOffers: () =>
+            Navigator.of(context).pushNamed(CustomerDestination.offers),
+        onInviteFriends: () =>
+            Navigator.of(context).pushNamed(CustomerDestination.inviteFriends),
+        onNotifications: () =>
+            Navigator.of(context).pushNamed(CustomerDestination.notifications),
+        onHelp: () => Navigator.of(context).pushNamed(CustomerDestination.help),
+        onSettings: () =>
+            Navigator.of(context).pushNamed(CustomerDestination.settings),
       ),
       context,
       HomeNavItem.profile,
@@ -888,8 +899,7 @@ class PlanForMeScreen extends StatelessWidget {
 class BrowsePlansScreen extends StatelessWidget {
   const BrowsePlansScreen({super.key});
   @override
-  Widget build(BuildContext context) =>
-      const _TemporaryScreen(title: 'Browse Plans');
+  Widget build(BuildContext context) => const BrowsePlansPrototypeScreen();
 }
 
 class _TemporaryScreen extends StatelessWidget {

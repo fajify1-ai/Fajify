@@ -26,9 +26,9 @@ void main() {
       for (final record in DiscoveryDemoPlaceholders.venues) {
         expect(record.isPlaceholder, isTrue);
         expect(record.summary.id, startsWith('demo-venue-'));
-        expect(record.presentation.priceLabel, startsWith('Demo · '));
-        expect(record.presentation.statusLabel, startsWith('Demo · '));
-        expect(record.presentation.ratingLabel, startsWith('Demo rating · '));
+        expect(record.presentation.priceLabel, isNot(startsWith('Demo · ')));
+        expect(record.presentation.statusLabel, isNot(startsWith('Demo · ')));
+        expect(record.presentation.ratingLabel, isNot(startsWith('Demo rating · ')));
         expect(record.summary.businessId, startsWith('demo-business-'));
         expect(record.detail.id, record.summary.id);
         expect(record.detail.businessId, record.summary.businessId);

@@ -16,6 +16,8 @@ import '../../domain/services/plan_recommendation_service.dart';
 import '../widgets/recommendation_card.dart';
 import '../../data/models/plan_option.dart';
 import '../../../wishlist/data/repositories/wishlist_repository.dart';
+import '../../data/data_sources/placeholder_plan_data.dart';
+import '../../../home/data/development_discovery_placeholders.dart';
 
 class PlanResultsScreen extends StatefulWidget {
   const PlanResultsScreen({
@@ -45,11 +47,25 @@ class _PlanResultsScreenState extends State<PlanResultsScreen> {
   }
 
   Future<PlanRecommendationResult> _loadRecommendations() async {
-    final plans = await _repository.loadAvailablePlans();
+    // Plan API has not been provided. In an explicitly opted-in debug build,
+    // show the response-shaped sample catalogue without issuing a request.
+    // An injected repository always remains authoritative and its errors are
+    // preserved; this path cannot mask a failed live response.
+    final plans =
+        widget.repository == null &&
+            DiscoveryDemoConfiguration.development.isEnabled
+        ? placeholderPlans
+        : await _repository.loadAvailablePlans();
     return _service.recommend(widget.flowState, plans);
   }
 
   Future<void> _openBookingDateSheet(PlanOption plan) async {
+    if (plan.isPlaceholder) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sample plans cannot be booked.')),
+      );
+      return;
+    }
     DateTime? currentBookingDate;
     while (mounted) {
       final draft = await showModalBottomSheet<BookingDraft>(
@@ -120,6 +136,9 @@ class _PlanResultsScreenState extends State<PlanResultsScreen> {
                           ),
                         ),
                     onBook: _openBookingDateSheet,
+                    isDemo:
+                        widget.repository == null &&
+                        DiscoveryDemoConfiguration.development.isEnabled,
                   );
                 },
               ),
@@ -165,6 +184,7 @@ class _ResultsContent extends StatelessWidget {
     required this.savedPlanIds,
     required this.onSaved,
     required this.onBook,
+    required this.isDemo,
   });
 
   final PlanForMeFlowState state;
@@ -172,6 +192,7 @@ class _ResultsContent extends StatelessWidget {
   final Set<String> savedPlanIds;
   final void Function(PlanOption plan, bool saved) onSaved;
   final ValueChanged<PlanOption> onBook;
+  final bool isDemo;
 
   @override
   Widget build(BuildContext context) {
@@ -203,6 +224,20 @@ class _ResultsContent extends StatelessWidget {
           'Based on what you picked, here are your best matches.',
           style: TextStyle(color: FajiColors.textSecondary, fontSize: 13),
         ),
+        if (isDemo) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF5E5),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Text(
+              'DEVELOPMENT PREVIEW · Sample recommendations only. No booking or payment is available.',
+              style: TextStyle(color: Color(0xFF805400), fontSize: 11),
+            ),
+          ),
+        ],
         const SizedBox(height: 13),
         _PreferenceChips(state: state),
         const SizedBox(height: 19),

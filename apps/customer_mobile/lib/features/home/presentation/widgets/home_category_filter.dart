@@ -37,7 +37,9 @@ class HomeCategoryFilter extends StatelessWidget {
         key: const ValueKey('home-category-scroll'),
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.only(right: 16, bottom: 4),
+        // The prototype keeps the category row on the same 20px page grid as
+        // the header, search field, and venue cards.
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
         itemCount: homeCategories.length,
         separatorBuilder: (_, index) => const SizedBox(width: 10),
         itemBuilder: (context, index) {

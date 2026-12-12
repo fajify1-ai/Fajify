@@ -11,6 +11,73 @@ const venueId = '11111111-1111-4111-8111-111111111111';
 const businessId = '22222222-2222-4222-8222-222222222222';
 
 void main() {
+  testWidgets('demo venue uses the reference detail presentation safely', (
+    tester,
+  ) async {
+    final repository = _VenueRepository(detail: _detail());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VenueDetailScreen(
+          destination: const CustomerVenueDestination(
+            venueId: 'demo-venue-shiro-lagos',
+            businessId: 'demo-business-shiro-lagos',
+            isPlaceholder: true,
+          ),
+          repository: repository,
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getSize(find.byKey(const ValueKey('venue-detail-gallery'))).height,
+      260,
+    );
+    expect(
+      find.byKey(const ValueKey('venue-detail-statistics')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('venue-demo-promotion')), findsOneWidget);
+    expect(find.textContaining('Date Night Special'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('venue-reservation-selection')),
+      findsOneWidget,
+    );
+    expect(repository.detailCalls, isEmpty);
+    expect(repository.offeringBranchIds, isEmpty);
+  });
+
+  testWidgets('demo venue reservation action opens local reservation selection', (
+    tester,
+  ) async {
+    final repository = _VenueRepository(detail: _detail());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VenueDetailScreen(
+          destination: const CustomerVenueDestination(
+            venueId: 'demo-venue-shiro-lagos',
+            businessId: 'demo-business-shiro-lagos',
+            isPlaceholder: true,
+          ),
+          repository: repository,
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('venue-reservation-selection')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Book Your\nReservation here'), findsOneWidget);
+    expect(repository.detailCalls, isEmpty);
+    expect(repository.offeringBranchIds, isEmpty);
+  });
+
   testWidgets('loads venue, branch, hours, rating and public review', (
     tester,
   ) async {
@@ -31,12 +98,12 @@ void main() {
     );
     await tester.pumpWidget(_app(repository));
     await tester.pumpAndSettle();
+    expect(find.text('Harbor Branch'), findsWidgets);
+    expect(find.text('Fajify Kitchens'), findsOneWidget);
     await _scrollToReviews(tester);
 
     expect(repository.detailCalls, [venueId]);
     expect(repository.reviewOffsets, [0]);
-    expect(find.text('Harbor Branch'), findsWidgets);
-    expect(find.text('Fajify Kitchens'), findsOneWidget);
     expect(find.text('Fresh local meals'), findsOneWidget);
     expect(find.text('12 Marina Road, Lagos'), findsOneWidget);
     expect(find.text('+234 800 000 0000'), findsOneWidget);
@@ -53,8 +120,8 @@ void main() {
     final repository = _VenueRepository(detail: _detail(), reviewFailures: 1);
     await tester.pumpWidget(_app(repository));
     await tester.pumpAndSettle();
-    await _scrollToReviews(tester);
     expect(find.text('Harbor Branch'), findsWidgets);
+    await _scrollToReviews(tester);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.textContaining('temporarily unavailable'), findsOneWidget);
 

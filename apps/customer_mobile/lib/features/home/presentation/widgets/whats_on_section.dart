@@ -85,10 +85,11 @@ class WhatsOnSection extends StatelessWidget {
           SizedBox(
             height: cardHeight + 8,
             child: ListView.separated(
-              key: const ValueKey('whats-on-scroll'),
+              key: const PageStorageKey<String>('whats-on-scroll'),
               scrollDirection: Axis.horizontal,
               physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.only(right: 16, bottom: 8),
+              // The screen already applies the prototype's 20px outer gutter.
+              padding: const EdgeInsets.only(bottom: 8),
               itemCount: items.length,
               separatorBuilder: (_, index) => const SizedBox(width: 12),
               itemBuilder: (context, index) {

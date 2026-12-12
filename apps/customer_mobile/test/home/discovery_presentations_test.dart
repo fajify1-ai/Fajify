@@ -201,9 +201,9 @@ void main() {
         );
 
         expect(find.text('Branch name'), findsOneWidget);
-        expect(find.text('Merchant name'), findsOneWidget);
+        expect(find.text('Merchant name'), findsNothing);
         expect(find.text('Lagos'), findsOneWidget);
-        expect(find.text('Venue summary'), findsOneWidget);
+        expect(find.text('Venue summary'), findsNothing);
         expect(find.byIcon(Icons.star_rounded), findsNothing);
         expect(find.textContaining('Free'), findsNothing);
         expect(find.text('Book'), findsNothing);
@@ -228,7 +228,9 @@ void main() {
           child: VenueCard(
             venue: _venue(rating: '0', reviewCount: 0),
             isPlaceholder: true,
+            demoTagLabel: 'Fine Dining',
             demoRatingLabel: 'Demo rating · 4.8',
+            demoPriceLabel: '₦25,000+',
             demoHealthScores: const [92, 80, 70],
             onSelected: (_) {},
           ),
@@ -238,7 +240,10 @@ void main() {
       expect(find.text('Resp.'), findsOneWidget);
       expect(find.text('Satis.'), findsOneWidget);
       expect(find.text('Qual.'), findsOneWidget);
+      expect(find.text('Fine Dining'), findsOneWidget);
+      expect(find.text('DEMO ONLY'), findsNothing);
       expect(find.text('Book'), findsOneWidget);
+      expect(find.text('₦25,000+'), findsOneWidget);
       expect(find.byIcon(Icons.info_outline_rounded), findsNothing);
       expect(
         find.byKey(const ValueKey('venue-demo-health-information')),
@@ -250,6 +255,10 @@ void main() {
       );
       expect(
         tester.getCenter(find.text('Qual.')).dy,
+        closeTo(tester.getCenter(find.text('Book')).dy, 1),
+      );
+      expect(
+        tester.getCenter(find.text('₦25,000+').first).dy,
         closeTo(tester.getCenter(find.text('Book')).dy, 1),
       );
       expect(tester.takeException(), isNull);

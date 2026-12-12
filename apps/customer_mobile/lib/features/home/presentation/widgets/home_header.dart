@@ -17,7 +17,7 @@ class HomeHeader extends StatefulWidget {
 
 class _HomeHeaderState extends State<HomeHeader> {
   String _greeting = _greetingForTime(DateTime.now());
-  String _name = 'Loading profile…';
+  String _name = '';
   String? _photoUrl;
   bool _loading = true;
 
@@ -72,7 +72,7 @@ class _HomeHeaderState extends State<HomeHeader> {
 
   Future<void> _loadHeader(CustomerProfileRepository repository) async {
     final request = ++_request;
-    _name = 'Loading profile…';
+    _name = '';
     _photoUrl = null;
     _loading = true;
     CustomerProfile? profile;
@@ -96,7 +96,7 @@ class _HomeHeaderState extends State<HomeHeader> {
       key: const ValueKey('home-header'),
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        _ProfileAvatar(name: _name, photoUrl: _photoUrl),
+        _ProfileAvatar(name: _name, photoUrl: _photoUrl, loading: _loading),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -131,31 +131,34 @@ class _HomeHeaderState extends State<HomeHeader> {
                 ],
               ),
               const SizedBox(height: 4),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                child: _loading
-                    ? const Text(
-                        'Loading profile…',
-                        key: ValueKey('loading'),
-                        style: TextStyle(
-                          color: FajiColors.textSecondary,
-                          fontFamily: FajiTypography.bodyFamily,
-                          fontSize: 14,
-                        ),
-                      )
-                    : Text(
-                        _name,
-                        key: const ValueKey('name'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: FajiColors.textSecondary,
-                          fontFamily: FajiTypography.bodyFamily,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
+              _loading
+                  ? Semantics(
+                      key: const ValueKey('loading'),
+                      label: 'Loading customer profile',
+                      liveRegion: true,
+                      child: const SizedBox(
+                        width: 112,
+                        height: 14,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: FajiColors.mutedSurface,
+                            borderRadius: BorderRadius.all(Radius.circular(8)),
+                          ),
                         ),
                       ),
-              ),
+                    )
+                  : Text(
+                      _name,
+                      key: const ValueKey('name'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: FajiColors.textSecondary,
+                        fontFamily: FajiTypography.bodyFamily,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
             ],
           ),
         ),
@@ -184,13 +187,24 @@ String _greetingForTime(DateTime time) {
 }
 
 class _ProfileAvatar extends StatelessWidget {
-  const _ProfileAvatar({required this.name, required this.photoUrl});
+  const _ProfileAvatar({
+    required this.name,
+    required this.photoUrl,
+    required this.loading,
+  });
 
   final String name;
   final String? photoUrl;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
+    if (loading) {
+      return const CircleAvatar(
+        radius: 24,
+        backgroundColor: FajiColors.mutedSurface,
+      );
+    }
     final fallback = _InitialsAvatar(name: name);
     final url = photoUrl;
     if (url == null || url.isEmpty) {

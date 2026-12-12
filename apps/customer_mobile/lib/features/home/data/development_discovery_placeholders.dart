@@ -40,6 +40,11 @@ class DiscoveryDemoVenuePresentation {
     required this.priceNaira,
     required this.ratingValue,
     required this.healthScores,
+    this.reservationTimeLabel,
+    this.reservationTimeValue,
+    this.promotionTitle,
+    this.promotionDescription,
+    this.actionLabel,
   });
 
   final String categoryLabel;
@@ -52,6 +57,11 @@ class DiscoveryDemoVenuePresentation {
   final int? priceNaira;
   final double? ratingValue;
   final List<int> healthScores;
+  final String? reservationTimeLabel;
+  final String? reservationTimeValue;
+  final String? promotionTitle;
+  final String? promotionDescription;
+  final String? actionLabel;
 }
 
 @immutable
@@ -92,6 +102,29 @@ class DiscoveryDemoOffering {
   bool get isPlaceholder => true;
 }
 
+/// Browse Plans presentation fixtures from the prototype. This is explicitly
+/// UI-only; these records have no live package identifiers or API schema.
+@immutable
+class DemoBrowsePlanPresentation {
+  const DemoBrowsePlanPresentation({
+    required this.id,
+    required this.name,
+    required this.imageAsset,
+    required this.inclusions,
+    required this.priceNaira,
+    required this.maxPeople,
+    required this.category,
+  });
+
+  final String id;
+  final String name;
+  final String imageAsset;
+  final List<String> inclusions;
+  final int priceNaira;
+  final int maxPeople;
+  final String category;
+}
+
 /// Centralized, schema-shaped demonstration records sourced from image and
 /// content references in the extracted Figma Make project. The identifiers
 /// intentionally use `demo-` strings (not UUIDs), so they cannot pass to live
@@ -99,13 +132,99 @@ class DiscoveryDemoOffering {
 abstract final class DiscoveryDemoPlaceholders {
   static const _images = 'assets/home_images/';
 
+  static const browsePlans = <DemoBrowsePlanPresentation>[
+    DemoBrowsePlanPresentation(
+      id: 'demo-plan-beach',
+      name: 'ILASHE BEACH',
+      imageAsset: '${_images}photo-1542314831-068cd1dbfeeb.jpg',
+      inclusions: [
+        'Beach Access & Accommodation',
+        'Buffet Included',
+        'All Game Activities',
+      ],
+      priceNaira: 100000,
+      maxPeople: 10,
+      category: 'Beach',
+    ),
+    DemoBrowsePlanPresentation(
+      id: 'demo-plan-game-night',
+      name: 'GAME NIGHT',
+      imageAsset: '${_images}photo-1511882150382-421056c89033.jpg',
+      inclusions: [
+        'Uno Cards',
+        'Truth Or Dare Cards',
+        'Jenga',
+        '6 Shot Glasses',
+      ],
+      priceNaira: 35000,
+      maxPeople: 6,
+      category: 'Experience',
+    ),
+    DemoBrowsePlanPresentation(
+      id: 'demo-plan-food-tray',
+      name: 'FOOD TRAY',
+      imageAsset: '${_images}photo-1565299624946-b28f40a0ae38.jpg',
+      inclusions: [
+        'Boneless Wings / Chicken Bites',
+        'Fried Chicken',
+        'Seasoned Fries',
+        '1 Litre Coca-Cola',
+      ],
+      priceNaira: 50000,
+      maxPeople: 4,
+      category: 'Food',
+    ),
+    DemoBrowsePlanPresentation(
+      id: 'demo-plan-rooftop-dinner',
+      name: 'ROOFTOP DINNER',
+      imageAsset: '${_images}photo-1658394818344-20f0f11a9121.jpg',
+      inclusions: [
+        '3-Course Dinner',
+        'Welcome Cocktails',
+        'Live Music',
+        'Skyline View',
+      ],
+      priceNaira: 85000,
+      maxPeople: 8,
+      category: 'Dining',
+    ),
+    DemoBrowsePlanPresentation(
+      id: 'demo-plan-spa',
+      name: 'SPA & RELAX DAY',
+      imageAsset: '${_images}photo-1544161515-4ab6ce6db874.jpg',
+      inclusions: [
+        'Full Body Massage',
+        'Facial Treatment',
+        'Sauna Access',
+        'Herbal Tea Included',
+      ],
+      priceNaira: 45000,
+      maxPeople: 2,
+      category: 'Wellness',
+    ),
+    DemoBrowsePlanPresentation(
+      id: 'demo-plan-cinema',
+      name: 'CINEMA PACKAGE',
+      imageAsset: '${_images}photo-1489599849927-2ee91cede3ba.jpg',
+      inclusions: [
+        '2 Movie Tickets',
+        'Large Popcorn & Drinks',
+        'Reserved Seats',
+        'Parking Pass',
+      ],
+      priceNaira: 18000,
+      maxPeople: 2,
+      category: 'Cinema',
+    ),
+  ];
+
   /// These are presentation-only fixtures. They appear only after a successful
   /// unfiltered empty discovery response in an opted-in debug build.
   static const promotions = <HomePromo>[
     HomePromo(
       id: 'demo-promo-offer',
       imagePath: '${_images}photo-1559339352-11d035aa65de.jpg',
-      eyebrow: 'DEMO ONLY · SAMPLE OFFER',
+      eyebrow: 'SPECIAL OFFER',
       title: 'Get 20% off your next reservation',
       ctaText: 'Preview',
       accentColor: 0xfffa3f38,
@@ -113,7 +232,7 @@ abstract final class DiscoveryDemoPlaceholders {
     HomePromo(
       id: 'demo-promo-rooftop',
       imagePath: '${_images}photo-1514362545857-3bc16c4c7d1b.jpg',
-      eyebrow: 'DEMO ONLY · SAMPLE DISCOVERY',
+      eyebrow: 'CITY HIGHLIGHTS',
       title: 'Book a table with the best city views',
       ctaText: 'Preview',
       accentColor: 0xfff97316,
@@ -121,7 +240,7 @@ abstract final class DiscoveryDemoPlaceholders {
     HomePromo(
       id: 'demo-promo-beach',
       imagePath: '${_images}photo-1507525428034-b723cf961d3e.jpg',
-      eyebrow: 'DEMO ONLY · SAMPLE DISCOVERY',
+      eyebrow: 'BEACH ESCAPES',
       title: 'Beach clubs open · sample day pass',
       ctaText: 'Preview',
       accentColor: 0xff0ea5e9,
@@ -129,7 +248,7 @@ abstract final class DiscoveryDemoPlaceholders {
     HomePromo(
       id: 'demo-promo-city',
       imagePath: '${_images}photo-1477959858617-67f85cf4f1df.jpg',
-      eyebrow: 'DEMO ONLY · SAMPLE IDEA',
+      eyebrow: 'MAKE IT A NIGHT',
       title: 'Plan your night out in under 2 minutes',
       ctaText: 'Preview',
       accentColor: 0xffa855f7,
@@ -141,8 +260,8 @@ abstract final class DiscoveryDemoPlaceholders {
       id: 'demo-whats-on-cinema-premiere',
       title: 'Movie night',
       category: 'Cinema',
-      promoText: 'DEMO ONLY · SAMPLE LISTING',
-      subtitle: 'Sample cinema preview',
+      promoText: 'NOW SHOWING',
+      subtitle: 'Find your next movie night',
       image: '${_images}photo-1440404653325-ab127d49abc1.jpg',
       ctaText: 'Preview',
       isDevelopmentDemo: true,
@@ -151,8 +270,8 @@ abstract final class DiscoveryDemoPlaceholders {
       id: 'demo-whats-on-festival',
       title: 'Art Lagos Festival',
       category: 'Event',
-      promoText: 'DEMO ONLY · SAMPLE EVENT',
-      subtitle: 'Illustrative event preview',
+      promoText: 'COMING UP',
+      subtitle: 'Explore what’s happening',
       image: '${_images}photo-1561065270-5c2af775b542.jpg',
       ctaText: 'Preview',
       isDevelopmentDemo: true,
@@ -161,8 +280,8 @@ abstract final class DiscoveryDemoPlaceholders {
       id: 'demo-whats-on-dinner',
       title: 'Dinner at Nok by Alara',
       category: 'Offer',
-      promoText: 'DEMO ONLY · SAMPLE OFFER',
-      subtitle: 'Illustrative offer · not live',
+      promoText: 'EXCLUSIVE DINING',
+      subtitle: 'An evening worth sharing',
       image: '${_images}photo-1742134516273-03ec7c4eb0c7.jpg',
       ctaText: 'Preview',
       isDevelopmentDemo: true,
@@ -171,8 +290,8 @@ abstract final class DiscoveryDemoPlaceholders {
       id: 'demo-whats-on-sky-bar',
       title: 'Sky Bar Lagos',
       category: 'New venue',
-      promoText: 'DEMO ONLY · SAMPLE LISTING',
-      subtitle: 'Illustrative venue preview',
+      promoText: 'ROOFTOP EXPERIENCE',
+      subtitle: 'Take in the city views',
       image: '${_images}photo-1658394818344-20f0f11a9121.jpg',
       ctaText: 'Preview',
       isDevelopmentDemo: true,
@@ -181,8 +300,8 @@ abstract final class DiscoveryDemoPlaceholders {
       id: 'demo-whats-on-filmhouse',
       title: 'Filmhouse Lekki',
       category: 'Cinema',
-      promoText: 'DEMO ONLY · SAMPLE LISTING',
-      subtitle: 'Illustrative cinema preview',
+      promoText: 'NOW SHOWING',
+      subtitle: 'Enjoy the latest releases',
       image: '${_images}photo-1489599849927-2ee91cede3ba.jpg',
       ctaText: 'Preview',
       isDevelopmentDemo: true,
@@ -191,8 +310,8 @@ abstract final class DiscoveryDemoPlaceholders {
       id: 'demo-whats-on-ilashe',
       title: 'Ilashe Beach Party',
       category: 'Event',
-      promoText: 'DEMO ONLY · SAMPLE EVENT',
-      subtitle: 'Illustrative event preview',
+      promoText: 'COMING UP',
+      subtitle: 'A day by the water',
       image: '${_images}photo-1699730148132-1409a3728479.jpg',
       ctaText: 'Preview',
       isDevelopmentDemo: true,
@@ -279,9 +398,14 @@ abstract final class DiscoveryDemoPlaceholders {
       categoryLabel: 'Restaurant',
       imageAsset: '${_images}photo-1742134516273-03ec7c4eb0c7.jpg',
       tagLabel: 'Fine Dining',
-      priceLabel: 'Demo · ₦25,000+',
+      priceLabel: '₦25,000+',
       priceNaira: 25000,
-      statusLabel: 'Demo · Open',
+      statusLabel: 'Open',
+      reservationTimeLabel: 'Reserve time',
+      reservationTimeValue: '30–45 min',
+      promotionTitle: 'Date Night Special',
+      promotionDescription: 'Dinner for 2 with complimentary wine. Book now.',
+      actionLabel: 'Book a Reservation',
       reviews: const [
         VenueReview(
           id: 'demo-review-shiro-1',
@@ -322,9 +446,14 @@ abstract final class DiscoveryDemoPlaceholders {
       categoryLabel: 'Beach',
       imageAsset: '${_images}photo-1507525428034-b723cf961d3e.jpg',
       tagLabel: 'Beach',
-      priceLabel: 'Demo · ₦5,000+',
+      priceLabel: '₦5,000+',
       priceNaira: 5000,
-      statusLabel: 'Demo · Open',
+      statusLabel: 'Open',
+      reservationTimeLabel: 'Entry from',
+      reservationTimeValue: '₦5,000',
+      promotionTitle: 'Weekend Package',
+      promotionDescription: 'All-day beach access + lunch included. Save 20%.',
+      actionLabel: 'Book Beach Access',
       reviews: const [
         VenueReview(
           id: 'demo-review-landmark-1',
@@ -354,9 +483,9 @@ abstract final class DiscoveryDemoPlaceholders {
       categoryLabel: 'Cinema',
       imageAsset: '${_images}photo-1489599849927-2ee91cede3ba.jpg',
       tagLabel: 'Cinema',
-      priceLabel: 'Demo · ₦3,500+',
+      priceLabel: '₦3,500+',
       priceNaira: 3500,
-      statusLabel: 'Demo · Open',
+      statusLabel: 'Open',
       reviews: const [],
     ),
     _venue(
@@ -381,9 +510,9 @@ abstract final class DiscoveryDemoPlaceholders {
       categoryLabel: 'Park',
       imageAsset: '${_images}photo-1566073771259-6a8506099945.jpg',
       tagLabel: 'Outdoor',
-      priceLabel: 'Demo · Free entry',
+      priceLabel: 'Free entry',
       priceNaira: 0,
-      statusLabel: 'Demo · Open',
+      statusLabel: 'Open',
       reviews: const [],
     ),
     _venue(
@@ -404,9 +533,9 @@ abstract final class DiscoveryDemoPlaceholders {
       categoryLabel: 'Restaurant',
       imageAsset: '${_images}photo-1649970967701-7ad717f520a4.jpg',
       tagLabel: 'Rooftop',
-      priceLabel: 'Demo · ₦30,000+',
+      priceLabel: '₦30,000+',
       priceNaira: 30000,
-      statusLabel: 'Demo · Open',
+      statusLabel: 'Open',
       reviews: const [],
     ),
     _venue(
@@ -427,9 +556,9 @@ abstract final class DiscoveryDemoPlaceholders {
       categoryLabel: 'Bar',
       imageAsset: '${_images}photo-1568644396922-5c3bfae12521.jpg',
       tagLabel: 'Bar & Grill',
-      priceLabel: 'Demo · ₦15,000+',
+      priceLabel: '₦15,000+',
       priceNaira: 15000,
-      statusLabel: 'Demo · Closed',
+      statusLabel: 'Closed',
       reviews: const [],
     ),
     _venue(
@@ -450,9 +579,9 @@ abstract final class DiscoveryDemoPlaceholders {
       categoryLabel: 'Cinema',
       imageAsset: '${_images}photo-1595769816263-9b910be24d5f.jpg',
       tagLabel: 'Cinema',
-      priceLabel: 'Demo · ₦3,000+',
+      priceLabel: '₦3,000+',
       priceNaira: 3000,
-      statusLabel: 'Demo · Open',
+      statusLabel: 'Open',
       reviews: const [],
     ),
     _venue(
@@ -473,9 +602,9 @@ abstract final class DiscoveryDemoPlaceholders {
       categoryLabel: 'Beach',
       imageAsset: '${_images}photo-1542314831-068cd1dbfeeb.jpg',
       tagLabel: 'Resort',
-      priceLabel: 'Demo · ₦45,000',
+      priceLabel: '₦45,000',
       priceNaira: 45000,
-      statusLabel: 'Demo · Open',
+      statusLabel: 'Open',
       reviews: const [],
     ),
     _venue(
@@ -496,9 +625,9 @@ abstract final class DiscoveryDemoPlaceholders {
       categoryLabel: 'Club',
       imageAsset: '${_images}photo-1566417713940-fe7c737a9ef2.jpg',
       tagLabel: 'Exclusive',
-      priceLabel: 'Demo · ₦60,000+',
+      priceLabel: '₦60,000+',
       priceNaira: 60000,
-      statusLabel: 'Demo · Closed',
+      statusLabel: 'Closed',
       reviews: const [],
     ),
     _venue(
@@ -519,9 +648,9 @@ abstract final class DiscoveryDemoPlaceholders {
       categoryLabel: 'Bar',
       imageAsset: '${_images}photo-1658394818344-20f0f11a9121.jpg',
       tagLabel: 'Rooftop',
-      priceLabel: 'Demo · ₦20,000+',
+      priceLabel: '₦20,000+',
       priceNaira: 20000,
-      statusLabel: 'Demo · Open',
+      statusLabel: 'Open',
       reviews: const [],
     ),
     _venue(
@@ -542,9 +671,9 @@ abstract final class DiscoveryDemoPlaceholders {
       categoryLabel: 'Restaurant',
       imageAsset: '${_images}photo-1513104890138-7c749659a591.jpg',
       tagLabel: 'Delivery',
-      priceLabel: 'Demo · ₦2,000+',
+      priceLabel: '₦2,000+',
       priceNaira: 2000,
-      statusLabel: 'Demo · Open',
+      statusLabel: 'Open',
       reviews: const [],
     ),
   ]);
@@ -701,6 +830,11 @@ abstract final class DiscoveryDemoPlaceholders {
     int? priceNaira,
     List<int>? healthScores,
     String? statusLabel,
+    String? reservationTimeLabel,
+    String? reservationTimeValue,
+    String? promotionTitle,
+    String? promotionDescription,
+    String? actionLabel,
     required List<VenueReview> reviews,
   }) {
     final venueSummary = _summary(
@@ -748,12 +882,17 @@ abstract final class DiscoveryDemoPlaceholders {
           _ => '🌄',
         },
         tagLabel: tagLabel ?? categoryLabel,
-        priceLabel: priceLabel ?? 'Demo price unavailable',
-        statusLabel: statusLabel ?? 'Demo status unavailable',
-        ratingLabel: 'Demo rating · $rating',
+        priceLabel: priceLabel ?? '',
+        statusLabel: statusLabel ?? 'Open',
+        ratingLabel: rating,
         priceNaira: priceNaira,
         ratingValue: double.tryParse(rating),
         healthScores: healthScores ?? _sampleHealthScores(rating),
+        reservationTimeLabel: reservationTimeLabel,
+        reservationTimeValue: reservationTimeValue,
+        promotionTitle: promotionTitle,
+        promotionDescription: promotionDescription,
+        actionLabel: actionLabel,
       ),
     );
   }

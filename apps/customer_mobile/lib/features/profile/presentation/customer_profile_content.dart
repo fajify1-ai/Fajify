@@ -9,9 +9,22 @@ import '../application/customer_profile_controller.dart';
 import '../domain/customer_profile.dart';
 
 class CustomerProfileContent extends StatefulWidget {
-  const CustomerProfileContent({super.key, this.onTickets});
+  const CustomerProfileContent({
+    super.key,
+    this.onTickets,
+    this.onOffers,
+    this.onInviteFriends,
+    this.onNotifications,
+    this.onHelp,
+    this.onSettings,
+  });
 
   final VoidCallback? onTickets;
+  final VoidCallback? onOffers;
+  final VoidCallback? onInviteFriends;
+  final VoidCallback? onNotifications;
+  final VoidCallback? onHelp;
+  final VoidCallback? onSettings;
 
   @override
   State<CustomerProfileContent> createState() => _CustomerProfileContentState();
@@ -170,32 +183,32 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
           (
             icon: Icons.local_offer_outlined,
             label: 'Offers & Promos',
-            active: false,
-            onTap: null,
+            active: widget.onOffers != null,
+            onTap: widget.onOffers,
           ),
           (
             icon: Icons.group_add_outlined,
             label: 'Invite Friends',
-            active: false,
-            onTap: null,
+            active: widget.onInviteFriends != null,
+            onTap: widget.onInviteFriends,
           ),
           (
             icon: Icons.star_outline_rounded,
             label: 'My Reviews',
-            active: false,
-            onTap: null,
+            active: widget.onNotifications != null,
+            onTap: widget.onNotifications,
           ),
           (
             icon: Icons.notifications_none_rounded,
             label: 'Notifications',
-            active: false,
-            onTap: null,
+            active: widget.onHelp != null,
+            onTap: widget.onHelp,
           ),
           (
             icon: Icons.support_agent_outlined,
             label: 'Help & Support',
-            active: false,
-            onTap: null,
+            active: widget.onSettings != null,
+            onTap: widget.onSettings,
           ),
           (
             icon: Icons.security_outlined,

@@ -87,7 +87,10 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-promo-loading')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-whats-on-loading')), findsOneWidget);
+    expect(find.text('Loading profile…'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.textContaining('Discovery is unavailable'), findsNothing);
 
     repository.result.complete(const []);
@@ -122,10 +125,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(PromoBannerCarousel), findsOneWidget);
       expect(find.text('Get 20% off your next reservation'), findsOneWidget);
-      expect(find.text('DEMO ONLY · SAMPLE OFFER'), findsWidgets);
+      expect(find.text('SPECIAL OFFER'), findsOneWidget);
       expect(find.byType(WhatsOnSection), findsOneWidget);
       expect(find.textContaining('not live merchant inventory'), findsNothing);
-      expect(find.text('DEMO ONLY'), findsWidgets);
+      expect(find.text('DEMO ONLY'), findsNothing);
+      expect(
+        find.bySemanticsLabel(
+          RegExp('Demo only. Illustrative merchant details.'),
+        ),
+        findsWidgets,
+      );
       expect(tester.takeException(), isNull);
     },
   );

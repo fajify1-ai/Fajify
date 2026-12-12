@@ -47,6 +47,10 @@ class VenueCard extends StatelessWidget {
     final address = venue.address?.trim();
     final location = address == null || address.isEmpty ? venue.city : address;
     final rating = isPlaceholder ? null : venue.verifiedAverageRating;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardSurface = isDark ? const Color(0xff1c1c1c) : Colors.white;
+    final ink = isDark ? const Color(0xfff0f0f0) : const Color(0xff1a1a1a);
+    final muted = isDark ? const Color(0xff888888) : const Color(0xff777777);
     final showBusinessName =
         venue.businessName.trim().isNotEmpty &&
         venue.businessName.trim() != venue.name.trim();
@@ -67,11 +71,11 @@ class VenueCard extends StatelessWidget {
       ].join(', '),
       child: Container(
         decoration: BoxDecoration(
-          color: FajiColors.surface,
+          color: cardSurface,
           borderRadius: BorderRadius.circular(20),
           boxShadow: const [
             BoxShadow(
-              color: Color(0x120f0f0f),
+              color: Color(0x121e0f0f),
               blurRadius: 20,
               offset: Offset(0, 4),
             ),
@@ -98,13 +102,14 @@ class VenueCard extends StatelessWidget {
                     DiscoveryMediaImage(
                       media: image,
                       semanticLabel: '${venue.name} image',
+                      showLoadingIndicator: false,
                     ),
                   if (onSaved != null)
                     Positioned(
                       right: 10,
                       top: 10,
                       child: Material(
-                        color: Colors.white.withValues(alpha: .95),
+                        color: Colors.white,
                         shape: const CircleBorder(),
                         child: IconButton(
                           key: const ValueKey('venue-save-action'),
@@ -125,29 +130,22 @@ class VenueCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  if (isPlaceholder)
+                  if (isPlaceholder && demoCategoryIcon != null)
                     Positioned(
                       left: 10,
                       top: 10,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 32,
-                            height: 32,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: .58),
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            child: Text(
-                              demoCategoryIcon ?? '📍',
-                              style: const TextStyle(fontSize: 16),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          _PhotoPill(label: 'DEMO ONLY'),
-                        ],
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: .45),
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Text(
+                          demoCategoryIcon!,
+                          style: const TextStyle(fontSize: 16),
+                        ),
                       ),
                     ),
                   if (isPlaceholder && demoTagLabel != null)
@@ -155,7 +153,7 @@ class VenueCard extends StatelessWidget {
                       left: 10,
                       bottom: 10,
                       child: _PhotoPill(
-                        label: 'DEMO · ${demoTagLabel!}',
+                        label: demoTagLabel!,
                         background: const Color(0xE6FFFFFF),
                         foreground: const Color(0xFF333333),
                       ),
@@ -165,7 +163,7 @@ class VenueCard extends StatelessWidget {
                       right: 10,
                       bottom: 10,
                       child: _PhotoPill(
-                        label: demoStatusLabel!,
+                        label: demoStatusLabel!.replaceFirst('Demo · ', ''),
                         background:
                             demoStatusLabel!.toLowerCase().contains('open')
                             ? const Color(0xFF22B969)
@@ -188,55 +186,27 @@ class VenueCard extends StatelessWidget {
                           venue.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: FajiTypography.bodyFamily,
-                            color: FajiColors.textPrimary,
+                            color: ink,
                             fontSize: 16,
                             height: 1.15,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
-                      if (isPlaceholder && demoPriceLabel != null) ...[
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            demoPriceLabel!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.end,
-                            style: const TextStyle(
-                              color: FajiColors.primary,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
                     ],
                   ),
-                  if (showBusinessName) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      venue.businessName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: FajiColors.textSecondary,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 4),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Padding(
-                        padding: EdgeInsets.only(top: 1),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
                         child: Icon(
                           Icons.location_on_outlined,
                           size: 11,
-                          color: FajiColors.textSecondary,
+                          color: muted,
                         ),
                       ),
                       const SizedBox(width: 1),
@@ -245,27 +215,11 @@ class VenueCard extends StatelessWidget {
                           location,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: FajiColors.textSecondary,
-                            fontSize: 11,
-                          ),
+                          style: TextStyle(color: muted, fontSize: 11),
                         ),
                       ),
                     ],
                   ),
-                  if (venue.summary.trim().isNotEmpty && !isPlaceholder) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      venue.summary,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: FajiColors.textPrimary,
-                        fontSize: 12,
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
                   if (rating != null ||
                       demoRatingLabel != null ||
                       onSelected != null) ...[
@@ -304,11 +258,16 @@ class VenueCard extends StatelessWidget {
                               if (isPlaceholder &&
                                   demoHealthScores?.length == 3) ...[
                                 for (var index = 0; index < 3; index++) ...[
-                                  if (index > 0) const SizedBox(width: 6),
+                                  if (index > 0) const SizedBox(width: 4),
                                   Flexible(
                                     child: _DemoMetric(
                                       score: demoHealthScores![index],
                                       label: const [
+                                        'Responsiveness',
+                                        'Satisfaction',
+                                        'Quality',
+                                      ][index],
+                                      shortLabel: const [
                                         'Resp.',
                                         'Satis.',
                                         'Qual.',
@@ -322,8 +281,25 @@ class VenueCard extends StatelessWidget {
                         ),
                         if (onSelected != null) ...[
                           const SizedBox(width: 6),
+                          if (isPlaceholder && demoPriceLabel != null) ...[
+                            SizedBox(
+                              width: 72,
+                              child: Text(
+                                demoPriceLabel!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
+                                  color: FajiColors.primary,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
                           SizedBox(
-                            height: 28,
+                            height: 30,
                             child: FilledButton(
                               key: const ValueKey('venue-view-details'),
                               onPressed: () => onSelected!(
@@ -336,7 +312,7 @@ class VenueCard extends StatelessWidget {
                               style: FilledButton.styleFrom(
                                 backgroundColor: FajiColors.primary,
                                 foregroundColor: Colors.white,
-                                minimumSize: const Size(48, 28),
+                                minimumSize: const Size(0, 30),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 16,
                                 ),
@@ -410,6 +386,41 @@ class _DemoMetricRing extends StatelessWidget {
   }
 }
 
+class _DemoMetric extends StatelessWidget {
+  const _DemoMetric({
+    required this.score,
+    required this.label,
+    required this.shortLabel,
+  });
+
+  final int score;
+  final String label;
+  final String shortLabel;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      _DemoMetricRing(score: score, label: label),
+      const SizedBox(width: 3),
+      Flexible(
+        child: Text(
+          shortLabel,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: Theme.of(context).brightness == Brightness.dark
+                ? const Color(0xff888888)
+                : const Color(0xff777777),
+            fontSize: 9,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
 class _DemoMetricRingPainter extends CustomPainter {
   const _DemoMetricRingPainter({
     required this.progress,
@@ -451,36 +462,6 @@ class _DemoMetricRingPainter extends CustomPainter {
       progress != oldDelegate.progress ||
       color != oldDelegate.color ||
       backgroundColor != oldDelegate.backgroundColor;
-}
-
-class _DemoMetric extends StatelessWidget {
-  const _DemoMetric({required this.score, required this.label});
-
-  final int score;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      _DemoMetricRing(score: score, label: label),
-      const SizedBox(width: 4),
-      Flexible(
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: Theme.of(context).brightness == Brightness.dark
-                ? const Color(0xff888888)
-                : const Color(0xff777777),
-            fontSize: 9,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    ],
-  );
 }
 
 class _PhotoPill extends StatelessWidget {

@@ -6,6 +6,7 @@ import 'package:faji_flutter_api_client/faji_flutter_api_client.dart';
 
 import '../../../../core/theme/faji_colors.dart';
 import '../../../../core/theme/faji_tokens.dart';
+import '../../../../core/theme/faji_typography.dart';
 import '../auth_scope.dart';
 import '../../application/auth_controller.dart';
 import '../customer_auth_navigation.dart';
@@ -43,6 +44,7 @@ class UserHomeScreen extends StatefulWidget {
 }
 
 class _UserHomeScreenState extends State<UserHomeScreen> {
+  static bool _presentationDisclosureShown = false;
   late final CustomerDiscoveryRepository _repository =
       widget.repository ?? HomeBusinessRepository();
   final _searchController = TextEditingController();
@@ -58,6 +60,9 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   String? _location;
   Timer? _searchDebounce;
   int _requestGeneration = 0;
+  int _latestDefaultFeedRequest = 0;
+  bool _defaultFeedResolved = false;
+  bool _demoHomeContentEligible = false;
   AuthController? _observedAuth;
   String? _lastAccountSubject;
   bool _loading = true;
@@ -109,17 +114,20 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     };
   }
 
-  Set<String> get _enabledCategories => {
-    'All',
-    ..._businesses
-        .map(
-          (venue) =>
-              DiscoveryDemoPlaceholders.venueById(venue.id)
-                  ?.presentation
-                  .categoryLabel,
-        )
-        .whereType<String>(),
-  };
+  Set<String> get _enabledCategories {
+    final canOfferDemoCategories =
+        _demoVenueIds.isNotEmpty ||
+        (_demoHomeContentEligible && _businesses.isEmpty);
+    if (canOfferDemoCategories) {
+      return {
+        'All',
+        ...DiscoveryDemoPlaceholders.venues
+            .map((venue) => venue.presentation.categoryLabel)
+            .whereType<String>(),
+      };
+    }
+    return {'All'};
+  }
 
   @override
   void initState() {
@@ -127,6 +135,21 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     _scrollController.addListener(_maybeLoadMore);
     WishlistRepository.instance.loadForCurrentUser();
     _loadBusinesses(const HomeDiscoveryQuery());
+    if (widget.demoConfiguration.isEnabled && !_presentationDisclosureShown) {
+      _presentationDisclosureShown = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Presentation preview · sample interactions stay on this device.',
+            ),
+            duration: Duration(seconds: 4),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      });
+    }
   }
 
   @override
@@ -162,12 +185,19 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
       _searchText = '';
       _query = const HomeDiscoveryQuery();
       _location = null;
+      _selectedCategory = 'All';
+      _demoFilters = null;
+      _latestDefaultFeedRequest = 0;
+      _defaultFeedResolved = false;
+      _demoHomeContentEligible = false;
     });
     _loadBusinesses(const HomeDiscoveryQuery());
   }
 
   Future<void> _loadBusinesses(HomeDiscoveryQuery query) async {
     final request = ++_requestGeneration;
+    final isDefaultFeed = query.toQueryParameters().isEmpty;
+    if (isDefaultFeed) _latestDefaultFeedRequest = request;
     _requestedOffsets.clear();
     if (mounted) {
       setState(() {
@@ -186,6 +216,9 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     try {
       page = await _repository.loadHomeVenuePage(query: query);
     } catch (error) {
+      final resolvesLatestDefaultFeed =
+          isDefaultFeed && request == _latestDefaultFeedRequest;
+      if (resolvesLatestDefaultFeed) _defaultFeedResolved = true;
       if (mounted && request == _requestGeneration) {
         setState(() {
           _loading = false;
@@ -193,15 +226,32 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
           _unavailable = _businesses.isEmpty;
           _loadError = _discoveryMessage(error);
         });
+      } else if (mounted && resolvesLatestDefaultFeed) {
+        // The initial unfiltered response also resolves whether development
+        // promotion and event content may be shown, even if a newer venue
+        // search has already superseded its results.
+        setState(() {});
       }
       return;
     }
-    if (!mounted || request != _requestGeneration) return;
+    if (!mounted) return;
     final realVenues = _uniqueVenues(page.items);
+    final resolvesLatestDefaultFeed =
+        isDefaultFeed && request == _latestDefaultFeedRequest;
+    if (resolvesLatestDefaultFeed) {
+      _defaultFeedResolved = true;
+      _demoHomeContentEligible =
+          widget.demoConfiguration.isEnabled &&
+          realVenues.isEmpty &&
+          page.nextOffset == null;
+    }
+    if (request != _requestGeneration) {
+      if (resolvesLatestDefaultFeed) setState(() {});
+      return;
+    }
     final useDemoVenues =
         widget.demoConfiguration.isEnabled &&
-        query.q == null &&
-        query.location == null &&
+        isDefaultFeed &&
         realVenues.isEmpty &&
         page.nextOffset == null;
     final displayedVenues = useDemoVenues
@@ -217,7 +267,6 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
       _loading = false;
       _nextOffset = page.nextOffset;
       _query = query;
-      _selectedCategory = 'All';
     });
     _scheduleFillViewport();
   }
@@ -319,7 +368,12 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     return 'Discovery is temporarily unavailable. Try again later.';
   }
 
-  bool get _filtersActive => _location != null || _demoFilters != null;
+  bool get _filtersActive =>
+      _location != null ||
+      _demoFilters != null ||
+      _selectedCategory != 'All' ||
+      _query.q != null ||
+      _searchText.trim().isNotEmpty;
 
   void _onSearchChanged(String value) {
     _searchDebounce?.cancel();
@@ -341,10 +395,16 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   }
 
   void _clearFilters() {
+    _searchDebounce?.cancel();
+    final shouldReload = _query.toQueryParameters().isNotEmpty;
+    _searchController.clear();
     setState(() {
+      _searchText = '';
       _location = null;
+      _demoFilters = null;
+      _selectedCategory = 'All';
     });
-    _loadBusinesses(HomeDiscoveryQuery(q: _query.q));
+    if (shouldReload) _loadBusinesses(const HomeDiscoveryQuery());
   }
 
   void _navigateCustomer(
@@ -382,9 +442,15 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
         demoFilters: _demoFilters,
         onDemoFiltersApply: (filters) => setState(() => _demoFilters = filters),
         onApply: (location) {
+          final nextQuery = HomeDiscoveryQuery(
+            q: HomeDiscoveryQuery.normalize(_searchController.text),
+            location: location,
+          );
+          final queryChanged =
+              nextQuery.q != _query.q || nextQuery.location != _query.location;
           setState(() => _location = location);
           Navigator.of(context).pop();
-          _loadBusinesses(HomeDiscoveryQuery(q: _query.q, location: location));
+          if (queryChanged) _loadBusinesses(nextQuery);
         },
       ),
     );
@@ -446,7 +512,9 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                         SliverPadding(
                           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                           sliver: SliverToBoxAdapter(
-                            child: _demoVenueIds.isNotEmpty
+                            child: !_defaultFeedResolved
+                                ? const _PromoLoadingState()
+                                : _demoHomeContentEligible
                                 ? PromoBannerCarousel(
                                     items: DiscoveryDemoPlaceholders.promotions,
                                     autoplay: true,
@@ -460,7 +528,9 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                         SliverPadding(
                           padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
                           sliver: SliverToBoxAdapter(
-                            child: _demoVenueIds.isNotEmpty
+                            child: !_defaultFeedResolved
+                                ? const _WhatsOnLoadingState()
+                                : _demoHomeContentEligible
                                 ? WhatsOnSection(
                                     items: DiscoveryDemoPlaceholders.whatsOn,
                                     savedIds: _demoSavedIds,
@@ -719,6 +789,64 @@ class _UnavailableHomeBanner extends StatelessWidget {
   );
 }
 
+/// Keeps the Home layout stable while discovery is loading, so the temporary
+/// unavailable copy is never painted and then replaced by demo content.
+class _PromoLoadingState extends StatelessWidget {
+  const _PromoLoadingState();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+    key: ValueKey('home-promo-loading'),
+    height: 130,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: FajiColors.mutedSurface,
+        borderRadius: BorderRadius.all(Radius.circular(22)),
+      ),
+    ),
+  );
+}
+
+class _WhatsOnLoadingState extends StatelessWidget {
+  const _WhatsOnLoadingState();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    key: const ValueKey('home-whats-on-loading'),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        "What's On 🔥",
+        style: const TextStyle(
+          fontFamily: FajiTypography.bodyFamily,
+          color: FajiColors.textPrimary,
+          fontSize: 19,
+          height: 1.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.57,
+        ),
+      ),
+      const SizedBox(height: 12),
+      SizedBox(
+        height: 173,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: 2,
+          separatorBuilder: (_, _) => const SizedBox(width: 12),
+          itemBuilder: (context, index) => Container(
+            width: 220,
+            decoration: BoxDecoration(
+              color: FajiColors.mutedSurface,
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
 class _UnavailableFeaturedSection extends StatelessWidget {
   const _UnavailableFeaturedSection();
 
@@ -762,9 +890,73 @@ class _DiscoveryLoadingState extends StatelessWidget {
   const _DiscoveryLoadingState();
 
   @override
-  Widget build(BuildContext context) => const SizedBox(
-    height: 220,
-    child: Center(child: CircularProgressIndicator(color: FajiColors.primary)),
+  Widget build(BuildContext context) => Column(
+    key: const ValueKey('home-discovery-loading'),
+    children: [
+      for (var index = 0; index < 2; index++) ...[
+        Container(
+          height: 243,
+          decoration: BoxDecoration(
+            color: FajiColors.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: FajiColors.border),
+          ),
+          child: Column(
+            children: [
+              Container(
+                height: 130,
+                decoration: const BoxDecoration(
+                  color: FajiColors.mutedSurface,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                child: Column(
+                  children: [
+                    Container(
+                      height: 18,
+                      decoration: BoxDecoration(
+                        color: FajiColors.mutedSurface,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        width: 110,
+                        height: 13,
+                        decoration: BoxDecoration(
+                          color: FajiColors.mutedSurface,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: List.generate(
+                        4,
+                        (index) => Container(
+                          width: 28,
+                          height: 28,
+                          margin: EdgeInsets.only(right: index == 3 ? 0 : 8),
+                          decoration: const BoxDecoration(
+                            color: FajiColors.mutedSurface,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (index == 0) const SizedBox(height: 16),
+      ],
+    ],
   );
 }
 

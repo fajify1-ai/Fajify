@@ -347,7 +347,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('whats-on-scroll')), findsOneWidget);
+    expect(
+      find.byKey(const PageStorageKey<String>('whats-on-scroll')),
+      findsOneWidget,
+    );
     expect(
       tester.getSize(find.byKey(const ValueKey('whats-on-card-fixture-1'))),
       const Size(220, 165),
@@ -367,7 +370,7 @@ void main() {
     );
     expect(eventCta.onPressed, isNull);
     await tester.drag(
-      find.byKey(const ValueKey('whats-on-scroll')),
+      find.byKey(const PageStorageKey<String>('whats-on-scroll')),
       const Offset(-300, 0),
     );
     await tester.pumpAndSettle();

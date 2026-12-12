@@ -64,9 +64,7 @@ class WhatsOnCard extends StatelessWidget {
               top: 10,
               left: 10,
               child: _CategoryPill(
-                label: item.isDevelopmentDemo
-                    ? '${_categoryIcon(item.category)} DEMO · ${item.category.toUpperCase()}'
-                    : '${_categoryIcon(item.category)} ${item.category}',
+                label: '${_categoryIcon(item.category)} ${item.category}',
               ),
             ),
             if (onSaved != null)
