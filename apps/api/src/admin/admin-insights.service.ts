@@ -122,6 +122,8 @@ export class AdminInsightsService {
   const data=await this.pool.query(`
    SELECT
     (SELECT count(*)::int FROM business_branches WHERE business_id=$1 AND active) AS "activeBranches",
+    (SELECT string_agg(name || ' — ' || array_to_string(requested_services,', '), ' / ' ORDER BY name) FROM business_branches WHERE business_id=$1 AND active AND cardinality(requested_services)>0) AS "serviceRequests",
+    (SELECT string_agg(name || ' — ' || array_to_string(paused_services,', '), ' / ' ORDER BY name) FROM business_branches WHERE business_id=$1 AND active AND cardinality(paused_services)>0) AS "pausedServices",
     (SELECT count(*)::int FROM business_orders WHERE business_id=$1 AND status='fulfilled') AS "fulfilledOrders",
     (SELECT count(*)::int FROM business_reservations WHERE business_id=$1 AND status='completed') AS "completedReservations",
     (SELECT count(*)::int FROM customer_booking_ride_links link JOIN business_reservations r ON r.id=link.reservation_id

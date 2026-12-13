@@ -31,6 +31,32 @@ export class BusinessService {
   const canUseUnverified=allowOwnerSetup&&role==='owner'&&['pending','rejected'].includes(approval.rows[0].status);
   if(membership.rowCount!==1 || (approval.rows[0].status!=='approved'&&!canUseUnverified) || (branchId&&!['owner','manager'].includes(role??'')&&branch?.rowCount!==1))throw new ForbiddenException('Business verification required for this operation');
  }
+ async services(subject:string,business:string,branch:string,change?:{key:string;enabled:boolean}){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,business,change?['owner','manager']:['owner','manager','staff'],branch,!change);
+   if(change){
+    const request=['delivery','loyalty'].includes(change.key);
+    const field=request?'requested_services':'paused_services';
+    const add=request?change.enabled:!change.enabled;
+    const updated=await c.query(`UPDATE business_branches SET ${field}=CASE WHEN $4 THEN array_append(array_remove(${field},$3),$3) ELSE array_remove(${field},$3) END
+      WHERE id=$1 AND business_id=$2 AND active`,[branch,business,change.key,add]);
+    if(!updated.rowCount)throw new NotFoundException();
+    await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business.services.changed',$2)",[subject,JSON.stringify({business,branch,...change})]);
+   }
+   const result=await c.query(`SELECT b.name,b.paused_services AS paused,b.requested_services AS requested,
+    (SELECT count(*)::int FROM business_orders WHERE branch_id=b.id AND status<>'cancelled' AND created_at>=now()-interval '7 days') AS orders,
+    (SELECT count(*)::int FROM business_reservations r JOIN business_availability a ON a.id=r.availability_id
+      JOIN business_catalogue i ON i.id=a.catalogue_id WHERE r.branch_id=b.id AND i.kind='service' AND r.status<>'cancelled' AND r.created_at>=now()-interval '30 days') AS bookings,
+    (SELECT count(*)::int FROM issued_tickets t JOIN paid_holds h ON h.id=t.hold_id WHERE h.branch_id=b.id) AS tickets,
+    (SELECT count(*)::int FROM customer_booking_ride_links l JOIN business_reservations r ON r.id=l.reservation_id WHERE r.branch_id=b.id AND l.status='active') AS rides,
+    (SELECT count(*)::int FROM business_package_addons WHERE branch_id=b.id) AS extras,
+    (SELECT count(*)::int FROM business_reservations r JOIN paid_holds h ON h.reservation_id=r.id JOIN business_catalogue i ON i.id=h.catalogue_id WHERE r.branch_id=b.id AND i.kind='package' AND r.status<>'cancelled') AS packages,
+    (SELECT json_object_agg(kind,n) FROM (SELECT kind,count(*) AS n FROM business_catalogue WHERE branch_id=$1 AND active AND published GROUP BY kind) counts) AS listings
+    FROM business_branches b WHERE b.id=$1 AND b.business_id=$2 AND b.active`,[branch,business]);
+   if(!result.rowCount)throw new NotFoundException();
+   return result.rows[0];
+  });
+ }
  async createBranch(subject:string,businessId:string,input:{name:string;contactEmail?:string;address?:string;timezone?:string}){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager'],undefined,true);
    const r=await c.query("INSERT INTO business_branches(business_id,name,contact_email,address,timezone) VALUES($1,$2,$3,$4,$5) RETURNING *",[businessId,input.name.trim(),input.contactEmail??null,input.address??null,input.timezone??'Africa/Lagos']);return r.rows[0];});
@@ -68,7 +94,7 @@ export class BusinessService {
  }
  async items(subject:string,businessId:string,branchId:string){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
-   return (await c.query('SELECT * FROM business_catalogue WHERE business_id=$1 AND branch_id=$2 AND active ORDER BY created_at,id',[businessId,branchId])).rows;});
+   return (await c.query('SELECT i.*,i.kind=ANY(b.paused_services) AS service_paused FROM business_catalogue i JOIN business_branches b ON b.id=i.branch_id WHERE i.business_id=$1 AND i.branch_id=$2 AND i.active ORDER BY i.created_at,i.id',[businessId,branchId])).rows;});
  }
  async createSlot(subject:string,businessId:string,branchId:string,input:{catalogueId:string;startsAt:string;endsAt:string;capacity:number}){
   if(!Number.isFinite(Date.parse(input.startsAt))||!Number.isFinite(Date.parse(input.endsAt))||Date.parse(input.endsAt)<=Date.parse(input.startsAt))throw new BadRequestException('Invalid slot time');

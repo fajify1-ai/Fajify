@@ -14,6 +14,11 @@ class BranchInput{
  @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Length(1,2000) address?:string;
  @ApiPropertyOptional({type:String}) @IsOptional() @Matches(/^[A-Za-z_]+\/[A-Za-z_]+(?:\/[A-Za-z_]+)?$/) timezone?:string;
 }
+class ServiceSetting {
+ @ApiProperty({type:String,enum:['service','product','package','event','ride','addons','delivery','loyalty']})
+ @IsIn(['service','product','package','event','ride','addons','delivery','loyalty']) key!:string;
+ @ApiProperty({type:Boolean}) @IsBoolean() enabled!:boolean;
+}
 class MenuSubmission {
  @ApiProperty({type:String}) @IsUUID() requestKey!:string;
  @ApiPropertyOptional({type:String}) @IsOptional() @IsUUID() id?:string;
@@ -71,6 +76,18 @@ export class BusinessController{
  branch(@Req()r:Request,@Param('businessId')b:string,@Body(new ValidationPipe({expectedType:BranchInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:BranchInput){return this.service.createBranch(r.identity.subject,b,i);}
  @Get('branches') @RequireResource('business','businessId','owner','manager','staff')
  branches(@Req()r:Request,@Param('businessId')b:string){return this.service.branches(r.identity.subject,b);}
+ @Get('branches/:branchId/services') @RequireResource('business','businessId','owner','manager','staff')
+ @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String})
+ services(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string){
+  return this.service.services(r.identity.subject,b,v);
+ }
+ @Patch('branches/:branchId/services') @RequireResource('business','businessId','owner','manager')
+ @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String})
+ @ApiBody({type:ServiceSetting})
+ updateService(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,
+ @Body(new ValidationPipe({expectedType:ServiceSetting,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:ServiceSetting){
+  return this.service.services(r.identity.subject,b,v,i);
+ }
  @Post('branches/:branchId/menu') @RequireResource('business','businessId','owner','manager')
  @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String})
  @ApiBody({type:MenuSubmission})

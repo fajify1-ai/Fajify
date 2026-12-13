@@ -36,7 +36,8 @@ export async function grantM5RuntimeGrants(pool:Pool,runtimeUrl:string){
  const immutable=['payment_receipts','payment_lifecycle_events','ledger_entries','ledger_accounts','payment_order_links','payment_order_attempts','finance_policies','finance_postings','finance_account_owners','payment_fees','finance_environment','settlement_items','settlement_fees','settlement_fee_returns','finance_consumed_events','finance_operation_events','customer_plan_hold_links','customer_plan_evaluations','ride_payment_links'];
  await pool.query('GRANT SELECT,INSERT ON '+immutable.join(',')+' TO '+quoted);
  await pool.query('GRANT SELECT,INSERT,DELETE ON settlement_claims TO '+quoted);
- await pool.query('GRANT SELECT ON finance_all_postings,finance_order_links TO '+quoted);
+ await pool.query('GRANT SELECT (reservation_id,status) ON customer_booking_ride_links TO '+quoted);
+ await pool.query('GRANT SELECT ON customer_catalogue,finance_all_postings,finance_order_links TO '+quoted);
  await pool.query('GRANT SELECT ON admin_scope_grants,admin_scope_grant_events TO '+quoted);
  await pool.query('GRANT SELECT ON platform_admin_owner TO '+quoted);
  await pool.query('GRANT EXECUTE ON FUNCTION faji_admin_set_access(varchar,varchar,boolean,varchar[],varchar) TO '+quoted);

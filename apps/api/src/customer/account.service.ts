@@ -32,7 +32,7 @@ export class CustomerAccountService {
   const result=await this.pool.query(`SELECT i.id,i.business_id AS "businessId",i.branch_id AS "branchId",m.display_name AS "businessName",
    b.name AS "branchName",b.address,i.name,i.description,i.kind AS category,i.price_minor::text AS "priceMinor",i.currency,w.created_at AS "savedAt",
    COALESCE((SELECT json_agg(json_build_object('id',p.id,'url',p.url,'alt',p.alt,'position',p.position) ORDER BY p.position) FROM business_public_media p WHERE p.catalogue_id=i.id),'[]'::json) AS media
-   FROM customer_wishlist w JOIN business_catalogue i ON i.id=w.catalogue_id JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
+   FROM customer_wishlist w JOIN customer_catalogue i ON i.id=w.catalogue_id JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
    JOIN business_onboarding m ON m.id=i.business_id WHERE w.customer_subject=$1 AND i.active AND i.published AND b.active AND m.status='approved'
    ORDER BY w.created_at DESC,w.catalogue_id DESC LIMIT $2 OFFSET $3`,[subject,input.limit+1,input.offset]);return page(result.rows,input);
  }
@@ -40,7 +40,7 @@ export class CustomerAccountService {
   return this.customer.withAccountTransaction(identity,async c=>{
    await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['wishlist:'+identity.subject]);
    const exists=await c.query(`SELECT 1 FROM business_catalogue i JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
-    JOIN business_onboarding m ON m.id=i.business_id WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved' FOR SHARE OF i,b,m`,[id]);
+    JOIN business_onboarding m ON m.id=i.business_id WHERE NOT (i.kind=ANY(b.paused_services)) AND i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved' FOR SHARE OF i,b,m`,[id]);
    if(!exists.rowCount)throw new NotFoundException('Offering unavailable');
    if((await c.query('SELECT 1 FROM customer_wishlist WHERE customer_subject=$1 AND catalogue_id=$2',[identity.subject,id])).rowCount)return {changed:false};
    const count=await c.query('SELECT count(*)::int AS count FROM customer_wishlist WHERE customer_subject=$1',[identity.subject]);

@@ -3693,6 +3693,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BusinessController_services_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["BusinessController_updateService_v1"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5331,6 +5347,11 @@ export interface components {
             photo: string;
             priceMinor: number;
             published: boolean;
+        };
+        ServiceSetting: {
+            /** @enum {string} */
+            key: "service" | "product" | "package" | "event" | "ride" | "addons" | "delivery" | "loyalty";
+            enabled: boolean;
         };
     };
     responses: never;
@@ -11873,6 +11894,50 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["OrderDetail"];
                 };
+            };
+        };
+    };
+    BusinessController_services_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branchId: string;
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BusinessController_updateService_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branchId: string;
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceSetting"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

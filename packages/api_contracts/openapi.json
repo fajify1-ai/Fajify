@@ -11331,6 +11331,86 @@
           "customer-workflows"
         ]
       }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/services": {
+      "get": {
+        "operationId": "BusinessController_services_v1",
+        "parameters": [
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-operations"
+        ]
+      },
+      "patch": {
+        "operationId": "BusinessController_updateService_v1",
+        "parameters": [
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceSetting"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-operations"
+        ]
+      }
     }
   },
   "info": {
@@ -17676,6 +17756,31 @@
           "photo",
           "priceMinor",
           "published"
+        ]
+      },
+      "ServiceSetting": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "service",
+              "product",
+              "package",
+              "event",
+              "ride",
+              "addons",
+              "delivery",
+              "loyalty"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "enabled"
         ]
       }
     }

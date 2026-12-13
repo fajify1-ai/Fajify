@@ -708,3 +708,48 @@
 .merchant-shell .menu-availability button {position:relative}
 .menu-availability button::before {content:'';position:absolute;inset:-9px 0}
 .merchant-shell .menu-sheet input[type=file] {height:100%}
+
+/* Branch services use the same tinted controls in both themes. */
+.merchant-shell[data-theme] .services-page {
+  grid-template-columns: minmax(0,1fr);
+  color: var(--ink, #eee);
+  overflow-wrap: anywhere;
+  padding-bottom: calc(100px + env(safe-area-inset-bottom));
+}
+.services-page > :is(.services-summary, .service-signout, p) {grid-column: 1 / -1}
+.merchant-shell[data-theme] .services-summary {
+  background: linear-gradient(115deg, #fa3f3810, transparent), color-mix(in srgb, var(--surface,#191919) 86%, transparent);
+  backdrop-filter: blur(14px);
+}
+.merchant-shell[data-theme] .service-card {
+  --service-color: color-mix(in srgb,var(--accent) 72%,white);
+  --wash: color-mix(in srgb,var(--accent) 8%,var(--surface,#191919));
+  --edge: color-mix(in srgb,var(--accent) 36%,var(--line,#333));
+}
+.merchant-shell[data-theme='light'] .service-card {--service-color:color-mix(in srgb,var(--accent) 55%,#241519)}
+.merchant-shell[data-theme] .services-page .service-card.has-tool {border-color:var(--edge)}
+.merchant-shell[data-theme] .services-page .has-tool header,
+.merchant-shell[data-theme] .services-page .service-metrics>div,
+.merchant-shell[data-theme] .services-page .service-body button {
+  color:var(--service-color);
+  background:var(--wash);
+  border-color:var(--edge);
+  min-height:44px;
+}
+.merchant-shell[data-theme] .services-page .has-tool :is(h2,strong, .service-metrics small) {color:var(--service-color)}
+.service-metrics>div:only-child {grid-column:1/-1}
+.merchant-shell[data-theme] .services-page .service-switch {
+  flex:0 0 52px;
+  height:44px;
+  border:0;
+  padding:0;
+  background:transparent;
+  position:relative;
+}
+.service-switch::before,.service-switch::after {content:'';position:absolute;border-radius:22px;left:0;top:7px;width:52px;height:30px;background:#74747d}
+.service-switch::after {left:4px;top:11px;width:22px;height:22px;background:white;box-shadow:0 1px 4px #0004}
+.service-switch[aria-checked=true]::before {background:var(--accent)}
+.service-switch[aria-checked=true]::after {left:26px}
+.services-page button:disabled {opacity:.72;cursor:default}
+@media(min-width:1100px){.merchant-shell[data-theme] .services-page{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
+@media(max-width:400px){.services-page .service-card header,.services-page .service-body,.services-page .services-summary{padding:12px}.services-page .services-summary>span{font-size:32px}.services-page .service-metrics>div{padding:8px}}

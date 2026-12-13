@@ -74,6 +74,13 @@ test('Browse Plans obeys currency, guest/date/budget filters and quotes exact ad
  assert.equal((await admin.query('SELECT count(*)::int AS count FROM business_reservations WHERE branch_id=$1',[branch])).rows[0].count,before);
  await assert.rejects(()=>market.quote(pack,{guests:5,addOns:[]}),ConflictException);
  await assert.rejects(()=>market.quote(pack,{guests:2,addOns:[{catalogueId:product,quantity:3}]}),ConflictException);
+ await merchant.services(owner,business,branch,{key:'addons',enabled:false});
+ assert.deepEqual((await market.offering(pack)).package?.addOns,[]);
+ await assert.rejects(()=>market.quote(pack,{guests:2,addOns:[{catalogueId:product,quantity:1}]}),ConflictException);
+ await merchant.services(owner,business,branch,{key:'addons',enabled:true});
+ await merchant.services(owner,business,branch,{key:'package',enabled:false});
+ assert.ok(!(await market.plans(query)).items.some(v=>v.id===pack));
+ await merchant.services(owner,business,branch,{key:'package',enabled:true});
  await admin.query('UPDATE business_catalogue SET published=false WHERE id=$1',[service]);
  assert.ok(!(await market.plans(query)).items.some(v=>v.id===pack));
  await admin.query('UPDATE business_catalogue SET published=true WHERE id=$1',[service]);

@@ -943,5 +943,15 @@
     "path": "customer/cart/{revision}/orders",
     "method": "POST",
     "audience": "customer"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/services",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/services",
+    "method": "PATCH",
+    "audience": "business"
   }
 ]

@@ -27,7 +27,7 @@ export class CustomerBookingRideService {
     return prior.rows[0];
    }
    const reservation=await c.query<{status:string}>(
-    'SELECT status FROM business_reservations WHERE id=$1 AND customer_subject=$2 FOR SHARE',
+    "SELECT r.status FROM business_reservations r JOIN business_branches b ON b.id=r.branch_id WHERE r.id=$1 AND r.customer_subject=$2 AND NOT ('ride'=ANY(b.paused_services)) FOR SHARE OF r,b",
     [input.reservationId,identity.subject]);
    if(!reservation.rowCount)throw new NotFoundException('Reservation not found');
    if(!['confirmed','checked_in','completed'].includes(reservation.rows[0].status))

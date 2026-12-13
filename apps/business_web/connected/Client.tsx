@@ -60,7 +60,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  const editApplication=(id:string)=>{location.hash=`#onboarding/${id}`;};
  const closeRegistration=()=>{location.hash='';setRegister(false);setCorrection(null);};
  const [requestError,setRequestError]=useState('');
- const chooseTab=(value:Tab)=>{setTab(value);window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'){overview.reload();finance.reload();slots.reload();}};
+ const chooseTab=(value:Tab)=>{setTab(value);if(value==='Menu')catalogue.reload();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'){overview.reload();finance.reload();slots.reload();}};
  const reviewNotification=(row:BusinessNotice)=>{
   if(row.businessId&&!memberships.some(value=>value.resourceId===row.businessId)){chooseTab('Business Management');return;}
   if(row.businessId){setBusinessId(row.businessId);setBranchId('');}
@@ -123,7 +123,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  {tab==='Orders'?<OrdersView catalogue={catalogue.data??[]} resource={orders} canTransact={canTransact} key={branch} branch={selectedBranch?branch:''}/>:null}
  {tab==='Reservations'&&canManage&&selectedBranch?<details className="reservation-card"><summary>Manage availability</summary><SlotEditor branch={branch} items={catalogue.data??[]} refresh={slots.reload}/><SlotControls canTransact={canTransact} branch={branch} slots={slots.data??[]} items={catalogue.data??[]} reload={slots.reload}/></details>:null}
  {tab==='Menu'?<MenuView canTransact={canTransact} resource={catalogue} key={branch} branch={selectedBranch?branch:''} canManage={canManage}/>:null}
- {tab==='Services'?<ServicesView businessName={businessName} onTab={chooseTab} signInHref={experienceHref?'/business/login':'/login'}/>:null}
+ {tab==='Services'?<ServicesView key={branch} branch={selectedBranch?branch:""} editable={canManage&&canTransact} businessName={businessName} onTab={chooseTab} signInHref={experienceHref?'/business/login':'/login'}/>:null}
 
  {tab==='Finance'&&business.data?.status==='approved'?<FinanceView data={finance.data} error={finance.error} loading={finance.loading} refresh={finance.reload}/>:null}
  {tab==='Finance'&&business.data?.status!=='approved'?<section className="faji-card"><h2>Financial activity</h2><p>Financial actions are unavailable until this business is verified and approved for listing. The dashboard and setup tools remain available.</p></section>:null}

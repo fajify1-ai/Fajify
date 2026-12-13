@@ -195,3 +195,30 @@ test('menu drafts, pricing, cart checkout, withdrawal and walk-in orders share b
  await assert.rejects(()=>service.placeOrder(identity(a),{...request,requestKey:randomUUID()}),ConflictException);
  assert.equal((await service.orderDetail(a,order.id)).totalMinor,'1420000');
 });
+
+test('branch services gate customer discovery and transactions, preserve drafts and report requests',async()=>{
+ const setting=(key:string,enabled:boolean)=>merchant.services(owner,business,branch,{key,enabled});
+ await assert.rejects(()=>merchant.services(a,business,branch,{key:'product',enabled:false}),ForbiddenException);
+ await assert.rejects(()=>merchant.services(owner,business,randomUUID(),{key:'product',enabled:false}),NotFoundException);
+ const draft=await merchant.createItem(owner,business,branch,{kind:'product',name:'Unlisted draft',priceMinor:500,published:false});
+ const slotId=await slot(free,4);
+ await setting('product',false);
+ await setting('product',false);
+ await setting('service',false);
+ const state=await merchant.services(owner,business,branch);
+ assert.deepEqual(state.paused.sort(),['product','service']);
+ assert.ok(state.orders>0);
+ await assert.rejects(()=>service.detail(product),NotFoundException);
+ await assert.rejects(()=>service.reserve(identity(a),input(slotId,'paused-booking')),ConflictException);
+ await assert.rejects(()=>service.placeOrder(identity(a),{branchId:branch,requestKey:'paused-order',items:[{catalogueId:product,quantity:1,expectedPriceMinor:'2500'}]}),ConflictException);
+ await setting('delivery',true);
+ const report=await new AdminInsightsService(admin).businessReport(business);
+ assert.match(report.serviceRequests,/delivery/);
+ assert.match(report.pausedServices,/product/);
+ await setting('delivery',false);
+ await setting('product',true);
+ await service.detail(product);
+ await assert.rejects(()=>service.detail(draft.id),NotFoundException);
+ await setting('service',true);
+ await service.reserve(identity(a),input(slotId,'paused-booking'));
+});

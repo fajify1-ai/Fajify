@@ -5,7 +5,7 @@ import {DATABASE_POOL} from '../tokens';
 import type {VerifiedIdentity} from '../auth/identity.types';
 import type {CustomerOrderInput, CustomerReservationInput, DiscoveryQuery, PageQuery} from './customer.dto';
 
-const visible = `FROM business_catalogue i
+const visible = `FROM customer_catalogue i
  JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
  JOIN business_onboarding m ON m.id=i.business_id
  WHERE i.active AND i.published AND b.active AND m.status='approved'`;
@@ -47,7 +47,7 @@ export class CustomerService {
   await this.detail(id);
   const result=await this.pool.query(`SELECT a.id,a.catalogue_id AS "catalogueId",a.starts_at AS "startsAt",
    a.ends_at AS "endsAt",a.capacity-a.reserved AS remaining
-   FROM business_availability a JOIN business_catalogue i ON i.id=a.catalogue_id AND i.business_id=a.business_id AND i.branch_id=a.branch_id
+   FROM business_availability a JOIN customer_catalogue i ON i.id=a.catalogue_id AND i.business_id=a.business_id AND i.branch_id=a.branch_id
    JOIN business_branches b ON b.id=a.branch_id AND b.business_id=a.business_id
    JOIN business_onboarding m ON m.id=a.business_id
    WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved'
@@ -110,7 +110,7 @@ export class CustomerService {
    if(!slot.rowCount)throw new NotFoundException('Slot unavailable');
    const businessId=await this.eligibleBranch(c,slot.rows[0].branch_id);
    const item=await c.query(`SELECT price_minor::text,kind FROM business_catalogue
-    WHERE id=$1 AND business_id=$2 AND branch_id=$3 AND active AND published FOR SHARE`,[slot.rows[0].catalogue_id,businessId,slot.rows[0].branch_id]);
+    WHERE id=$1 AND business_id=$2 AND branch_id=$3 AND id IN (SELECT id FROM customer_catalogue) AND active AND published FOR SHARE`,[slot.rows[0].catalogue_id,businessId,slot.rows[0].branch_id]);
    if(!item.rowCount)throw new ConflictException('Offering unavailable');
    // M5 owns verified paid confirmation and tickets; M6 owns package composition capacity.
    if(item.rows[0].kind!=='service'||item.rows[0].price_minor!=='0')throw new ConflictException('Only free service reservations are enabled before M5 paid checkout');
@@ -180,7 +180,7 @@ export class CustomerService {
    const businessId=await this.eligibleBranch(c,input.branchId);
    const products=await c.query<{id:string;price_minor:string;currency:string}>(`SELECT id,price_minor::text,currency
     FROM business_catalogue WHERE branch_id=$1 AND business_id=$2 AND id=ANY($3::uuid[])
-    AND kind='product' AND active AND published ORDER BY id FOR SHARE`,[input.branchId,businessId,input.items.map(i=>i.catalogueId)]);
+    AND kind='product' AND id IN (SELECT id FROM customer_catalogue) AND active AND published ORDER BY id FOR SHARE`,[input.branchId,businessId,input.items.map(i=>i.catalogueId)]);
    if(products.rows.length!==input.items.length)throw new ConflictException('Product unavailable');
    if(new Set(products.rows.map(p=>p.currency)).size!==1)throw new ConflictException('Mixed currencies');
    const byId=new Map(products.rows.map(p=>[p.id,p]));

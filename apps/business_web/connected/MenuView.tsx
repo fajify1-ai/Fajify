@@ -5,6 +5,7 @@ import type { MerchantRow } from '@faji/web-ui/types';
 import { BusinessState } from './BusinessLoading';
 import { MediaEditor } from './Features';
 type Item = MerchantRow & {
+  service_paused?: boolean;
   description?: string;
   menu_photo?: string;
   menu_category?: string;
@@ -113,7 +114,13 @@ function MenuRow({
           <span />
         </button>
         <small className={item.published ? 'is-published' : ''}>
-          {busy ? 'Saving…' : item.published ? 'Available' : 'Off'}
+          {busy
+            ? 'Saving…'
+            : item.published
+              ? item.service_paused
+                ? 'Paused'
+                : 'Available'
+              : 'Off'}
         </small>
       </div>
       {error && (
@@ -233,7 +240,7 @@ function MenuSheet({
       });
       reload(
         published
-          ? name + ' is available to customers.'
+          ? name + ' saved. Service settings control customer visibility.'
           : name + ' saved off the public menu.',
       );
       onClose();
@@ -437,6 +444,12 @@ export default function MenuView({
             )}
           </div>
           {notice && <p role="status">{notice}</p>}
+          {resource.data?.some((row) => row.service_paused) && (
+            <p className="menu-photo-note">
+              Items in paused services stay hidden until you enable the service
+              in Services.
+            </p>
+          )}
           <BusinessState
             loading={resource.loading || (!resource.data && !resource.error)}
             error={resource.error}

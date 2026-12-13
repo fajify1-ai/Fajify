@@ -23,9 +23,9 @@ const venueColumns=`b.id,b.business_id AS "businessId",m.display_name AS "busine
 const venueFrom=`FROM business_branches b JOIN business_onboarding m ON m.id=b.business_id
  LEFT JOIN business_public_profiles p ON p.branch_id=b.id
  WHERE b.active AND m.status='approved'
- AND EXISTS(SELECT 1 FROM business_catalogue i WHERE i.branch_id=b.id AND i.business_id=b.business_id AND i.active AND i.published)`;
+ AND EXISTS(SELECT 1 FROM customer_catalogue i WHERE i.branch_id=b.id AND i.business_id=b.business_id AND i.active AND i.published)`;
 const packageReady=`EXISTS(SELECT 1 FROM business_package_components pc WHERE pc.package_id=i.id)
- AND NOT EXISTS(SELECT 1 FROM business_package_components pc LEFT JOIN business_catalogue ci
+ AND NOT EXISTS(SELECT 1 FROM business_package_components pc LEFT JOIN customer_catalogue ci
  ON ci.id=pc.component_id AND ci.branch_id=pc.branch_id AND ci.business_id=pc.business_id
  WHERE pc.package_id=i.id AND (ci.id IS NULL OR NOT ci.active OR NOT ci.published OR ci.kind='package' OR ci.currency<>i.currency))`;
 
@@ -47,9 +47,9 @@ export class MarketplaceService {
    filters.push(`ST_DWithin(p.location,${point},${radius}::double precision)`);
    distance=`ST_Distance(p.location,${point})/1000.0`;
   }
-  if(input.q){const v=bind(searchPattern(input.q));filters.push(`(b.name ILIKE ${v} OR m.display_name ILIKE ${v} OR EXISTS(SELECT 1 FROM business_catalogue i WHERE i.branch_id=b.id AND i.active AND i.published AND i.name ILIKE ${v}))`);}
+  if(input.q){const v=bind(searchPattern(input.q));filters.push(`(b.name ILIKE ${v} OR m.display_name ILIKE ${v} OR EXISTS(SELECT 1 FROM customer_catalogue i WHERE i.branch_id=b.id AND i.active AND i.published AND i.name ILIKE ${v}))`);}
   if(input.location){const v=bind(searchPattern(input.location));filters.push(`(b.address ILIKE ${v} OR p.city ILIKE ${v})`);}
-  if(input.category){const v=bind(input.category);filters.push(`EXISTS(SELECT 1 FROM business_catalogue i WHERE i.branch_id=b.id AND i.active AND i.published AND i.kind=${v})`);}
+  if(input.category){const v=bind(input.category);filters.push(`EXISTS(SELECT 1 FROM customer_catalogue i WHERE i.branch_id=b.id AND i.active AND i.published AND i.kind=${v})`);}
   if(input.branchId)filters.push(`b.id=${bind(input.branchId)}`);
   const limit=bind(input.limit+1),offset=bind(input.offset);
   const result=await this.pool.query(`SELECT ${venueColumns},${distance} AS "distanceKm" ${venueFrom}
@@ -68,21 +68,21 @@ export class MarketplaceService {
  async offering(id:string,c:Reader=this.pool):Promise<OfferingDetailRow>{
   const result=await c.query<OfferingRow>(`SELECT i.id,i.business_id AS "businessId",i.branch_id AS "branchId",m.display_name AS "businessName",
    b.name AS "branchName",b.address,i.name,i.description,i.menu_photo AS "menuPhoto",i.menu_category AS "menuCategory",i.kind AS category,i.price_minor::text AS "priceMinor",i.currency
-   FROM business_catalogue i JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
+   FROM customer_catalogue i JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
    JOIN business_onboarding m ON m.id=i.business_id WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved'`,[id]);
   if(!result.rowCount)throw new NotFoundException('Offering unavailable');
   const item=result.rows[0];
   const media=await c.query<MediaRow>('SELECT id,url,alt,position FROM business_public_media WHERE catalogue_id=$1 ORDER BY position',[id]);
   const event=item.category==='event'?await c.query<EventRow>('SELECT starts_at AS "startsAt",ends_at AS "endsAt",max_guests AS "maxGuests" FROM business_event_config WHERE catalogue_id=$1',[id]):null;
   const config=item.category==='package'?await c.query<PackageConfig>(`SELECT p.pricing_model AS "pricingModel",p.min_guests AS "minGuests",p.max_guests AS "maxGuests"
-   FROM business_public_packages p JOIN business_catalogue i ON i.id=p.catalogue_id WHERE i.id=$1 AND ${packageReady}`,[id]):null;
+   FROM business_public_packages p JOIN customer_catalogue i ON i.id=p.catalogue_id WHERE i.id=$1 AND ${packageReady}`,[id]):null;
   let pack:PublicPackage|null=null;
   if(config?.rowCount){
    const components=await c.query<ComponentRow>(`SELECT i.id AS "catalogueId",i.name,i.kind AS category,pc.quantity
-    FROM business_package_components pc JOIN business_catalogue i ON i.id=pc.component_id WHERE pc.package_id=$1 ORDER BY i.id`,[id]);
+    FROM business_package_components pc JOIN customer_catalogue i ON i.id=pc.component_id WHERE pc.package_id=$1 ORDER BY i.id`,[id]);
    const addOns=await c.query<AddonRow>(`SELECT i.id AS "catalogueId",i.name,i.kind AS category,a.max_quantity AS "maxQuantity",i.price_minor::text AS "priceMinor",i.currency
-    FROM business_package_addons a JOIN business_catalogue i ON i.id=a.addon_id JOIN business_catalogue pack ON pack.id=a.package_id
-    WHERE a.package_id=$1 AND i.active AND i.published AND i.kind IN ('product','service') AND i.currency=pack.currency ORDER BY i.id`,[id]);
+    FROM business_package_addons a JOIN customer_catalogue i ON i.id=a.addon_id JOIN customer_catalogue pack ON pack.id=a.package_id
+    WHERE EXISTS (SELECT 1 FROM business_branches b WHERE b.id=pack.branch_id AND NOT ('addons'=ANY(b.paused_services))) AND a.package_id=$1 AND i.active AND i.published AND i.kind IN ('product','service') AND i.currency=pack.currency ORDER BY i.id`,[id]);
    pack={...config.rows[0],components:components.rows,addOns:addOns.rows};
   }
   return {...item,media:item.menuPhoto?[{id:item.id,url:item.menuPhoto,alt:item.name,position:0},...media.rows]:media.rows,event:event?.rows[0]??null,package:pack,
@@ -114,7 +114,7 @@ export class MarketplaceService {
   const result=await this.pool.query(`SELECT i.id,i.business_id AS "businessId",i.branch_id AS "branchId",m.display_name AS "businessName",
    b.name AS "branchName",b.address,i.name,i.description,i.kind AS category,i.price_minor::text AS "priceMinor",i.currency,
    p.pricing_model AS "pricingModel",p.min_guests AS "minGuests",p.max_guests AS "maxGuests",(${total})::text AS "groupTotalMinor"
-   FROM business_catalogue i JOIN business_public_packages p ON p.catalogue_id=i.id
+   FROM customer_catalogue i JOIN business_public_packages p ON p.catalogue_id=i.id
    JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id JOIN business_onboarding m ON m.id=i.business_id
    LEFT JOIN business_public_profiles bp ON bp.branch_id=b.id
    WHERE i.kind='package' AND i.active AND i.published AND b.active AND m.status='approved'

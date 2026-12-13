@@ -103,6 +103,19 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
    assert.equal((await admin.query('SELECT count(*)::int AS n FROM payment_order_links WHERE order_id=$1',[o.order])).rows[0].n,1);
    await capture(o.id);assert.equal((await commerce.checkout(identity(a),o.id,'fixture@example.invalid')).state,'succeeded');
   });
+  await t.test('paused channels block new paid holds without invalidating issued holds',async()=>{
+   const f=await fixture();
+   for(const [key,kind,sourceId] of [['event','ticket',f.event],['service','reservation',f.slot]] as const){
+    const input={kind,sourceId,quantity:1,guestName:'Fixture',requestKey:randomUUID()};
+    await merchant.services(owner,f.business,f.branch,{key,enabled:false});
+    await assert.rejects(()=>commerce.hold(identity(a),input),{status:409});
+    await merchant.services(owner,f.business,f.branch,{key,enabled:true});
+    const hold=await commerce.hold(identity(a),input);
+    await merchant.services(owner,f.business,f.branch,{key,enabled:false});
+    assert.equal((await commerce.hold(identity(a),input)).id,hold.id);
+    await checkout(hold.paymentIntentId);await capture(hold.paymentIntentId);
+   }
+  });
   await t.test('concurrent holds consume one seat; expiry releases once; a late capture creates refund without a reservation',async()=>{
    const f=await fixture(),input={kind:'reservation' as const,sourceId:f.slot,quantity:1,guestName:'Fixture',requestKey:randomUUID()};
    const [one,two]=await Promise.all([commerce.hold(identity(a),input),commerce.hold(identity(a),input)]);assert.equal(one.id,two.id);
