@@ -100,7 +100,7 @@ export function Portfolio({
     );
   if (!cards) return <p role="status">Loading businesses…</p>;
   return (
-    <section className="workspace-list">
+    <section className={switching ? "workspace-list" : "workspace-list business-portfolio"}>
       {!switching && (
         <>
           <p>Manage your businesses and locations from one place.</p>

@@ -134,6 +134,25 @@ async function capture(name) {
     true,
     name,
   );
+  const list = page.locator('.workspace-list');
+  if (await list.count()) {
+    const box = await list.boundingBox();
+    const title = await page.locator('.merchant-page-heading').boundingBox();
+    const width = page.viewportSize().width;
+    assert.ok(Math.abs(2 * box.x + box.width - width) < 2, name + ' centered');
+    assert.ok(Math.abs(box.x - title.x) < 2, name + ' title alignment');
+    const group = await page.locator('.account-group').first().count();
+    if (group) {
+      const personal = await page.locator('.account-group').boundingBox();
+      const theme = await page.locator('.account-theme').boundingBox();
+      assert.ok(
+        width >= 760
+          ? theme.x >= personal.x + personal.width && Math.abs(theme.y - personal.y) < 1
+          : theme.y >= personal.y + personal.height,
+        name + ' account layout',
+      );
+    }
+  }
   if (output)
     await page.screenshot({
       path: output + '/' + name + '.png',

@@ -53,7 +53,7 @@ export function MyAccount({
   verify: () => void;
 }) {
   return (
-    <section className="workspace-list">
+    <section className="workspace-list account-settings">
       <h2>PERSONAL SETTINGS</h2>
       <div className="account-group">
         <button aria-label="Personal profile" onClick={profile}>
@@ -76,7 +76,7 @@ export function MyAccount({
           Account security
         </a>
       </div>
-      <h2>APPEARANCE</h2>
+      <h2 className="appearance-heading">APPEARANCE</h2>
       <div className="account-theme">
         App appearance
         <div>

@@ -458,3 +458,64 @@
   border-color: #efbfbb;
   color: #92241e;
 }
+
+/* Keep secondary screen titles and their controls on the same centered grid. */
+.merchant-shell .content:has(> .workspace-list) > :is(.merchant-page-heading, .workspace-list) {
+  max-width: 760px;
+  margin-inline: auto;
+}
+.account-theme div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.account-theme button {
+  min-height: 44px;
+}
+@media (min-width: 760px) {
+  .merchant-shell .content:has(> :is(.account-settings, .business-portfolio))
+    > :is(.merchant-page-heading, .workspace-list) {
+    max-width: 1120px;
+  }
+  .workspace-list:is(.account-settings, .business-portfolio) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: clamp(16px, 2vw, 32px);
+  }
+  .account-settings .appearance-heading {
+    grid-area: 1 / 2;
+  }
+  .account-settings .account-group {
+    grid-area: 2 / 1 / 4;
+    display: grid;
+    grid-template-rows: repeat(3, 1fr);
+  }
+  .account-settings .account-theme {
+    grid-area: 2 / 2;
+  }
+  .account-settings .workspace-row {
+    grid-area: 3 / 2;
+  }
+  .account-settings .account-exit,
+  .business-portfolio > :is(p, .workspace-totals, .workspace-add),
+  .business-portfolio > article:only-of-type {
+    grid-column: 1 / -1;
+  }
+  .business-portfolio .workspace-totals {
+    column-gap: inherit;
+  }
+  .business-portfolio article {
+    align-self: start;
+  }
+}
+@media (min-width: 1024px) {
+  .merchant-shell .content:has(> .workspace-list) {
+    padding-top: clamp(32px, 4vw, 64px);
+  }
+  .account-settings :is(.account-group, .account-theme),
+  .merchant-shell .account-settings > .workspace-row {
+    padding: 22px 24px;
+  }
+  .account-settings .account-group > * + * {
+    border-top: 1px solid var(--line);
+  }
+}
