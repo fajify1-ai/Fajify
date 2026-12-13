@@ -161,9 +161,15 @@ test('complete merchant submissions are immutable, retry-safe and visible only t
  assert.equal(results[0].body.status,'pending');assert.equal((await api().get(`/api/v1/business/onboarding/${id}/workspace`).set(auth(a))).status,200);
  assert.equal((await owner.query('SELECT count(*)::int AS n FROM resource_memberships WHERE resource_id=$1',[id])).rows[0].n,1);
  const path=`/api/v1/admin/governance/approvals/${id}`;assert.equal((await api().get(path)).status,401);assert.equal((await api().get(path).set(auth(a))).status,403);assert.equal((await api().get(path).set(auth(b))).status,403);
+ const nextDraft=await api().get('/api/v1/business/onboarding/draft/current?newBusiness=true').set(auth(a));
+ assert.deepEqual(nextDraft.body.data.data,{step:1,businessName:'',fields:'{}'});
+ assert.equal(nextDraft.body.data.revision,draftRevision);
+ assert.equal((await api().get('/api/v1/business/onboarding/draft/current').set(auth(a))).body.data.data.businessName,'Full submitted business');
  const actor=await scopedReviewer();
  assert.equal((await api().get(path).set(auth(actor))).status,403);
  await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,'governance.read','disposable-operator')",[actor.id]);
+ const rights=await runtime.query("SELECT has_column_privilege('web_business_review_history','snapshot','SELECT') AS snapshot,has_table_privilege('web_business_review_history','UPDATE') AS editable");
+ assert.deepEqual(rights.rows[0],{snapshot:false,editable:false});
  const detail=await api().get(path).set(auth(actor));assert.equal(detail.status,200,JSON.stringify(detail.body));assert.deepEqual(detail.body.application.contact,{fullName:fields.fullName,email:fields.email,phone:fields.phone});assert.equal(detail.body.application.business.registrationNumber,fields.regNum);assert.equal(detail.body.application.location.area,'Lekki');assert.equal(detail.body.application.location.latitude,fields.latitude);assert.equal(detail.body.application.verificationStatus,'not_reviewed');
  await api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({revision:draftRevision,step:8,businessName:'Later private edits',fields:JSON.stringify({...fields,fullName:'Changed private draft'})});
  assert.equal((await api().get(path).set(auth(actor))).body.application.contact.fullName,fields.fullName);
@@ -356,6 +362,12 @@ test('merchant inbox has durable account-wide unread counts, scoped receipts, an
  assert.equal(scoped.status,200);
  assert.equal(scoped.body.data.unread,(await list(a)).filter(row=>row.businessId===business&&!row.read).length);
  assert.equal((await api().get(`/api/v1/businesses/${business}/notifications/unread-count`).set(auth(b))).status,403);
+ const otherUnread=await count(b);
+ assert.equal((await api().put(inbox+'/read-all').set(auth(a)).send({})).status,200);
+ assert.equal(await count(a),0);
+ assert.equal(await count(b),otherUnread);
+ assert.equal((await api().put(inbox+'/read-all').set(auth(a)).send({})).body.data.count,0);
+
 });
 
 test('mapping budgets default off and enforce a shared monthly cap under concurrent requests',async t=>{

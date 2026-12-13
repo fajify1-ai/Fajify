@@ -908,5 +908,20 @@
     "path": "business/onboarding/account/notifications/{id}/read",
     "method": "PUT",
     "audience": "business"
+  },
+  {
+    "path": "customer/notifications/read-all",
+    "method": "PUT",
+    "audience": "customer"
+  },
+  {
+    "path": "businesses/{businessId}/notifications/read-all",
+    "method": "PUT",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/notifications/read-all",
+    "method": "PUT",
+    "audience": "business"
   }
 ]

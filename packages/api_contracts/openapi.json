@@ -3672,7 +3672,16 @@
     "/api/v1/business/onboarding/draft/current": {
       "get": {
         "operationId": "WebOnboardingController_draft_v1",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "newBusiness",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",

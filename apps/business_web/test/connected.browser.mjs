@@ -26,8 +26,8 @@ try{
   assert.equal(identity.memberships.length,0);
  }else{
   await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();
-  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Branches',exact:true}).click();
-  await page.getByLabel('Branch name',{exact:true}).fill('Browser Verification Branch');await page.getByLabel('Address',{exact:true}).fill('Disposable Lagos address');await page.getByLabel('Contact email',{exact:true}).fill(email);await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByText('Saved by the server.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Business Management',exact:true}).click();await page.getByRole('button',{name:/^Options for /}).first().click();await page.getByRole('button',{name:'Manage branches',exact:true}).click();
+  await page.getByLabel('Branch name',{exact:true}).fill('Browser Verification Branch');await page.getByLabel('Address',{exact:true}).fill('Disposable Lagos address');await page.getByLabel('Contact email',{exact:true}).fill(email);await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByRole('heading',{name:'Location',exact:true}).waitFor();
   await page.getByRole('button',{name:'Menu',exact:true}).click();await page.getByLabel('Name',{exact:true}).fill('Browser Verification Service');await page.locator('select[name=kind]').selectOption('service');await page.getByLabel('Price (NGN)',{exact:true}).fill('2500.00');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByRole('heading',{name:'Browser Verification Service'}).first().waitFor();
   const freeName='Browser Free Seat '+Date.now();
   await page.getByLabel('Name',{exact:true}).fill(freeName);await page.locator('select[name=kind]').selectOption('service');await page.getByLabel('Price (NGN)',{exact:true}).fill('0');
@@ -38,7 +38,7 @@ try{
   await page.getByRole('button',{name:'Home',exact:true}).click();
   for(const width of [390,768,1440]){await page.setViewportSize({width,height:1000});await page.screenshot({path:`${output}/business-dashboard-${width}.png`,fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
   for(const tab of ['Reservations','Orders','Menu','Services']){await page.getByRole('button',{name:tab,exact:true}).first().click();await page.getByRole('heading',{name:tab,exact:true}).waitFor();}
-  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Branches',exact:true}).click();await page.getByRole('heading',{name:'Branches',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Business Management',exact:true}).click();await page.getByRole('button',{name:/^Options for /}).first().click();await page.getByRole('button',{name:'Manage branches',exact:true}).click();await page.getByRole('heading',{name:'Branches',exact:true}).waitFor();
   await page.screenshot({path:`${output}/business-branches.png`,fullPage:true});
  }
  assert.equal((await page.request.get(base+'/api/platform/customer/profile')).status(),404);assert.equal((await page.request.post(base+'/api/platform/business/onboarding/foreign/review')).status(),404);await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.waitForURL('**/login');await page.goto(base+'/dashboard');await page.waitForURL('**/login');assert.equal((await page.request.get(base+'/design-preview')).status(),404);assert.deepEqual(errors,[]);console.log('PASS Business: '+(process.env.BUSINESS_TEST_EMAIL?'approved membership, dashboard/operational/settings navigation, responsive screenshots':'registration, eight onboarding steps, real pending application, no approval escalation')+', API isolation and no page errors.');

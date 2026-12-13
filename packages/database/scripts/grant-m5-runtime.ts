@@ -20,6 +20,8 @@ export async function grantM5RuntimeGrants(pool:Pool,runtimeUrl:string){
  await pool.query('GRANT SELECT ON application_roles TO '+quoted);
  await pool.query('GRANT SELECT,INSERT,UPDATE (draft_revision,content_hash,snapshot,submitted_at) ON web_business_submissions TO '+quoted);
  await pool.query('GRANT INSERT ON web_business_review_history TO '+quoted);
+ // Approval history reads metadata only. Archived application snapshots stay private.
+ await pool.query('GRANT SELECT (id, application_id, display_name, submitted_at, reviewer_subject, reviewed_at, review_reason, resubmitted_at) ON web_business_review_history TO '+quoted);
  await pool.query('GRANT SELECT,INSERT,UPDATE ON branch_location_reviews TO '+quoted);
  await pool.query('GRANT SELECT,INSERT,UPDATE ON mapping_monthly_usage TO '+quoted);
  await pool.query('GRANT SELECT,INSERT ON merchant_notification_events,merchant_account_notification_reads TO '+quoted);

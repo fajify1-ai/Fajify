@@ -213,3 +213,21 @@ test('Admin bridge exposes only reviewed admin workflows and preserves the stric
  assert.equal(response.status,200);
  assert.equal(target,'http://127.0.0.1:3001/api/v1/admin/finance/simulations?limit=20&offset=0');
 });
+
+test('customer mark-all forwards PUT and keeps customer and business inboxes separate',async()=>{
+ setup();
+ const path='customer/notifications/read-all';
+ globalThis.fetch=async(input,init)=>{
+  assert.equal(String(input),'http://127.0.0.1:3001/api/v1/'+path);
+  assert.equal(init?.method,'PUT');
+  assert.equal(new Headers(init?.headers).get('cookie'),'__Secure-better-auth.session_token=opaque');
+  return Response.json({unread:0});
+ };
+ const response=await platformProxy(req(path,'PUT',undefined,'{}'),'customer');
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{unread:0});
+ assert.equal(allowedRoute(path,'POST','customer'),false);
+ assert.equal(allowedRoute(path,'PUT','business'),false);
+ assert.equal(allowedRoute(path,'PUT','admin'),false);
+ assert.equal(allowedRoute('business/onboarding/account/notifications/read-all','PUT','customer'),false);
+});
