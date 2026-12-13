@@ -910,6 +910,11 @@
     "audience": "business"
   },
   {
+    "path": "customer/notifications/read-all",
+    "method": "PUT",
+    "audience": "customer"
+  },
+  {
     "path": "businesses/{businessId}/notifications/read-all",
     "method": "PUT",
     "audience": "business"
