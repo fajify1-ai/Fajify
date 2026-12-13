@@ -307,7 +307,7 @@
 .merchant-shell[data-theme='light']
   :is(
     .reservation-page,
-    .order-page,
+    .orders-page,
     .menu-page,
     .services-page,
     .verification-notification-list,
@@ -518,4 +518,120 @@
   .account-settings .account-group > * + * {
     border-top: 1px solid var(--line);
   }
+}
+
+/* Floating controls retain an opaque surface without backdrop filtering. */
+.merchant-shell.merchant-home[data-theme] {
+  --glass: rgb(25 25 25 / 88%);
+  --edge: rgb(255 255 255 / 10%);
+  --lift: rgb(0 0 0 / 34%);
+}
+.merchant-shell.merchant-home[data-theme='light'] {
+  --glass: rgb(255 255 255 / 86%);
+  --edge: rgb(255 255 255 / 90%);
+  --lift: rgb(32 37 54 / 11%);
+  --inset: #f3f4f7;
+  --tint: #fff0ef;
+}
+.merchant-shell.merchant-home[data-theme] .merchant-nav {
+  box-shadow: inset 0 1px var(--edge), 0 8px 28px var(--lift);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  @media screen and (forced-colors: none) and (not (prefers-reduced-transparency: reduce)) {
+    .merchant-shell.merchant-home[data-theme] :is(.merchant-topbar, .merchant-nav) {
+      background: var(--glass);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      backdrop-filter: blur(18px) saturate(140%);
+    }
+  }
+}
+
+.merchant-shell[data-theme='light'] :is(.overview-panel, .menu-item-name) {
+  color: var(--ink);
+}
+.merchant-shell[data-theme='light'] :is(.overview-balances, .overview-finance-note,
+  .overview-week-days, .verification-form, .verification-evidence) {
+  border-color: var(--line) !important;
+}
+.merchant-shell[data-theme='light'] :is(.overview-empty, .reservation-details,
+  .menu-thumbnail, .menu-sheet header button, .service-status, .order-status,
+  .reservation-status, .verification-status, .reservation-month button) {
+  background: var(--inset);
+  color: var(--subtle);
+  border-color: var(--line);
+}
+.merchant-shell[data-theme='light'] .overview-health-ring {
+  border-color: var(--line);
+  color: var(--subtle);
+}
+.merchant-shell[data-theme='light'] :is(.overview-capacity, .reservation-progress,
+  .overview-day:not(:last-child) .overview-bar-track span) {
+  background: var(--line);
+}
+.merchant-shell[data-theme='light'] :is(.overview-accent, .menu-error, .service-signout,
+  .order-card .order-footer > strong) {
+  color: var(--action);
+}
+.merchant-shell[data-theme='light'] :is(.overview-count, .reservation-calendar button.has-bookings,
+  .reservation-tabs button[aria-pressed='true'], .is-placed .order-status,
+  .verification-status.is-rejected),
+.merchant-shell[data-theme='light'] .verification-field input::file-selector-button {
+  background: var(--tint);
+  color: var(--action);
+  border-color: #f4c6c3;
+}
+.merchant-shell[data-theme='light'] :is(.reservation-checkin, .reservation-filters button,
+  .order-filters button, .order-actions button:not(.order-primary), .order-details button,
+  .service-body button, .menu-sheet input, .menu-sheet select, .menu-sheet textarea,
+  .content .connection-state, .business-loading-card) {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.merchant-shell[data-theme='light'] :is(.reservation-checkin small, .reservation-tabs button,
+  .menu-sheet label, .menu-sheet small, .service-unavailable, .merchant-notification-header) {
+  color: var(--subtle);
+}
+.merchant-shell[data-theme='light'] :is(.order-filters, .reservation-filters, .reservation-calendar)
+  button[aria-pressed='true'],
+.merchant-shell[data-theme='light'] :is(.menu-toolbar button, .menu-save) {
+  background: var(--action);
+  border-color: var(--action);
+  color: white;
+}
+.merchant-shell[data-theme='light'] .reservation-calendar button[aria-pressed='true'] small {
+  color: white;
+}
+.merchant-shell[data-theme='light'] :is(.overview-status, .is-ready .order-status,
+  .reservation-status.is-confirmed, .reservation-status.is-checked_in, .verification-status.is-verified) {
+  background: #e5f7ed;
+  color: #11633f;
+  border-color: #b7dfc9;
+}
+.merchant-shell[data-theme='light'] :is(.overview-order-status, .order-verify,
+  .is-accepted .order-status, .is-preparing .order-status, .verification-status.is-pending) {
+  background: #fff6df;
+  color: #80500b;
+  border-color: #efd59e;
+}
+.merchant-shell[data-theme='light'] .business-loading-card span {
+  background-image: linear-gradient(100deg, #eceef3 25%, #dee1e8 50%, #eceef3 75%);
+}
+.merchant-shell[data-theme] :is(button, input, select, textarea, a):focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+.merchant-shell[data-theme='light'] .overview-tasks > .overview-task {
+  background: var(--surface);
+}
+.merchant-shell[data-theme='light'] .merchant-nav button:not([aria-current='page']):hover {
+  background: var(--inset);
+  color: var(--ink);
+}
+.merchant-shell[data-theme='dark'] .merchant-nav button {
+  color: var(--subtle);
+}
+.merchant-shell[data-theme='dark'] .merchant-nav button[aria-current='page'] {
+  color: var(--action);
 }
