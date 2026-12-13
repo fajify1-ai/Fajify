@@ -1,0 +1,248 @@
+.merchant-shell .reservation-page {
+  --good: #72dfa4;
+  --warm: #ffc25c;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(12px, 2vw, 20px);
+}
+.merchant-shell[data-theme='light'] .reservation-page {
+  --good: #08754a;
+  --warm: #945600;
+}
+.merchant-shell[data-theme] .reservation-page .reservation-checkin {
+  background: color-mix(in srgb, var(--action) 8%, var(--canvas));
+  color: var(--action);
+  border-color: color-mix(in srgb, var(--action) 32%, var(--canvas));
+}
+.reservation-checkin > span:last-child {
+  font-size: 24px;
+}
+.merchant-shell .reservation-page .reservation-tabs {
+  background: color-mix(in srgb, var(--surface) 65%, var(--line));
+  gap: 2px;
+}
+.merchant-shell[data-theme]
+  .reservation-page
+  .reservation-tabs
+  button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 2px 6px #0001;
+}
+.reservation-page
+  :is(
+    .reservation-tabs button,
+    .reservation-month button,
+    .reservation-filters button,
+    .reservation-actions button
+  ) {
+  min-height: 44px;
+}
+.reservation-month button {
+  min-width: 44px;
+}
+.reservation-page .reservation-card {
+  padding: clamp(12px, 2vw, 22px);
+  overflow-wrap: anywhere;
+}
+.reservation-page .reservation-calendar {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(2px, 0.5vw, 6px);
+}
+.reservation-page .reservation-calendar button {
+  min-width: 0;
+  padding: 4px 0;
+  line-height: 1.35;
+  min-height: clamp(56px, 8vw, 76px);
+}
+.reservation-calendar button[aria-current='date'] strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.capacity-key {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  color: var(--subtle);
+  font-size: 12px;
+}
+.reservation-page [data-load='available'] {
+  --dot: var(--good);
+}
+.reservation-page [data-load='filling'] {
+  --dot: var(--warm);
+}
+.reservation-page [data-load='near'] {
+  --dot: var(--action);
+}
+.capacity-key span:before,
+.reservation-calendar button:not([data-load='none']):after {
+  content: '';
+  display: inline-block;
+  background: var(--dot);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.capacity-key span:before {
+  margin-right: 6px;
+}
+.reservation-calendar button[aria-pressed='true']:after {
+  box-shadow: 0 0 0 1px white;
+}
+.day-agenda,
+#day-bookings:not([hidden]) {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.day-agenda .reservation-heading > span,
+.reservation-page > section.reservation-heading > strong {
+  font-size: 13px;
+  color: var(--action);
+  text-align: right;
+}
+.day-agenda > section .reservation-details {
+  background: none;
+  margin: 0;
+  padding: 0;
+}
+.day-agenda > section .reservation-details > div {
+  background: var(--canvas);
+  padding: 14px 2px;
+  border-radius: 12px;
+}
+.day-agenda > section .reservation-details > div:last-child strong {
+  color: var(--good);
+}
+.reservation-page .disclosure {
+  text-align: left;
+  font-weight: 600;
+}
+.disclosure small {
+  display: block;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.disclosure:before {
+  content: '⌄';
+  float: right;
+}
+.disclosure[aria-expanded='true']:before {
+  transform: rotate(180deg);
+}
+.reservation-page .reservation-details strong {
+  font-size: clamp(12px, 1.5vw, 16px);
+}
+.reservation-page .reservation-details small {
+  text-transform: none;
+}
+.reservation-page .reservation-actions:empty {
+  display: none;
+}
+.reservation-page .reservation-actions button {
+  width: auto;
+  padding-inline: 18px;
+  background: #08754a;
+  color: white;
+}
+.reservation-page .reservation-actions [data-transition='cancelled'] button {
+  color: var(--action);
+  background: var(--canvas);
+  border: 1px solid var(--line);
+}
+.merchant-shell
+  .reservation-page
+  .reservation-booking
+  .reservation-heading
+  small {
+  color: var(--action);
+}
+.merchant-shell
+  .reservation-page
+  .reservation-booking
+  .reservation-heading
+  .reservation-status.is-completed {
+  color: var(--good);
+  background: var(--canvas);
+}
+.merchant-shell .reservation-page + details {
+  margin-top: 16px;
+}
+@media (max-width: 480px) {
+  .reservation-page .reservation-heading {
+    gap: 8px;
+  }
+  .reservation-page .reservation-booking .reservation-heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .reservation-booking .reservation-status {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .reservation-page .reservation-tabs button {
+    font-size: 12px;
+    padding-inline: 2px;
+  }
+  .reservation-page .reservation-details {
+    gap: 3px;
+  }
+  .reservation-page .month-card {
+    padding-inline: 6px;
+  }
+  .reservation-page .reservation-calendar button small {
+    font-size: 9px;
+  }
+  .reservation-page .capacity-key {
+    font-size: 11px;
+    gap: 8px;
+    justify-content: center;
+  }
+}
+@media (min-width: 1024px) {
+  .merchant-shell .reservation-page {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .reservation-page > :not(.month-card, .day-agenda, .reservation-booking) {
+    grid-column: 1/-1;
+  }
+  .reservation-page .month-card {
+    position: sticky;
+    top: 104px;
+  }
+}
+@media (max-height: 850px) {
+  .reservation-page .month-card {
+    position: static;
+  }
+}
+.merchant-shell[data-theme]
+  .reservation-page
+  + details
+  :is(.faji-card, input, select, .faji-row) {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+  min-width: 0;
+  max-width: 100%;
+}
+.merchant-shell[data-theme='dark'] .reservation-page + details {
+  color-scheme: dark;
+}
+.merchant-shell[data-theme] .reservation-page + details label {
+  color: var(--subtle);
+}
+.merchant-shell[data-theme] .reservation-page + details summary {
+  cursor: pointer;
+}
+.merchant-shell[data-theme]
+  .reservation-page
+  .reservation-calendar
+  button[aria-pressed='true'] {
+  background: #cb302a;
+  color: white;
+}

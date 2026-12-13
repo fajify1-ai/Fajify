@@ -24,3 +24,27 @@
 .connected .original-create-event [class*="text-[#ff4741]"]{color:#C82924}
 
 @media(min-width:768px){.connected main.original-reservation,.connected main.original-create-event{max-width:680px}}
+
+/* Live booking calendar follows the customer's appearance preference. */
+.connected main.original-reservation[data-original-screen] {
+  background:var(--app-canvas,#f8f8f8);
+  color:var(--app-ink,#191919);
+}
+.connected .original-reservation[data-original-screen] :is(section.bg-white,select,button.bg-white:not([aria-pressed=true])) {
+  background:var(--app-surface,white);
+  color:inherit;
+  border-color:var(--app-line,#ddd);
+}
+.connected .original-reservation[data-original-screen] button[aria-pressed=true] {
+  color:white;
+  background:#c92b25;
+}
+.connected .original-reservation[data-original-screen] button:disabled {opacity:.45}
+.connected .original-reservation[data-original-screen] :is(select,button) {min-height:44px}
+html[data-dark=true] .connected .original-reservation [class*="text-[#797477]"] {color:#bbb}
+html[data-dark=true] .original-reservation header button svg {filter:invert(1)}
+@media(max-width:380px){
+  .connected main.original-reservation[data-original-screen]{padding-inline:12px}
+  .original-reservation[data-original-screen] section.rounded-\[18px\]{padding-inline:6px}
+  .original-reservation[data-original-screen] select {padding-inline:4px}
+}

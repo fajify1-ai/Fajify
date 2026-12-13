@@ -1,3 +1,4 @@
+import {AdminInsightsService} from '../src/admin/admin-insights.service';
 import 'reflect-metadata';
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -109,4 +110,29 @@ test('orders snapshot exact server totals, reject foreign products and stale pri
  const cancellable=await service.placeOrder(identity(a),{...request,requestKey:'cancel-order'});
  await Promise.all([service.cancelOrder(identity(a),cancellable.id),service.cancelOrder(identity(a),cancellable.id)]);
  assert.equal((await service.orderDetail(a,cancellable.id)).status,'cancelled');
+});
+
+test('customer booking reaches the branch calendar, customer history and admin reports',async()=>{
+ const insights=new AdminInsightsService(admin);
+ const beforeReport=await insights.businessReport(business);
+ const availabilityId=await slot(free,4);
+ const booking=await service.reserve(identity(a),{...input(availabilityId,'calendar-flow'),guests:3});
+ const entry=(await merchant.reservations(owner,business,branch)).find(row=>row.id===booking.id);
+ assert.equal(entry?.guest_name,'Synthetic guest');
+ assert.equal(entry?.availability_id,availabilityId);
+ const capacity=async()=> (await merchant.slots(owner,business,branch)).find(row=>row.id===availabilityId)?.reserved;
+ assert.equal(await capacity(),3);
+ await assert.rejects(()=>merchant.reservationStatus(owner,business,branch,booking.id,'completed'),ConflictException);
+ for(const state of ['checked_in','completed'] as const){
+  await merchant.reservationStatus(owner,business,branch,booking.id,state);
+  assert.equal((await service.reservationDetail(a,booking.id)).status,state);
+  const activity=await insights.activity('fixture-admin',a,{limit:50,offset:0});
+  assert.equal(activity.items.find(row=>row.id===booking.id&&row.kind==='reservation')?.status,state);
+ }
+ assert.equal((await insights.businessReport(business)).completedReservations,beforeReport.completedReservations+1);
+ const extra=await service.reserve(identity(a),input(availabilityId,'calendar-release'));
+ assert.equal(await capacity(),4);
+ await merchant.reservationStatus(owner,business,branch,extra.id,'cancelled');
+ assert.equal((await service.reservationDetail(a,extra.id)).status,'cancelled');
+ assert.equal(await capacity(),3);
 });
