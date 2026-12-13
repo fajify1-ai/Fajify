@@ -6,7 +6,7 @@ void main() {
   test(
     'central demo venues use typed backend-shaped detail and review models',
     () {
-      expect(DiscoveryDemoPlaceholders.venues, hasLength(11));
+    expect(DiscoveryDemoPlaceholders.venues, hasLength(12));
       expect(
         DiscoveryDemoPlaceholders.venues.map((venue) => venue.summary.name),
         containsAll([

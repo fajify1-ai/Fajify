@@ -150,6 +150,7 @@ class _FajiAppState extends State<FajiApp> with WidgetsBindingObserver {
       _hadCustomerSession = true;
       if (accountChanged) {
         CustomerDemoCommerceState.instance.clear();
+        CustomerDemoCommerceState.instance.bindAccount(subject);
         _accessTransitioning = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted &&
@@ -163,6 +164,7 @@ class _FajiAppState extends State<FajiApp> with WidgetsBindingObserver {
           if (mounted) setState(() => _accessTransitioning = false);
         });
       }
+      CustomerDemoCommerceState.instance.bindAccount(subject);
       return;
     }
     if (!_hadCustomerSession ||
@@ -351,14 +353,25 @@ Widget _customerCommerceDestination(String name) => Builder(
     }
     final navigator = Navigator.of(context);
     final cart = CustomerDemoCommerceState.instance;
-    void openCheckout(int total) => navigator.pushNamed<void>(
-      CustomerDestination.checkout,
-      arguments: total,
-    );
+    void openCheckout(int total, {DateTime? date, String? time, int? guests}) =>
+        navigator.pushNamed<void>(
+          CustomerDestination.checkout,
+          arguments: <String, Object>{
+            'total': total,
+            'date': ?date,
+            'time': ?time,
+            'guests': ?guests,
+          },
+        );
     return switch (name) {
       CustomerDestination.reservation => ReservationScreen(
         onBack: () => navigator.maybePop(),
-        onContinue: (_) => openCheckout(40000),
+        onContinue: (selection) => openCheckout(
+          40000,
+          date: selection.date,
+          time: selection.time,
+          guests: selection.guests,
+        ),
       ),
       CustomerDestination.cart => CartScreen(
         onBack: () => navigator.maybePop(),
@@ -373,11 +386,17 @@ Widget _customerCommerceDestination(String name) => Builder(
       ),
       CustomerDestination.checkout => CheckoutScreen(
         totalNaira: settingsTotal(context),
+        bookingDate: settingsBookingDate(context),
+        bookingTime: settingsBookingTime(context),
+        guests: settingsGuests(context),
+        demoPreviewEnabled: DiscoveryDemoConfiguration.development.isEnabled,
         onBack: () => navigator.maybePop(),
-        onPreviewConfirmation: () =>
+        onPreviewConfirmation: (_) =>
             navigator.pushNamed<void>(CustomerDestination.confirmation),
       ),
       CustomerDestination.confirmation => ConfirmationScreen(
+        demoTicketPreviewEnabled:
+            DiscoveryDemoConfiguration.development.isEnabled,
         onBack: () => navigator.maybePop(),
         onHome: () => navigator.popUntil(
           (route) => route.settings.name == FajiRoutes.userHome,
@@ -410,7 +429,30 @@ int settingsTotal(BuildContext context) {
   final args = route?.settings.arguments;
   return args is int
       ? args
+      : args is Map<String, Object> && args['total'] is int
+      ? args['total']! as int
       : CustomerDemoCommerceState.instance.subtotalNaira + 500;
+}
+
+DateTime? settingsBookingDate(BuildContext context) {
+  final args = ModalRoute.of(context)?.settings.arguments;
+  return args is Map<String, Object> && args['date'] is DateTime
+      ? args['date']! as DateTime
+      : null;
+}
+
+String? settingsBookingTime(BuildContext context) {
+  final args = ModalRoute.of(context)?.settings.arguments;
+  return args is Map<String, Object> && args['time'] is String
+      ? args['time']! as String
+      : null;
+}
+
+int? settingsGuests(BuildContext context) {
+  final args = ModalRoute.of(context)?.settings.arguments;
+  return args is Map<String, Object> && args['guests'] is int
+      ? args['guests']! as int
+      : null;
 }
 
 Widget _venueDestinationScreen(CustomerVenueDestination destination) {
@@ -429,10 +471,14 @@ Widget _venueDestinationScreen(CustomerVenueDestination destination) {
                     totalNaira:
                         CustomerDemoCommerceState.instance.subtotalNaira + 500,
                     onBack: () => Navigator.of(context).maybePop(),
-                    onPreviewConfirmation: () =>
-                        Navigator.of(context).push<void>(
+                    onPreviewConfirmation: (_) => Navigator.of(context)
+                        .push<void>(
                           MaterialPageRoute(
                             builder: (_) => ConfirmationScreen(
+                              demoTicketPreviewEnabled:
+                                  DiscoveryDemoConfiguration
+                                      .development
+                                      .isEnabled,
                               onBack: () => Navigator.of(context).maybePop(),
                               onHome: () => Navigator.of(context).popUntil(
                                 (route) =>

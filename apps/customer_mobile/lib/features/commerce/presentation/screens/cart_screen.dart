@@ -105,7 +105,25 @@ class _CartScreenState extends State<CartScreen> {
                     ],
                   ),
                 ),
+                if ((_qty[a.$1] ?? 0) > 0) ...[
+                  IconButton(
+                    key: ValueKey('reservation-addon-decrement-${a.$1}'),
+                    tooltip: 'Remove one ${a.$1}',
+                    onPressed: () => setState(() {
+                      final next = (_qty[a.$1] ?? 0) - 1;
+                      if (next <= 0) {
+                        _qty.remove(a.$1);
+                      } else {
+                        _qty[a.$1] = next;
+                      }
+                    }),
+                    icon: const Icon(Icons.remove_circle_outline, color: _red),
+                  ),
+                  Text('${_qty[a.$1]}'),
+                ],
                 IconButton(
+                  key: ValueKey('reservation-addon-increment-${a.$1}'),
+                  tooltip: 'Add one ${a.$1}',
                   onPressed: () => setState(
                     () => _qty.update(a.$1, (v) => v + 1, ifAbsent: () => 1),
                   ),

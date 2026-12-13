@@ -7,10 +7,15 @@ class ReservationScreen extends StatefulWidget {
     super.key,
     required this.onBack,
     required this.onContinue,
+    this.heading = 'Book Your\nReservation here',
+    this.continueLabel = 'Book Reservation- ₦ 40,000  »',
   });
 
   final VoidCallback onBack;
-  final ValueChanged<({int day, String time, int guests})> onContinue;
+  final String heading;
+  final String continueLabel;
+  final ValueChanged<({DateTime date, int day, String time, int guests})>
+  onContinue;
 
   @override
   State<ReservationScreen> createState() => _ReservationScreenState();
@@ -45,7 +50,33 @@ class _ReservationScreenState extends State<ReservationScreen> {
   ];
   int _guests = 2;
   int _day = 9;
+  int _month = 9;
+  int _year = 2025;
   String _time = '06:00 PM';
+
+  void _changeMonth(int delta) {
+    final next = DateTime(_year, _month + delta, 1);
+    setState(() {
+      _month = next.month;
+      _year = next.year;
+      _day = _day.clamp(1, DateTime(_year, _month + 1, 0).day);
+    });
+  }
+
+  static const _monthNames = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -70,10 +101,10 @@ class _ReservationScreenState extends State<ReservationScreen> {
                     icon: const Icon(Icons.arrow_back),
                   ),
                 ),
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(top: 4),
                   child: Text(
-                    'Book Your\nReservation here',
+                    widget.heading,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 26,
@@ -177,22 +208,64 @@ class _ReservationScreenState extends State<ReservationScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('‹', style: TextStyle(fontSize: 28)),
-                    DropdownButton<String>(
-                      value: 'Sep',
-                      items: const [
-                        DropdownMenuItem(value: 'Sep', child: Text('Sep')),
-                      ],
-                      onChanged: (_) {},
+                    IconButton(
+                      tooltip: 'Previous month',
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 36,
+                        height: 40,
+                      ),
+                      onPressed: () => _changeMonth(-1),
+                      icon: const Icon(Icons.chevron_left),
                     ),
-                    DropdownButton<String>(
-                      value: '2025',
-                      items: const [
-                        DropdownMenuItem(value: '2025', child: Text('2025')),
-                      ],
-                      onChanged: (_) {},
+                    Expanded(
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<int>(
+                          isExpanded: true,
+                          value: _month,
+                          items: [
+                            for (var month = 1; month <= 12; month++)
+                              DropdownMenuItem(
+                                value: month,
+                                child: Text(_monthNames[month - 1]),
+                              ),
+                          ],
+                          onChanged: (month) => setState(() {
+                            _month = month ?? _month;
+                            _day = _day.clamp(
+                              1,
+                              DateTime(_year, _month + 1, 0).day,
+                            );
+                          }),
+                        ),
+                      ),
                     ),
-                    const Text('›', style: TextStyle(fontSize: 28)),
+                    DropdownButtonHideUnderline(
+                      child: DropdownButton<int>(
+                        value: _year,
+                        items: [
+                          for (var year = 2024; year <= 2035; year++)
+                            DropdownMenuItem(value: year, child: Text('$year')),
+                        ],
+                        onChanged: (year) => setState(() {
+                          _year = year ?? _year;
+                          _day = _day.clamp(
+                            1,
+                            DateTime(_year, _month + 1, 0).day,
+                          );
+                        }),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Next month',
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 36,
+                        height: 40,
+                      ),
+                      onPressed: () => _changeMonth(1),
+                      icon: const Icon(Icons.chevron_right),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -212,14 +285,18 @@ class _ReservationScreenState extends State<ReservationScreen> {
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  itemCount: 35,
+                  itemCount: 42,
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 7,
                     mainAxisExtent: 42,
                   ),
                   itemBuilder: (context, i) {
-                    final day = i;
-                    if (day == 0 || day > 30) return const SizedBox.shrink();
+                    final offset = DateTime(_year, _month, 1).weekday % 7;
+                    final day = i - offset + 1;
+                    if (i < offset ||
+                        day > DateTime(_year, _month + 1, 0).day) {
+                      return const SizedBox.shrink();
+                    }
                     return Center(
                       child: InkWell(
                         onTap: () => setState(() => _day = day),
@@ -305,13 +382,17 @@ class _ReservationScreenState extends State<ReservationScreen> {
           ),
           const SizedBox(height: 14),
           FilledButton(
-            onPressed: () =>
-                widget.onContinue((day: _day, time: _time, guests: _guests)),
+            onPressed: () => widget.onContinue((
+              date: DateTime(_year, _month, _day),
+              day: _day,
+              time: _time,
+              guests: _guests,
+            )),
             style: FilledButton.styleFrom(
               backgroundColor: _red,
               padding: const EdgeInsets.all(16),
             ),
-            child: const Text('Book Reservation- ₦ 40,000  »'),
+            child: Text(widget.continueLabel),
           ),
           const SizedBox(height: 8),
           const Text(

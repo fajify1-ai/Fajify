@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/theme/faji_colors.dart';
+import '../../../commerce/data/customer_demo_commerce_state.dart';
+import '../../../home/data/development_discovery_placeholders.dart';
+import '../../../home/presentation/screens/temporary_home_destinations.dart';
 import '../../../plans/data/models/plan_option.dart';
 import '../../data/models/booking_draft.dart';
 import '../../data/repositories/booking_repository.dart';
@@ -106,9 +109,50 @@ class _BookingReservationScreenState extends State<BookingReservationScreen> {
   }
 
   Future<void> _bookReservation() async {
+    if (_draft.plan.isPlaceholder &&
+        DiscoveryDemoConfiguration.development.isEnabled) {
+      final startsAt = _draft.bookingStartTime;
+      final time = startsAt == null
+          ? (_draft.bookingTimePeriod?.label ?? 'Time not selected')
+          : _formatTime(startsAt);
+      final saved = CustomerDemoCommerceState.instance.recordReservation(
+        title: _draft.plan.title,
+        date: _draft.bookingDate,
+        time: time,
+        guests: _guestCount,
+        location: _draft.plan.location,
+      );
+      if (!saved) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Sign in to keep a demonstration booking under your account.',
+            ),
+          ),
+        );
+        return;
+      }
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => DemoPlanConfirmationScreen(
+            title: _draft.plan.title,
+            date: _draft.bookingDate,
+            time: time,
+            guests: _guestCount,
+          ),
+        ),
+      );
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(BookingRepository.unavailable.message)),
     );
+  }
+
+  String _formatTime(DateTime value) {
+    final hour = value.hour % 12 == 0 ? 12 : value.hour % 12;
+    return '$hour:${value.minute.toString().padLeft(2, '0')} ${value.hour < 12 ? 'AM' : 'PM'}';
   }
 
   String _money(int value) =>
@@ -129,12 +173,16 @@ class _BookingReservationScreenState extends State<BookingReservationScreen> {
                   children: [
                     _BackButton(onTap: () => Navigator.of(context).pop()),
                     const SizedBox(width: 16),
-                    const Text(
-                      'Book your Reservation',
-                      style: TextStyle(
-                        color: FajiColors.textPrimary,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w500,
+                    const Expanded(
+                      child: Text(
+                        'Book your Reservation',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: FajiColors.textPrimary,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ],
@@ -156,13 +204,18 @@ class _BookingReservationScreenState extends State<BookingReservationScreen> {
                 const SizedBox(height: 16),
                 _RideAddon(selected: _draft.rideSelected, onSelected: _setRide),
                 const SizedBox(height: 16),
-                _PaymentMethods(
-                  selected: _draft.paymentMethod,
-                  onSelected: (method) => setState(
-                    () => _draft = _draft.copyWith(paymentMethod: method),
+                if (_draft.plan.isPlaceholder &&
+                    DiscoveryDemoConfiguration.development.isEnabled)
+                  const _DemoPlanDisclosure(),
+                if (!_draft.plan.isPlaceholder) const SizedBox(height: 16),
+                if (!_draft.plan.isPlaceholder)
+                  _PaymentMethods(
+                    selected: _draft.paymentMethod,
+                    onSelected: (method) => setState(
+                      () => _draft = _draft.copyWith(paymentMethod: method),
+                    ),
+                    onAddCard: _addCard,
                   ),
-                  onAddCard: _addCard,
-                ),
               ],
             ),
           ),
@@ -172,7 +225,9 @@ class _BookingReservationScreenState extends State<BookingReservationScreen> {
             bottom: 0,
             child: _BottomBookBar(
               total: price?.total ?? 0,
-              enabled: _draft.paymentMethod != null,
+              enabled: _draft.plan.isPlaceholder
+                  ? DiscoveryDemoConfiguration.development.isEnabled
+                  : _draft.paymentMethod != null,
               onTap: _bookReservation,
               money: _money,
             ),
@@ -181,6 +236,75 @@ class _BookingReservationScreenState extends State<BookingReservationScreen> {
       ),
     );
   }
+}
+
+class _DemoPlanDisclosure extends StatelessWidget {
+  const _DemoPlanDisclosure();
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: const Color(0xfffff3f3),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: const Text(
+      'DEMONSTRATION ONLY · Continue creates an account-scoped local preview record. No payment or real reservation is submitted.',
+    ),
+  );
+}
+
+class DemoPlanConfirmationScreen extends StatelessWidget {
+  const DemoPlanConfirmationScreen({
+    super.key,
+    required this.title,
+    required this.date,
+    required this.time,
+    required this.guests,
+  });
+  final String title;
+  final DateTime date;
+  final String time;
+  final int guests;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: FajiColors.background,
+    appBar: AppBar(title: const Text('Plan confirmation')),
+    body: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Icon(Icons.check_circle, color: Color(0xff1f9b58), size: 64),
+          const SizedBox(height: 20),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '${date.day}/${date.month}/${date.year} · $time · $guests guests',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'DEMONSTRATION ONLY · A local preview booking was saved. No real reservation, payment, or ticket was created.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 24),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute<void>(builder: (_) => const BookingsScreen()),
+              (route) => route.isFirst,
+            ),
+            child: const Text('View Bookings'),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _BackButton extends StatelessWidget {
@@ -455,21 +579,30 @@ class _PriceRow extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: Row(
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: strong ? FajiColors.textPrimary : FajiColors.textSecondary,
-            fontSize: 13,
-            fontWeight: strong ? FontWeight.w700 : FontWeight.w400,
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: strong ? FajiColors.textPrimary : FajiColors.textSecondary,
+              fontSize: 13,
+              fontWeight: strong ? FontWeight.w700 : FontWeight.w400,
+            ),
           ),
         ),
-        const Spacer(),
-        Text(
-          '₦${value.toString()}',
-          style: TextStyle(
-            color: strong ? FajiColors.primary : FajiColors.textPrimary,
-            fontSize: 14,
-            fontWeight: strong ? FontWeight.w800 : FontWeight.w500,
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            '₦${value.toString()}',
+            textAlign: TextAlign.right,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: strong ? FajiColors.primary : FajiColors.textPrimary,
+              fontSize: 14,
+              fontWeight: strong ? FontWeight.w800 : FontWeight.w500,
+            ),
           ),
         ),
       ],

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/faji_colors.dart';
+import 'auth/presentation/customer_auth_navigation.dart';
 import 'customer_app_services.dart';
+import 'notifications/application/customer_notifications_controller.dart';
+import 'offers/application/customer_promotions_controller.dart';
 import 'notifications/data/models/customer_notification.dart';
 import 'offers/data/models/customer_promotion.dart';
 import 'support/data/models/customer_support.dart';
@@ -10,9 +13,12 @@ import 'plans/application/plans_controller.dart';
 import 'plans/data/models/package_models.dart';
 import 'cart/application/cart_controller.dart';
 import 'orders/data/order_models.dart';
+import 'home/data/development_discovery_placeholders.dart';
+import 'plans/presentation/screens/demo_browse_plans_section.dart';
 
 class CustomerNotificationsScreen extends StatefulWidget {
-  const CustomerNotificationsScreen({super.key});
+  const CustomerNotificationsScreen({super.key, this.controller});
+  final CustomerNotificationsController? controller;
   @override
   State<CustomerNotificationsScreen> createState() =>
       _CustomerNotificationsScreenState();
@@ -24,6 +30,7 @@ class _CustomerNotificationsScreenState
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (widget.controller != null) return;
     final next = CustomerServicesScope.maybeOf(context);
     if (identical(next, _services)) return;
     _services = next;
@@ -35,12 +42,20 @@ class _CustomerNotificationsScreenState
 
   @override
   Widget build(BuildContext context) {
-    final controller = _services?.notifications;
+    final controller = widget.controller ?? _services?.notifications;
     return Scaffold(
       backgroundColor: FajiColors.background,
       appBar: AppBar(
         title: const Text('Notifications'),
         backgroundColor: FajiColors.background,
+        actions: [
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () =>
+                Navigator.of(context).pushNamed(CustomerDestination.settings),
+          ),
+        ],
       ),
       body: controller == null
           ? const _ActivityMessage(
@@ -54,6 +69,7 @@ class _CustomerNotificationsScreenState
                   await controller.refreshUnread();
                 },
                 child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(18),
                   children: [
                     Text(
@@ -93,7 +109,7 @@ class _CustomerNotificationsScreenState
   }
 
   Widget _notificationTile(
-    dynamic controller,
+    CustomerNotificationsController controller,
     CustomerNotification item,
   ) => Card(
     color: Colors.white,
@@ -108,6 +124,11 @@ class _CustomerNotificationsScreenState
       subtitle: Text(
         '${item.resourceType.name} · ${item.status} · ${item.createdAt.toLocal()}',
       ),
+      onTap: () => Navigator.of(context).pushNamed(
+        item.resourceType == CustomerNotificationResourceType.reservation
+            ? CustomerDestination.bookings
+            : CustomerDestination.orders,
+      ),
       trailing: item.readAt == null
           ? IconButton(
               tooltip: 'Mark read',
@@ -120,7 +141,8 @@ class _CustomerNotificationsScreenState
 }
 
 class CustomerPromotionsScreen extends StatefulWidget {
-  const CustomerPromotionsScreen({super.key});
+  const CustomerPromotionsScreen({super.key, this.controller});
+  final CustomerPromotionsController? controller;
   @override
   State<CustomerPromotionsScreen> createState() =>
       _CustomerPromotionsScreenState();
@@ -131,6 +153,7 @@ class _CustomerPromotionsScreenState extends State<CustomerPromotionsScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (widget.controller != null) return;
     final next = CustomerServicesScope.maybeOf(context);
     if (!identical(next, _services)) {
       _services = next;
@@ -140,7 +163,7 @@ class _CustomerPromotionsScreenState extends State<CustomerPromotionsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final controller = _services?.promotions;
+    final controller = widget.controller ?? _services?.promotions;
     return Scaffold(
       backgroundColor: FajiColors.background,
       appBar: AppBar(
@@ -156,6 +179,7 @@ class _CustomerPromotionsScreenState extends State<CustomerPromotionsScreen> {
               builder: (context, _) => RefreshIndicator(
                 onRefresh: controller.load,
                 child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(18),
                   children: [
                     if (controller.error != null)
@@ -207,7 +231,8 @@ class _CustomerPromotionsScreenState extends State<CustomerPromotionsScreen> {
 }
 
 class CustomerSupportScreen extends StatefulWidget {
-  const CustomerSupportScreen({super.key});
+  const CustomerSupportScreen({super.key, this.controller});
+  final CustomerSupportController? controller;
   @override
   State<CustomerSupportScreen> createState() => _CustomerSupportScreenState();
 }
@@ -464,9 +489,14 @@ class _CustomerBrowsePlansScreenState extends State<CustomerBrowsePlansScreen> {
         backgroundColor: FajiColors.background,
       ),
       body: controller == null
-          ? const _ActivityMessage(
-              'Plans are unavailable until API_BASE_URL is configured.',
-            )
+          ? DiscoveryDemoConfiguration.development.isEnabled
+                ? ListView(
+                    padding: const EdgeInsets.all(18),
+                    children: const [DemoBrowsePlansSection()],
+                  )
+                : const _ActivityMessage(
+                    'Plans are unavailable until API_BASE_URL is configured.',
+                  )
           : AnimatedBuilder(
               animation: controller,
               builder: (context, _) => RefreshIndicator(
@@ -493,6 +523,8 @@ class _CustomerBrowsePlansScreenState extends State<CustomerBrowsePlansScreen> {
                         ),
                       ),
                     ),
+                    if (DiscoveryDemoConfiguration.development.isEnabled)
+                      const DemoBrowsePlansSection(),
                     const SizedBox(height: 12),
                     Wrap(
                       spacing: 8,
@@ -631,10 +663,38 @@ String _majorAmount(BigInt minor) =>
     '${minor ~/ BigInt.from(100)}.${(minor % BigInt.from(100)).toString().padLeft(2, '0')}';
 
 class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
+  String _helpQuery = '';
+  static const _helpTopics = <(String, String)>[
+    (
+      'Bookings and reservations',
+      'View reservations in Bookings. Availability and cancellation options depend on the venue and the live reservation status.',
+    ),
+    (
+      'Payments and refunds',
+      'Payments are confirmed by the payment provider. Refund eligibility and progress are shown by the server when available.',
+    ),
+    (
+      'Orders and delivery',
+      'Order status comes from the server. Live courier tracking is not currently available in this app.',
+    ),
+    (
+      'Plans and packages',
+      'Plans can be saved and quoted. Package checkout is unavailable until the backend supports it.',
+    ),
+    (
+      'Account and verification',
+      'Email verification, one-time codes and multi-factor checks are required when requested by your account.',
+    ),
+    (
+      'Promotions',
+      'You can view offers, but coupon redemption and referral rewards are not currently supported.',
+    ),
+  ];
   CustomerAppServices? _services;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (widget.controller != null) return;
     final next = CustomerServicesScope.maybeOf(context);
     if (!identical(next, _services)) {
       _services = next;
@@ -644,7 +704,7 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final controller = _services?.support;
+    final controller = widget.controller ?? _services?.support;
     return Scaffold(
       backgroundColor: FajiColors.background,
       appBar: AppBar(
@@ -659,60 +719,109 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
               label: const Text('New request'),
             ),
       body: controller == null
-          ? const _ActivityMessage(
-              'Support is unavailable until API_BASE_URL is configured.',
-            )
+          ? _helpList(null)
           : AnimatedBuilder(
               animation: controller,
               builder: (context, _) => RefreshIndicator(
                 onRefresh: controller.loadCases,
-                child: ListView(
-                  padding: const EdgeInsets.all(18),
-                  children: [
-                    const Text(
-                      'Your support cases',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (controller.error != null)
-                      _ActivityError(
-                        message: controller.error!,
-                        retry: controller.loadCases,
-                      ),
-                    if (controller.loading && controller.cases.isEmpty)
-                      const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(40),
-                          child: CircularProgressIndicator(),
-                        ),
-                      )
-                    else if (controller.cases.isEmpty)
-                      const _ActivityMessage('No support requests yet.')
-                    else
-                      ...controller.cases.map(
-                        (item) => Card(
-                          color: Colors.white,
-                          child: ListTile(
-                            leading: const Icon(
-                              Icons.support_agent,
-                              color: FajiColors.primary,
-                            ),
-                            title: Text(item.subject),
-                            subtitle: Text(
-                              '${item.category.name} · ${item.status.name}',
-                            ),
-                            onTap: () => _openCase(item),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                child: _helpList(controller),
               ),
             ),
     );
   }
+
+  Widget _helpList(CustomerSupportController? controller) => ListView(
+    physics: const AlwaysScrollableScrollPhysics(),
+    padding: const EdgeInsets.all(18),
+    children: [
+      TextField(
+        onChanged: (value) =>
+            setState(() => _helpQuery = value.trim().toLowerCase()),
+        decoration: const InputDecoration(
+          prefixIcon: Icon(Icons.search),
+          hintText: 'Search help topics',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      const SizedBox(height: 12),
+      ..._helpTopics
+          .where(
+            (topic) =>
+                _helpQuery.isEmpty ||
+                topic.$1.toLowerCase().contains(_helpQuery) ||
+                topic.$2.toLowerCase().contains(_helpQuery),
+          )
+          .map(
+            (topic) => Card(
+              color: Colors.white,
+              child: ListTile(
+                title: Text(topic.$1),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showModalBottomSheet<void>(
+                  context: context,
+                  builder: (context) => SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            topic.$1,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(topic.$2),
+                          const SizedBox(height: 12),
+                          TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('Close'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      const SizedBox(height: 12),
+      const Text(
+        'Your support cases',
+        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+      ),
+      if (controller == null)
+        const _ActivityMessage(
+          'Sign in with API access to view support requests.',
+        )
+      else if (controller.error != null)
+        _ActivityError(message: controller.error!, retry: controller.loadCases)
+      else if (controller.loading && controller.cases.isEmpty)
+        const Center(
+          child: Padding(
+            padding: EdgeInsets.all(40),
+            child: CircularProgressIndicator(),
+          ),
+        )
+      else if (controller.cases.isEmpty)
+        const _ActivityMessage('No support requests yet.')
+      else
+        ...controller.cases.map(
+          (item) => Card(
+            color: Colors.white,
+            child: ListTile(
+              leading: const Icon(
+                Icons.support_agent,
+                color: FajiColors.primary,
+              ),
+              title: Text(item.subject),
+              subtitle: Text('${item.category.name} · ${item.status.name}'),
+              onTap: () => _openCase(item),
+            ),
+          ),
+        ),
+    ],
+  );
 
   Future<void> _newCase(CustomerSupportController controller) async {
     final subject = TextEditingController();
@@ -759,7 +868,7 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
   }
 
   Future<void> _openCase(CustomerSupportCase item) async {
-    final controller = _services!.support;
+    final controller = widget.controller ?? _services!.support;
     await controller.loadCaseDetail(item.id);
     await controller.loadConversation(item.id);
     if (!mounted) return;
@@ -769,64 +878,81 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
       isScrollControlled: true,
       builder: (context) => AnimatedBuilder(
         animation: controller,
-        builder: (context, _) => SafeArea(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              18,
-              18,
-              18,
-              18 + MediaQuery.viewInsetsOf(context).bottom,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  item.subject,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ...?controller.conversations[item.id]?.map(
-                  (message) => ListTile(
-                    title: Text(message.body),
-                    subtitle: Text(message.createdAt.toLocal().toString()),
-                  ),
-                ),
-                if (item.status == SupportCaseStatus.open)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: reply,
-                          decoration: const InputDecoration(labelText: 'Reply'),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Send reply',
-                        onPressed: controller.writing
-                            ? null
-                            : () => controller.reply(
-                                item.id,
-                                requestKey:
-                                    'reply_${DateTime.now().microsecondsSinceEpoch}',
-                                message: reply.text,
-                              ),
-                        icon: const Icon(Icons.send),
-                      ),
-                    ],
-                  ),
-                if (controller.error != null)
+        builder: (context, _) {
+          final currentCase = controller.cases.firstWhere(
+            (candidate) => candidate.id == item.id,
+            orElse: () => item,
+          );
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                18,
+                18,
+                18,
+                18 + MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Text(
-                    controller.error!,
-                    style: const TextStyle(color: FajiColors.primary),
+                    currentCase.subject,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-              ],
+                  const SizedBox(height: 12),
+                  ...?controller.conversations[item.id]?.map(
+                    (message) => ListTile(
+                      title: Text(message.body),
+                      subtitle: Text(message.createdAt.toLocal().toString()),
+                    ),
+                  ),
+                  if (currentCase.status == SupportCaseStatus.open) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: reply,
+                            decoration: const InputDecoration(
+                              labelText: 'Reply',
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Send reply',
+                          onPressed: controller.writing
+                              ? null
+                              : () => controller.reply(
+                                  item.id,
+                                  requestKey:
+                                      'reply_${DateTime.now().microsecondsSinceEpoch}',
+                                  message: reply.text,
+                                ),
+                          icon: const Icon(Icons.send),
+                        ),
+                      ],
+                    ),
+                    TextButton.icon(
+                      onPressed: controller.writing
+                          ? null
+                          : () => controller.close(item.id),
+                      icon: const Icon(Icons.check_circle_outline),
+                      label: const Text('Close support case'),
+                    ),
+                  ] else
+                    const Text('This support case is closed.'),
+                  if (controller.error != null)
+                    Text(
+                      controller.error!,
+                      style: const TextStyle(color: FajiColors.primary),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

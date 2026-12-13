@@ -6,6 +6,7 @@ import '../../../../core/theme/faji_colors.dart';
 import '../../../../core/theme/faji_typography.dart';
 import '../../../auth/presentation/customer_auth_navigation.dart';
 import '../../../customer_app_services.dart';
+import '../../../commerce/data/customer_demo_commerce_state.dart';
 import '../../../bookings/data/models/customer_reservation.dart';
 import '../../../bookings/data/repositories/customer_reservation_repository.dart';
 import '../../data/models/discovery_presentations.dart';
@@ -175,11 +176,11 @@ class _CustomerSelectionHandoffScreenState
             ),
             _BottomAction(
               label: _action,
-            enabled:
-                (_demoEnabled ||
-                    _liveFreeServiceReservation ||
-                    _liveProductOrder) &&
-                (!_reservation || _time != null),
+              enabled:
+                  (_demoEnabled ||
+                      _liveFreeServiceReservation ||
+                      _liveProductOrder) &&
+                  (!_reservation || _time != null),
               onPressed: () => _continue(
                 MoneyPresentation.tryParse(
                   total?.toString(),
@@ -263,7 +264,9 @@ class _CustomerSelectionHandoffScreenState
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Added to your cart. Server pricing was refreshed.')),
+        const SnackBar(
+          content: Text('Added to your cart. Server pricing was refreshed.'),
+        ),
       );
       Navigator.of(context).pushNamed<void>(CustomerDestination.cart);
     } catch (error) {
@@ -291,8 +294,14 @@ class _CustomerSelectionHandoffScreenState
           decoration: const InputDecoration(labelText: 'Guest name'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Confirm reservation')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Confirm reservation'),
+          ),
         ],
       ),
     );
@@ -351,9 +360,8 @@ class _CustomerSelectionHandoffScreenState
   }
 
   void _showTransactionError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
@@ -577,17 +585,33 @@ class _LocalCheckoutScreen extends StatelessWidget {
               backgroundColor: FajiColors.primary,
               shape: const StadiumBorder(),
             ),
-            onPressed: () => Navigator.of(context).pushReplacement(
-              MaterialPageRoute<void>(
-                builder: (_) => _LocalConfirmationScreen(handoff: handoff),
-              ),
-            ),
+            onPressed: () {
+              if (handoff.action == CustomerSelectionAction.venueReservation ||
+                  handoff.action ==
+                      CustomerSelectionAction.serviceReservation) {
+                CustomerDemoCommerceState.instance.recordReservation(
+                  title: handoff.offeringName ?? handoff.venueName,
+                  date: selectedDate,
+                  time: selectedTime ?? 'Time not selected',
+                  guests: guests,
+                  location: handoff.venueName,
+                );
+              }
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute<void>(
+                  builder: (_) => _LocalConfirmationScreen(handoff: handoff),
+                ),
+              );
+            },
             child: const Text('Preview confirmation'),
           ),
         ),
         const SizedBox(height: 16),
-        const Text(
-          'This preview does not create a booking, order, ticket, payment, or inventory hold.',
+        Text(
+          handoff.action == CustomerSelectionAction.venueReservation ||
+                  handoff.action == CustomerSelectionAction.serviceReservation
+              ? 'This preview may be saved as a local demonstration reservation under your account. It does not create a real booking, payment, or inventory hold.'
+              : 'This preview does not create a real booking, order, ticket, payment, or inventory hold.',
           textAlign: TextAlign.center,
           style: TextStyle(color: FajiColors.textSecondary, fontSize: 12),
         ),
@@ -889,7 +913,7 @@ class _PreviewNotice extends StatelessWidget {
       borderRadius: BorderRadius.circular(14),
     ),
     child: const Text(
-      'Preview only. No booking, order, ticket, or payment will be created.',
+      'Demonstration only. A reservation preview may be saved locally under this account; no real booking, order, ticket, or payment is created.',
       style: TextStyle(color: Color(0xff8a4b1c), fontSize: 12, height: 1.4),
     ),
   );

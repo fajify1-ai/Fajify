@@ -13,6 +13,7 @@ import '../customer_auth_navigation.dart';
 import '../../../home/data/models/discovery_presentations.dart';
 import '../../../home/data/models/home_discovery_query.dart';
 import '../../../home/data/development_discovery_placeholders.dart';
+import '../../../home/data/models/whats_on_item.dart';
 import '../../../home/data/repositories/customer_profile_repository.dart';
 import '../../../home/data/repositories/home_business_repository.dart';
 import '../../../home/presentation/widgets/home_filter_sheet.dart';
@@ -24,6 +25,7 @@ import '../../../home/presentation/widgets/promo_banner_carousel.dart';
 import '../../../home/presentation/widgets/whats_on_section.dart';
 import '../../../home/presentation/screens/temporary_home_destinations.dart';
 import '../../../home/presentation/screens/plan_for_me_step_one_screen.dart';
+import '../../../home/presentation/screens/customer_prototype_screens.dart';
 import '../../../home/presentation/widgets/floating_home_nav.dart';
 import '../../../wishlist/data/repositories/wishlist_repository.dart';
 import '../../../wishlist/data/models/wishlist_item.dart';
@@ -52,7 +54,6 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
 
   List<VenueSummary> _businesses = const [];
   Set<String> _demoVenueIds = const {};
-  final Set<String> _demoSavedIds = {};
   String _selectedCategory = 'All';
   HomeDemoFilters? _demoFilters;
   String _searchText = '';
@@ -162,6 +163,10 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     _observedAuth?.removeListener(_handleAuthChange);
     _observedAuth = auth;
     _lastAccountSubject = auth?.state.session?.subject;
+    WishlistRepository.instance.bindDemoAccount(
+      _lastAccountSubject,
+      enabled: widget.demoConfiguration.isEnabled,
+    );
     auth?.addListener(_handleAuthChange);
   }
 
@@ -181,6 +186,10 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     final subject = _observedAuth?.state.session?.subject;
     if (subject == _lastAccountSubject) return;
     _lastAccountSubject = subject;
+    WishlistRepository.instance.bindDemoAccount(
+      subject,
+      enabled: widget.demoConfiguration.isEnabled,
+    );
     _searchDebounce?.cancel();
     _searchController.clear();
     setState(() {
@@ -464,7 +473,6 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
       animation: WishlistRepository.instance,
       builder: (context, _) {
         final results = _visibleBusinesses;
-        final wishlist = WishlistRepository.instance;
         return Scaffold(
           backgroundColor: FajiColors.background,
           body: Center(
@@ -535,15 +543,11 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                                 : _demoHomeContentEligible
                                 ? WhatsOnSection(
                                     items: DiscoveryDemoPlaceholders.whatsOn,
-                                    savedIds: _demoSavedIds,
-                                    onSaved: (item) =>
-                                        _toggleDemoSaved(item.id),
-                                    onCtaPressed: (_) => _showMessage(
-                                      'Demo preview only. No booking or ticket is available.',
-                                    ),
-                                    onSeeAll: () => _showMessage(
-                                      'These are sample event cards for preview only.',
-                                    ),
+                                    savedIds:
+                                        WishlistRepository.instance.savedIds,
+                                    onSaved: _toggleDemoEvent,
+                                    onCtaPressed: _openWhatsOnItem,
+                                    onSeeAll: _openDemoEvents,
                                   )
                                 : const _UnavailableFeaturedSection(),
                           ),
@@ -623,30 +627,15 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                                             presentation?.ratingLabel,
                                         demoHealthScores:
                                             presentation?.healthScores,
-                                        saved: demo
-                                            ? _demoSavedIds.contains(venue.id)
-                                            : wishlist.isSaved(
-                                                'venue_${venue.id}',
-                                              ),
-                                        onSaved: (save) {
-                                          if (demo) {
-                                            _toggleDemoSaved(venue.id);
-                                            return;
-                                          }
-                                          try {
-                                            if (save) {
-                                              wishlist.add(
-                                                WishlistItem.fromVenue(venue),
-                                              );
-                                            } else {
-                                              wishlist.remove(
-                                                'venue_${venue.id}',
-                                              );
-                                            }
-                                          } catch (_) {
-                                            _showMessage(wishlist.loadError);
-                                          }
-                                        },
+                                        saved:
+                                            demo &&
+                                            WishlistRepository.instance.isSaved(
+                                              venue.id,
+                                            ),
+                                        onSaved: demo
+                                            ? (_) => _toggleDemoVenue(venue)
+                                            : null,
+                                        saveUnavailableMessage: demo ? null : 'Save a specific published offering from its details. Venue-only saves are not supported.',
                                         onSelected: (selection) {
                                           final auth = context
                                               .getInheritedWidgetOfExactType<
@@ -747,10 +736,70 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     );
   }
 
-  void _toggleDemoSaved(String id) {
-    setState(() {
-      if (!_demoSavedIds.add(id)) _demoSavedIds.remove(id);
-    });
+  void _openWhatsOnItem(WhatsOnItem item) {
+    if (!widget.demoConfiguration.isEnabled || !item.isDevelopmentDemo) {
+      _showMessage('This preview is unavailable.');
+      return;
+    }
+    if (item.category.toLowerCase() == 'event') {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => CustomerDemoEventDetailScreen(
+            item: item,
+            demoConfiguration: widget.demoConfiguration,
+          ),
+        ),
+      );
+      return;
+    }
+    final venueId = switch (item.id) {
+      'demo-whats-on-cinema-premiere' ||
+      'demo-whats-on-filmhouse' => 'demo-venue-filmhouse-lekki',
+      'demo-whats-on-dinner' => 'demo-venue-nok-by-alara',
+      'demo-whats-on-sky-bar' => 'demo-venue-sky-bar',
+      _ => null,
+    };
+    final venue = venueId == null
+        ? null
+        : DiscoveryDemoPlaceholders.venueById(venueId);
+    if (venue == null) {
+      _showMessage('Details for this preview are unavailable.');
+      return;
+    }
+    Navigator.of(context).pushNamed<void>(
+      CustomerDestination.venueDetail,
+      arguments: CustomerVenueDestination(
+        venueId: venue.summary.id,
+        businessId: venue.summary.businessId,
+        isPlaceholder: true,
+      ),
+    );
+  }
+
+  void _openDemoEvents() {
+    if (!widget.demoConfiguration.isEnabled) {
+      _showMessage('Featured events are unavailable.');
+      return;
+    }
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => CustomerDemoEventsScreen(
+          items: DiscoveryDemoPlaceholders.whatsOn
+              .where((item) => item.category.toLowerCase() == 'event')
+              .toList(growable: false),
+        ),
+      ),
+    );
+  }
+
+  void _toggleDemoEvent(WhatsOnItem item) {
+    WishlistRepository.instance.toggle(WishlistItem.fromWhatsOn(item));
+  }
+
+  void _toggleDemoVenue(VenueSummary venue) {
+    WishlistRepository.instance.toggle(
+      WishlistItem.fromVenue(venue, isPlaceholder: true),
+    );
   }
 }
 

@@ -100,6 +100,9 @@ class WhatsOnSection extends StatelessWidget {
                   height: cardHeight,
                   saved: savedIds.contains(item.id),
                   onSaved: onSaved == null ? null : (_) => onSaved!(item),
+                  onTap: onCtaPressed == null
+                      ? null
+                      : () => onCtaPressed!(item),
                   onCtaPressed: onCtaPressed == null
                       ? null
                       : () => onCtaPressed!(item),

@@ -16,6 +16,7 @@ import '../../domain/services/plan_recommendation_service.dart';
 import '../widgets/recommendation_card.dart';
 import '../../data/models/plan_option.dart';
 import '../../../wishlist/data/repositories/wishlist_repository.dart';
+import '../../../wishlist/data/models/wishlist_item.dart';
 import '../../data/data_sources/placeholder_plan_data.dart';
 import '../../../home/data/development_discovery_placeholders.dart';
 
@@ -62,9 +63,12 @@ class _PlanResultsScreenState extends State<PlanResultsScreen> {
   }
 
   Future<void> _openBookingDateSheet(PlanOption plan) async {
-    if (plan.isPlaceholder) {
+    if (plan.isPlaceholder &&
+        !DiscoveryDemoConfiguration.development.isEnabled) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Sample plans cannot be booked.')),
+        const SnackBar(
+          content: Text('Plan preview is disabled in this build.'),
+        ),
       );
       return;
     }
@@ -129,14 +133,21 @@ class _PlanResultsScreenState extends State<PlanResultsScreen> {
                     state: widget.flowState,
                     result: result,
                     savedPlanIds: WishlistRepository.instance.savedIds,
-                    onSaved: (plan, _) => ScaffoldMessenger.of(context)
-                        .showSnackBar(
-                          SnackBar(
+                    onSaved: (plan, _) {
+                      if (plan.isPlaceholder) {
+                        WishlistRepository.instance.toggle(
+                          WishlistItem.fromPlan(plan),
+                        );
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
                             content: Text(
-                              WishlistRepository.instance.loadError,
+                              'This plan cannot be saved as a catalogue offering.',
                             ),
                           ),
-                        ),
+                        );
+                      }
+                    },
                     onBook: _openBookingDateSheet,
                     isDemo:
                         widget.repository == null &&

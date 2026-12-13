@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:faji_app/core/customer_api/customer_api.dart';
 import 'package:faji_app/features/notifications/application/customer_notifications_controller.dart';
 import 'package:faji_app/features/notifications/data/models/customer_notification.dart';
@@ -11,6 +12,7 @@ import 'package:faji_app/features/support/data/repositories/customer_support_rep
 import 'package:faji_app/features/wishlist/data/models/customer_wishlist_entry.dart';
 import 'package:faji_app/features/wishlist/data/models/wishlist_item.dart';
 import 'package:faji_app/features/wishlist/data/repositories/wishlist_repository.dart';
+import 'package:faji_app/features/home/data/models/whats_on_item.dart';
 
 const uuid = '123e4567-e89b-42d3-a456-426614174000';
 const entry = {
@@ -154,9 +156,41 @@ void main() {
         expect(repository.entries, isEmpty);
       },
     );
+    test(
+      'demo wishlist is shared for one account and cleared on switch',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final repository = WishlistRepository.instance;
+        repository.clearAccount();
+        repository.bindDemoAccount('customer-A', enabled: true);
+        final item = WishlistItem.fromWhatsOn(
+          const WhatsOnItem(
+            id: 'demo-event-1',
+            title: 'Festival',
+            category: 'Event',
+            isDevelopmentDemo: true,
+          ),
+        );
+        await repository.toggle(item);
+        expect(repository.savedIds, contains('demo-event-1'));
+        expect(repository.items, contains(item));
+        repository.clearAccount();
+        repository.bindDemoAccount('customer-A', enabled: true);
+        await repository.flushDemoPersistence();
+        expect(repository.savedIds, contains('demo-event-1'));
+        repository.bindDemoAccount('customer-B', enabled: true);
+        await repository.flushDemoPersistence();
+        expect(repository.items, isEmpty);
+        repository.bindDemoAccount('customer-A', enabled: true);
+        await repository.flushDemoPersistence();
+        await repository.toggle(item);
+        expect(repository.items, isEmpty);
+        repository.clearAccount();
+        await (await SharedPreferences.getInstance()).clear();
+      },
+    );
     test('notification read uses typed reservation/order reference and exact route', () async {
-      final api = MockTransport()
-        ..handler = (_, _, _, _, _) => notification;
+      final api = MockTransport()..handler = (_, _, _, _, _) => notification;
       final repo = CustomerNotificationsRepository(api);
       final item = await repo.markRead(uuid);
       expect(item.resourceType, CustomerNotificationResourceType.reservation);
@@ -171,8 +205,7 @@ void main() {
     test(
       'support case and replies carry backend request keys exactly once',
       () async {
-        final api = MockTransport()
-          ..handler = (_, _, _, _, _) => supportCase;
+        final api = MockTransport()..handler = (_, _, _, _, _) => supportCase;
         final repo = CustomerSupportRepository(api);
         await repo.create(
           requestKey: 'create_001',
@@ -257,10 +290,7 @@ void main() {
     );
     test('support notice uses support-notifications route and includes case reference', () async {
       final api = MockTransport()
-        ..handler = (_, _, _, _, _) => {
-          'items': [],
-          'nextOffset': null,
-        };
+        ..handler = (_, _, _, _, _) => {'items': [], 'nextOffset': null};
       await CustomerNotificationsRepository(api).supportNotices();
       expect(api.calls.single.path, ['customer', 'support-notifications']);
     });
@@ -274,8 +304,7 @@ void main() {
           'readAt': '2026-01-01T11:00:00Z',
           'createdAt': '2026-01-01T10:00:00Z',
         };
-        final api = MockTransport()
-          ..handler = (_, _, _, _, _) => {'unread': 3};
+        final api = MockTransport()..handler = (_, _, _, _, _) => {'unread': 3};
         final repository = CustomerNotificationsRepository(api);
         expect(await repository.unreadCount(), 3);
         api.handler = (_, _, _, _, _) => notice;
@@ -342,6 +371,43 @@ void main() {
         await load;
         expect(controller.notifications, isEmpty);
         expect(controller.subject, 'account-B');
+      },
+    );
+    test(
+      'notification list, unread count and mark-read stay in sync',
+      () async {
+        final api = MockTransport();
+        var unread = 1;
+        api.handler = (method, path, query, body, key) {
+          if (path.join('/') == 'customer/notifications') {
+            return {
+              'items': [notification],
+              'nextOffset': null,
+            };
+          }
+          if (path.join('/') == 'customer/notifications/unread-count') {
+            return {'unread': unread};
+          }
+          if (method == 'PUT' && path.last == 'read') {
+            unread = 0;
+            return {...notification, 'readAt': '2026-01-01T10:05:00Z'};
+          }
+          throw StateError('Unexpected notification request: $method $path');
+        };
+        final controller = CustomerNotificationsController(
+          CustomerNotificationsRepository(api),
+        )..switchAccount('account-A');
+
+        await controller.load();
+        await controller.refreshUnread();
+        expect(controller.notifications, hasLength(1));
+        expect(controller.notifications.single.readAt, isNull);
+        expect(controller.unread, 1);
+
+        await controller.markRead(uuid);
+        expect(controller.notifications.single.readAt, isNotNull);
+        expect(controller.unread, 0);
+        expect(api.calls.map((call) => call.method), ['GET', 'GET', 'PUT']);
       },
     );
     test(

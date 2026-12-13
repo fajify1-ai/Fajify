@@ -3,6 +3,7 @@ import 'package:faji_app/features/auth/application/auth_controller.dart';
 import 'package:faji_app/features/auth/domain/auth_session.dart';
 import 'package:faji_app/features/auth/presentation/auth_scope.dart';
 import 'package:faji_app/features/home/presentation/screens/temporary_home_destinations.dart';
+import 'package:faji_app/features/profile/presentation/customer_profile_content.dart';
 import 'package:faji_app/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +53,28 @@ void main() {
     expect(find.text('Confirmed Display Name'), findsOneWidget);
   });
 
+  testWidgets('Account Security route and logout control are reachable', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(auth));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -1100));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Account Security'));
+    await tester.pumpAndSettle();
+    expect(find.text('Account security'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Log Out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Log Out'));
+    await tester.pumpAndSettle();
+    expect(repository.logoutCalls, 1);
+    expect(auth.state.status, AuthStatus.signedOut);
+    expect(auth.canAccessCustomer, isFalse);
+  });
+
   testWidgets(
     'small screen and enlarged text keep profile content scrollable',
     (tester) async {
@@ -77,6 +100,69 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('every enabled profile destination invokes its own action', (
+    tester,
+  ) async {
+    final opened = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CustomerProfileContent(
+            onMySpace: () => opened.add('My Space'),
+            onSavedPlans: () => opened.add('Saved Plans'),
+            onOrders: () => opened.add('My Orders'),
+            onTickets: () => opened.add('My Tickets'),
+            onOffers: () => opened.add('Offers & Promos'),
+            onInviteFriends: () => opened.add('Invite Friends'),
+            onNotifications: () => opened.add('Notifications'),
+            onHelp: () => opened.add('Help & Support'),
+            onSettings: () => opened.add('Settings'),
+          ),
+        ),
+      ),
+    );
+    for (final label in [
+      'My Space',
+      'Saved Plans',
+      'My Orders',
+      'My Tickets',
+      'Offers & Promos',
+      'Invite Friends',
+      'Notifications',
+      'Help & Support',
+      'Settings',
+    ]) {
+      await tester.ensureVisible(find.text(label).first);
+      await tester.tap(find.text(label).first);
+      await tester.pump();
+    }
+    expect(opened, [
+      'My Space',
+      'Saved Plans',
+      'My Orders',
+      'My Tickets',
+      'Offers & Promos',
+      'Invite Friends',
+      'Notifications',
+      'Help & Support',
+      'Settings',
+    ]);
+    await tester.ensureVisible(find.text('My Reviews'));
+    expect(
+      tester
+          .widget<ListTile>(
+            find
+                .ancestor(
+                  of: find.text('My Reviews'),
+                  matching: find.byType(ListTile),
+                )
+                .first,
+          )
+          .onTap,
+      isNull,
+    );
+  });
 }
 
 Widget _app(AuthController auth, {TransitionBuilder? builder}) => AuthScope(

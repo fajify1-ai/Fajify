@@ -166,13 +166,7 @@ class _HomeHeaderState extends State<HomeHeader> {
         _NotificationButton(
           onTap: () {
             HapticFeedback.lightImpact();
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Notifications will be available here.'),
-                behavior: SnackBarBehavior.floating,
-                backgroundColor: FajiColors.surface,
-              ),
-            );
+            Navigator.of(context).pushNamed('/customer/notifications');
           },
         ),
       ],
@@ -282,9 +276,9 @@ class _NotificationButton extends StatelessWidget {
         onTap: onTap,
         customBorder: const CircleBorder(),
         child: Tooltip(
-          message: 'Notifications unavailable',
+          message: 'Notifications',
           child: Semantics(
-            label: 'Notifications, unavailable',
+            label: 'Notifications',
             button: true,
             child: SizedBox(
               width: 44,

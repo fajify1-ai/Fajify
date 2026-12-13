@@ -7,11 +7,41 @@ class ConfirmationScreen extends StatelessWidget {
     required this.onHome,
     required this.onTickets,
     required this.onBack,
+    this.reservationName = 'Shiro Restaurant',
+    this.reservationDate,
+    this.reservationTime = '06:00 PM',
+    this.guests = 2,
+    this.demoTicketPreviewEnabled = false,
   });
   final VoidCallback onHome;
   final VoidCallback onTickets;
   final VoidCallback onBack;
+  final String reservationName;
+  final DateTime? reservationDate;
+  final String reservationTime;
+  final int guests;
+  final bool demoTicketPreviewEnabled;
   static const _red = Color(0xfffa3f38);
+  String get _formattedDate {
+    final date = reservationDate;
+    if (date == null) return 'Sep 9, 2025';
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${months[date.month - 1]} ${date.day}, ${date.year}';
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xfff8f8f8),
@@ -47,7 +77,7 @@ class ConfirmationScreen extends StatelessWidget {
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: const Color(0x000ffeee)),
           ),
-          child: const Column(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
@@ -55,9 +85,9 @@ class ConfirmationScreen extends StatelessWidget {
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
               ),
               SizedBox(height: 18),
-              _SummaryRow('Restaurant', 'Shiro Restaurant'),
-              _SummaryRow('Date & Time', 'Sep 9, 2025 · 06:00 PM'),
-              _SummaryRow('Guest', '2 Guest'),
+              _SummaryRow('Restaurant', reservationName),
+              _SummaryRow('Date & Time', '$_formattedDate · $reservationTime'),
+              _SummaryRow('Guest', '$guests Guest${guests == 1 ? '' : 's'}'),
               _SummaryRow('Seating', 'Indoor'),
               Divider(height: 28),
               _SummaryRow('Reference', 'DEMO PREVIEW', emphasized: true),
@@ -73,11 +103,28 @@ class ConfirmationScreen extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
           ),
           child: const Text(
-            'This is a local demonstration preview. No payment, booking, or redeemable ticket was created.',
+            'This is a local demonstration preview. No payment, live booking, or redeemable ticket was created.',
             style: TextStyle(fontSize: 12),
           ),
         ),
         const SizedBox(height: 22),
+        if (demoTicketPreviewEnabled) ...[
+          OutlinedButton.icon(
+            key: const ValueKey('demo-ticket-preview-open'),
+            onPressed: () => showDialog<void>(
+              context: context,
+              barrierDismissible: true,
+              builder: (_) => _NonRedeemableTicketPreview(
+                title: reservationName,
+                dateTime: '$_formattedDate · $reservationTime',
+                guests: guests,
+              ),
+            ),
+            icon: const Icon(Icons.confirmation_number_outlined),
+            label: const Text('Preview ticket overlay · demo only'),
+          ),
+          const SizedBox(height: 10),
+        ],
         const Text(
           "What's Next?",
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
@@ -136,6 +183,108 @@ class ConfirmationScreen extends StatelessWidget {
         ],
       ),
     ),
+  );
+}
+
+class _NonRedeemableTicketPreview extends StatefulWidget {
+  const _NonRedeemableTicketPreview({
+    required this.title,
+    required this.dateTime,
+    required this.guests,
+  });
+  final String title;
+  final String dateTime;
+  final int guests;
+
+  @override
+  State<_NonRedeemableTicketPreview> createState() =>
+      _NonRedeemableTicketPreviewState();
+}
+
+class _NonRedeemableTicketPreviewState
+    extends State<_NonRedeemableTicketPreview> {
+  String _car = 'Comfort';
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    key: const ValueKey('non-redeemable-ticket-preview'),
+    title: Row(
+      children: [
+        const Expanded(child: Text('Ticket preview')),
+        IconButton(
+          key: const ValueKey('demo-ticket-preview-close'),
+          tooltip: 'Close ticket preview',
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.close),
+        ),
+      ],
+    ),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xfffff5f5),
+              border: Border.all(color: const Color(0xffffd6d4)),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Text(
+              'DEMONSTRATION FIXTURE · NOT REDEEMABLE',
+              key: ValueKey('demo-ticket-nonredeemable-label'),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Color(0xfffa3f38),
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            widget.title,
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          Text(widget.dateTime),
+          Text('${widget.guests} guests'),
+          const SizedBox(height: 14),
+          const Text(
+            'Transport choice preview',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          const Text('Illustrative only. No trip is requested or added.'),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final car in const ['Economy', 'Comfort', 'Premium'])
+                ChoiceChip(
+                  key: ValueKey('demo-ticket-car-$car'),
+                  label: Text(car),
+                  selected: _car == car,
+                  onSelected: (_) => setState(() => _car = car),
+                ),
+            ],
+          ),
+          Text(
+            'Selected: $_car',
+            key: const ValueKey('demo-ticket-car-selected'),
+          ),
+          const SizedBox(height: 8),
+          const Text('No payment or server-issued ticket exists.'),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        key: const ValueKey('demo-ticket-preview-done'),
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Close preview'),
+      ),
+    ],
   );
 }
 

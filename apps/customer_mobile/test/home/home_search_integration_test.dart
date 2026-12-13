@@ -93,7 +93,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: FajiTheme.light,
-        home: UserHomeScreen(repository: repository),
+        home: UserHomeScreen(
+          repository: repository,
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: false,
+          ),
+        ),
       ),
     );
     expect(repository.requests, hasLength(1));
@@ -192,10 +197,20 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.ensureVisible(
-        find.byKey(const ValueKey('venue-view-details')),
+        find.byKey(
+          const ValueKey(
+            'venue-view-details-11111111-1111-4111-8111-111111111111',
+          ),
+        ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('venue-view-details')));
+      await tester.tap(
+        find.byKey(
+          const ValueKey(
+            'venue-view-details-11111111-1111-4111-8111-111111111111',
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(
@@ -227,7 +242,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: FajiTheme.light,
-        home: UserHomeScreen(repository: repository),
+        home: UserHomeScreen(
+          repository: repository,
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: false,
+          ),
+        ),
       ),
     );
     repository.complete(0, const []);
@@ -306,12 +326,14 @@ void main() {
         findsWidgets,
       );
       await tester.ensureVisible(
-        find.byKey(const ValueKey('venue-view-details')).first,
+        find.byKey(const ValueKey('venue-view-details-demo-venue-shiro-lagos')),
       );
       await tester.ensureVisible(
-        find.byKey(const ValueKey('venue-view-details')).first,
+        find.byKey(const ValueKey('venue-view-details-demo-venue-shiro-lagos')),
       );
-      await tester.tap(find.byKey(const ValueKey('venue-view-details')).first);
+      await tester.tap(
+        find.byKey(const ValueKey('venue-view-details-demo-venue-shiro-lagos')),
+      );
       await tester.pumpAndSettle();
 
       expect(

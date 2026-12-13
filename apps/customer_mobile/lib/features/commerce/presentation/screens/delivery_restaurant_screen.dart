@@ -4,6 +4,8 @@ import '../../../../core/theme/faji_typography.dart';
 import '../../../auth/presentation/customer_auth_navigation.dart';
 import '../../../home/data/development_discovery_placeholders.dart';
 import '../../data/customer_demo_commerce_state.dart';
+import '../../../wishlist/data/repositories/wishlist_repository.dart';
+import '../../../wishlist/data/models/wishlist_item.dart';
 
 class DeliveryRestaurantScreen extends StatefulWidget {
   const DeliveryRestaurantScreen({
@@ -29,7 +31,20 @@ class _DeliveryRestaurantScreenState extends State<DeliveryRestaurantScreen> {
   String _category = 'All';
   String _search = '';
   bool _searchOpen = false;
-  bool _saved = false;
+  WishlistItem get _wishlistItem => WishlistItem(
+    id: 'venue_${widget.destination.venueId}',
+    sourceId: widget.destination.venueId,
+    sourceType: WishlistSourceType.venue,
+    businessId: widget.destination.businessId,
+    title: 'Domino’s Pizza',
+    imageUrl: _hero,
+    category: 'Restaurant',
+    location: 'Lagos',
+    price: null,
+    rating: 4.8,
+    isPlaceholder: true,
+    createdAt: DateTime.now(),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -65,14 +80,21 @@ class _DeliveryRestaurantScreenState extends State<DeliveryRestaurantScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _DeliveryHero(
-                          image: _hero,
-                          saved: _saved,
-                          onBack: () => Navigator.of(context).maybePop(),
-                          onSaved: () => setState(() => _saved = !_saved),
-                          onSearch: () =>
-                              setState(() => _searchOpen = !_searchOpen),
-                          onShare: () => _showShareSheet(context),
+                        AnimatedBuilder(
+                          animation: WishlistRepository.instance,
+                          builder: (context, _) => _DeliveryHero(
+                            image: _hero,
+                            saved: WishlistRepository.instance.isSaved(
+                              widget.destination.venueId,
+                            ),
+                            onBack: () => Navigator.of(context).maybePop(),
+                            onSaved: () => WishlistRepository.instance.toggle(
+                              _wishlistItem,
+                            ),
+                            onSearch: () =>
+                                setState(() => _searchOpen = !_searchOpen),
+                            onShare: () => _showShareSheet(context),
+                          ),
                         ),
                         Transform.translate(
                           offset: const Offset(0, -24),

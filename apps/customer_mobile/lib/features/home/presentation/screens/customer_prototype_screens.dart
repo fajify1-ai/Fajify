@@ -4,7 +4,489 @@ import 'package:flutter/services.dart';
 import '../../../../core/theme/faji_colors.dart';
 import '../../../customer_activity_screens.dart';
 import '../../../auth/presentation/customer_auth_navigation.dart';
+import '../../data/models/discovery_presentations.dart';
+import '../../data/models/whats_on_item.dart';
 import '../../../home/data/development_discovery_placeholders.dart';
+import 'customer_selection_handoff_screen.dart';
+import '../../../bookings/presentation/screens/reservation_screen.dart';
+import '../../../bookings/presentation/screens/booking_reservation_screen.dart';
+import '../../../commerce/data/customer_demo_commerce_state.dart';
+import '../../../wishlist/data/repositories/wishlist_repository.dart';
+import '../../../wishlist/data/models/wishlist_item.dart';
+
+class CustomerMySpaceScreen extends StatelessWidget {
+  const CustomerMySpaceScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: Listenable.merge([
+      CustomerDemoCommerceState.instance,
+      WishlistRepository.instance,
+    ]),
+    builder: (context, _) {
+      final state = CustomerDemoCommerceState.instance;
+      final reservations = state.reservations
+          .where((item) => item.status == 'upcoming')
+          .toList();
+      final saved = WishlistRepository.instance.items
+          .where((item) => item.sourceType == WishlistSourceType.venue)
+          .toList();
+      return Scaffold(
+        backgroundColor: FajiColors.background,
+        appBar: AppBar(title: const Text('My Space')),
+        body: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            const Text(
+              'My Space',
+              style: TextStyle(fontSize: 13, color: FajiColors.textSecondary),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              state.accountSubject == null
+                  ? 'Customer account'
+                  : 'Account · ${state.accountSubject}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                _SpaceStat(
+                  label: 'Reservations',
+                  value: '${reservations.length}',
+                ),
+                const SizedBox(width: 8),
+                const _SpaceStat(label: 'Events Joined', value: '0'),
+                const SizedBox(width: 8),
+                const _SpaceStat(label: 'Events Created', value: '0'),
+              ],
+            ),
+            const SizedBox(height: 28),
+            const Text(
+              'Upcoming Reservations',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 12),
+            if (reservations.isEmpty)
+              const Text(
+                'Your demonstration reservations will appear here.',
+                style: TextStyle(color: FajiColors.textSecondary),
+              ),
+            for (final booking in reservations)
+              Card(
+                child: ListTile(
+                  title: Text(booking.title),
+                  subtitle: Text(
+                    '${booking.date.day}/${booking.date.month}/${booking.date.year} · ${booking.time} · ${booking.guests} guests · DEMO',
+                  ),
+                  trailing: const Icon(
+                    Icons.check_circle_outline,
+                    color: Color(0xff16a34a),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 28),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'My Events',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: DiscoveryDemoConfiguration.development.isEnabled
+                      ? () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => const CustomerCreateEventScreen(),
+                          ),
+                        )
+                      : null,
+                  icon: const Icon(Icons.add),
+                  label: const Text('New'),
+                ),
+              ],
+            ),
+            const Text(
+              'No local event previews yet.',
+              style: TextStyle(color: FajiColors.textSecondary),
+            ),
+            const SizedBox(height: 28),
+            const Text(
+              'Saved Restaurants',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 12),
+            if (saved.isEmpty)
+              const Text(
+                'Save a demonstration venue from Home to see it here.',
+                style: TextStyle(color: FajiColors.textSecondary),
+              ),
+            for (final item in saved)
+              Card(
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.favorite,
+                    color: FajiColors.primary,
+                  ),
+                  title: Text(item.title),
+                  subtitle: Text(item.location),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).pushNamed(
+                    CustomerDestination.venueDetail,
+                    arguments: CustomerVenueDestination(
+                      venueId: item.sourceId,
+                      businessId: item.businessId,
+                      isPlaceholder: item.isPlaceholder,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class _SpaceStat extends StatelessWidget {
+  const _SpaceStat({required this.label, required this.value});
+  final String label;
+  final String value;
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: FajiColors.border),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: FajiColors.primary,
+            ),
+          ),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 10,
+              color: FajiColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class CustomerCreateEventScreen extends StatelessWidget {
+  const CustomerCreateEventScreen({super.key});
+  @override
+  Widget build(BuildContext context) =>
+      DiscoveryDemoConfiguration.development.isEnabled
+      ? ReservationScreen(
+          heading: 'Plan a\nHangout',
+          continueLabel: 'Continue to Checkout - ₦ 40,000  »',
+          onBack: () => Navigator.of(context).maybePop(),
+          onContinue: (selection) {
+            final saved = CustomerDemoCommerceState.instance.recordReservation(
+              title: 'My Hangout',
+              date: selection.date,
+              time: selection.time,
+              guests: selection.guests,
+              location: 'Venue selection not included in this prototype path',
+            );
+            if (!saved) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Sign in to keep a local event preview.'),
+                ),
+              );
+              return;
+            }
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => DemoPlanConfirmationScreen(
+                  title: 'My Hangout',
+                  date: selection.date,
+                  time: selection.time,
+                  guests: selection.guests,
+                ),
+              ),
+            );
+          },
+        )
+      : const Scaffold(
+          body: Center(child: Text('Event planning preview is disabled.')),
+        );
+}
+
+class CustomerDemoEventsScreen extends StatelessWidget {
+  const CustomerDemoEventsScreen({super.key, required this.items});
+  final List<WhatsOnItem> items;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: FajiColors.background,
+    appBar: AppBar(
+      title: const Text('What’s On'),
+      backgroundColor: FajiColors.background,
+    ),
+    body: items.isEmpty
+        ? const Center(child: Text('No featured events are available.'))
+        : ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              const _DemoPreviewNotice(),
+              for (final item in items)
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    leading: item.image.startsWith('http')
+                        ? Image.network(
+                            item.image,
+                            width: 64,
+                            fit: BoxFit.cover,
+                          )
+                        : Image.asset(item.image, width: 64, fit: BoxFit.cover),
+                    title: Text(item.title),
+                    subtitle: Text(
+                      '${item.eventDateLabel ?? 'Date to be announced'} · ${item.eventVenue ?? item.subtitle}',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            CustomerDemoEventDetailScreen(item: item),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+  );
+}
+
+class _DemoPreviewNotice extends StatelessWidget {
+  const _DemoPreviewNotice();
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xfffff3f3),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: const Color(0xffffd7d7)),
+    ),
+    child: const Text(
+      'Development preview · No booking, ticket or payment will be created.',
+      style: TextStyle(color: FajiColors.textSecondary, fontSize: 12),
+    ),
+  );
+}
+
+class CustomerDemoEventDetailScreen extends StatelessWidget {
+  const CustomerDemoEventDetailScreen({
+    super.key,
+    required this.item,
+    this.demoConfiguration = DiscoveryDemoConfiguration.development,
+  });
+  final WhatsOnItem item;
+  final DiscoveryDemoConfiguration demoConfiguration;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled =
+        demoConfiguration.isEnabled &&
+        item.isDevelopmentDemo &&
+        item.ticketPriceMinor != null &&
+        item.ticketCurrency != null &&
+        item.eventBusinessId != null &&
+        item.eventBranchId != null;
+    if (!enabled) return const _Unavailable(title: 'Event preview');
+    final image = item.image;
+    return Scaffold(
+      backgroundColor: FajiColors.background,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  SizedBox(
+                    height: 280,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        image.startsWith('http')
+                            ? Image.network(image, fit: BoxFit.cover)
+                            : Image.asset(image, fit: BoxFit.cover),
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0x22000000), Color(0xCC000000)],
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: 16,
+                          left: 16,
+                          child: _CircleButton(
+                            icon: Icons.arrow_back,
+                            onTap: () => Navigator.maybePop(context),
+                          ),
+                        ),
+                        Positioned(
+                          left: 20,
+                          right: 20,
+                          bottom: 20,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.title,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                '${item.eventDateLabel ?? 'Date to be announced'} · ${item.eventVenue ?? item.subtitle}',
+                                style: const TextStyle(color: Colors.white),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const _DemoPreviewNotice(),
+                        const SizedBox(height: 16),
+                        Text(
+                          item.subtitle,
+                          style: const TextStyle(
+                            color: FajiColors.textPrimary,
+                            fontSize: 15,
+                            height: 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(16),
+                          decoration: _card(),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'VENUE',
+                                style: TextStyle(
+                                  color: FajiColors.textSecondary,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                item.eventVenue ?? item.subtitle,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () {
+                                  final venue =
+                                      DiscoveryDemoPlaceholders.venueById(
+                                        item.eventBranchId!,
+                                      );
+                                  if (venue == null) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'A venue detail preview is not included for this event.',
+                                        ),
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                  Navigator.of(context).pushNamed<void>(
+                                    CustomerDestination.venueDetail,
+                                    arguments: CustomerVenueDestination(
+                                      venueId: venue.summary.id,
+                                      businessId: venue.summary.businessId,
+                                      isPlaceholder: true,
+                                    ),
+                                  );
+                                },
+                                child: const Text('View venue →'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+              child: SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => CustomerSelectionHandoffScreen(
+                        handoff: CustomerSelectionHandoff(
+                          action: CustomerSelectionAction.eventTicket,
+                          businessId: item.eventBusinessId!,
+                          branchId: item.eventBranchId!,
+                          venueName: item.eventVenue ?? item.subtitle,
+                          offeringId:
+                              'demo-offering-${item.id.replaceFirst('demo-whats-on-', '')}',
+                          offeringName: item.title,
+                          offeringType: DiscoverySelectionType.event,
+                          priceMinor: item.ticketPriceMinor!,
+                          currency: item.ticketCurrency!,
+                          isPlaceholder: true,
+                        ),
+                        demoConfiguration: demoConfiguration,
+                      ),
+                    ),
+                  ),
+                  child: Text(
+                    item.category == 'Event' ? 'Book Ticket' : 'Continue',
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// Screens whose prototype contains demonstration content without a live API
 /// contract. Every sample-only surface checks the same debug opt-in gate.
@@ -19,7 +501,6 @@ class EventDetailParticipationScreen extends StatefulWidget {
 
 class _EventDetailParticipationScreenState
     extends State<EventDetailParticipationScreen> {
-  bool joined = false;
   @override
   Widget build(BuildContext context) {
     final event = DiscoveryDemoConfiguration.development.isEnabled
@@ -342,34 +823,45 @@ class _EventDetailParticipationScreenState
                 color: Colors.white,
                 border: Border(top: BorderSide(color: FajiColors.border)),
               ),
-              child: joined
-                  ? Row(
-                      children: [
-                        const Expanded(
-                          child: Center(
-                            child: Text(
-                              '✓ You’re going!',
-                              style: TextStyle(
-                                color: Color(0xFF16A34A),
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+              child: SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: FilledButton(
+                  onPressed: () {
+                    final startsAt = event.detail.event?.startsAtRaw;
+                    final endsAt = event.detail.event?.endsAtRaw;
+                    final summary = event.summary;
+                    if (startsAt == null || endsAt == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Ticket selection is unavailable until event dates are provided.',
                           ),
                         ),
-                        OutlinedButton(
-                          onPressed: () => setState(() => joined = false),
-                          child: const Text('Cancel'),
-                        ),
-                      ],
-                    )
-                  : SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: FilledButton(
-                        onPressed: () => setState(() => joined = true),
-                        child: const Text('Get Ticket — €35 · Preview'),
+                      );
+                      return;
+                    }
+                    Navigator.of(context).pushNamed<void>(
+                      CustomerDestination.selectionHandoff,
+                      arguments: CustomerSelectionHandoff(
+                        action: CustomerSelectionAction.eventTicket,
+                        businessId: summary.businessId,
+                        branchId: summary.branchId,
+                        venueName: event.detail.branchName,
+                        offeringId: summary.id,
+                        offeringName: summary.name,
+                        offeringType: DiscoverySelectionType.event,
+                        eventStartsAtRaw: startsAt,
+                        eventEndsAtRaw: endsAt,
+                        priceMinor: summary.priceMinor,
+                        currency: summary.currency,
+                        isPlaceholder: true,
                       ),
-                    ),
+                    );
+                  },
+                  child: const Text('Book Ticket'),
+                ),
+              ),
             ),
           ],
         ),
@@ -424,6 +916,7 @@ class _SettingsPrototypeScreenState extends State<SettingsPrototypeScreen> {
   bool location = true;
   String language = 'English';
   String currency = 'NGN ₦';
+  String appearance = 'System';
 
   Future<void> _pick(
     String title,
@@ -438,29 +931,36 @@ class _SettingsPrototypeScreenState extends State<SettingsPrototypeScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .75,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
-              ),
+                for (final option in options)
+                  ListTile(
+                    title: Text(option),
+                    trailing: option == current
+                        ? const Icon(Icons.check, color: FajiColors.primary)
+                        : null,
+                    onTap: () => Navigator.pop(context, option),
+                  ),
+                const SizedBox(height: 12),
+              ],
             ),
-            for (final option in options)
-              ListTile(
-                title: Text(option),
-                trailing: option == current
-                    ? const Icon(Icons.check, color: FajiColors.primary)
-                    : null,
-                onTap: () => Navigator.pop(context, option),
-              ),
-            const SizedBox(height: 12),
-          ],
+          ),
         ),
       ),
     );
@@ -532,10 +1032,16 @@ class _SettingsPrototypeScreenState extends State<SettingsPrototypeScreen> {
                   (value) => setState(() => currency = value),
                 ),
               ),
-              const ListTile(
+              ListTile(
                 leading: Icon(Icons.palette_outlined),
-                title: Text('Appearance'),
-                trailing: Text('System'),
+                title: const Text('Theme'),
+                trailing: Text(appearance),
+                onTap: () => _pick(
+                  'Theme',
+                  const ['Light', 'Dark', 'System'],
+                  appearance,
+                  (value) => setState(() => appearance = value),
+                ),
               ),
               const SizedBox(height: 14),
               const Text(
@@ -549,21 +1055,34 @@ class _SettingsPrototypeScreenState extends State<SettingsPrototypeScreen> {
 }
 
 class TransportationPrototypeScreen extends StatelessWidget {
-  const TransportationPrototypeScreen({super.key});
+  const TransportationPrototypeScreen({
+    super.key,
+    this.demoConfiguration = DiscoveryDemoConfiguration.development,
+  });
+  final DiscoveryDemoConfiguration demoConfiguration;
   @override
-  Widget build(BuildContext context) => const _TransportationDemo();
+  Widget build(BuildContext context) =>
+      _TransportationDemo(demoConfiguration: demoConfiguration);
 }
 
 class _TransportationDemo extends StatefulWidget {
-  const _TransportationDemo();
+  const _TransportationDemo({required this.demoConfiguration});
+  final DiscoveryDemoConfiguration demoConfiguration;
   @override
   State<_TransportationDemo> createState() => _TransportationDemoState();
 }
 
 class _TransportationDemoState extends State<_TransportationDemo> {
+  static const _savedPickupAddresses = <(String, String)>[
+    ('Home', '14/16 Kularu St, Eko Atlantic, Lagos'),
+    ('Work', '3 Idowu Taylor St, Victoria Island, Lagos'),
+  ];
   bool? wantsRide;
   bool pickupDate = false;
   bool previewShown = false;
+  bool confirmationPreviewShown = false;
+  bool useSavedAddress = true;
+  String selectedSavedAddress = 'Home';
   String provider = 'Uber';
   String car = 'Comfort';
   final pickup = TextEditingController();
@@ -576,6 +1095,12 @@ class _TransportationDemoState extends State<_TransportationDemo> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    pickup.text = _savedPickupAddresses.first.$2;
+  }
+
+  @override
   void dispose() {
     pickup.dispose();
     destination.dispose();
@@ -584,7 +1109,7 @@ class _TransportationDemoState extends State<_TransportationDemo> {
 
   @override
   Widget build(BuildContext context) {
-    if (!DiscoveryDemoConfiguration.development.isEnabled) {
+    if (!widget.demoConfiguration.isEnabled) {
       return const _Unavailable(title: 'Transportation');
     }
     final selectedCar = cars.firstWhere((item) => item.$1 == car);
@@ -684,14 +1209,67 @@ class _TransportationDemoState extends State<_TransportationDemo> {
               'Pickup and venue',
               Column(
                 children: [
-                  TextField(
-                    controller: pickup,
-                    onChanged: (_) => setState(() => previewShown = false),
-                    decoration: const InputDecoration(
-                      labelText: 'Pickup location',
-                      hintText: 'Enter a pickup point',
-                    ),
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: true, label: Text('Saved')),
+                      ButtonSegment(value: false, label: Text('New address')),
+                    ],
+                    selected: {useSavedAddress},
+                    onSelectionChanged: (values) => setState(() {
+                      useSavedAddress = values.single;
+                      previewShown = false;
+                    }),
                   ),
+                  const SizedBox(height: 8),
+                  if (useSavedAddress)
+                    RadioGroup<String>(
+                      groupValue: selectedSavedAddress,
+                      onChanged: (value) => setState(() {
+                        final address = _savedPickupAddresses.firstWhere(
+                          (address) => address.$1 == value,
+                        );
+                        selectedSavedAddress = address.$1;
+                        pickup.text = address.$2;
+                        previewShown = false;
+                      }),
+                      child: Column(
+                        children: [
+                          for (final address in _savedPickupAddresses)
+                            Material(
+                              color: Colors.transparent,
+                              child: RadioListTile<String>(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(address.$1),
+                                subtitle: Text(address.$2),
+                                value: address.$1,
+                              ),
+                            ),
+                        ],
+                      ),
+                    )
+                  else
+                    TextField(
+                      controller: pickup,
+                      onChanged: (_) => setState(() {
+                        previewShown = false;
+                        confirmationPreviewShown = false;
+                      }),
+                      decoration: InputDecoration(
+                        labelText: 'Pickup location',
+                        hintText: 'Enter a pickup point',
+                        suffixIcon: pickup.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Clear pickup location',
+                                onPressed: () => setState(() {
+                                  pickup.clear();
+                                  previewShown = false;
+                                  confirmationPreviewShown = false;
+                                }),
+                                icon: const Icon(Icons.close),
+                              ),
+                      ),
+                    ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: destination,
@@ -765,7 +1343,10 @@ class _TransportationDemoState extends State<_TransportationDemo> {
               ),
             ),
             FilledButton(
-              onPressed: () => setState(() => previewShown = true),
+              onPressed: () => setState(() {
+                previewShown = true;
+                confirmationPreviewShown = false;
+              }),
               child: const Text('Preview route'),
             ),
             if (previewShown)
@@ -773,6 +1354,30 @@ class _TransportationDemoState extends State<_TransportationDemo> {
                 padding: EdgeInsets.all(12),
                 child: Text(
                   'Route preview only. No trip request or payment has been created.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            if (previewShown) ...[
+              TextButton(
+                onPressed: () => setState(() {
+                  wantsRide = false;
+                  previewShown = false;
+                  confirmationPreviewShown = false;
+                }),
+                child: const Text('Remove transportation'),
+              ),
+              FilledButton(
+                onPressed: () => setState(() {
+                  confirmationPreviewShown = true;
+                }),
+                child: const Text('Confirm preview · no trip requested'),
+              ),
+            ],
+            if (confirmationPreviewShown)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text(
+                  'Preview confirmed locally. No trip request, reservation or payment was created.',
                   textAlign: TextAlign.center,
                 ),
               ),

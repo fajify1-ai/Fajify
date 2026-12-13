@@ -12,6 +12,7 @@ class VenueCard extends StatelessWidget {
     this.image,
     this.saved = false,
     this.onSaved,
+    this.saveUnavailableMessage,
     this.onSelected,
     this.isPlaceholder = false,
     this.demoCategoryLabel,
@@ -31,6 +32,7 @@ class VenueCard extends StatelessWidget {
   final DiscoveryMedia? image;
   final bool saved;
   final ValueChanged<bool>? onSaved;
+  final String? saveUnavailableMessage;
   final ValueChanged<DiscoverySelection>? onSelected;
   final bool isPlaceholder;
   final String? demoCategoryLabel;
@@ -69,271 +71,285 @@ class VenueCard extends StatelessWidget {
           ?demoStatusLabel,
         ],
       ].join(', '),
-      child: Container(
-        decoration: BoxDecoration(
-          color: cardSurface,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x121e0f0f),
-              blurRadius: 20,
-              offset: Offset(0, 4),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              key: const ValueKey('venue-card-photo'),
-              height: 130,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (isPlaceholder && demoImageAsset != null)
-                    Image.asset(
-                      demoImageAsset!,
-                      fit: BoxFit.cover,
-                      semanticLabel: '${venue.name} image',
-                      errorBuilder: (_, _, _) => const _VenueImageFallback(),
-                    )
-                  else
-                    DiscoveryMediaImage(
-                      media: image,
-                      semanticLabel: '${venue.name} image',
-                      showLoadingIndicator: false,
-                    ),
-                  if (onSaved != null)
-                    Positioned(
-                      right: 10,
-                      top: 10,
-                      child: Material(
-                        color: Colors.white,
-                        shape: const CircleBorder(),
-                        child: IconButton(
-                          key: const ValueKey('venue-save-action'),
-                          tooltip: saved
-                              ? 'Remove venue from wishlist'
-                              : 'Save venue',
-                          onPressed: () => onSaved!(!saved),
-                          icon: Icon(
-                            saved ? Icons.favorite : Icons.favorite_border,
-                            color: FajiColors.primary,
-                            size: 20,
-                          ),
-                          constraints: const BoxConstraints.tightFor(
-                            width: 36,
-                            height: 36,
-                          ),
-                          padding: EdgeInsets.zero,
-                        ),
-                      ),
-                    ),
-                  if (isPlaceholder && demoCategoryIcon != null)
-                    Positioned(
-                      left: 10,
-                      top: 10,
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: .45),
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        child: Text(
-                          demoCategoryIcon!,
-                          style: const TextStyle(fontSize: 16),
-                        ),
-                      ),
-                    ),
-                  if (isPlaceholder && demoTagLabel != null)
-                    Positioned(
-                      left: 10,
-                      bottom: 10,
-                      child: _PhotoPill(
-                        label: demoTagLabel!,
-                        background: const Color(0xE6FFFFFF),
-                        foreground: const Color(0xFF333333),
-                      ),
-                    ),
-                  if (isPlaceholder && demoStatusLabel != null)
-                    Positioned(
-                      right: 10,
-                      bottom: 10,
-                      child: _PhotoPill(
-                        label: demoStatusLabel!.replaceFirst('Demo · ', ''),
-                        background:
-                            demoStatusLabel!.toLowerCase().contains('open')
-                            ? const Color(0xFF22B969)
-                            : const Color(0xFF888888),
-                      ),
-                    ),
-                ],
+      child: GestureDetector(
+        key: ValueKey('venue-card-${venue.id}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onSelected == null
+            ? null
+            : () => onSelected!(
+                DiscoverySelection(
+                  type: DiscoverySelectionType.venue,
+                  id: venue.id,
+                  businessId: venue.businessId,
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          venue.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: FajiTypography.bodyFamily,
-                            color: ink,
-                            fontSize: 16,
-                            height: 1.15,
-                            fontWeight: FontWeight.w700,
+        child: Container(
+          decoration: BoxDecoration(
+            color: cardSurface,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x121e0f0f),
+                blurRadius: 20,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                key: ValueKey('venue-card-photo-${venue.id}'),
+                height: 130,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (isPlaceholder && demoImageAsset != null)
+                      Image.asset(
+                        demoImageAsset!,
+                        fit: BoxFit.cover,
+                        semanticLabel: '${venue.name} image',
+                        errorBuilder: (_, _, _) => const _VenueImageFallback(),
+                      )
+                    else
+                      DiscoveryMediaImage(
+                        media: image,
+                        semanticLabel: '${venue.name} image',
+                        showLoadingIndicator: false,
+                      ),
+                    if (onSaved != null || saveUnavailableMessage != null)
+                      Positioned(
+                        right: 10,
+                        top: 10,
+                        child: Material(
+                          color: Colors.white,
+                          shape: const CircleBorder(),
+                          child: IconButton(
+                            key: ValueKey('venue-save-action-${venue.id}'),
+                            tooltip: saved
+                                ? 'Remove venue from wishlist'
+                                : saveUnavailableMessage ?? 'Save venue',
+                            onPressed: onSaved == null
+                                ? null
+                                : () => onSaved!(!saved),
+                            icon: Icon(
+                              saved ? Icons.favorite : Icons.favorite_border,
+                              color: onSaved == null
+                                  ? FajiColors.textSecondary
+                                  : FajiColors.primary,
+                              size: 20,
+                            ),
+                            constraints: const BoxConstraints.tightFor(
+                              width: 36,
+                              height: 36,
+                            ),
+                            padding: EdgeInsets.zero,
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 1),
-                        child: Icon(
-                          Icons.location_on_outlined,
-                          size: 11,
-                          color: muted,
+                    if (isPlaceholder && demoCategoryIcon != null)
+                      Positioned(
+                        left: 10,
+                        top: 10,
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: .45),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Text(
+                            demoCategoryIcon!,
+                            style: const TextStyle(fontSize: 16),
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 1),
-                      Expanded(
-                        child: Text(
-                          location,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: muted, fontSize: 11),
+                    if (isPlaceholder && demoTagLabel != null)
+                      Positioned(
+                        left: 10,
+                        bottom: 10,
+                        child: _PhotoPill(
+                          label: demoTagLabel!,
+                          background: const Color(0xE6FFFFFF),
+                          foreground: const Color(0xFF333333),
                         ),
                       ),
-                    ],
-                  ),
-                  if (rating != null ||
-                      demoRatingLabel != null ||
-                      onSelected != null) ...[
-                    const SizedBox(height: 12),
+                    if (isPlaceholder && demoStatusLabel != null)
+                      Positioned(
+                        right: 10,
+                        bottom: 10,
+                        child: _PhotoPill(
+                          label: demoStatusLabel!.replaceFirst('Demo · ', ''),
+                          background:
+                              demoStatusLabel!.toLowerCase().contains('open')
+                              ? const Color(0xFF22B969)
+                              : const Color(0xFF888888),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: Row(
-                            children: [
-                              if (demoRatingLabel != null ||
-                                  rating != null) ...[
-                                const Icon(
-                                  Icons.star_rounded,
-                                  size: 11,
-                                  color: Color(0xffe8a045),
-                                ),
-                                const SizedBox(width: 2),
-                                Flexible(
-                                  child: Text(
-                                    demoRatingLabel?.replaceFirst(
-                                          'Demo rating · ',
-                                          '',
-                                        ) ??
-                                        rating!.toStringAsFixed(1),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Color(0xffe8a045),
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                              ],
-                              if (isPlaceholder &&
-                                  demoHealthScores?.length == 3) ...[
-                                for (var index = 0; index < 3; index++) ...[
-                                  if (index > 0) const SizedBox(width: 4),
-                                  Flexible(
-                                    child: _DemoMetric(
-                                      score: demoHealthScores![index],
-                                      label: const [
-                                        'Responsiveness',
-                                        'Satisfaction',
-                                        'Quality',
-                                      ][index],
-                                      shortLabel: const [
-                                        'Resp.',
-                                        'Satis.',
-                                        'Qual.',
-                                      ][index],
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ],
+                          child: Text(
+                            venue.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: FajiTypography.bodyFamily,
+                              color: ink,
+                              fontSize: 16,
+                              height: 1.15,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                        if (onSelected != null) ...[
-                          const SizedBox(width: 6),
-                          if (isPlaceholder && demoPriceLabel != null) ...[
-                            SizedBox(
-                              width: 72,
-                              child: Text(
-                                demoPriceLabel!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.end,
-                                style: const TextStyle(
-                                  color: FajiColors.primary,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                ),
+                        if (isPlaceholder && demoPriceLabel != null)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: Text(
+                              demoPriceLabel!,
+                              maxLines: 1,
+                              style: const TextStyle(
+                                color: FajiColors.primary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                          SizedBox(
-                            height: 30,
-                            child: FilledButton(
-                              key: const ValueKey('venue-view-details'),
-                              onPressed: () => onSelected!(
-                                DiscoverySelection(
-                                  type: DiscoverySelectionType.venue,
-                                  id: venue.id,
-                                  businessId: venue.businessId,
-                                ),
-                              ),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: FajiColors.primary,
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size(0, 30),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                textStyle: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
-                                ),
-                                shape: const StadiumBorder(),
-                              ),
-                              child: const Text('Book'),
                             ),
                           ),
-                        ],
                       ],
                     ),
+                    const SizedBox(height: 4),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Icon(
+                            Icons.location_on_outlined,
+                            size: 11,
+                            color: muted,
+                          ),
+                        ),
+                        const SizedBox(width: 1),
+                        Expanded(
+                          child: Text(
+                            location,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: muted, fontSize: 11),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (rating != null ||
+                        demoRatingLabel != null ||
+                        onSelected != null) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Row(
+                              children: [
+                                if (demoRatingLabel != null ||
+                                    rating != null) ...[
+                                  const Icon(
+                                    Icons.star_rounded,
+                                    size: 11,
+                                    color: Color(0xffe8a045),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Flexible(
+                                    child: Text(
+                                      demoRatingLabel?.replaceFirst(
+                                            'Demo rating · ',
+                                            '',
+                                          ) ??
+                                          rating!.toStringAsFixed(1),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Color(0xffe8a045),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                if (isPlaceholder &&
+                                    demoHealthScores?.length == 3) ...[
+                                  for (var index = 0; index < 3; index++) ...[
+                                    if (index > 0) const SizedBox(width: 4),
+                                    Flexible(
+                                      child: _DemoMetric(
+                                        score: demoHealthScores![index],
+                                        label: const [
+                                          'Responsiveness',
+                                          'Satisfaction',
+                                          'Quality',
+                                        ][index],
+                                        shortLabel: const [
+                                          'Resp.',
+                                          'Satis.',
+                                          'Qual.',
+                                        ][index],
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ],
+                            ),
+                          ),
+                          if (onSelected != null) ...[
+                            const SizedBox(width: 6),
+                            SizedBox(
+                              height: 30,
+                              child: FilledButton(
+                                key: ValueKey('venue-view-details-${venue.id}'),
+                                onPressed: () => onSelected!(
+                                  DiscoverySelection(
+                                    type: DiscoverySelectionType.venue,
+                                    id: venue.id,
+                                    businessId: venue.businessId,
+                                  ),
+                                ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: FajiColors.primary,
+                                  foregroundColor: Colors.white,
+                                  minimumSize: const Size(0, 30),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  textStyle: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
+                                  shape: const StadiumBorder(),
+                                ),
+                                child: const Text('Book'),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

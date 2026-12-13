@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faji_business/core/config.dart';
+import 'package:faji_app/features/auth/application/auth_controller.dart';
 import 'package:faji_app/features/auth/presentation/screens/business_login_screen.dart';
 import 'package:faji_app/main.dart';
+
+import 'auth/fake_auth_repository.dart';
 
 Future<void> openRoles(WidgetTester tester) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -13,8 +16,15 @@ Future<void> openRoles(WidgetTester tester) async {
   // The embedded Business flow is exercised in explicitly selected mock mode;
   // production builds continue to use BusinessConfig.fromBuild and fail closed
   // when API_BASE_URL is absent.
+  final authRepository = FakeAuthRepository();
+  final auth = AuthController(authRepository);
+  addTearDown(auth.dispose);
+  addTearDown(authRepository.changes.close);
   await tester.pumpWidget(
-    const FajiApp(businessConfig: BusinessConfig(useMocks: true)),
+    FajiApp(
+      authController: auth,
+      businessConfig: const BusinessConfig(useMocks: true),
+    ),
   );
   await tester.pump(const Duration(seconds: 4));
   await tester.pumpAndSettle();

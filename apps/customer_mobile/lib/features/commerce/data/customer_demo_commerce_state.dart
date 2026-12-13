@@ -1,4 +1,9 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'dart:convert';
+
+import '../../home/data/development_discovery_placeholders.dart';
 
 /// Presentation-only menu fields are kept outside backend response models.
 @immutable
@@ -142,6 +147,145 @@ class CustomerDemoCommerceState extends ChangeNotifier {
   static final instance = CustomerDemoCommerceState._();
 
   final Map<String, int> _quantities = {};
+  String? _accountSubject;
+  bool _demoEnabled = DiscoveryDemoConfiguration.development.isEnabled;
+  final List<CustomerDemoReservation> _reservations = [];
+  int _reservationSequence = 0;
+  int _accountGeneration = 0;
+  Future<void> _restoreWork = Future<void>.value();
+  Future<void> _writeWork = Future<void>.value();
+
+  String? get accountSubject => _accountSubject;
+  List<CustomerDemoReservation> get reservations =>
+      List.unmodifiable(_reservations);
+
+  void bindAccount(String? subject, {bool? enabled}) {
+    _demoEnabled = enabled ?? DiscoveryDemoConfiguration.development.isEnabled;
+    if (_accountSubject == subject) return;
+    final generation = ++_accountGeneration;
+    _accountSubject = subject;
+    _quantities.clear();
+    _reservations.clear();
+    _reservationSequence = 0;
+    if (_demoEnabled && subject != null) {
+      _restoreWork = _restoreReservations(subject, generation);
+    } else {
+      _restoreWork = Future<void>.value();
+    }
+    notifyListeners();
+  }
+
+  String _storageKey(String subject) =>
+      'fajify.customer.demo.bookings.${base64Url.encode(utf8.encode(subject))}';
+
+  Future<void> _restoreReservations(String subject, int generation) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final encoded = preferences.getString(_storageKey(subject));
+      if (encoded == null ||
+          _accountSubject != subject ||
+          _accountGeneration != generation ||
+          !_demoEnabled) {
+        return;
+      }
+      final decoded = jsonDecode(encoded);
+      if (decoded is! List) return;
+      final restored = decoded
+          .whereType<Map>()
+          .map(
+            (value) => CustomerDemoReservation.fromJson(
+              Map<String, Object?>.from(value),
+            ),
+          )
+          .toList();
+      final existingIds = _reservations.map((item) => item.id).toSet();
+      _reservations.addAll(restored.where((item) => existingIds.add(item.id)));
+      notifyListeners();
+    } catch (_) {
+      // Local demo persistence is best-effort and never affects live services.
+    }
+  }
+
+  Future<void> _persistReservations(
+    String subject,
+    List<CustomerDemoReservation> snapshot,
+  ) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final existingJson = preferences.getString(_storageKey(subject));
+      final existing = existingJson == null
+          ? <CustomerDemoReservation>[]
+          : (jsonDecode(existingJson) as List)
+                .whereType<Map>()
+                .map(
+                  (value) => CustomerDemoReservation.fromJson(
+                    Map<String, Object?>.from(value),
+                  ),
+                )
+                .toList();
+      final snapshotById = {for (final item in snapshot) item.id: item};
+      final ordered = <CustomerDemoReservation>[
+        ...snapshot,
+        ...existing.where((item) => !snapshotById.containsKey(item.id)),
+      ];
+      await preferences.setString(
+        _storageKey(subject),
+        jsonEncode(ordered.map((item) => item.toJson()).toList()),
+      );
+    } catch (_) {
+      // Storage failure leaves the in-session preview usable without affecting
+      // any production transaction or backend record.
+    }
+  }
+
+  Future<void> flushPersistence() async {
+    await _restoreWork;
+    await _writeWork;
+  }
+
+  bool recordReservation({
+    required String title,
+    required DateTime date,
+    required String time,
+    required int guests,
+    required String location,
+  }) {
+    if (!_demoEnabled || _accountSubject == null) {
+      return false;
+    }
+    _reservations.insert(
+      0,
+      CustomerDemoReservation(
+        id: 'demo-reservation-${++_reservationSequence}',
+        title: title,
+        date: date,
+        time: time,
+        guests: guests,
+        location: location,
+      ),
+    );
+    _writeWork = _persistReservations(
+      _accountSubject!,
+      List<CustomerDemoReservation>.unmodifiable(_reservations),
+    );
+    notifyListeners();
+    return true;
+  }
+
+  void cancelReservation(String id) {
+    final index = _reservations.indexWhere((item) => item.id == id);
+    if (index < 0) return;
+    _reservations[index] = _reservations[index].copyWith(status: 'cancelled');
+    final subject = _accountSubject;
+    if (_demoEnabled && subject != null) {
+      _writeWork = _persistReservations(
+        subject,
+        List<CustomerDemoReservation>.unmodifiable(_reservations),
+      );
+    }
+    notifyListeners();
+  }
+
   List<CustomerDemoCartLine> get lines => [
     for (final item in CustomerDemoDeliveryMenu.items)
       if ((_quantities[item.id] ?? 0) > 0)
@@ -173,7 +317,64 @@ class CustomerDemoCommerceState extends ChangeNotifier {
   }
 
   void clear() {
+    _accountGeneration++;
     _quantities.clear();
+    _reservations.clear();
+    _accountSubject = null;
+    _demoEnabled = false;
+    _restoreWork = Future<void>.value();
+    _reservationSequence = 0;
     notifyListeners();
   }
+}
+
+@immutable
+class CustomerDemoReservation {
+  const CustomerDemoReservation({
+    required this.id,
+    required this.title,
+    required this.date,
+    required this.time,
+    required this.guests,
+    required this.location,
+    this.status = 'upcoming',
+  });
+  final String id;
+  final String title;
+  final DateTime date;
+  final String time;
+  final int guests;
+  final String location;
+  final String status;
+
+  CustomerDemoReservation copyWith({String? status}) => CustomerDemoReservation(
+    id: id,
+    title: title,
+    date: date,
+    time: time,
+    guests: guests,
+    location: location,
+    status: status ?? this.status,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'title': title,
+    'date': date.toIso8601String(),
+    'time': time,
+    'guests': guests,
+    'location': location,
+    'status': status,
+  };
+
+  factory CustomerDemoReservation.fromJson(Map<String, Object?> json) =>
+      CustomerDemoReservation(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        date: DateTime.parse(json['date'] as String),
+        time: json['time'] as String,
+        guests: json['guests'] as int,
+        location: json['location'] as String,
+        status: json['status'] as String? ?? 'upcoming',
+      );
 }

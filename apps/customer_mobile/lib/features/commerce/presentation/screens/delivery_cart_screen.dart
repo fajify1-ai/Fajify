@@ -37,7 +37,9 @@ class _DeliveryCartScreenState extends State<DeliveryCartScreen> {
     animation: CustomerDemoCommerceState.instance,
     builder: (context, _) {
       final cart = CustomerDemoCommerceState.instance;
-      final total = cart.subtotalNaira + 500;
+      final itemCount = cart.itemCount + _selectedSuggestions.length;
+      final subtotal = cart.subtotalNaira + 2000 * _selectedSuggestions.length;
+      final total = subtotal + 500;
       return Scaffold(
         backgroundColor: const Color(0xfff8f8f8),
         appBar: AppBar(
@@ -51,7 +53,7 @@ class _DeliveryCartScreenState extends State<DeliveryCartScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Your Cart (${cart.itemCount})',
+                'Your Cart ($itemCount)',
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
@@ -246,6 +248,9 @@ class _DeliveryCartScreenState extends State<DeliveryCartScreen> {
                                         width: 100,
                                         height: 32,
                                         child: OutlinedButton(
+                                          key: ValueKey(
+                                            'delivery-suggestion-${suggestion.$1}',
+                                          ),
                                           onPressed: () => setState(() {
                                             if (!_selectedSuggestions.add(
                                               suggestion.$1,
@@ -334,10 +339,7 @@ class _DeliveryCartScreenState extends State<DeliveryCartScreen> {
                             ),
                           ),
                           const SizedBox(height: 12),
-                          _summaryRow(
-                            'Subtotal (${cart.itemCount} items)',
-                            cart.subtotalNaira,
-                          ),
+                          _summaryRow('Subtotal ($itemCount items)', subtotal),
                           _summaryRow('Delivery Fee', 500),
                           const Divider(),
                           _summaryRow('Total', total, strong: true),
@@ -456,6 +458,8 @@ class _DeliveryCartScreenState extends State<DeliveryCartScreen> {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             IconButton(
+              key: ValueKey('delivery-cart-remove-${line.item.id}'),
+              tooltip: 'Remove ${line.item.name}',
               onPressed: () =>
                   CustomerDemoCommerceState.instance.remove(line.item.id),
               icon: const Icon(Icons.delete_outline, size: 18),
@@ -521,13 +525,18 @@ class _DeliveryCartScreenState extends State<DeliveryCartScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: strong ? 14 : 13,
-                fontWeight: strong ? FontWeight.w800 : FontWeight.normal,
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: strong ? 14 : 13,
+                  fontWeight: strong ? FontWeight.w800 : FontWeight.normal,
+                ),
               ),
             ),
+            const SizedBox(width: 8),
             Text(
               '₦$amount',
               style: TextStyle(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/faji_colors.dart';
@@ -6,11 +8,25 @@ import '../../../auth/presentation/customer_auth_navigation.dart';
 import '../../../bookings/data/repositories/booking_repository.dart';
 import '../../../bookings/data/models/confirmed_booking.dart';
 import '../../../bookings/presentation/screens/booking_ticket_screen.dart';
+import '../../../bookings/data/models/booking_draft.dart';
+import '../../../bookings/presentation/screens/booking_reservation_screen.dart';
+import '../../../bookings/presentation/widgets/booking_date_sheet.dart';
+import '../../../bookings/presentation/widgets/booking_time_sheet.dart';
 import '../widgets/floating_home_nav.dart';
 import '../../../wishlist/data/models/wishlist_item.dart';
 import '../../../wishlist/data/repositories/wishlist_repository.dart';
 import '../../../profile/presentation/customer_profile_content.dart';
+import '../../../customer_app_services.dart';
+import '../../../commerce/data/customer_demo_commerce_state.dart';
+import '../../../customer_transactions_screens.dart';
+import '../../../bookings/application/reservation_controller.dart';
+import '../../../bookings/data/models/customer_reservation.dart';
+import '../../../home/data/models/discovery_presentations.dart';
+import '../../../home/data/development_discovery_placeholders.dart';
 import 'customer_prototype_screens.dart';
+import '../../../plans/data/data_sources/placeholder_plan_data.dart';
+import '../../../plans/data/models/plan_option.dart';
+import 'plan_for_me_step_one_screen.dart';
 
 class WishlistScreen extends StatefulWidget {
   const WishlistScreen({super.key});
@@ -47,9 +63,11 @@ class _WishlistScreenState extends State<WishlistScreen> {
             builder: (context, _) => _WishlistContent(
               items: WishlistRepository.instance.items,
               loading: snapshot.connectionState != ConnectionState.done,
-              error: WishlistRepository.instance.loadError,
+              error: WishlistRepository.instance.isDemoOnly
+                  ? null
+                  : WishlistRepository.instance.loadError,
               onRetry: _retry,
-              onOpen: (item) => _showItemMessage(context, item),
+              onOpen: (item) => _openItem(context, item),
             ),
           ),
         ),
@@ -66,17 +84,110 @@ class _WishlistScreenState extends State<WishlistScreen> {
     });
   }
 
-  void _showItemMessage(BuildContext context, WishlistItem item) {
-    final action = switch (item.sourceType) {
-      WishlistSourceType.event => 'View Event',
-      WishlistSourceType.plan => 'Book Now',
-      _ => 'View',
-    };
+  void _openItem(BuildContext context, WishlistItem item) {
+    final catalogueId = item.catalogueId;
+    if (item.isPlaceholder && item.sourceType == WishlistSourceType.event) {
+      final events = DiscoveryDemoPlaceholders.whatsOn.where(
+        (candidate) => candidate.id == item.sourceId,
+      );
+      if (events.isNotEmpty) {
+        Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => CustomerDemoEventDetailScreen(item: events.first),
+          ),
+        );
+        return;
+      }
+    }
+    if (item.sourceType == WishlistSourceType.business &&
+        catalogueId != null &&
+        item.businessId.isNotEmpty) {
+      final type = switch (item.category) {
+        'event' => DiscoverySelectionType.event,
+        'service' => DiscoverySelectionType.service,
+        'package' => DiscoverySelectionType.package,
+        _ => DiscoverySelectionType.product,
+      };
+      Navigator.of(context).pushNamed(
+        CustomerDestination.offeringDetail,
+        arguments: CustomerOfferingDestination(
+          offeringId: catalogueId,
+          businessId: item.businessId,
+          branchId: item.branchId,
+          type: type,
+        ),
+      );
+      return;
+    }
+    if (item.isPlaceholder && item.sourceType == WishlistSourceType.plan) {
+      unawaited(_openDemoPlan(context, item));
+      return;
+    }
+    if (item.isPlaceholder && item.sourceType == WishlistSourceType.venue) {
+      Navigator.of(context).pushNamed(
+        CustomerDestination.venueDetail,
+        arguments: CustomerVenueDestination(
+          venueId: item.sourceId,
+          businessId: item.businessId,
+          isPlaceholder: true,
+        ),
+      );
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$action for ${item.title} is available from Home.'),
+      const SnackBar(
+        content: Text('This saved preview cannot be opened as a live listing.'),
       ),
     );
+  }
+
+  Future<void> _openDemoPlan(BuildContext context, WishlistItem item) async {
+    PlanOption? plan;
+    for (final candidate in placeholderPlans) {
+      if (candidate.id == item.sourceId) plan = candidate;
+    }
+    if (plan == null) return;
+    final flow =
+        PlanForMeFlowState(
+            planType: plan.planTypes.first,
+            exactPeopleCount: plan.minimumGuests,
+          )
+          ..selectedVibes = plan.vibes.toSet()
+          ..selectedLocation = plan.location
+          ..selectedDateOption = PlanDateOption.custom
+          ..selectedDate = DateTime.now().add(const Duration(days: 1))
+          ..selectedTimeOfDay = plan.supportedTimes.first;
+    DateTime? selectedDate;
+    while (context.mounted) {
+      final draft = await showModalBottomSheet<BookingDraft>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => BookingDateSheet(
+          plan: plan!,
+          flowState: flow,
+          initialDate: selectedDate,
+        ),
+      );
+      if (!context.mounted || draft == null) return;
+      selectedDate = draft.bookingDate;
+      final choice = await showModalBottomSheet<Object?>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => BookingTimeSheet(draft: draft),
+      );
+      if (!context.mounted || choice == null) return;
+      if (choice is BookingTimeSheetResult) continue;
+      if (choice is BookingDraft) {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => BookingReservationScreen(draft: choice),
+          ),
+        );
+      }
+      return;
+    }
   }
 }
 
@@ -121,17 +232,24 @@ class _WishlistContent extends StatelessWidget {
               child: CircularProgressIndicator(color: FajiColors.primary),
             ),
           )
-        else if (error != null)
+        else if (error != null && items.isEmpty)
           _WishlistError(message: error!, onRetry: onRetry)
         else if (items.isEmpty)
           const _WishlistEmptyState()
-        else
-          ...items.map(
-            (item) => Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: _WishlistCard(item: item, onOpen: () => onOpen(item)),
+        else if (error != null && items.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Live wishlist could not refresh. Showing saved demonstration items and cached live items.',
+              style: const TextStyle(color: FajiColors.textSecondary),
             ),
           ),
+        ...items.map(
+          (item) => Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: _WishlistCard(item: item, onOpen: () => onOpen(item)),
+          ),
+        ),
       ],
     );
   }
@@ -298,6 +416,7 @@ class _WishlistCard extends StatelessWidget {
                     color: Colors.white,
                     shape: const CircleBorder(),
                     child: InkWell(
+                      key: ValueKey('wishlist-remove-${item.id}'),
                       onTap: () => WishlistRepository.instance.remove(item.id),
                       customBorder: const CircleBorder(),
                       child: const SizedBox(
@@ -427,6 +546,12 @@ class _BookingsScreenState extends State<BookingsScreen> {
   }
 
   Future<void> _loadBookings() async {
+    final services = CustomerServicesScope.maybeOf(context);
+    if (services?.subject != null) {
+      await services!.reservation.refreshHistory();
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
     await BookingRepository.instance.loadForCurrentUser();
     if (mounted) setState(() => _loading = false);
   }
@@ -473,21 +598,58 @@ class _BookingsScreenState extends State<BookingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: FajiColors.background,
-      body: _withNavigation(_content(context), context, HomeNavItem.bookings),
+      body: AnimatedBuilder(
+        animation: CustomerDemoCommerceState.instance,
+        builder: (context, _) =>
+            _withNavigation(_content(context), context, HomeNavItem.bookings),
+      ),
     );
   }
 
   Widget _content(BuildContext context) {
+    final services = CustomerServicesScope.maybeOf(context);
+    final liveReservations = (services?.reservation.reservations ?? const [])
+        .where(
+          (reservation) => switch (_tab) {
+            0 =>
+              reservation.status == ReservationStatus.confirmed ||
+                  reservation.status == ReservationStatus.checkedIn,
+            2 => reservation.status == ReservationStatus.completed,
+            3 => reservation.status == ReservationStatus.cancelled,
+            _ => false,
+          },
+        )
+        .toList(growable: false);
+    final demoReservations = CustomerDemoCommerceState.instance.reservations
+        .where(
+          (booking) => switch (_tab) {
+            0 => booking.status == 'upcoming',
+            2 =>
+              booking.status == 'completed' ||
+                  booking.date.isBefore(DateTime.now()),
+            3 => booking.status == 'cancelled',
+            _ => false,
+          },
+        )
+        .toList(growable: false);
     final bookings = _visibleBookings();
     final emptyTitle = switch (_tab) {
-      0 => 'Bookings unavailable',
+      0 => 'No bookings yet',
       1 => 'Orders unavailable',
       2 => 'Bookings unavailable',
       _ => 'Bookings unavailable',
     };
-    final emptyBody = _tab == 1
-        ? BookingRepository.instance.loadError
-        : BookingRepository.instance.loadError;
+    final emptyBody = services?.subject == null
+        ? 'Sign in to see your reservations.'
+        : services!.reservation.historyState == ReservationLoadState.failed
+        ? services.reservation.historyError ?? 'Please try again.'
+        : services.reservation.historyState == ReservationLoadState.empty
+        ? 'Your reservations will appear here.'
+        : _tab == 0
+        ? 'No confirmed reservations.'
+        : _tab == 2
+        ? 'No completed reservations.'
+        : 'No cancelled reservations.';
 
     return SafeArea(
       child: RefreshIndicator(
@@ -509,17 +671,184 @@ class _BookingsScreenState extends State<BookingsScreen> {
             _TicketTabs(
               selected: _tab,
               tabs: _tabs,
-              onSelected: (value) => setState(() => _tab = value),
+              onSelected: (value) {
+                if (value == 1) {
+                  Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => const CustomerOrdersScreen(),
+                    ),
+                  );
+                } else {
+                  setState(() => _tab = value);
+                }
+              },
             ),
             const SizedBox(height: 16),
-            if (_loading)
+            ...demoReservations.map(
+              (booking) => Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.event_available_outlined,
+                    color: FajiColors.primary,
+                  ),
+                  title: Text(booking.title),
+                  subtitle: Text(
+                    'DEMO · ${booking.status} · ${booking.date.day}/${booking.date.month}/${booking.date.year} · ${booking.time} · ${booking.guests} guests',
+                  ),
+                  trailing: booking.status == 'cancelled'
+                      ? null
+                      : TextButton(
+                          onPressed: () async {
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (dialogContext) => AlertDialog(
+                                title: const Text(
+                                  'Cancel demonstration reservation?',
+                                ),
+                                content: const Text(
+                                  'This only updates the local demonstration record.',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialogContext, false),
+                                    child: const Text('Keep'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialogContext, true),
+                                    child: const Text('Cancel reservation'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirmed == true) {
+                              CustomerDemoCommerceState.instance
+                                  .cancelReservation(booking.id);
+                            }
+                          },
+                          child: const Text('Cancel'),
+                        ),
+                  onTap: () => showModalBottomSheet<void>(
+                    context: context,
+                    builder: (_) => SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          '${booking.title}\nDEMONSTRATION ONLY\n${booking.location}\n${booking.date.day}/${booking.date.month}/${booking.date.year} · ${booking.time}\n${booking.guests} guests',
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (_loading && demoReservations.isEmpty)
               const SizedBox(
                 height: 300,
                 child: Center(
                   child: CircularProgressIndicator(color: FajiColors.primary),
                 ),
               )
-            else if (bookings.isEmpty)
+            else if (services?.reservation.historyState ==
+                    ReservationLoadState.failed &&
+                liveReservations.isEmpty &&
+                demoReservations.isEmpty)
+              _EmptyBookings(
+                title: 'Bookings could not load',
+                message:
+                    services!.reservation.historyError ?? 'Please try again.',
+                onExplore: _loadBookings,
+              )
+            else if (liveReservations.isNotEmpty)
+              ...liveReservations.map(
+                (record) => Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: ListTile(
+                    leading: const Icon(
+                      Icons.event_available_outlined,
+                      color: FajiColors.primary,
+                    ),
+                    title: Text(
+                      'Reservation · ${record.guests} ${record.guests == 1 ? 'guest' : 'guests'}',
+                    ),
+                    subtitle: Text(
+                      '${record.status.wireValue.replaceAll('_', ' ')} · requested ${record.createdAt.toLocal()} · event date is not provided by the reservations API',
+                    ),
+                    trailing: record.cancellationMayBeAttempted
+                        ? TextButton(
+                            onPressed: () async {
+                              final confirmed = await showDialog<bool>(
+                                context: context,
+                                builder: (dialogContext) => AlertDialog(
+                                  title: const Text('Cancel reservation?'),
+                                  content: const Text(
+                                    'This sends a cancellation request to the reservations service.',
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.pop(dialogContext, false),
+                                      child: const Text('Keep reservation'),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () =>
+                                          Navigator.pop(dialogContext, true),
+                                      child: const Text('Cancel reservation'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (confirmed != true || !context.mounted) return;
+                              try {
+                                await services!.reservation.cancel(record.id);
+                              } catch (error) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Cancellation failed: $error',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                            child: const Text('Cancel'),
+                          )
+                        : null,
+                    onTap: () async {
+                      try {
+                        final detail = await services!.reservation.loadDetail(
+                          record.id,
+                        );
+                        if (!context.mounted) return;
+                        showModalBottomSheet<void>(
+                          context: context,
+                          builder: (_) => Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              'Reservation ${detail.id}\nStatus: ${detail.status.wireValue}\nGuests: ${detail.guests}\nBusiness: ${detail.businessId}',
+                            ),
+                          ),
+                        );
+                      } catch (error) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Reservation details failed: $error',
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                    },
+                  ),
+                ),
+              )
+            else if (bookings.isEmpty && demoReservations.isEmpty)
               _EmptyBookings(
                 title: emptyTitle,
                 message: emptyBody,
@@ -897,6 +1226,11 @@ class ProfileScreen extends StatelessWidget {
         onHelp: () => Navigator.of(context).pushNamed(CustomerDestination.help),
         onSettings: () =>
             Navigator.of(context).pushNamed(CustomerDestination.settings),
+        onMySpace: () => Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => const CustomerMySpaceScreen(),
+          ),
+        ),
       ),
       context,
       HomeNavItem.profile,

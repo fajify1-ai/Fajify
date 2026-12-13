@@ -19,6 +19,7 @@ class CustomerProfileContent extends StatefulWidget {
     this.onNotifications,
     this.onHelp,
     this.onSettings,
+    this.onMySpace,
   });
 
   final VoidCallback? onTickets;
@@ -29,6 +30,7 @@ class CustomerProfileContent extends StatefulWidget {
   final VoidCallback? onNotifications;
   final VoidCallback? onHelp;
   final VoidCallback? onSettings;
+  final VoidCallback? onMySpace;
 
   @override
   State<CustomerProfileContent> createState() => _CustomerProfileContentState();
@@ -179,6 +181,12 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
     final rows =
         <({IconData icon, String label, bool active, VoidCallback? onTap})>[
           (
+            icon: Icons.space_dashboard_outlined,
+            label: 'My Space',
+            active: widget.onMySpace != null,
+            onTap: widget.onMySpace,
+          ),
+          (
             icon: Icons.event_note_outlined,
             label: 'Saved Plans',
             active: widget.onSavedPlans != null,
@@ -211,20 +219,20 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
           (
             icon: Icons.star_outline_rounded,
             label: 'My Reviews',
-            active: widget.onNotifications != null,
-            onTap: widget.onNotifications,
+            active: false,
+            onTap: null,
           ),
           (
             icon: Icons.notifications_none_rounded,
             label: 'Notifications',
-            active: widget.onHelp != null,
-            onTap: widget.onHelp,
+            active: widget.onNotifications != null,
+            onTap: widget.onNotifications,
           ),
           (
             icon: Icons.support_agent_outlined,
             label: 'Help & Support',
-            active: widget.onSettings != null,
-            onTap: widget.onSettings,
+            active: widget.onHelp != null,
+            onTap: widget.onHelp,
           ),
           (
             icon: Icons.security_outlined,
@@ -237,8 +245,8 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
           (
             icon: Icons.tune_rounded,
             label: 'Settings',
-            active: false,
-            onTap: null,
+            active: widget.onSettings != null,
+            onTap: widget.onSettings,
           ),
         ];
     return _ProfileCard(

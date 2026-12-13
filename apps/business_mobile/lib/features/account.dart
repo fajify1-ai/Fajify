@@ -74,11 +74,12 @@ class LoginPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final identity = controller.identity;
-    if (identity is BetterAuthIdentityService)
+    if (identity is BetterAuthIdentityService) {
       return FajiAuthScreen(
         client: identity.client,
         onAuthenticated: controller.signIn,
       );
+    }
     final demoMode = identity is MockIdentityService;
     return Scaffold(
       body: SafeArea(
@@ -167,11 +168,12 @@ class IdentityHandoffPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final identity = controller.identity;
-    if (identity is BetterAuthIdentityService)
+    if (identity is BetterAuthIdentityService) {
       return FajiAuthScreen(
         client: identity.client,
         onAuthenticated: controller.signIn,
       );
+    }
     final demoMode = identity is MockIdentityService;
     return Scaffold(
       body: SafeArea(

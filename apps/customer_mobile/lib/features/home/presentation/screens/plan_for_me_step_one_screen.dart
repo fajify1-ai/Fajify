@@ -582,14 +582,22 @@ class _PeopleCounterPanel extends StatelessWidget {
                     opacity: animation,
                     child: ScaleTransition(scale: animation, child: child),
                   ),
-                  child: Text(
-                    displayValue,
-                    key: ValueKey(displayValue),
-                    style: const TextStyle(
-                      color: FajiColors.primary,
-                      fontSize: 56,
-                      height: .95,
-                      fontWeight: FontWeight.w400,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        displayValue,
+                        key: ValueKey(displayValue),
+                        maxLines: 1,
+                        softWrap: false,
+                        style: const TextStyle(
+                          color: FajiColors.primary,
+                          fontSize: 56,
+                          height: .95,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -705,6 +713,20 @@ class _PlanForMeStepThreeScreenState extends State<PlanForMeStepThreeScreen> {
     'Yaba',
     'Surulere',
   ];
+  static const _otherLocations = [
+    'Ajah',
+    'Ikoyi',
+    'Apapa',
+    'Gbagada',
+    'Ojodu',
+    'Magodo',
+    'Maryland',
+    'Oshodi',
+    'Agege',
+    'Isale Eko',
+    'Badagry',
+    'Epe',
+  ];
 
   late String? _selectedLocation;
 
@@ -724,7 +746,6 @@ class _PlanForMeStepThreeScreenState extends State<PlanForMeStepThreeScreen> {
 
   Future<void> _chooseCustomLocation() async {
     HapticFeedback.lightImpact();
-    final controller = TextEditingController();
     final customLocation = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -732,83 +753,8 @@ class _PlanForMeStepThreeScreenState extends State<PlanForMeStepThreeScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          22,
-          20,
-          MediaQuery.viewInsetsOf(sheetContext).bottom + 20,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Choose another location',
-              style: TextStyle(
-                color: FajiColors.textPrimary,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (value) {
-                final location = value.trim();
-                if (location.isNotEmpty) {
-                  Navigator.of(sheetContext).pop(location);
-                }
-              },
-              style: const TextStyle(
-                color: FajiColors.textPrimary,
-                fontSize: 17,
-              ),
-              decoration: InputDecoration(
-                hintText: 'Search location...',
-                hintStyle: const TextStyle(color: FajiColors.textSecondary),
-                prefixIcon: const Icon(
-                  Icons.search_rounded,
-                  color: FajiColors.textSecondary,
-                ),
-                filled: true,
-                fillColor: FajiColors.background,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: FilledButton(
-                onPressed: () {
-                  final location = controller.text.trim();
-                  if (location.isNotEmpty) {
-                    Navigator.of(sheetContext).pop(location);
-                  }
-                },
-                style: FilledButton.styleFrom(
-                  backgroundColor: FajiColors.primary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: const Text(
-                  'Use Location',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => const _CustomLocationSheet(locations: _otherLocations),
     );
-    controller.dispose();
 
     if (!mounted || customLocation == null) return;
     HapticFeedback.lightImpact();
@@ -955,6 +901,124 @@ class _PlanForMeStepThreeScreenState extends State<PlanForMeStepThreeScreen> {
       ),
     );
   }
+}
+
+class _CustomLocationSheet extends StatefulWidget {
+  const _CustomLocationSheet({required this.locations});
+
+  final List<String> locations;
+
+  @override
+  State<_CustomLocationSheet> createState() => _CustomLocationSheetState();
+}
+
+class _CustomLocationSheetState extends State<_CustomLocationSheet> {
+  final _controller = TextEditingController();
+  late List<String> _matches = widget.locations;
+
+  void _search(String query) {
+    setState(() {
+      _matches = widget.locations
+          .where(
+            (location) => location.toLowerCase().contains(query.toLowerCase()),
+          )
+          .toList();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final location = _controller.text.trim();
+    if (location.isNotEmpty) Navigator.of(context).pop(location);
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      20,
+      22,
+      20,
+      MediaQuery.viewInsetsOf(context).bottom + 20,
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Choose another location',
+          style: TextStyle(
+            color: FajiColors.textPrimary,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _controller,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submit(),
+          onChanged: _search,
+          style: const TextStyle(color: FajiColors.textPrimary, fontSize: 17),
+          decoration: InputDecoration(
+            hintText: 'Search location...',
+            hintStyle: const TextStyle(color: FajiColors.textSecondary),
+            prefixIcon: const Icon(
+              Icons.search_rounded,
+              color: FajiColors.textSecondary,
+            ),
+            filled: true,
+            fillColor: FajiColors.background,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 180),
+          child: SingleChildScrollView(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final location in _matches)
+                  ActionChip(
+                    key: ValueKey('plan-location-suggestion-$location'),
+                    label: Text(location),
+                    onPressed: () => Navigator.of(context).pop(location),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: FilledButton(
+            onPressed: _submit,
+            style: FilledButton.styleFrom(
+              backgroundColor: FajiColors.primary,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            child: const Text(
+              'Use Location',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _LocationCard extends StatelessWidget {
@@ -1202,7 +1266,7 @@ class _BudgetCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          height: 76,
+          height: 90,
           padding: const EdgeInsets.symmetric(horizontal: 21),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
@@ -1220,6 +1284,8 @@ class _BudgetCard extends StatelessWidget {
                   children: [
                     Text(
                       budget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: FajiColors.textPrimary,
                         fontSize: 17,
@@ -1229,6 +1295,8 @@ class _BudgetCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       budget.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: FajiColors.textSecondary,
                         fontSize: 14,
@@ -1290,7 +1358,24 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
       _selectedDate = _dateOnly(date);
       widget.flowState.selectedDateOption = option;
       widget.flowState.selectedDate = _selectedDate;
+      if (_selectedTimeOfDay != null &&
+          !_isTimeAvailable(_selectedTimeOfDay!, option: option)) {
+        _selectedTimeOfDay = null;
+        widget.flowState.selectedTimeOfDay = null;
+        widget.flowState.selectedTimeRange = null;
+      }
     });
+  }
+
+  bool _isTimeAvailable(PlanTimeOfDay time, {PlanDateOption? option}) {
+    if ((option ?? _selectedDateOption) != PlanDateOption.today) return true;
+    final hour = TimeOfDay.now().hour;
+    return switch (time) {
+      PlanTimeOfDay.morning => hour < 12,
+      PlanTimeOfDay.afternoon => hour < 16,
+      PlanTimeOfDay.evening => hour < 21,
+      PlanTimeOfDay.night => true,
+    };
   }
 
   Future<void> _chooseCustomDate() async {
@@ -1447,6 +1532,7 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
                     _TimeSelector(
                       selectedTime: _selectedTimeOfDay,
                       onSelected: _selectTime,
+                      isEnabled: _isTimeAvailable,
                     ),
                     if (_selectedTimeOfDay != null) ...[
                       const SizedBox(height: 16),
@@ -1570,10 +1656,15 @@ class _DateOptionCard extends StatelessWidget {
 }
 
 class _TimeSelector extends StatelessWidget {
-  const _TimeSelector({required this.selectedTime, required this.onSelected});
+  const _TimeSelector({
+    required this.selectedTime,
+    required this.onSelected,
+    required this.isEnabled,
+  });
 
   final PlanTimeOfDay? selectedTime;
   final ValueChanged<PlanTimeOfDay> onSelected;
+  final bool Function(PlanTimeOfDay time) isEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -1588,11 +1679,16 @@ class _TimeSelector extends StatelessWidget {
       child: Row(
         children: PlanTimeOfDay.values.map((time) {
           final selected = selectedTime == time;
+          final enabled = isEnabled(time);
           return Expanded(
             child: Material(
-              color: selected ? FajiColors.primary : Colors.transparent,
+              color: !enabled
+                  ? const Color(0xfff1eeee)
+                  : selected
+                  ? FajiColors.primary
+                  : Colors.transparent,
               child: InkWell(
-                onTap: () => onSelected(time),
+                onTap: enabled ? () => onSelected(time) : null,
                 child: Container(
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
@@ -1605,9 +1701,14 @@ class _TimeSelector extends StatelessWidget {
                   child: Text(
                     time.label,
                     style: TextStyle(
-                      color: selected ? Colors.white : FajiColors.textPrimary,
+                      color: !enabled
+                          ? FajiColors.textSecondary
+                          : selected
+                          ? Colors.white
+                          : FajiColors.textPrimary,
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
+                      decoration: enabled ? null : TextDecoration.lineThrough,
                     ),
                   ),
                 ),

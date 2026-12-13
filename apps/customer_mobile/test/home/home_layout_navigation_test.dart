@@ -27,7 +27,15 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(theme: FajiTheme.light, home: const UserHomeScreen()),
+      MaterialApp(
+        theme: FajiTheme.light,
+        home: UserHomeScreen(
+          repository: HomeBusinessRepository(baseUrl: ''),
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: false,
+          ),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -68,11 +76,8 @@ void main() {
       expect(find.text('Tola Adeyemi'), findsOneWidget);
       expect(find.text('TA'), findsOneWidget);
       expect(find.text('Alex Johnson'), findsNothing);
-      expect(find.byTooltip('Notifications unavailable'), findsOneWidget);
-      expect(
-        find.bySemanticsLabel('Notifications, unavailable'),
-        findsOneWidget,
-      );
+      expect(find.byTooltip('Notifications'), findsOneWidget);
+      expect(find.bySemanticsLabel('Notifications'), findsOneWidget);
     },
   );
 
@@ -83,7 +88,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: FajiTheme.light,
-        home: UserHomeScreen(repository: repository),
+        home: UserHomeScreen(
+          repository: repository,
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: false,
+          ),
+        ),
       ),
     );
     await tester.pump();
@@ -217,7 +227,12 @@ void main() {
               .copyWith(textScaler: const TextScaler.linear(1.7)),
           child: child!,
         ),
-        home: const UserHomeScreen(),
+        home: UserHomeScreen(
+          repository: HomeBusinessRepository(baseUrl: ''),
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: false,
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
