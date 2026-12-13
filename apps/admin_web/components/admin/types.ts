@@ -20,6 +20,7 @@ export type ApplicationDetails=Application & {
   location?:{city?:string;area?:string;address?:string;landmark?:string;latitude?:number;longitude?:number};
  }|null;
  submittedAt:string|null;
+ history:{reviewedAt:string|null;reviewReason:string|null;reviewerSubject:string|null;submittedAt:string|null;resubmittedAt:string|null}[];
 };
 
 export type Payment={

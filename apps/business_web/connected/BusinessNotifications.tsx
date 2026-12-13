@@ -36,25 +36,61 @@ export function NotificationBell({unread,onOpen}:{unread:number|null;onOpen:()=>
  </button>;
 }
 export default function BusinessNotifications({onRead,onReview}:{onRead:()=>void;onReview:(row:BusinessNotice)=>void}){
- const resource=usePages<{items:BusinessNotice[];nextOffset:number|null}>(inboxPath,true);
+ const [filter,setFilter]=useState<'all'|'unread'|'read'>('all');
+ const [markAllBusy,setMarkAllBusy]=useState(false);
+ const [markAllError,setMarkAllError]=useState('');
+ const resource=usePages<{items:BusinessNotice[];nextOffset:number|null}>(`${inboxPath}?state=${filter}`,true);
  const [confirmed,setConfirmed]=useState<Set<string>>(()=>new Set());
  const read=async(row:BusinessNotice)=>{
   if(row.read||confirmed.has(row.id))return;
   await journey(inboxPath+'/'+encodeURIComponent(row.id)+'/read',{},'PUT');
   setConfirmed(previous=>new Set([...previous,row.id]));onRead();
  };
+ const markAll=async()=>{
+  if(markAllBusy)return;
+  setMarkAllBusy(true);setMarkAllError('');
+  try{
+   await journey(inboxPath+'/read-all',{},'PUT');
+   setConfirmed(new Set(resource.data?.items.map(row=>row.id)??[]));
+   resource.reload();onRead();
+  }catch(error){setMarkAllError(error instanceof Error?error.message:'Unable to mark notifications as read.');}
+  finally{setMarkAllBusy(false);}
+ };
+ const category=(kind:string)=>{
+  if(kind==='account_verification')return {icon:'account',label:'Account',tone:'pending'};
+  if(kind==='business_verification')return {icon:'verification',label:'Business',tone:'pending'};
+  if(kind==='location')return {icon:'location',label:'Location',tone:'info'};
+  if(kind.includes('approved')||kind.includes('verified')||kind.includes('success'))return {icon:'success',label:'Success',tone:'success'};
+  if(kind.includes('rejected')||kind.includes('failed')||kind.includes('denied'))return {icon:'alert',label:'Review',tone:'rejected'};
+  if(kind==='support')return {icon:'support',label:'Support',tone:'info'};
+  return {icon:'info',label:'Update',tone:'info'};
+ };
  return <section className="verification-notification-list" aria-label="Business notifications">
-  <div className="merchant-notification-header"><p>Notifications from your account and businesses.</p><button type="button" className="faji-outline" onClick={()=>{resource.reload();onRead();}}>Refresh</button></div>
+  <div className="merchant-notification-header">
+   <div><h2>Notifications</h2><p>Updates from your account and businesses.</p></div>
+   <button type="button" className="merchant-notification-text-button" onClick={()=>{resource.reload();onRead();}}>Refresh</button>
+  </div>
+  <div className="merchant-notification-toolbar">
+   <div className="merchant-notification-filters" role="tablist" aria-label="Notification filter">
+    {(['all','unread','read'] as const).map(value=><button key={value} type="button" role="tab" aria-selected={filter===value} className={filter===value?'is-active':''} onClick={()=>setFilter(value)}>{value[0].toUpperCase()+value.slice(1)}</button>)}
+   </div>
+   <button type="button" className="merchant-notification-text-button" disabled={markAllBusy} onClick={markAll}>{markAllBusy?'Marking…':'Mark all as read'}</button>
+  </div>
+  {markAllError&&<p className="merchant-notification-error" role="alert">{markAllError}</p>}
   <State loading={resource.loading} error={resource.error} retry={resource.reload}>
-   {resource.data?.items.length===0&&<div className="connection-state"><p>No notifications yet.</p></div>}
+   {resource.data?.items.length===0&&<div className="merchant-notification-empty"><span aria-hidden="true">•</span><p>{filter==='unread'?'No unread notifications.':filter==='read'?'No read notifications yet.':'No notifications yet.'}</p></div>}
    {resource.data?.items.map(row=>{
     const isRead=row.read||confirmed.has(row.id);
     const review=row.kind==='account_verification'?'Review account KYC':row.kind==='business_verification'?'Review business verification':row.kind==='location'?'Review location':null;
-    return <article className={`verification-banner merchant-notice${isRead?' is-read':' is-unread'}`} key={row.id} data-notification-id={row.id}>
-     <div className="merchant-notice-copy">
-      <div className="merchant-notice-title"><strong>{row.title}</strong>{!isRead&&<span className="merchant-unread-dot" aria-label="Unread"/>}</div>
-      {row.description&&<p>{row.description}</p>}
-      <p className="merchant-notice-meta">{[row.businessName,new Intl.DateTimeFormat('en-NG',{dateStyle:'medium',timeStyle:'short'}).format(new Date(row.created_at))].filter(Boolean).join(' · ')}</p>
+     const meta=category(row.kind);
+     return <article className={`merchant-notice tone-${meta.tone}${isRead?' is-read':' is-unread'}`} key={row.id} data-notification-id={row.id} data-category={meta.label}>
+      <div className={`merchant-notice-icon is-${meta.tone}`} aria-hidden="true">
+       {meta.icon==='success'?<svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg>:meta.icon==='alert'?<svg viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.3 4.5 3.2 17a2 2 0 0 0 1.7 3h14.2a2 2 0 0 0 1.7-3L13.7 4.5a2 2 0 0 0-3.4 0Z"/></svg>:meta.icon==='location'?<svg viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2"/></svg>:<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>}
+      </div>
+      <div className="merchant-notice-copy">
+       <div className="merchant-notice-title"><strong>{row.title}</strong>{!isRead&&<span className="merchant-unread-dot" aria-label="Unread"/>}</div>
+       {row.description&&<p>{row.description}</p>}
+       <p className="merchant-notice-meta"><span>{meta.label}</span>{row.businessName&&<span>{row.businessName}</span>}<time dateTime={row.created_at}>{new Intl.DateTimeFormat('en-NG',{dateStyle:'medium',timeStyle:'short'}).format(new Date(row.created_at))}</time></p>
      </div>
      <div className="merchant-notice-actions">
       {review&&(isRead?<button type="button" className="faji-outline" onClick={()=>onReview(row)}>{review}</button>:<Action label={review} run={()=>read(row)} onSuccess={()=>onReview(row)}/>)}

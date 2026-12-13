@@ -10,15 +10,40 @@ type RestrictionInput={requestKey:string;restricted:boolean;reason:string};
 @Injectable()
 export class AdminGovernanceService {
  constructor(@Inject(DATABASE_POOL)private readonly pool:Pool,@Inject(AdminCommandService)private readonly commands:AdminCommandService){}
- async applications(q:PageQuery){
+ async applications(q:PageQuery,status:'all'|'approved'|'rejected'|'pending'= 'pending'){
+  const values=status==='all'? [q.limit+1,q.offset]:[status,q.limit+1,q.offset];
+  const offsetIndex=status==='all'? '$2':'$3';
+  const limitIndex=status==='all'? '$1':'$2';
   const r=await this.pool.query(
    "SELECT id,display_name AS \"displayName\",status,created_at AS \"createdAt\" FROM business_onboarding "+
-   "WHERE status='pending' ORDER BY created_at,id LIMIT $1 OFFSET $2",[q.limit+1,q.offset]);
+   (status==='all'?"WHERE true":"WHERE status=$1")+" ORDER BY created_at,id LIMIT "+limitIndex+" OFFSET "+offsetIndex,values);
+  return page(r.rows,q);
+ }
+ async applicationHistory(q:PageQuery,status:'all'|'approved'|'rejected'|'pending'= 'all'){
+  const values=status==='all'?[q.limit+1,q.offset]:[status,q.limit+1,q.offset];
+  const limit=status==='all'?'$1':'$2';
+  const offset=status==='all'?'$2':'$3';
+  const r=await this.pool.query(`
+   SELECT b.id,b.display_name AS "displayName",b.status,b.applicant_subject AS "applicantSubject",
+    b.created_at AS "createdAt",b.reviewed_at AS "reviewedAt",b.review_reason AS "reviewReason",
+    b.review_revision AS "reviewRevision",
+    COALESCE(json_agg(json_build_object(
+     'action',CASE WHEN h.reviewer_subject IS NULL THEN 'correction_submitted' ELSE 'review_decision' END,
+     'displayName',h.display_name,'submittedAt',h.submitted_at,'reviewedAt',h.reviewed_at,
+     'reviewReason',h.review_reason,'reviewerSubject',h.reviewer_subject,'resubmittedAt',h.resubmitted_at
+    ) ORDER BY h.reviewed_at DESC,h.id DESC) FILTER(WHERE h.id IS NOT NULL),'[]'::json) AS history
+   FROM business_onboarding b
+   LEFT JOIN web_business_review_history h ON h.application_id=b.id
+   ${status==='all'?'':'WHERE b.status=$1'}
+   GROUP BY b.id
+   ORDER BY COALESCE(MAX(h.resubmitted_at),b.created_at) DESC,b.id
+   LIMIT ${limit} OFFSET ${offset}`,values);
   return page(r.rows,q);
  }
  async application(id:string){
   const result=await this.pool.query(`SELECT b.id,b.applicant_subject AS "applicantSubject",b.display_name AS "displayName",b.status,b.review_reason AS "reviewReason",b.reviewed_at AS "reviewedAt",b.review_revision AS "reviewRevision",b.created_at AS "createdAt",s.snapshot AS application,s.submitted_at AS "submittedAt",
    COALESCE(k.status,'unverified') AS "accountKycStatus",
+   COALESCE((SELECT json_agg(json_build_object('reviewedAt',h.reviewed_at,'reviewReason',h.review_reason,'reviewerSubject',h.reviewer_subject,'submittedAt',h.submitted_at,'resubmittedAt',h.resubmitted_at) ORDER BY h.reviewed_at DESC,h.id DESC) FROM web_business_review_history h WHERE h.application_id=b.id),'[]'::json) AS history,
    COALESCE(json_agg(json_build_object('id',d.id,'name',d.name,'mime',d.mime,'sizeBytes',octet_length(d.ciphertext),'documentType',d.document_type,'createdAt',d.created_at)) FILTER(WHERE d.id IS NOT NULL),'[]'::json) AS "verificationDocuments"
    FROM business_onboarding b LEFT JOIN web_business_submissions s ON s.application_id=b.id
    LEFT JOIN web_verification_documents d ON d.application_id=b.id

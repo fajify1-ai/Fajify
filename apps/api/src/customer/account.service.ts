@@ -72,11 +72,18 @@ export class CustomerAccountService {
    if(!result.rowCount)throw new NotFoundException('Review not found');return {changed:true};
   });
  }
- async notifications(subject:string,input:PageQuery){
-  const result=await this.pool.query(`SELECT ${notification} FROM customer_notifications WHERE customer_subject=$1 ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`,[subject,input.limit+1,input.offset]);return page(result.rows,input);
+ async notifications(subject:string,input:PageQuery,state:'all'|'unread'|'read'='all'){
+  const filter=state==='unread'?' AND read_at IS NULL':state==='read'?' AND read_at IS NOT NULL':'';
+  const result=await this.pool.query(`SELECT ${notification} FROM customer_notifications WHERE customer_subject=$1${filter} ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`,[subject,input.limit+1,input.offset]);return page(result.rows,input);
  }
  async unread(subject:string){
   return (await this.pool.query('SELECT count(*)::int AS unread FROM customer_notifications WHERE customer_subject=$1 AND read_at IS NULL',[subject])).rows[0];
+ }
+ async readAllNotifications(identity:VerifiedIdentity){
+  return this.customer.withAccountTransaction(identity,async c=>{
+   await c.query('UPDATE customer_notifications SET read_at=COALESCE(read_at,now()) WHERE customer_subject=$1 AND read_at IS NULL',[identity.subject]);
+   return {unread:0};
+  });
  }
  async readNotification(identity:VerifiedIdentity,id:string){
   return this.customer.withAccountTransaction(identity,async c=>{
