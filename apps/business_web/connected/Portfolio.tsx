@@ -23,12 +23,14 @@ function count(n: number) {
 }
 function Search({ change }: { change: (value: string) => void }) {
   return (
-    <input
-      type="search"
-      aria-label="Search"
-      placeholder="Search"
-      onChange={(e) => change(e.target.value.trim().toLowerCase())}
-    />
+    <label>
+      Search
+      <input
+        type="search"
+        aria-label="Search"
+        onChange={(e) => change(e.target.value.trim().toLowerCase())}
+      />
+    </label>
   );
 }
 type Card = { member: Member; name: string; status: string; size: number };
@@ -64,9 +66,11 @@ export function Portfolio({
           platform<MerchantRow>('business/onboarding/' + id + '/workspace'),
           platform<MerchantRow[]>('businesses/' + id + '/branches'),
         ]);
+        if (!business.display_name?.trim())
+          throw new Error('Business name unavailable');
         return {
           member,
-          name: business.display_name ?? 'Business',
+          name: business.display_name,
           status: business.status ?? member.status,
           size: rows.filter(
             (b) =>

@@ -56,15 +56,16 @@ export function MyAccount({
     <section className="workspace-list">
       <h2>PERSONAL SETTINGS</h2>
       <div className="account-group">
-        <button onClick={profile}>
+        <button aria-label="Personal profile" onClick={profile}>
           <Icon path="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0" />
           Personal profile
         </button>
-        <button onClick={verify}>
+        <button aria-label="Identity verification" onClick={verify}>
           <Icon path="M12 2l9 4v6q0 6-9 10-9-4-9-10V6zM8 12l3 3 5-6" />
           Identity verification
         </button>
         <a
+          aria-label="Account security"
           href={
             unified
               ? '/account-security?experience=business'

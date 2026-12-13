@@ -1,5 +1,5 @@
 import {Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Put,Query,Req,UseGuards,BadRequestException} from '@nestjs/common';
-import {ApiBearerAuth,ApiBody,ApiTags} from '@nestjs/swagger';
+import {ApiBearerAuth,ApiBody,ApiTags,ApiQuery} from '@nestjs/swagger';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {ResourceGuard,RequireResource} from '../auth/resource.guard';
@@ -32,7 +32,7 @@ export class WebCustomerController {
 @ApiTags('web-onboarding') @ApiBearerAuth('session') @Controller({path:'business/onboarding',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard) @RequireAccountType('business')
 export class WebOnboardingController {
  constructor(@Inject(WebCompletionService)private readonly service:WebCompletionService){}
- @Header('Cache-Control','no-store') @Get('draft/current') @Views.journeyResponse(Views.WebDraftView) async draft(@Req()r:AuthRequest){return {data:await this.service.draft(r.identity.subject)};}
+ @Header('Cache-Control','no-store') @Get('draft/current') @ApiQuery({name:'newBusiness',required:false,type:String}) @Views.journeyResponse(Views.WebDraftView) async draft(@Req()r:AuthRequest,@Query('newBusiness') newBusiness?:string){return {data:await this.service.draft(r.identity.subject,newBusiness==='true')};}
  @Put('draft/current') @ApiBody({type:DraftInput}) @Views.journeyResponse(Views.WebDraftView) async save(@Req()r:AuthRequest,@Body(validated(DraftInput))input:DraftInput){return {data:await this.service.saveDraft(r.identity.subject,input)};}
  @Header('Cache-Control','no-store') @Get(':id/correction-draft') @Views.journeyResponse(Views.WebDraftView)
  async correction(@Req()r:AuthRequest,@Param('id',ParseUUIDPipe)id:string){return {data:await this.service.correction(r.identity.subject,id)};}

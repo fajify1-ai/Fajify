@@ -275,6 +275,17 @@ try {
   await click('Continue');
   await click('Continue');
   await click('Submit Application');
+  await page.getByText(/Use a separate business photo/).waitFor();
+  assert.equal(uploads, 0);
+  await page.getByRole('button', { name: 'Edit', exact: true }).nth(5).click();
+  await page.getByLabel('Business Photos', { exact: true }).setInputFiles({
+    name: 'location.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from('ffd8ff112233445566', 'hex'),
+  });
+  await click('Continue');
+  await click('Continue');
+  await click('Submit Application');
   await button('Switch business').waitFor();
   assert.equal(uploads, 2);
   await click('Business Management');

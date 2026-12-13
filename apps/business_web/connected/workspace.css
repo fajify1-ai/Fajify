@@ -370,3 +370,91 @@
   :is(p, small, time) {
   color: var(--subtle);
 }
+.merchant-avatar svg {
+  width: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+.workspace-list,
+.workspace-list > *,
+.workspace-row > span,
+.merchant-identity-controls {
+  min-width: 0;
+}
+.workspace-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+.workspace-row > button,
+.workspace-location::before {
+  flex-shrink: 0;
+}
+.merchant-shell .workspace-location {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 380px) {
+  .merchant-shell .merchant-page-heading h1 {
+    font-size: 21px;
+  }
+  .merchant-shell .merchant-topbar {
+    gap: 8px;
+  }
+  .merchant-shell .workspace-list article,
+  .merchant-shell .account-theme {
+    padding: 12px;
+  }
+  .merchant-shell .account-theme button {
+    padding-inline: 8px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .merchant-shell.merchant-home .merchant-topbar {
+    position: static;
+  }
+}
+
+/* Shared verification and notification controls use dark surfaces by default. */
+.merchant-shell[data-theme='light'] :is(
+  .verification-section-heading h2, .verification-form h3, .verification-field,
+  .merchant-notification-text-button, .merchant-notification-header h2,
+  .verification-document strong, .verification-next-step h2
+) {
+  color: var(--ink);
+}
+.merchant-shell[data-theme='light'] :is(
+  .verification-section-heading p, .merchant-notification-header p,
+  .merchant-notice-meta, .merchant-notification-empty, .merchant-read-label,
+  .verification-document span, .verification-evidence > p
+) {
+  color: var(--subtle) !important;
+}
+.merchant-shell[data-theme='light'] :is(.verification-evidence summary, .verification-step) {
+  color: var(--action);
+}
+.merchant-shell[data-theme='light'] :is(.verification-document, .verification-field input, .verification-field select, .verification-next-step) {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+.merchant-shell[data-theme='light'] .merchant-notice-actions :is(.faji-primary, .faji-outline) {
+  color: var(--ink) !important;
+  background: var(--surface) !important;
+  border-color: var(--subtle) !important;
+}
+.merchant-shell[data-theme='light'] p.verification-success {
+  background: #e1f7e9;
+  border-color: #a9dabc;
+  color: #155c34;
+}
+.merchant-shell[data-theme='light'] p.verification-status-note {
+  background: #fff5d6;
+  border-color: #edd898;
+  color: #684900;
+}
+.merchant-shell[data-theme='light'] p.verification-review-note,
+.merchant-shell[data-theme='light'] p.verification-review-note strong {
+  background: #fff0ef;
+  border-color: #efbfbb;
+  color: #92241e;
+}

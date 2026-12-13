@@ -15,7 +15,18 @@ export class WebCompletionService {
  private async page(sql:string,values:unknown[],page:PageQuery){const rows=(await this.pool.query(sql+` LIMIT $${values.length+1} OFFSET $${values.length+2}`,[...values,page.limit+1,page.offset])).rows;return {items:rows.slice(0,page.limit),nextOffset:rows.length>page.limit?page.offset+page.limit:null};}
  async scope(subject:string,business:string){if(!await this.access.member(subject,'business',business,['owner','manager']))throw new ForbiddenException();}
  async eventAvailability(id:string){const row=(await this.pool.query(`SELECT t.capacity,t.issued,t.held,(t.capacity-t.held-t.issued) AS remaining,e.starts_at AS "startsAt",e.ends_at AS "endsAt" FROM ticket_inventory t JOIN business_event_config e ON e.catalogue_id=t.catalogue_id JOIN business_catalogue c ON c.id=t.catalogue_id JOIN business_branches b ON b.id=c.branch_id JOIN business_onboarding m ON m.id=c.business_id WHERE c.id=$1 AND c.active AND c.published AND b.active AND m.status='approved' AND e.ends_at>now()`,[id])).rows[0];if(!row)throw new NotFoundException('Ticket availability is not published');return row;}
- async draft(subject:string){return (await this.pool.query('SELECT revision,data,updated_at FROM web_onboarding_drafts WHERE subject=$1',[subject])).rows[0]??{revision:0,data:{step:1,businessName:'',fields:'{}'}};}
+ async draft(subject:string,newBusiness=false){
+  // Keep optimistic concurrency intact when the previous draft was submitted.
+  const result=await this.pool.query(`SELECT d.revision,d.data,d.updated_at,
+    EXISTS (SELECT 1 FROM web_business_submissions s
+      WHERE s.subject=d.subject AND s.draft_revision=d.revision
+        AND s.submitted_at>=d.updated_at AND s.snapshot->>'businessName'=d.data->>'businessName') AS submitted
+    FROM web_onboarding_drafts d WHERE d.subject=$1`,[subject]);
+  const empty={step:1,businessName:'',fields:'{}'};
+  if(!result.rows.length)return {revision:0,data:empty};
+  const {submitted,...draft}=result.rows[0];
+  return newBusiness&&submitted?{...draft,data:empty}:draft;
+ }
  async saveDraft(subject:string,input:DraftInput){
   return this.saveDraftRow(this.pool,subject,input,false);
  }

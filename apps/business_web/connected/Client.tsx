@@ -35,7 +35,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  const [tab,setTab]=useState<Tab>(initialTab),[register,setRegister]=useState(false),[submitting,setSubmitting]=useState(false);
  const business=useScoped<MerchantRow>(businessId?`business/onboarding/${businessId}/workspace`:null,version);
  const selectedBranchData=branches.data?.find(value=>value.id===selectedBranch);
- const businessName=business.data?.display_name??'Business workspace';
+ const businessName=business.data?.display_name??(business.error?'Business unavailable':'Loading…');
  const root=`businesses/${businessId}`,branch=`${root}/branches/${selectedBranch}`;
  const member=memberships.find(value=>value.resourceId===businessId),canManage=member?.role==='owner'||member?.role==='manager',isOwner=member?.role==='owner';
  const overview=useScoped<BusinessOverview>(businessId&&canManage?`${root}/overview`:null);
@@ -69,6 +69,11 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
   setSubmitting(true);setRequestError('');
   try{
    const evidence=await Promise.all((draft?.evidence??[]).map(({file,documentType})=>verificationUploadPayload(file,documentType)));
+   // The API deduplicates by content, even across document categories.
+   const registration=evidence.find(file=>file.documentType!=='business_photo');
+   if(registration&&evidence.some(file=>file.documentType==='business_photo'&&file.base64===registration.base64)){
+    throw new Error('Use a separate business photo from the verification document. Edit Verification to replace the duplicate file.');
+   }
    const application=correction??(await platform<{id:string}>('business/onboarding',{displayName:draft?.businessName??'',...(draft?.draftRevision?{draftRevision:draft.draftRevision}:{})})).id;
    for(const payload of evidence){
     await journey(`business/onboarding/${application}/verification-documents`,payload);
@@ -80,14 +85,14 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  if(register)return <div className="connected"><DraftOnboarding application={correction??undefined} submitting={submitting} onComplete={apply} onBack={closeRegistration}/>{requestError&&<p role="alert" className="connection-state">{requestError} You can retry or return to Verification to complete any saved application.</p>}</div>;
  const palette=light?{bg:'#f6f6f8',surface:'#fff',ink:'#191919',muted:'#595961',border:'#dddde3',accent:'#FA3F38'}:{bg:'#0B0B0B',surface:'#191919',ink:'#F5F5F5',muted:'#A3A3A3',border:'#303030',accent:'#FA3F38'};
  if(tab==='Support')return <BusinessSettings businessName={businessName} palette={palette} detailTitle='Help & Support' onBack={()=>chooseTab('Settings')} onSelect={()=>{}}><HelpSupport palette={{surface:'#191919',ink:'#F5F5F5',muted:'#A3A3A3',border:'#303030'}}>{canManage&&businessId?<div className='connected merchant-home'><MerchantTools key={root} root={root} tab='Support'/></div>:null}</HelpSupport></BusinessSettings>;
- if(tab==='Settings'&&canManage)return <BusinessSettings businessName={business.data?.display_name??'Business workspace'} palette={palette} onBack={()=>chooseTab('Business Management')} footer={<SignOut signInHref={experienceHref?'/business/login':'/login'}/>} extraItems={['Branches','Packages','Reports','Notifications','Verification','Account security']} onSelect={item=>{if(item==='Account security'){location.assign(experienceHref?'/account-security?experience=business':'/account-security');return;}const map:Record<string,Tab>={'Payouts & Bank':'Finance','Business Profile':'Profile','Photos & Gallery':'Menu','Opening Hours':'Hours','Location & Contact':'Location','Staff & Access':'Staff','Help & Support':'Support',Branches:'Branches',Packages:'Packages',Reports:'Reports',Notifications:'Notifications',Support:'Support',Verification:'Verification'};chooseTab(map[item]??'Home');}}/>;
+ if(tab==='Settings'&&canManage)return <BusinessSettings businessName={business.data?.display_name??(business.error?'Business unavailable':'Loading…')} palette={palette} onBack={()=>chooseTab('Business Management')} footer={<SignOut signInHref={experienceHref?'/business/login':'/login'}/>} extraItems={['Branches','Packages','Reports','Notifications','Verification','Account security']} onSelect={item=>{if(item==='Account security'){location.assign(experienceHref?'/account-security?experience=business':'/account-security');return;}const map:Record<string,Tab>={'Payouts & Bank':'Finance','Business Profile':'Profile','Photos & Gallery':'Menu','Opening Hours':'Hours','Location & Contact':'Location','Staff & Access':'Staff','Help & Support':'Support',Branches:'Branches',Packages:'Packages',Reports:'Reports',Notifications:'Notifications',Support:'Support',Verification:'Verification'};chooseTab(map[item]??'Home');}}/>;
  const special=['My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch'].includes(tab);
  const dashboard=special||['Home','Reservations','Orders','Menu','Services','Notifications'].includes(tab);
  const home=dashboard||!memberships.length||tab==='Verification';
  return <div data-theme={light?'light':'dark'} className={`connected merchant-shell${home?' merchant-home':''}${dashboard&&memberships.length?' merchant-dashboard':''}`}><header className="merchant-topbar">
  {memberships.length?<>
   <div className="merchant-identity">
-   <button className="merchant-avatar" aria-label="My account" onClick={()=>chooseTab("My account")}>{businessName.trim().charAt(0).toUpperCase()||'B'}</button>
+   <button className="merchant-avatar" aria-label="My account" onClick={()=>chooseTab("My account")}>{business.data?.display_name?.trim().charAt(0).toUpperCase()||<Store/>}</button>
    <div className="merchant-identity-controls">
     {memberships.length>1?<button className="workspace-name" aria-label="Switch business" onClick={()=>chooseTab('Switch business')}>{businessName} ﹀</button>:<strong className="workspace-name">{businessName}</strong>}
     <span className={`merchant-branch-status${selectedBranchData?.active===true&&business.data?.status==='approved'?' is-active':''}`}><span aria-hidden="true" className="merchant-status-dot"/>{business.loading||branches.loading?'Checking status…':business.data?.status==='pending'?'Under review':business.data?.status==='rejected'?'Verification rejected':selectedBranchData?.active===true?'Active branch':selectedBranchData?.active===false?'Inactive branch':branches.error?'Branch status unavailable':'No branch selected'}</span>

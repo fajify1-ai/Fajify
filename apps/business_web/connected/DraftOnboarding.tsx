@@ -10,7 +10,7 @@ type Saved={revision:number;data:OnboardingDraft};
 type Props={application?:string;onBack:()=>void;onComplete:(draft?:BusinessSubmission&{draftRevision?:number})=>Promise<void>;submitting:boolean};
 export default function DraftOnboarding(props:Props){
  const path=props.application?`business/onboarding/${props.application}/correction-draft`:'business/onboarding/draft/current';
- const saved=useResource<{data:Saved}>(path);
+ const saved=useResource<{data:Saved}>(props.application?path:path+'?newBusiness=true');
  return <State variant="form" loading={saved.loading} error={saved.error} retry={saved.reload}>{saved.data&&<DraftWizard key={path+JSON.stringify(saved.data.data)} path={path} initial={saved.data.data} {...props}/>}</State>;
 }
 function DraftWizard({initial,onBack,onComplete,submitting,path}:Props&{initial:Saved;path:string}){
