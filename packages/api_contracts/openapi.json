@@ -11240,6 +11240,97 @@
           "customer-workflows"
         ]
       }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/menu": {
+      "post": {
+        "operationId": "BusinessController_saveMenu_v1",
+        "parameters": [
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuSubmission"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-operations"
+        ]
+      }
+    },
+    "/api/v1/customer/cart/{revision}/orders": {
+      "post": {
+        "operationId": "CustomerController_cartOrder_v1",
+        "parameters": [
+          {
+            "name": "revision",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerOrderInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "customer-workflows"
+        ]
+      }
     }
   },
   "info": {
@@ -17543,6 +17634,48 @@
         },
         "required": [
           "code"
+        ]
+      },
+      "MenuSubmission": {
+        "type": "object",
+        "properties": {
+          "requestKey": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "photo": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "type": "number"
+          },
+          "published": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "requestKey",
+          "name",
+          "kind",
+          "category",
+          "description",
+          "photo",
+          "priceMinor",
+          "published"
         ]
       }
     }

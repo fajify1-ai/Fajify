@@ -28,12 +28,30 @@ try{
   await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();
   await page.getByRole('button',{name:'Business Management',exact:true}).click();await page.getByRole('button',{name:/^Options for /}).first().click();await page.getByRole('button',{name:'Manage branches',exact:true}).click();
   await page.getByLabel('Branch name',{exact:true}).fill('Browser Verification Branch');await page.getByLabel('Address',{exact:true}).fill('Disposable Lagos address');await page.getByLabel('Contact email',{exact:true}).fill(email);await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByRole('heading',{name:'Location',exact:true}).waitFor();
-  await page.getByRole('button',{name:'Menu',exact:true}).click();await page.getByLabel('Name',{exact:true}).fill('Browser Verification Service');await page.locator('select[name=kind]').selectOption('service');await page.getByLabel('Price (NGN)',{exact:true}).fill('2500.00');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByRole('heading',{name:'Browser Verification Service'}).first().waitFor();
+  await page.getByRole('button',{name:'Menu',exact:true}).click();
+  async function menuService(name,price){
+   await page.getByRole('button',{name:'+ Add Menu',exact:true}).click();
+   const sheet=page.getByRole('dialog');
+   await sheet.getByLabel('Name',{exact:true}).fill(name);
+   await sheet.locator('select[name=kind]').selectOption('service');
+   await sheet.getByLabel('Category',{exact:true}).selectOption('Mains');
+   await sheet.getByLabel('Price (NGN)',{exact:true}).fill(price);
+   await sheet.getByLabel('Available to customers').uncheck();
+   const saved=page.waitForResponse(response=>response.url().endsWith('/menu')&&response.request().method()==='POST');
+   await sheet.getByRole('button',{name:'Save Item'}).click();
+   const response=await saved;
+   if(!response.ok())throw Error('Menu save failed: '+response.status());
+   await page.getByRole('button',{name,exact:true}).first().waitFor();
+   return response.json();
+  }
+  await menuService('Browser Verification Service','2500.00');
   const freeName='Browser Free Seat '+Date.now();
-  await page.getByLabel('Name',{exact:true}).fill(freeName);await page.locator('select[name=kind]').selectOption('service');await page.getByLabel('Price (NGN)',{exact:true}).fill('0');
-  const createdPromise=page.waitForResponse(response=>response.url().endsWith('/catalogue')&&response.request().method()==='POST');await page.getByRole('button',{name:'Save changes',exact:true}).click();const created=await (await createdPromise).json();
-  const card=page.locator('article').filter({has:page.getByRole('heading',{name:freeName,exact:true})});await card.getByRole('button',{name:'Publish',exact:true}).click();await card.getByRole('button',{name:'Unpublish',exact:true}).waitFor();
-  await page.getByRole('button',{name:'Reservations',exact:true}).click();await page.locator('select[name=catalogueId]').selectOption(created.id);await page.locator('input[name=start]').fill(new Date(Date.now()+86400000).toISOString().slice(0,16));await page.locator('input[name=end]').fill(new Date(Date.now()+90000000).toISOString().slice(0,16));await page.locator('input[name=capacity]').fill('20');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByText('Saved by the server.',{exact:true}).waitFor();
+  const created=await menuService(freeName,'0');
+  await page.getByRole('switch',{name:'Publication of '+freeName}).click();
+  await page.getByRole('switch',{name:'Publication of '+freeName,checked:true}).waitFor();
+  await page.getByRole('button',{name:'Reservations',exact:true}).click();
+  await page.getByText('Manage availability',{exact:true}).click();
+  await page.locator('select[name=catalogueId]').selectOption(created.id);await page.locator('input[name=start]').fill(new Date(Date.now()+86400000).toISOString().slice(0,16));await page.locator('input[name=end]').fill(new Date(Date.now()+90000000).toISOString().slice(0,16));await page.locator('input[name=capacity]').fill('20');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByText('Saved by the server.',{exact:true}).waitFor();
   if(process.env.BUSINESS_TEST_OFFERING_FILE)await writeFile(process.env.BUSINESS_TEST_OFFERING_FILE,JSON.stringify({id:created.id}));
   await page.getByRole('button',{name:'Home',exact:true}).click();
   for(const width of [390,768,1440]){await page.setViewportSize({width,height:1000});await page.screenshot({path:`${output}/business-dashboard-${width}.png`,fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}

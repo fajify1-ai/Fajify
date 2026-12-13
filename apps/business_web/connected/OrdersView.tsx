@@ -1,4 +1,5 @@
 'use client';
+import WalkIn from './WalkIn';
 import PickupVerifier from './PickupVerifier';
 import { useRef, useState, useEffect } from 'react';
 import { money, platform, useResource } from '@faji/web-ui/client';
@@ -155,17 +156,20 @@ function OrderCard({
   );
 }
 export default function OrdersView({
+  catalogue = [],
   branch,
   resource,
   canTransact,
 }: {
   branch: string;
   canTransact: boolean;
+  catalogue?: MerchantRow[];
   resource: ReturnType<typeof useResource<Order[]>>;
 }) {
   const [filter, setFilter] = useState('Active');
   const [verify, setVerify] = useState<string | null>(null);
   const [receipt, setReceipt] = useState('');
+  const [created, setCreated] = useState('');
   const { reload } = resource;
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -193,6 +197,24 @@ export default function OrdersView({
   );
   return (
     <section className="orders-page">
+      {canTransact && branch && (
+        <WalkIn
+          branch={branch}
+          items={catalogue}
+          done={(id) => {
+            setCreated(id);
+            setReceipt('');
+            setVerify(null);
+            setFilter('Active');
+            reload();
+          }}
+        />
+      )}
+      {created && (
+        <p role="status" className="order-card">
+          Walk-in order #{created} created
+        </p>
+      )}
       {!canTransact && (
         <p role="status">Order actions require business approval.</p>
       )}

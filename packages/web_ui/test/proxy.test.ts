@@ -244,3 +244,14 @@ test('pickup credentials and redemption are POST-only and scoped to their respec
   assert.equal(allowedRoute(path,'POST','customer'),path===customer);
  }
 });
+
+test('menu publication and branch cart checkout have separate audiences',()=>{
+ const menu='businesses/abc/branches/def/menu';
+ const checkout='customer/cart/4/orders';
+ assert.ok(allowedRoute(menu,'POST','business'));
+ assert.ok(allowedRoute(checkout,'POST','customer'));
+ assert.ok(allowedRoute(menu,'POST','unified'));
+ assert.ok(allowedRoute(checkout,'POST','unified'));
+ assert.ok(!allowedRoute(menu,'POST','customer'));
+ assert.ok(!allowedRoute(checkout,'POST','business'));
+});

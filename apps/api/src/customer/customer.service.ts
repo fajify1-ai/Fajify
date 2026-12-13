@@ -11,7 +11,7 @@ const visible = `FROM business_catalogue i
  WHERE i.active AND i.published AND b.active AND m.status='approved'`;
 const offering = `i.id,i.business_id AS "businessId",i.branch_id AS "branchId",
  m.display_name AS "businessName",b.name AS "branchName",b.address,
- i.name,i.description,i.kind AS category,i.price_minor::text AS "priceMinor",i.currency`;
+ i.name,i.description,i.menu_category AS "menuCategory",i.menu_photo AS "menuPhoto",i.kind AS category,i.price_minor::text AS "priceMinor",i.currency`;
 const reservation = `id,business_id AS "businessId",branch_id AS "branchId",
  availability_id AS "availabilityId",guests,guest_name AS "guestName",status,created_at AS "createdAt"`;
 const order = `id,business_id AS "businessId",branch_id AS "branchId",
@@ -162,13 +162,21 @@ export class CustomerService {
    return this.reservation(c,identity.subject,id);
   });
  }
- async placeOrder(identity:VerifiedIdentity,input:CustomerOrderInput){
+ async placeOrder(identity:VerifiedIdentity,input:CustomerOrderInput,cartRevision?:number){
   input={...input,branchId:input.branchId.toLowerCase(),items:input.items.map(line=>({catalogueId:line.catalogueId.toLowerCase(),quantity:line.quantity,expectedPriceMinor:line.expectedPriceMinor}))};
   if(new Set(input.items.map(i=>i.catalogueId)).size!==input.items.length)throw new BadRequestException('Duplicate catalogue items');
   return this.withAccountTransaction(identity,async c=>{
-   const canonical={branchId:input.branchId,items:[...input.items].sort((a,b)=>a.catalogueId.localeCompare(b.catalogueId))};
+   const canonical={cartRevision,branchId:input.branchId,items:[...input.items].sort((a,b)=>a.catalogueId.localeCompare(b.catalogueId))};
    const retry=await this.retry(c,identity.subject,'order',input.requestKey,canonical);
    if(retry.id)return this.order(c,identity.subject,retry.id);
+   if(cartRevision!==undefined){
+    const cart=await c.query('SELECT items FROM web_carts WHERE subject=$1 AND revision=$2 FOR UPDATE',[identity.subject,cartRevision]);
+    const saved=cart.rows[0]?.items as {catalogueId:string;quantity:number}[]|undefined;
+    if(!saved||!input.items.every(line=>saved.some(entry=>entry.catalogueId.toLowerCase()===line.catalogueId&&entry.quantity===line.quantity)))
+     throw new ConflictException('Cart changed');
+    const remaining=saved.filter(entry=>!input.items.some(line=>line.catalogueId===entry.catalogueId.toLowerCase()));
+    await c.query('UPDATE web_carts SET items=$2,revision=revision+1,updated_at=now() WHERE subject=$1',[identity.subject,JSON.stringify(remaining)]);
+   }
    const businessId=await this.eligibleBranch(c,input.branchId);
    const products=await c.query<{id:string;price_minor:string;currency:string}>(`SELECT id,price_minor::text,currency
     FROM business_catalogue WHERE branch_id=$1 AND business_id=$2 AND id=ANY($3::uuid[])

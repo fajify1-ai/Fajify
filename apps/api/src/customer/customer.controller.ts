@@ -1,4 +1,4 @@
-import {Header,applyDecorators, Body, Controller, Get, Inject, Param, ParseUUIDPipe, Post, Query, Req, UseGuards, ValidationPipe} from '@nestjs/common';
+import {Header,applyDecorators, Body, Controller, Get, Inject, Param, ParseIntPipe, ParseUUIDPipe, Post, Query, Req, UseGuards, ValidationPipe} from '@nestjs/common';
 import {ApiBearerAuth, ApiBody, ApiOkResponse, ApiCreatedResponse, ApiTags, ApiParam, ApiQuery} from '@nestjs/swagger';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
@@ -47,6 +47,10 @@ export class CustomerController {
  reservation(@Req() r:AuthenticatedRequest,@Param('id',new ParseUUIDPipe()) id:string){return this.service.reservationDetail(r.identity.subject,id);}
  @Post('reservations/:id/cancellation') @ApiCreatedResponse({type:ReservationView}) @resourceId()
  cancelReservation(@Req() r:AuthenticatedRequest,@Param('id',new ParseUUIDPipe()) id:string){return this.service.cancelReservation(r.identity,id);}
+ @Post('cart/:revision/orders') @ApiParam({name:'revision',type:Number}) @ApiBody({type:CustomerOrderInput}) @ApiCreatedResponse({type:OrderDetail})
+ cartOrder(@Req()r:AuthenticatedRequest,@Param('revision',new ParseIntPipe()) revision:number,@Body(body(CustomerOrderInput)) input:CustomerOrderInput){
+  return this.service.placeOrder(r.identity,input,revision);
+ }
  @Post('orders') @ApiBody({type:CustomerOrderInput}) @ApiCreatedResponse({type:OrderDetail})
  order(@Req() r:AuthenticatedRequest,@Body(body(CustomerOrderInput)) input:CustomerOrderInput){return this.service.placeOrder(r.identity,input);}
  @Get('orders') @ApiOkResponse({type:OrderPage}) @pagination()

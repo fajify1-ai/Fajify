@@ -14,6 +14,17 @@ class BranchInput{
  @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Length(1,2000) address?:string;
  @ApiPropertyOptional({type:String}) @IsOptional() @Matches(/^[A-Za-z_]+\/[A-Za-z_]+(?:\/[A-Za-z_]+)?$/) timezone?:string;
 }
+class MenuSubmission {
+ @ApiProperty({type:String}) @IsUUID() requestKey!:string;
+ @ApiPropertyOptional({type:String}) @IsOptional() @IsUUID() id?:string;
+ @ApiProperty({type:String}) @IsString() @Length(2,160) name!:string;
+ @ApiProperty({type:String}) @IsIn(['product','service','package','event']) kind!:string;
+ @ApiProperty({type:String}) @IsString() @Length(1,50) category!:string;
+ @ApiProperty({type:String}) @IsString() @Length(0,4000) description!:string;
+ @ApiProperty({type:String}) @IsString() @Length(0,56000) @Matches(/^(?:data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+={0,2})?$/) photo!:string;
+ @ApiProperty({type:Number}) @IsInt() @Min(0) @Max(9007199254740991) priceMinor!:number;
+ @ApiProperty({type:Boolean}) @IsBoolean() published!:boolean;
+}
 class ItemInput{
  @ApiProperty({type:String}) @IsString() @Length(2,160) name!:string;
  @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Length(0,4000) description?:string;
@@ -60,6 +71,13 @@ export class BusinessController{
  branch(@Req()r:Request,@Param('businessId')b:string,@Body(new ValidationPipe({expectedType:BranchInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:BranchInput){return this.service.createBranch(r.identity.subject,b,i);}
  @Get('branches') @RequireResource('business','businessId','owner','manager','staff')
  branches(@Req()r:Request,@Param('businessId')b:string){return this.service.branches(r.identity.subject,b);}
+ @Post('branches/:branchId/menu') @RequireResource('business','businessId','owner','manager')
+ @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String})
+ @ApiBody({type:MenuSubmission})
+ saveMenu(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,
+ @Body(new ValidationPipe({expectedType:MenuSubmission,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:MenuSubmission){
+  return this.service.saveMenu(r.identity.subject,b,v,i);
+ }
  @Post('branches/:branchId/catalogue') @RequireResource('business','businessId','owner','manager')
  @ApiBody({type:ItemInput})
  item(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:ItemInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:ItemInput){return this.service.createItem(r.identity.subject,b,v,i);}

@@ -7,7 +7,7 @@ import type {MediaReplacement, PackagePublicInput, PlanQuery, PlanQuoteInput, Pu
 import type {PageQuery} from './customer.dto';
 
 type Reader=Pool|PoolClient;
-type OfferingRow={id:string;businessId:string;branchId:string;businessName:string;branchName:string;address:string|null;name:string;description:string|null;category:string;priceMinor:string;currency:string};
+type OfferingRow={menuPhoto?:string;menuCategory?:string;id:string;businessId:string;branchId:string;businessName:string;branchName:string;address:string|null;name:string;description:string|null;category:string;priceMinor:string;currency:string};
 type MediaRow={id:string;url:string;alt:string;position:number};
 type ComponentRow={catalogueId:string;name:string;category:string;quantity:number};
 type AddonRow={catalogueId:string;name:string;category:string;maxQuantity:number;priceMinor:string;currency:string};
@@ -67,7 +67,7 @@ export class MarketplaceService {
  }
  async offering(id:string,c:Reader=this.pool):Promise<OfferingDetailRow>{
   const result=await c.query<OfferingRow>(`SELECT i.id,i.business_id AS "businessId",i.branch_id AS "branchId",m.display_name AS "businessName",
-   b.name AS "branchName",b.address,i.name,i.description,i.kind AS category,i.price_minor::text AS "priceMinor",i.currency
+   b.name AS "branchName",b.address,i.name,i.description,i.menu_photo AS "menuPhoto",i.menu_category AS "menuCategory",i.kind AS category,i.price_minor::text AS "priceMinor",i.currency
    FROM business_catalogue i JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
    JOIN business_onboarding m ON m.id=i.business_id WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved'`,[id]);
   if(!result.rowCount)throw new NotFoundException('Offering unavailable');
@@ -85,7 +85,7 @@ export class MarketplaceService {
     WHERE a.package_id=$1 AND i.active AND i.published AND i.kind IN ('product','service') AND i.currency=pack.currency ORDER BY i.id`,[id]);
    pack={...config.rows[0],components:components.rows,addOns:addOns.rows};
   }
-  return {...item,media:media.rows,event:event?.rows[0]??null,package:pack,
+  return {...item,media:item.menuPhoto?[{id:item.id,url:item.menuPhoto,alt:item.name,position:0},...media.rows]:media.rows,event:event?.rows[0]??null,package:pack,
    customerReservationEnabled:item.category==='service'&&item.priceMinor==='0',customerOrderEnabled:item.category==='product'};
  }
  async plans(input:PlanQuery){

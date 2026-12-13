@@ -166,3 +166,32 @@ test('pickup is owner-only, branch-bound, expiring and one-time even under concu
  assert.deepEqual(proof,{pickup_verified_by:owner,pickup_digest:null});
  assert.equal((await admin.query("SELECT count(*)::int AS n FROM outbox_events WHERE event_type='business.order.fulfilled' AND payload::jsonb->>'resourceId'=$1",[order.id])).rows[0].n,1);
 });
+
+test('menu drafts, pricing, cart checkout, withdrawal and walk-in orders share branch inventory',async()=>{
+ const input={name:'Jollof rice',category:'Mains',kind:'product',priceMinor:700000,description:'Rice',photo:'',published:false,requestKey:randomUUID()};
+ const item=await merchant.saveMenu(owner,business,branch,input);
+ assert.equal((await merchant.saveMenu(owner,business,branch,input)).id,item.id);
+ await assert.rejects(()=>merchant.saveMenu(a,business,branch,input),ForbiddenException);
+ await assert.rejects(()=>service.detail(item.id),NotFoundException);
+ const publish={...input,id:item.id,published:true};
+ await merchant.saveMenu(owner,business,branch,publish);
+ assert.equal((await service.detail(item.id)).menuCategory,'Mains');
+ const lines=[{catalogueId:item.id,quantity:2},{catalogueId:foreign,quantity:1}];
+ await admin.query('INSERT INTO web_carts(subject,items) VALUES($1,$2)',[a,JSON.stringify(lines)]);
+ const request={branchId:branch,requestKey:randomUUID(),items:[{...lines[0],expectedPriceMinor:'700000'}]};
+ await merchant.saveMenu(owner,business,branch,{...publish,priceMinor:710000});
+ await assert.rejects(()=>service.placeOrder(identity(a),request,1),ConflictException);
+ assert.equal((await admin.query('SELECT revision FROM web_carts WHERE subject=$1',[a])).rows[0].revision,1);
+ request.items[0].expectedPriceMinor='710000';
+ const order=await service.placeOrder(identity(a),request,1);
+ assert.equal(order.totalMinor,'1420000');
+ assert.equal((await service.placeOrder(identity(a),request,1)).id,order.id);
+ assert.deepEqual((await admin.query('SELECT items FROM web_carts WHERE subject=$1',[a])).rows[0].items,[lines[1]]);
+ const counter={customerSubject:'walk-in:'+randomUUID(),requestKey:randomUUID(),items:[lines[0]]};
+ const walk=await merchant.placeOrder(owner,business,branch,counter);
+ assert.equal((await merchant.placeOrder(owner,business,branch,counter)).id,walk.id);
+ await merchant.saveMenu(owner,business,branch,{...publish,published:false});
+ await assert.rejects(()=>service.detail(item.id),NotFoundException);
+ await assert.rejects(()=>service.placeOrder(identity(a),{...request,requestKey:randomUUID()}),ConflictException);
+ assert.equal((await service.orderDetail(a,order.id)).totalMinor,'1420000');
+});

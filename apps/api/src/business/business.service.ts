@@ -39,6 +39,27 @@ export class BusinessService {
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],undefined,true);const permissions=await c.query("SELECT role FROM resource_memberships WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2 AND active AND role IN ('owner','manager') LIMIT 1",[subject,businessId]);
    return (await c.query(permissions.rowCount?'SELECT * FROM business_branches WHERE business_id=$1 ORDER BY created_at,id':"SELECT b.* FROM business_branches b JOIN resource_memberships m ON m.resource_type='branch' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active AND m.role='staff' WHERE b.business_id=$1 ORDER BY b.created_at,b.id",permissions.rowCount?[businessId]:[businessId,subject])).rows;});
  }
+ async saveMenu(subject:string,business:string,branch:string,input:{requestKey:string;id?:string;name:string;description:string;category:string;photo:string;priceMinor:number;published:boolean;kind:string}){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,business,['owner','manager'],branch,!input.published);
+   if(input.name.trim().length<2||!input.category.trim())throw new BadRequestException('Name and category required');
+   const values=[business,branch,input.name.trim(),input.description.trim()||null,input.kind,input.priceMinor,input.published,input.category.trim(),input.photo||null];
+   if(input.id){
+    const result=await c.query(`UPDATE business_catalogue SET name=$3,description=$4,price_minor=$6,published=$7,menu_category=$8,menu_photo=$9
+     WHERE business_id=$1 AND branch_id=$2 AND kind=$5 AND id=$10 AND active RETURNING id,published`,[...values,input.id]);
+    if(!result.rowCount)throw new NotFoundException('Item unavailable');
+    return result.rows[0];
+   }
+   const result=await c.query(`INSERT INTO business_catalogue(business_id,branch_id,name,description,kind,price_minor,published,menu_category,menu_photo,menu_request,currency)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'NGN')
+    ON CONFLICT(branch_id,menu_request) WHERE menu_request IS NOT NULL DO NOTHING RETURNING id,published`,[...values,input.requestKey]);
+   if(result.rowCount)return result.rows[0];
+   const prior=await c.query(`SELECT id,published FROM business_catalogue WHERE business_id=$1 AND branch_id=$2 AND menu_request=$10
+    AND name=$3 AND description IS NOT DISTINCT FROM $4 AND kind=$5 AND price_minor=$6 AND published=$7 AND menu_category=$8 AND menu_photo IS NOT DISTINCT FROM $9`,[...values,input.requestKey]);
+   if(!prior.rowCount)throw new ConflictException('Menu submission changed');
+   return prior.rows[0];
+  });
+ }
  async createItem(subject:string,businessId:string,branchId:string,input:{name:string;description?:string;kind:string;priceMinor:number;currency?:string;published?:boolean}){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager'],branchId,true);
    if(input.published===true&&!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[businessId])).rowCount)throw new ConflictException('Business verification required before publishing');

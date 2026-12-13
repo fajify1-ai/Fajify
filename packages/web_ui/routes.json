@@ -933,5 +933,15 @@
     "path": "customer/orders/{id}/pickup-code",
     "method": "POST",
     "audience": "customer"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/menu",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "customer/cart/{revision}/orders",
+    "method": "POST",
+    "audience": "customer"
   }
 ]
