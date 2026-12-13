@@ -1,0 +1,102 @@
+import { authClient } from '@faji/web-auth/client';
+import { SignOut } from '@faji/web-auth/form';
+
+export function PersonalProfile() {
+  const { data, isPending, error } = authClient.useSession();
+  return (
+    <section className="workspace-list">
+      {isPending ? (
+        'Loading…'
+      ) : error || !data ? (
+        'Profile unavailable'
+      ) : (
+        <article>
+          <p>Name</p>
+          {data.user.name}
+          <p>Email</p>
+          {data.user.email}
+        </article>
+      )}
+    </section>
+  );
+}
+
+function Icon({ path }: { path: string }) {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={path} />
+    </svg>
+  );
+}
+
+export function MyAccount({
+  light,
+  theme,
+  unified,
+  profile,
+  verify,
+}: {
+  light: boolean;
+  theme: (value: boolean) => void;
+  unified: boolean;
+  profile: () => void;
+  verify: () => void;
+}) {
+  return (
+    <section className="workspace-list">
+      <h2>PERSONAL SETTINGS</h2>
+      <div className="account-group">
+        <button onClick={profile}>
+          <Icon path="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0" />
+          Personal profile
+        </button>
+        <button onClick={verify}>
+          <Icon path="M12 2l9 4v6q0 6-9 10-9-4-9-10V6zM8 12l3 3 5-6" />
+          Identity verification
+        </button>
+        <a
+          href={
+            unified
+              ? '/account-security?experience=business'
+              : '/account-security'
+          }
+        >
+          <Icon path="M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 5v2" />
+          Account security
+        </a>
+      </div>
+      <h2>APPEARANCE</h2>
+      <div className="account-theme">
+        App appearance
+        <div>
+          <button aria-pressed={!light} onClick={() => theme(false)}>
+            ☾ Dark mode
+          </button>
+          <button aria-pressed={light} onClick={() => theme(true)}>
+            ☀ Light mode
+          </button>
+        </div>
+      </div>
+      <label className="workspace-row">
+        <Icon path="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-8 10 0 20 8-10 0-20" />
+        Language
+        <select aria-label="Language">
+          <option>English</option>
+        </select>
+      </label>
+      <div className="account-exit">
+        <SignOut signInHref={unified ? '/business/login' : '/login'} />
+      </div>
+    </section>
+  );
+}

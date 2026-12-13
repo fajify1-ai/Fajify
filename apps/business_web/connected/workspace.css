@@ -1,0 +1,372 @@
+.merchant-shell[data-theme] {
+  --subtle: #aaa;
+  --line: #353535;
+  --action: #ff7069;
+}
+.merchant-shell[data-theme='light'],
+.merchant-shell:not(.merchant-home) {
+  --canvas: #f6f6f8;
+  --surface: white;
+  --ink: #191919;
+  --subtle: #595961;
+  --line: #dddde3;
+  --action: #bd2520;
+}
+.merchant-shell .merchant-topbar:has(.workspace-location) {
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+.merchant-shell .merchant-avatar {
+  border: none;
+  background: var(--red);
+  color: white;
+  padding: 0;
+}
+.workspace-name,
+.workspace-location {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: left;
+  color: inherit;
+}
+.workspace-location {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-weight: 500;
+}
+.workspace-location:before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--action);
+  border-radius: 50% 50% 0 50%;
+  transform: rotate(45deg);
+  margin-right: 10px;
+}
+.workspace-location span {
+  margin-left: auto;
+}
+.workspace-back {
+  margin-right: 10px;
+  font-size: 20px;
+  color: inherit;
+}
+.workspace-list {
+  display: grid;
+  gap: 14px;
+  max-width: 760px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.workspace-list p,
+.workspace-list small,
+.workspace-list footer,
+.workspace-totals,
+.connected .workspace-list h2 {
+  color: var(--subtle);
+  font-size: 13px;
+  font-weight: 400;
+  margin: 0;
+}
+.workspace-list small {
+  display: block;
+  margin-top: 4px;
+}
+.workspace-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.workspace-totals div,
+.workspace-list article,
+.account-theme,
+.account-group,
+.workspace-list > .workspace-row {
+  border-radius: 16px;
+  padding: 16px;
+  background: var(--surface);
+}
+.workspace-totals strong {
+  display: block;
+  color: var(--ink);
+  font-size: 26px;
+  margin-top: 6px;
+}
+.workspace-list article {
+  border: 1px solid var(--line);
+  background: transparent;
+}
+.connected .workspace-list .workspace-row,
+.workspace-list footer,
+.account-group > * {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 10px;
+  color: inherit;
+}
+.workspace-row > :last-child:not(:first-child) {
+  margin-left: auto;
+}
+.workspace-row > button {
+  min-width: 40px;
+  min-height: 40px;
+}
+.workspace-row b,
+.workspace-list footer button,
+.account-exit button,
+.workspace-add {
+  color: var(--action);
+}
+.workspace-list footer {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 12px;
+  color: var(--subtle);
+}
+.workspace-list footer button span {
+  font-size: 19px;
+  margin-left: 6px;
+}
+.store-mark {
+  display: grid;
+  place-items: center;
+  background: #fff0ef;
+  color: var(--red);
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  flex: none;
+}
+.store-mark svg {
+  width: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+.workspace-row [data-status='approved'] {
+  color: #4dd78e;
+}
+.workspace-row [data-status='pending'] {
+  color: #ffbc76;
+}
+[data-theme='light'] .workspace-row [data-status='approved'] {
+  color: #087141;
+}
+[data-theme='light'] .workspace-row [data-status='pending'] {
+  color: #914b00;
+}
+.workspace-options {
+  display: grid;
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 6px 14px;
+  margin-top: 10px;
+}
+.workspace-options button,
+.account-group > * {
+  width: 100%;
+  text-align: left;
+  min-height: 44px;
+}
+.workspace-add,
+.workspace-link {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px dashed currentColor;
+}
+.workspace-link {
+  border: 1px solid var(--line);
+}
+.account-group > *:after {
+  content: '›';
+  margin-left: auto;
+  color: var(--subtle);
+  font-size: 20px;
+}
+.account-theme div {
+  margin-top: 14px;
+}
+.account-theme button {
+  padding: 8px 12px;
+  border-radius: 24px;
+  color: var(--subtle);
+  font-size: 14px;
+}
+.account-theme [aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--line);
+}
+.connected .workspace-list select {
+  width: auto;
+  padding: 4px;
+  color: var(--subtle);
+  border: 0;
+  background: transparent;
+}
+.account-exit button {
+  padding: 12px;
+}
+.merchant-shell[data-theme='light']
+  :is(
+    .merchant-topbar,
+    .merchant-nav,
+    .merchant-icon-button,
+    .overview-card,
+    .overview-metric,
+    .overview-task,
+    .overview-actions button,
+    .overview-list-row,
+    .connection-state
+  ) {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+  box-shadow: none;
+}
+.merchant-shell[data-theme='light']
+  :is(
+    .overview-value,
+    .overview-balances strong,
+    .overview-caption strong,
+    .merchant-page-heading h1,
+    .overview-task strong
+  ) {
+  color: var(--ink);
+}
+.merchant-shell[data-theme='light']
+  :is(
+    .merchant-nav button,
+    .merchant-page-heading p,
+    .merchant-branch-status,
+    .overview-caption,
+    .overview-eyebrow,
+    .overview-task small,
+    .overview-finance-note
+  ) {
+  color: var(--subtle);
+}
+.merchant-shell[data-theme='light']
+  :is(
+    .merchant-nav button[aria-current='page'],
+    .overview-link,
+    .overview-task-mark,
+    .overview-actions button > span
+  ) {
+  background: #fff0ef;
+  color: var(--action);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .merchant-shell[data-theme],
+  .merchant-shell[data-theme]
+    :is(
+      header,
+      nav,
+      button,
+      article,
+      footer,
+      section,
+      div,
+      span,
+      p,
+      strong,
+      small,
+      h1,
+      h2,
+      label,
+      a,
+      select
+    ) {
+    transition:
+      background-color 600ms ease-in-out,
+      color 600ms ease-in-out,
+      border-color 600ms ease-in-out;
+  }
+}
+.merchant-shell .workspace-list .account-group a {
+  color: var(--ink);
+}
+.account-group svg,
+.workspace-list label svg {
+  color: var(--subtle);
+}
+.connected .workspace-list .workspace-row select {
+  margin-left: auto;
+}
+.merchant-shell[data-theme='light'] .merchant-branch-status.is-active {
+  color: #087141;
+}
+.merchant-shell[data-theme='light']
+  :is(
+    .reservation-page,
+    .order-page,
+    .menu-page,
+    .services-page,
+    .verification-notification-list,
+    .verification-businesses
+  ) {
+  color: var(--ink);
+}
+.merchant-shell[data-theme='light']
+  :is(
+    .reservation-card,
+    .reservation-tabs,
+    .reservation-preorder,
+    .order-card,
+    .order-details,
+    .order-empty,
+    .menu-row,
+    .menu-sheet,
+    .menu-photo-note,
+    .services-summary,
+    .service-card,
+    .service-card header,
+    .service-metrics > div,
+    .verification-panel,
+    .verification-next-step,
+    .verification-business-card,
+    .merchant-notice,
+    .business-workspace-setup
+  ) {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.merchant-shell[data-theme='light']
+  :is(
+    .reservation-card,
+    .order-card,
+    .menu-row,
+    .services-summary,
+    .service-card,
+    .verification-panel,
+    .verification-business-card,
+    .merchant-notice,
+    .business-workspace-setup
+  )
+  :is(h2, h3, strong) {
+  color: var(--ink);
+}
+.merchant-shell[data-theme='light']
+  :is(
+    .reservation-card,
+    .order-card,
+    .menu-row,
+    .services-summary,
+    .service-card,
+    .verification-panel,
+    .verification-business-card,
+    .merchant-notice,
+    .business-workspace-setup
+  )
+  :is(p, small, time) {
+  color: var(--subtle);
+}
