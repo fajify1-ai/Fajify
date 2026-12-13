@@ -12,6 +12,7 @@
     "test:webapp": "node test/connected.browser.mjs"
   },
   "dependencies": {
+    "jsqr": "1.4.0",
     "next": "^15.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

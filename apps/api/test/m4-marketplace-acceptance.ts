@@ -93,7 +93,8 @@ test('reviews require completed owned experiences and cannot reset moderator sup
  const order=await customer.placeOrder(identity(a),{branchId:branch,requestKey:'review-order',items:[{catalogueId:product,quantity:1,expectedPriceMinor:'2500'}]});
  await assert.rejects(()=>accounts.review(identity(a),'order',order.id,{rating:5,body:'Early'}),ConflictException);
  await assert.rejects(()=>accounts.review(identity(b),'order',order.id,{rating:5,body:'Foreign'}),NotFoundException);
- for(const status of ['accepted','preparing','ready','fulfilled'] as const)await merchant.orderStatus(owner,business,branch,order.id,status);
+ for(const status of ['accepted','preparing','ready'] as const)await merchant.orderStatus(owner,business,branch,order.id,status);
+ await merchant.orderStatus(owner,business,branch,order.id,'fulfilled',(await customer.pickupCode(identity(a),order.id)).code);
  const review=await accounts.review(identity(a),'order',order.id,{rating:4,body:'Synthetic completed visit'});
  assert.ok((await market.reviews(branch,{limit:20,offset:0})).items.some(v=>v.id===review.id&&v.author==='Verified customer'&&!('customer_subject' in v)));
  await admin.query("UPDATE customer_reviews SET moderation_status='hidden' WHERE id=$1",[review.id]);

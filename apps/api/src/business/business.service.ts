@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException} from '@nestjs/common';
 import {Pool,PoolClient} from 'pg';
 import {DATABASE_POOL} from '../tokens';
@@ -128,13 +129,32 @@ export class BusinessService {
  }
  async orders(subject:string,businessId:string,branchId:string){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
-   return (await c.query('SELECT * FROM business_orders WHERE business_id=$1 AND branch_id=$2 ORDER BY created_at DESC',[businessId,branchId])).rows;});
+   return (await c.query(`SELECT o.id,o.business_id,o.branch_id,o.customer_subject,o.status,o.total_minor,o.currency,
+     o.created_at,o.updated_at,o.pickup_verified_at,
+     EXISTS(SELECT 1 FROM customer_request_keys k WHERE k.resource_id=o.id AND k.operation='order') AS pickup_required,
+     (SELECT json_agg(json_build_object('name',p.name,'quantity',i.quantity,'unit_price_minor',i.unit_price_minor::text)
+       ORDER BY i.catalogue_id) FROM business_order_items i
+       JOIN business_catalogue p ON p.id=i.catalogue_id AND p.branch_id=i.branch_id AND p.business_id=i.business_id
+       WHERE i.order_id=o.id AND i.branch_id=o.branch_id AND i.business_id=o.business_id) AS items
+     FROM business_orders o WHERE o.business_id=$1 AND o.branch_id=$2 ORDER BY o.created_at DESC`,[businessId,branchId])).rows;});
  }
- async orderStatus(subject:string,businessId:string,branchId:string,id:string,to:OrderState){
+ async orderStatus(subject:string,businessId:string,branchId:string,id:string,to:OrderState,code?:string){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId);
    const current=await c.query<{status:OrderState}>('SELECT status FROM business_orders WHERE id=$1 AND business_id=$2 AND branch_id=$3 FOR UPDATE',[id,businessId,branchId]);
    if(!current.rowCount)throw new NotFoundException('Order not found');
    if(!orderNext[current.rows[0].status].includes(to))throw new ConflictException('Illegal order transition');
-   const updated=await c.query('UPDATE business_orders SET status=$2,updated_at=now() WHERE id=$1 RETURNING *',[id,to]);await this.emit(c,'business.order.'+to,businessId,id);return updated.rows[0];});
+   // A customer order cannot be closed via the legacy status endpoint.
+   // The order lock serializes concurrent scans, replacement codes and cancellations.
+   if(to==='fulfilled'){
+    const origin=await c.query("SELECT 1 FROM customer_request_keys WHERE resource_id=$1 AND operation='order'",[id]);
+    if(origin.rowCount||code!==undefined){
+     if(!code||!origin.rowCount)throw new ConflictException('A customer pickup code is required');
+     const proof=await c.query(`UPDATE business_orders SET pickup_verified_at=clock_timestamp(),pickup_verified_by=$2
+       WHERE id=$1 AND pickup_digest=$3 AND pickup_expires_at>clock_timestamp() RETURNING id`,
+       [id,subject,createHash('sha256').update(code).digest()]);
+     if(!proof.rowCount)throw new ConflictException('Code invalid or expired. Ask the customer for a new code.');
+    }
+   }
+   const updated=await c.query('UPDATE business_orders SET status=$2,updated_at=now(),pickup_digest=NULL,pickup_expires_at=NULL WHERE id=$1 RETURNING *',[id,to]);await this.emit(c,'business.order.'+to,businessId,id);return updated.rows[0];});
  }
 }

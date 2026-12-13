@@ -923,5 +923,15 @@
     "path": "business/onboarding/account/notifications/read-all",
     "method": "PUT",
     "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/orders/{id}/pickup",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "customer/orders/{id}/pickup-code",
+    "method": "POST",
+    "audience": "customer"
   }
 ]

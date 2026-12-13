@@ -231,3 +231,16 @@ test('customer mark-all forwards PUT and keeps customer and business inboxes sep
  assert.equal(allowedRoute(path,'PUT','admin'),false);
  assert.equal(allowedRoute('business/onboarding/account/notifications/read-all','PUT','customer'),false);
 });
+
+test('pickup credentials and redemption are POST-only and scoped to their respective web experiences',()=>{
+ const id='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
+ const customer='customer/orders/'+id+'/pickup-code';
+ const merchant='businesses/'+id+'/branches/'+id+'/orders/'+id+'/pickup';
+ for(const path of [customer,merchant]){
+  assert.equal(allowedRoute(path,'GET','unified'),false);
+  assert.equal(allowedRoute(path,'POST','unified'),true);
+  assert.equal(allowedRoute(path,'POST','admin'),false);
+  assert.equal(allowedRoute(path,'POST','business'),path===merchant);
+  assert.equal(allowedRoute(path,'POST','customer'),path===customer);
+ }
+});

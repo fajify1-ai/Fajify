@@ -1,0 +1,243 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { money, platform } from '@faji/web-ui/client';
+import type { MerchantRow } from '@faji/web-ui/types';
+
+type Ready = MerchantRow & { items?: { name: string; quantity: number }[] };
+
+function Camera({ result }: { result: (value: string) => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const element = video.current!;
+    let stopped = false,
+      stream: MediaStream | undefined,
+      timer: ReturnType<typeof setTimeout>;
+    const stop = () => {
+      stopped = true;
+      clearTimeout(timer);
+      stream?.getTracks().forEach((t) => t.stop());
+      element.srcObject = null;
+    };
+    async function scan() {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw Error();
+        const { default: decode } = await import('jsqr');
+        if (stopped) return;
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) throw Error();
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false,
+        });
+        if (stopped) {
+          stop();
+          return;
+        }
+        element.srcObject = stream;
+        await element.play();
+        const frame = () => {
+          if (stopped) return;
+          try {
+            const scale = Math.min(
+              1,
+              800 / Math.max(element.videoWidth, element.videoHeight),
+            );
+            canvas.width = Math.round(element.videoWidth * scale);
+            canvas.height = Math.round(element.videoHeight * scale);
+            ctx.drawImage(element, 0, 0, canvas.width, canvas.height);
+            const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const qr = decode(image.data, image.width, image.height, {
+              inversionAttempts: 'dontInvert',
+            });
+            if (qr) {
+              stop();
+              result(qr.data);
+              return;
+            }
+            timer = setTimeout(frame, 250);
+          } catch {
+            if (!stopped) {
+              stop();
+              setError('Could not scan. Enter the pickup code below.');
+            }
+          }
+        };
+        frame();
+      } catch {
+        if (!stopped) {
+          stop();
+          setError('Camera or QR reading unavailable. Enter the code below.');
+        }
+      }
+    }
+    void scan();
+    return stop;
+  }, [result]);
+  return error ? (
+    <p role="alert">{error}</p>
+  ) : (
+    <video ref={video} muted playsInline aria-label="Scan customer pickup QR" />
+  );
+}
+
+export default function PickupVerifier({
+  branch,
+  orders,
+  initial,
+  close,
+  done,
+}: {
+  branch: string;
+  orders: Ready[];
+  initial: string;
+  close: () => void;
+  done: (id: string) => void;
+}) {
+  const [id, setId] = useState(initial),
+    [code, setCode] = useState(''),
+    [error, setError] = useState('');
+  const [camera, setCamera] = useState(false),
+    [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const order = orders.find((o) => o.id === id);
+  const [scan, setScan] = useState('');
+  useEffect(() => {
+    if (!scan) return;
+    const match = /^FAJI-ORDER:1:([a-f0-9-]{36}):([A-F0-9]{16})$/.exec(scan);
+    setCamera(false);
+    setScan('');
+    setCode('');
+    if (
+      !match ||
+      !orders.some((o) => o.id === match[1]) ||
+      (initial && initial !== match[1])
+    ) {
+      setError('This QR does not match a ready order here.');
+      return;
+    }
+    setError('');
+    setId(match[1]);
+    setCode(match[2]);
+  }, [scan, orders, initial]);
+  async function submit() {
+    if (!order || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    setCamera(false);
+    try {
+      const receipt = await platform<{ id: string; status: string }>(
+        branch + '/orders/' + id + '/pickup',
+        { code },
+      );
+      if (receipt.id !== id || receipt.status !== 'fulfilled')
+        throw Error('Unable to confirm pickup. Refresh orders.');
+      done(id);
+    } catch (e) {
+      setCode('');
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'Verification failed. Refresh orders before retrying.',
+      );
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <form
+      className="order-card pickup-verifier"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <div className="order-heading">
+        <h2>Verify pickup</h2>
+        <button disabled={busy} type="button" onClick={close}>
+          Close
+        </button>
+      </div>
+      {!orders.length ? (
+        <p role="status">
+          No customer orders are ready for pickup. Mark an order ready first.
+        </p>
+      ) : (
+        <>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setCamera(!camera);
+              setError('');
+              setCode('');
+            }}
+          >
+            {camera ? 'Stop camera' : 'Scan customer QR'}
+          </button>
+          {camera && <Camera result={setScan} />}
+          <label>
+            Ready order
+            <select
+              disabled={busy || (!!initial && !!order)}
+              value={id}
+              required
+              onChange={(e) => {
+                setId(e.target.value);
+                setCode('');
+                setError('');
+              }}
+            >
+              <option value="">Select an order</option>
+              {orders.map((o) => (
+                <option key={o.id} value={o.id}>
+                  #{o.id.slice(-8)} · {money(o.total_minor ?? '0', o.currency)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {order && (
+            <div>
+              <strong>
+                {order.items
+                  ?.map((i) => i.quantity + ' × ' + i.name)
+                  .join(', ')}
+              </strong>
+              <p>Order #{order.id}</p>
+            </div>
+          )}
+          <label>
+            Customer pickup code
+            <input
+              required
+              disabled={busy}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="16 characters"
+              value={code}
+              onChange={(e) =>
+                setCode(
+                  e.target.value
+                    .toUpperCase()
+                    .replace(/[\s-]/g, '')
+                    .slice(0, 16),
+                )
+              }
+            />
+          </label>
+          <p>Check the items and payment separately. Confirming the pickup completes this order.</p>
+          <button
+            className="faji-primary"
+            disabled={!order || busy || !/^[A-F0-9]{16}$/.test(code)}
+          >
+            {busy ? 'Verifying…' : 'Verify and complete'}
+          </button>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </form>
+  );
+}

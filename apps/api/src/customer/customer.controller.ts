@@ -1,4 +1,4 @@
-import {applyDecorators, Body, Controller, Get, Inject, Param, ParseUUIDPipe, Post, Query, Req, UseGuards, ValidationPipe} from '@nestjs/common';
+import {Header,applyDecorators, Body, Controller, Get, Inject, Param, ParseUUIDPipe, Post, Query, Req, UseGuards, ValidationPipe} from '@nestjs/common';
 import {ApiBearerAuth, ApiBody, ApiOkResponse, ApiCreatedResponse, ApiTags, ApiParam, ApiQuery} from '@nestjs/swagger';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
@@ -53,6 +53,9 @@ export class CustomerController {
  orders(@Req() r:AuthenticatedRequest,@Query(body(PageQuery)) query:PageQuery){return this.service.orders(r.identity.subject,query);}
  @Get('orders/:id') @ApiOkResponse({type:OrderDetail}) @resourceId()
  orderDetail(@Req() r:AuthenticatedRequest,@Param('id',new ParseUUIDPipe()) id:string){return this.service.orderDetail(r.identity.subject,id);}
+ @Post('orders/:id/pickup-code') @Header('Cache-Control','no-store') @resourceId()
+ @ApiCreatedResponse({schema:{type:'object',required:['code','expiresAt'],properties:{code:{type:'string'},expiresAt:{type:'string',format:'date-time'}}}})
+ pickupCode(@Req() r:AuthenticatedRequest,@Param('id',new ParseUUIDPipe()) id:string){return this.service.pickupCode(r.identity,id);}
  @Post('orders/:id/cancellation') @ApiCreatedResponse({type:OrderDetail}) @resourceId()
  cancelOrder(@Req() r:AuthenticatedRequest,@Param('id',new ParseUUIDPipe()) id:string){return this.service.cancelOrder(r.identity,id);}
 }

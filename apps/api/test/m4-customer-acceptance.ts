@@ -136,3 +136,33 @@ test('customer booking reaches the branch calendar, customer history and admin r
  assert.equal((await service.reservationDetail(a,extra.id)).status,'cancelled');
  assert.equal(await capacity(),3);
 });
+
+test('pickup is owner-only, branch-bound, expiring and one-time even under concurrent scans',async()=>{
+ const order=await service.placeOrder(identity(a),{branchId:branch,requestKey:'pickup-test',items:[{catalogueId:product,quantity:2,expectedPriceMinor:'2500'}]});
+ const issue=()=>service.pickupCode(identity(a),order.id);
+ const finish=(code?:string)=>merchant.orderStatus(owner,business,branch,order.id,'fulfilled',code);
+ await assert.rejects(issue,NotFoundException);
+ for(const status of ['accepted','preparing','ready'] as const)await merchant.orderStatus(owner,business,branch,order.id,status);
+ await assert.rejects(()=>service.pickupCode(identity(owner),order.id),NotFoundException);
+ await assert.rejects(()=>finish(),ConflictException);
+ const first=await issue();
+ const replacement=await issue();
+ await assert.rejects(()=>finish(first.code),ConflictException);
+ const row=(await merchant.orders(owner,business,branch)).find(o=>o.id===order.id);
+ assert.equal(row.pickup_required,true);
+ assert.equal(row.items[0].unit_price_minor,'2500');
+ assert.equal(row.items[0].quantity,2);
+ assert.ok(!('pickup_digest' in row));
+ assert.ok(!JSON.stringify(row).includes(replacement.code));
+ await assert.rejects(()=>merchant.orderStatus(owner,business,randomUUID(),order.id,'fulfilled',replacement.code));
+ await admin.query("UPDATE business_orders SET pickup_expires_at=now()-interval '1 minute' WHERE id=$1",[order.id]);
+ await assert.rejects(()=>finish(replacement.code),ConflictException);
+ const {code}=await issue();
+ const results=await Promise.allSettled([finish(code),finish(code)]);
+ assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+ await assert.rejects(issue,NotFoundException);
+ assert.equal((await service.orderDetail(a,order.id)).status,'fulfilled');
+ const proof=(await admin.query('SELECT pickup_verified_by,pickup_digest FROM business_orders WHERE id=$1',[order.id])).rows[0];
+ assert.deepEqual(proof,{pickup_verified_by:owner,pickup_digest:null});
+ assert.equal((await admin.query("SELECT count(*)::int AS n FROM outbox_events WHERE event_type='business.order.fulfilled' AND payload::jsonb->>'resourceId'=$1",[order.id])).rows[0].n,1);
+});

@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
 import {BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException} from '@nestjs/common';
 import {Pool, type PoolClient} from 'pg';
 import {DATABASE_POOL} from '../tokens';
@@ -203,6 +203,18 @@ export class CustomerService {
    ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`,[subject,input.limit+1,input.offset]);return page(result.rows,input);
  }
  async orderDetail(subject:string,id:string){return this.order(this.pool,subject,id);}
+ async pickupCode(identity:VerifiedIdentity,id:string){
+  return this.withAccountTransaction(identity,async c=>{
+   const code=randomBytes(8).toString('hex').toUpperCase();
+   const result=await c.query(`UPDATE business_orders o SET pickup_digest=$3,
+     pickup_expires_at=clock_timestamp()+interval '5 minutes'
+     WHERE o.id=$1 AND o.customer_subject=$2 AND o.status='ready'
+       AND EXISTS(SELECT 1 FROM customer_request_keys k WHERE k.resource_id=o.id AND k.operation='order')
+     RETURNING pickup_expires_at AS "expiresAt"`,[id,identity.subject,createHash('sha256').update(code).digest()]);
+   if(!result.rowCount)throw new NotFoundException('No ready pickup for this account');
+   return {code,expiresAt:result.rows[0].expiresAt};
+  });
+ }
  async cancelOrder(identity:VerifiedIdentity,id:string){
   return this.withAccountTransaction(identity,async c=>{
    const current=await c.query('SELECT status,business_id FROM business_orders WHERE id=$1 AND customer_subject=$2 FOR UPDATE',[id,identity.subject]);

@@ -635,3 +635,37 @@
 .merchant-shell[data-theme='dark'] .merchant-nav button[aria-current='page'] {
   color: var(--action);
 }
+
+.merchant-shell[data-theme] .pickup-verifier {
+  display:grid;
+  gap:14px;
+  width:min(100%,560px);
+  margin-inline:auto;
+  overflow-wrap:anywhere;
+}
+.merchant-shell[data-theme] .pickup-verifier :is(label,input,select,button:not(.faji-primary)) {
+  color:var(--ink);
+  min-width:0;
+  max-width:100%;
+}
+.merchant-shell[data-theme] .pickup-verifier :is(input,select,button:not(.faji-primary)) {
+  background:var(--canvas);
+  border:1px solid var(--line);
+  padding:10px 14px;
+  border-radius:12px;
+  min-height:44px;
+}
+.pickup-verifier label {display:grid;gap:6px;font-size:14px}
+.pickup-verifier video {width:100%;max-height:280px;border-radius:16px;background:#111}
+.pickup-verifier .faji-primary:disabled {opacity:.55}
+.merchant-shell[data-theme] .orders-page [role=alert] {color:var(--action)}
+.orders-page .order-heading > div {min-width:0;overflow-wrap:anywhere}
+.orders-page .order-actions button {min-height:44px}
+@media(max-width:480px){
+ .orders-page .order-footer {flex-wrap:wrap;gap:12px}
+ .orders-page .order-actions {flex-wrap:wrap}
+}
+.orders-page .order-card[role=status] {overflow-wrap:anywhere}
+.merchant-shell[data-theme=light] .order-footer {border-color:var(--line)}
+.merchant-shell[data-theme=light] .order-completed {color:#11633f}
+.merchant-shell[data-theme=dark] .pickup-verifier {color-scheme:dark}

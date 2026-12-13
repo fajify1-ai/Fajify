@@ -48,3 +48,7 @@ html[data-dark=true] .original-reservation header button svg {filter:invert(1)}
   .original-reservation[data-original-screen] section.rounded-\[18px\]{padding-inline:6px}
   .original-reservation[data-original-screen] select {padding-inline:4px}
 }
+.customer-pickup{display:grid;justify-items:center;gap:12px;text-align:center;background:var(--app-surface,#fff);color:var(--app-ink,#191919);padding:20px 16px;border:1px solid var(--app-line,#ddd);border-radius:20px;margin:12px auto;max-width:440px;overflow-wrap:anywhere}
+.customer-pickup svg{max-width:100%;height:auto;border-radius:12px}
+.customer-pickup strong{font:600 clamp(14px,4vw,20px) monospace}
+.customer-pickup p,.customer-pickup small{font-size:13px;line-height:1.55}

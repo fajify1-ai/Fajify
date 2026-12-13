@@ -53,7 +53,7 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
   await Promise.all(Array.from({length:4},()=>payments.simulate('fixture-admin',id,'succeeded')));
   return {id:'sim-'+id,reference:p.provider_reference,amount:Number(p.amount_minor),status:'success'};
  }
- async function fulfil(f:Awaited<ReturnType<typeof fixture>>,id:string){for(const status of ['accepted','preparing','ready','fulfilled'] as const)await merchant.orderStatus(owner,f.business,f.branch,id,status);await operations.fulfilment();}
+ async function fulfil(f:Awaited<ReturnType<typeof fixture>>,id:string){for(const status of ['accepted','preparing','ready'] as const)await merchant.orderStatus(owner,f.business,f.branch,id,status);await merchant.orderStatus(owner,f.business,f.branch,id,'fulfilled',(await customers.pickupCode(identity(a),id)).code);await operations.fulfilment();}
  async function balance(code:string){return ledger.tx(randomUUID(),c=>ledger.balance(c,code));}
  // Fixture-only passage of time: only the migration owner can disable a guard, in this
  // marked disposable database, and it is restored before commit. Production has no clock bypass.
