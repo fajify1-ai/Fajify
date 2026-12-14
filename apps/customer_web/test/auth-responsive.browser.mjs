@@ -27,6 +27,12 @@ for(const business of [false,true])for(const register of [false,true]){
  const url=origin+(business?'/business':'')+(register?'/register':'/login');
  await p.goto(url);
  await p.locator('main[data-connected-auth]').waitFor();
+ for(const provider of ['Google','Apple']){
+  const button=p.getByRole('button',{name:provider+', coming soon'});
+  assert.equal(await button.isDisabled(),true);
+  assert.equal(await button.getAttribute('type'),'button');
+  assert.equal(await button.evaluate(el=>el.closest('form')===null),true);
+ }
  for(const width of [320,390,768,1024,1440])for(const dark of [false,true]){
   await p.setViewportSize({width,height:800});
   const result=await p.evaluate(([b,d])=>{

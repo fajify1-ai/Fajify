@@ -1,3 +1,4 @@
+import { SocialOptions } from "@faji/web-auth/social"
 import { useState } from "react"
 import { passwordsMatch } from "@faji/web-auth/password"
 import FajifyLogo from "../components/FajifyLogo"
@@ -211,6 +212,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
             </button>
             {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
           </form>
+          {authenticate && <SocialOptions register={mode === "register"} />}
 
           <p className="mt-6 text-center text-sm font-medium text-[#777477]">
             {mode === "signin" ? "New to fajify?" : "Already have an account?"}
