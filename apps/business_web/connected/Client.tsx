@@ -144,7 +144,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  {tab==='Verification'&&business.data&&<section className="faji-stack">{isOwner?<ApplicationRecovery key={businessId} business={business.data} onEdit={editApplication} onSubmitted={()=>{business.reload();chooseTab('Notifications')}}/>:<p>{businessName} · {business.data.status}</p>}</section>}
  {['Location','Profile','Gallery','Hours'].includes(tab)&&canManage&&(!selectedBranch?<p>Choose an active branch in Manage branches.</p>:tab==='Hours'?<OpeningHours key={branch} branch={branch}/>:<VenueSettings key={branch+tab} branch={branch} page={tab}/>)}
  {tab==='Staff'&&canManage&&<Staff key={root} root={root} owner={isOwner} approved={business.data?.status==='approved'} branches={branches.data??[]}/>}
- {tab==='Packages'&&canManage&&selectedBranch?<ExperienceEditor branch={branch} items={catalogue.data??[]}/>:null}
+ {tab==='Packages'&&canManage&&selectedBranch?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>{catalogue.data?.some(item=>item.kind==='event'||item.kind==='package')?<ExperienceEditor branch={branch} items={catalogue.data}/>:<article className="brand-panel"><h2>No experiences yet</h2><p>Add an event or package to your menu first.</p><button className="venue-save" onClick={()=>chooseTab('Menu')}>Open menu</button></article>}</State>:null}
 
  {tab==='Reports'&&canManage?<Reports key={root} root={root}/>:null}
 

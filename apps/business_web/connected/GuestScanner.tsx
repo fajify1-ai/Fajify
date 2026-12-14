@@ -36,6 +36,7 @@ export default function GuestScanner({branch,close,onSuccess}:{branch:string;clo
  }
  return <section className="guest-scanner">
   <div className="scan-toolbar"><strong>QR scanner</strong><button type="button" aria-label="Close scanner" disabled={busy} onClick={close}>×</button></div>
+  <p>Reservation check-in opens 30 minutes before the visit and closes when the slot ends.</p>
   {camera&&<div className="scan-window"><Camera label="Scan guest ticket" result={scan}/></div>}
   <p>{camera?'Centre the guest’s QR code in the frame.':'Check the ticket ID before admitting the guest.'}</p>
   <button className="camera-switch" disabled={busy} onClick={()=>{setError('');setValue('');setToken('');setCamera(!camera)}}>{camera?'Stop camera':'Scan another QR code'}</button>

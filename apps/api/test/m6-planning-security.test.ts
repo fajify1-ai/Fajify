@@ -8,3 +8,4 @@ test('same price per guest is not affordable for three attendees',()=>assert.equ
 test('unapproved merchant never appears in output',()=>assert.equal(rankExperiences(p,[{...v,merchantApproved:false}]).length,0));
 test('insufficient stock never appears in output',()=>assert.equal(rankExperiences(p,[{...v,availableSeats:2}]).length,0));
 test('currency mismatch never appears in output',()=>assert.equal(rankExperiences(p,[{...v,currency:'USD'}]).length,0));
+test('flexible budgets allow priced experiences without relaxing capacity',()=>{assert.equal(rankExperiences({...p,budgetMinor:'0'},[v]).length,1);assert.equal(rankExperiences({...p,budgetMinor:'0'},[{...v,availableSeats:1}]).length,0)});

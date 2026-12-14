@@ -28,8 +28,8 @@ const out=process.env.FAJI_BROWSER_EVIDENCE_DIR??path.resolve(__dirname,'../../.
   await page.screenshot({path:`${out}/entry-${width}.png`,fullPage:true,animations:'disabled'});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.getByRole('button',{name:'fajify Ride',exact:true}).click();
-  await page.getByRole('heading',{name:'Faji Ride'}).waitFor();
-  assert.match(await page.innerText('body'),/Coming soon/i);
+  await page.waitForURL('**/login?returnTo=%2Fride');
+  await page.getByRole('heading',{name:'Welcome back'}).waitFor();
   await page.screenshot({path:`${out}/ride-${width}.png`,fullPage:true});
  }
 

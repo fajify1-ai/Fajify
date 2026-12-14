@@ -22,6 +22,10 @@ type IdentityRequest={identity:VerifiedIdentity};
 export class FinanceEmptyBodyGuard implements CanActivate {
  canActivate(ctx:ExecutionContext){const body=ctx.switchToHttp().getRequest().body;if(body!=null&&(typeof body!=='object'||Array.isArray(body)||Object.keys(body).length))throw new BadRequestException('This action accepts no request body');return true;}
 }
+export class SimulationPayoutInput {
+ @ApiProperty({type:String,format:'uuid'}) @IsUUID() requestKey!:string;
+ @ApiProperty({type:String}) @IsString() @Matches(/^[1-9][0-9]{0,15}$/) amountMinor!:string;
+}
 export class M5HoldInput {
  @ApiProperty({enum:['reservation','ticket']}) @IsIn(['reservation','ticket']) kind!:'reservation'|'ticket';
  @ApiProperty({type:String,format:'uuid'}) @IsUUID() sourceId!:string;
@@ -161,6 +165,10 @@ export class M5CustomerController {
 @Controller({path:'businesses/:businessId',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard) @RequireAccountType('business')
 export class M5MerchantController {
  constructor(@Inject(CommerceLifecycle)readonly commerce:CommerceLifecycle,@Inject(FinancialOperations)readonly finance:FinancialOperations){}
+ @Post('simulated-payouts') @HttpCode(200) @ApiParam({name:'businessId',format:'uuid'}) @ApiBody({type:SimulationPayoutInput})
+ simulatePayout(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())business:string,@Body(strict(SimulationPayoutInput))i:SimulationPayoutInput){
+  return this.finance.simulatePayout(r.identity,business,i.requestKey,i.amountMinor);
+ }
  @Get('settlement-summary') @Header('Cache-Control','no-store') @ApiParam({name:'businessId',format:'uuid'})
  settlementSummary(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())business:string){return this.finance.settlementSummary(r.identity,business);}
  @paginated() @Get('finance') @Header('Cache-Control','no-store') @ApiParam({name:'businessId',format:'uuid'}) @ApiOkResponse({schema:M5_MERCHANT_SCHEMA})

@@ -1,3 +1,4 @@
+import {requireArrival} from '../business/arrival';
 import {randomUUID} from 'node:crypto';
 import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException} from '@nestjs/common';
 import type {PoolClient} from 'pg';
@@ -318,9 +319,10 @@ export class CommerceLifecycle {
   return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.merchant(c,who.subject,business,branch);
    if(!(await c.query('SELECT 1 FROM business_branches WHERE business_id=$1 AND id=$2 AND active FOR SHARE',[business,branch])).rowCount)throw new NotFoundException('Branch unavailable');
    if(parsed.nonce===undefined){
-    const reservation=(await c.query('SELECT id,status FROM business_reservations WHERE id=$1 AND business_id=$2 AND branch_id=$3 FOR UPDATE',[parsed.id,business,branch])).rows[0];
+    const reservation=(await c.query('SELECT id,status,availability_id FROM business_reservations WHERE id=$1 AND business_id=$2 AND branch_id=$3 FOR UPDATE',[parsed.id,business,branch])).rows[0];
     if(reservation){
      if(reservation.status!=='confirmed')throw new ConflictException('Reservation already used or cancelled');
+     await requireArrival(c,reservation.availability_id);
      await c.query("UPDATE business_reservations SET status='checked_in',updated_at=now() WHERE id=$1",[reservation.id]);
      await c.query("INSERT INTO outbox_events(event_type,payload) VALUES('business.reservation.checked_in',$1)",[JSON.stringify({businessId:business,resourceId:reservation.id})]);
      return {id:reservation.id,status:'checked_in'};

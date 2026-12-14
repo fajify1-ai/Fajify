@@ -15,6 +15,7 @@ type Stats = {
 };
 type Settings = Stats & {
   name: string;
+  merchant_delivery?:boolean;
   paused: string[];
   requested: string[];
   listings: Record<string, number> | null;
@@ -57,8 +58,13 @@ const tools: Tool[] = [
     tab: 'Packages',
   },
   {
+    id:'merchant_delivery',name:'Deliver with your own team',
+    description:'Offer delivery at no extra charge. Your team handles delivery and verifies the recipient code.',
+    color:'#13865d',metric:'orders',label:'All orders this week',tab:'Orders',
+  },
+  {
     id: 'delivery',
-    name: 'Delivery & Takeout',
+    name: 'Platform courier access',
     description: 'Request delivery access. Pickup uses In-Venue Ordering.',
     color: '#22c55e',
   },
@@ -160,7 +166,7 @@ export default function ServicesView({
                   <h2>
                     {
                       tools.filter(
-                        (t) => t.metric && !data.paused.includes(t.id),
+                        (t) => t.id==='merchant_delivery'?data.merchant_delivery:t.metric && !data.paused.includes(t.id),
                       ).length
                     }{' '}
                     of {tools.length} active
@@ -175,7 +181,7 @@ export default function ServicesView({
                 <span aria-hidden="true">★</span>
               </article>
               {tools.map((t) => {
-                const active = t.metric
+                const active = t.id==='merchant_delivery'?!!data.merchant_delivery:t.metric
                   ? !data.paused.includes(t.id)
                   : data.requested.includes(t.id);
                 const pending = busy === t.id;
@@ -219,7 +225,7 @@ export default function ServicesView({
                             <small>{t.label}</small>
                             <strong>{data[t.metric]}</strong>
                           </div>
-                          {t.id !== 'ride' && t.id !== 'addons' && (
+                          {t.id !== 'merchant_delivery' && t.id !== 'ride' && t.id !== 'addons' && (
                             <div>
                               <small>Published items</small>
                               <strong>{data.listings?.[t.id] ?? 0}</strong>

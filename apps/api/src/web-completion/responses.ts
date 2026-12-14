@@ -49,6 +49,7 @@ export class WebReceipt {
  @ApiProperty({type:String}) content!:string;
 }
 export class WebCartQuote {
+ @ApiProperty({type:Boolean}) merchant_delivery!:boolean;
  @ApiProperty({type:String}) id!:string;
  @ApiProperty({type:String}) name!:string;
  @ApiProperty({type:String}) branch_id!:string;

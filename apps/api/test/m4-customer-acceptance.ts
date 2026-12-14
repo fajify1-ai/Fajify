@@ -126,6 +126,10 @@ test('customer booking reaches the branch calendar, customer history and admin r
  const capacity=async()=> (await merchant.slots(owner,business,branch)).find(row=>row.id===availabilityId)?.reserved;
  assert.equal(await capacity(),3);
  await assert.rejects(()=>merchant.reservationStatus(owner,business,branch,booking.id,'completed'),ConflictException);
+ await assert.rejects(()=>merchant.reservationStatus(owner,business,branch,booking.id,'checked_in'),ConflictException);
+ await admin.query("UPDATE business_availability SET starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' WHERE id=$1",[availabilityId]);
+ await assert.rejects(()=>merchant.reservationStatus(owner,business,branch,booking.id,'checked_in'),ConflictException);
+ await admin.query("UPDATE business_availability SET starts_at=now()+interval '20 minutes',ends_at=now()+interval '80 minutes' WHERE id=$1",[availabilityId]);
  for(const state of ['checked_in','completed'] as const){
   await merchant.reservationStatus(owner,business,branch,booking.id,state);
   assert.equal((await service.reservationDetail(a,booking.id)).status,state);
@@ -140,6 +144,21 @@ test('customer booking reaches the branch calendar, customer history and admin r
  assert.equal(await capacity(),3);
 });
 
+test('merchant delivery requires opt-in and hides the address after verified handoff',async()=>{
+ const place=()=>service.placeOrder(identity(a),{branchId:branch,requestKey:'branch-delivery',deliveryAddress:'23 Fixture Street, Lagos',items:[{catalogueId:product,quantity:1,expectedPriceMinor:'2500'}]});
+ await assert.rejects(place,ConflictException);
+ const enable=(enabled:boolean)=>merchant.services(owner,business,branch,{key:'merchant_delivery',enabled});
+ await enable(true);
+ const order=await place();
+ assert.equal((await service.orderPayment(a,order.id)).delivery,true);
+ await enable(false);
+ const row=async()=>(await merchant.orders(owner,business,branch)).find(o=>o.id===order.id);
+ assert.equal((await row()).delivery_address,'23 Fixture Street, Lagos');
+ for(const status of ['accepted','preparing','ready'] as const)await merchant.orderStatus(owner,business,branch,order.id,status);
+ const {code}=await service.pickupCode(identity(a),order.id);
+ await merchant.orderStatus(owner,business,branch,order.id,'fulfilled',code);
+ assert.equal((await row()).delivery_address,null);
+});
 test('pickup is owner-only, branch-bound, expiring and one-time even under concurrent scans',async()=>{
  const order=await service.placeOrder(identity(a),{branchId:branch,requestKey:'pickup-test',items:[{catalogueId:product,quantity:2,expectedPriceMinor:'2500'}]});
  const issue=()=>service.pickupCode(identity(a),order.id);

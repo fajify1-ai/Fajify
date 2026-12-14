@@ -30,8 +30,8 @@ class BranchPresentation {
  @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(1000) @Max(9999) year?:number;
 }
 class ServiceSetting {
- @ApiProperty({type:String,enum:['service','product','package','event','ride','addons','delivery','loyalty']})
- @IsIn(['service','product','package','event','ride','addons','delivery','loyalty']) key!:string;
+ @ApiProperty({type:String,enum:['service','product','package','event','ride','addons','delivery','loyalty','merchant_delivery']})
+ @IsIn(['service','product','package','event','ride','addons','delivery','loyalty','merchant_delivery']) key!:string;
  @ApiProperty({type:Boolean}) @IsBoolean() enabled!:boolean;
 }
 class MenuSubmission {

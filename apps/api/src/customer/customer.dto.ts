@@ -31,6 +31,7 @@ export class CustomerOrderLine {
   @Matches(/^(0|[1-9][0-9]{0,18})$/) expectedPriceMinor!:string;
 }
 export class CustomerOrderInput {
+  @ApiPropertyOptional({type:String,minLength:8,maxLength:300}) @IsOptional() @IsString() @Length(8,300) deliveryAddress?:string;
   @ApiProperty({type:String, format:'uuid'}) @IsUUID() branchId!:string;
   @ApiProperty({type:String, pattern:'^[A-Za-z0-9_-]{8,100}$'}) @Matches(/^[A-Za-z0-9_-]{8,100}$/) requestKey!:string;
   @ApiProperty({type:()=>[CustomerOrderLine]})

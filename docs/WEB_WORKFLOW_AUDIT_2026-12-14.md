@@ -2,7 +2,19 @@
 
 Scope includes the business, customer and admin web apps, shared web UI, Nest API and PostgreSQL. Flutter, production records, live credentials and the public waitlist were excluded. Tests used synthetic identities and disposable databases. This is functional QA and defensive control verification. Live security, bank transfers, physical cameras and Google billing were outside the test environment.
 
-## Open findings
+## Follow-up on PR 60
+
+- Owner withdrawals now use simulated checkout proceeds. Fulfilment, settlement delay, refunds, recovery debt and outstanding cases affect eligibility. A withdrawal is recorded in the ledger and settlement history without queueing a transfer. The admin simulation outcome still determines customer capture. Bank setup stays separate.
+- Reservation admission uses the database clock from 30 minutes before the slot until its end, exclusive. Both status updates and guest ID admission use the same rule. Event tickets retain their event window.
+- Event input and display use Lagos time. The packages page links to Menu when no package or event exists. Flexible planning uses zero as the no-limit budget value.
+- Customer order history exposes the current payment attempt, simulation submission and failed-attempt retry. The merchant sees payment status when checking handoff. An order without a payment intent still requires manual collection confirmation.
+- Migration 0132 adds optional branch-managed delivery. Existing branches default to pickup. Platform courier and loyalty requests remain separate from branch delivery. No external courier service is provisioned.
+- Customer rides use the existing fare, request, history, cancellation and completed-trip payment endpoints. Tariffs, maps, dispatch coverage and operator finance configuration are environment dependencies. The web bridge keeps driver and dispatch operations private.
+- Authentication uses one responsive form for the four unified routes. To run browser regression, start a local customer web production build on port 3916 and run node apps/customer_web/test/auth-responsive.browser.mjs with Playwright Chromium installed. The test intercepts authentication requests and checks routing and feedback.
+
+Apply 0131 and 0132 before rollout. Test against a migrated preview with separate customer, merchant and administrator identities before sign-off. This review does not establish live payment readiness.
+
+## Original findings before follow-up
 
 | Priority | Evidence and impact | Recommended acceptance check |
 |---|---|---|

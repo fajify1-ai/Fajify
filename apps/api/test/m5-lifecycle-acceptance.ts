@@ -134,7 +134,9 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
    assert.equal((await admin.query('SELECT reserved FROM business_availability WHERE id=$1',[f.slot])).rows[0].reserved,0);assert.equal((await admin.query('SELECT count(*)::int AS n FROM finance_refunds WHERE intent_id=$1',[hold.paymentIntentId])).rows[0].n,1);
   });
   await t.test('guest ID check-in requires this branch and a confirmed reservation',async()=>{
-   const f=await fixture(),hold=await commerce.hold(identity(a),{kind:'reservation',sourceId:f.slot,quantity:1,guestName:'Guest',requestKey:randomUUID()});
+   const f=await fixture();
+   await admin.query("UPDATE business_availability SET starts_at=now()+interval '20 minutes',ends_at=now()+interval '1 hour' WHERE id=$1",[f.slot]);
+   const hold=await commerce.hold(identity(a),{kind:'reservation',sourceId:f.slot,quantity:1,guestName:'Guest',requestKey:randomUUID()});
    await checkout(hold.paymentIntentId);await capture(hold.paymentIntentId);
    const id=(await admin.query('SELECT reservation_id FROM paid_holds WHERE id=$1',[hold.id])).rows[0].reservation_id;
    await assert.rejects(()=>commerce.admit(identity(owner),f.business,randomUUID(),{id}),{status:404});
@@ -166,6 +168,25 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
    const f=await fixture(),o=await order(f);const foreign=await order(f),extra=await order(f);await assert.rejects(admin.query('INSERT INTO payment_order_attempts(intent_id,order_id,previous_intent_id) VALUES($1,$2,$3)',[extra.id,o.order,foreign.id]),/terminal and belong/);await checkout(o.id);await payments.simulate('fixture-admin',o.id,'failed');
    const key=randomUUID(),retry=await commerce.retryOrder(identity(a),o.order,o.id,key);assert.equal((await commerce.retryOrder(identity(a),o.order,o.id,key)).paymentIntentId,retry.paymentIntentId);await checkout(retry.paymentIntentId);await capture(retry.paymentIntentId);await assert.rejects(()=>capture(o.id),{status:409});
    assert.equal((await admin.query('SELECT resolution FROM payment_terms WHERE intent_id=$1',[o.id])).rows[0].resolution,'cancelled');assert.equal((await admin.query('SELECT resolution FROM payment_terms WHERE intent_id=$1',[retry.paymentIntentId])).rows[0].resolution,'confirmed');
+  });
+  await t.test('owner simulation pays eligible orders once without contacting the transfer provider',async()=>{
+   const f=await fixture(),o=await order(f),key=randomUUID(),calls=fake.count('POST','/transfer');
+   await checkout(o.id);await capture(o.id);
+   assert.equal((await customers.orderPayment(a,o.order)).status,'succeeded');await assert.rejects(()=>customers.orderPayment(b,o.order),{status:404});
+   assert.equal((await merchant.orders(owner,f.business,f.branch))[0].payment_state,'simulated_paid');
+   const pay=()=>operations.simulatePayout(identity(owner),f.business,key,'1000');
+   await assert.rejects(pay,{status:409});
+   await fulfil(f,o.order);
+   await assert.rejects(()=>operations.simulatePayout(identity(b),f.business,key,'1000'),{status:403});
+   const [one,two]=await Promise.all([pay(),pay()]);
+   assert.equal(one.id,two.id);
+   assert.equal(await operations.reconcilePayout(one.id),true);
+   assert.equal((await operations.settlementSummary(identity(owner),f.business)).eligibleMinor,'8864');
+   await assert.rejects(()=>operations.simulatePayout(identity(owner),f.business,randomUUID(),'8865'),{status:409});
+   await operations.simulatePayout(identity(owner),f.business,randomUUID(),'8864');
+   assert.equal(await balance('merchant_payable:'+f.business),0n);
+   assert.equal((await operations.settlementSummary(identity(owner),f.business)).eligibleMinor,'0');
+   assert.equal(fake.count('POST','/transfer'),calls);
   });
   await t.test('settlement claims race safely; OTP requires canonical success; reversal compensates and fee recovery remains exact',async()=>{
    const f=await fixture(),o=await order(f);await checkout(o.id);await capture(o.id);await fulfil(f,o.order);
