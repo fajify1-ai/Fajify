@@ -414,3 +414,32 @@ test('Business authentication is independent of transaction and workspace author
  assert.equal(draft.status,201);
  assert.equal((await api().post(path+'/catalogue').set(auth(b)).send({name:'Publish attempt',kind:'product',priceMinor:1000,published:true})).status,409);
 });
+
+test('verified email staff grants are owner-only, branch scoped and revocable',async()=>{
+ const path='/api/v1/businesses/'+business+'/staff';
+ const branchId=(await owner.query('SELECT id FROM business_branches WHERE business_id=$1 AND active LIMIT 1',[business])).rows[0].id;
+ const email=(await owner.query('UPDATE auth_user SET email_verified=true WHERE id=$1 RETURNING email',[b.id])).rows[0].email;
+ const input={email,branchId,role:'staff'};
+ assert.equal((await api().post(path+'/email').set(auth(b)).send(input)).status,403);
+ const result=await api().post(path+'/email').set(auth(a)).send(input);
+ assert.equal(result.status,201,JSON.stringify(result.body));
+ const list=await api().get(path).set(auth(a));
+ assert.ok(list.body.some((r:{email:string;resource_id:string})=>r.email===email&&r.resource_id===branchId));
+ assert.equal((await api().post(path+'/revocations').set(auth(a)).send({subject:b.id,role:'staff',branchId})).status,201);
+ assert.equal((await api().get(path).set(auth(a))).body.some((r:{email:string})=>r.email===email),false);
+});
+
+test('maps settings require scopes, encrypt keys and only expose browser key on permitted loads',async()=>{
+ const actor=await scopedReviewer(),path='/api/v1/admin/settings/maps';
+ const browser='AIza'+'a'.repeat(35),server='AIza'+'b'.repeat(35);
+ const input={enabled:true,browser,server};
+ assert.equal((await api().post(path).set(auth(actor)).send(input)).status,403);
+ for(const scope of ['integrations.read','governance.write'])await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,$2,'disposable-operator')",[actor.id,scope]);
+ const save=await api().post(path).set(auth(actor)).send(input);
+ assert.equal(save.status,201,JSON.stringify(save.body));
+ assert.deepEqual((await api().get(path).set(auth(actor))).body,{configured:true,enabled:true});
+ assert.ok(!(await owner.query('SELECT encrypted_keys FROM mapping_settings')).rows[0].encrypted_keys.includes(server));
+ assert.deepEqual((await api().post('/api/v1/mapping/web-load').set(auth(a)).send({})).body,{allowed:true,browserKey:browser});
+ assert.equal((await api().post(path).set(auth(actor)).send({enabled:false})).status,201);
+ assert.equal((await api().post('/api/v1/mapping/web-load').set(auth(a)).send({})).status,503);
+});

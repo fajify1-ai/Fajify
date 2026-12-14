@@ -2,6 +2,7 @@ import {HttpException,HttpStatus,Inject,Injectable,ServiceUnavailableException} 
 import type {Pool} from 'pg';
 import {DATABASE_POOL} from '../tokens';
 
+import {readMaps,saveMaps,type MapUpdate} from './settings';
 const operations={
  web_map:{variable:'FAJI_MAPS_WEB_MONTHLY_LIMIT',ceiling:9000},
  text_search:{variable:'FAJI_MAPS_SEARCH_MONTHLY_LIMIT',ceiling:4500},
@@ -12,9 +13,11 @@ const operations={
 export class MappingBudget {
  constructor(@Inject(DATABASE_POOL) private readonly pool:Pool){}
 
- async reserve(operation:keyof typeof operations){
+ settings(){return readMaps(this.pool);}
+ update(actor:string,input:MapUpdate){return saveMaps(this.pool,actor,input);}
+ async reserve(operation:keyof typeof operations,settings?:Awaited<ReturnType<typeof readMaps>>){
   const {variable,ceiling}=operations[operation];
-  const configured=Number(process.env[variable]??0);
+  const configured=settings?(settings.enabled?500:0):Number(process.env[variable]??0);
   if(!Number.isSafeInteger(configured)||configured<=0||configured>ceiling){
    throw new ServiceUnavailableException('Optional mapping service is disabled');
   }

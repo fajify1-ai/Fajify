@@ -92,7 +92,6 @@ export function BusinessOptions({
             <button
               key={tab}
               disabled={
-                tab === 'Staff' ||
                 (!branch &&
                   ['Profile', 'Hours', 'Gallery', 'Location'].includes(tab))
               }
@@ -102,7 +101,6 @@ export function BusinessOptions({
                 <path d={path} />
               </svg>
               {label}
-              {tab === 'Staff' && <small>Unavailable</small>}
               <span aria-hidden="true">›</span>
             </button>
           );

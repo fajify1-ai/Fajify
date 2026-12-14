@@ -1,5 +1,6 @@
 "use client";
 import {useWorkspace,useScoped} from './workspace';
+import {Staff} from './Staff';
 import {Branches,BranchEditor} from './Branches';
 import {Portfolio,BranchPicker,Store} from './Portfolio';
 import {MyAccount,PersonalProfile} from './MyAccount';
@@ -10,7 +11,7 @@ import {OpeningHours} from './OpeningHours';
 import {Payouts,type Finance} from './Payouts';
 import {useEffect,useState} from 'react';
 import {platform,useResource} from '@faji/web-ui/client';
-import {BusinessState as State} from './BusinessLoading';
+import {BusinessPageLoading,BusinessState as State} from './BusinessLoading';
 import type {BusinessOverview,Identity,MerchantRow} from '@faji/web-ui/types';
 import Overview from './Overview';
 import OrdersView from './OrdersView';
@@ -30,7 +31,7 @@ import {ExperienceSettings as ExperienceEditor,SlotControls,Reports,MerchantTool
 
 type Tab='My account'|'Identity verification'|'Personal profile'|'Business Management'|'Switch business'|'Select branch'|'Add branch'|'Home'|'Reservations'|'Orders'|'Menu'|'Services'|'Settings'|'Finance'|'Location'|'Branches'|'Profile'|'Gallery'|'Staff'|'Hours'|'Packages'|'Reports'|'Notifications'|'Support'|'QR'|'Verification';
 export default function BusinessClient({identity:initial,experienceHref,initialTab='Home'}:{identity:Identity;experienceHref?:string;initialTab?:Tab}){
- const {identity,memberships,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
+ const {ready,identity,memberships,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
  const notificationCount=useUnreadNotifications(identity.subject);
  const kyc=useResource<{data:{status:'unverified'|'pending'|'verified'|'rejected';rejection_reason:string|null}}>('business/onboarding/account/kyc');
  const [tab,setTab]=useState<Tab>(initialTab),[register,setRegister]=useState(false),[submitting,setSubmitting]=useState(false);
@@ -84,10 +85,11 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
    location.hash=`#notifications/${application}`;window.location.reload();
   }catch(e){setRequestError(e instanceof Error?e.message:'Application or evidence upload unavailable. Retry submission or complete the evidence in Verification.');}finally{setSubmitting(false);}
  }
+ if(!ready)return <BusinessPageLoading/>;
  if(register)return <div className="connected"><DraftOnboarding light={light} application={correction??undefined} submitting={submitting} onComplete={apply} onBack={closeRegistration}/>{requestError&&<p role="alert" className="connection-state">{requestError} You can retry or return to Verification to complete any saved application.</p>}</div>;
  const special=['Branches','Support','Settings','My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch'].includes(tab);
- const detail=!!memberships.length&&['Profile','Gallery','Location','Hours','Finance','Verification'].includes(tab);
- const titles:Partial<Record<Tab,string>>={Profile:'Business Profile',Gallery:'Photos & Gallery',Location:'Location & Contact',Hours:'Opening Hours',Finance:'Payouts & Bank',Verification:'Business verification'};
+ const detail=!!memberships.length&&['Staff','Profile','Gallery','Location','Hours','Finance','Verification'].includes(tab);
+ const titles:Partial<Record<Tab,string>>={Staff:'Staff & permissions',Profile:'Business Profile',Gallery:'Photos & Gallery',Location:'Location & Contact',Hours:'Opening Hours',Finance:'Payouts & Bank',Verification:'Business verification'};
  const dashboard=detail||special||['Home','Reservations','Orders','Menu','Services','Notifications'].includes(tab);
  const home=dashboard||!memberships.length||tab==='Verification';
  return <div data-theme={light?'light':'dark'} className={`connected merchant-shell${home?' merchant-home':''}${dashboard&&memberships.length?' merchant-dashboard':''}`}><header className="merchant-topbar">
@@ -138,6 +140,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  {tab==='Finance'&&business.data?.status!=='approved'?<section className="faji-card"><h2>Financial activity</h2><p>Financial actions are unavailable until this business is verified and approved for listing. The dashboard and setup tools remain available.</p></section>:null}
  {tab==='Verification'&&business.data&&<section className="faji-stack">{isOwner?<ApplicationRecovery key={businessId} business={business.data} onEdit={editApplication} onSubmitted={()=>{business.reload();chooseTab('Notifications')}}/>:<p>{businessName} · {business.data.status}</p>}</section>}
  {['Location','Profile','Gallery','Hours'].includes(tab)&&canManage&&(!selectedBranch?<p>Choose an active branch in Manage branches.</p>:tab==='Hours'?<OpeningHours key={branch} branch={branch}/>:<VenueSettings key={branch+tab} branch={branch} page={tab}/>)}
+ {tab==='Staff'&&canManage&&<Staff key={root} root={root} owner={isOwner} approved={business.data?.status==='approved'} branches={branches.data??[]}/>}
  {tab==='Branches'&&<Branches key={root} root={root} rows={(branches.data??[]).filter(b=>b.business_id===businessId)} owner={isOwner} manage={canManage} refresh={branches.reload} add={()=>chooseTab('Add branch')}/>}
  {tab==='Packages'&&canManage&&selectedBranch?<ExperienceEditor branch={branch} items={catalogue.data??[]}/>:null}
  {tab==='QR'&&selectedBranch?<TicketRedemption branch={branch}/>:null}

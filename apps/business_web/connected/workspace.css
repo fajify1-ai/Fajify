@@ -893,3 +893,4 @@
 [data-theme] :is(.branch-actions .branch-delete,.branch-form [role=alert],.branch-list [role=alert]) {color:var(--pin-link)}
 [data-theme] :is(.premises-picker,.branch-form,.branch-list) :focus-visible {outline:3px solid var(--pin-link);outline-offset:2px}
 [data-theme] :is(.premises-picker,.branch-form,.branch-list) button:disabled {cursor:default;opacity:.65}
+[data-theme] .staff-list select {display:block;width:100%;margin-top:6px;font-size:16px;background:var(--pin-field);color:var(--pin-ink);padding:12px;border:1px solid var(--pin-edge);border-radius:12px}

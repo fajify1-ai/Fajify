@@ -10787,6 +10787,9 @@
                   "properties": {
                     "allowed": {
                       "type": "boolean"
+                    },
+                    "browserKey": {
+                      "type": "string"
                     }
                   }
                 }
@@ -11696,6 +11699,81 @@
         ],
         "tags": [
           "merchant-operations"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/staff/email": {
+      "post": {
+        "operationId": "ManagementController_byEmail_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailGrant"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-administration"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/maps": {
+      "get": {
+        "operationId": "MapSettingsController_status_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "mapping-settings"
+        ]
+      },
+      "post": {
+        "operationId": "MapSettingsController_save_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MapUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "mapping-settings"
         ]
       }
     }
@@ -18157,6 +18235,43 @@
         },
         "required": [
           "confirmed"
+        ]
+      },
+      "EmailGrant": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "branchId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "role"
+        ]
+      },
+      "MapUpdate": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "browser": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "server": {
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "enabled"
         ]
       }
     }

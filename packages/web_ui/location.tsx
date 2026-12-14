@@ -12,16 +12,17 @@ export function LocationMap(props:MapProps){
  const [Renderer,setRenderer]=useState<ComponentType<MapProps&{apiKey:string}>|null>(null);
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState('');
- if(!mapKey){
-  const pin=props.center??props.pins[0];
-  return isCoordinate(pin)?<a className="pin-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(pin.latitude+','+pin.longitude)} target="_blank" rel="noopener noreferrer">View pin in Google Maps ↗</a>:<p role="status">Use GPS or enter coordinates to preview your pin in Google Maps.</p>;
- }
- if(Renderer)return <Renderer apiKey={mapKey} {...props}/>;
+ const [browserKey,setBrowserKey]=useState(mapKey);
+ const pin=props.center??props.pins[0];
+ if(Renderer&&browserKey)return <Renderer apiKey={browserKey} {...props}/>;
  async function open(){
   setLoading(true);setError('');
   try{
-   const permit=await platform<{allowed:boolean}>('mapping/web-load',{});
+   const permit=await platform<{allowed:boolean;browserKey?:string}>('mapping/web-load',{});
    if(permit?.allowed!==true)throw Error('Interactive map permission could not be verified.');
+   const key=permit.browserKey||mapKey;
+   if(!key)throw Error('Interactive maps are unavailable. Use the Google Maps link instead.');
+   setBrowserKey(key);
    const {default:provider}=await import('./location-google');
    setRenderer(()=>provider);
   }catch(error){setError(error instanceof Error?error.message:'Interactive map unavailable.');}
@@ -29,6 +30,7 @@ export function LocationMap(props:MapProps){
  }
  return <div>
   <button type="button" className="faji-outline" disabled={loading} onClick={()=>void open()}>{loading?'Checking map availability…':'Open interactive map'}</button>
+  {!props.onPick&&isCoordinate(pin)&&<a className="pin-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(pin.latitude+','+pin.longitude)} target="_blank" rel="noopener noreferrer">View pin in Google Maps ↗</a>}
   {error&&<p role="status">{error}</p>}
  </div>;
 }
@@ -84,7 +86,7 @@ export function LocationPicker({value,onChange,lookup,onPending,address}:{addres
    </li>)}</ul>}
   </details>
   <LocationMap pins={pin?[{...pin,id:'premises',name:'Business premises'}]:[]} center={pin} focus={focus} onPick={pick}/>
-  {mapKey&&pin&&<a className="pin-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(pin.latitude+','+pin.longitude)} target="_blank" rel="noopener noreferrer">View pin in Google Maps ↗</a>}
+  {pin&&<a className="pin-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(pin.latitude+','+pin.longitude)} target="_blank" rel="noopener noreferrer">View pin in Google Maps ↗</a>}
   {message&&<p role="status">{message}</p>}
   {pin&&<p>{pending?'Selected':'Confirmed'}: {pin.latitude.toFixed(6)}, {pin.longitude.toFixed(6)}</p>}
   {pending&&<button type="button" className="faji-primary" onClick={()=>{onChange(pending);setPending(null);onPending?.(false);setMessage('Business location confirmed.');}}>Confirm location</button>}

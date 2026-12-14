@@ -998,5 +998,20 @@
     "path": "businesses/{businessId}/branches/{branchId}/archive",
     "method": "POST",
     "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/staff/email",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "admin/settings/maps",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/maps",
+    "method": "POST",
+    "audience": "admin"
   }
 ]

@@ -7,7 +7,7 @@ import {AccountGuard} from '../auth/account.guard';
 import {PrivilegedGuard} from '../auth/privileged.guard';
 import {AdminRateGuard} from '../auth/admin-rate.guard';
 import {RequireAccountType} from '../auth/account-type.policy';
-import {AdminScopeGuard,RequireAdminScope} from '../admin/admin-scope.guard';
+import {AdminScopeGuard,RequireAdminScope,RequireAdminScopes} from '../admin/admin-scope.guard';
 import {pagination,validated} from '../customer/customer-http';
 import {PageQuery} from '../customer/customer.dto';
 import {LocationQueueView,LocationReviewView,LocationStateView,PlaceResult,LocationDraftInput,LocationRevisionInput,LocationDecisionInput,LocationSearchInput} from './location.dto';
@@ -16,6 +16,7 @@ import {GooglePlaces,type PlaceSearch} from './location-provider';
 
 import {MappingBudget} from './mapping-budget';
 
+import {MapUpdate} from './settings';
 type ActorRequest={identity:{subject:string}};
 const PLACE_SEARCH=Symbol('PLACE_SEARCH');
 
@@ -56,12 +57,13 @@ class LocationSearchController {
 class WebMapLoadController {
  constructor(@Inject(MappingBudget) private readonly budget:MappingBudget){}
  @Header('Cache-Control','no-store') @Post()
- @ApiCreatedResponse({schema:{type:'object',required:['allowed'],properties:{allowed:{type:'boolean'}}}})
+ @ApiCreatedResponse({schema:{type:'object',required:['allowed'],properties:{allowed:{type:'boolean'},browserKey:{type:'string'}}}})
  @ApiResponse({status:429,description:'Monthly mapping allowance reached'})
  @ApiResponse({status:503,description:'Optional web mapping disabled or unavailable'})
  async reserve(){
-  await this.budget.reserve('web_map');
-  return {allowed:true};
+  const config=await this.budget.settings();
+  await this.budget.reserve('web_map',config);
+  return {allowed:true,browserKey:config?.browser};
  }
 }
 
@@ -78,6 +80,22 @@ export class AdminLocationController {
  }
 }
 
-@Module({imports:[IdentityModule],controllers:[BusinessLocationController,LocationSearchController,WebMapLoadController,AdminLocationController],
+@ApiTags('mapping-settings') @ApiBearerAuth('session')
+@Controller({path:'admin/settings/maps',version:'1'})
+@UseGuards(IdentityGuard,AccountGuard,PrivilegedGuard,AdminScopeGuard,AdminRateGuard,AdminReadAuditGuard)
+class MapSettingsController {
+ constructor(@Inject(MappingBudget) private readonly budget:MappingBudget){}
+ @Get() @Header('Cache-Control','no-store') @RequireAdminScope('integrations.read')
+ async status(){
+  const config=await this.budget.settings();
+  return {configured:!!config,enabled:!!config?.enabled};
+ }
+ @Post() @ApiBody({type:MapUpdate}) @RequireAdminScopes('integrations.read','governance.write')
+ save(@Req() request:ActorRequest,@Body(validated(MapUpdate)) input:MapUpdate){
+  return this.budget.update(request.identity.subject,input);
+ }
+}
+
+@Module({imports:[IdentityModule],controllers:[MapSettingsController,BusinessLocationController,LocationSearchController,WebMapLoadController,AdminLocationController],
  providers:[MappingBudget,BranchLocationService,AdminReadAuditGuard,{provide:PLACE_SEARCH,useClass:GooglePlaces}]})
 export class LocationModule {}

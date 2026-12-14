@@ -76,3 +76,12 @@ html[data-dark=true] .product-order :is(.faji-muted,.faji-price){color:#ffaca6}
 @media(min-width:760px){
  .connected [data-live-cart]{max-width:720px}
 }
+html[data-dark=true]:not([data-merchant]),html[data-dark=true]:not([data-merchant]) .connected:not(.merchant-shell){background:var(--app-canvas);color:var(--app-ink)}
+.app-pending.connected{padding:clamp(18px,4vw,40px);background:var(--app-canvas);color:var(--app-ink)}
+.app-pending.connected .connection-state{background:transparent;color:inherit;padding:0;margin:auto;border:0}
+.load-preview{display:grid;gap:18px;width:100%;text-align:left}
+.load-preview i{display:block;height:110px;border-radius:20px;background:var(--boot-bar,var(--app-line))}
+.load-preview i:first-child{width:42%;height:26px}
+.load-preview i:nth-child(2){height:clamp(140px,25vh,260px)}
+@media(prefers-reduced-motion:no-preference){.load-preview{animation:load-breathe 1.6s ease-in-out infinite alternate}}
+@keyframes load-breathe{to{opacity:.56}}

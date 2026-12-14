@@ -82,7 +82,10 @@ export function useWorkspace(initial: Identity) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     setBusinessId(read(key) ?? '');
-    setLight(read(key + ':theme') === 'light');
+    const appearance=read(key + ':theme') === 'light'?'light':'dark';
+    document.documentElement.dataset.merchant=appearance;
+    save('fajify:merchant-theme',appearance);
+    setLight(appearance==='light');
     setReady(true);
     let generation = 0;
     async function sync() {
@@ -139,6 +142,8 @@ export function useWorkspace(initial: Identity) {
     if (selectedBranch) save(branchKey, selectedBranch);
   }, [key, branchKey, businessId, selectedBranch]);
   function theme(value: boolean) {
+    document.documentElement.dataset.merchant=value?'light':'dark';
+    save('fajify:merchant-theme',value?'light':'dark');
     setLight(value);
     save(key + ':theme', value ? 'light' : 'dark');
   }
@@ -146,6 +151,7 @@ export function useWorkspace(initial: Identity) {
     choose(id ? { business: businessId, id } : undefined);
   }
   return {
+    ready,
     identity,
     memberships,
     businessId,
