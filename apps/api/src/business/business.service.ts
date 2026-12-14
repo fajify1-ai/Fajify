@@ -116,10 +116,37 @@ export class BusinessService {
      UNION ALL SELECT 1 FROM paid_holds WHERE branch_id=$1 AND status='held'
      UNION ALL SELECT 1 FROM business_event_config WHERE branch_id=$1 AND ends_at>now() LIMIT 1`,[branch]);
    if(open.rowCount)throw new ConflictException('Resolve outstanding orders, reservations, holds or events before deleting this branch.');
-   await c.query('UPDATE business_branches SET archived_at=now(),active=false WHERE id=$1',[branch]);
-   await c.query("UPDATE resource_memberships SET active=false WHERE resource_type='branch' AND resource_id=$1 AND active",[branch]);
+   await c.query('UPDATE business_branches SET active_before_archive=active,archived_at=clock_timestamp(),active=false WHERE id=$1',[branch]);
+   const revoked=await c.query(`UPDATE resource_memberships SET active=false WHERE resource_type='branch'
+    AND resource_id=$1 AND active RETURNING identity_subject`,[branch]);
+   if(revoked.rowCount)await c.query(`UPDATE resource_memberships m SET active=false WHERE m.resource_type='business'
+    AND m.resource_id=$1 AND m.role='staff' AND m.active AND m.identity_subject=ANY($2::text[])
+    AND NOT EXISTS (SELECT FROM resource_memberships a JOIN business_branches b ON b.id=a.resource_id
+      WHERE a.resource_type='branch' AND a.identity_subject=m.identity_subject AND a.role='staff'
+       AND a.active AND b.business_id=$1 AND b.archived_at IS NULL)`,[business,revoked.rows.map(r=>r.identity_subject)]);
    await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business.branch_archived',$2)",[subject,JSON.stringify({business,branch})]);
    return {archived:true};
+  });
+ }
+ async deletedBranches(subject:string,business:string){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,business,['owner'],undefined,true);
+   return (await c.query(`SELECT id,name,archived_at + interval '720 hours' AS restore_until,clock_timestamp() AS server_time
+    FROM business_branches WHERE business_id=$1 AND archived_at > clock_timestamp()-interval '720 hours'
+    ORDER BY archived_at DESC,id`,[business])).rows;
+  });
+ }
+ async restoreBranch(subject:string,business:string,branch:string){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,business,['owner'],undefined,true);
+   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text,91))',[business]);
+   const result=await c.query(`UPDATE business_branches SET archived_at=NULL,
+    active=coalesce(active_before_archive,false) AND NOT location_required,active_before_archive=NULL
+    WHERE business_id=$1 AND id=$2 AND archived_at > clock_timestamp()-interval '720 hours'
+    RETURNING id,active`,[business,branch]);
+   if(!result.rowCount)throw new NotFoundException('Branch unavailable or recovery period has ended.');
+   await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business.branch_restored',$2)",[subject,JSON.stringify({business,branch})]);
+   return result.rows[0];
   });
  }
  async branches(subject:string,businessId:string){

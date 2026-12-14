@@ -1018,5 +1018,15 @@
     "path": "businesses/{businessId}/branches/{branchId}/tickets/check-in",
     "method": "POST",
     "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/deleted-branches",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/restore",
+    "method": "POST",
+    "audience": "business"
   }
 ]

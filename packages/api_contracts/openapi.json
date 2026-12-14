@@ -11846,6 +11846,61 @@
           "merchant-finance"
         ]
       }
+    },
+    "/api/v1/businesses/{businessId}/deleted-branches": {
+      "get": {
+        "operationId": "BusinessController_deletedBranches_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-operations"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/restore": {
+      "post": {
+        "operationId": "BusinessController_restoreBranch_v1",
+        "parameters": [
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-operations"
+        ]
+      }
     }
   },
   "info": {

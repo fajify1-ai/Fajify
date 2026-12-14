@@ -86,6 +86,15 @@ type Request={identity:VerifiedIdentity};
 @RequireAccountType('business')
 export class BusinessController{
  constructor(@Inject(BusinessService)private readonly service:BusinessService){}
+ @Get('deleted-branches') @RequireResource('business','businessId','owner')
+ deletedBranches(@Req()r:Request,@Param('businessId')b:string){
+  return this.service.deletedBranches(r.identity.subject,b);
+ }
+ @Post('branches/:branchId/restore') @RequireResource('business','businessId','owner')
+ @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String})
+ restoreBranch(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string){
+  return this.service.restoreBranch(r.identity.subject,b,v);
+ }
  @Post('branches/located') @RequireResource('business','businessId','owner','manager')
  @ApiParam({name:'businessId',type:String}) @ApiBody({type:LocatedBranch})
  located(@Req()r:Request,@Param('businessId')b:string,@Body(new ValidationPipe({expectedType:LocatedBranch,whitelist:true,forbidNonWhitelisted:true,transform:true}))input:LocatedBranch){

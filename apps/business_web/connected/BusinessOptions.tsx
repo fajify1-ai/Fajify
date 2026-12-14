@@ -125,8 +125,7 @@ export function BusinessOptions({
             <p>
               All branches will go inactive immediately. Customers and staff
               will lose access. You can restore this business from Business
-              Management for 30 days. After that, only platform admins can view
-              its record.
+              Management within 30 days.
             </p>
             {error && <p role="alert">{error}</p>}
             <button disabled={busy} onClick={() => modal.current?.close()}>

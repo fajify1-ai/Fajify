@@ -1,5 +1,6 @@
 import {BranchLocationService} from '../src/location/location.service';
 import 'reflect-metadata';
+import {AdminInsightsService} from '../src/admin/admin-insights.service';
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -198,9 +199,34 @@ test('default and sole branch protection, atomic location review and archive iso
  assert.equal((await locations.view(owner,business,added.id)).approved.latitude,6.6);
  await assert.rejects(()=>merchant.archiveBranch(a,business,added.id,true),ForbiddenException);
  await assert.rejects(()=>merchant.archiveBranch(owner,business,added.id,false),BadRequestException);
+ await admin.query(`INSERT INTO resource_memberships(identity_subject,resource_type,resource_id,role,active)
+ VALUES($1,'business',$3,'staff',true),($1,'branch',$4,'staff',true),($2,'business',$3,'staff',true),
+ ($2,'branch',$4,'staff',true),($2,'branch',$5,'staff',true)`,[a,b,business,added.id,branch]);
  const deletes=await Promise.allSettled([remove(added.id),remove(added.id)]);
  assert.equal(deletes.filter(r=>r.status==='fulfilled').length,1);
  assert.equal((await merchant.branches(owner,business)).length,1);
  await assert.rejects(()=>manage.setBranch(owner,business,added.id,{active:true}),{status:404});
  await assert.rejects(()=>locations.view(owner,business,added.id),{status:404});
+
+ await assert.rejects(()=>merchant.branches(a,business),ForbiddenException);
+ assert.deepEqual((await merchant.branches(b,business)).map(row=>row.id),[branch]);
+ const insights=new AdminInsightsService(runtime);
+ assert.match((await insights.businessReport(business)).deletedBranches,/Second venue.*restorable/);
+ const restore=()=>merchant.restoreBranch(owner,business,added.id);
+ assert.equal((await merchant.deletedBranches(owner,business)).some(row=>row.id===added.id),true);
+ await assert.rejects(()=>merchant.deletedBranches(a,business),ForbiddenException);
+ await assert.rejects(()=>merchant.restoreBranch(a,business,added.id),ForbiddenException);
+ const restored=await Promise.allSettled([restore(),restore()]);
+ assert.equal(restored.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal((await merchant.branches(owner,business)).find(row=>row.id===added.id).active,true);
+ await manage.setBranch(owner,business,added.id,{active:false});
+ await remove(added.id);
+ await admin.query("UPDATE business_branches SET archived_at=now()-interval '719 hours' WHERE id=$1",[added.id]);
+ assert.equal((await restore()).active,false);
+ await remove(added.id);
+ await admin.query("UPDATE business_branches SET archived_at=now()-interval '720 hours' WHERE id=$1",[added.id]);
+ await assert.rejects(restore,{status:404});
+ assert.match((await insights.businessReport(business)).deletedBranches,/Second venue.*Deleted/);
+ assert.equal((await merchant.deletedBranches(owner,business)).some(row=>row.id===added.id),false);
+ assert.equal((await merchant.branches(owner,business)).length,1);
 });
