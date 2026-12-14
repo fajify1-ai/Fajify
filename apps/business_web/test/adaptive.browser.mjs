@@ -193,6 +193,10 @@ try {
     );
     await page.getByText('Light mode', { exact: false }).click();
     await capture('light-' + width);
+    await click('Help & Support');
+    await wait('Frequently asked questions');
+    await click('Back');
+    await button('Help & Support').waitFor();
     await page.reload();
     await wait('Active branch');
     assert.equal(

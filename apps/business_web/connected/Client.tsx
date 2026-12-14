@@ -17,8 +17,6 @@ import MenuView from './MenuView';
 import ServicesView from './ServicesView';
 import ReservationsView from './ReservationsView';
 import NavIcon from './NavIcon';
-import BusinessSettings from '../webapp/components/BusinessSettings';
-import HelpSupport from '../webapp/components/HelpSupport';
 import FajifyLogo from '../webapp/components/FajifyLogo';
 import {BusinessOptions} from './BusinessOptions';
 import DraftOnboarding from './DraftOnboarding';
@@ -86,9 +84,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
   }catch(e){setRequestError(e instanceof Error?e.message:'Application or evidence upload unavailable. Retry submission or complete the evidence in Verification.');}finally{setSubmitting(false);}
  }
  if(register)return <div className="connected"><DraftOnboarding application={correction??undefined} submitting={submitting} onComplete={apply} onBack={closeRegistration}/>{requestError&&<p role="alert" className="connection-state">{requestError} You can retry or return to Verification to complete any saved application.</p>}</div>;
- const palette=light?{bg:'#f6f6f8',surface:'#fff',ink:'#191919',muted:'#595961',border:'#dddde3',accent:'#FA3F38'}:{bg:'#0B0B0B',surface:'#191919',ink:'#F5F5F5',muted:'#A3A3A3',border:'#303030',accent:'#FA3F38'};
- if(tab==='Support')return <BusinessSettings businessName={businessName} palette={palette} detailTitle='Help & Support' onBack={()=>chooseTab('Settings')} onSelect={()=>{}}><HelpSupport palette={{surface:'#191919',ink:'#F5F5F5',muted:'#A3A3A3',border:'#303030'}}>{canManage&&businessId?<div className='connected merchant-home'><MerchantTools key={root} root={root} tab='Support'/></div>:null}</HelpSupport></BusinessSettings>;
- const special=['Settings','My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch'].includes(tab);
+ const special=['Support','Settings','My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch'].includes(tab);
  const detail=!!memberships.length&&['Profile','Gallery','Location','Hours','Finance','Verification'].includes(tab);
  const titles:Partial<Record<Tab,string>>={Profile:'Business Profile',Gallery:'Photos & Gallery',Location:'Location & Contact',Hours:'Opening Hours',Finance:'Payouts & Bank',Verification:'Business verification'};
  const dashboard=detail||special||['Home','Reservations','Orders','Menu','Services','Notifications'].includes(tab);
@@ -111,11 +107,19 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  </header>
  <div className={detail?"content venue-settings":"content"} key={special&&tab!=='Settings'?tab:businessId+':'+selectedBranch+':'+member?.role}><State error={memberships.length?business.error||branches.error:''} loading={Boolean(tab!=='Home'&&memberships.length&&(business.loading||branches.loading))} retry={()=>{business.reload();branches.reload();}}/>
  <nav className="merchant-nav" aria-label="Merchant navigation">{(['Home','Reservations','Orders','Menu','Services'] as Tab[]).map(value=><button key={value} aria-current={tab===value?'page':undefined} onClick={()=>chooseTab(value)}><NavIcon id={value==='Home'?'overview':value==='Reservations'?'tab2':value==='Orders'?'tab3':value==='Menu'?'tab4':'services'} active={tab===value} color={tab===value?'#D92D27':'#777'}/>{value}</button>)}</nav>
- <div className="merchant-page-heading"><div>{detail&&<small className="venue-title">{businessName}</small>}<h1>{(special||detail)&&<button className="workspace-back" aria-label="Back" onClick={()=>chooseTab(detail?'Settings':tab==='Settings'?'Business Management':['Identity verification','Personal profile'].includes(tab)?'My account':'Home')}>←</button>}{tab==='Settings'?'Business settings':tab==='Home'?'Dashboard':titles[tab]??tab}</h1>{tab==='Services'&&<p>Choose which fajify tools your business uses</p>}{tab==='Menu'&&<p>Manage availability and pricing</p>}{tab==='Orders'&&<p>Track every order from new to completed</p>}{tab==='Reservations'&&<p>Review and manage guest bookings</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat('en-NG',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</p>}</div></div>
+ <div className="merchant-page-heading"><div>{detail&&<small className="venue-title">{businessName}</small>}<h1>{(special||detail)&&<button className="workspace-back" aria-label="Back" onClick={()=>chooseTab(detail?'Settings':tab==='Settings'?'Business Management':['Identity verification','Personal profile','Support'].includes(tab)?'My account':'Home')}>←</button>}{tab==='Support'?'Help & Support':tab==='Settings'?'Business settings':tab==='Home'?'Dashboard':titles[tab]??tab}</h1>{tab==='Services'&&<p>Choose which fajify tools your business uses</p>}{tab==='Menu'&&<p>Manage availability and pricing</p>}{tab==='Orders'&&<p>Track every order from new to completed</p>}{tab==='Reservations'&&<p>Review and manage guest bookings</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat('en-NG',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</p>}</div></div>
 
  {tab==='Notifications'&&<BusinessNotifications key={identity.subject} onRead={()=>void notificationCount.refresh()} onReview={reviewNotification}/>}
  {tab==='Settings'&&business.data&&member&&<BusinessOptions key={businessId} id={businessId} name={businessName} owner={isOwner} manage={canManage} branch={!!selectedBranch} open={chooseTab}/>}
- {tab==='My account'&&<MyAccount light={light} theme={theme} unified={!!experienceHref} profile={()=>chooseTab('Personal profile')} verify={()=>chooseTab('Identity verification')}/>}
+ {tab==='My account'&&<MyAccount support={()=>chooseTab('Support')} light={light} theme={theme} unified={!!experienceHref} profile={()=>chooseTab('Personal profile')} verify={()=>chooseTab('Identity verification')}/>}
+ {tab==='Support'&&<section className="workspace-list account-help">
+  <article><h2>Frequently asked questions</h2>
+   <details><summary>How do I verify my business?</summary><p>Open Business Management, tap the three dots beside your business and choose Business verification. If rejected, review the feedback, edit your application and resubmit.</p></details>
+   <details><summary>Where can I update my personal details?</summary><p>Go to My account for Personal profile, Identity verification and Account security.</p></details>
+   <details><summary>Who can see my support requests?</summary><p>Requests are shared with owners and managers of the selected business and platform support. Keep passwords, verification codes and bank details out of messages.</p></details>
+  </article>
+  {canManage&&businessId?<div key={root}><h2>Support requests · {businessName}</h2><MerchantTools root={root} tab="Support"/></div>:<article><p>Business support requests are available to owners and managers. Select a business you manage to view its requests.</p></article>}
+ </section>}
  {tab==='Personal profile'&&<PersonalProfile/>}
  {tab==='Identity verification'&&<AccountVerification onSubmitted={()=>{kyc.reload();void notificationCount.refresh()}}/>}
  {(tab==='Business Management'||tab==='Switch business')&&<Portfolio key={tab+JSON.stringify(memberships)} members={memberships} version={version} current={businessId} switching={tab==='Switch business'} register={()=>{if(['pending','verified'].includes(kyc.data?.data.status??'')){location.hash='#onboarding';setRegister(true)}else chooseTab('Identity verification')}} open={(id,page)=>{setBusinessId(id);setBranchId('');chooseTab(page)}}/>}
