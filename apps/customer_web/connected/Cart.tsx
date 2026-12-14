@@ -52,6 +52,7 @@ export function AddToCart({
   );
 }
 export default function Cart({ navigate }: { navigate: NavigateFn }) {
+  const [addresses,setAddresses]=useState<Record<string,string>>({});
   const resource = useResource<{ data: Cart }>('customer/cart'),
     [updated, setUpdated] = useState<Cart | null>(null),
     [error, setError] = useState(''),
@@ -152,6 +153,7 @@ export default function Cart({ navigate }: { navigate: NavigateFn }) {
         'customer/cart/' + data.revision + '/orders',
         {
           branchId,
+          ...(addresses[branchId]!==undefined?{deliveryAddress:addresses[branchId].trim()}:{}),
           items: lines,
           requestKey: 'cart-' + data.revision + '-' + branchId,
         },
@@ -206,8 +208,7 @@ export default function Cart({ navigate }: { navigate: NavigateFn }) {
         payment: (
           <div className="connected-adapter">
             <p>
-              Place a separate pickup order for each branch. No payment is taken
-              here.
+              Pickup is standard. Participating branches can deliver at no extra charge. Simulated payment is available after placing your order.
             </p>
             {branches.map((branch) => {
               const quotes = data!.quotes.filter((q) => q.branch_id === branch);
@@ -218,12 +219,18 @@ export default function Cart({ navigate }: { navigate: NavigateFn }) {
                     data!.items.find((i) => i.catalogueId === q.id)!.quantity,
                 0,
               );
+              const delivery=addresses[branch]!==undefined;
               return (
+               <div className="faji-stack" key={branch}>
+                {quotes[0].merchant_delivery&&<label><input type="checkbox" checked={delivery} disabled={busy} onChange={e=>{
+                  const next={...addresses};if(e.target.checked)next[branch]='';else delete next[branch];setAddresses(next);
+                }}/> Delivery by {quotes[0].branch_name}</label>}
+                {delivery&&<label>Delivery address<textarea maxLength={300} value={addresses[branch]} disabled={busy} onChange={e=>setAddresses({...addresses,[branch]:e.target.value})}/></label>}
                 <button
                   className="faji-primary"
-                  key={branch}
                   disabled={
                     busy ||
+                    (delivery&&(!quotes[0].merchant_delivery||addresses[branch].trim().length<8))||
                     !data?.checkoutEnabled ||
                     !Number.isSafeInteger(total) ||
                     quotes.some((q) => q.currency !== quotes[0].currency)
@@ -233,6 +240,7 @@ export default function Cart({ navigate }: { navigate: NavigateFn }) {
                   Place order · {quotes[0].branch_name} ·{' '}
                   {money(total, quotes[0].currency)}
                 </button>
+               </div>
               );
             })}
           </div>

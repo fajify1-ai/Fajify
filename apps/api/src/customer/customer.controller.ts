@@ -57,6 +57,8 @@ export class CustomerController {
  orders(@Req() r:AuthenticatedRequest,@Query(body(PageQuery)) query:PageQuery){return this.service.orders(r.identity.subject,query);}
  @Get('orders/:id') @ApiOkResponse({type:OrderDetail}) @resourceId()
  orderDetail(@Req() r:AuthenticatedRequest,@Param('id',new ParseUUIDPipe()) id:string){return this.service.orderDetail(r.identity.subject,id);}
+ @Get('orders/:id/payment-state') @Header('Cache-Control','no-store') @resourceId()
+ paymentState(@Req() r:AuthenticatedRequest,@Param('id',new ParseUUIDPipe()) id:string){return this.service.orderPayment(r.identity.subject,id);}
  @Post('orders/:id/pickup-code') @Header('Cache-Control','no-store') @resourceId()
  @ApiCreatedResponse({schema:{type:'object',required:['code','expiresAt'],properties:{code:{type:'string'},expiresAt:{type:'string',format:'date-time'}}}})
  pickupCode(@Req() r:AuthenticatedRequest,@Param('id',new ParseUUIDPipe()) id:string){return this.service.pickupCode(r.identity,id);}

@@ -53,7 +53,8 @@ const adminRoutes=new Set([
  'GET /api/v1/admin/integrations/customers/{subject}/activity',
 ]);
 for(const [path,operations] of Object.entries(paths)){
- if(/ride|dispatch|delivery/.test(path))continue;
+ const rider=['/api/v1/customer/rides','/api/v1/customer/rides/quotes','/api/v1/customer/rides/{id}/cancellation','/api/v1/customer/rides/{id}/payment-intent'].includes(path);
+ if(/ride|dispatch|delivery/.test(path)&&!rider)continue;
  for(const method of Object.keys(operations)){
   if(!['get','post','put','patch','delete'].includes(method))continue;
   let audience=adminRoutes.has(method.toUpperCase()+' '+path)?'admin':

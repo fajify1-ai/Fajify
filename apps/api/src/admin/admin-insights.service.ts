@@ -121,7 +121,10 @@ export class AdminInsightsService {
   if(!found.rowCount)throw new NotFoundException('Business not found');
   const data=await this.pool.query(`
    SELECT
-    (SELECT count(*)::int FROM business_branches WHERE business_id=$1 AND active) AS "activeBranches",
+    (SELECT count(*)::int FROM business_branches WHERE business_id=$1 AND active AND EXISTS(SELECT FROM active_businesses WHERE id=$1)) AS "activeBranches",
+    (SELECT string_agg(name || ' (' || id::text || ') — ' ||
+      CASE WHEN archived_at <= now()-interval '720 hours' THEN 'Deleted' ELSE 'Inactive, restorable' END,
+      ' / ' ORDER BY archived_at DESC) FROM business_branches WHERE business_id=$1 AND archived_at IS NOT NULL) AS "deletedBranches",
     (SELECT string_agg(name || ' — ' || array_to_string(requested_services,', '), ' / ' ORDER BY name) FROM business_branches WHERE business_id=$1 AND active AND cardinality(requested_services)>0) AS "serviceRequests",
     (SELECT string_agg(name || ' — ' || array_to_string(paused_services,', '), ' / ' ORDER BY name) FROM business_branches WHERE business_id=$1 AND active AND cardinality(paused_services)>0) AS "pausedServices",
     (SELECT count(*)::int FROM business_orders WHERE business_id=$1 AND status='fulfilled') AS "fulfilledOrders",

@@ -1,8 +1,9 @@
 "use client";
+import {SocialOptions} from './social';
 import {useState,useEffect,type FormEvent} from 'react';
 import {authClient,authPost} from './client';
 import {passwordsMatch} from './password';
-export function AuthForm({mode,initialSecondFactor=false,returnTo='/dashboard',audience}:{mode:'login'|'register'|'recover'|'reset'|'phone'|'phone-reset';initialSecondFactor?:boolean;returnTo?:'/dashboard'|'/customer'|'/customer#home'|`/customer#inviteFriends/${string}`|'/business/dashboard'|'/business/dashboard#onboarding';audience?:'customer'|'business'}){
+export function AuthForm({mode,initialSecondFactor=false,returnTo='/dashboard',audience}:{mode:'login'|'register'|'recover'|'reset'|'phone'|'phone-reset';initialSecondFactor?:boolean;returnTo?:'/ride'|'/dashboard'|'/customer'|'/customer#home'|`/customer#inviteFriends/${string}`|'/business/dashboard'|'/business/dashboard#onboarding';audience?:'customer'|'business'}){
  const [resetToken,setResetToken]=useState('');
  const [termsAccepted,setTermsAccepted]=useState(false);
  const [email,setEmail]=useState('');
@@ -38,6 +39,7 @@ export function AuthForm({mode,initialSecondFactor=false,returnTo='/dashboard',a
  {(mfa||(mode==='phone'||mode==='phone-reset')&&sent)&&<p><label>{backup?'Recovery code':'Verification code'} <input name="code" autoComplete="one-time-code" required maxLength={128}/></label></p>}
  {!mfa&&mode==='login'&&<div className="auth-form-options"><a href="/recover">Forgot password?</a></div>}
  <button disabled={busy} type="submit">{busy?'Please wait…':'Continue'}</button><p role="status">{message}</p></form>
+ {audience&&!mfa&&(mode==='login'||mode==='register')&&<SocialOptions register={mode==='register'}/>}
  {mfa&&<button onClick={()=>setBackup(!backup)}>{backup?'Use authenticator':'Use recovery code'}</button>}
  <nav aria-label="Account"><a href="/login">Sign in</a> · <a href="/register">Register</a> · {mode!=='login'&&<> <a href="/recover">Forgot password</a> · </>}<a href="/phone-login">Phone sign-in</a> · <a href="/phone-recovery">Phone recovery</a></nav></main>;
 }

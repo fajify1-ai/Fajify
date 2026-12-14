@@ -637,7 +637,7 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
         {step === 6 && (
           <PrimaryBtn
             label={busy ? 'Finding plans…' : 'Show My Plans →'}
-            onClick={async () => { if (!recommend) { setStep(7); return } setBusy(true); setRequestError(''); try { setLivePlans(await recommend({occasion, guests:guestCount, location, budget, date:dateChoice, time:timeChoice, vibes})); setStep(7) } catch(e) { setRequestError(e instanceof Error ? e.message : 'Planning unavailable') } finally { setBusy(false) } }}
+            onClick={async () => { if (!recommend) { setStep(7); return } setBusy(true); setRequestError(''); try { setLivePlans(await recommend({occasion, guests:guestCount, location, budget:budgetFlex?'':budget, date:dateChoice, time:timeChoice, vibes})); setStep(7) } catch(e) { setRequestError(e instanceof Error ? e.message : 'Planning unavailable') } finally { setBusy(false) } }}
             disabled={vibes.length === 0 || busy}
           />
         )}

@@ -65,11 +65,11 @@ export function rankExperiences(input: PlanningPreferences, candidates: readonly
     if (location && !candidate.address.toLocaleLowerCase().includes(location)) continue;
     if (categories.size && !categories.has(candidate.category.toLocaleLowerCase())) continue;
     const total=amount(candidate.pricePerGuestMinor)*(candidate.pricingModel==='per_group'?1n:BigInt(input.guests));
-    if (total>budget) continue;
+    if (budget!==0n && total>budget) continue;
     // Prefer closer budget fit and earlier availability, but never relax hard constraints.
     const budgetFit=budget===0n ? 100 : Number((total*100n)/budget);
     const timeFit=Math.max(0,100-Math.floor(((starts-from)/(to-from))*100));
-    const reasons=['Within budget','Sufficient capacity','Available in requested window'];
+    const reasons=[budget===0n?'Flexible budget':'Within budget','Sufficient capacity','Available in requested window'];
     let score=budgetFit*2+timeFit;
     const semantic=(candidate.name+' '+(candidate.description??'')).toLocaleLowerCase();
     const occasion=input.occasion?.trim().toLocaleLowerCase();

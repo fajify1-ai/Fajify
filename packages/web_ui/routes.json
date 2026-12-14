@@ -610,6 +610,31 @@
     "audience": "customer"
   },
   {
+    "path": "customer/rides/quotes",
+    "method": "POST",
+    "audience": "customer"
+  },
+  {
+    "path": "customer/rides",
+    "method": "POST",
+    "audience": "customer"
+  },
+  {
+    "path": "customer/rides",
+    "method": "GET",
+    "audience": "customer"
+  },
+  {
+    "path": "customer/rides/{id}/cancellation",
+    "method": "POST",
+    "audience": "customer"
+  },
+  {
+    "path": "customer/rides/{id}/payment-intent",
+    "method": "POST",
+    "audience": "customer"
+  },
+  {
     "path": "customer/support-notifications",
     "method": "GET",
     "audience": "customer"
@@ -1013,5 +1038,30 @@
     "path": "admin/settings/maps",
     "method": "POST",
     "audience": "admin"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/tickets/check-in",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/deleted-branches",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/restore",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/simulated-payouts",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "customer/orders/{id}/payment-state",
+    "method": "GET",
+    "audience": "customer"
   }
 ]

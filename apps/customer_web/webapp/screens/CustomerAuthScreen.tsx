@@ -1,3 +1,4 @@
+import { SocialOptions } from "@faji/web-auth/social"
 import { useState } from "react"
 import { passwordsMatch } from "@faji/web-auth/password"
 import FajifyLogo from "../components/FajifyLogo"
@@ -9,7 +10,7 @@ type Props = {
   initialMode: AuthMode
   onBack: () => void
   onComplete: () => void
-  authenticate?: (mode: AuthMode, form: {name:string;email:string;phone:string;password:string;termsAccepted:boolean}) => Promise<void>
+  authenticate?: (mode: AuthMode, form: {name:string;email:string;phone:string;password:string;termsAccepted:boolean;rememberMe:boolean}) => Promise<void>
   onRecovery?: () => void
   businessExperience?: boolean
 }
@@ -26,6 +27,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
     phone: "",
     password: "",
   })
+  const [rememberMe,setRememberMe]=useState(false)
   const [termsAccepted,setTermsAccepted] = useState(false)
 
   const update = (field: keyof typeof form, value: string) =>
@@ -36,13 +38,13 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
     : "Save places, manage bookings, keep every ticket together and make plans without the back-and-forth."
 
   return (
-    <main data-connected-auth={authenticate ? true : undefined} className="grid min-h-screen bg-white font-[family-name:var(--font-ui)] lg:grid-cols-[1.18fr_1fr]">
+    <main data-account={businessExperience?"business":"customer"} data-form={mode} data-connected-auth={authenticate ? true : undefined} className="grid min-h-screen bg-white font-[family-name:var(--font-ui)] lg:grid-cols-[1.18fr_1fr]">
       {!authenticate && <p role="note" style={{position:"fixed",bottom:8,left:8,zIndex:9999,background:"white",color:"#363437",padding:"8px 12px",borderRadius:8,fontSize:12}}>Visual preview only · No account is created or signed in</p>}
       <section className={`relative hidden min-h-screen overflow-hidden lg:block ${businessExperience ? "bg-[#171717]" : "bg-[#171313]"}`}>
         <img
           src={businessExperience ? "/reference/d2aaaff55cdcccab.jpg" : "/reference/d8af0027ad38dbe5.jpg"}
           alt={businessExperience ? "A busy restaurant prepared for service" : "Friends enjoying an evening together"}
-          className="absolute inset-0 h-full w-full object-cover opacity-70"
+          fetchPriority="high" className="absolute inset-0 h-full w-full object-cover opacity-70"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-black/15" />
         <div className="absolute inset-x-0 bottom-0 p-12 text-white xl:p-16">
@@ -80,7 +82,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
           </div>
 
           <form
-            className="auth-credentials flex flex-col gap-4"
+            aria-busy={busy} className="auth-credentials flex flex-col gap-4"
             onSubmit={async (event) => {
               event.preventDefault()
               if(busy)return
@@ -92,7 +94,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
               if(!authenticate){onComplete();return}
               setBusy(true)
               try{
-                await authenticate(mode,{...form,termsAccepted})
+                await authenticate(mode,{...form,email:form.email.trim(),phone:form.phone.replace(/\s/g,""),termsAccepted,rememberMe})
               }catch(error){setError(error instanceof Error?error.message:'Sign-in unavailable. Please retry.')}finally{setBusy(false)}
             }}
           >
@@ -118,7 +120,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
                 autoComplete="email"
                 value={form.email}
                 onChange={(event) => update("email", event.target.value)}
-                placeholder="you@email.com"
+                placeholder={businessExperience?"you@business.com":"you@example.com"}
                 className="h-14 rounded-2xl border border-[#E4E4E4] bg-[#FAFAFA] px-4 text-sm font-medium outline-none focus:border-[#FA3F38]"
               />
             </label>
@@ -131,8 +133,8 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
                   required={!!authenticate}
                   pattern="\+[1-9][0-9]{6,14}"
                   value={form.phone}
-                  onChange={(event) => update("phone", event.target.value)}
-                  placeholder="+234 801 234 5678"
+                  onChange={(event) => update("phone", event.target.value.replace(/\s/g,""))}
+                  autoComplete="tel" title="Include country code, for example +2348012345678" placeholder="+2348012345678"
                   className="h-14 rounded-2xl border border-[#E4E4E4] bg-[#FAFAFA] px-4 text-sm font-medium outline-none focus:border-[#FA3F38]"
                 />
               </label>
@@ -153,7 +155,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
                     update("password", event.target.value)
                     if(error)setError('')
                   }}
-                  placeholder={mode === "register" ? "Create a password" : "Enter your password"}
+                  placeholder={mode === "register" ? "At least 12 characters" : "Enter your password"}
                   className="h-full min-w-0 flex-1 rounded-l-2xl border-0 bg-transparent px-4 pr-16 text-sm font-medium outline-none ring-0"
                 />
                 <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((shown) => !shown)} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg px-2 py-2 text-xs font-bold text-[#777477] outline-none hover:text-[#1A1A1A]">
@@ -185,7 +187,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
             {mode === "signin" && (
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2 text-xs font-semibold text-[#6F696A]">
-                  <input type="checkbox" className="h-4 w-4 accent-[#FA3F38]" />
+                  <input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)} className="h-4 w-4 accent-[#FA3F38]" />
                   Remember me
                 </label>
                 {onRecovery&&<button type="button" onClick={onRecovery} className="text-xs font-bold text-[#FA3F38]">Forgot password?</button>}
@@ -206,18 +208,22 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
             )}
 
             <button type="submit" disabled={busy} className="mt-2 h-14 rounded-2xl bg-[#FA3F38] text-sm font-black text-white transition hover:bg-[#E9352F]">
-              {busy?"Please wait…":mode === "signin" ? "Sign in" : "Create account"}
+              {busy?"Please wait…":mode === "signin" ? businessExperience?"Sign in to Business":"Sign in" : "Create account"}
             </button>
             {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
           </form>
+          {authenticate && <SocialOptions register={mode === "register"} />}
 
           <p className="mt-6 text-center text-sm font-medium text-[#777477]">
             {mode === "signin" ? "New to fajify?" : "Already have an account?"}
             <button
-              onClick={() => setMode(mode === "signin" ? "register" : "signin")}
+              type="button" disabled={busy} onClick={() => {
+                if(authenticate)window.location.assign((businessExperience?"/business":"")+(mode==="signin"?"/register":"/login"))
+                else setMode(mode === "signin" ? "register" : "signin")
+              }}
               className="ml-1.5 font-black text-[#FA3F38]"
             >
-              {mode === "signin" ? "Create an account" : "Sign in"}
+              {mode === "signin" ? businessExperience?"Register your business":"Create an account" : "Sign in"}
             </button>
           </p>
 

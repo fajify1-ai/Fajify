@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { platform } from '@faji/web-ui/client';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { platform, useResource } from '@faji/web-ui/client';
 import { LocationPicker, type Coordinates } from '@faji/web-ui/location';
 import type { MerchantRow } from '@faji/web-ui/types';
 import { BranchLocation } from './BranchLocation';
@@ -105,21 +105,40 @@ export function Branches({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('');
+  const deleted = useResource<{id:string; name:string; restore_until:string; server_time:string}[]>(owner ? root + '/deleted-branches' : null);
+  const [elapsed,setElapsed] = useState(0);
+  useEffect(()=>{
+    if(!deleted.data?.length)return;
+    const start=Date.now();
+    setElapsed(0);
+    const tick=()=>setElapsed(Date.now()-start);
+    const timer=setInterval(tick,1000);
+    return ()=>clearInterval(timer);
+  },[deleted.data]);
+  async function restore(id:string){
+    if(!owner || busy)return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try{
+      await platform(root+'/branches/'+id+'/restore',{});
+      deleted.reload();
+      refresh();
+    }catch(e){
+      setError(e instanceof Error?e.message:'Could not restore this branch.');
+      deleted.reload();
+    }finally{
+      setBusy(false);
+    }
+  }
+  const modal = useRef<HTMLDialogElement>(null);
+  const [target, setTarget] = useState<Branch | null>(null);
   async function change(
     b: Branch,
     input: Record<string, unknown>,
     remove = false,
   ) {
     if (busy) return;
-    if (
-      remove &&
-      !window.confirm(
-        'Delete ' +
-          b.name +
-          '? It will be removed from this business. Past transactions will be retained.',
-      )
-    )
-      return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -129,6 +148,7 @@ export function Branches({
         input,
         remove ? 'POST' : 'PATCH',
       );
+      if (remove) {modal.current?.close();deleted.reload();}
       setNotice(remove ? 'Branch deleted.' : 'Branch updated.');
       refresh();
     } catch (e) {
@@ -146,8 +166,23 @@ export function Branches({
           + Add branch
         </button>
       )}
-      {error && <p role="alert">{error}</p>}
+      <div className="business-options">
+        <dialog ref={modal} aria-labelledby="branch-delete-title"
+          onCancel={event=>{if(busy)event.preventDefault()}}
+          onClose={()=>{setTarget(null);setError('')}}>
+          <h2 id="branch-delete-title">Delete {target?.name}?</h2>
+          <p>This branch will go inactive immediately. Customers and staff will lose access to this branch. You can restore this branch from Manage Branches within 30 days.</p>
+          {target && error && <p role="alert">{error}</p>}
+          <button disabled={busy} onClick={()=>modal.current?.close()}>Cancel</button>
+          <button className="danger" disabled={busy || !target || !owner || rows.length<2 || !rows.some(b=>b.id===target.id && b.is_default===false)}
+            onClick={()=>target && void change(target,{confirmed:true},true)}>
+            {busy?'Deleting…':'Confirm deletion'}
+          </button>
+        </dialog>
+      </div>
+      {!target && error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
+      {!rows.some(b=>manage||b.active)&&<p role="status">{manage?'No branches yet. Add your first location.':'No active branches are assigned to you.'}</p>}
       {rows
         .filter((b) => manage || b.active)
         .map((b) => (
@@ -213,7 +248,11 @@ export function Branches({
                     <button
                       className="branch-delete"
                       disabled={busy}
-                      onClick={() => change(b, { confirmed: true }, true)}
+                      onClick={() => {
+                        setError('');
+                        setTarget(b);
+                        modal.current?.showModal();
+                      }}
                     >
                       Delete branch
                     </button>
@@ -223,6 +262,18 @@ export function Branches({
             )}
           </article>
         ))}
+      {owner && deleted.error && <p role="alert">Could not load deleted branches. <button onClick={deleted.reload}>Try again</button></p>}
+      {owner && deleted.data?.map(b=>{
+        const remaining=Date.parse(b.restore_until)-Date.parse(b.server_time)-elapsed;
+        if(remaining<=0 || rows.some(row=>row.id===b.id))return null;
+        const days=Math.ceil(remaining/86400000);
+        return <article key={b.id}>
+          <h2>{b.name}</h2>
+          <p>Inactive · {days===1?'Less than a day':days+' days'} left to restore</p>
+          <p>Restore by <time dateTime={b.restore_until}>{new Date(b.restore_until).toLocaleString()}</time>. Reassign staff after restoring.</p>
+          <button className="branch-primary" disabled={busy} onClick={()=>void restore(b.id)}>Restore branch</button>
+        </article>;
+      })}
     </section>
   );
 }

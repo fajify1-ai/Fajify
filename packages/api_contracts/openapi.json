@@ -11776,6 +11776,198 @@
           "mapping-settings"
         ]
       }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/tickets/check-in": {
+      "post": {
+        "operationId": "M5MerchantController_admit_v1",
+        "parameters": [
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestIdInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "status"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "checked_in",
+                        "redeemed"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-finance"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/deleted-branches": {
+      "get": {
+        "operationId": "BusinessController_deletedBranches_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-operations"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/restore": {
+      "post": {
+        "operationId": "BusinessController_restoreBranch_v1",
+        "parameters": [
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-operations"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/simulated-payouts": {
+      "post": {
+        "operationId": "M5MerchantController_simulatePayout_v1",
+        "parameters": [
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulationPayoutInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-finance"
+        ]
+      }
+    },
+    "/api/v1/customer/orders/{id}/payment-state": {
+      "get": {
+        "operationId": "CustomerController_paymentState_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "customer-workflows"
+        ]
+      }
     }
   },
   "info": {
@@ -12627,6 +12819,11 @@
       "CustomerOrderInput": {
         "type": "object",
         "properties": {
+          "deliveryAddress": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 300
+          },
           "branchId": {
             "type": "string",
             "format": "uuid"
@@ -13874,6 +14071,9 @@
       "WebCartQuote": {
         "type": "object",
         "properties": {
+          "merchant_delivery": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -13903,6 +14103,7 @@
           }
         },
         "required": [
+          "merchant_delivery",
           "id",
           "name",
           "branch_id",
@@ -18136,7 +18337,8 @@
               "ride",
               "addons",
               "delivery",
-              "loyalty"
+              "loyalty",
+              "merchant_delivery"
             ]
           },
           "enabled": {
@@ -18272,6 +18474,34 @@
         },
         "required": [
           "enabled"
+        ]
+      },
+      "GuestIdInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "SimulationPayoutInput": {
+        "type": "object",
+        "properties": {
+          "requestKey": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amountMinor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestKey",
+          "amountMinor"
         ]
       }
     }

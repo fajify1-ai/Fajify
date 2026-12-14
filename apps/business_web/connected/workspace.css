@@ -894,3 +894,49 @@
 [data-theme] :is(.premises-picker,.branch-form,.branch-list) :focus-visible {outline:3px solid var(--pin-link);outline-offset:2px}
 [data-theme] :is(.premises-picker,.branch-form,.branch-list) button:disabled {cursor:default;opacity:.65}
 [data-theme] .staff-list select {display:block;width:100%;margin-top:6px;font-size:16px;background:var(--pin-field);color:var(--pin-ink);padding:12px;border:1px solid var(--pin-edge);border-radius:12px}
+
+/* Guest admission and order handoff */
+.merchant-shell[data-theme] .guest-scanner,
+.merchant-shell[data-theme] .pickup-empty {
+  display:grid;gap:14px;min-width:0;width:100%;margin-inline:auto;
+  padding:clamp(16px,3vw,26px);border-radius:22px;
+  background:var(--pin-card);border:1px solid var(--pin-edge);color:var(--pin-ink);
+}
+.merchant-shell[data-theme] .pickup-empty {
+  --gold:#ffbb44;gap:6px;border-color:color-mix(in srgb,var(--gold) 34%,var(--pin-edge));
+  background:linear-gradient(110deg,#ef9c1012,transparent 75%),var(--pin-card);
+}
+.merchant-shell[data-theme=light] .pickup-empty{--gold:#8a4b00}
+.pickup-empty .order-heading,.guest-scanner .scan-toolbar {display:flex;align-items:center;gap:12px}
+.pickup-empty .order-heading h2,.guest-scanner .scan-toolbar strong{font-size:17px;flex:1;line-height:1.3}
+.pickup-clock{color:var(--gold);display:grid;place-items:center;background:#eda11d20;width:40px;height:40px;border-radius:14px}
+.merchant-shell[data-theme] .pickup-empty .order-heading button,
+.merchant-shell[data-theme] .guest-scanner .scan-toolbar button{
+  margin-left:auto;width:44px;height:44px;padding:0;border-radius:50%;font-size:24px;
+  border:1px solid var(--pin-edge);background:var(--pin-field);color:var(--pin-ink)
+}
+.merchant-shell[data-theme] .pickup-empty p,.merchant-shell[data-theme] .guest-scanner p{
+  font-size:14px;line-height:1.55;color:var(--pin-muted);margin:0;overflow-wrap:anywhere
+}
+@media(min-width:480px){.merchant-shell[data-theme] .pickup-empty p{padding-inline:52px}}
+.merchant-shell[data-theme] .guest-scanner{max-width:560px;text-align:center;margin-bottom:105px}
+.guest-scanner .scan-toolbar strong{text-align:left}
+.scan-window{position:relative;display:grid;place-items:center;width:min(100%,330px);aspect-ratio:1;margin:4px auto;border-radius:24px;overflow:hidden;background:#0b0b0b}
+.scan-window video{width:100%;height:100%;object-fit:cover;position:absolute}
+.scan-window:has(video)::after{
+  content:"";position:absolute;inset:9%;border-radius:18px;border:4px solid #ff534c;
+  mask:conic-gradient(at 18% 18%,transparent 0 75%,black 0) 0 0/50% 50% no-repeat,
+       conic-gradient(at 82% 18%,black 25%,transparent 0) 100% 0/50% 50% no-repeat,
+       conic-gradient(at 18% 82%,transparent 50%,black 0 75%,transparent 0) 0 100%/50% 50% no-repeat,
+       conic-gradient(at 82% 82%,transparent 25%,black 0 50%,transparent 0) 100% 100%/50% 50% no-repeat;
+}
+.scan-window:has([role=alert]){aspect-ratio:auto;padding:20px;background:var(--pin-field)}
+.guest-scanner form,.guest-scanner label{display:grid;gap:10px;min-width:0;text-align:left}
+.merchant-shell[data-theme] .guest-scanner :is(input,.camera-switch){
+  color:var(--pin-ink);background:var(--pin-field);border:1px solid var(--pin-edge);
+  padding:13px;border-radius:14px;width:100%;min-width:0;font-size:16px
+}
+.merchant-shell[data-theme] .guest-scanner p[role=alert]{color:var(--pin-link)}
+.guest-history{text-align:left;border-top:1px solid var(--pin-edge);padding-top:14px;display:grid;gap:8px}
+.merchant-shell[data-theme] .guest-history p[role=status]{color:#66db99}
+.merchant-shell[data-theme=light] .guest-history p[role=status]{color:#096537}

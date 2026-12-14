@@ -1,6 +1,6 @@
 'use client';
 import WalkIn from './WalkIn';
-import PickupVerifier from './PickupVerifier';
+import PickupVerifier, { paymentLabel } from './PickupVerifier';
 import { useRef, useState, useEffect } from 'react';
 import { money, platform, useResource } from '@faji/web-ui/client';
 import type { MerchantRow } from '@faji/web-ui/types';
@@ -28,6 +28,8 @@ const next: Record<string, [string, string]> = {
   ready: ['fulfilled', 'Complete'],
 };
 type Order = MerchantRow & {
+  delivery?:boolean;delivery_address?:string;
+  payment_state?:string|null;
   pickup_required?: boolean;
   pickup_verified_at?: string;
   items?: { name: string; quantity: number; unit_price_minor: string }[];
@@ -88,6 +90,8 @@ function OrderCard({
         </div>
         <span className="order-status">{labels[status] ?? 'Unknown'}</span>
       </div>
+      {order.delivery&&<p><strong>Branch delivery</strong> {order.delivery_address}</p>}
+      <p>{paymentLabel(order)}</p>
       <div className="order-footer">
         <strong>
           {order.total_minor != null
@@ -111,13 +115,13 @@ function OrderCard({
               {busy
                 ? 'Updating…'
                 : status === 'ready' && order.pickup_required
-                  ? 'Verify pickup'
+                  ? order.delivery?'Verify delivery':'Verify pickup'
                   : action[1]}
             </button>
           )}
           {status === 'fulfilled' && (
             <span className="order-completed">
-              {order.pickup_verified_at ? 'Pickup verified ✓' : 'Completed ✓'}
+              {order.pickup_verified_at ? order.delivery?'Delivery verified ✓':'Pickup verified ✓' : 'Completed ✓'}
             </span>
           )}
         </div>

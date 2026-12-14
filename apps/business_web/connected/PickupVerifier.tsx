@@ -3,9 +3,19 @@ import { useEffect, useRef, useState } from 'react';
 import { money, platform } from '@faji/web-ui/client';
 import type { MerchantRow } from '@faji/web-ui/types';
 
-type Ready = MerchantRow & { items?: { name: string; quantity: number }[] };
+export function paymentLabel(row:{payment_state?:string|null}){
+ switch(row.payment_state){
+  case 'simulated_paid':return 'Paid in simulation · No cash due';
+  case 'paid':return 'Payment confirmed';
+  case 'pending':return 'Payment pending · Wait for confirmation';
+  case 'failed':case 'cancelled':return 'Payment unsuccessful · Retry before pickup';
+  case null:return 'No online payment · Confirm collection before handoff';
+  default:return 'Payment unknown · Check before handoff';
+ }
+}
+type Ready = MerchantRow & { delivery?:boolean; payment_state?:string|null; items?: { name: string; quantity: number }[] };
 
-function Camera({ result }: { result: (value: string) => void }) {
+export function Camera({ result, label='Scan customer pickup QR' }: { label?:string; result: (value: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -60,7 +70,7 @@ function Camera({ result }: { result: (value: string) => void }) {
           } catch {
             if (!stopped) {
               stop();
-              setError('Could not scan. Enter the pickup code below.');
+              setError('Could not scan. Enter the code below.');
             }
           }
         };
@@ -78,7 +88,7 @@ function Camera({ result }: { result: (value: string) => void }) {
   return error ? (
     <p role="alert">{error}</p>
   ) : (
-    <video ref={video} muted playsInline aria-label="Scan customer pickup QR" />
+    <video ref={video} muted playsInline aria-label={label} />
   );
 }
 
@@ -149,21 +159,22 @@ export default function PickupVerifier({
   }
   return (
     <form
-      className="order-card pickup-verifier"
+      className={'order-card pickup-verifier'+(!orders.length?' pickup-empty':'')}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
       <div className="order-heading">
-        <h2>Verify pickup</h2>
-        <button disabled={busy} type="button" onClick={close}>
-          Close
+        {!orders.length&&<span className="pickup-clock" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>}
+        <h2>{orders.length?(order?.delivery?'Verify delivery':'Verify pickup'):'No pickups ready'}</h2>
+        <button disabled={busy} type="button" onClick={close} aria-label="Close pickup verification">
+          {orders.length?"Close":"×"}
         </button>
       </div>
       {!orders.length ? (
         <p role="status">
-          No customer orders are ready for pickup. Mark an order ready first.
+          Mark an order ready first. Then scan the customer’s QR code or enter their pickup code.
         </p>
       ) : (
         <>
@@ -210,7 +221,7 @@ export default function PickupVerifier({
             </div>
           )}
           <label>
-            Customer pickup code
+            {order?.delivery?'Delivery code':'Customer pickup code'}
             <input
               required
               disabled={busy}
@@ -228,7 +239,8 @@ export default function PickupVerifier({
               }
             />
           </label>
-          <p>Check the items and payment separately. Confirming the pickup completes this order.</p>
+          <p role="status">{order && paymentLabel(order)}</p>
+          <p>Confirming handoff completes the order.</p>
           <button
             className="faji-primary"
             disabled={!order || busy || !/^[A-F0-9]{16}$/.test(code)}

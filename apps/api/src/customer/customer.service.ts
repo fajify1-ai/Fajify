@@ -166,7 +166,9 @@ export class CustomerService {
   input={...input,branchId:input.branchId.toLowerCase(),items:input.items.map(line=>({catalogueId:line.catalogueId.toLowerCase(),quantity:line.quantity,expectedPriceMinor:line.expectedPriceMinor}))};
   if(new Set(input.items.map(i=>i.catalogueId)).size!==input.items.length)throw new BadRequestException('Duplicate catalogue items');
   return this.withAccountTransaction(identity,async c=>{
-   const canonical={cartRevision,branchId:input.branchId,items:[...input.items].sort((a,b)=>a.catalogueId.localeCompare(b.catalogueId))};
+   const address=input.deliveryAddress?.trim();
+   if(input.deliveryAddress!==undefined&&(!address||address.length<8||address.length>300))throw new BadRequestException('Enter a complete delivery address');
+   const canonical={cartRevision,...(address?{deliveryAddress:address}:{}),branchId:input.branchId,items:[...input.items].sort((a,b)=>a.catalogueId.localeCompare(b.catalogueId))};
    const retry=await this.retry(c,identity.subject,'order',input.requestKey,canonical);
    if(retry.id)return this.order(c,identity.subject,retry.id);
    if(cartRevision!==undefined){
@@ -178,6 +180,7 @@ export class CustomerService {
     await c.query('UPDATE web_carts SET items=$2,revision=revision+1,updated_at=now() WHERE subject=$1',[identity.subject,JSON.stringify(remaining)]);
    }
    const businessId=await this.eligibleBranch(c,input.branchId);
+   if(address&&!(await c.query('SELECT 1 FROM business_branches WHERE id=$1 AND business_id=$2 AND active AND merchant_delivery FOR SHARE',[input.branchId,businessId])).rowCount)throw new ConflictException('This branch does not offer delivery');
    const products=await c.query<{id:string;price_minor:string;currency:string}>(`SELECT id,price_minor::text,currency
     FROM business_catalogue WHERE branch_id=$1 AND business_id=$2 AND id=ANY($3::uuid[])
     AND kind='product' AND id IN (SELECT id FROM customer_catalogue) AND active AND published ORDER BY id FOR SHARE`,[input.branchId,businessId,input.items.map(i=>i.catalogueId)]);
@@ -191,8 +194,8 @@ export class CustomerService {
     total+=BigInt(product.price_minor)*BigInt(line.quantity);
    }
    if(total>9223372036854775807n)throw new BadRequestException('Order total overflow');
-   const created=await c.query(`INSERT INTO business_orders(business_id,branch_id,customer_subject,total_minor,currency)
-    VALUES($1,$2,$3,$4,$5) RETURNING id`,[businessId,input.branchId,identity.subject,total.toString(),products.rows[0].currency]);
+   const created=await c.query(`INSERT INTO business_orders(business_id,branch_id,customer_subject,total_minor,currency,delivery_address)
+    VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,[businessId,input.branchId,identity.subject,total.toString(),products.rows[0].currency,address??null]);
    const id=created.rows[0].id as string;
    for(const line of input.items)await c.query(`INSERT INTO business_order_items(business_id,branch_id,order_id,catalogue_id,quantity,unit_price_minor)
     VALUES($1,$2,$3,$4,$5,$6)`,[businessId,input.branchId,id,line.catalogueId,line.quantity,byId.get(line.catalogueId)!.price_minor]);
@@ -209,6 +212,16 @@ export class CustomerService {
  async orders(subject:string,input:PageQuery){
   const result=await this.pool.query(`SELECT ${order} FROM business_orders WHERE customer_subject=$1
    ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`,[subject,input.limit+1,input.offset]);return page(result.rows,input);
+ }
+ async orderPayment(subject:string,id:string){
+  const result=await this.pool.query(`SELECT o.delivery_address IS NOT NULL AS delivery,p.id AS "paymentIntentId",p.status,p.execution_mode AS mode,
+    EXISTS(SELECT FROM checkout_sessions s WHERE s.intent_id=p.id AND s.state='simulated') AS submitted
+    FROM business_orders o LEFT JOIN payment_order_links l ON l.order_id=o.id
+    LEFT JOIN payment_order_current n ON n.order_id=o.id
+    LEFT JOIN payment_intents p ON p.id=coalesce(n.intent_id,l.intent_id) AND p.customer_subject=o.customer_subject
+    WHERE o.id=$1 AND o.customer_subject=$2`,[id,subject]);
+  if(!result.rowCount)throw new NotFoundException('Order not found');
+  return result.rows[0];
  }
  async orderDetail(subject:string,id:string){return this.order(this.pool,subject,id);}
  async pickupCode(identity:VerifiedIdentity,id:string){

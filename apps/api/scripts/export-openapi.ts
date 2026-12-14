@@ -176,7 +176,15 @@ async function run(){
    if(path!=='/api/v1/business/onboarding'&&!retiredProviderRoutes.has(path)&&!path.startsWith('/api/auth/faji/')&&!path.startsWith('/api/v1/auth/')&&!M5_OPERATIONS.some(([owned])=>owned===path)&&!path.startsWith('/api/v1/customer/')&&!path.startsWith('/api/v1/discovery/')&&!WEB_COMPLETION_PATHS.includes(path)&&!isDeepStrictEqual(doc.paths[path],operation))
     throw new Error('Existing identity/merchant contract changed: '+path);
   for(const [name,schema] of Object.entries(previous.components?.schemas??{})){
-   if(name==='WishlistView'){
+   if(name==='CustomerOrderInput'||name==='ServiceSetting'){
+    const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
+    const old=JSON.parse(JSON.stringify(schema));
+    for(const shape of [current,old]){
+     if(name==='CustomerOrderInput')delete shape.properties.deliveryAddress;
+     else shape.properties.key.enum=shape.properties.key.enum.filter((key:string)=>key!=='merchant_delivery');
+    }
+    if(!isDeepStrictEqual(current,old))throw new Error('Legacy order or service fields changed');
+   }else if(name==='WishlistView'){
     const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
     if(current.properties?.media?.type!=='array'||current.properties.media.items?.$ref!=='#/components/schemas/PublicMediaView')throw new Error('Wishlist media contract is not concrete');
     delete current.properties.media;

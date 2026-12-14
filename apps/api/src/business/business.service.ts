@@ -1,3 +1,4 @@
+import {requireArrival} from '../business/arrival';
 import {createHash} from 'node:crypto';
 import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException} from '@nestjs/common';
 import {Pool,PoolClient} from 'pg';
@@ -64,15 +65,20 @@ export class BusinessService {
   return this.tx(async c=>{
    await this.authorized(c,subject,business,change?['owner','manager']:['owner','manager','staff'],branch,!change);
    if(change){
+    if(change.key==='merchant_delivery'){
+     const updated=await c.query('UPDATE business_branches SET merchant_delivery=$3 WHERE id=$1 AND business_id=$2 AND active',[branch,business,change.enabled]);
+     if(!updated.rowCount)throw new NotFoundException();
+    }else{
     const request=['delivery','loyalty'].includes(change.key);
     const field=request?'requested_services':'paused_services';
     const add=request?change.enabled:!change.enabled;
     const updated=await c.query(`UPDATE business_branches SET ${field}=CASE WHEN $4 THEN array_append(array_remove(${field},$3),$3) ELSE array_remove(${field},$3) END
       WHERE id=$1 AND business_id=$2 AND active`,[branch,business,change.key,add]);
     if(!updated.rowCount)throw new NotFoundException();
+    }
     await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business.services.changed',$2)",[subject,JSON.stringify({business,branch,...change})]);
    }
-   const result=await c.query(`SELECT b.name,b.paused_services AS paused,b.requested_services AS requested,
+   const result=await c.query(`SELECT b.name,b.merchant_delivery,b.paused_services AS paused,b.requested_services AS requested,
     (SELECT count(*)::int FROM business_orders WHERE branch_id=b.id AND status<>'cancelled' AND created_at>=now()-interval '7 days') AS orders,
     (SELECT count(*)::int FROM business_reservations r JOIN business_availability a ON a.id=r.availability_id
       JOIN business_catalogue i ON i.id=a.catalogue_id WHERE r.branch_id=b.id AND i.kind='service' AND r.status<>'cancelled' AND r.created_at>=now()-interval '30 days') AS bookings,
@@ -116,10 +122,37 @@ export class BusinessService {
      UNION ALL SELECT 1 FROM paid_holds WHERE branch_id=$1 AND status='held'
      UNION ALL SELECT 1 FROM business_event_config WHERE branch_id=$1 AND ends_at>now() LIMIT 1`,[branch]);
    if(open.rowCount)throw new ConflictException('Resolve outstanding orders, reservations, holds or events before deleting this branch.');
-   await c.query('UPDATE business_branches SET archived_at=now(),active=false WHERE id=$1',[branch]);
-   await c.query("UPDATE resource_memberships SET active=false WHERE resource_type='branch' AND resource_id=$1 AND active",[branch]);
+   await c.query('UPDATE business_branches SET active_before_archive=active,archived_at=clock_timestamp(),active=false WHERE id=$1',[branch]);
+   const revoked=await c.query(`UPDATE resource_memberships SET active=false WHERE resource_type='branch'
+    AND resource_id=$1 AND active RETURNING identity_subject`,[branch]);
+   if(revoked.rowCount)await c.query(`UPDATE resource_memberships m SET active=false WHERE m.resource_type='business'
+    AND m.resource_id=$1 AND m.role='staff' AND m.active AND m.identity_subject=ANY($2::text[])
+    AND NOT EXISTS (SELECT FROM resource_memberships a JOIN business_branches b ON b.id=a.resource_id
+      WHERE a.resource_type='branch' AND a.identity_subject=m.identity_subject AND a.role='staff'
+       AND a.active AND b.business_id=$1 AND b.archived_at IS NULL)`,[business,revoked.rows.map(r=>r.identity_subject)]);
    await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business.branch_archived',$2)",[subject,JSON.stringify({business,branch})]);
    return {archived:true};
+  });
+ }
+ async deletedBranches(subject:string,business:string){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,business,['owner'],undefined,true);
+   return (await c.query(`SELECT id,name,archived_at + interval '720 hours' AS restore_until,clock_timestamp() AS server_time
+    FROM business_branches WHERE business_id=$1 AND archived_at > clock_timestamp()-interval '720 hours'
+    ORDER BY archived_at DESC,id`,[business])).rows;
+  });
+ }
+ async restoreBranch(subject:string,business:string,branch:string){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,business,['owner'],undefined,true);
+   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text,91))',[business]);
+   const result=await c.query(`UPDATE business_branches SET archived_at=NULL,
+    active=coalesce(active_before_archive,false) AND NOT location_required,active_before_archive=NULL
+    WHERE business_id=$1 AND id=$2 AND archived_at > clock_timestamp()-interval '720 hours'
+    RETURNING id,active`,[business,branch]);
+   if(!result.rowCount)throw new NotFoundException('Branch unavailable or recovery period has ended.');
+   await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business.branch_restored',$2)",[subject,JSON.stringify({business,branch})]);
+   return result.rows[0];
   });
  }
  async branches(subject:string,businessId:string){
@@ -189,6 +222,7 @@ export class BusinessService {
    const previous=await c.query<{status:ReservationState;guests:number;availability_id:string}>('SELECT status,guests,availability_id FROM business_reservations WHERE id=$1 AND business_id=$2 AND branch_id=$3 FOR UPDATE',[id,businessId,branchId]);
    if(!previous.rowCount)throw new NotFoundException('Reservation not found');
    const from=previous.rows[0];if(!reservationNext[from.status].includes(to))throw new ConflictException('Illegal reservation transition');
+   if(to==='checked_in')await requireArrival(c,from.availability_id);
    if(to==='cancelled'){
     const paid=await c.query(`
      SELECT 1 FROM paid_holds h JOIN payment_intents p ON p.id=h.intent_id
@@ -238,7 +272,12 @@ export class BusinessService {
  async orders(subject:string,businessId:string,branchId:string){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
    return (await c.query(`SELECT o.id,o.business_id,o.branch_id,o.customer_subject,o.status,o.total_minor,o.currency,
-     o.created_at,o.updated_at,o.pickup_verified_at,
+     o.created_at,o.updated_at,o.pickup_verified_at,o.delivery_address IS NOT NULL AS delivery,
+     CASE WHEN o.status NOT IN ('fulfilled','cancelled') THEN o.delivery_address END AS delivery_address,
+     (SELECT CASE WHEN p.status='succeeded' AND p.execution_mode='simulated' THEN 'simulated_paid'
+       WHEN p.status='succeeded' THEN 'paid' ELSE p.status::text END
+      FROM payment_order_links l LEFT JOIN payment_order_current n ON n.order_id=l.order_id
+      JOIN payment_intents p ON p.id=coalesce(n.intent_id,l.intent_id) WHERE l.order_id=o.id) AS payment_state,
      EXISTS(SELECT 1 FROM customer_request_keys k WHERE k.resource_id=o.id AND k.operation='order') AS pickup_required,
      (SELECT json_agg(json_build_object('name',p.name,'quantity',i.quantity,'unit_price_minor',i.unit_price_minor::text)
        ORDER BY i.catalogue_id) FROM business_order_items i

@@ -1,3 +1,4 @@
+import { BusinessLoading } from './BusinessLoading';
 import { Recoverable } from './BusinessOptions';
 import { useEffect, useState } from 'react';
 import { platform } from '@faji/web-ui/client';
@@ -99,7 +100,7 @@ export function Portfolio({
         Portfolio unavailable. Try again
       </button>
     );
-  if (!cards) return <p role="status">Loading businesses…</p>;
+  if (!cards) return <section className="business-portfolio" aria-label="Business Management"><BusinessLoading variant="grid" label="Loading business totals"/><BusinessLoading variant="page" label="Loading business cards"/></section>;
   return (
     <section
       className={

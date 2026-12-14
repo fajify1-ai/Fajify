@@ -6,6 +6,7 @@
     "./client": "./client.ts",
     "./form": "./form.tsx",
     "./password": "./password.ts",
+    "./social": "./social.tsx",
     "./server": "./server.ts",
     "./proxy": "./proxy.ts",
     "./security": "./security.tsx",

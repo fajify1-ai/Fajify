@@ -1,7 +1,8 @@
 import 'reflect-metadata';
+import {BranchLocationService} from '../src/location/location.service';
 import {before,after,test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createHmac,randomUUID} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
 import {ConflictException,ForbiddenException,NotFoundException} from '@nestjs/common';
 import {assertDisposable} from '../../../packages/database/scripts/disposable-target';
@@ -68,7 +69,11 @@ before(async()=>{
  merchantId=(await admin.query("INSERT INTO business_onboarding(applicant_subject,display_name,status,reviewer_subject,reviewed_at) VALUES($1,'M6 Synthetic','approved','fixture-reviewer',now()) RETURNING id",[owner])).rows[0].id;
  await admin.query("INSERT INTO resource_memberships(identity_subject,resource_type,resource_id,role,active) VALUES($1,'business',$2,'owner',true)",[owner,merchantId]);
  branch=(await business.createBranch(owner,merchantId,{name:'M6 Lagos',address:'Lagos, Nigeria'})).id;
- await market.publicProfile(identity(owner),merchantId,branch,{summary:'Private anniversary experience',city:'Lagos',latitude:6.5244,longitude:3.3792});
+ const locations=new BranchLocationService(runtime);
+ const draft=await locations.save(owner,merchantId,branch,{revision:0,address:'Lagos, Nigeria',city:'Lagos',area:'Ikeja',landmark:'',latitude:6.5244,longitude:3.3792});
+ const submitted=await locations.submit(owner,merchantId,branch,draft.id,draft.revision);
+ await locations.decide('fixture-reviewer',submitted.id,{revision:submitted.revision,decision:'approved',reason:'Confirmed fixture location'});
+ await market.publicProfile(identity(owner),merchantId,branch,{summary:'Private anniversary experience'});
  component=(await business.createItem(owner,merchantId,branch,{name:'Private anniversary dining',kind:'service',priceMinor:0,published:true})).id;
  pack=(await business.createItem(owner,merchantId,branch,{name:'Private anniversary package',kind:'package',priceMinor:20000,published:true})).id;
  await management.replacePackage(owner,merchantId,branch,pack,[{catalogueId:component,quantity:1}]);
@@ -177,28 +182,26 @@ test('expired package holds restore every allocated component exactly once',asyn
  const released=await admin.query('SELECT released_at FROM package_component_holds WHERE hold_id=$1',[hold.id]);
  assert.equal(released.rows.length,1);assert.ok(released.rows[0].released_at);
 });
-test('provider-verified package capture issues one confirmed reservation without releasing component capacity',async()=>{
+test('simulated package capture issues one confirmed reservation without releasing component capacity',async()=>{
  const plan=await newPlan();
  const hold=await planning.bookingHold(identity(a),plan.id,{revision:plan.revision,availabilityId:packageSlot,expectedTotalMinor:'20000',guestName:'Paid Guest',requestKey:'m6-paid-package-0001'});
+ const previousMode=process.env.FAJI_PAYMENT_MODE;
+ process.env.FAJI_PAYMENT_MODE='simulated';
  const oldCallback=process.env.PAYMENT_CALLBACK_URL;
  try{
   process.env.PAYMENT_CALLBACK_URL='https://fixture.invalid/payment-callback';
   const payments=new PaymentsService(runtime,gateway,commerce,finance);
   const started=await commerce.checkout(identity(a),hold.paymentIntentId,'customer@example.invalid');
-  assert.equal(started.checkoutEnabled,true);
-  const intent=(await admin.query<{provider_reference:string;amount_minor:string}>(
-   'SELECT provider_reference,amount_minor::text FROM payment_intents WHERE id=$1',[hold.paymentIntentId])).rows[0];
-  const charge=fakeProvider.transactions.get(intent.provider_reference)??fakeProvider.charge(intent.provider_reference,Number(intent.amount_minor));
-  charge.status='success';charge.fees=15;
-  const raw=Buffer.from(JSON.stringify({event:'charge.success',data:{reference:intent.provider_reference}}));
-  const signature=createHmac('sha512',process.env.PAYSTACK_SECRET_KEY!).update(raw).digest('hex');
-  await Promise.all([payments.webhook(raw,signature),payments.webhook(raw,signature)]);
+  assert.equal(started.mode,'simulated');
+  assert.equal(started.checkoutEnabled,false);
+  await Promise.all([1,2].map(()=>payments.simulate('fixture-admin',hold.paymentIntentId,'succeeded')));
   const confirmed=(await admin.query('SELECT reservation_id,status FROM paid_holds WHERE id=$1',[hold.id])).rows[0];
   assert.equal(confirmed.status,'confirmed');assert.ok(confirmed.reservation_id);
   assert.equal((await admin.query('SELECT reserved FROM business_availability WHERE id=$1',[componentSlot])).rows[0].reserved,1);
   assert.equal((await admin.query('SELECT count(*)::int AS n FROM business_reservations WHERE id=$1',[confirmed.reservation_id])).rows[0].n,1);
   await assert.rejects(()=>customer.cancelReservation(identity(a),confirmed.reservation_id),ConflictException);
  }finally{
+  if(previousMode===undefined)delete process.env.FAJI_PAYMENT_MODE;else process.env.FAJI_PAYMENT_MODE=previousMode;
   if(oldCallback===undefined)delete process.env.PAYMENT_CALLBACK_URL;else process.env.PAYMENT_CALLBACK_URL=oldCallback;
  }
 });

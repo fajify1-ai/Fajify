@@ -98,6 +98,7 @@ test('Better Auth: native bearer and web cookie lifecycle, recovery and authoriz
  INSERT INTO customer_wishlist(customer_subject) VALUES('legacy-customer'),('legacy-ambiguous');
  INSERT INTO application_roles(identity_subject,role) VALUES('legacy-admin','platform-admin');`);
  await pool.query(readFileSync(resolve(__dirname,'../../../packages/database/migrations/0117_exclusive_account_types.sql'),'utf8'));
+ await pool.query(readFileSync(resolve(__dirname,'../../../packages/database/migrations/0127_business_retirement.sql'),'utf8'));
  const legacyTypes=await pool.query<{id:string;account_type:string|null;roles:string[]}>('SELECT u.id,u.account_type,coalesce(array_agg(r.role) FILTER(WHERE r.role IS NOT NULL),ARRAY[]::text[]) AS roles FROM auth_user u LEFT JOIN application_roles r ON r.identity_subject=u.id WHERE u.id LIKE $1 GROUP BY u.id ORDER BY u.id',['legacy-%']);
  assert.deepEqual(legacyTypes.rows.map(row=>[row.id,row.account_type,row.roles.sort()]),[
   ['legacy-admin','admin',['platform-admin']],

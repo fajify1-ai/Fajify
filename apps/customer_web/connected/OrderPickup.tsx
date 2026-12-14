@@ -11,6 +11,7 @@ export default function OrderPickup({
   id: string;
   status: string;
 }) {
+  const [delivery,setDelivery]=useState(false);
   const [state, setState] = useState(status);
   const [proof, setProof] = useState<Pickup>();
   const [busy, setBusy] = useState(false);
@@ -65,19 +66,20 @@ export default function OrderPickup({
   }
   return (
     <section className="customer-pickup" aria-label="Order pickup">
-      <h3 aria-live="polite">
+      <OrderPayment id={id} onDelivery={setDelivery} placed={state==='placed'}/>
+      {delivery&&<p>Delivery by the branch</p>}<h3 aria-live="polite">
         {state === 'fulfilled'
-          ? 'Order collected'
+          ? delivery?'Delivered':'Order collected'
           : state === 'cancelled'
             ? 'Order cancelled'
             : state === 'ready'
-              ? 'Ready for pickup'
+              ? delivery?'Ready for delivery':'Ready for pickup'
               : 'Order ' + state}
       </h3>
       {state === 'ready' ? (
         <>
           <p>
-            Show this code to staff only when collecting your order. A new code
+            Show this code only when you receive your order. A new code
             replaces the previous one.
           </p>
           {proof && !expired && (
@@ -98,17 +100,61 @@ export default function OrderPickup({
             {busy
               ? 'Getting code…'
               : proof
-                ? 'Get new pickup code'
-                : 'Show pickup code'}
+                ? delivery?'Get new delivery code':'Get new pickup code'
+                : delivery?'Show delivery code':'Show pickup code'}
           </button>
         </>
       ) : (
         state !== 'cancelled' &&
         state !== 'fulfilled' && (
-          <p>Your pickup code will be available when the order is ready.</p>
+          <p>Your {delivery?'delivery':'pickup'} code will be available when the order is ready.</p>
         )
       )}
       {error && <p role="alert">{error}</p>}
     </section>
   );
+}
+
+type PaymentState={delivery:boolean;paymentIntentId:string|null;status:string|null;mode:string|null;submitted:boolean};
+function OrderPayment({id,placed,onDelivery}:{id:string;placed:boolean;onDelivery:(delivery:boolean)=>void}){
+ const [payment,setPayment]=useState<PaymentState>();
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ const [revision,refresh]=useState(0);
+ const root='customer/orders/'+id;
+ useEffect(()=>{
+  let active=true;
+  const check=async()=>{
+   try{
+    const result=await platform<PaymentState>(root+'/payment-state');
+    if(active){setPayment(result);onDelivery(result.delivery)}
+   }catch{if(active)setPayment(undefined)}
+  };
+  void check();
+  const timer=placed?setInterval(()=>{if(!document.hidden)void check()},10000):undefined;
+  return ()=>{active=false;clearInterval(timer)};
+ },[root,placed,revision,onDelivery]);
+ if(!payment)return <button onClick={()=>refresh(v=>v+1)}>Refresh payment status</button>;
+ const retry=payment.status==='failed'||payment.status==='cancelled';
+ const submitted=payment.status==='pending'&&payment.submitted;
+ const paid=payment.status==='succeeded';
+ return <section>
+  <p aria-live="polite">{paid?(payment.mode==='simulated'?'Paid in simulation · No real charge':'Paid'):submitted?'Simulated payment awaiting confirmation':retry?'Payment unsuccessful':payment.status?'Payment pending':'No online payment'}</p>
+  {placed&&!paid&&!submitted&&(!payment.mode||payment.mode==='simulated')&&<form onSubmit={async e=>{
+   e.preventDefault();
+   if(busy)return;
+   const email=new FormData(e.currentTarget).get('email');
+   setBusy(true);setError('');
+   try{
+    const intent=retry?await platform<PaymentState>(root+'/payment-retry',{requestKey:'retry-'+payment.paymentIntentId,previousPaymentIntentId:payment.paymentIntentId}):
+     payment.paymentIntentId?payment:await platform<PaymentState>(root+'/payment-intent',{requestKey:'pickup-'+id});
+    await platform('customer/payments/'+intent.paymentIntentId+'/checkout',{email});
+   }catch(e){setError(e instanceof Error?e.message:'Refresh your payment status and retry.')}
+   finally{refresh(v=>v+1);setBusy(false)}
+  }}>
+   <label>Receipt email<input type="email" required name="email" autoComplete="email"/></label>
+   <button disabled={busy}>{busy?'Submitting…':retry?'Retry simulated payment':'Pay in simulation'}</button>
+  </form>}
+  {error&&<p role="alert">{error}</p>}
+ </section>
 }
