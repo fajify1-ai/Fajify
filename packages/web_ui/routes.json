@@ -988,5 +988,15 @@
     "path": "businesses/{businessId}/settlement-summary",
     "method": "GET",
     "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/located",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/archive",
+    "method": "POST",
+    "audience": "business"
   }
 ]

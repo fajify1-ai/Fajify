@@ -180,3 +180,27 @@ test('public branch edits preserve approved coordinates and publish photos and h
  assert.equal(venue.brandImages.photo1,undefined);
  assert.equal(venue.hours[0].closesMinute,1440);
 });
+
+test('default and sole branch protection, atomic location review and archive isolation',async()=>{
+ const remove=(id:string)=>merchant.archiveBranch(owner,business,id,true);
+ await assert.rejects(()=>remove(branch),ConflictException);
+ const locations=new BranchLocationService(runtime);
+ const added=await merchant.createBranch(owner,business,{name:'Second venue',address:'New street',city:'Lagos',area:'Ikeja',landmark:'Park',latitude:6.6,longitude:3.34});
+ assert.equal(added.active,false);
+ assert.equal(added.address,null);
+ assert.equal((await merchant.branches(owner,business))[0].id,branch);
+ await assert.rejects(()=>remove(branch),ConflictException);
+ await assert.rejects(()=>manage.setBranch(owner,business,added.id,{active:true}),{status:404});
+ const review=(await locations.view(owner,business,added.id)).proposal!;
+ assert.equal(review.status,'pending');
+ await locations.decide('synthetic-reviewer',review.id,{revision:review.revision,decision:'approved',reason:'Confirmed second premises'});
+ assert.equal((await merchant.branches(owner,business)).find(row=>row.id===added.id).active,true);
+ assert.equal((await locations.view(owner,business,added.id)).approved.latitude,6.6);
+ await assert.rejects(()=>merchant.archiveBranch(a,business,added.id,true),ForbiddenException);
+ await assert.rejects(()=>merchant.archiveBranch(owner,business,added.id,false),BadRequestException);
+ const deletes=await Promise.allSettled([remove(added.id),remove(added.id)]);
+ assert.equal(deletes.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal((await merchant.branches(owner,business)).length,1);
+ await assert.rejects(()=>manage.setBranch(owner,business,added.id,{active:true}),{status:404});
+ await assert.rejects(()=>locations.view(owner,business,added.id),{status:404});
+});

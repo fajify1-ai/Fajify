@@ -1,6 +1,7 @@
+import {BranchLocationInput} from "../location/location.dto";
 import {Body,Controller,Get,Inject,Param,Patch,Post,Req,UseGuards,ParseUUIDPipe,ValidationPipe} from '@nestjs/common';
 import {ApiParam,ApiCreatedResponse,ApiBearerAuth,ApiTags,ApiProperty,ApiPropertyOptional,ApiBody} from '@nestjs/swagger';
-import {IsArray,ArrayMaxSize,ArrayMinSize,IsBoolean,IsEmail,IsIn,IsInt,IsISO8601,IsOptional,IsString,IsUUID,Length,Matches,Max,Min,ValidateNested} from 'class-validator';
+import {IsArray,ArrayMaxSize,ArrayMinSize,Equals,IsBoolean,IsEmail,IsIn,IsInt,IsISO8601,IsOptional,IsString,IsUUID,Length,Matches,Max,Min,ValidateNested} from 'class-validator';
 import {Type} from 'class-transformer';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
@@ -8,6 +9,13 @@ import {ResourceGuard,RequireResource} from '../auth/resource.guard';
 import {RequireAccountType} from '../auth/account-type.policy';
 import {BusinessService} from './business.service';
 import type {VerifiedIdentity} from '../auth/identity.types';
+class LocatedBranch extends BranchLocationInput {
+ @ApiProperty({type:String}) @IsString() @Length(2,120) name!:string;
+ @ApiProperty({type:String}) @IsEmail() @Length(3,254) contactEmail!:string;
+}
+class ArchiveBranch {
+ @ApiProperty({type:Boolean}) @Equals(true) confirmed!:boolean;
+}
 class BranchInput{
  @ApiProperty({type:String}) @IsString() @Length(2,120) name!:string;
  @ApiPropertyOptional({type:String}) @IsOptional() @IsEmail() contactEmail?:string;
@@ -78,6 +86,16 @@ type Request={identity:VerifiedIdentity};
 @RequireAccountType('business')
 export class BusinessController{
  constructor(@Inject(BusinessService)private readonly service:BusinessService){}
+ @Post('branches/located') @RequireResource('business','businessId','owner','manager')
+ @ApiParam({name:'businessId',type:String}) @ApiBody({type:LocatedBranch})
+ located(@Req()r:Request,@Param('businessId')b:string,@Body(new ValidationPipe({expectedType:LocatedBranch,whitelist:true,forbidNonWhitelisted:true,transform:true}))input:LocatedBranch){
+  return this.service.createBranch(r.identity.subject,b,input);
+ }
+ @Post('branches/:branchId/archive') @RequireResource('business','businessId','owner')
+ @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String}) @ApiBody({type:ArchiveBranch})
+ archive(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:ArchiveBranch,whitelist:true,forbidNonWhitelisted:true,transform:true}))input:ArchiveBranch){
+  return this.service.archiveBranch(r.identity.subject,b,v,input.confirmed);
+ }
  @Post('branches') @RequireResource('business','businessId','owner','manager')
  @ApiBody({type:BranchInput})
  branch(@Req()r:Request,@Param('businessId')b:string,@Body(new ValidationPipe({expectedType:BranchInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:BranchInput){return this.service.createBranch(r.identity.subject,b,i);}

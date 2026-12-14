@@ -86,13 +86,45 @@ export class BusinessService {
    return result.rows[0];
   });
  }
- async createBranch(subject:string,businessId:string,input:{name:string;contactEmail?:string;address?:string;timezone?:string}){
-  return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager'],undefined,true);
-   const r=await c.query("INSERT INTO business_branches(business_id,name,contact_email,address,timezone) VALUES($1,$2,$3,$4,$5) RETURNING *",[businessId,input.name.trim(),input.contactEmail??null,input.address??null,input.timezone??'Africa/Lagos']);return r.rows[0];});
+ async createBranch(subject:string,businessId:string,input:{name:string;contactEmail?:string;address?:string;timezone?:string;latitude?:number;longitude?:number;city?:string;area?:string;landmark?:string}){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,businessId,['owner','manager'],undefined,true);
+   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text,91))',[businessId]);
+   const located=input.latitude!==undefined;
+   if(located&&(!input.address?.trim()||!input.city?.trim()||!input.area?.trim()))throw new BadRequestException('Complete the branch address');
+   const r=await c.query(`INSERT INTO business_branches(business_id,name,contact_email,address,timezone,is_default,active,location_required)
+    VALUES($1,$2,$3,$4,$5,NOT EXISTS(SELECT FROM business_branches WHERE business_id=$1 AND archived_at IS NULL),NOT $6::boolean,$6) RETURNING *`,
+    [businessId,input.name.trim(),input.contactEmail??null,located?null:input.address??null,input.timezone??'Africa/Lagos',located]);
+   if(located){
+    const {latitude,longitude,address,city,area,landmark}=input;
+    await c.query(`INSERT INTO branch_location_reviews(business_id,branch_id,proposed,previous,status,author,submitted_at)
+      VALUES($1,$2,$3,'{}','pending',$4,now())`,[businessId,r.rows[0].id,JSON.stringify({latitude,longitude,address,city,area,landmark}),subject]);
+   }
+   return r.rows[0];
+  });
+ }
+ async archiveBranch(subject:string,business:string,branch:string,confirmed:boolean){
+  if(confirmed!==true)throw new BadRequestException('Confirm branch deletion');
+  return this.tx(async c=>{
+   await this.authorized(c,subject,business,['owner'],undefined,true);
+   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text,91))',[business]);
+   const current=await c.query('SELECT is_default FROM business_branches WHERE business_id=$1 AND id=$2 AND archived_at IS NULL FOR UPDATE',[business,branch]);
+   if(!current.rowCount)throw new NotFoundException('Branch unavailable');
+   if(current.rows[0].is_default||!(await c.query('SELECT 1 FROM business_branches WHERE business_id=$1 AND id<>$2 AND archived_at IS NULL LIMIT 1',[business,branch])).rowCount)throw new ConflictException('The default or only branch must be kept.');
+   const open=await c.query(`SELECT 1 FROM business_orders WHERE branch_id=$1 AND status NOT IN ('fulfilled','cancelled')
+     UNION ALL SELECT 1 FROM business_reservations WHERE branch_id=$1 AND status NOT IN ('completed','cancelled')
+     UNION ALL SELECT 1 FROM paid_holds WHERE branch_id=$1 AND status='held'
+     UNION ALL SELECT 1 FROM business_event_config WHERE branch_id=$1 AND ends_at>now() LIMIT 1`,[branch]);
+   if(open.rowCount)throw new ConflictException('Resolve outstanding orders, reservations, holds or events before deleting this branch.');
+   await c.query('UPDATE business_branches SET archived_at=now(),active=false WHERE id=$1',[branch]);
+   await c.query("UPDATE resource_memberships SET active=false WHERE resource_type='branch' AND resource_id=$1 AND active",[branch]);
+   await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business.branch_archived',$2)",[subject,JSON.stringify({business,branch})]);
+   return {archived:true};
+  });
  }
  async branches(subject:string,businessId:string){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],undefined,true);const permissions=await c.query("SELECT role FROM resource_memberships WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2 AND active AND role IN ('owner','manager') LIMIT 1",[subject,businessId]);
-   return (await c.query(permissions.rowCount?'SELECT * FROM business_branches WHERE business_id=$1 ORDER BY created_at,id':"SELECT b.* FROM business_branches b JOIN resource_memberships m ON m.resource_type='branch' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active AND m.role='staff' WHERE b.business_id=$1 ORDER BY b.created_at,b.id",permissions.rowCount?[businessId]:[businessId,subject])).rows;});
+   return (await c.query(permissions.rowCount?'SELECT * FROM business_branches WHERE business_id=$1 AND archived_at IS NULL ORDER BY is_default DESC,created_at,id':"SELECT b.* FROM business_branches b JOIN resource_memberships m ON m.resource_type='branch' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active AND m.role='staff' WHERE b.business_id=$1 AND b.archived_at IS NULL ORDER BY b.is_default DESC,b.created_at,b.id",permissions.rowCount?[businessId]:[businessId,subject])).rows;});
  }
  async saveMenu(subject:string,business:string,branch:string,input:{requestKey:string;id?:string;name:string;description:string;category:string;photo:string;priceMinor:number;published:boolean;kind:string}){
   return this.tx(async c=>{

@@ -58,6 +58,10 @@ export class BusinessApprovalService {
    await client.query(`INSERT INTO resource_memberships(identity_subject,resource_type,resource_id,role,active)
     VALUES($1,'business',$2::uuid,'owner',true)
     ON CONFLICT(identity_subject,resource_type,resource_id,role) DO UPDATE SET active=true`,[subject,row.rows[0].id]);
+   if(submission){
+    const {businessName,business,contact}=submission.snapshot;
+    await client.query('INSERT INTO business_branches(business_id,name,address,contact_email,is_default,registered_location) VALUES($1,$2,$3,$4,true,true)',[row.rows[0].id,businessName,business.address,contact.email]);
+   }
    if(submission)await client.query('INSERT INTO web_business_submissions(application_id,subject,draft_revision,content_hash,snapshot) VALUES($1,$2,$3,$4,$5)',[row.rows[0].id,subject,draftRevision,submission.hash,JSON.stringify(submission.snapshot)]);
    await client.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business_applied',$2)",[subject,row.rows[0].id]);
    await client.query('COMMIT');
@@ -101,6 +105,7 @@ export class BusinessApprovalService {
     if(draft.rows[0]?.revision!==draftRevision)throw new ConflictException('Draft changed. Reload before submitting.');
     const snapshot=applicationSnapshot(draft.rows[0].data);
     displayName=snapshot.businessName;
+    await client.query('UPDATE business_branches SET name=$2,address=$3,contact_email=$4 WHERE business_id=$1 AND is_default AND registered_location',[id,displayName,snapshot.business.address,snapshot.contact.email]);
     const json=JSON.stringify(snapshot);
     await client.query(`INSERT INTO web_business_submissions(application_id,subject,draft_revision,content_hash,snapshot)
      VALUES($1,$2,$3,$4,$5) ON CONFLICT(application_id) DO UPDATE SET draft_revision=EXCLUDED.draft_revision,
@@ -133,21 +138,15 @@ export class BusinessApprovalService {
     const snapshot=(await client.query<{snapshot:ReturnType<typeof applicationSnapshot>}>('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[id])).rows[0]?.snapshot;
     if(snapshot){
      const point=optionalCoordinates(snapshot.location.latitude,snapshot.location.longitude);
+     const setupBranch=(await client.query(`SELECT id,address FROM business_branches
+      WHERE business_id=$1 AND archived_at IS NULL AND (registered_location OR lower(trim(address))=lower(trim($2)))
+      ORDER BY registered_location DESC,is_default DESC,created_at,id LIMIT 1 FOR UPDATE`,[id,snapshot.business.address])).rows[0];
+     await client.query('UPDATE business_branches SET is_default=false WHERE business_id=$1 AND is_default',[id]);
+     const branchId=setupBranch?.id??(await client.query('INSERT INTO business_branches(business_id,name,address,contact_email) VALUES($1,$2,$3,$4) RETURNING id',[id,snapshot.businessName,snapshot.business.address,snapshot.contact.email])).rows[0].id;
+     await client.query('UPDATE business_branches SET is_default=true,registered_location=true WHERE id=$1',[branchId]);
      if(point.latitude!==undefined&&point.longitude!==undefined){
-      const branches=(await client.query<{id:string;address:string|null;active:boolean}>(
-       'SELECT id,address,active FROM business_branches WHERE business_id=$1 ORDER BY id FOR UPDATE',[id])).rows;
-      const sameAddress=branches.filter(branch=>branch.active&&branch.address?.trim().toLowerCase()===snapshot.business.address.trim().toLowerCase());
-      const setupBranch=sameAddress.length===1?sameAddress[0]:branches.length===1&&branches[0].active&&!branches[0].address?.trim()?branches[0]:undefined;
-      let branchId:string|undefined;
-      if(setupBranch){
-       const existing=(await client.query(`SELECT 1 FROM business_public_profiles WHERE branch_id=$1 AND (city IS NOT NULL OR latitude IS NOT NULL OR longitude IS NOT NULL)
-        UNION ALL SELECT 1 FROM branch_location_reviews WHERE branch_id=$1 AND status IN ('draft','pending','approved') LIMIT 1`,[setupBranch.id])).rowCount;
-       if(!existing)branchId=setupBranch.id;
-      }else if(!branches.length){
-       branchId=(await client.query<{id:string}>(`INSERT INTO business_branches(business_id,name,address,contact_email)
-        VALUES($1,$2,$3,$4) RETURNING id`,[id,snapshot.businessName,snapshot.business.address,snapshot.contact.email])).rows[0].id;
-      }
-      if(branchId){
+      if(!(await client.query("SELECT 1 FROM branch_location_reviews WHERE branch_id=$1 AND status='approved'",[branchId])).rowCount){
+       await client.query("UPDATE branch_location_reviews SET status='rejected',reviewer=$2,reason='Superseded by business verification',decided_at=now() WHERE branch_id=$1 AND status IN ('draft','pending')",[branchId,actor]);
        const location={address:snapshot.business.address,city:snapshot.location.city,area:snapshot.location.area,
         landmark:snapshot.location.landmark,latitude:point.latitude,longitude:point.longitude};
        const previous={address:setupBranch?.address??null,city:null,area:'',landmark:'',latitude:null,longitude:null};

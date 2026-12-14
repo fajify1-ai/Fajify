@@ -15,11 +15,12 @@ export function BranchLocation({branch}:{branch:string}){
  </BusinessState>;
 }
 function LocationForm({path,data,reload}:{path:string;data:BranchView;reload:()=>void}){
+ const [pending,setPending]=useState(false);
  const [point,setPoint]=useState<Coordinates|null>(()=>isCoordinate(data.proposal?.proposed)?data.proposal.proposed:isCoordinate(data.approved as Location)?data.approved as Location:null);
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
- const proposal=data.proposal,initial=proposal?.proposed??data.approved;
+ const proposal=data.proposal,initial=proposal?.proposed??(data.history[0]?.status==="rejected"?data.history[0].proposed:data.approved);
  async function save(form:HTMLFormElement,submit:boolean){
-  if(!point){setMessage('Confirm the location pin first.');return;}
+  if(!point||pending){setMessage('Confirm the location pin first.');return;}
   setBusy(true);setMessage('');
   const fields=new FormData(form);
   try{
@@ -44,10 +45,10 @@ function LocationForm({path,data,reload}:{path:string;data:BranchView;reload:()=
     <label>City<input name="city" required maxLength={120} defaultValue={initial.city??''}/></label>
     <label>LGA / Area<input name="area" required maxLength={120} defaultValue={initial.area??''}/></label>
     <label>Closest landmark<input name="landmark" maxLength={300} defaultValue={initial.landmark??''}/></label>
-    <LocationPicker value={point} onChange={setPoint} lookup={input=>platform('business/onboarding/location-search',input)}/>
+    <LocationPicker address={initial.address} onPending={setPending} value={point} onChange={setPoint} lookup={input=>platform('business/onboarding/location-search',input)}/>
     <div className="flex flex-wrap gap-2">
-     <button className="faji-outline" type="submit" disabled={busy||!point}>Save draft</button>
-     <button className="faji-primary" type="submit" value="submit" disabled={busy||!point}>Submit for review</button>
+     <button className="faji-outline" type="submit" disabled={busy||!point||pending}>Save draft</button>
+     <button className="faji-primary" type="submit" value="submit" disabled={busy||!point||pending}>Submit for review</button>
     </div>
     {message&&<p role="alert">{message}</p>}
    </form>}

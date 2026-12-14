@@ -27,7 +27,20 @@ try{
  }else{
   await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();
   await page.getByRole('button',{name:'Business Management',exact:true}).click();await page.getByRole('button',{name:/^Options for /}).first().click();await page.getByRole('button',{name:'Manage branches',exact:true}).click();
-  await page.getByLabel('Branch name',{exact:true}).fill('Browser Verification Branch');await page.getByLabel('Address',{exact:true}).fill('Disposable Lagos address');await page.getByLabel('Contact email',{exact:true}).fill(email);await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByRole('heading',{name:'Location',exact:true}).waitFor();
+  await page.getByText('+ Add branch',{exact:true}).click();
+  for (const [label,value] of Object.entries({
+    'Branch name':'Lekki','Address':'Lekki, Lagos','Contact email':email,
+    'City':'Lagos','LGA / Area':'Lekki'
+  })) await page.getByLabel(label,{exact:true}).fill(value);
+  await page.getByText('Enter coordinates',{exact:true}).click();
+  await page.getByLabel('Latitude').fill('6.52');
+  await page.getByLabel('Longitude').fill('3.34');
+  await page.getByText('Use coordinates',{exact:true}).click();
+  const create=page.getByText('Create branch and submit location',{exact:true});
+  assert.ok(await create.isDisabled());
+  await page.getByText('Confirm location',{exact:true}).click();
+  await create.click();
+  await page.getByRole('heading',{name:'Lekki',exact:true}).first().waitFor();
   await page.getByRole('button',{name:'Menu',exact:true}).click();
   async function menuService(name,price){
    await page.getByRole('button',{name:'+ Add Menu',exact:true}).click();

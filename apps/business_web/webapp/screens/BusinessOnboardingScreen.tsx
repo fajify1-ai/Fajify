@@ -7,7 +7,7 @@ import { useDarkMode } from '../store/darkMode'
 export type OnboardingDraft={step:number;businessName:string;fields?:string};
 export type BusinessEvidence={file:File;documentType:string};
 export type BusinessSubmission={businessName:string;evidence?:BusinessEvidence[]};
-type Props = { onComplete: (draft?: BusinessSubmission) => void | Promise<void>; onBack: () => void; connected?: boolean; submitting?: boolean; initialDraft?: OnboardingDraft; correction?:boolean; onDraftChange?: (draft:OnboardingDraft)=>void }
+type Props = { light?:boolean; onComplete: (draft?: BusinessSubmission) => void | Promise<void>; onBack: () => void; connected?: boolean; submitting?: boolean; initialDraft?: OnboardingDraft; correction?:boolean; onDraftChange?: (draft:OnboardingDraft)=>void }
 
 const AMBER = '#F59E0B'
 
@@ -72,7 +72,7 @@ function StepHeader({ step, s, onPrev }: { step: number; s: S; onPrev: () => voi
         <div className="flex-1 h-1.5 rounded-full overflow-hidden"
           style={{ background: s.dark ? '#222' : '#E8E8E8' }}>
           <div className="h-full rounded-full transition-all duration-300"
-            style={{ width: `${(step / TOTAL_STEPS) * 100}%`, background: AMBER }} />
+            style={{ width: `${(step / TOTAL_STEPS) * 100}%`, background: step===7?"#ef4038":AMBER }} />
         </div>
         <span className="text-[11px] font-black shrink-0" style={{ color: s.muted }}>
           {step}/{TOTAL_STEPS}
@@ -111,7 +111,7 @@ function Cta({ label, action, disabled, bg, connected = false }: { label: string
       style={{ background: bg }}>
       <button onClick={action} disabled={disabled}
         className="w-full rounded-[18px] py-4 text-[15px] font-black text-white transition-opacity"
-        style={{ background: AMBER, color:connected ? '#1A1A1A' : '#fff', opacity: disabled ? 0.35 : 1 }}>
+        style={{ background:connected?(disabled?'#65656c':'#ce2823'):AMBER,color:'#fff',opacity:disabled&&!connected?0.35:1 }}>
         {label}
       </button>
     </div>
@@ -120,8 +120,10 @@ function Cta({ label, action, disabled, bg, connected = false }: { label: string
 
 // ── Main screen ───────────────────────────────────────────────────────────────
 
-export default function BusinessOnboardingScreen({ onComplete, onBack, connected = false, submitting = false, initialDraft, onDraftChange, correction=false }: Props) {
-  const { dark } = useDarkMode()
+export default function BusinessOnboardingScreen({ light,onComplete, onBack, connected = false, submitting = false, initialDraft, onDraftChange, correction=false }: Props) {
+  const {dark:preferredDark}=useDarkMode()
+  const dark=light===undefined?preferredDark:!light
+  const [pendingPin,setPendingPin]=useState(false)
 
   const fields=JSON.parse(initialDraft?.fields??'{}') as Record<string,string|string[]|number>;
   const [step, setStep] = useState(initialDraft?.step??1)
@@ -173,17 +175,17 @@ export default function BusinessOnboardingScreen({ onComplete, onBack, connected
     if (current === 4) return fullName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && /^[+()\d\s-]{7,30}$/.test(phone.trim())
     if (current === 5) return bizName.trim().length >= 2 && bizName.trim().length <= 120 && !!bizAddr.trim()
     if (current === 6) return !fileError && (correction ? (!idFile || !!idType) : !!(idType && idFile && photos.length))
-    if (current === 7 && connected&&!point) return false
+    if (current === 7 && connected&&(!point||pendingPin)) return false
     if (current === 7) return !!city.trim()&&!!lga.trim()
     return true
   }
 
   const next = () => { if (step < TOTAL_STEPS) {setStep(n => n + 1);window.scrollTo(0,0);} }
-  const prev = () => { if (step > 1) {setStep(n => n - 1);window.scrollTo(0,0);} else onBack() }
+  const prev = () => { setPendingPin(false);if (step > 1) {setStep(n => n - 1);window.scrollTo(0,0);} else onBack() }
 
   const wrap = (children: React.ReactNode) => (
     <div className="business-onboarding min-h-screen flex flex-col w-full font-[family-name:var(--font-ui)]"
-      style={{ background: s.bg }}>
+      data-theme={dark?"dark":"light"} style={{ background:s.bg,color:s.ink }}>
       <StepHeader step={step} s={s} onPrev={prev} />
       {children}
     </div>
@@ -390,12 +392,12 @@ export default function BusinessOnboardingScreen({ onComplete, onBack, connected
     <>
       <div className="px-5 pb-4">
         <h1 className="text-[26px] font-black leading-tight mb-1" style={{ color: s.ink }}>
-          Where are you<br/>located?
+          Where are you located?
         </h1>
-        <p className="text-[13px]" style={{ color: s.muted }}>Customers nearby will discover you on fajify.</p>
+        <p className="text-[13px]" style={{ color: s.muted }}>Confirm the pin for your first branch. Customers nearby can find you after verification.</p>
       </div>
-      <div className="px-5 pb-32 flex flex-col gap-4">
-        {connected&&<LocationPicker value={point} onChange={setPoint} lookup={input=>platform('business/onboarding/location-search',input)}/>}
+      <div className="px-5 pb-5 flex flex-col gap-4">
+        {connected&&<LocationPicker address={bizAddr} onPending={setPendingPin} value={point} onChange={setPoint} lookup={input=>platform('business/onboarding/location-search',input)}/>}
         <Field label="City" value={city} onChange={setCity} placeholder="City or town" s={s} />
         <Field label="LGA / Area"        value={lga}      onChange={setLga}      placeholder="e.g. Victoria Island, Lekki Phase 1" s={s} />
         <Field label="Closest Landmark"  value={landmark} onChange={setLandmark} placeholder="e.g. Near Eko Hotel"                 s={s} />
