@@ -6,7 +6,7 @@
 export const merchantInbox = `
  WITH accessible AS (
   SELECT DISTINCT b.id,b.display_name,b.applicant_subject
-  FROM business_onboarding b
+  FROM active_businesses b
   JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=b.id
   JOIN account_access a ON a.identity_subject=m.identity_subject AND NOT a.suspended
   JOIN user_profiles p ON p.identity_subject=m.identity_subject AND NOT p.suspended

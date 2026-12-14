@@ -20,7 +20,7 @@ export class BusinessService {
  private async authorized(client:PoolClient,subject:string,businessId:string,roles:readonly string[],branchId?:string,allowOwnerSetup=false){
   const state=await this.access.state(subject);
   if(state.suspended)throw new ForbiddenException();
-  const approval=await client.query("SELECT status FROM business_onboarding WHERE id=$1::uuid FOR SHARE",[businessId]);
+  const approval=await client.query("SELECT status FROM active_businesses WHERE id=$1::uuid FOR SHARE",[businessId]);
   if(approval.rowCount!==1)throw new ForbiddenException();
   // Lock granted membership rows until the transaction commits; revocation cannot overtake a write.
   const membership=await client.query(`SELECT role FROM resource_memberships WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2::uuid AND role=ANY($3::varchar[]) AND active=true ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END LIMIT 1 FOR SHARE`,[subject,businessId,roles]);
@@ -88,7 +88,7 @@ export class BusinessService {
  }
  async createItem(subject:string,businessId:string,branchId:string,input:{name:string;description?:string;kind:string;priceMinor:number;currency?:string;published?:boolean}){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager'],branchId,true);
-   if(input.published===true&&!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[businessId])).rowCount)throw new ConflictException('Business verification required before publishing');
+   if(input.published===true&&!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[businessId])).rowCount)throw new ConflictException('Business verification required before publishing');
    const r=await c.query("INSERT INTO business_catalogue(business_id,branch_id,name,description,kind,price_minor,currency,published) SELECT $1,$2,$3,$4,$5,$6,$7,$8 WHERE EXISTS(SELECT 1 FROM business_branches WHERE id=$2 AND business_id=$1 AND active) RETURNING *",[businessId,branchId,input.name.trim(),input.description??null,input.kind,input.priceMinor,input.currency??'NGN',input.published??false]);
    if(!r.rowCount)throw new NotFoundException('Branch unavailable');return r.rows[0];});
  }

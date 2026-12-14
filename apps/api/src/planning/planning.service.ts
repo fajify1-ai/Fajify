@@ -63,7 +63,7 @@ export class PlanningService {
    (a.capacity-a.reserved) AS "availableSeats",a.starts_at AS "startsAt"
    FROM customer_catalogue i
    JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id AND b.active
-   JOIN business_onboarding m ON m.id=i.business_id AND m.status='approved'
+   JOIN active_businesses m ON m.id=i.business_id AND m.status='approved'
    JOIN business_availability a ON a.catalogue_id=i.id AND a.branch_id=i.branch_id AND a.business_id=i.business_id
    AND a.active AND a.starts_at>now() AND a.capacity-a.reserved >= $1
    LEFT JOIN business_public_packages p ON p.catalogue_id=i.id

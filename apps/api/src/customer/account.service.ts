@@ -13,7 +13,7 @@ const supportCase=`id,category,resource_id AS "resourceId",subject,status,create
 const notification=`id,resource_type AS "resourceType",resource_id AS "resourceId",status,title,read_at AS "readAt",created_at AS "createdAt"`;
 
 // A former business member must not retain access through the customer support routes.
-const currentBusinessCase=`NOT EXISTS(SELECT 1 FROM web_merchant_support w WHERE w.customer_case_id=customer_support_cases.id) OR EXISTS(SELECT 1 FROM web_merchant_support w JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=w.business_id AND m.identity_subject=customer_support_cases.customer_subject AND m.active AND m.role IN ('owner','manager') JOIN business_onboarding b ON b.id=w.business_id AND b.status='approved' WHERE w.customer_case_id=customer_support_cases.id)`;
+const currentBusinessCase=`NOT EXISTS(SELECT 1 FROM web_merchant_support w WHERE w.customer_case_id=customer_support_cases.id) OR EXISTS(SELECT 1 FROM web_merchant_support w JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=w.business_id AND m.identity_subject=customer_support_cases.customer_subject AND m.active AND m.role IN ('owner','manager') JOIN active_businesses b ON b.id=w.business_id AND b.status='approved' WHERE w.customer_case_id=customer_support_cases.id)`;
 
 @Injectable()
 export class CustomerAccountService {
@@ -33,14 +33,14 @@ export class CustomerAccountService {
    b.name AS "branchName",b.address,i.name,i.description,i.kind AS category,i.price_minor::text AS "priceMinor",i.currency,w.created_at AS "savedAt",
    COALESCE((SELECT json_agg(json_build_object('id',p.id,'url',p.url,'alt',p.alt,'position',p.position) ORDER BY p.position) FROM business_public_media p WHERE p.catalogue_id=i.id),'[]'::json) AS media
    FROM customer_wishlist w JOIN customer_catalogue i ON i.id=w.catalogue_id JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
-   JOIN business_onboarding m ON m.id=i.business_id WHERE w.customer_subject=$1 AND i.active AND i.published AND b.active AND m.status='approved'
+   JOIN active_businesses m ON m.id=i.business_id WHERE w.customer_subject=$1 AND i.active AND i.published AND b.active AND m.status='approved'
    ORDER BY w.created_at DESC,w.catalogue_id DESC LIMIT $2 OFFSET $3`,[subject,input.limit+1,input.offset]);return page(result.rows,input);
  }
  async save(identity:VerifiedIdentity,id:string){
   return this.customer.withAccountTransaction(identity,async c=>{
    await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['wishlist:'+identity.subject]);
    const exists=await c.query(`SELECT 1 FROM business_catalogue i JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
-    JOIN business_onboarding m ON m.id=i.business_id WHERE NOT (i.kind=ANY(b.paused_services)) AND i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved' FOR SHARE OF i,b,m`,[id]);
+    JOIN active_businesses m ON m.id=i.business_id WHERE NOT (i.kind=ANY(b.paused_services)) AND i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved' FOR SHARE OF i,b,m`,[id]);
    if(!exists.rowCount)throw new NotFoundException('Offering unavailable');
    if((await c.query('SELECT 1 FROM customer_wishlist WHERE customer_subject=$1 AND catalogue_id=$2',[identity.subject,id])).rowCount)return {changed:false};
    const count=await c.query('SELECT count(*)::int AS count FROM customer_wishlist WHERE customer_subject=$1',[identity.subject]);

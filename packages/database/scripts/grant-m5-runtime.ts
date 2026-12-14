@@ -37,6 +37,7 @@ export async function grantM5RuntimeGrants(pool:Pool,runtimeUrl:string){
  await pool.query('GRANT SELECT,INSERT ON '+immutable.join(',')+' TO '+quoted);
  await pool.query('GRANT SELECT,INSERT,DELETE ON settlement_claims TO '+quoted);
  await pool.query('GRANT SELECT (reservation_id,status) ON customer_booking_ride_links TO '+quoted);
+ await pool.query('GRANT SELECT,UPDATE (id) ON active_businesses TO '+quoted);
  await pool.query('GRANT SELECT ON customer_catalogue,finance_all_postings,finance_order_links TO '+quoted);
  await pool.query('GRANT SELECT ON admin_scope_grants,admin_scope_grant_events TO '+quoted);
  await pool.query('GRANT SELECT ON platform_admin_owner TO '+quoted);

@@ -925,6 +925,11 @@
     "audience": "business"
   },
   {
+    "path": "admin/governance/approvals/history",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
     "path": "businesses/{businessId}/branches/{branchId}/orders/{id}/pickup",
     "method": "POST",
     "audience": "business"
@@ -952,6 +957,21 @@
   {
     "path": "businesses/{businessId}/branches/{branchId}/services",
     "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/portfolio/recoverable",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/{id}/delete",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/{id}/restore",
+    "method": "POST",
     "audience": "business"
   }
 ]

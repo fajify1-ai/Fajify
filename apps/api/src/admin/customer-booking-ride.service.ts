@@ -43,7 +43,7 @@ export class CustomerBookingRideService {
     SELECT EXISTS (
      SELECT 1 FROM business_reservations r
      JOIN business_branches b ON b.id=r.branch_id AND b.business_id=r.business_id AND b.active
-     JOIN business_onboarding m ON m.id=r.business_id AND m.status='approved'
+     JOIN active_businesses m ON m.id=r.business_id AND m.status='approved'
      JOIN business_public_profiles venue ON venue.branch_id=r.branch_id AND venue.business_id=r.business_id
      JOIN ride_requests ride ON ride.id=$2 AND ride.customer_subject=$3
      WHERE r.id=$1 AND r.customer_subject=$3 AND venue.location IS NOT NULL

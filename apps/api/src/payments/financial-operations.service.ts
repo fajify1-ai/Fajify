@@ -14,7 +14,7 @@ export class FinancialOperations {
  async policy(actor:string,business:string,input:PolicyInput){
   business=business.toLowerCase();
   return this.ledger.tx(business,async c=>{
-   if(!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Approved business required');
+   if(!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Approved business required');
    const row=(await c.query(`INSERT INTO finance_policies(business_id,commission_bps,gateway_fee_bearer,settlement_delay_hours,refund_window_hours,cancellation_cutoff_minutes,hold_minutes,approved_by,payout_fee_bearer,version)
     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE(max(version),0)+1 FROM finance_policies WHERE business_id=$1 RETURNING *`,[business,input.commissionBps,input.gatewayFeeBearer,input.settlementDelayHours,input.refundWindowHours,input.cancellationCutoffMinutes,input.holdMinutes,actor,input.payoutFeeBearer])).rows[0];
    await this.ledger.event(c,'policy',row.id,'approved',actor);return this.policyView(row);
@@ -124,7 +124,7 @@ export class FinancialOperations {
   business=business.toLowerCase();
   await this.gateway.recipient(code);const environment=this.gateway.environment();
   return this.ledger.tx(business,async c=>{
-   if(!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Approved merchant required');
+   if(!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Approved merchant required');
    const r=(await c.query('INSERT INTO merchant_recipients(business_id,recipient_code,environment,verified_by) VALUES($1,$2,$3,$4) ON CONFLICT(business_id,recipient_code,environment) DO UPDATE SET active=true RETURNING id,recipient_code,environment,active',[business,code,environment,actor])).rows[0];
    await this.ledger.event(c,'recipient',r.id,'provider_verified',actor);return r;
   });

@@ -39,7 +39,7 @@ export class CommerceLifecycle {
    else source=(await c.query('SELECT id AS catalogue_id,business_id,branch_id FROM business_catalogue WHERE id=$1',[input.sourceId])).rows[0];
    if(!source)throw new NotFoundException('Offering unavailable');await this.ledger.lock(c,source.business_id);
    await this.ledger.environment(c,environment);
-   const eligible=await c.query("SELECT 1 FROM business_branches b JOIN business_onboarding m ON m.id=b.business_id WHERE b.id=$1 AND b.business_id=$2 AND b.active AND m.status='approved' FOR SHARE OF b,m",[source.branch_id,source.business_id]);
+   const eligible=await c.query("SELECT 1 FROM business_branches b JOIN active_businesses m ON m.id=b.business_id WHERE b.id=$1 AND b.business_id=$2 AND b.active AND m.status='approved' FOR SHARE OF b,m",[source.branch_id,source.business_id]);
    if(!eligible.rowCount)throw new ConflictException('Merchant unavailable');
    const item=(await c.query('SELECT *,price_minor::text FROM business_catalogue WHERE id=$1 AND id IN (SELECT id FROM customer_catalogue) AND active AND published FOR SHARE',[source.catalogue_id])).rows[0];
    if(!item||item.currency!=='NGN'||(input.kind==='ticket'?item.kind!=='event':!['service','package'].includes(item.kind)))throw new ConflictException('Paid offering unavailable');
@@ -130,11 +130,11 @@ export class CommerceLifecycle {
   const linked=(await c.query('SELECT order_id FROM finance_order_links WHERE intent_id=$1',[p.id])).rows[0];
   if(linked){const current=(await c.query('SELECT coalesce(n.intent_id,l.intent_id) AS intent_id FROM payment_order_links l LEFT JOIN payment_order_current n ON n.order_id=l.order_id WHERE l.order_id=$1',[linked.order_id])).rows[0];if(!current||current.intent_id!==p.id)throw new ConflictException('Payment attempt was superseded or is not the current order attempt');}
   if(linked){const order=(await c.query('SELECT status,business_id,branch_id FROM business_orders WHERE id=$1 FOR UPDATE',[linked.order_id])).rows[0];if(!order||order.status!=='placed')throw new ConflictException('Order no longer payable');
-   if(!(await c.query("SELECT 1 FROM business_branches b JOIN business_onboarding m ON m.id=b.business_id WHERE b.id=$1 AND b.active AND m.status='approved' FOR SHARE OF b,m",[order.branch_id])).rowCount)throw new ConflictException('Merchant unavailable');return;
+   if(!(await c.query("SELECT 1 FROM business_branches b JOIN active_businesses m ON m.id=b.business_id WHERE b.id=$1 AND b.active AND m.status='approved' FOR SHARE OF b,m",[order.branch_id])).rowCount)throw new ConflictException('Merchant unavailable');return;
   }
   const h=(await c.query('SELECT *,expires_at>now() AS unexpired FROM paid_holds WHERE intent_id=$1 FOR UPDATE',[p.id])).rows[0];
   if(!h||h.status!=='held'||!h.unexpired)throw new ConflictException('Payment hold expired');
-  if(!(await c.query("SELECT 1 FROM business_branches b JOIN business_onboarding m ON m.id=b.business_id JOIN business_catalogue i ON i.branch_id=b.id WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved' FOR SHARE OF b,m,i",[h.catalogue_id])).rowCount)throw new ConflictException('Offering unavailable');
+  if(!(await c.query("SELECT 1 FROM business_branches b JOIN active_businesses m ON m.id=b.business_id JOIN business_catalogue i ON i.branch_id=b.id WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved' FOR SHARE OF b,m,i",[h.catalogue_id])).rowCount)throw new ConflictException('Offering unavailable');
   const packageOffer=await c.query<{price_minor:string;pricing_model:string;min_guests:number;max_guests:number}>(`
    SELECT i.price_minor::text,p.pricing_model,p.min_guests,p.max_guests
    FROM business_catalogue i JOIN business_public_packages p ON p.catalogue_id=i.id
@@ -295,7 +295,7 @@ export class CommerceLifecycle {
   return rows.length;
  }
  async merchant(c:PoolClient,subject:string,business:string,branch?:string,finance=false){
-  if(!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ForbiddenException();
+  if(!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ForbiddenException();
   const grants=(await c.query("SELECT role FROM resource_memberships WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2 AND active AND role=ANY($3::varchar[]) FOR SHARE",[subject,business,finance?['owner','manager']:['owner','manager','staff']])).rows;
   if(!grants.length)throw new ForbiddenException();
   if(branch&&!grants.some(g=>['owner','manager'].includes(g.role))&&!(await c.query("SELECT 1 FROM resource_memberships WHERE identity_subject=$1 AND resource_type='branch' AND resource_id=$2 AND role='staff' AND active FOR SHARE",[subject,branch])).rowCount)throw new ForbiddenException();

@@ -1,3 +1,4 @@
+import { Recoverable } from './BusinessOptions';
 import { useEffect, useState } from 'react';
 import { platform } from '@faji/web-ui/client';
 import type { MerchantRow } from '@faji/web-ui/types';
@@ -50,7 +51,7 @@ export function Portfolio({
   version: number;
 }) {
   const [query, search] = useState('');
-  const [menu, toggle] = useState('');
+
   const [cards, setCards] = useState<Card[]>();
   const [failed, fail] = useState(false);
   const [attempt, retry] = useState(0);
@@ -100,7 +101,11 @@ export function Portfolio({
     );
   if (!cards) return <p role="status">Loading businesses…</p>;
   return (
-    <section className={switching ? "workspace-list" : "workspace-list business-portfolio"}>
+    <section
+      className={
+        switching ? 'workspace-list' : 'workspace-list business-portfolio'
+      }
+    >
       {!switching && (
         <>
           <p>Manage your businesses and locations from one place.</p>
@@ -119,8 +124,7 @@ export function Portfolio({
       {cards
         .filter((c) => !switching || c.name.toLowerCase().includes(query))
         .map(({ member, name, status, size }) => {
-          const id = member.resourceId,
-            manage = member.role !== 'staff';
+          const id = member.resourceId;
           const label = (
             <>
               <span className="store-mark">
@@ -146,44 +150,16 @@ export function Portfolio({
               {current === id && <b>✓</b>}
             </button>
           ) : (
-            <article
-              key={id}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') toggle('');
-              }}
-            >
+            <article key={id}>
               <div className="workspace-row">
                 {label}
                 <button
                   aria-label={'Options for ' + name}
-                  aria-expanded={menu === id}
-                  onClick={() => toggle(menu === id ? '' : id)}
+                  onClick={() => open(id, 'Settings')}
                 >
                   •••
                 </button>
               </div>
-              {menu === id && (
-                <div className="workspace-options">
-                  {manage && (
-                    <button onClick={() => open(id, 'Settings')}>
-                      Business settings
-                    </button>
-                  )}
-                  <button onClick={() => open(id, 'Branches')}>
-                    Manage branches
-                  </button>
-                  {manage && (
-                    <button onClick={() => open(id, 'Add branch')}>
-                      Add another branch
-                    </button>
-                  )}
-                  {member.role === 'owner' && (
-                    <button onClick={() => open(id, 'Verification')}>
-                      Business verification
-                    </button>
-                  )}
-                </div>
-              )}
               <footer>
                 {count(size)}
                 <button onClick={() => open(id, 'Home')}>
@@ -193,6 +169,7 @@ export function Portfolio({
             </article>
           );
         })}
+      {!switching && <Recoverable version={version} />}
       {switching ? (
         <button
           className="workspace-link"

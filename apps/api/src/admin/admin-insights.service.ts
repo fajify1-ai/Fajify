@@ -31,7 +31,7 @@ export class AdminInsightsService {
   const r=await this.pool.query<AdminReportSummary>(`
    SELECT
     (SELECT count(*)::int FROM user_profiles WHERE created_at>=now()-$1::integer*interval '1 day') AS customers,
-    (SELECT count(*)::int FROM business_onboarding WHERE status='approved' AND reviewed_at>=now()-$1::integer*interval '1 day') AS "approvedBusinesses",
+    (SELECT count(*)::int FROM active_businesses WHERE status='approved' AND reviewed_at>=now()-$1::integer*interval '1 day') AS "approvedBusinesses",
     (SELECT count(*)::int FROM business_orders WHERE created_at>=now()-$1::integer*interval '1 day') AS "createdOrders",
     (SELECT count(*)::int FROM business_reservations WHERE created_at>=now()-$1::integer*interval '1 day') AS "createdReservations",
     (SELECT count(*)::int FROM issued_tickets WHERE created_at>=now()-$1::integer*interval '1 day') AS "issuedTickets",
@@ -117,7 +117,7 @@ export class AdminInsightsService {
   return r.rows[0];
  }
  async businessReport(id:string){
-  const found=await this.pool.query('SELECT id,display_name AS "displayName",status FROM business_onboarding WHERE id=$1',[id]);
+  const found=await this.pool.query(`SELECT id,display_name AS "displayName",CASE WHEN deletion_due_at<=now() THEN 'deleted' WHEN deletion_due_at IS NOT NULL THEN 'inactive' ELSE status END AS status FROM business_onboarding WHERE id=$1`,[id]);
   if(!found.rowCount)throw new NotFoundException('Business not found');
   const data=await this.pool.query(`
    SELECT

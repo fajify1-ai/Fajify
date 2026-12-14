@@ -18,7 +18,7 @@ import NavIcon from './NavIcon';
 import BusinessSettings from '../webapp/components/BusinessSettings';
 import HelpSupport from '../webapp/components/HelpSupport';
 import FajifyLogo from '../webapp/components/FajifyLogo';
-import {SignOut} from '@faji/web-auth/form';
+import {BusinessOptions} from './BusinessOptions';
 import DraftOnboarding from './DraftOnboarding';
 import type {BusinessSubmission} from '../webapp/screens/BusinessOnboardingScreen';
 import {journey} from './journeys';
@@ -47,6 +47,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  const [correction,setCorrection]=useState<string|null>(null);
  useEffect(()=>{
   const restore=()=>{
+   if(location.hash==='#business-management'){setTab('Business Management');history.replaceState(null,'',location.pathname+location.search);}
    const target=location.hash.match(/^#onboarding\/([a-f0-9-]{36})$/i)?.[1]??null;
    setCorrection(target);
    setRegister(location.hash==='#onboarding'||target!==null);
@@ -86,8 +87,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  if(register)return <div className="connected"><DraftOnboarding application={correction??undefined} submitting={submitting} onComplete={apply} onBack={closeRegistration}/>{requestError&&<p role="alert" className="connection-state">{requestError} You can retry or return to Verification to complete any saved application.</p>}</div>;
  const palette=light?{bg:'#f6f6f8',surface:'#fff',ink:'#191919',muted:'#595961',border:'#dddde3',accent:'#FA3F38'}:{bg:'#0B0B0B',surface:'#191919',ink:'#F5F5F5',muted:'#A3A3A3',border:'#303030',accent:'#FA3F38'};
  if(tab==='Support')return <BusinessSettings businessName={businessName} palette={palette} detailTitle='Help & Support' onBack={()=>chooseTab('Settings')} onSelect={()=>{}}><HelpSupport palette={{surface:'#191919',ink:'#F5F5F5',muted:'#A3A3A3',border:'#303030'}}>{canManage&&businessId?<div className='connected merchant-home'><MerchantTools key={root} root={root} tab='Support'/></div>:null}</HelpSupport></BusinessSettings>;
- if(tab==='Settings'&&canManage)return <BusinessSettings businessName={business.data?.display_name??(business.error?'Business unavailable':'Loading…')} palette={palette} onBack={()=>chooseTab('Business Management')} footer={<SignOut signInHref={experienceHref?'/business/login':'/login'}/>} extraItems={['Branches','Packages','Reports','Notifications','Verification','Account security']} onSelect={item=>{if(item==='Account security'){location.assign(experienceHref?'/account-security?experience=business':'/account-security');return;}const map:Record<string,Tab>={'Payouts & Bank':'Finance','Business Profile':'Profile','Photos & Gallery':'Menu','Opening Hours':'Hours','Location & Contact':'Location','Staff & Access':'Staff','Help & Support':'Support',Branches:'Branches',Packages:'Packages',Reports:'Reports',Notifications:'Notifications',Support:'Support',Verification:'Verification'};chooseTab(map[item]??'Home');}}/>;
- const special=['My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch'].includes(tab);
+ const special=['Settings','My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch'].includes(tab);
  const dashboard=special||['Home','Reservations','Orders','Menu','Services','Notifications'].includes(tab);
  const home=dashboard||!memberships.length||tab==='Verification';
  return <div data-theme={light?'light':'dark'} className={`connected merchant-shell${home?' merchant-home':''}${dashboard&&memberships.length?' merchant-dashboard':''}`}><header className="merchant-topbar">
@@ -104,13 +104,14 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
    <button className="merchant-icon-button" aria-label="Business Management" onClick={()=>chooseTab('Business Management')}><Store/></button>
   </div>
   {available.length>1&&<button className="workspace-location" aria-label="Select branch" onClick={()=>chooseTab('Select branch')}>{selectedBranchData?.name}<span>⌄</span></button>}
- </>:<><FajifyLogo suffix="Business"/>{experienceHref&&<a className="faji-outline" href={experienceHref}>All experiences</a>}<div className="merchant-topbar-actions"><NotificationBell unread={notificationCount.unread} onOpen={()=>chooseTab('Notifications')}/><button className="workspace-name" onClick={()=>chooseTab('My account')}>My account</button></div></>}
+ </>:<><FajifyLogo suffix="Business"/><button className="merchant-icon-button" aria-label="Business Management" onClick={()=>chooseTab("Business Management")}><Store/></button>{experienceHref&&<a className="faji-outline" href={experienceHref}>All experiences</a>}<div className="merchant-topbar-actions"><NotificationBell unread={notificationCount.unread} onOpen={()=>chooseTab('Notifications')}/><button className="workspace-name" onClick={()=>chooseTab('My account')}>My account</button></div></>}
  </header>
- <div className="content" key={special?tab:businessId+':'+selectedBranch+':'+member?.role}><State error={memberships.length?business.error||branches.error:''} loading={Boolean(tab!=='Home'&&memberships.length&&(business.loading||branches.loading))} retry={()=>{business.reload();branches.reload();}}/>
+ <div className="content" key={special&&tab!=='Settings'?tab:businessId+':'+selectedBranch+':'+member?.role}><State error={memberships.length?business.error||branches.error:''} loading={Boolean(tab!=='Home'&&memberships.length&&(business.loading||branches.loading))} retry={()=>{business.reload();branches.reload();}}/>
  <nav className="merchant-nav" aria-label="Merchant navigation">{(['Home','Reservations','Orders','Menu','Services'] as Tab[]).map(value=><button key={value} aria-current={tab===value?'page':undefined} onClick={()=>chooseTab(value)}><NavIcon id={value==='Home'?'overview':value==='Reservations'?'tab2':value==='Orders'?'tab3':value==='Menu'?'tab4':'services'} active={tab===value} color={tab===value?'#D92D27':'#777'}/>{value}</button>)}</nav>
- <div className="merchant-page-heading"><div><h1>{special&&<button className="workspace-back" aria-label="Back" onClick={()=>chooseTab(['Identity verification','Personal profile'].includes(tab)?'My account':'Home')}>←</button>}{tab==='Home'?'Dashboard':tab}</h1>{tab==='Services'&&<p>Choose which fajify tools your business uses</p>}{tab==='Menu'&&<p>Manage availability and pricing</p>}{tab==='Orders'&&<p>Track every order from new to completed</p>}{tab==='Reservations'&&<p>Review and manage guest bookings</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat('en-NG',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</p>}</div></div>
+ <div className="merchant-page-heading"><div><h1>{special&&<button className="workspace-back" aria-label="Back" onClick={()=>chooseTab(tab==='Settings'?'Business Management':['Identity verification','Personal profile'].includes(tab)?'My account':'Home')}>←</button>}{tab==='Settings'?'Business settings':tab==='Home'?'Dashboard':tab}</h1>{tab==='Services'&&<p>Choose which fajify tools your business uses</p>}{tab==='Menu'&&<p>Manage availability and pricing</p>}{tab==='Orders'&&<p>Track every order from new to completed</p>}{tab==='Reservations'&&<p>Review and manage guest bookings</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat('en-NG',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</p>}</div></div>
 
  {tab==='Notifications'&&<BusinessNotifications key={identity.subject} onRead={()=>void notificationCount.refresh()} onReview={reviewNotification}/>}
+ {tab==='Settings'&&business.data&&member&&<BusinessOptions key={businessId} id={businessId} name={businessName} owner={isOwner} manage={canManage} branch={!!selectedBranch} open={chooseTab}/>}
  {tab==='My account'&&<MyAccount light={light} theme={theme} unified={!!experienceHref} profile={()=>chooseTab('Personal profile')} verify={()=>chooseTab('Identity verification')}/>}
  {tab==='Personal profile'&&<PersonalProfile/>}
  {tab==='Identity verification'&&<AccountVerification onSubmitted={()=>{kyc.reload();void notificationCount.refresh()}}/>}

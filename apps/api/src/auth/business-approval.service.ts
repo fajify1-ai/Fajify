@@ -9,6 +9,32 @@ export type BusinessStatus='pending'|'approved'|'rejected';
 @Injectable()
 export class BusinessApprovalService {
  constructor(@Inject(DATABASE_POOL) private readonly pool:Pool){}
+ async recoverable(subject:string){
+  return (await this.pool.query(`SELECT b.id,b.display_name AS name,b.deletion_due_at AS "dueAt",clock_timestamp() AS "serverTime"
+    FROM business_onboarding b WHERE b.deletion_due_at>clock_timestamp()
+    AND EXISTS (SELECT 1 FROM resource_memberships m WHERE m.identity_subject=$1 AND m.active
+     AND m.resource_type='business' AND m.resource_id=b.id AND m.role='owner')
+    ORDER BY b.deletion_due_at,b.id`,[subject])).rows;
+ }
+ async changeDeletion(subject:string,id:string,action:'delete'|'restore',confirmed:boolean){
+  if(confirmed!==true)throw new BadRequestException('Confirmation required');
+  const c=await this.pool.connect();
+  try{
+   await c.query('BEGIN');
+   const owned=await c.query(`SELECT b.id FROM business_onboarding b JOIN resource_memberships m
+     ON m.resource_type='business' AND m.resource_id=b.id AND m.role='owner' AND m.active
+     WHERE b.id=$1 AND m.identity_subject=$2 FOR UPDATE OF b FOR SHARE OF m`,[id,subject]);
+   if(!owned.rowCount)throw new NotFoundException('Business unavailable');
+   const changed=await c.query(action==='delete'
+    ? "UPDATE business_onboarding SET deletion_due_at=clock_timestamp()+interval '720 hours' WHERE id=$1 AND deletion_due_at IS NULL RETURNING id,deletion_due_at"
+    : 'UPDATE business_onboarding SET deletion_due_at=NULL WHERE id=$1 AND deletion_due_at>clock_timestamp() RETURNING id,deletion_due_at',[id]);
+   if(!changed.rowCount)throw new ConflictException('Business already changed or recovery window closed');
+   await c.query('INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,$2,$3)',
+    [subject,action==='delete'?'business.deletion_requested':'business.restored',JSON.stringify(changed.rows[0])]);
+   await c.query('COMMIT');
+   return changed.rows[0];
+  }catch(error){await c.query('ROLLBACK');throw error;}finally{c.release();}
+ }
  async apply(subject:string,name:string,draftRevision?:number){
   if(!subject||subject.length>255||name.trim().length<2||name.trim().length>120)throw new BadRequestException('Invalid business application');
   const client=await this.pool.connect();
@@ -23,7 +49,7 @@ export class BusinessApprovalService {
     const snapshot=applicationSnapshot(draft.rows[0].data);
     if(snapshot.businessName!==name.trim())throw new BadRequestException('Business name must match the saved application');
     const hash=createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
-    const previous=await client.query("SELECT b.id,b.status FROM web_business_submissions s JOIN business_onboarding b ON b.id=s.application_id WHERE s.subject=$1 AND s.content_hash=$2 AND b.status IN ('pending','approved') ORDER BY b.created_at DESC LIMIT 1",[subject,hash]);
+    const previous=await client.query("SELECT b.id,b.status FROM web_business_submissions s JOIN active_businesses b ON b.id=s.application_id WHERE s.subject=$1 AND s.content_hash=$2 AND b.status IN ('pending','approved') ORDER BY b.created_at DESC LIMIT 1",[subject,hash]);
     if(previous.rows[0]){await client.query('COMMIT');return previous.rows[0];}
     submission={snapshot,hash};
    }
@@ -39,13 +65,13 @@ export class BusinessApprovalService {
   }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
  }
  async getOwn(subject:string,id:string){
-  const r=await this.pool.query('SELECT id,display_name,status,created_at,reviewed_at,review_reason FROM business_onboarding WHERE id=$1::uuid AND applicant_subject=$2',[id,subject]);
+  const r=await this.pool.query('SELECT id,display_name,status,created_at,reviewed_at,review_reason FROM active_businesses WHERE id=$1::uuid AND applicant_subject=$2',[id,subject]);
   if(!r.rowCount)throw new NotFoundException('Business application not found');
   return r.rows[0];
  }
  async getOwnWorkspace(subject:string,id:string){
   const result=await this.pool.query(
-   "SELECT b.id,b.display_name,b.status,b.review_reason FROM business_onboarding b JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active=true AND m.role IN ('owner','manager','staff') WHERE b.id=$1::uuid AND (b.status='approved' OR (m.role='owner' AND b.applicant_subject=$2))",
+   "SELECT b.id,b.display_name,b.status,b.review_reason FROM active_businesses b JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active=true AND m.role IN ('owner','manager','staff') WHERE b.id=$1::uuid AND (b.status='approved' OR (m.role='owner' AND b.applicant_subject=$2))",
    [id,subject]);
   if(!result.rowCount)throw new NotFoundException('Business workspace unavailable');
   return result.rows[0];
@@ -62,13 +88,13 @@ export class BusinessApprovalService {
   try{
    await client.query('BEGIN');
    const result=await client.query<{status:BusinessStatus}>(
-    'SELECT status FROM business_onboarding WHERE id=$1 AND applicant_subject=$2 FOR UPDATE',[id,subject]);
+    'SELECT status FROM active_businesses WHERE id=$1 AND applicant_subject=$2 FOR UPDATE',[id,subject]);
    if(!result.rowCount)throw new NotFoundException('Business application not found');
    if(result.rows[0].status!=='rejected')throw new ConflictException('Only a rejected application can be resubmitted');
    await this.requireApprovalEvidence(client,subject,id);
    await client.query(`INSERT INTO web_business_review_history(application_id,display_name,snapshot,submitted_at,reviewer_subject,reviewed_at,review_reason)
     SELECT b.id,b.display_name,s.snapshot,s.submitted_at,b.reviewer_subject,b.reviewed_at,b.review_reason
-    FROM business_onboarding b LEFT JOIN web_business_submissions s ON s.application_id=b.id WHERE b.id=$1`,[id]);
+    FROM active_businesses b LEFT JOIN web_business_submissions s ON s.application_id=b.id WHERE b.id=$1`,[id]);
    let displayName:string|undefined;
    if(draftRevision!==undefined){
     const draft=await client.query('SELECT revision,data FROM web_business_correction_drafts WHERE application_id=$1 FOR UPDATE',[id]);
@@ -97,7 +123,7 @@ export class BusinessApprovalService {
   try{
    await client.query('BEGIN');
    const found=await client.query<{applicant_subject:string;status:BusinessStatus;review_revision:number}>(
-    'SELECT applicant_subject,status,review_revision FROM business_onboarding WHERE id=$1::uuid FOR UPDATE',[id]);
+    'SELECT applicant_subject,status,review_revision FROM active_businesses WHERE id=$1::uuid FOR UPDATE',[id]);
    if(found.rowCount!==1)throw new NotFoundException('Business application not found');
    if(found.rows[0].applicant_subject===actor)throw new BadRequestException('Self approval prohibited');
    if(found.rows[0].status!=='pending')throw new ConflictException('Business application already reviewed');
@@ -148,7 +174,7 @@ export class BusinessApprovalService {
  }
  async approvedMember(subject:string,id:string,roles:readonly string[]):Promise<boolean>{
   if(!roles.length)return false;
-  const r=await this.pool.query(`SELECT 1 FROM business_onboarding b
+  const r=await this.pool.query(`SELECT 1 FROM active_businesses b
    JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=b.id AND m.identity_subject=$1
    JOIN account_access a ON a.identity_subject=m.identity_subject
    JOIN user_profiles p ON p.identity_subject=m.identity_subject

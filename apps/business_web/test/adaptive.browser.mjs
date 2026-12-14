@@ -262,15 +262,15 @@ try {
     await click('Business Management');
     await click('Options for Shiro Lagos');
     assert.equal(
-      await button('Add another branch').count(),
+      await button('Business profile').count(),
       Number(role !== 'staff'),
     );
     assert.equal(
-      await button('Business verification').count(),
+      await button('Delete business').count(),
       Number(role === 'owner'),
     );
   }
-  await click('Add another branch');
+  await click('Manage branches');
   await page.getByLabel('Branch name').fill('Lekki');
   await page.getByLabel('Address').fill('Lekki, Lagos');
   await page.getByLabel('Contact email').fill('test@example.test');

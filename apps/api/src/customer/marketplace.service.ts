@@ -20,7 +20,7 @@ const venueColumns=`b.id,b.business_id AS "businessId",m.display_name AS "busine
  COALESCE(p.summary,'') AS summary,COALESCE(p.city,'') AS city,p.public_phone AS "publicPhone",p.latitude,p.longitude,
  COALESCE((SELECT round(avg(r.rating),2)::text FROM customer_reviews r WHERE r.branch_id=b.id AND ${visibleReviews}),'0') AS rating,
  (SELECT count(*)::int FROM customer_reviews r WHERE r.branch_id=b.id AND ${visibleReviews}) AS "reviewCount"`;
-const venueFrom=`FROM business_branches b JOIN business_onboarding m ON m.id=b.business_id
+const venueFrom=`FROM business_branches b JOIN active_businesses m ON m.id=b.business_id
  LEFT JOIN business_public_profiles p ON p.branch_id=b.id
  WHERE b.active AND m.status='approved'
  AND EXISTS(SELECT 1 FROM customer_catalogue i WHERE i.branch_id=b.id AND i.business_id=b.business_id AND i.active AND i.published)`;
@@ -69,7 +69,7 @@ export class MarketplaceService {
   const result=await c.query<OfferingRow>(`SELECT i.id,i.business_id AS "businessId",i.branch_id AS "branchId",m.display_name AS "businessName",
    b.name AS "branchName",b.address,i.name,i.description,i.menu_photo AS "menuPhoto",i.menu_category AS "menuCategory",i.kind AS category,i.price_minor::text AS "priceMinor",i.currency
    FROM customer_catalogue i JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
-   JOIN business_onboarding m ON m.id=i.business_id WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved'`,[id]);
+   JOIN active_businesses m ON m.id=i.business_id WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved'`,[id]);
   if(!result.rowCount)throw new NotFoundException('Offering unavailable');
   const item=result.rows[0];
   const media=await c.query<MediaRow>('SELECT id,url,alt,position FROM business_public_media WHERE catalogue_id=$1 ORDER BY position',[id]);
@@ -115,7 +115,7 @@ export class MarketplaceService {
    b.name AS "branchName",b.address,i.name,i.description,i.kind AS category,i.price_minor::text AS "priceMinor",i.currency,
    p.pricing_model AS "pricingModel",p.min_guests AS "minGuests",p.max_guests AS "maxGuests",(${total})::text AS "groupTotalMinor"
    FROM customer_catalogue i JOIN business_public_packages p ON p.catalogue_id=i.id
-   JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id JOIN business_onboarding m ON m.id=i.business_id
+   JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id JOIN active_businesses m ON m.id=i.business_id
    LEFT JOIN business_public_profiles bp ON bp.branch_id=b.id
    WHERE i.kind='package' AND i.active AND i.published AND b.active AND m.status='approved'
    ${filters.map(v=>' AND '+v).join('')} ORDER BY i.created_at DESC,i.id DESC LIMIT ${limit} OFFSET ${offset}`,values);
@@ -147,7 +147,7 @@ export class MarketplaceService {
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  }
  private async merchant(c:PoolClient,subject:string,businessId:string,branchId:string){
-  const result=await c.query(`SELECT 1 FROM business_branches b JOIN business_onboarding m ON m.id=b.business_id
+  const result=await c.query(`SELECT 1 FROM business_branches b JOIN active_businesses m ON m.id=b.business_id
    JOIN resource_memberships r ON r.resource_type='business' AND r.resource_id=m.id
    WHERE b.id=$1 AND m.id=$2 AND b.active AND m.status='approved' AND r.identity_subject=$3 AND r.active AND r.role IN ('owner','manager') FOR SHARE OF b,m,r`,[branchId,businessId,subject]);
   if(!result.rowCount)throw new ForbiddenException('Approved merchant owner or manager required');

@@ -15,7 +15,7 @@ export class AdminGovernanceService {
   const offsetIndex=status==='all'? '$2':'$3';
   const limitIndex=status==='all'? '$1':'$2';
   const r=await this.pool.query(
-   "SELECT id,display_name AS \"displayName\",status,created_at AS \"createdAt\" FROM business_onboarding "+
+   "SELECT id,display_name AS \"displayName\",status,created_at AS \"createdAt\" FROM active_businesses "+
    (status==='all'?"WHERE true":"WHERE status=$1")+" ORDER BY created_at,id LIMIT "+limitIndex+" OFFSET "+offsetIndex,values);
   return page(r.rows,q);
  }
@@ -24,7 +24,7 @@ export class AdminGovernanceService {
   const limit=status==='all'?'$1':'$2';
   const offset=status==='all'?'$2':'$3';
   const r=await this.pool.query(`
-   SELECT b.id,b.display_name AS "displayName",b.status,b.applicant_subject AS "applicantSubject",
+   SELECT b.id,b.display_name AS "displayName",CASE WHEN b.deletion_due_at<=now() THEN 'deleted' WHEN b.deletion_due_at IS NOT NULL THEN 'inactive' ELSE b.status END AS status,b.applicant_subject AS "applicantSubject",
     b.created_at AS "createdAt",b.reviewed_at AS "reviewedAt",b.review_reason AS "reviewReason",
     b.review_revision AS "reviewRevision",
     COALESCE(json_agg(json_build_object(
@@ -41,7 +41,7 @@ export class AdminGovernanceService {
   return page(r.rows,q);
  }
  async application(id:string){
-  const result=await this.pool.query(`SELECT b.id,b.applicant_subject AS "applicantSubject",b.display_name AS "displayName",b.status,b.review_reason AS "reviewReason",b.reviewed_at AS "reviewedAt",b.review_revision AS "reviewRevision",b.created_at AS "createdAt",s.snapshot AS application,s.submitted_at AS "submittedAt",
+  const result=await this.pool.query(`SELECT b.id,b.applicant_subject AS "applicantSubject",b.display_name AS "displayName",CASE WHEN b.deletion_due_at<=now() THEN 'deleted' WHEN b.deletion_due_at IS NOT NULL THEN 'inactive' ELSE b.status END AS status,b.review_reason AS "reviewReason",b.reviewed_at AS "reviewedAt",b.review_revision AS "reviewRevision",b.created_at AS "createdAt",s.snapshot AS application,s.submitted_at AS "submittedAt",
    COALESCE(k.status,'unverified') AS "accountKycStatus",
    COALESCE((SELECT json_agg(json_build_object('reviewedAt',h.reviewed_at,'reviewReason',h.review_reason,'reviewerSubject',h.reviewer_subject,'submittedAt',h.submitted_at,'resubmittedAt',h.resubmitted_at) ORDER BY h.reviewed_at DESC,h.id DESC) FROM web_business_review_history h WHERE h.application_id=b.id),'[]'::json) AS history,
    COALESCE(json_agg(json_build_object('id',d.id,'name',d.name,'mime',d.mime,'sizeBytes',octet_length(d.ciphertext),'documentType',d.document_type,'createdAt',d.created_at)) FILTER(WHERE d.id IS NOT NULL),'[]'::json) AS "verificationDocuments"

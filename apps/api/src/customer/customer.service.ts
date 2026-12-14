@@ -7,7 +7,7 @@ import type {CustomerOrderInput, CustomerReservationInput, DiscoveryQuery, PageQ
 
 const visible = `FROM customer_catalogue i
  JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
- JOIN business_onboarding m ON m.id=i.business_id
+ JOIN active_businesses m ON m.id=i.business_id
  WHERE i.active AND i.published AND b.active AND m.status='approved'`;
 const offering = `i.id,i.business_id AS "businessId",i.branch_id AS "branchId",
  m.display_name AS "businessName",b.name AS "branchName",b.address,
@@ -49,7 +49,7 @@ export class CustomerService {
    a.ends_at AS "endsAt",a.capacity-a.reserved AS remaining
    FROM business_availability a JOIN customer_catalogue i ON i.id=a.catalogue_id AND i.business_id=a.business_id AND i.branch_id=a.branch_id
    JOIN business_branches b ON b.id=a.branch_id AND b.business_id=a.business_id
-   JOIN business_onboarding m ON m.id=a.business_id
+   JOIN active_businesses m ON m.id=a.business_id
    WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved'
    AND a.active AND a.starts_at>now() AND a.reserved<a.capacity
    ORDER BY a.starts_at,a.id LIMIT $2 OFFSET $3`,[id,input.limit+1,input.offset]);
@@ -97,7 +97,7 @@ export class CustomerService {
    operation==='order'?'business.order.placed':'business.reservation.confirmed',JSON.stringify({businessId,resourceId:id,source:'customer'})]);
  }
  private async eligibleBranch(c:PoolClient,branchId:string){
-  const result=await c.query(`SELECT b.business_id FROM business_branches b JOIN business_onboarding m ON m.id=b.business_id
+  const result=await c.query(`SELECT b.business_id FROM business_branches b JOIN active_businesses m ON m.id=b.business_id
    WHERE b.id=$1 AND b.active AND m.status='approved' FOR SHARE OF m,b`,[branchId]);
   if(!result.rowCount)throw new NotFoundException('Branch unavailable');
   return result.rows[0].business_id as string;

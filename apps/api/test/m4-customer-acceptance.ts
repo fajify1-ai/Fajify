@@ -1,3 +1,6 @@
+import {AdminGovernanceService} from '../src/admin/admin-governance.service';
+import {AdminCommandService} from '../src/admin/admin-command.service';
+import {BusinessApprovalService} from '../src/auth/business-approval.service';
 import {AdminInsightsService} from '../src/admin/admin-insights.service';
 import 'reflect-metadata';
 import {test, before, after} from 'node:test';
@@ -221,4 +224,34 @@ test('branch services gate customer discovery and transactions, preserve drafts 
  await assert.rejects(()=>service.detail(draft.id),NotFoundException);
  await setting('service',true);
  await service.reserve(identity(a),input(slotId,'paused-booking'));
+});
+
+test('business deletion requires ownership and confirmation and expires at the database deadline',async()=>{
+ const lifecycle=new BusinessApprovalService(runtime);
+ const access=new AccessService(runtime);
+ const change=(action:'delete'|'restore')=>lifecycle.changeDeletion(owner,business,action,true);
+ await assert.rejects(()=>lifecycle.changeDeletion(a,business,'delete',true),NotFoundException);
+ await assert.rejects(()=>lifecycle.changeDeletion(owner,business,'delete',false),{status:400});
+ const results=await Promise.allSettled([change('delete'),change('delete')]);
+ assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+ const entry=(await lifecycle.recoverable(owner)).find(row=>row.id===business);
+ assert.ok(Math.abs(entry.dueAt-entry.serverTime-2592000000)<60000);
+ assert.equal((await lifecycle.recoverable(a)).length,0);
+ assert.equal(await access.member(owner,'business',business,['owner']),false);
+ await assert.rejects(()=>service.detail(product),NotFoundException);
+ await assert.rejects(()=>merchant.branches(owner,business),ForbiddenException);
+ await assert.rejects(()=>lifecycle.changeDeletion(a,business,'restore',true),NotFoundException);
+ await change('restore');
+ await service.detail(product);
+ assert.equal(await access.member(owner,'business',business,['owner']),true);
+ await change('delete');
+ await admin.query('UPDATE business_onboarding SET deletion_due_at=now() WHERE id=$1',[business]);
+ assert.equal((await lifecycle.recoverable(owner)).length,0);
+ await assert.rejects(()=>change('restore'),ConflictException);
+ await assert.rejects(()=>change('delete'),ConflictException);
+ assert.ok(!(await access.approvedBusinessMemberships(owner)).some(m=>m.resourceId===business));
+ assert.equal((await new AdminInsightsService(runtime).businessReport(business)).status,'deleted');
+ const governance=new AdminGovernanceService(runtime,new AdminCommandService(runtime));
+ const history=await governance.applicationHistory({offset:0,limit:100});
+ assert.equal(history.items.find(row=>row.id===business)?.status,'deleted');
 });
