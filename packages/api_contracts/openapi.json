@@ -11506,6 +11506,114 @@
           "business-onboarding"
         ]
       }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/presentation": {
+      "get": {
+        "operationId": "BusinessController_presentation_v1",
+        "parameters": [
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-operations"
+        ]
+      },
+      "patch": {
+        "operationId": "BusinessController_savePresentation_v1",
+        "parameters": [
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BranchPresentation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-operations"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/settlement-summary": {
+      "get": {
+        "operationId": "M5MerchantController_settlementSummary_v1",
+        "parameters": [
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-finance"
+        ]
+      }
     }
   },
   "info": {
@@ -17887,6 +17995,30 @@
         },
         "required": [
           "confirmed"
+        ]
+      },
+      "BranchPresentation": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "instagram": {
+            "type": "string"
+          },
+          "year": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "section",
+          "value"
         ]
       }
     }

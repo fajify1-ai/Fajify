@@ -11,7 +11,7 @@ function fixture(opts:{owner?:boolean;targetActive?:boolean;branchExists?:boolea
  const queries:{sql:string;args?:unknown[]}[]=[];
  const c={query:async(sql:string,args?:unknown[])=>{
   queries.push({sql,args});
-  if(sql.includes('FROM business_onboarding b JOIN resource_memberships'))return {rowCount:opts.owner===false?0:1,rows:[{id:business}]};
+  if(sql.includes('FROM active_businesses b JOIN resource_memberships'))return {rowCount:opts.owner===false?0:1,rows:[{id:business}]};
   if(sql.includes('FROM account_access a JOIN user_profiles'))return {rowCount:opts.targetActive===false?0:1,rows:[{}]};
   if(sql.includes('FROM business_branches WHERE'))return {rowCount:opts.branchExists===false?0:1,rows:[{}]};
   return {rowCount:1,rows:[{id:branch}]};

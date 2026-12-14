@@ -3757,6 +3757,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/presentation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BusinessController_presentation_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["BusinessController_savePresentation_v1"];
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/settlement-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["M5MerchantController_settlementSummary_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5403,6 +5435,13 @@ export interface components {
         };
         DeletionConfirmation: {
             confirmed: boolean;
+        };
+        BranchPresentation: {
+            section: string;
+            value: string;
+            email?: string;
+            instagram?: string;
+            year?: number;
         };
     };
     responses: never;
@@ -12048,6 +12087,69 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BusinessController_presentation_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branchId: string;
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BusinessController_savePresentation_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branchId: string;
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchPresentation"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    M5MerchantController_settlementSummary_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

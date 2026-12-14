@@ -57,7 +57,7 @@ export class MarketplaceService {
   return page(result.rows,input);
  }
  async venue(id:string){
-  const result=await this.pool.query(`SELECT ${venueColumns},NULL::double precision AS "distanceKm" ${venueFrom} AND b.id=$1`,[id]);
+  const result=await this.pool.query(`SELECT ${venueColumns},p.brand_images AS "brandImages",p.instagram,p.public_email AS "publicEmail",p.established_year AS "establishedYear",NULL::double precision AS "distanceKm" ${venueFrom} AND b.id=$1`,[id]);
   if(!result.rowCount)throw new NotFoundException('Venue unavailable');
   const [media,hours]=await Promise.all([
    this.pool.query('SELECT id,url,alt,position FROM business_public_media WHERE branch_id=$1 AND catalogue_id IS NULL ORDER BY position',[id]),

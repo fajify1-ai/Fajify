@@ -31,6 +31,35 @@ export class BusinessService {
   const canUseUnverified=allowOwnerSetup&&role==='owner'&&['pending','rejected'].includes(approval.rows[0].status);
   if(membership.rowCount!==1 || (approval.rows[0].status!=='approved'&&!canUseUnverified) || (branchId&&!['owner','manager'].includes(role??'')&&branch?.rowCount!==1))throw new ForbiddenException('Business verification required for this operation');
  }
+ async presentation(subject:string,business:string,branch:string,input?:{section:string;value:string;email?:string;instagram?:string;year?:number}){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,business,['owner','manager'],branch,true);
+   if(input){
+    const {section,value}=input;
+    await c.query('INSERT INTO business_public_profiles(business_id,branch_id) VALUES($1,$2) ON CONFLICT(branch_id) DO NOTHING',[business,branch]);
+    if(section==='profile'){
+     if(value.length>2000||(input.year!=null&&input.year>new Date().getUTCFullYear()))throw new BadRequestException('Invalid description or year');
+     await c.query('UPDATE business_public_profiles SET summary=$2,established_year=$3 WHERE branch_id=$1',[branch,value.trim(),input.year??null]);
+    }else if(section==='contact'){
+     if((value&&!/^[+()0-9 -]{7,40}$/.test(value))||(input.email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email)))throw new BadRequestException('Check public phone and email');
+     await c.query('UPDATE business_public_profiles SET public_phone=$2,public_email=$3,instagram=$4 WHERE branch_id=$1',[branch,value||null,input.email||null,input.instagram||null]);
+    }else{
+     if(!/^(cover|logo|photo[1-6])$/.test(section)||value.length>44000||(value&&!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value)))throw new BadRequestException('Invalid venue image');
+     await c.query(`UPDATE business_public_profiles SET brand_images=CASE WHEN $3::text='' THEN brand_images-$2::text ELSE brand_images||jsonb_build_object($2::text,$3::text) END WHERE branch_id=$1`,[branch,section,value]);
+    }
+    await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business.presentation.updated',$2)",[subject,JSON.stringify({business,branch,section})]);
+   }
+   const result=await c.query(`SELECT b.name,b.address,b.timezone,m.display_name,m.status,p.summary,p.public_phone,p.public_email,p.instagram,p.established_year,p.brand_images,
+     s.snapshot->>'category' AS category,s.snapshot#>>'{business,registrationNumber}' AS registration,
+     s.snapshot#>>'{contact,fullName}' AS contact_name,
+     (m.status='approved' AND p.latitude IS NOT NULL AND p.longitude IS NOT NULL AND EXISTS(SELECT 1 FROM branch_location_reviews r WHERE r.branch_id=b.id AND r.status='approved')) AS verified
+     FROM business_branches b JOIN active_businesses m ON m.id=b.business_id
+     LEFT JOIN business_public_profiles p ON p.branch_id=b.id LEFT JOIN web_business_submissions s ON s.application_id=m.id
+     WHERE b.id=$1 AND b.business_id=$2 AND b.active`,[branch,business]);
+   if(!result.rowCount)throw new NotFoundException();
+   return result.rows[0];
+  });
+ }
  async services(subject:string,business:string,branch:string,change?:{key:string;enabled:boolean}){
   return this.tx(async c=>{
    await this.authorized(c,subject,business,change?['owner','manager']:['owner','manager','staff'],branch,!change);

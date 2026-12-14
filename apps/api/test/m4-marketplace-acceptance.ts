@@ -161,3 +161,22 @@ test('two API instances share one atomic write budget',async()=>{
   return;
  }
 });
+
+test('public branch edits preserve approved coordinates and publish photos and hours',async()=>{
+ await assert.rejects(()=>merchant.presentation(a,business,branch,{section:'profile',value:'x'}),ForbiddenException);
+ const save=(section:string,value:string)=>merchant.presentation(owner,business,branch,{section,value});
+ await assert.rejects(()=>save('cover','https://private.invalid/file'),BadRequestException);
+ await merchant.presentation(owner,business,branch,{section:'profile',value:'Welcome',year:2018});
+ await merchant.presentation(owner,business,branch,{section:'contact',value:'+2348180000000',email:'venue@example.org',instagram:'venue'});
+ await save('cover','data:image/jpeg;base64,/9j/2Q==');
+ await save('photo1','data:image/jpeg;base64,/9j/2Q==');
+ await save('photo1','');
+ assert.equal((await merchant.presentation(owner,business,branch)).verified,true);
+ await manage.replaceHours(owner,business,branch,[{weekday:1,opensMinute:600,closesMinute:1440}]);
+ const venue=await market.venue(branch);
+ assert.equal(venue.summary,'Welcome');assert.equal(venue.publicEmail,'venue@example.org');
+ assert.equal(venue.latitude,6.5244);assert.equal(venue.establishedYear,2018);
+ assert.equal(venue.brandImages.cover,'data:image/jpeg;base64,/9j/2Q==');
+ assert.equal(venue.brandImages.photo1,undefined);
+ assert.equal(venue.hours[0].closesMinute,1440);
+});

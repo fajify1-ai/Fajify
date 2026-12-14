@@ -973,5 +973,20 @@
     "path": "business/onboarding/{id}/restore",
     "method": "POST",
     "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/presentation",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/presentation",
+    "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/settlement-summary",
+    "method": "GET",
+    "audience": "business"
   }
 ]

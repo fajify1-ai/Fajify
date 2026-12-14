@@ -1,4 +1,5 @@
 'use client';
+import {thumbnail} from './thumbnail';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { money, platform, useResource, requestKey } from '@faji/web-ui/client';
 import type { MerchantRow } from '@faji/web-ui/types';
@@ -130,41 +131,6 @@ function MenuRow({
       )}
     </article>
   );
-}
-async function thumbnail(file: File) {
-  if (
-    !['image/jpeg', 'image/png'].includes(file.type) ||
-    file.size > 5 * 1024 * 1024
-  )
-    throw Error('Choose a JPG or PNG up to 5 MB.');
-  const bitmap = await createImageBitmap(file);
-  try {
-    const canvas = document.createElement('canvas'),
-      ctx = canvas.getContext('2d');
-    if (!ctx) throw Error('Photo preview unavailable.');
-    const side = Math.min(bitmap.width, bitmap.height);
-    for (const size of [480, 340, 240, 160]) {
-      canvas.width = canvas.height = size;
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(0, 0, size, size);
-      ctx.drawImage(
-        bitmap,
-        (bitmap.width - side) / 2,
-        (bitmap.height - side) / 2,
-        side,
-        side,
-        0,
-        0,
-        size,
-        size,
-      );
-      const url = canvas.toDataURL('image/jpeg', 0.8);
-      if (url.length <= 44000) return url;
-    }
-    throw Error('Choose a smaller image.');
-  } finally {
-    bitmap.close();
-  }
 }
 function MenuSheet({
   branch,

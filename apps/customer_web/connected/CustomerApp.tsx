@@ -128,12 +128,15 @@ function Venue({id,open,navigate}:{id:string;open:(id:string)=>void;navigate:(sc
  const catalogue=usePages<Schema<'OfferingPage'>>(`discovery/offerings?branchId=${encodeURIComponent(id)}`);
  const reviews=useResource<Schema<'ReviewPage'>>(`discovery/venues/${id}/reviews`);
  const [saveMessage,setSaveMessage]=useState('');
- const detail=venue.data;
+ const detail=venue.data as (Schema<'VenueDetail'>&{brandImages?:Record<string,string>;instagram?:string;publicEmail?:string;establishedYear?:number})|null;
+ const photos=detail?.brandImages??{};
+ const gallery=[photos.cover,...Object.keys(photos).filter(k=>k.startsWith('photo')).sort().map(k=>photos[k]),...(detail?.media??[]).map(m=>m.url)].filter(Boolean);
+ const hour=(m:number)=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
  const offers=(catalogue.data?.items??[]) as (Schema<'OfferingView'>&{menuCategory?:string;menuPhoto?:string})[];
  const live:VenueConfig|undefined=detail?{
   id:detail.id,name:detail.name,subtitle:detail.summary,location:[detail.address,detail.city].filter(Boolean).join(', '),
-  heroImage:detail.media[0]?.url??illustration,avatarImage:detail.media[0]?.url??illustration,galleryImages:detail.media.map(media=>media.url),
-  verified:false,openHours:'View published availability',rating:detail.rating,reviewCount:String(detail.reviewCount),
+  heroImage:gallery[0]??illustration,avatarImage:photos.logo??gallery[0]??illustration,galleryImages:gallery,
+  verified:true,openHours:detail.hours.length?'See opening hours below':'No opening hours listed',rating:detail.rating,reviewCount:String(detail.reviewCount),
   stat2Label:'Timezone',stat2Value:detail.timezone,stat3Label:'Phone',stat3Value:detail.publicPhone??'Not published',ctaLabel:offers[0]?.category==='product'?'View item':'View availability',
   promoTitle:'Published experiences',promoDesc:detail.summary,categories:['All',...new Set(offers.map(item=>item.menuCategory||item.category))],orderable:false,
   offerings:offers.map(item=>({id:item.id,name:item.name,desc:item.description??'',tag:item.menuCategory||item.category,tagColor:'#FA3F38',price:Number(item.priceMinor)/100,rating:'—',reviews:'—',image:item.menuPhoto||detail.media[0]?.url||illustration,category:item.menuCategory||item.category,product:item.category==="product"}))
@@ -142,6 +145,9 @@ function Venue({id,open,navigate}:{id:string;open:(id:string)=>void;navigate:(sc
  <More resource={catalogue}/>
  {live&&<RestaurantScreen id={id} navigate={navigate} liveVenue={live} onBook={open} onSaveOffering={async offering=>{try{await platform(`customer/wishlist/${offering}`,{},'PUT');setSaveMessage('Experience saved to your wishlist.');}catch(error){setSaveMessage(error instanceof Error?error.message:'Unable to save.');}}}/>}
  {saveMessage&&<p className="connection-state" role="status">{saveMessage}</p>}
+ {detail&&<section className="content" style={{overflowWrap:'anywhere'}}><h2>Venue information</h2>
+ {detail.establishedYear&&<p>Established {detail.establishedYear}</p>}{detail.publicEmail&&<p><a href={'mailto:'+detail.publicEmail}>{detail.publicEmail}</a></p>}{detail.instagram&&<a href={'https://www.instagram.com/'+detail.instagram+'/'}>@{detail.instagram}</a>}
+ <h3>Opening hours · {detail.timezone}</h3>{[1,2,3,4,5,6,0].map(d=><p key={d}>{['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d]} · {detail.hours.filter(h=>h.weekday===d).map(h=>hour(h.opensMinute)+' – '+hour(h.closesMinute)).join(', ')||'Closed'}</p>)}</section>}
  <section className="content"><h2>Verified customer reviews</h2><State loading={reviews.loading} error={reviews.error} empty={reviews.data?.items.length===0}>{reviews.data?.items.map(review=><article className="faji-card" key={review.id}><h3>{review.author} · {review.rating}/5</h3><p>{review.body}</p></article>)}</State></section></>;
 
 }

@@ -161,6 +161,8 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
   await t.test('settlement claims race safely; OTP requires canonical success; reversal compensates and fee recovery remains exact',async()=>{
    const f=await fixture(),o=await order(f);await checkout(o.id);await capture(o.id);await fulfil(f,o.order);
    const recipient=await operations.registerRecipient('fixture-admin',f.business,'RCP_fixture'),key=randomUUID();
+   assert.equal((await operations.settlementSummary(identity(owner),f.business)).recipient,true);
+   await assert.rejects(()=>operations.settlementSummary(identity(b),f.business),{status:403});
    const simultaneous=await Promise.all([operations.batch('fixture-admin',f.business,recipient.id,key),operations.batch('fixture-admin',f.business,recipient.id,key)]);assert.equal(simultaneous[0].id,simultaneous[1].id);const batch=simultaneous[0];assert.equal(batch.amountMinor,'9864');
    await assert.rejects(()=>operations.batch('fixture-admin',f.business,recipient.id,randomUUID()),{status:409});
    fake.transferState='otp';fake.loseTransferResponse=true;const submissions=fake.count('POST','/transfer');assert.equal(await operations.submitPayout(batch.id),false);assert.equal(await operations.submitPayout(batch.id),false);assert.equal(fake.count('POST','/transfer'),submissions+1);assert.equal((await admin.query('SELECT state FROM settlement_batches WHERE id=$1',[batch.id])).rows[0].state,'otp');await operations.finalize('fixture-admin',batch.id,'123456');await Promise.all([operations.reconcilePayout(batch.id),operations.reconcilePayout(batch.id)]);

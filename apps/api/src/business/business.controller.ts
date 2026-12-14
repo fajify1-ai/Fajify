@@ -14,6 +14,13 @@ class BranchInput{
  @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Length(1,2000) address?:string;
  @ApiPropertyOptional({type:String}) @IsOptional() @Matches(/^[A-Za-z_]+\/[A-Za-z_]+(?:\/[A-Za-z_]+)?$/) timezone?:string;
 }
+class BranchPresentation {
+ @ApiProperty({type:String}) @IsIn(['profile','contact','cover','logo','photo1','photo2','photo3','photo4','photo5','photo6']) section!:string;
+ @ApiProperty({type:String}) @IsString() @Length(0,44000) value!:string;
+ @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Length(0,254) email?:string;
+ @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Matches(/^[a-zA-Z0-9_.]{0,30}$/) instagram?:string;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(1000) @Max(9999) year?:number;
+}
 class ServiceSetting {
  @ApiProperty({type:String,enum:['service','product','package','event','ride','addons','delivery','loyalty']})
  @IsIn(['service','product','package','event','ride','addons','delivery','loyalty']) key!:string;
@@ -76,6 +83,18 @@ export class BusinessController{
  branch(@Req()r:Request,@Param('businessId')b:string,@Body(new ValidationPipe({expectedType:BranchInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:BranchInput){return this.service.createBranch(r.identity.subject,b,i);}
  @Get('branches') @RequireResource('business','businessId','owner','manager','staff')
  branches(@Req()r:Request,@Param('businessId')b:string){return this.service.branches(r.identity.subject,b);}
+ @Get('branches/:branchId/presentation') @RequireResource('business','businessId','owner','manager')
+ @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String})
+ presentation(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string){
+  return this.service.presentation(r.identity.subject,b,v);
+ }
+ @Patch('branches/:branchId/presentation') @RequireResource('business','businessId','owner','manager')
+ @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String})
+ @ApiBody({type:BranchPresentation})
+ savePresentation(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,
+ @Body(new ValidationPipe({expectedType:BranchPresentation,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:BranchPresentation){
+  return this.service.presentation(r.identity.subject,b,v,i);
+ }
  @Get('branches/:branchId/services') @RequireResource('business','businessId','owner','manager','staff')
  @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String})
  services(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string){

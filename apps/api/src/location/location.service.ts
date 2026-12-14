@@ -28,7 +28,7 @@ export class BranchLocationService {
    FROM business_branches b LEFT JOIN business_public_profiles p ON p.branch_id=b.id
    LEFT JOIN LATERAL (SELECT proposed FROM branch_location_reviews WHERE branch_id=b.id AND status='approved' ORDER BY decided_at DESC,id DESC LIMIT 1) r ON true
    WHERE b.business_id=$1 AND b.id=$2 AND ($3::text IS NULL OR EXISTS(
-    SELECT 1 FROM resource_memberships m WHERE m.resource_type='business' AND m.resource_id=b.business_id
+    SELECT 1 FROM resource_memberships m JOIN active_businesses ab ON ab.id=m.resource_id WHERE m.resource_type='business' AND m.resource_id=b.business_id
     AND m.identity_subject=$3 AND m.active AND m.role IN ('owner','manager') FOR SHARE OF m)) FOR UPDATE OF b`,[business,branch,actor??null]);
   if(!result.rowCount)throw new NotFoundException('Branch not found');
   return result.rows[0];
