@@ -181,6 +181,19 @@ try {
     await load();
     await state(false, false);
     await capture('default-' + width);
+    await click('Orders');
+    await click('Verify order recipient');
+    await wait('No pickups ready');
+    await capture('pickup-' + width);
+    await click('Reservations');
+    await page.locator('.reservation-checkin').click();
+    const input = page.getByLabel('Ticket ID', { exact: true });
+    await input.fill('not-a-ticket');
+    await click('Verify and check in');
+    await page.getByText(/Enter the full ticket ID/).waitFor();
+    await capture('guest-' + width);
+    await click('Close scanner');
+    await page.locator('.reservation-checkin').waitFor();
     await click('Business Management');
     await wait('Verified');
     await capture('single-' + width);
@@ -276,6 +289,7 @@ try {
     );
   }
   await click('Manage branches');
+  await page.locator('.branch-list article').first().waitFor();
   await page.getByText('+ Add branch',{exact:true}).click();
   for (const [label,value] of Object.entries({
     'Branch name':'Lekki','Address':'Lekki, Lagos','Contact email':'test@example.test',

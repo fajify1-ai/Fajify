@@ -5,7 +5,7 @@ import type { MerchantRow } from '@faji/web-ui/types';
 
 type Ready = MerchantRow & { items?: { name: string; quantity: number }[] };
 
-function Camera({ result }: { result: (value: string) => void }) {
+export function Camera({ result, label='Scan customer pickup QR' }: { label?:string; result: (value: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -60,7 +60,7 @@ function Camera({ result }: { result: (value: string) => void }) {
           } catch {
             if (!stopped) {
               stop();
-              setError('Could not scan. Enter the pickup code below.');
+              setError('Could not scan. Enter the code below.');
             }
           }
         };
@@ -78,7 +78,7 @@ function Camera({ result }: { result: (value: string) => void }) {
   return error ? (
     <p role="alert">{error}</p>
   ) : (
-    <video ref={video} muted playsInline aria-label="Scan customer pickup QR" />
+    <video ref={video} muted playsInline aria-label={label} />
   );
 }
 
@@ -149,21 +149,22 @@ export default function PickupVerifier({
   }
   return (
     <form
-      className="order-card pickup-verifier"
+      className={'order-card pickup-verifier'+(!orders.length?' pickup-empty':'')}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
       <div className="order-heading">
-        <h2>Verify pickup</h2>
-        <button disabled={busy} type="button" onClick={close}>
-          Close
+        {!orders.length&&<span className="pickup-clock" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>}
+        <h2>{orders.length?'Verify pickup':'No pickups ready'}</h2>
+        <button disabled={busy} type="button" onClick={close} aria-label="Close pickup verification">
+          {orders.length?"Close":"×"}
         </button>
       </div>
       {!orders.length ? (
         <p role="status">
-          No customer orders are ready for pickup. Mark an order ready first.
+          Mark an order ready first. Then scan the customer’s QR code or enter their pickup code.
         </p>
       ) : (
         <>

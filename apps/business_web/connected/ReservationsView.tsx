@@ -278,7 +278,7 @@ export default function ReservationsView({
         </span>
         <span>
           <strong>Verify guest ticket</strong>
-          <small>Enter a ticket code before entry</small>
+          <small>Scan a QR code or enter a ticket ID</small>
         </span>
         <span aria-hidden="true">›</span>
       </button>

@@ -148,6 +148,7 @@ export function Branches({
       )}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
+      {!rows.some(b=>manage||b.active)&&<p role="status">{manage?'No branches yet. Add your first location.':'No active branches are assigned to you.'}</p>}
       {rows
         .filter((b) => manage || b.active)
         .map((b) => (

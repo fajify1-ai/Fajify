@@ -1013,5 +1013,10 @@
     "path": "admin/settings/maps",
     "method": "POST",
     "audience": "admin"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/tickets/check-in",
+    "method": "POST",
+    "audience": "business"
   }
 ]

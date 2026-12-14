@@ -133,13 +133,22 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
    await Promise.all([commerce.cancel(identity(a),hold.id),commerce.cancel(identity(a),hold.id)]);
    assert.equal((await admin.query('SELECT reserved FROM business_availability WHERE id=$1',[f.slot])).rows[0].reserved,0);assert.equal((await admin.query('SELECT count(*)::int AS n FROM finance_refunds WHERE intent_id=$1',[hold.paymentIntentId])).rows[0].n,1);
   });
+  await t.test('guest ID check-in requires this branch and a confirmed reservation',async()=>{
+   const f=await fixture(),hold=await commerce.hold(identity(a),{kind:'reservation',sourceId:f.slot,quantity:1,guestName:'Guest',requestKey:randomUUID()});
+   await checkout(hold.paymentIntentId);await capture(hold.paymentIntentId);
+   const id=(await admin.query('SELECT reservation_id FROM paid_holds WHERE id=$1',[hold.id])).rows[0].reservation_id;
+   await assert.rejects(()=>commerce.admit(identity(owner),f.business,randomUUID(),{id}),{status:404});
+   assert.equal((await commerce.admit(identity(owner),f.business,f.branch,{id})).status,'checked_in');
+   await assert.rejects(()=>commerce.admit(identity(owner),f.business,f.branch,{id}),{status:409});
+  });
   await t.test('ticket inventory, owned QR, wrong-branch denial and concurrent one-time redemption',async()=>{
    const f=await fixture(),hold=await commerce.hold(identity(a),{kind:'ticket',sourceId:f.event,quantity:2,guestName:'Fixture',requestKey:randomUUID()});await checkout(hold.paymentIntentId);await capture(hold.paymentIntentId);
    await assert.rejects(()=>commerce.hold(identity(b),{kind:'ticket',sourceId:f.event,quantity:1,guestName:'Other',requestKey:randomUUID()}),{status:409});
    const tickets=(await commerce.tickets(a,100,0)).filter(v=>v.holdId===hold.id);assert.equal(tickets.length,2);assert.ok(!(await commerce.tickets(b,100,0)).some(v=>v.holdId===hold.id));
    await assert.rejects(()=>commerce.redeem(identity(owner),f.business,randomUUID(),tickets[0].qrToken!),{status:404});
    await timeFixture('business_event_config',f.event);
-   const attempts=await Promise.allSettled([commerce.redeem(identity(owner),f.business,f.branch,tickets[0].qrToken!),commerce.redeem(identity(owner),f.business,f.branch,tickets[0].qrToken!)]);assert.equal(attempts.filter(v=>v.status==='fulfilled').length,1);
+   await assert.rejects(()=>commerce.admit(identity(owner),f.business,randomUUID(),{id:tickets[0].id}),{status:404});
+   const attempts=await Promise.allSettled([commerce.redeem(identity(owner),f.business,f.branch,tickets[0].qrToken!),commerce.admit(identity(owner),f.business,f.branch,{id:tickets[0].id})]);assert.equal(attempts.filter(v=>v.status==='fulfilled').length,1);
    await assert.rejects(()=>commerce.cancel(identity(a),hold.id),{status:409});
    const refund=await operations.adminRefund('fixture-admin',hold.paymentIntentId,{requestKey:randomUUID(),amountMinor:'20002',reason:'Synthetic support refund'});await operations.decision('fixture-admin',refund.id,true);
    await assert.rejects(()=>commerce.redeem(identity(owner),f.business,f.branch,tickets[1].qrToken!),{status:409});

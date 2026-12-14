@@ -76,6 +76,9 @@ export class M5DisputeInput {
  @ApiPropertyOptional({type:String}) @IsOptional() @Matches(/^[A-Za-z0-9_.-]{1,200}$/) uploadedFilename?:string;
 }
 export class M5InventoryInput {@ApiProperty({type:Number}) @IsInt() @Min(1) @Max(1000000) capacity!:number;}
+export class GuestIdInput {
+ @ApiProperty({type:String,format:'uuid'}) @IsUUID('4') id!:string;
+}
 export class M5RedeemInput {@ApiProperty({type:String,description:'Opaque QR token; do not log'}) @IsString() @Length(1,300) token!:string;}
 class M5HoldResponse {
  @ApiProperty({type:String,format:'uuid'}) id!:string;
@@ -165,6 +168,12 @@ export class M5MerchantController {
  @Post('branches/:branchId/events/:eventId/inventory') @HttpCode(200) @ApiBody({type:M5InventoryInput}) @ApiOkResponse({schema:schemas.inventory})
  @ApiParam({name:'businessId',format:'uuid'}) @ApiParam({name:'branchId',format:'uuid'}) @ApiParam({name:'eventId',format:'uuid'})
  inventory(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())b:string,@Param('branchId',new ParseUUIDPipe())branch:string,@Param('eventId',new ParseUUIDPipe())event:string,@Body(strict(M5InventoryInput))i:M5InventoryInput){return this.commerce.inventory(r.identity,b,branch,event,i.capacity);}
+ @Post('branches/:branchId/tickets/check-in') @HttpCode(200) @ApiBody({type:GuestIdInput})
+ @ApiOkResponse({schema:{type:'object',required:['id','status'],properties:{id:{type:'string',format:'uuid'},status:{type:'string',enum:['checked_in','redeemed']}}}})
+ @ApiParam({name:'businessId',format:'uuid'}) @ApiParam({name:'branchId',format:'uuid'})
+ admit(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())business:string,@Param('branchId',new ParseUUIDPipe())branch:string,@Body(strict(GuestIdInput))i:GuestIdInput){
+  return this.commerce.admit(r.identity,business,branch,{id:i.id});
+ }
  @Post('branches/:branchId/tickets/redemption') @HttpCode(200) @ApiBody({type:M5RedeemInput}) @ApiOkResponse({schema:schemas.redeemed})
  @ApiParam({name:'businessId',format:'uuid'}) @ApiParam({name:'branchId',format:'uuid'})
  redeem(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())b:string,@Param('branchId',new ParseUUIDPipe())branch:string,@Body(strict(M5RedeemInput))i:M5RedeemInput){return this.commerce.redeem(r.identity,b,branch,i.token);}
