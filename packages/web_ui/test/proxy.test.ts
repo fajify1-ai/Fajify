@@ -157,6 +157,7 @@ test('waitlist bridge explains API validation failures for customer and business
 test('Admin bridge exposes only reviewed admin workflows and preserves the strict allowlist',async()=>{
  for(const [path,method] of [
   ['admin/governance/approvals','GET'],
+  ['admin/governance/approvals/history','GET'],
   ['admin/governance/approvals/00000000-0000-4000-8000-000000000000','GET'],
   ['business/onboarding/00000000-0000-4000-8000-000000000000/review','POST'],
   ['admin/finance/simulations','GET'],
@@ -230,4 +231,28 @@ test('customer mark-all forwards PUT and keeps customer and business inboxes sep
  assert.equal(allowedRoute(path,'PUT','business'),false);
  assert.equal(allowedRoute(path,'PUT','admin'),false);
  assert.equal(allowedRoute('business/onboarding/account/notifications/read-all','PUT','customer'),false);
+});
+
+test('pickup credentials and redemption are POST-only and scoped to their respective web experiences',()=>{
+ const id='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
+ const customer='customer/orders/'+id+'/pickup-code';
+ const merchant='businesses/'+id+'/branches/'+id+'/orders/'+id+'/pickup';
+ for(const path of [customer,merchant]){
+  assert.equal(allowedRoute(path,'GET','unified'),false);
+  assert.equal(allowedRoute(path,'POST','unified'),true);
+  assert.equal(allowedRoute(path,'POST','admin'),false);
+  assert.equal(allowedRoute(path,'POST','business'),path===merchant);
+  assert.equal(allowedRoute(path,'POST','customer'),path===customer);
+ }
+});
+
+test('menu publication and branch cart checkout have separate audiences',()=>{
+ const menu='businesses/abc/branches/def/menu';
+ const checkout='customer/cart/4/orders';
+ assert.ok(allowedRoute(menu,'POST','business'));
+ assert.ok(allowedRoute(checkout,'POST','customer'));
+ assert.ok(allowedRoute(menu,'POST','unified'));
+ assert.ok(allowedRoute(checkout,'POST','unified'));
+ assert.ok(!allowedRoute(menu,'POST','customer'));
+ assert.ok(!allowedRoute(checkout,'POST','business'));
 });

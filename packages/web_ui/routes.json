@@ -923,5 +923,95 @@
     "path": "business/onboarding/account/notifications/read-all",
     "method": "PUT",
     "audience": "business"
+  },
+  {
+    "path": "admin/governance/approvals/history",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/orders/{id}/pickup",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "customer/orders/{id}/pickup-code",
+    "method": "POST",
+    "audience": "customer"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/menu",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "customer/cart/{revision}/orders",
+    "method": "POST",
+    "audience": "customer"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/services",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/services",
+    "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/portfolio/recoverable",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/{id}/delete",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/{id}/restore",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/presentation",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/presentation",
+    "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/settlement-summary",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/located",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/archive",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/staff/email",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "admin/settings/maps",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/maps",
+    "method": "POST",
+    "audience": "admin"
   }
 ]

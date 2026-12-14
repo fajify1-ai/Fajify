@@ -23,7 +23,7 @@ export async function grantM5RuntimeGrants(pool:Pool,runtimeUrl:string){
  // Approval history reads metadata only. Archived application snapshots stay private.
  await pool.query('GRANT SELECT (id, application_id, display_name, submitted_at, reviewer_subject, reviewed_at, review_reason, resubmitted_at) ON web_business_review_history TO '+quoted);
  await pool.query('GRANT SELECT,INSERT,UPDATE ON branch_location_reviews TO '+quoted);
- await pool.query('GRANT SELECT,INSERT,UPDATE ON mapping_monthly_usage TO '+quoted);
+ await pool.query('GRANT SELECT,INSERT,UPDATE ON mapping_monthly_usage,mapping_settings TO '+quoted);
  await pool.query('GRANT SELECT,INSERT ON merchant_notification_events,merchant_account_notification_reads TO '+quoted);
  await pool.query('GRANT EXECUTE ON FUNCTION faji_merchant_operation_notice(),faji_merchant_submission_notice(uuid,timestamptz),faji_merchant_evidence_notice(),faji_merchant_review_notice(),faji_merchant_kyc_notice() TO '+quoted);
  const mutable=['web_onboarding_drafts','web_business_correction_drafts','web_verification_documents','account_kyc_verifications','account_kyc_documents','web_carts','web_customer_events','web_event_invitations','web_merchant_promotions','web_merchant_support','web_merchant_support_messages','web_merchant_notification_reads','user_profiles','audit_events','account_access','resource_memberships','identity_security_events','revoked_identity_sessions','business_onboarding','outbox_events','business_branches','business_catalogue','business_availability','business_reservations','business_orders','business_order_items','business_branch_hours','business_event_config','business_package_components','customer_request_keys','business_public_profiles','business_public_media','business_public_packages','business_package_addons','customer_wishlist','customer_reviews','customer_notifications','customer_support_cases','customer_support_messages','customer_request_buckets','customer_plans','customer_plan_feedback'];
@@ -36,7 +36,9 @@ export async function grantM5RuntimeGrants(pool:Pool,runtimeUrl:string){
  const immutable=['payment_receipts','payment_lifecycle_events','ledger_entries','ledger_accounts','payment_order_links','payment_order_attempts','finance_policies','finance_postings','finance_account_owners','payment_fees','finance_environment','settlement_items','settlement_fees','settlement_fee_returns','finance_consumed_events','finance_operation_events','customer_plan_hold_links','customer_plan_evaluations','ride_payment_links'];
  await pool.query('GRANT SELECT,INSERT ON '+immutable.join(',')+' TO '+quoted);
  await pool.query('GRANT SELECT,INSERT,DELETE ON settlement_claims TO '+quoted);
- await pool.query('GRANT SELECT ON finance_all_postings,finance_order_links TO '+quoted);
+ await pool.query('GRANT SELECT (reservation_id,status) ON customer_booking_ride_links TO '+quoted);
+ await pool.query('GRANT SELECT,UPDATE (id) ON active_businesses TO '+quoted);
+ await pool.query('GRANT SELECT ON customer_catalogue,finance_all_postings,finance_order_links TO '+quoted);
  await pool.query('GRANT SELECT ON admin_scope_grants,admin_scope_grant_events TO '+quoted);
  await pool.query('GRANT SELECT ON platform_admin_owner TO '+quoted);
  await pool.query('GRANT EXECUTE ON FUNCTION faji_admin_set_access(varchar,varchar,boolean,varchar[],varchar) TO '+quoted);

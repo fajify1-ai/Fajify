@@ -158,6 +158,8 @@ export class M5CustomerController {
 @Controller({path:'businesses/:businessId',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard) @RequireAccountType('business')
 export class M5MerchantController {
  constructor(@Inject(CommerceLifecycle)readonly commerce:CommerceLifecycle,@Inject(FinancialOperations)readonly finance:FinancialOperations){}
+ @Get('settlement-summary') @Header('Cache-Control','no-store') @ApiParam({name:'businessId',format:'uuid'})
+ settlementSummary(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())business:string){return this.finance.settlementSummary(r.identity,business);}
  @paginated() @Get('finance') @Header('Cache-Control','no-store') @ApiParam({name:'businessId',format:'uuid'}) @ApiOkResponse({schema:M5_MERCHANT_SCHEMA})
  financeView(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())business:string,@Query(strict(PageQuery))q:PageQuery){return this.finance.merchantFinance(r.identity,business,q.limit,q.offset);}
  @Post('branches/:branchId/events/:eventId/inventory') @HttpCode(200) @ApiBody({type:M5InventoryInput}) @ApiOkResponse({schema:schemas.inventory})

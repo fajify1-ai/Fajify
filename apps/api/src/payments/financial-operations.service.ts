@@ -14,7 +14,7 @@ export class FinancialOperations {
  async policy(actor:string,business:string,input:PolicyInput){
   business=business.toLowerCase();
   return this.ledger.tx(business,async c=>{
-   if(!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Approved business required');
+   if(!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Approved business required');
    const row=(await c.query(`INSERT INTO finance_policies(business_id,commission_bps,gateway_fee_bearer,settlement_delay_hours,refund_window_hours,cancellation_cutoff_minutes,hold_minutes,approved_by,payout_fee_bearer,version)
     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE(max(version),0)+1 FROM finance_policies WHERE business_id=$1 RETURNING *`,[business,input.commissionBps,input.gatewayFeeBearer,input.settlementDelayHours,input.refundWindowHours,input.cancellationCutoffMinutes,input.holdMinutes,actor,input.payoutFeeBearer])).rows[0];
    await this.ledger.event(c,'policy',row.id,'approved',actor);return this.policyView(row);
@@ -124,7 +124,7 @@ export class FinancialOperations {
   business=business.toLowerCase();
   await this.gateway.recipient(code);const environment=this.gateway.environment();
   return this.ledger.tx(business,async c=>{
-   if(!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Approved merchant required');
+   if(!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Approved merchant required');
    const r=(await c.query('INSERT INTO merchant_recipients(business_id,recipient_code,environment,verified_by) VALUES($1,$2,$3,$4) ON CONFLICT(business_id,recipient_code,environment) DO UPDATE SET active=true RETURNING id,recipient_code,environment,active',[business,code,environment,actor])).rows[0];
    await this.ledger.event(c,'recipient',r.id,'provider_verified',actor);return r;
   });
@@ -344,6 +344,21 @@ export class FinancialOperations {
   const refunds=await this.gateway.transactionRefunds(providerId(d.id));for(const refund of refunds)await this.providerEvent({event:'refund.reconciliation',data:{id:refund.id}});return true;
  }
  async customerRefunds(subject:string,limit:number,offset:number){return (await this.ledger.pool.query('SELECT r.*,r.amount_minor::text FROM finance_refunds r JOIN payment_intents p ON p.id=r.intent_id WHERE p.customer_subject=$1 ORDER BY r.created_at DESC,r.id DESC LIMIT $2 OFFSET $3',[subject,limit,offset])).rows.map(r=>this.refundView(r));}
+ async settlementSummary(who:VerifiedIdentity,business:string){
+  business=business.toLowerCase();
+  return this.commerce.customers.withAccountTransaction(who,async c=>{
+   await this.ledger.lock(c,business);
+   await this.commerce.merchant(c,who.subject,business,undefined,true);
+   let environment:string;
+   try{environment=this.gateway.environment();}catch{return {environment:null,recipient:false,eligibleMinor:'0'};}
+   const recipient=!!(await c.query('SELECT 1 FROM merchant_recipients WHERE business_id=$1 AND active AND environment=$2 LIMIT 1',[business,environment])).rowCount;
+   const blocked=!!(await c.query("SELECT 1 FROM finance_disputes d JOIN payment_intents p ON p.id=d.intent_id WHERE p.business_id=$1 AND d.state='open' UNION ALL SELECT 1 FROM finance_reconciliation_cases x JOIN payment_intents p ON p.id=x.intent_id WHERE p.business_id=$1 AND x.state='open'",[business])).rowCount;
+   const payable=await this.ledger.balance(c,'merchant_payable:'+business);
+   const recovery=await this.ledger.balance(c,'merchant_recoverable:'+business);
+   const net=(await this.candidates(c,business)).filter(p=>p.environment===environment).reduce((sum,p)=>sum+p.net,0n)+(recovery<0n?recovery:0n);
+   return {environment,recipient,eligibleMinor:!blocked&&net>0n&&net<=payable?net.toString():'0'};
+  });
+ }
  async merchantFinance(who:VerifiedIdentity,business:string,limit:number,offset:number){
   business=business.toLowerCase();
   return this.commerce.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.commerce.merchant(c,who.subject,business,undefined,true);

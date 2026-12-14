@@ -27,8 +27,8 @@ export class BranchLocationService {
    COALESCE(r.proposed->>'area','') AS area,COALESCE(r.proposed->>'landmark','') AS landmark
    FROM business_branches b LEFT JOIN business_public_profiles p ON p.branch_id=b.id
    LEFT JOIN LATERAL (SELECT proposed FROM branch_location_reviews WHERE branch_id=b.id AND status='approved' ORDER BY decided_at DESC,id DESC LIMIT 1) r ON true
-   WHERE b.business_id=$1 AND b.id=$2 AND ($3::text IS NULL OR EXISTS(
-    SELECT 1 FROM resource_memberships m WHERE m.resource_type='business' AND m.resource_id=b.business_id
+   WHERE b.business_id=$1 AND b.id=$2 AND b.archived_at IS NULL AND ($3::text IS NULL OR EXISTS(
+    SELECT 1 FROM resource_memberships m JOIN active_businesses ab ON ab.id=m.resource_id WHERE m.resource_type='business' AND m.resource_id=b.business_id
     AND m.identity_subject=$3 AND m.active AND m.role IN ('owner','manager') FOR SHARE OF m)) FOR UPDATE OF b`,[business,branch,actor??null]);
   if(!result.rowCount)throw new NotFoundException('Branch not found');
   return result.rows[0];
@@ -75,7 +75,7 @@ export class BranchLocationService {
  }
 
  async queue(limit:number,offset:number){
-  const result=await this.pool.query("SELECT r.*,b.name AS branch_name FROM branch_location_reviews r JOIN business_branches b ON b.id=r.branch_id WHERE r.status='pending' ORDER BY r.submitted_at,r.id LIMIT $1 OFFSET $2",[limit+1,offset]);
+  const result=await this.pool.query("SELECT r.*,b.name AS branch_name FROM branch_location_reviews r JOIN business_branches b ON b.id=r.branch_id WHERE b.archived_at IS NULL AND r.status='pending' ORDER BY r.submitted_at,r.id LIMIT $1 OFFSET $2",[limit+1,offset]);
   return {items:result.rows.slice(0,limit),nextOffset:result.rows.length>limit?offset+limit:null};
  }
 
@@ -91,7 +91,10 @@ export class BranchLocationService {
    if(row.revision!==input.revision)throw new ConflictException('Location request changed');
    if(row.status===input.decision&&row.reviewer===actor&&row.reason===reason)return row;
    if(row.status!=='pending')throw new ConflictException('Location request is no longer awaiting review');
-   if(input.decision==='approved')await applyApprovedLocation(client,row.business_id,row.branch_id,row.proposed);
+   if(input.decision==='approved'){
+    await applyApprovedLocation(client,row.business_id,row.branch_id,row.proposed);
+    await client.query('UPDATE business_branches SET active=true,location_required=false WHERE id=$1 AND location_required AND archived_at IS NULL',[row.branch_id]);
+   }
    await client.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,$2,$3)",[actor,'branch_location_'+input.decision,id]);
    return (await client.query<Row>('UPDATE branch_location_reviews SET status=$2,reviewer=$3,reason=$4,decided_at=now() WHERE id=$1 RETURNING *',[id,input.decision,actor,reason])).rows[0];
   });

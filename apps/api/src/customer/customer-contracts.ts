@@ -11,6 +11,7 @@ export const M4_OPERATIONS:readonly Operation[]=[
   customer(resource,'get',{paginated:true}),customer(resource,'post',{body:true}),customer(resource+'/{id}'),
   customer(resource+'/{id}/cancellation','post'),customer(resource+'/{id}/review','put',{body:true}),
  ]),
+ customer('orders/{id}/pickup-code','post'),
  customer('profile'),customer('profile','patch',{body:true}),
  customer('wishlist','get',{paginated:true}),customer('wishlist/{id}','put'),customer('wishlist/{id}','delete'),
  customer('reviews','get',{paginated:true}),customer('reviews/{id}','delete'),

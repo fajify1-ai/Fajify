@@ -10,6 +10,7 @@ type Props = { id: string; navigate: NavigateFn; liveVenue?: VenueConfig; onBook
 const RED = '#FA3F38'
 
 type Offering = {
+  product?: boolean
   id: string
   name: string
   desc: string
@@ -495,10 +496,9 @@ export default function RestaurantScreen({ id, navigate, liveVenue, onBook, onSa
                       </button>
                     )
                   })() : (
-                    <button aria-label={`View availability for ${item.name}`} onClick={() => onBook ? onBook(item.id) : setCalOpen(true)}
-                      className="h-9 w-9 rounded-lg border-2 flex items-center justify-center"
-                      style={{ borderColor: RED }}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={RED} strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    <button aria-label={item.product?'Order '+item.name:`View availability for ${item.name}`} onClick={() => onBook ? onBook(item.id) : setCalOpen(true)}
+                      className="min-h-11 min-w-11 px-2 rounded-xl border-2 flex items-center justify-center text-sm font-bold" style={{borderColor:RED,color:ink}}>
+                      {item.product?'Order':'View'}
                     </button>
                   )}
                 </div>

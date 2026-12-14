@@ -61,7 +61,7 @@ const navigation:{label:string;items:NavigationItem[]}[]=[
   {id:'audit',label:'Audit history',icon:LockKeyhole,available:true},
   {id:'access',label:'Admin access',icon:UserCog,available:true}
  ]},
- {label:'Workspace',items:[{id:'settings',label:'Platform settings',icon:Settings2,available:false}]}
+ {label:'Workspace',items:[{id:'settings',label:'Platform settings',icon:Settings2,available:true}]}
 ];
 
 const viewCopy:Record<AdminView,{title:string;description:string}>={
@@ -83,7 +83,7 @@ const viewCopy:Record<AdminView,{title:string;description:string}>={
  audit:{title:'Audit history',description:'Review security events and audited privileged commands.'},
  integrations:{title:'Data consistency',description:'Inspect read-only cross-domain consistency checks.'},
  access:{title:'Admin access',description:'Grant or revoke Platform Admin status and explicit operational scopes.'},
- settings:{title:'Platform settings',description:'Global settings do not have a connected administration API yet.'}
+ settings:{title:'Platform settings',description:'Manage Google Maps and address search.'}
 };
 
 export function AdminShell({

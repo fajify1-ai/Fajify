@@ -13,17 +13,23 @@ export class ManagementService {
  private async owner(c:PoolClient,actor:string,business:string,allowManager=false){
   const state=await this.access.state(actor);if(state.suspended)throw new ForbiddenException();
   const roles=allowManager?['owner','manager']:['owner'];
-  const found=await c.query(`SELECT 1 FROM business_onboarding b JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active AND m.role=ANY($3::varchar[]) WHERE b.id=$1 AND (b.status='approved' OR (b.status IN ('pending','rejected') AND m.role='owner')) FOR SHARE OF b,m`,[business,actor,roles]);
+  const found=await c.query(`SELECT 1 FROM active_businesses b JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active AND m.role=ANY($3::varchar[]) WHERE b.id=$1 AND (b.status='approved' OR (b.status IN ('pending','rejected') AND m.role='owner')) FOR SHARE OF b,m`,[business,actor,roles]);
   if(found.rowCount!==1)throw new ForbiddenException('Approved merchant authority required');
  }
- async grant(actor:string,business:string,subject:string,role:'manager'|'staff',branch?:string){
+ async grant(actor:string,business:string,subject:string,role:'manager'|'staff',branch?:string,email?:string){
   if(subject===actor)throw new BadRequestException('Cannot self-grant');
   if(role==='manager'&&branch)throw new BadRequestException('Manager grant must be business-wide');
   if(role==='staff'&&!branch)throw new BadRequestException('Staff must be branch-scoped');
   return this.transaction(async c=>{
    await this.owner(c,actor,business);
-   const approved=await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[business]);
+   const approved=await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business]);
    if(!approved.rowCount)throw new ConflictException('Business verification required before granting staff access');
+   if(email){
+    const match=await c.query("SELECT id FROM auth_user WHERE lower(email)=lower($1) AND email_verified AND account_type='business' FOR SHARE",[email]);
+    if(match.rowCount!==1)throw new ConflictException('Enter the verified email of an active Fajify Business account.');
+    subject=match.rows[0].id;
+    if(subject===actor)throw new BadRequestException('Cannot self-grant');
+   }
    const active=await c.query('SELECT 1 FROM account_access a JOIN user_profiles p ON p.identity_subject=a.identity_subject WHERE a.identity_subject=$1 AND NOT a.suspended AND NOT p.suspended',[subject]);
    if(active.rowCount!==1)throw new ConflictException('Target identity not active');
    if(branch){const exists=await c.query('SELECT 1 FROM business_branches WHERE id=$1 AND business_id=$2 AND active',[branch,business]);if(exists.rowCount!==1)throw new NotFoundException('Branch unavailable');}
@@ -39,7 +45,7 @@ export class ManagementService {
   return this.transaction(async c=>{
    await this.owner(c,actor,business);
    if(branch){
-    const link=await c.query('SELECT 1 FROM business_branches WHERE id=$1 AND business_id=$2',[branch,business]);
+    const link=await c.query('SELECT 1 FROM business_branches WHERE id=$1 AND business_id=$2 AND archived_at IS NULL',[branch,business]);
     if(link.rowCount!==1)throw new NotFoundException('Branch unavailable');
     await c.query("UPDATE resource_memberships SET active=false WHERE identity_subject=$1 AND resource_type='branch' AND resource_id=$2 AND role='staff'",[subject,branch]);
     const remaining=await c.query("SELECT 1 FROM resource_memberships m JOIN business_branches b ON b.id=m.resource_id WHERE m.identity_subject=$1 AND m.resource_type='branch' AND m.role='staff' AND m.active AND b.business_id=$2 LIMIT 1",[subject,business]);
@@ -51,8 +57,8 @@ export class ManagementService {
  }
  async staff(actor:string,business:string){
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
-   return (await c.query(`SELECT m.identity_subject,m.resource_type,m.resource_id,m.role,m.active
-    FROM resource_memberships m WHERE m.active AND (
+   return (await c.query(`SELECT m.identity_subject,m.resource_type,m.resource_id,m.role,m.active,u.email
+    FROM resource_memberships m LEFT JOIN auth_user u ON u.id=m.identity_subject WHERE m.active AND (
     (m.resource_type='business' AND m.resource_id=$1 AND m.role IN ('owner','manager','staff'))
     OR (m.resource_type='branch' AND m.role='staff' AND EXISTS (SELECT 1 FROM business_branches b WHERE b.id=m.resource_id AND b.business_id=$1))
     ) ORDER BY m.identity_subject,m.resource_type,m.resource_id`,[business])).rows;
@@ -60,24 +66,24 @@ export class ManagementService {
  }
  async setBranch(actor:string,business:string,branch:string,input:{name?:string;active?:boolean;contactEmail?:string}){
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
-   const result=await c.query('UPDATE business_branches SET name=COALESCE($3,name),active=COALESCE($4,active),contact_email=COALESCE($5,contact_email) WHERE id=$1 AND business_id=$2 RETURNING *',[branch,business,input.name??null,input.active??null,input.contactEmail??null]);
+   const result=await c.query('UPDATE business_branches SET name=COALESCE($3,name),active=COALESCE($4,active),contact_email=COALESCE($5,contact_email) WHERE id=$1 AND business_id=$2 AND archived_at IS NULL AND NOT (location_required AND $4 IS TRUE) RETURNING *',[branch,business,input.name??null,input.active??null,input.contactEmail??null]);
    if(!result.rowCount)throw new NotFoundException('Branch unavailable');await this.audit(c,actor,'merchant_branch_updated',branch);return result.rows[0];});
  }
  async setCatalogue(actor:string,business:string,branch:string,item:string,input:{name?:string;priceMinor?:number;published?:boolean;active?:boolean}){
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
-   if(input.published===true&&!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Business verification required before publishing');
+   if(input.published===true&&!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Business verification required before publishing');
    const result=await c.query(`UPDATE business_catalogue SET name=COALESCE($4,name),price_minor=COALESCE($5,price_minor),published=COALESCE($6,published),active=COALESCE($7,active) WHERE id=$1 AND business_id=$2 AND branch_id=$3 RETURNING *`,[item,business,branch,input.name??null,input.priceMinor??null,input.published??null,input.active??null]);
    if(!result.rowCount)throw new NotFoundException('Catalogue item unavailable');await this.audit(c,actor,'merchant_catalogue_updated',item);return result.rows[0];});
  }
  async setSlot(actor:string,business:string,branch:string,slot:string,input:{active:boolean}){
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
-   if(input.active&&!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Business verification required before activating availability');
+   if(input.active&&!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Business verification required before activating availability');
    const result=await c.query('UPDATE business_availability SET active=$4 WHERE id=$1 AND business_id=$2 AND branch_id=$3 RETURNING *',[slot,business,branch,input.active]);
    if(!result.rowCount)throw new NotFoundException('Slot unavailable');await this.audit(c,actor,'merchant_slot_updated',slot);return result.rows[0];});
  }
  async hours(actor:string,business:string,branch:string){
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
-   const valid=await c.query('SELECT 1 FROM business_branches WHERE id=$1 AND business_id=$2',[branch,business]);
+   const valid=await c.query('SELECT 1 FROM business_branches WHERE id=$1 AND business_id=$2 AND archived_at IS NULL',[branch,business]);
    if(valid.rowCount!==1)throw new NotFoundException('Branch unavailable');
    return (await c.query('SELECT weekday,opens_minute,closes_minute FROM business_branch_hours WHERE business_id=$1 AND branch_id=$2 ORDER BY weekday,opens_minute',[business,branch])).rows;
   });
@@ -88,7 +94,7 @@ export class ManagementService {
   for(let i=1;i<sorted.length;i++)if(sorted[i].weekday===sorted[i-1].weekday&&sorted[i].opensMinute<sorted[i-1].closesMinute)throw new ConflictException('Overlapping branch hours');
   return this.transaction(async c=>{
    await this.owner(c,actor,business,true);
-   const valid=await c.query('SELECT id FROM business_branches WHERE id=$1 AND business_id=$2 FOR UPDATE',[branch,business]);
+   const valid=await c.query('SELECT id FROM business_branches WHERE id=$1 AND business_id=$2 AND archived_at IS NULL FOR UPDATE',[branch,business]);
    if(valid.rowCount!==1)throw new NotFoundException('Branch unavailable');
    await c.query('DELETE FROM business_branch_hours WHERE business_id=$1 AND branch_id=$2',[business,branch]);
    for(const slot of sorted)await c.query('INSERT INTO business_branch_hours(business_id,branch_id,weekday,opens_minute,closes_minute) VALUES($1,$2,$3,$4,$5)',[business,branch,slot.weekday,slot.opensMinute,slot.closesMinute]);

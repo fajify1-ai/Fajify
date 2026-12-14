@@ -14,6 +14,11 @@ class Grant{
  @ApiProperty({type:String}) @IsIn(['manager','staff']) role!:'manager'|'staff';
  @ApiPropertyOptional({type:String}) @IsOptional() @IsUUID() branchId?:string;
 }
+class EmailGrant{
+ @ApiProperty({type:String}) @IsEmail() @Length(3,254) email!:string;
+ @ApiProperty({type:String}) @IsIn(['manager','staff']) role!:'manager'|'staff';
+ @ApiPropertyOptional({type:String}) @IsOptional() @IsUUID() branchId?:string;
+}
 class BranchUpdate{
  @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Length(2,120) name?:string;
  @ApiPropertyOptional({type:Boolean}) @IsOptional() @IsBoolean() active?:boolean;
@@ -56,6 +61,9 @@ export class ManagementController{
  overview(@Req()r:Request,@Param('businessId')b:string){return this.service.overview(r.identity.subject,b);}
  @Get('staff') @RequireResource('business','businessId','owner','manager')
  staff(@Req()r:Request,@Param('businessId')b:string){return this.service.staff(r.identity.subject,b);}
+ @Post('staff/email') @RequireResource('business','businessId','owner')
+ @ApiBody({type:EmailGrant})
+ byEmail(@Req()r:Request,@Param('businessId')b:string,@Body(new ValidationPipe({expectedType:EmailGrant,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:EmailGrant){return this.service.grant(r.identity.subject,b,'',i.role,i.branchId,i.email);}
  @Post('staff/grants') @RequireResource('business','businessId','owner')
  @ApiBody({type:Grant})
  grant(@Req()r:Request,@Param('businessId')b:string,@Body(new ValidationPipe({expectedType:Grant,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:Grant){return this.service.grant(r.identity.subject,b,i.subject,i.role,i.branchId);}

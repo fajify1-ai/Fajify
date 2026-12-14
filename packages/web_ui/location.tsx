@@ -12,13 +12,17 @@ export function LocationMap(props:MapProps){
  const [Renderer,setRenderer]=useState<ComponentType<MapProps&{apiKey:string}>|null>(null);
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState('');
- if(!mapKey)return <p role="status">Google Maps is not configured for this site.</p>;
- if(Renderer)return <Renderer apiKey={mapKey} {...props}/>;
+ const [browserKey,setBrowserKey]=useState(mapKey);
+ const pin=props.center??props.pins[0];
+ if(Renderer&&browserKey)return <Renderer apiKey={browserKey} {...props}/>;
  async function open(){
   setLoading(true);setError('');
   try{
-   const permit=await platform<{allowed:boolean}>('mapping/web-load',{});
+   const permit=await platform<{allowed:boolean;browserKey?:string}>('mapping/web-load',{});
    if(permit?.allowed!==true)throw Error('Interactive map permission could not be verified.');
+   const key=permit.browserKey||mapKey;
+   if(!key)throw Error('Interactive maps are unavailable. Use the Google Maps link instead.');
+   setBrowserKey(key);
    const {default:provider}=await import('./location-google');
    setRenderer(()=>provider);
   }catch(error){setError(error instanceof Error?error.message:'Interactive map unavailable.');}
@@ -26,18 +30,20 @@ export function LocationMap(props:MapProps){
  }
  return <div>
   <button type="button" className="faji-outline" disabled={loading} onClick={()=>void open()}>{loading?'Checking map availability…':'Open interactive map'}</button>
+  {!props.onPick&&isCoordinate(pin)&&<a className="pin-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(pin.latitude+','+pin.longitude)} target="_blank" rel="noopener noreferrer">View pin in Google Maps ↗</a>}
   {error&&<p role="status">{error}</p>}
  </div>;
 }
-export function LocationPicker({value,onChange,lookup}:{value:Coordinates|null;onChange:(value:Coordinates)=>void;lookup:(input:{query?:string}&Partial<Coordinates>)=>Promise<(Coordinates&{address:string})[]>}){
- const [query,setQuery]=useState('');
+export function LocationPicker({value,onChange,lookup,onPending,address}:{address?:string;onPending?:(pending:boolean)=>void;value:Coordinates|null;onChange:(value:Coordinates)=>void;lookup:(input:{query?:string}&Partial<Coordinates>)=>Promise<(Coordinates&{address:string})[]>}){
+ const [typed,setQuery]=useState<string|null>(null);
+ const query=typed??address??'';
  const [manual,setManual]=useState({latitude:'',longitude:''});
  const [suggestions,setSuggestions]=useState<(Coordinates&{address:string})[]>([]);
  const [message,setMessage]=useState('');
  const [busy,setBusy]=useState(false);
  const [focus,setFocus]=useState<Coordinates|null>(null);
  const [pending,setPending]=useState<Coordinates|null>(null);
- const pick=(point:Coordinates)=>{if(isCoordinate(point)){setPending(point);setMessage('Confirm the pin when it marks your business premises.');}};
+ const pick=(point:Coordinates)=>{if(isCoordinate(point)){setPending({latitude:point.latitude,longitude:point.longitude});onPending?.(true);setMessage('Confirm the pin when it marks your business premises.');}};
  async function search(reverse=false){
   setBusy(true);setMessage('');setSuggestions([]);
   try{
@@ -55,7 +61,7 @@ export function LocationPicker({value,onChange,lookup}:{value:Coordinates|null;o
   },()=>{setMessage('Location access was denied or unavailable. Enter coordinates or select a point on the map.');setBusy(false);},{enableHighAccuracy:true,timeout:10000,maximumAge:0});
  }
  const pin=pending??value;
- return <section aria-label="Select business location" style={{display:'grid',gap:12}}>
+ return <section className="premises-picker" aria-label="Select business location" style={{display:'grid',gap:12}}>
   <button type="button" className="faji-outline" disabled={busy} onClick={locate}>Use my location</button>
   <details>
    <summary>Enter coordinates</summary>
@@ -70,17 +76,19 @@ export function LocationPicker({value,onChange,lookup}:{value:Coordinates|null;o
    }}>Use coordinates</button>
   </details>
   <details>
-   <summary>Optional address lookup</summary>
+   <summary>Find an address</summary>
    <label>Search address<input value={query} onChange={event=>setQuery(event.target.value)} maxLength={160}/></label>
    <button type="button" className="faji-outline" disabled={busy||query.trim().length<3} onClick={()=>void search()}>Search</button>
+   {query.trim()&&<a className="pin-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(query.trim())} target="_blank" rel="noopener noreferrer">Search in Google Maps ↗</a>}
    {pin&&<button type="button" className="faji-outline" disabled={busy} onClick={()=>void search(true)}>Look up pin address</button>}
    {suggestions.length>0&&<ul aria-label="Address results">{suggestions.map((item,index)=><li key={index}>
-    <button type="button" className="faji-outline" onClick={()=>{setFocus(item);setMessage('Open the map to inspect this address and select the premises.');}}>{item.address}</button>
+    <button type="button" className="faji-outline" onClick={()=>{setFocus(item);pick(item);}}>{item.address}</button>
    </li>)}</ul>}
   </details>
   <LocationMap pins={pin?[{...pin,id:'premises',name:'Business premises'}]:[]} center={pin} focus={focus} onPick={pick}/>
+  {pin&&<a className="pin-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(pin.latitude+','+pin.longitude)} target="_blank" rel="noopener noreferrer">View pin in Google Maps ↗</a>}
   {message&&<p role="status">{message}</p>}
   {pin&&<p>{pending?'Selected':'Confirmed'}: {pin.latitude.toFixed(6)}, {pin.longitude.toFixed(6)}</p>}
-  {pending&&<button type="button" className="faji-primary" onClick={()=>{onChange(pending);setPending(null);setMessage('Business location confirmed.');}}>Confirm location</button>}
+  {pending&&<button type="button" className="faji-primary" onClick={()=>{onChange(pending);setPending(null);onPending?.(false);setMessage('Business location confirmed.');}}>Confirm location</button>}
  </section>;
 }

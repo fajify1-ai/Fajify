@@ -3,6 +3,10 @@ import { useState, useEffect } from 'react'
 export type ThemeMode = 'light' | 'dark' | 'system'
 
 let mode: ThemeMode = 'system'
+try {
+ const saved=localStorage.getItem('fajify:customer-theme')
+ if(saved==='light'||saved==='dark')mode=saved
+} catch { /* Session only */ }
 const listeners = new Set<() => void>()
 
 function systemPrefersDark() {
@@ -16,6 +20,7 @@ function resolvedDark(): boolean {
 }
 
 function apply() {
+  try { localStorage.setItem('fajify:customer-theme',mode) } catch { /* Session only */ }
   const dark = resolvedDark()
   document.documentElement.setAttribute('data-dark', dark ? 'true' : 'false')
   listeners.forEach(fn => fn())

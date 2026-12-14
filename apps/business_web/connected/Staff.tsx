@@ -1,0 +1,40 @@
+'use client';
+import {useState} from 'react';
+import {platform,useResource} from '@faji/web-ui/client';
+import {BusinessState} from './BusinessLoading';
+
+type Member={identity_subject:string;email?:string;role:'manager'|'staff'|'owner';resource_type:string;resource_id:string};
+type Branch={id:string;name?:string;active?:boolean};
+export function Staff({root,owner,approved,branches}:{root:string;owner:boolean;approved:boolean;branches:Branch[]}){
+ const path=root+'/staff',roster=useResource<Member[]>(path);
+ const [role,setRole]=useState('staff'),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
+ async function update(input:Record<string,unknown>,description:string,remove=false,form?:HTMLFormElement){
+  if(busy||!window.confirm(description))return;
+  setBusy(true);setMessage('');setError('');
+  try{
+   await platform(path+(remove?'/revocations':'/email'),input);
+   form?.reset();setRole('staff');setMessage(remove?'Access removed.':'Access granted.');roster.reload();
+  }catch(e){setError(e instanceof Error?e.message:'Unable to update access.');}
+  finally{setBusy(false);}
+ }
+ return <section className="branch-list staff-list">
+  {owner&&approved?<article><h2>Give access</h2><p>Use the verified email of an existing Fajify Business account.</p>
+  <form onSubmit={e=>{
+   e.preventDefault();const form=e.currentTarget,values=Object.fromEntries(new FormData(form));
+   const scope=role==='manager'?'all branches':branches.find(b=>b.id===values.branchId)?.name;
+   void update(values,'Give '+values.email+' '+role+' access to '+scope+'?',false,form);
+  }}>
+  <label>Business account email<input name="email" type="email" required maxLength={254}/></label>
+  <label>Role<select name="role" value={role} onChange={e=>setRole(e.target.value)}><option value="staff">Branch staff</option><option value="manager">Manager</option></select></label>
+  {role==='staff'?<label>Branch<select required name="branchId" defaultValue=""><option value="" disabled>Select a branch</option>{branches.filter(b=>b.active).map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>:<p>Managers can manage operations and settings across all branches. Only owners can change staff access.</p>}
+  <button className="branch-primary" disabled={busy}>Grant access</button></form></article>:<p>{owner?'Complete business verification to add staff.':'Only the owner can change access.'}</p>}
+  {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
+  <h2>Team access</h2>
+  <BusinessState loading={roster.loading} error={roster.error} retry={roster.reload}>
+  {roster.data?.filter(m=>m.role!=='staff'||m.resource_type==='branch').map(m=>{
+   const label=m.email||m.identity_subject,scope=m.role==='staff'?branches.find(b=>b.id===m.resource_id)?.name||'Inactive branch':'All branches';
+   return <article key={m.identity_subject+m.resource_id+m.role}><strong>{label}</strong><p>{m.role} · {scope}</p>
+   {owner&&m.role!=='owner'&&<div className="branch-actions"><button disabled={busy} className="branch-delete" onClick={()=>void update({subject:m.identity_subject,role:m.role,...(m.role==='staff'?{branchId:m.resource_id}:{})},'Remove '+m.role+' access for '+label+' from '+scope+'?',true)}>Remove access</button></div>}</article>
+  })}</BusinessState>
+ </section>;
+}

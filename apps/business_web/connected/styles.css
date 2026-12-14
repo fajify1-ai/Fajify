@@ -456,3 +456,12 @@
  .merchant-notice{min-height:82px}
 }
 .business-onboarding label:focus-within{outline:2px solid #e3ae43;outline-offset:2px}
+
+/* Keep the viewport, overscroll area and route fallback on one canvas. */
+html[data-merchant=dark],html:has(.merchant-shell[data-theme=dark]){--boot-bg:#0b0b0b;--boot-card:#191919;--boot-ink:#eee;--boot-bar:#303030;color-scheme:dark}
+html[data-merchant=light],html:has(.merchant-shell[data-theme=light]){--boot-bg:#f7f7f9;--boot-card:white;--boot-ink:#242426;--boot-bar:#e9e9ed;color-scheme:light}
+html[data-merchant],html[data-merchant] body,html[data-merchant] .business-loading-page,html[data-merchant] .app-pending{background:var(--boot-bg);color:var(--boot-ink)}
+html[data-merchant] .business-loading-page .business-loading-card{background:var(--boot-card);border-color:transparent}
+html[data-merchant] .business-loading-page .business-loading-card span{background:var(--boot-bar)}
+.merchant-shell[data-theme] .connection-state[role=status]{background:transparent;color:inherit;border:none}
+.business-loading-page,.app-pending{box-sizing:border-box;min-height:100dvh;display:flow-root}

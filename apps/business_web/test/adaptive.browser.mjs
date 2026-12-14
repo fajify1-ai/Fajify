@@ -33,6 +33,7 @@ const api = createServer((req, res) => {
     };
   if (path.endsWith('/workspace'))
     body = { id, display_name: names[i], status: statuses[i] };
+  if (path.endsWith('/branches/located')) { locations++; body={id:id+'1'}; }
   if (path.endsWith('/branches')) {
     body = ['Victoria Island', 'Lekki']
       .slice(0, i === 0 ? locations : i === 1 ? 1 : 0)
@@ -193,6 +194,10 @@ try {
     );
     await page.getByText('Light mode', { exact: false }).click();
     await capture('light-' + width);
+    await click('Help & Support');
+    await wait('Frequently asked questions');
+    await click('Back');
+    await button('Help & Support').waitFor();
     await page.reload();
     await wait('Active branch');
     assert.equal(
@@ -262,20 +267,29 @@ try {
     await click('Business Management');
     await click('Options for Shiro Lagos');
     assert.equal(
-      await button('Add another branch').count(),
+      await button('Business profile').count(),
       Number(role !== 'staff'),
     );
     assert.equal(
-      await button('Business verification').count(),
+      await button('Delete business').count(),
       Number(role === 'owner'),
     );
   }
-  await click('Add another branch');
-  await page.getByLabel('Branch name').fill('Lekki');
-  await page.getByLabel('Address').fill('Lekki, Lagos');
-  await page.getByLabel('Contact email').fill('test@example.test');
-  await page.locator('form button').first().click();
-  await button('Select branch').waitFor();
+  await click('Manage branches');
+  await page.getByText('+ Add branch',{exact:true}).click();
+  for (const [label,value] of Object.entries({
+    'Branch name':'Lekki','Address':'Lekki, Lagos','Contact email':'test@example.test',
+    'City':'Lagos','LGA / Area':'Lekki'
+  })) await page.getByLabel(label,{exact:true}).fill(value);
+  await page.getByText('Enter coordinates',{exact:true}).click();
+  await page.getByLabel('Latitude').fill('6.52');
+  await page.getByLabel('Longitude').fill('3.34');
+  await page.getByText('Use coordinates',{exact:true}).click();
+  const create=page.getByText('Create branch and submit location',{exact:true});
+  assert.ok(await create.isDisabled());
+  await page.getByText('Confirm location',{exact:true}).click();
+  await create.click();
+  await page.getByRole('heading',{name:'Lekki',exact:true}).first().waitFor();
   await state(false, true);
   await click('Business Management');
   await page.getByText(/Register another business/).click();

@@ -74,6 +74,13 @@ test('Browse Plans obeys currency, guest/date/budget filters and quotes exact ad
  assert.equal((await admin.query('SELECT count(*)::int AS count FROM business_reservations WHERE branch_id=$1',[branch])).rows[0].count,before);
  await assert.rejects(()=>market.quote(pack,{guests:5,addOns:[]}),ConflictException);
  await assert.rejects(()=>market.quote(pack,{guests:2,addOns:[{catalogueId:product,quantity:3}]}),ConflictException);
+ await merchant.services(owner,business,branch,{key:'addons',enabled:false});
+ assert.deepEqual((await market.offering(pack)).package?.addOns,[]);
+ await assert.rejects(()=>market.quote(pack,{guests:2,addOns:[{catalogueId:product,quantity:1}]}),ConflictException);
+ await merchant.services(owner,business,branch,{key:'addons',enabled:true});
+ await merchant.services(owner,business,branch,{key:'package',enabled:false});
+ assert.ok(!(await market.plans(query)).items.some(v=>v.id===pack));
+ await merchant.services(owner,business,branch,{key:'package',enabled:true});
  await admin.query('UPDATE business_catalogue SET published=false WHERE id=$1',[service]);
  assert.ok(!(await market.plans(query)).items.some(v=>v.id===pack));
  await admin.query('UPDATE business_catalogue SET published=true WHERE id=$1',[service]);
@@ -93,7 +100,8 @@ test('reviews require completed owned experiences and cannot reset moderator sup
  const order=await customer.placeOrder(identity(a),{branchId:branch,requestKey:'review-order',items:[{catalogueId:product,quantity:1,expectedPriceMinor:'2500'}]});
  await assert.rejects(()=>accounts.review(identity(a),'order',order.id,{rating:5,body:'Early'}),ConflictException);
  await assert.rejects(()=>accounts.review(identity(b),'order',order.id,{rating:5,body:'Foreign'}),NotFoundException);
- for(const status of ['accepted','preparing','ready','fulfilled'] as const)await merchant.orderStatus(owner,business,branch,order.id,status);
+ for(const status of ['accepted','preparing','ready'] as const)await merchant.orderStatus(owner,business,branch,order.id,status);
+ await merchant.orderStatus(owner,business,branch,order.id,'fulfilled',(await customer.pickupCode(identity(a),order.id)).code);
  const review=await accounts.review(identity(a),'order',order.id,{rating:4,body:'Synthetic completed visit'});
  assert.ok((await market.reviews(branch,{limit:20,offset:0})).items.some(v=>v.id===review.id&&v.author==='Verified customer'&&!('customer_subject' in v)));
  await admin.query("UPDATE customer_reviews SET moderation_status='hidden' WHERE id=$1",[review.id]);
@@ -152,4 +160,47 @@ test('two API instances share one atomic write budget',async()=>{
   for(const result of attempts)if(result.status==='rejected')assert.equal(result.reason.getStatus(),429);
   return;
  }
+});
+
+test('public branch edits preserve approved coordinates and publish photos and hours',async()=>{
+ await assert.rejects(()=>merchant.presentation(a,business,branch,{section:'profile',value:'x'}),ForbiddenException);
+ const save=(section:string,value:string)=>merchant.presentation(owner,business,branch,{section,value});
+ await assert.rejects(()=>save('cover','https://private.invalid/file'),BadRequestException);
+ await merchant.presentation(owner,business,branch,{section:'profile',value:'Welcome',year:2018});
+ await merchant.presentation(owner,business,branch,{section:'contact',value:'+2348180000000',email:'venue@example.org',instagram:'venue'});
+ await save('cover','data:image/jpeg;base64,/9j/2Q==');
+ await save('photo1','data:image/jpeg;base64,/9j/2Q==');
+ await save('photo1','');
+ assert.equal((await merchant.presentation(owner,business,branch)).verified,true);
+ await manage.replaceHours(owner,business,branch,[{weekday:1,opensMinute:600,closesMinute:1440}]);
+ const venue=await market.venue(branch);
+ assert.equal(venue.summary,'Welcome');assert.equal(venue.publicEmail,'venue@example.org');
+ assert.equal(venue.latitude,6.5244);assert.equal(venue.establishedYear,2018);
+ assert.equal(venue.brandImages.cover,'data:image/jpeg;base64,/9j/2Q==');
+ assert.equal(venue.brandImages.photo1,undefined);
+ assert.equal(venue.hours[0].closesMinute,1440);
+});
+
+test('default and sole branch protection, atomic location review and archive isolation',async()=>{
+ const remove=(id:string)=>merchant.archiveBranch(owner,business,id,true);
+ await assert.rejects(()=>remove(branch),ConflictException);
+ const locations=new BranchLocationService(runtime);
+ const added=await merchant.createBranch(owner,business,{name:'Second venue',address:'New street',city:'Lagos',area:'Ikeja',landmark:'Park',latitude:6.6,longitude:3.34});
+ assert.equal(added.active,false);
+ assert.equal(added.address,null);
+ assert.equal((await merchant.branches(owner,business))[0].id,branch);
+ await assert.rejects(()=>remove(branch),ConflictException);
+ await assert.rejects(()=>manage.setBranch(owner,business,added.id,{active:true}),{status:404});
+ const review=(await locations.view(owner,business,added.id)).proposal!;
+ assert.equal(review.status,'pending');
+ await locations.decide('synthetic-reviewer',review.id,{revision:review.revision,decision:'approved',reason:'Confirmed second premises'});
+ assert.equal((await merchant.branches(owner,business)).find(row=>row.id===added.id).active,true);
+ assert.equal((await locations.view(owner,business,added.id)).approved.latitude,6.6);
+ await assert.rejects(()=>merchant.archiveBranch(a,business,added.id,true),ForbiddenException);
+ await assert.rejects(()=>merchant.archiveBranch(owner,business,added.id,false),BadRequestException);
+ const deletes=await Promise.allSettled([remove(added.id),remove(added.id)]);
+ assert.equal(deletes.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal((await merchant.branches(owner,business)).length,1);
+ await assert.rejects(()=>manage.setBranch(owner,business,added.id,{active:true}),{status:404});
+ await assert.rejects(()=>locations.view(owner,business,added.id),{status:404});
 });

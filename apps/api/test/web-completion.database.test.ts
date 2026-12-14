@@ -208,8 +208,9 @@ test('complete merchant submissions are immutable, retry-safe and visible only t
  assert.equal((await api().post(resubmit).set(auth(a)).send({})).status,409);
  assert.equal((await api().get(path).set(auth(actor))).body.application.contact.fullName,'Corrected selected application');
  assert.equal((await owner.query('SELECT snapshot FROM web_business_review_history WHERE application_id=$1',[id])).rows[0].snapshot.contact.fullName,fields.fullName);
- const setup=await api().post(`/api/v1/businesses/${id}/branches`).set(auth(a)).send({name:'Existing setup branch',address:fields.bizAddr});
- assert.equal(setup.status,201);
+ const listed=await api().get(`/api/v1/businesses/${id}/branches`).set(auth(a));
+ assert.equal(listed.body.length,1);assert.equal(listed.body[0].is_default,true);
+ const setup=listed.body[0];
  const other=await api().post(`/api/v1/businesses/${id}/branches`).set(auth(a)).send({name:'Independent branch',address:'Other premises'});
  assert.equal(other.status,201);
  await owner.query("INSERT INTO business_public_profiles(branch_id,business_id,city,latitude,longitude) VALUES($1,$2,'Abuja',9,7)",[other.body.id,id]);
@@ -217,7 +218,7 @@ test('complete merchant submissions are immutable, retry-safe and visible only t
  assert.equal((await api().post(review).set(auth(actor)).send({decision:'approved',reviewRevision:1})).status,201);
  const provisioned=(await owner.query('SELECT b.id,b.name,b.address,p.latitude,p.longitude FROM business_branches b JOIN business_public_profiles p ON p.branch_id=b.id WHERE b.business_id=$1 ORDER BY b.name',[id])).rows;
  assert.deepEqual(provisioned,[
-  {id:setup.body.id,name:'Existing setup branch',address:fields.bizAddr,latitude:fields.latitude,longitude:3.4},
+  {id:setup.id,name:'Full submitted business',address:fields.bizAddr,latitude:fields.latitude,longitude:3.4},
   {id:other.body.id,name:'Independent branch',address:'Other premises',latitude:9,longitude:7},
  ]);
  assert.equal((await owner.query("SELECT count(*)::int AS count FROM branch_location_reviews WHERE business_id=$1 AND status='approved'",[id])).rows[0].count,1);
@@ -412,4 +413,33 @@ test('Business authentication is independent of transaction and workspace author
  const draft=await api().post(path+'/catalogue').set(auth(b)).send({name:'Draft product',kind:'product',priceMinor:1000,published:false});
  assert.equal(draft.status,201);
  assert.equal((await api().post(path+'/catalogue').set(auth(b)).send({name:'Publish attempt',kind:'product',priceMinor:1000,published:true})).status,409);
+});
+
+test('verified email staff grants are owner-only, branch scoped and revocable',async()=>{
+ const path='/api/v1/businesses/'+business+'/staff';
+ const branchId=(await owner.query('SELECT id FROM business_branches WHERE business_id=$1 AND active LIMIT 1',[business])).rows[0].id;
+ const email=(await owner.query('UPDATE auth_user SET email_verified=true WHERE id=$1 RETURNING email',[b.id])).rows[0].email;
+ const input={email,branchId,role:'staff'};
+ assert.equal((await api().post(path+'/email').set(auth(b)).send(input)).status,403);
+ const result=await api().post(path+'/email').set(auth(a)).send(input);
+ assert.equal(result.status,201,JSON.stringify(result.body));
+ const list=await api().get(path).set(auth(a));
+ assert.ok(list.body.some((r:{email:string;resource_id:string})=>r.email===email&&r.resource_id===branchId));
+ assert.equal((await api().post(path+'/revocations').set(auth(a)).send({subject:b.id,role:'staff',branchId})).status,201);
+ assert.equal((await api().get(path).set(auth(a))).body.some((r:{email:string})=>r.email===email),false);
+});
+
+test('maps settings require scopes, encrypt keys and only expose browser key on permitted loads',async()=>{
+ const actor=await scopedReviewer(),path='/api/v1/admin/settings/maps';
+ const browser='AIza'+'a'.repeat(35),server='AIza'+'b'.repeat(35);
+ const input={enabled:true,browser,server};
+ assert.equal((await api().post(path).set(auth(actor)).send(input)).status,403);
+ for(const scope of ['integrations.read','governance.write'])await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,$2,'disposable-operator')",[actor.id,scope]);
+ const save=await api().post(path).set(auth(actor)).send(input);
+ assert.equal(save.status,201,JSON.stringify(save.body));
+ assert.deepEqual((await api().get(path).set(auth(actor))).body,{configured:true,enabled:true});
+ assert.ok(!(await owner.query('SELECT encrypted_keys FROM mapping_settings')).rows[0].encrypted_keys.includes(server));
+ assert.deepEqual((await api().post('/api/v1/mapping/web-load').set(auth(a)).send({})).body,{allowed:true,browserKey:browser});
+ assert.equal((await api().post(path).set(auth(actor)).send({enabled:false})).status,201);
+ assert.equal((await api().post('/api/v1/mapping/web-load').set(auth(a)).send({})).status,503);
 });

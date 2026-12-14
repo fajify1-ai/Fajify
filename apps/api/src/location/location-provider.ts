@@ -11,12 +11,13 @@ export interface PlaceSearch {
 export class GooglePlaces implements PlaceSearch {
  constructor(@Inject(MappingBudget) private readonly budget:MappingBudget){}
  async search(input:LocationSearchInput){
-  const key=process.env.FAJI_GOOGLE_MAPS_SERVER_KEY;
+  const settings=await this.budget.settings();
+  const key=settings?settings.server:process.env.FAJI_GOOGLE_MAPS_SERVER_KEY;
   if(!key)throw new ServiceUnavailableException('Location search is not configured');
   const point=optionalCoordinates(input.latitude,input.longitude);
   const query=input.query?.trim();
   if(query&&'latitude' in point||!query&&!('latitude' in point))throw new BadRequestException('Supply a search query or coordinates');
-  await this.budget.reserve(query?'text_search':'reverse_geocode');
+  await this.budget.reserve(query?'text_search':'reverse_geocode',settings);
   try{
    const response=query
     ?await fetch('https://places.googleapis.com/v1/places:searchText',{method:'POST',headers:{

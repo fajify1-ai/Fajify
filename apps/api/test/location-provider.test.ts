@@ -9,7 +9,7 @@ test('location provider translates text search and reverse lookup into valid coo
  t.after(()=>{if(original===undefined)delete process.env.FAJI_GOOGLE_MAPS_SERVER_KEY;else process.env.FAJI_GOOGLE_MAPS_SERVER_KEY=original;});
  delete process.env.FAJI_GOOGLE_MAPS_SERVER_KEY;
  const reserve=t.mock.fn<MappingBudget['reserve']>(async()=>{});
- const provider=new GooglePlaces({reserve} as unknown as MappingBudget);
+ const provider=new GooglePlaces({reserve,settings:async()=>null} as unknown as MappingBudget);
  await assert.rejects(provider.search({query:'Synthetic premises'}),ServiceUnavailableException);
  process.env.FAJI_GOOGLE_MAPS_SERVER_KEY='synthetic-test-key';
  const request=t.mock.method(globalThis,'fetch',async(input:URL|string,options?:RequestInit)=>{

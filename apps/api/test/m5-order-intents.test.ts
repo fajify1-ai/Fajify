@@ -14,7 +14,7 @@ function fixture(options:{missing?:boolean;eligible?:boolean;amount?:string;curr
   queries.push({sql,args});
   if(sql.includes('LEFT JOIN payment_order_links'))return {rows:options.priorOrder!==undefined?[{id:other,order_id:options.priorOrder,amount_minor:'12500',currency:'NGN',environment:options.priorEnvironment??'test',status:'pending',request_key:'retry_key'}]:[],rowCount:options.priorOrder!==undefined?1:0};
   if(sql.startsWith('SELECT business_id,branch_id'))return {rows:options.missing?[]:[{business_id:other,branch_id:id}]};
-  if(sql.includes('JOIN business_onboarding'))return {rows:[],rowCount:options.eligible===false?0:1};
+  if(sql.includes('JOIN active_businesses'))return {rows:[],rowCount:options.eligible===false?0:1};
   if(sql.startsWith('SELECT business_id,total_minor'))return {rows:[{business_id:other,total_minor:options.amount??'12500',currency:options.currency??'NGN',status:options.status??'placed'}]};
   if(sql.startsWith('SELECT intent_id'))return {rows:[],rowCount:options.linked?1:0};
   return {rows:[],rowCount:1};

@@ -1,5 +1,7 @@
 'use client';
 import {useCallback,useEffect,useMemo,useState} from 'react';
+import Link from 'next/link';
+import {ExternalLink} from 'lucide-react';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {
  Activity,
@@ -10,13 +12,11 @@ import {
  ChevronRight,
  Clock3,
  CreditCard,
- ExternalLink,
  RefreshCw,
  ShieldCheck,
  TriangleAlert
 } from 'lucide-react';
 import {useForm,type UseFormRegisterReturn} from 'react-hook-form';
-import Link from 'next/link';
 import {
  Bar,
  BarChart,
@@ -37,6 +37,7 @@ import {Badge} from '../../components/ui/badge';
 import {Button} from '../../components/ui/button';
 import {Card,CardContent,CardDescription,CardHeader,CardTitle} from '../../components/ui/card';
 import {Checkbox} from '../../components/ui/checkbox';
+import MapSettings from '../../components/admin/MapSettings';
 import LocationReviews from '../../components/admin/LocationReviews';
 import {BusinessReviewDetails,approvalRequirements} from '../../components/admin/BusinessReviewDetails';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '../../components/ui/dialog';
@@ -385,7 +386,7 @@ export default function Console(){
 
   {isBackendView(activeView)&&<AdminBackendViews view={activeView}/>}
   {activeView==='access'&&canManageAdmins&&<AdminAccessWorkspace managerSubject={managerSubject}/>}
-  {activeView==='settings'&&<ComingSoon onBack={()=>setActiveView('overview')}/>}
+  {activeView==='settings'&&<MapSettings/>}
 
   <Dialog open={selectedApplication!==null} onOpenChange={open=>{if(!open)setSelectedApplication(null);}}>
    <DialogContent className="flex flex-col gap-4 overflow-hidden sm:max-w-4xl">
@@ -530,23 +531,6 @@ function PaymentActions({onChoose}:{onChoose:(outcome:SimulationOutcome)=>void})
    <DropdownMenuItem onSelect={()=>onChoose('cancelled')}><ArrowUpRight className="size-4 text-muted-foreground"/>Cancel simulation</DropdownMenuItem>
   </DropdownMenuContent>
  </DropdownMenu>;
-}
-
-function ComingSoon({onBack}:{onBack:()=>void}){
- return <Card className="mx-auto max-w-3xl border-dashed">
-  <CardContent className="grid min-h-[360px] place-items-center p-8 text-center">
-   <div className="max-w-lg">
-    <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-accent text-primary"><ShieldCheck className="size-6"/></span>
-    <Badge variant="outline" className="mt-5">Backend not connected</Badge>
-    <h2 className="mt-3 text-xl font-semibold">Platform settings</h2>
-    <p className="mt-2 text-sm leading-6 text-muted-foreground">Global settings do not have a connected administration API yet. This view will remain unavailable until scoped and audited backend workflows are implemented.</p>
-    <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
-     <Button type="button" variant="outline" onClick={onBack}>Back to overview</Button>
-     <Link href="/account-security" className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:brightness-95">Open account security<ExternalLink className="size-4"/></Link>
-    </div>
-   </div>
-  </CardContent>
- </Card>;
 }
 
 function isBackendView(view:AdminView):view is Exclude<AdminView,'overview'|'applications'|'payments'|'access'|'settings'>{

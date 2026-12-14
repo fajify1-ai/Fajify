@@ -307,7 +307,7 @@
 .merchant-shell[data-theme='light']
   :is(
     .reservation-page,
-    .order-page,
+    .orders-page,
     .menu-page,
     .services-page,
     .verification-notification-list,
@@ -487,7 +487,7 @@
   .account-settings .account-group {
     grid-area: 2 / 1 / 4;
     display: grid;
-    grid-template-rows: repeat(3, 1fr);
+    grid-template-rows: repeat(4, 1fr);
   }
   .account-settings .account-theme {
     grid-area: 2 / 2;
@@ -519,3 +519,378 @@
     border-top: 1px solid var(--line);
   }
 }
+
+/* Floating controls retain an opaque surface without backdrop filtering. */
+.merchant-shell.merchant-home[data-theme] {
+  --glass: rgb(25 25 25 / 88%);
+  --edge: rgb(255 255 255 / 10%);
+  --lift: rgb(0 0 0 / 34%);
+}
+.merchant-shell.merchant-home[data-theme='light'] {
+  --glass: rgb(255 255 255 / 86%);
+  --edge: rgb(255 255 255 / 90%);
+  --lift: rgb(32 37 54 / 11%);
+  --inset: #f3f4f7;
+  --tint: #fff0ef;
+}
+.merchant-shell.merchant-home[data-theme] .merchant-nav {
+  box-shadow: inset 0 1px var(--edge), 0 8px 28px var(--lift);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  @media screen and (forced-colors: none) and (not (prefers-reduced-transparency: reduce)) {
+    .merchant-shell.merchant-home[data-theme] :is(.merchant-topbar, .merchant-nav) {
+      background: var(--glass);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      backdrop-filter: blur(18px) saturate(140%);
+    }
+  }
+}
+
+.merchant-shell[data-theme='light'] :is(.overview-panel, .menu-item-name) {
+  color: var(--ink);
+}
+.merchant-shell[data-theme='light'] :is(.overview-balances, .overview-finance-note,
+  .overview-week-days, .verification-form, .verification-evidence) {
+  border-color: var(--line) !important;
+}
+.merchant-shell[data-theme='light'] :is(.overview-empty, .reservation-details,
+  .menu-thumbnail, .menu-sheet header button, .service-status, .order-status,
+  .reservation-status, .verification-status, .reservation-month button) {
+  background: var(--inset);
+  color: var(--subtle);
+  border-color: var(--line);
+}
+.merchant-shell[data-theme='light'] .overview-health-ring {
+  border-color: var(--line);
+  color: var(--subtle);
+}
+.merchant-shell[data-theme='light'] :is(.overview-capacity, .reservation-progress,
+  .overview-day:not(:last-child) .overview-bar-track span) {
+  background: var(--line);
+}
+.merchant-shell[data-theme='light'] :is(.overview-accent, .menu-error, .service-signout,
+  .order-card .order-footer > strong) {
+  color: var(--action);
+}
+.merchant-shell[data-theme='light'] :is(.overview-count, .reservation-calendar button.has-bookings,
+  .reservation-tabs button[aria-pressed='true'], .is-placed .order-status,
+  .verification-status.is-rejected),
+.merchant-shell[data-theme='light'] .verification-field input::file-selector-button {
+  background: var(--tint);
+  color: var(--action);
+  border-color: #f4c6c3;
+}
+.merchant-shell[data-theme='light'] :is(.reservation-checkin, .reservation-filters button,
+  .order-filters button, .order-actions button:not(.order-primary), .order-details button,
+  .service-body button, .menu-sheet input, .menu-sheet select, .menu-sheet textarea,
+  .content .connection-state, .business-loading-card) {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.merchant-shell[data-theme='light'] :is(.reservation-checkin small, .reservation-tabs button,
+  .menu-sheet label, .menu-sheet small, .service-unavailable, .merchant-notification-header) {
+  color: var(--subtle);
+}
+.merchant-shell[data-theme='light'] :is(.order-filters, .reservation-filters, .reservation-calendar)
+  button[aria-pressed='true'],
+.merchant-shell[data-theme='light'] :is(.menu-toolbar button, .menu-save) {
+  background: var(--action);
+  border-color: var(--action);
+  color: white;
+}
+.merchant-shell[data-theme='light'] .reservation-calendar button[aria-pressed='true'] small {
+  color: white;
+}
+.merchant-shell[data-theme='light'] :is(.overview-status, .is-ready .order-status,
+  .reservation-status.is-confirmed, .reservation-status.is-checked_in, .verification-status.is-verified) {
+  background: #e5f7ed;
+  color: #11633f;
+  border-color: #b7dfc9;
+}
+.merchant-shell[data-theme='light'] :is(.overview-order-status, .order-verify,
+  .is-accepted .order-status, .is-preparing .order-status, .verification-status.is-pending) {
+  background: #fff6df;
+  color: #80500b;
+  border-color: #efd59e;
+}
+.merchant-shell[data-theme='light'] .business-loading-card span {
+  background-image: linear-gradient(100deg, #eceef3 25%, #dee1e8 50%, #eceef3 75%);
+}
+.merchant-shell[data-theme] :is(button, input, select, textarea, a):focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+.merchant-shell[data-theme='light'] .overview-tasks > .overview-task {
+  background: var(--surface);
+}
+.merchant-shell[data-theme='light'] .merchant-nav button:not([aria-current='page']):hover {
+  background: var(--inset);
+  color: var(--ink);
+}
+.merchant-shell[data-theme='dark'] .merchant-nav button {
+  color: var(--subtle);
+}
+.merchant-shell[data-theme='dark'] .merchant-nav button[aria-current='page'] {
+  color: var(--action);
+}
+
+.merchant-shell[data-theme] .pickup-verifier {
+  display:grid;
+  gap:14px;
+  width:min(100%,560px);
+  margin-inline:auto;
+  overflow-wrap:anywhere;
+}
+.merchant-shell[data-theme] .pickup-verifier :is(label,input,select,button:not(.faji-primary)) {
+  color:var(--ink);
+  min-width:0;
+  max-width:100%;
+}
+.merchant-shell[data-theme] .pickup-verifier :is(input,select,button:not(.faji-primary)) {
+  background:var(--canvas);
+  border:1px solid var(--line);
+  padding:10px 14px;
+  border-radius:12px;
+  min-height:44px;
+}
+.pickup-verifier label {display:grid;gap:6px;font-size:14px}
+.pickup-verifier video {width:100%;max-height:280px;border-radius:16px;background:#111}
+.pickup-verifier .faji-primary:disabled {opacity:.55}
+.merchant-shell[data-theme] .orders-page [role=alert] {color:var(--action)}
+.orders-page .order-heading > div {min-width:0;overflow-wrap:anywhere}
+.orders-page .order-actions button {min-height:44px}
+@media(max-width:480px){
+ .orders-page .order-footer {flex-wrap:wrap;gap:12px}
+ .orders-page .order-actions {flex-wrap:wrap}
+}
+.orders-page .order-card[role=status] {overflow-wrap:anywhere}
+.merchant-shell[data-theme=light] .order-footer {border-color:var(--line)}
+.merchant-shell[data-theme=light] .order-completed {color:#11633f}
+.merchant-shell[data-theme=dark] .pickup-verifier {color-scheme:dark}
+
+.merchant-shell .menu-page {grid-template-columns:minmax(0,1fr);align-items:start;gap:14px}
+.menu-page > :not(.menu-row){grid-column:1/-1}
+.merchant-shell .menu-row {grid-template-columns:clamp(54px,9vw,84px) minmax(0,1fr) auto;padding:clamp(10px,2vw,16px);gap:clamp(8px,1.5vw,16px)}
+.menu-row .menu-thumbnail{width:100%;height:auto;aspect-ratio:1}
+.merchant-shell .menu-row .menu-item-name {max-width:100%;overflow-wrap:anywhere}
+.merchant-shell[data-theme] .menu-item-info strong,.merchant-shell .category-heading button{color:var(--action)}
+.merchant-shell[data-theme=light] .menu-row .is-published {color:#08754a}
+.merchant-shell .menu-sheet {background:var(--surface);color:var(--ink);border-color:var(--line);max-height:92dvh;overscroll-behavior:contain}
+.merchant-shell[data-theme=light] .menu-sheet{color-scheme:light}
+.merchant-shell .menu-sheet::backdrop{background:rgb(8 10 16 / 52%);backdrop-filter:blur(8px)}
+.merchant-shell[data-theme] .menu-sheet header{background:transparent;border:0;padding:0;color:var(--ink)}
+.merchant-shell .category-heading,.merchant-shell .counter-sale label {display:flex;justify-content:space-between;align-items:center;gap:12px}
+.merchant-shell .category-heading button{font-size:13px;min-height:40px}
+.merchant-shell .photo-target{display:grid;justify-items:center;position:relative;gap:8px;border-radius:16px;border:1px dashed var(--line);background:var(--canvas);color:var(--action);text-transform:none;padding:20px;cursor:pointer}
+.photo-target img{width:104px;aspect-ratio:1;border-radius:12px}
+.photo-target input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.photo-target:focus-within{outline:2px solid var(--action)}
+.merchant-shell .menu-sheet .publish-choice {display:flex;align-items:center;gap:12px;min-height:44px;text-transform:none;color:var(--ink)}
+.merchant-shell .menu-sheet .publish-choice input {width:20px;height:20px;min-height:0;accent-color:#ce2923}
+.merchant-shell .menu-sheet :is(input,textarea,select){min-width:0;font-size:16px}
+.merchant-shell .counter-sale form{display:grid;gap:12px;margin-top:12px}
+.merchant-shell .counter-sale label{color:var(--ink);overflow-wrap:anywhere}
+.counter-sale small{display:block;color:var(--subtle)}
+.merchant-shell[data-theme] .counter-sale input{width:84px;background:var(--canvas);border-color:var(--line);color:var(--ink)}
+.merchant-shell .counter-sale>button{width:auto;margin:0}
+.merchant-shell .menu-save,.merchant-shell .menu-toolbar button{background:#c9322b;min-height:44px}
+.menu-save:disabled{opacity:.55}
+@media(min-width:760px){
+ .merchant-shell .menu-page{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .merchant-shell .menu-sheet{margin:auto;inset:0;border-radius:24px}
+}
+@media(min-width:1220px){.merchant-shell .menu-page{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(prefers-reduced-transparency:reduce){.merchant-shell .menu-sheet::backdrop{backdrop-filter:none}}
+.merchant-shell .menu-media .faji-card {background:var(--surface);color:var(--ink);border-color:var(--line)}
+.merchant-shell .menu-media :is(select,input,label) {min-width:0;max-width:100%;background:var(--surface);color:var(--ink);border-color:var(--line)}
+.merchant-shell .menu-availability button {position:relative}
+.menu-availability button::before {content:'';position:absolute;inset:-9px 0}
+.merchant-shell .menu-sheet input[type=file] {height:100%}
+
+/* Branch services use the same tinted controls in both themes. */
+.merchant-shell[data-theme] .services-page {
+  grid-template-columns: minmax(0,1fr);
+  color: var(--ink, #eee);
+  overflow-wrap: anywhere;
+  padding-bottom: calc(100px + env(safe-area-inset-bottom));
+}
+.services-page > :is(.services-summary, .service-signout, p) {grid-column: 1 / -1}
+.merchant-shell[data-theme] .services-summary {
+  background: linear-gradient(115deg, #fa3f3810, transparent), color-mix(in srgb, var(--surface,#191919) 86%, transparent);
+  backdrop-filter: blur(14px);
+}
+.merchant-shell[data-theme] .service-card {
+  --service-color: color-mix(in srgb,var(--accent) 72%,white);
+  --wash: color-mix(in srgb,var(--accent) 8%,var(--surface,#191919));
+  --edge: color-mix(in srgb,var(--accent) 36%,var(--line,#333));
+}
+.merchant-shell[data-theme='light'] .service-card {--service-color:color-mix(in srgb,var(--accent) 55%,#241519)}
+.merchant-shell[data-theme] .services-page .service-card.has-tool {border-color:var(--edge)}
+.merchant-shell[data-theme] .services-page .has-tool header,
+.merchant-shell[data-theme] .services-page .service-metrics>div,
+.merchant-shell[data-theme] .services-page .service-body button {
+  color:var(--service-color);
+  background:var(--wash);
+  border-color:var(--edge);
+  min-height:44px;
+}
+.merchant-shell[data-theme] .services-page .has-tool :is(h2,strong, .service-metrics small) {color:var(--service-color)}
+.service-metrics>div:only-child {grid-column:1/-1}
+.merchant-shell[data-theme] .services-page .service-switch {
+  flex:0 0 52px;
+  height:44px;
+  border:0;
+  padding:0;
+  background:transparent;
+  position:relative;
+}
+.service-switch::before,.service-switch::after {content:'';position:absolute;border-radius:22px;left:0;top:7px;width:52px;height:30px;background:#74747d}
+.service-switch::after {left:4px;top:11px;width:22px;height:22px;background:white;box-shadow:0 1px 4px #0004}
+.service-switch[aria-checked=true]::before {background:var(--accent)}
+.service-switch[aria-checked=true]::after {left:26px}
+.services-page button:disabled {opacity:.72;cursor:default}
+@media(min-width:1100px){.merchant-shell[data-theme] .services-page{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
+@media(max-width:400px){.services-page .service-card header,.services-page .service-body,.services-page .services-summary{padding:12px}.services-page .services-summary>span{font-size:32px}.services-page .service-metrics>div{padding:8px}}
+
+.merchant-shell .business-options {
+ display:grid;
+ gap:16px;
+ margin-inline:auto;
+ width:min(100%,760px);
+ padding-bottom:calc(112px + env(safe-area-inset-bottom));
+ overflow-wrap:anywhere;
+}
+.business-options p,.inactive-business p,.inactive-business small {color:var(--subtle,#aaa);line-height:1.55}
+.business-options>div {display:grid;gap:0}
+.merchant-shell .business-options button,.merchant-shell .inactive-business button {
+ display:flex;align-items:center;gap:12px;padding:16px;width:100%;text-align:left;
+ background:var(--surface,#1c1c1c);color:var(--ink,#f5f5f5);border:0;border-radius:0;
+ font-size:clamp(15px,2vw,17px);min-height:52px;
+}
+.merchant-shell .business-options button:hover {background:color-mix(in srgb,var(--surface,#1c1c1c) 90%,#fa4039)}
+.merchant-shell .business-options button:disabled {opacity:.55;cursor:default}
+.business-options svg {width:21px;height:21px;flex:none;stroke:var(--subtle,#aaa);stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.business-options button span {margin-left:auto;color:var(--subtle,#aaa);font-size:20px}
+.merchant-shell .business-options>div button:first-child {border-radius:18px 18px 0 0}
+.merchant-shell .business-options>div button:nth-last-child(2) {border-radius:0 0 18px 18px}
+.merchant-shell .business-options>div button:last-child,.merchant-shell .business-options .danger,.merchant-shell .inactive-business button {border-radius:16px}
+.merchant-shell .business-options>div button:last-child {margin-top:16px}
+.business-options button:last-child svg {stroke:var(--action,#ff7069)}
+.merchant-shell .business-options .danger {color:var(--action,#ff7069);background:color-mix(in srgb,#fa4039 9%,var(--surface,#191919))}
+.business-options dialog {width:min(420px,92vw);margin:auto;padding:22px;color:var(--ink,#eee);background:var(--surface,#191919);border:1px solid var(--line,#333);border-radius:22px;overflow-wrap:anywhere}
+.business-options dialog::backdrop {background:#0008;backdrop-filter:blur(10px)}
+.business-options dialog p {margin:16px 0}
+.merchant-shell .business-options dialog button,.merchant-shell .inactive-business button {justify-content:center}
+.merchant-shell .inactive-business button {border:1px solid var(--line,#444);margin-top:12px;color:var(--action,#ff7069)}
+.inactive-business {overflow-wrap:anywhere}
+
+.merchant-shell .content.venue-settings {
+  width:100%;max-width:860px;margin-inline:auto;overflow-wrap:anywhere;
+  padding-bottom:calc(126px + env(safe-area-inset-bottom));
+  --accent-button:#d52b27;
+}
+.venue-settings .venue-title {text-transform:uppercase;color:var(--action);letter-spacing:.08em;margin-left:46px}
+.venue-settings .workspace-back {background:var(--surface,#1c1c1c);border-radius:50%;width:40px;height:40px}
+.venue-settings :is(.brand-panel,form,.faji-card) {
+  background:var(--surface,#1b1b1b);color:var(--ink,#f9f9f9);
+  border:1px solid var(--line);border-radius:22px;margin-block:14px;
+}
+.venue-settings .brand-panel {display:grid;gap:16px;grid-template-columns:minmax(0,1fr);padding:clamp(14px,3vw,24px)}
+.venue-settings :is(form,.brand-panel)>label,.venue-settings .day-row,.venue-settings form>.venue-row {
+  display:grid;gap:6px;padding:16px 20px;border-bottom:1px solid var(--line);
+}
+.venue-settings label,.venue-settings small,.venue-settings p {color:var(--subtle);font-size:14px}
+.venue-settings form>label {text-transform:uppercase;letter-spacing:.04em;font-size:12px}
+.venue-settings form>p {padding:12px 20px}
+.venue-settings :is(input,textarea):not([type=file]) {
+  background:transparent;border:none;color:var(--ink,#f6f6f6);min-width:0;
+  padding:6px 0;width:100%;font-size:16px;line-height:1.5;border-radius:0;
+}
+.venue-settings :is(input,textarea):read-only {color:var(--subtle)}
+.venue-settings .venue-row {display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.venue-settings button,.venue-settings summary {cursor:pointer;min-height:44px;color:var(--action)}
+.venue-settings summary {padding-block:10px}
+.venue-settings .venue-save {width:calc(100% - 32px);margin:16px;padding:14px;border-radius:14px;background:var(--accent-button);color:white;font-weight:600}
+.venue-settings .brand-panel .venue-save {width:100%;margin:0}
+.venue-settings .verified {color:#31c980}
+[data-theme=light] .venue-settings .verified {color:#087247}
+.venue-settings button:disabled {opacity:.6}
+.venue-settings .brand-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.venue-settings .brand-slot {position:relative;display:grid;place-items:center;aspect-ratio:1;overflow:hidden;border-radius:15px;background:var(--canvas,#111);border:1px dashed var(--line);padding:0;cursor:pointer}
+.venue-settings .brand-slot :is(img,input) {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.venue-settings .brand-slot input {opacity:0;cursor:pointer}
+.venue-settings .brand-slot:focus-within {outline:2px solid var(--action)}
+.venue-settings .brand-slot span {position:relative;text-align:center;color:var(--ink,#fff);font-size:13px}
+.venue-settings .brand-slot img+span {background:#000b;color:white;padding:8px;align-self:end;width:100%}
+.venue-settings .brand-slot button {position:absolute;right:0;top:0;border-radius:50%;background:#000a;color:white;width:44px;font-size:23px}
+.venue-settings .brand-slot.cover {aspect-ratio:3;width:100%}
+.venue-settings .logo-row {display:grid;grid-template-columns:96px 1fr;gap:16px;align-items:center;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.venue-settings fieldset {min-width:0;border:0;padding:0}
+.venue-settings .interval {display:grid;grid-template-columns:1fr 1fr 44px;gap:8px}
+.venue-settings .interval label {min-width:0}
+.venue-settings .day-row small {color:var(--action)}
+.venue-settings .day-row summary {color:var(--subtle)}
+.venue-settings button[role=switch] {width:50px;position:relative}
+.venue-settings button[role=switch]::before,.venue-settings button[role=switch]::after {content:'';position:absolute;top:8px;left:0;width:50px;height:28px;background:#686870;border-radius:30px}
+.venue-settings button[role=switch]::after {left:4px;top:12px;width:20px;height:20px;background:white}
+.venue-settings button[aria-checked=true]::before {background:#fa4039}
+.venue-settings button[aria-checked=true]::after {left:26px}
+.venue-settings button[aria-pressed] {flex:1;padding:12px;border:1px solid var(--line);border-radius:12px;color:inherit}
+.venue-settings button[aria-pressed=true] {border-color:var(--action);color:var(--action);background:#fa403913}
+@media(max-width:430px){.venue-settings .brand-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.merchant-shell .account-help {max-width:760px;padding-bottom:calc(110px + env(safe-area-inset-bottom));overflow-wrap:anywhere}
+.account-help summary {cursor:pointer;padding:14px 0;min-height:48px}
+.account-help details+details {border-top:1px solid var(--line)}
+.account-help details p {padding-bottom:12px;white-space:pre-wrap}
+.merchant-shell .account-help .faji-card {background:var(--surface,#191919);color:var(--ink,#eee);border:1px solid var(--line);padding:18px;border-radius:18px}
+.merchant-shell .account-help :is(input,textarea) {background:var(--canvas,#101010);color:inherit;border:1px solid var(--line);width:100%;min-width:0;padding:12px;border-radius:12px}
+.account-help textarea {min-height:110px}
+.merchant-shell .account-help .faji-primary {background:#ce2722;color:white;min-height:46px;border-radius:14px}
+
+/* Location selection and branch management share accessible surface colours. */
+:is(.business-onboarding,.merchant-shell)[data-theme] {
+  --pin-ink:#fafafa; --pin-muted:#c9c9ce; --pin-card:#1b1b1d;
+  --pin-field:#262629; --pin-edge:#434348; --pin-link:#ff9690;
+}
+:is(.business-onboarding,.merchant-shell)[data-theme=light] {
+  --pin-ink:#19191c; --pin-muted:#56565f; --pin-card:#fff;
+  --pin-field:#f6f6f8; --pin-edge:#d1d1da; --pin-link:#ac211d;
+}
+.business-onboarding:has(.premises-picker)>div {width:100%;max-width:720px;margin-inline:auto}
+[data-theme] :is(.premises-picker,.branch-form,.branch-list article) {
+  min-width:0; color:var(--pin-ink); background:var(--pin-card);
+  padding:clamp(12px,3vw,22px); border:1px solid var(--pin-edge);border-radius:20px;overflow-wrap:anywhere
+}
+[data-theme] :is(.branch-form,.branch-list,.branch-list form,.branch-fields) {display:grid;gap:16px;min-width:0}
+[data-theme] :is(.branch-form,.branch-list) {max-width:760px;margin:auto;width:100%;padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+[data-theme] .branch-form {padding-bottom:22px;margin-bottom:110px}
+@media(min-width:560px){.branch-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+[data-theme] :is(.branch-form,.branch-list,.premises-picker) :is(label,p,summary,.pin-link) {
+  color:var(--pin-muted);font-size:14px;line-height:1.55;min-width:0
+}
+[data-theme] :is(.branch-form,.branch-list,.premises-picker) :is(summary,.pin-link) {
+  padding-block:11px;cursor:pointer;color:var(--pin-ink);font-weight:600
+}
+[data-theme] .premises-picker .pin-link {display:block;color:var(--pin-link);text-decoration:underline;text-underline-offset:3px}
+[data-theme] :is(.branch-form,.branch-list,.premises-picker) details {border-top:1px solid var(--pin-edge)}
+[data-theme] :is(.branch-form,.branch-list,.premises-picker) label {display:block}
+[data-theme] :is(.branch-form,.branch-list,.premises-picker) label input {
+  display:block;box-sizing:border-box;width:100%;min-width:0;margin-top:6px;padding:12px;
+  font-size:16px;color:var(--pin-ink);background:var(--pin-field);border-radius:12px;border:1px solid var(--pin-edge)
+}
+[data-theme] .premises-picker details label {margin-bottom:12px}
+[data-theme] :is(.branch-actions,.branch-list form) {margin-top:12px}
+.branch-actions {display:flex;flex-wrap:wrap;gap:10px}
+[data-theme] :is(.branch-actions button,.branch-list form>button,.premises-picker .faji-outline,.premises-picker .faji-primary,.branch-primary) {
+  min-height:46px;padding:11px 16px;font-weight:600;border-radius:14px;cursor:pointer;
+  background:var(--pin-field);color:var(--pin-ink);border:1px solid var(--pin-edge);white-space:normal
+}
+[data-theme] .premises-picker :is(.faji-outline,.faji-primary) {width:100%}
+[data-theme] :is(.premises-picker .faji-primary,.branch-primary) {background:#c72c27;color:white;border-color:transparent}
+[data-theme] :is(.branch-actions .branch-delete,.branch-form [role=alert],.branch-list [role=alert]) {color:var(--pin-link)}
+[data-theme] :is(.premises-picker,.branch-form,.branch-list) :focus-visible {outline:3px solid var(--pin-link);outline-offset:2px}
+[data-theme] :is(.premises-picker,.branch-form,.branch-list) button:disabled {cursor:default;opacity:.65}
+[data-theme] .staff-list select {display:block;width:100%;margin-top:6px;font-size:16px;background:var(--pin-field);color:var(--pin-ink);padding:12px;border:1px solid var(--pin-edge);border-radius:12px}
