@@ -35,7 +35,7 @@ export class CustomerService {
   if(input.branchId){values.push(input.branchId);filters.push(`b.id=$${values.length}`);}
   values.push(input.limit+1,input.offset);
   const rows=await this.pool.query(`SELECT ${offering} ${visible}${filters.map(v=>' AND '+v).join('')}
-   ORDER BY i.created_at DESC,i.id DESC LIMIT $${values.length-1} OFFSET $${values.length}`,values);
+   ORDER BY (i.kind='service') DESC,i.created_at DESC,i.id DESC LIMIT $${values.length-1} OFFSET $${values.length}`,values);
   return page(rows.rows,input);
  }
  async detail(id:string){
@@ -44,14 +44,16 @@ export class CustomerService {
   return result.rows[0];
  }
  async slots(id:string,input:PageQuery){
-  await this.detail(id);
+  const detail=await this.detail(id);
+  if(detail.category==='service')await this.pool.query('SELECT refresh_table_calendar($1)',[id]);
   const result=await this.pool.query(`SELECT a.id,a.catalogue_id AS "catalogueId",a.starts_at AS "startsAt",
    a.ends_at AS "endsAt",a.capacity-a.reserved AS remaining
    FROM business_availability a JOIN customer_catalogue i ON i.id=a.catalogue_id AND i.business_id=a.business_id AND i.branch_id=a.branch_id
    JOIN business_branches b ON b.id=a.branch_id AND b.business_id=a.business_id
    JOIN active_businesses m ON m.id=a.business_id
    WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved'
-   AND a.active AND a.starts_at>now() AND a.reserved<a.capacity
+   AND i.kind IN ('service','package') AND a.active AND a.starts_at>now() AND a.reserved<a.capacity
+   AND (i.price_minor=0 OR a.starts_at>now()+COALESCE((SELECT hold_minutes FROM finance_policies WHERE business_id=a.business_id ORDER BY version DESC LIMIT 1),10)*interval '1 minute')
    ORDER BY a.starts_at,a.id LIMIT $2 OFFSET $3`,[id,input.limit+1,input.offset]);
   return page(result.rows,input);
  }

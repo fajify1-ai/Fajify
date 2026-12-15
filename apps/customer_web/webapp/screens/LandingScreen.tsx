@@ -128,7 +128,6 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
             <a href="#discover" className="text-sm font-bold text-[#5F5A5B] transition hover:text-[#FA3F38]">Discover</a>
             <a href="#how-it-works" className="text-sm font-bold text-[#5F5A5B] transition hover:text-[#FA3F38]">How it works</a>
             <button onClick={onBusiness} className="text-sm font-bold text-[#5F5A5B] transition hover:text-[#FA3F38]">For business</button>
-            <button onClick={onRide} className="text-sm font-bold text-[#5F5A5B] transition hover:text-[#FA3F38]">Drive with us</button>
           </nav>
 
           <div className="hidden items-center gap-3 sm:flex">
@@ -158,7 +157,6 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
               <a href="#discover" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-bold">Discover</a>
               <a href="#how-it-works" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-bold">How it works</a>
               <button onClick={onBusiness} className="rounded-xl px-3 py-3 text-left text-sm font-bold">For business</button>
-              <button onClick={onRide} className="rounded-xl px-3 py-3 text-left text-sm font-bold">Drive with us</button>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <button onClick={onSignIn} className="rounded-full border border-[#E8E1E0] px-4 py-3 text-sm font-extrabold">Sign in</button>
                 <button onClick={onGetStarted} className="rounded-full bg-[#FA3F38] px-4 py-3 text-sm font-extrabold text-white">Get started</button>
@@ -188,7 +186,6 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
             <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs font-bold text-[#766D6F]">
               <span className="flex items-center gap-2"><IconGlyph name="shield" size={17} color="#FA3F38" /> Secure booking</span>
               <span className="flex items-center gap-2"><IconGlyph name="ticket" size={17} color="#FA3F38" /> Instant confirmation</span>
-              <span className="flex items-center gap-2"><IconGlyph name="car" size={17} color="#FA3F38" /> Add a ride</span>
             </div>
           </div>
 
@@ -307,7 +304,7 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
               {[
                 { n: "01", icon: "search" as const, title: "Discover", body: "Find handpicked places and happenings that match your mood." },
                 { n: "02", icon: "calendar" as const, title: "Book", body: "Reserve your table or ticket with instant confirmation." },
-                { n: "03", icon: "car" as const, title: "Go", body: "Add a ride, invite friends and enjoy the whole experience." },
+                { n: "03", icon: "car" as const, title: "Go", body: "Invite friends and enjoy the experience." },
               ].map((step) => (
                 <div key={step.n} className="rounded-[26px] border border-[#E5E5E5] bg-white p-6">
                   <div className="flex items-center justify-between">
@@ -357,7 +354,7 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
             <p className="text-xs font-extrabold uppercase tracking-wider text-[#A29A9B]">Partners</p>
             <div className="mt-4 flex flex-col items-start gap-3 text-sm font-bold">
               <button onClick={onBusiness}>fajify Business</button>
-              <button onClick={onRide}>fajify Ride</button>
+              <button onClick={onRide}>Fajify Ride · On hold</button>
             </div>
           </div>
           <div>

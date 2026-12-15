@@ -117,8 +117,14 @@ export class CommerceLifecycle {
    await this.ledger.event(c,'hold',id,'created',who.subject);return this.holdProjection({...hold,amount_minor:amount.toString(),currency:'NGN'});
   });
  }
- holdProjection(h:any){return {id:h.id,paymentIntentId:h.intent_id,kind:h.kind,status:h.status,quantity:h.quantity,expiresAt:h.expires_at,reservationId:h.reservation_id,businessId:h.business_id,branchId:h.branch_id,catalogueId:h.catalogue_id,availabilityId:h.availability_id,guestName:h.guest_name,createdAt:h.created_at,amountMinor:h.amount_minor,currency:h.currency};}
- async holds(subject:string,limit:number,offset:number){return (await this.ledger.pool.query('SELECT h.*,p.amount_minor::text,p.currency FROM paid_holds h JOIN payment_intents p ON p.id=h.intent_id WHERE h.customer_subject=$1 ORDER BY h.created_at DESC,h.id DESC LIMIT $2 OFFSET $3',[subject,limit,offset])).rows.map(h=>this.holdProjection(h));}
+ holdProjection(h:any){return {id:h.id,branchName:h.branch_name,offeringName:h.offering_name,startsAt:h.starts_at,endsAt:h.ends_at,reservationStatus:h.reservation_status,paymentIntentId:h.intent_id,kind:h.kind,status:h.status,quantity:h.quantity,expiresAt:h.expires_at,reservationId:h.reservation_id,businessId:h.business_id,branchId:h.branch_id,catalogueId:h.catalogue_id,availabilityId:h.availability_id,guestName:h.guest_name,createdAt:h.created_at,amountMinor:h.amount_minor,currency:h.currency};}
+ async holds(subject:string,limit:number,offset:number){return (await this.ledger.pool.query(`SELECT h.*,p.amount_minor::text,p.currency,b.name AS branch_name,i.name AS offering_name,
+   a.starts_at,a.ends_at,r.status AS reservation_status
+   FROM paid_holds h JOIN payment_intents p ON p.id=h.intent_id
+   JOIN business_branches b ON b.id=h.branch_id JOIN business_catalogue i ON i.id=h.catalogue_id
+   LEFT JOIN business_availability a ON a.id=h.availability_id
+   LEFT JOIN business_reservations r ON r.id=h.reservation_id AND r.customer_subject=h.customer_subject
+   WHERE h.customer_subject=$1 ORDER BY h.created_at DESC,h.id DESC LIMIT $2 OFFSET $3`,[subject,limit,offset])).rows.map(h=>this.holdProjection(h));}
  async releaseHold(c:PoolClient,h:any,status:'expired'|'cancelled'|'late'){
   if(h.status!=='held')return;
   if(h.kind==='ticket')await c.query('UPDATE ticket_inventory SET held=held-$2 WHERE catalogue_id=$1',[h.catalogue_id,h.quantity]);

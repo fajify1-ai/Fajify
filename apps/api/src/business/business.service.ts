@@ -190,15 +190,38 @@ export class BusinessService {
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
    return (await c.query('SELECT i.*,i.kind=ANY(b.paused_services) AS service_paused FROM business_catalogue i JOIN business_branches b ON b.id=i.branch_id WHERE i.business_id=$1 AND i.branch_id=$2 AND i.active ORDER BY i.created_at,i.id',[businessId,branchId])).rows;});
  }
+ async calendar(subject:string,business:string,branch:string,input:{name:string;priceMinor:number;capacity:number;opensMinute:number;closesMinute:number;duration:number}){
+  if(input.name.trim().length<2||input.opensMinute+input.duration>input.closesMinute)
+   throw new BadRequestException('Enter a reservation name and hours that fit at least one seating');
+  return this.tx(async c=>{
+   await this.authorized(c,subject,business,['owner','manager'],branch,true);
+   const venue=await c.query(`SELECT b.id FROM business_branches b JOIN active_businesses m ON m.id=b.business_id
+    WHERE b.id=$1 AND b.business_id=$2 AND b.active AND m.status='approved' FOR UPDATE OF b`,[branch,business]);
+   if(!venue.rowCount)throw new ConflictException('Choose an approved, active branch');
+   const item=(await c.query(`INSERT INTO business_catalogue
+    (business_id,branch_id,name,kind,price_minor,published,reservation_capacity,reservation_open,reservation_close,reservation_minutes)
+    VALUES($1,$2,$3,'service',$4,true,$5,$6,$7,$8)
+    ON CONFLICT(branch_id) WHERE reservation_capacity IS NOT NULL AND active DO UPDATE SET
+     name=excluded.name,price_minor=excluded.price_minor,published=true,reservation_capacity=excluded.reservation_capacity,
+     reservation_open=excluded.reservation_open,reservation_close=excluded.reservation_close,reservation_minutes=excluded.reservation_minutes
+    RETURNING id`,[business,branch,input.name.trim(),input.priceMinor,input.capacity,input.opensMinute,input.closesMinute,input.duration])).rows[0];
+   const future=await c.query('SELECT reserved FROM business_availability WHERE catalogue_id=$1 AND starts_at>now() FOR UPDATE',[item.id]);
+   if(future.rows.some(row=>row.reserved>input.capacity))throw new ConflictException('Capacity is below seats already booked or held');
+   await c.query('SELECT refresh_table_calendar($1,true)',[item.id]);
+   await c.query("INSERT INTO audit_events(actor_subject,action,resource_type,resource_id) VALUES($1,'reservation.calendar.saved','catalogue',$2)",[subject,item.id]);
+   return item;
+  });
+ }
  async createSlot(subject:string,businessId:string,branchId:string,input:{catalogueId:string;startsAt:string;endsAt:string;capacity:number}){
   if(!Number.isFinite(Date.parse(input.startsAt))||!Number.isFinite(Date.parse(input.endsAt))||Date.parse(input.endsAt)<=Date.parse(input.startsAt))throw new BadRequestException('Invalid slot time');
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager'],branchId,true);
-   const r=await c.query("INSERT INTO business_availability(business_id,branch_id,catalogue_id,starts_at,ends_at,capacity) SELECT $1,$2,$3,$4::timestamptz,$5::timestamptz,$6 WHERE EXISTS(SELECT 1 FROM business_catalogue WHERE id=$3 AND business_id=$1 AND branch_id=$2 AND active AND published) RETURNING *",[businessId,branchId,input.catalogueId,input.startsAt,input.endsAt,input.capacity]);
+   const r=await c.query("INSERT INTO business_availability(business_id,branch_id,catalogue_id,starts_at,ends_at,capacity) SELECT $1,$2,$3,$4::timestamptz,$5::timestamptz,$6 WHERE EXISTS(SELECT 1 FROM business_catalogue WHERE id=$3 AND business_id=$1 AND branch_id=$2 AND active AND published AND kind IN ('service','package') AND reservation_capacity IS NULL) RETURNING *",[businessId,branchId,input.catalogueId,input.startsAt,input.endsAt,input.capacity]);
    if(!r.rowCount)throw new NotFoundException('Published catalogue item unavailable');return r.rows[0];});
  }
  async slots(subject:string,businessId:string,branchId:string){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
-   return (await c.query('SELECT * FROM business_availability WHERE business_id=$1 AND branch_id=$2 ORDER BY starts_at',[businessId,branchId])).rows;});
+   await c.query("SELECT refresh_table_calendar(id) FROM business_catalogue WHERE branch_id=$1 AND active AND reservation_capacity IS NOT NULL",[branchId]);
+   return (await c.query("SELECT * FROM business_availability WHERE business_id=$1 AND branch_id=$2 AND (in_schedule OR reserved>0) AND catalogue_id IN (SELECT id FROM business_catalogue WHERE kind IN ('service','package')) ORDER BY starts_at",[businessId,branchId])).rows;});
  }
  async reserve(subject:string,businessId:string,branchId:string,input:{availabilityId:string;customerSubject:string;guests:number;requestKey?:string}){
   if(input.requestKey!==undefined&&!/^[A-Za-z0-9_-]{8,100}$/.test(input.requestKey))throw new BadRequestException('Invalid request key');
@@ -215,7 +238,9 @@ export class BusinessService {
  }
  async reservations(subject:string,businessId:string,branchId:string){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId);
-   return (await c.query('SELECT * FROM business_reservations WHERE business_id=$1 AND branch_id=$2 ORDER BY created_at DESC',[businessId,branchId])).rows;});
+   return (await c.query(`SELECT r.*,EXISTS(SELECT FROM paid_holds h JOIN payment_intents p ON p.id=h.intent_id
+     WHERE h.reservation_id=r.id AND p.status='succeeded') AS paid
+     FROM business_reservations r WHERE r.business_id=$1 AND r.branch_id=$2 ORDER BY r.created_at DESC`,[businessId,branchId])).rows;});
  }
  async reservationStatus(subject:string,businessId:string,branchId:string,id:string,to:ReservationState){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId);

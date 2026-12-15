@@ -246,3 +246,16 @@
   background: #cb302a;
   color: white;
 }
+
+.merchant-shell .table-calendar {margin:16px 0;padding:18px}
+.table-calendar summary {font-weight:700;cursor:pointer}
+.table-calendar p {margin:12px 0;line-height:1.5}
+.table-calendar form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}
+.table-calendar .wide {grid-column:1/-1}
+.table-calendar label {display:grid;gap:6px;font-size:14px}
+.table-calendar input {width:100%;min-width:0;padding:12px;border-radius:12px}
+.table-seats {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.table-seats .seating {display:flex;flex:1 1 270px;align-items:center;justify-content:space-between;gap:12px;padding:14px;border:1px solid var(--app-line,#8885);border-radius:14px;font-size:14px}
+.table-seats .seating p {margin-top:4px;font-size:13px}
+.table-seats .seating button {padding:8px 14px;min-height:44px}
+@media(max-width:380px){.table-calendar form{grid-template-columns:minmax(0,1fr)}}

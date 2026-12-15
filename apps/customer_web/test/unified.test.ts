@@ -132,7 +132,7 @@ test('connected original checkout excludes sample bank/card and ride workflows w
  try{
  const {default:Checkout}=await import('../webapp/screens/CheckoutScreen');
  const html=renderToStaticMarkup(React.createElement(Checkout,{venueId:'real-offering',navigate(){},connected:{venue:{name:'Connected venue',location:'Published branch',image:'/reference/2b62efd44783a784.jpg',inclusions:[],date:'Future scheduled date',time:'18:00',guests:'1 Guest',basePrice:0,discount:0},guests:1,onEdit(){},onPay(){},busy:false,canPay:true,payment:React.createElement('p',{},'Provider checkout only'),status:null,actionLabel:'Reserve a place'}}));
- assert.match(html,/Connected venue/);assert.match(html,/Provider checkout only/);assert.match(html,/Coming Soon/);
+ assert.match(html,/Connected venue/);assert.match(html,/Provider checkout only/);assert.match(html,/On hold/);
  assert.doesNotMatch(html,/Ada Okonkwo|4242|GTBank|0123456789|FAJI:BOOKING:|Booking Confirmed!/);
  }finally{Object.assign(globalThis,{window:oldWindow,document:oldDocument});}
 });

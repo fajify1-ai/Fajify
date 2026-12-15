@@ -69,14 +69,6 @@ const tools: Tool[] = [
     color: '#22c55e',
   },
   {
-    id: 'ride',
-    name: 'Fajify Ride Integration',
-    description: 'Let customers link rides to reservations',
-    color: '#438bff',
-    metric: 'rides',
-    label: 'Active ride links',
-  },
-  {
     id: 'loyalty',
     name: 'Loyalty & Rewards',
     description: 'Register interest in rewards for returning guests',

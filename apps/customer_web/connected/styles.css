@@ -118,3 +118,22 @@ html[data-dark=true]:not([data-merchant]),html[data-dark=true]:not([data-merchan
 }
 .checkout-summary .checkout-pay:disabled { opacity: .7; cursor: progress; }
 .checkout-summary .faji-muted { font-size: 13px; line-height: 1.5; }
+
+/* Keep the live customer shell, loading states and native fields in one theme. */
+html[data-dark] .connected:not(.merchant-shell) {
+ --surface:var(--app-surface);--canvas:var(--app-canvas);--ink:var(--app-ink);
+ color:var(--ink);background:var(--canvas);
+}
+html[data-dark=true] .connected:not(.merchant-shell) {color-scheme:dark}
+html[data-dark=true] .connected:not(.merchant-shell) :is(.faji-card,.faji-tabs,.connection-state,.faji-outline,.connected-adapter input,main:not([data-original-screen]) input,main:not([data-original-screen]) select,main:not([data-original-screen]) textarea,main:not([data-original-screen])>header,.original-reservation header button){
+ background:var(--app-surface);color:var(--app-ink);border-color:var(--app-line)
+}
+html[data-dark=true] .connected:not(.merchant-shell) .faji-muted {color:#c3bfc0}
+html[data-dark=true] .connected:not(.merchant-shell) :is(.faji-price,.connection-state a) {color:#ff928c}
+@media(prefers-reduced-motion:no-preference){
+ html[data-customer-transition] body,
+ html[data-customer-transition] .connected:not(.merchant-shell),
+ html[data-customer-transition] .connected:not(.merchant-shell) * {
+  transition:background-color 550ms ease,color 500ms ease,border-color 550ms ease,box-shadow 550ms ease,transform 160ms ease!important;
+ }
+}

@@ -12,6 +12,7 @@ type Resource = {
 type Reservation = MerchantRow & {
   availability_id?: string;
   guest_name?: string | null;
+  paid?: boolean;
 };
 const zone = 'Africa/Lagos';
 const dateKey = (date: string | Date) => {
@@ -46,12 +47,14 @@ export default function ReservationsView({
   catalogue,
   branch,
   onCheckIn,
+  canManage=false,
 }: {
   reservations: Resource;
   slots: Resource;
   catalogue: MerchantRow[];
   branch: string;
   onCheckIn: () => void;
+  canManage?:boolean;
 }) {
   const today = dateKey(new Date());
   const [selected, setSelected] = useState(today),
@@ -135,6 +138,7 @@ export default function ReservationsView({
             <h3>{name}</h3>
             <p>{item?.name ?? 'Booking details unavailable'}</p>
             <small>REF #{row.id}</small>
+            {row.paid&&<p>{status==='cancelled'?'Cancelled · Check refund status':'Payment confirmed'}</p>}
           </div>
           <span className={'reservation-status is-' + status}>
             {statusLabel(status)}
@@ -168,7 +172,7 @@ export default function ReservationsView({
         </div>
         <div className="reservation-actions">
           {(status === 'confirmed'
-            ? ['cancelled', 'checked_in']
+            ? (row.paid ? ['checked_in'] : ['cancelled', 'checked_in'])
             : status === 'checked_in'
               ? ['completed']
               : []
@@ -220,7 +224,7 @@ export default function ReservationsView({
               {dayRows(day).length === 1 ? 'booking' : 'bookings'}
             </p>
           </div>
-          <span>Guest capacity</span>
+          <span>Seats across all times</span>
         </div>
         {c.known ? (
           <>
@@ -241,7 +245,7 @@ export default function ReservationsView({
             <div className="reservation-details">
               {[
                 [c.total, 'Capacity'],
-                [c.reserved, 'Reserved'],
+                [c.reserved, 'Booked or held'],
                 [Math.max(0, c.total - c.reserved), 'Remaining'],
               ].map(([value, label]) => (
                 <div key={label}>
@@ -396,6 +400,19 @@ export default function ReservationsView({
                   </section>
                   <div className="day-agenda">
                     {summary(selected)}
+                    <div className="table-seats" aria-label="Remaining seats by time">
+                      {slots.data.filter(s=>s.starts_at&&dateKey(s.starts_at)===selected&&Date.parse(s.starts_at)>Date.now()).map(s=>{
+                        const item=catalogue.find(i=>i.id===s.catalogue_id);
+                        const clock={hour:'2-digit',minute:'2-digit'} as const;
+                        return <div className="seating" key={s.id}>
+                          <div><strong>{format(s.starts_at!,clock)}{s.ends_at?' – '+format(s.ends_at,clock):''}</strong>
+                           <p>{item?.name} · {s.active?Number(s.capacity)-Number(s.reserved)+' of '+s.capacity+' left':'Closed'}</p>
+                          </div>
+                          {canManage&&(s as MerchantRow & {in_schedule?:boolean}).in_schedule!==false&&
+                           <Action label={s.active?'Close':'Reopen'} run={()=>platform(branch+'/availability/'+s.id,{active:!s.active},'PATCH')} onSuccess={reloadSlots}/>}
+                        </div>;
+                      })}
+                    </div>
                     {dayRows(selected).length > 0 ? (
                       <>
                         <button

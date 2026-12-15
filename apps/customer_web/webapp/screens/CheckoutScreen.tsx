@@ -553,7 +553,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
           </div>
         </div>
 
-        {connected ? <section className="mx-5 mt-4 rounded-[18px] p-4" style={{background:surface,border:`1px solid ${border}`}}><h2>Faji Ride</h2><p>Coming Soon</p></section> : <>
+        {connected ? <section className="mx-5 mt-4 rounded-[18px] p-4" style={{background:surface,border:`1px solid ${border}`}}><h2>Fajify Ride</h2><p>On hold</p></section> : <>
         {/* ── TRANSPORTATION ─────────────────────────────────────── */}
 
         {/* Prompt banner */}

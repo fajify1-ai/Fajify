@@ -1063,5 +1063,10 @@
     "path": "customer/orders/{id}/payment-state",
     "method": "GET",
     "audience": "customer"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/reservation-calendar",
+    "method": "POST",
+    "audience": "business"
   }
 ]

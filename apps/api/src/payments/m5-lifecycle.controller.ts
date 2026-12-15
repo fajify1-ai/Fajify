@@ -85,6 +85,11 @@ export class GuestIdInput {
 }
 export class M5RedeemInput {@ApiProperty({type:String,description:'Opaque QR token; do not log'}) @IsString() @Length(1,300) token!:string;}
 class M5HoldResponse {
+ @ApiPropertyOptional({type:String}) branchName?:string;
+ @ApiPropertyOptional({type:String}) offeringName?:string;
+ @ApiPropertyOptional({type:String,nullable:true,format:'date-time'}) startsAt?:string|null;
+ @ApiPropertyOptional({type:String,nullable:true,format:'date-time'}) endsAt?:string|null;
+ @ApiPropertyOptional({type:String,nullable:true}) reservationStatus?:string|null;
  @ApiProperty({type:String,format:'uuid'}) id!:string;
  @ApiProperty({type:String,format:'uuid'}) paymentIntentId!:string;
  @ApiProperty({enum:['reservation','ticket']}) kind!:string;

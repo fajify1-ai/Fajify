@@ -3933,6 +3933,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/reservation-calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BusinessController_calendar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4783,6 +4799,13 @@ export interface components {
             requestKey: string;
         };
         M5HoldResponse: {
+            branchName?: string;
+            offeringName?: string;
+            /** Format: date-time */
+            startsAt?: string | null;
+            /** Format: date-time */
+            endsAt?: string | null;
+            reservationStatus?: string | null;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -5613,6 +5636,14 @@ export interface components {
             /** Format: uuid */
             requestKey: string;
             amountMinor: string;
+        };
+        CalendarInput: {
+            name: string;
+            priceMinor: number;
+            capacity: number;
+            opensMinute: number;
+            closesMinute: number;
+            duration: number;
         };
     };
     responses: never;
@@ -12538,6 +12569,27 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BusinessController_calendar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarInput"];
+            };
+        };
+        responses: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

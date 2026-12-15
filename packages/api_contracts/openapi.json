@@ -11969,6 +11969,35 @@
           "customer-workflows"
         ]
       }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/reservation-calendar": {
+      "post": {
+        "operationId": "BusinessController_calendar_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-operations"
+        ]
+      }
     }
   },
   "info": {
@@ -15327,6 +15356,26 @@
       "M5HoldResponse": {
         "type": "object",
         "properties": {
+          "branchName": {
+            "type": "string"
+          },
+          "offeringName": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "reservationStatus": {
+            "type": "string",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -18490,6 +18539,37 @@
         "required": [
           "requestKey",
           "amountMinor"
+        ]
+      },
+      "CalendarInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "type": "number"
+          },
+          "capacity": {
+            "type": "number"
+          },
+          "opensMinute": {
+            "type": "number"
+          },
+          "closesMinute": {
+            "type": "number"
+          },
+          "duration": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "priceMinor",
+          "capacity",
+          "opensMinute",
+          "closesMinute",
+          "duration"
         ]
       }
     }
