@@ -145,8 +145,8 @@ export default function SettingsScreen({ navigate,onPersonalInformation,onSecuri
             <div style={{ borderBottom: 'none' }}>
               <Row icon="moon" label="Theme" right={
                 <div className="flex rounded-[10px] p-[3px] gap-[2px]" style={{ background: dark ? '#2A2A2A' : '#EDEDED' }}>
-                  {(['light', 'dark', 'system'] as const).map(opt => (
-                    <button key={opt} onClick={() => setMode(opt)}
+                  {(['light', 'dark'] as const).map(opt => (
+                    <button key={opt} aria-pressed={themeMode===opt} onClick={() => setMode(opt)}
                       className="px-3 py-1 rounded-[8px] text-[11px] font-bold capitalize transition-all duration-150"
                       style={{
                         background: themeMode === opt ? (dark ? '#3A3A3A' : '#FFF') : 'transparent',

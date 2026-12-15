@@ -85,7 +85,7 @@ test('M8 HTTP: guards, strict admin commands, bounded inputs and secured respons
    {provide:IDENTITY_VERIFIER,useValue:{verifyAccessToken:async()=>identity}},
    {provide:AdminGovernanceService,useValue:governance},
    {provide:WebCompletionService,useValue:{
-    kycQueue:async()=>({items:[],nextOffset:null}),kycDocuments:async()=>[],
+    kycHistory:async()=>({items:[{status:"verified"}],nextOffset:null}),kycQueue:async()=>({items:[],nextOffset:null}),kycDocuments:async()=>[],
     kycDocument:async()=>({}),decideKycInTransaction:async()=>({subject:'customer-A',status:'verified'})
    }},
    {provide:AdminCommandService,useValue:{
@@ -119,6 +119,10 @@ test('M8 HTTP: guards, strict admin commands, bounded inputs and secured respons
   assert.equal(finance.status,200);assert.equal(finance.headers['cache-control'],'no-store');
   const kycQueue=await auth(request(server).get('/api/v1/admin/governance/kyc'));
   assert.equal(kycQueue.status,200);
+  const history=await auth(request(server).get('/api/v1/admin/governance/kyc/history?limit=30&offset=0'));
+  assert.equal(history.status,200);
+  assert.equal(history.body.items[0].status,'verified');
+  assert.equal(history.headers['cache-control'],'no-store');
   assert.equal((await auth(request(server).post('/api/v1/admin/governance/kyc/customer-A/review').send({
    requestKey:'1f7e7f81-c095-49f7-9186-5f5e490b64a0',decision:'rejected',reason:'short'
   }))).status,400);

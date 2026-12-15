@@ -1,13 +1,13 @@
 import {LocationPicker,isCoordinate,type Coordinates} from '@faji/web-ui/location'
 import {platform} from '@faji/web-ui/client'
-import {validVerificationFile} from '../../connected/verificationUpload'
-import { useState, useEffect } from 'react'
+import {snapshotEvidence,validVerificationFile} from '../../connected/verificationUpload'
+import { useState, useEffect, useRef } from 'react'
 import { useDarkMode } from '../store/darkMode'
 
 export type OnboardingDraft={step:number;businessName:string;fields?:string};
 export type BusinessEvidence={file:File;documentType:string};
 export type BusinessSubmission={businessName:string;evidence?:BusinessEvidence[]};
-type Props = { light?:boolean; onComplete: (draft?: BusinessSubmission) => void | Promise<void>; onBack: () => void; connected?: boolean; submitting?: boolean; initialDraft?: OnboardingDraft; correction?:boolean; onDraftChange?: (draft:OnboardingDraft)=>void }
+type Props = { submissionError?:string; light?:boolean; onComplete: (draft?: BusinessSubmission) => void | Promise<void>; onBack: () => void; connected?: boolean; submitting?: boolean; initialDraft?: OnboardingDraft; correction?:boolean; onDraftChange?: (draft:OnboardingDraft)=>void }
 
 const AMBER = '#F59E0B'
 
@@ -107,7 +107,7 @@ function Field({ label, value, onChange, placeholder, type = 'text', s }: {
 
 function Cta({ label, action, disabled, bg, connected = false }: { label: string; action: () => void; disabled: boolean; bg: string; connected?:boolean }) {
   return (
-    <div className="mt-auto mx-auto w-full max-w-[430px] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 md:max-w-[720px]"
+    <div className="onboarding-actions mx-auto w-full max-w-[430px] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 md:max-w-[720px]"
       style={{ background: bg }}>
       <button onClick={action} disabled={disabled}
         className="w-full rounded-[18px] py-4 text-[15px] font-black text-white transition-opacity"
@@ -120,7 +120,7 @@ function Cta({ label, action, disabled, bg, connected = false }: { label: string
 
 // ── Main screen ───────────────────────────────────────────────────────────────
 
-export default function BusinessOnboardingScreen({ light,onComplete, onBack, connected = false, submitting = false, initialDraft, onDraftChange, correction=false }: Props) {
+export default function BusinessOnboardingScreen({ submissionError,light,onComplete, onBack, connected = false, submitting = false, initialDraft, onDraftChange, correction=false }: Props) {
   const {dark:preferredDark}=useDarkMode()
   const dark=light===undefined?preferredDark:!light
   const [pendingPin,setPendingPin]=useState(false)
@@ -141,7 +141,27 @@ export default function BusinessOnboardingScreen({ light,onComplete, onBack, con
   const [idFile, setIdFile] = useState<File|null>(null)
   const [photos, setPhotos] = useState<File[]>([])
   const [fileError, setFileError] = useState('')
-  const validFile=validVerificationFile
+  const [reading,setReading]=useState(false)
+  const readingRef=useRef(false)
+  async function selectEvidence(input:HTMLInputElement,photosOnly:boolean){
+    const files=Array.from(input.files??[])
+    input.value=''
+    if(!files.length||readingRef.current)return
+    readingRef.current=true
+    setReading(true)
+    setFileError('')
+    if(photosOnly)setPhotos([]);else setIdFile(null)
+    try{
+      const types=['image/jpeg','image/png']
+      if(!photosOnly)types.push('application/pdf')
+      if(files.length>(photosOnly?5:1)||files.some(file=>!validVerificationFile(file,types)))
+        throw Error(photosOnly?'Choose up to five JPEG or PNG photos, each up to 5 MB.':'Choose a JPEG, PNG or PDF document up to 5 MB.')
+      const copies=await Promise.all(files.map(snapshotEvidence))
+      if(photosOnly)setPhotos(copies);else setIdFile(copies[0])
+    }catch(error){
+      setFileError((photosOnly?'Business photos':'ID document')+' · '+(error instanceof Error?error.message:'Select the file again.'))
+    }finally{readingRef.current=false;setReading(false)}
+  }
   const evidence:BusinessEvidence[]=[...(idFile&&idType?[{file:idFile,documentType:idType}]:[]),...photos.map(file=>({file,documentType:'business_photo'}))]
   const [city,        setCity]        = useState(String(fields.city??''))
   const [lga,         setLga]         = useState(String(fields.lga??''))
@@ -174,7 +194,7 @@ export default function BusinessOnboardingScreen({ light,onComplete, onBack, con
     if (current === 3) return !!scale
     if (current === 4) return fullName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && /^[+()\d\s-]{7,30}$/.test(phone.trim())
     if (current === 5) return bizName.trim().length >= 2 && bizName.trim().length <= 120 && !!bizAddr.trim()
-    if (current === 6) return !fileError && (correction ? (!idFile || !!idType) : !!(idType && idFile && photos.length))
+    if (current === 6) return !reading && !fileError && (correction ? (!idFile || !!idType) : !!(idType && idFile && photos.length))
     if (current === 7 && connected&&(!point||pendingPin)) return false
     if (current === 7) return !!city.trim()&&!!lga.trim()
     return true
@@ -185,7 +205,7 @@ export default function BusinessOnboardingScreen({ light,onComplete, onBack, con
 
   const wrap = (children: React.ReactNode) => (
     <div className="business-onboarding min-h-screen flex flex-col w-full font-[family-name:var(--font-ui)]"
-      data-theme={dark?"dark":"light"} style={{ background:s.bg,color:s.ink }}>
+      data-step={step} data-theme={dark?"dark":"light"} style={{ background:s.bg,color:s.ink }}>
       <StepHeader step={step} s={s} onPrev={prev} />
       {children}
     </div>
@@ -355,15 +375,15 @@ export default function BusinessOnboardingScreen({ light,onComplete, onBack, con
         <p className="text-[13px]" style={{color:s.muted}}>Required to keep fajify safe for everyone.</p>
         <p className="mt-3 text-[13px]" style={{color:s.ink}}>Corporate registration (CAC) is recommended for business verification however other ID documents can be accepted if Corporate registration (CAC) is not available</p>
       </div>
-      <div className="px-5 pb-32 flex flex-col gap-4">
+      <div className="px-5 pb-5 flex flex-col gap-4">
         <fieldset className="flex flex-col gap-2">
           <legend className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{color:s.muted}}>ID Type</legend>
-          {ID_TYPES.map(t=><label key={t.value} className="evidence-choice rounded-[14px] px-4 py-3.5" style={{display:'flex',flexDirection:'row',alignItems:'center',gap:12,background:idType===t.value?AMBER+'12':s.surface,border:`1.5px solid ${idType===t.value?AMBER:s.border}`,color:s.ink}}><input type="radio" name="business-evidence-type" checked={idType===t.value} style={{appearance:'none',width:20,height:20,minHeight:20,flex:'0 0 20px',margin:0,padding:0,borderRadius:'50%',border:`2px solid ${idType===t.value?AMBER:s.muted}`,background:idType===t.value?`radial-gradient(circle, ${AMBER} 0 44%, transparent 48%)`:'transparent'}} onChange={()=>{setIdType(t.value);setIdFile(null);setFileError('')}}/><span className="text-[13px] font-semibold">{t.label}</span></label>)}
+          {ID_TYPES.map(t=><label key={t.value} className="evidence-choice rounded-[14px] px-4 py-3.5" style={{display:'flex',flexDirection:'row',alignItems:'center',gap:12,background:idType===t.value?AMBER+'12':s.surface,border:`1.5px solid ${idType===t.value?AMBER:s.border}`,color:s.ink}}><input type="radio" disabled={reading} name="business-evidence-type" checked={idType===t.value} style={{appearance:'none',width:20,height:20,minHeight:20,flex:'0 0 20px',margin:0,padding:0,borderRadius:'50%',border:`2px solid ${idType===t.value?AMBER:s.muted}`,background:idType===t.value?`radial-gradient(circle, ${AMBER} 0 44%, transparent 48%)`:'transparent'}} onChange={()=>{setIdType(t.value);setIdFile(null);setFileError('')}}/><span className="text-[13px] font-semibold">{t.label}</span></label>)}
         </fieldset>
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{color:s.muted}}>Upload ID document</p>
           <label className="rounded-[18px] py-5 px-4 cursor-pointer" style={{position:'relative',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:8,textAlign:'center',background:idFile?'#22C55E15':s.surface,border:`2px dashed ${idFile?'#22C55E':s.border}`,color:s.ink,opacity:idType?1:0.6}}>
-            <input key={idType} aria-label="Upload ID document" type="file" accept="image/jpeg,image/png,application/pdf" disabled={!idType} style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity:0,cursor:idType?'pointer':'not-allowed'}} onChange={event=>{const file=event.target.files?.[0];if(!file)return;setIdFile(null);setFileError('');if(!validFile(file,['image/jpeg','image/png','application/pdf'])){setFileError('Choose a JPEG, PNG or PDF document up to 5 MB.');event.target.value='';return;}setIdFile(file);}}/>
+            <input key={idType} aria-label="Upload ID document" type="file" accept="image/jpeg,image/png,application/pdf" disabled={!idType||reading} style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity:0,cursor:idType?'pointer':'not-allowed'}} onChange={event=>void selectEvidence(event.currentTarget,false)}/>
             <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={idFile?'#22C55E':s.muted} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{idFile?<path d="m5 12 4 4L19 6"/>:<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 8 5-5 5 5M12 3v12"/></>}</svg>
             <span className="text-[13px] font-semibold break-all" style={{color:idFile?'#22C55E':s.ink}}>{idFile?idFile.name:'Choose document'}</span>
             <span className="text-[11px]" style={{color:s.muted}}>{idFile?'Tap to replace':'JPEG, PNG or PDF · up to 5 MB'}</span>
@@ -372,7 +392,7 @@ export default function BusinessOnboardingScreen({ light,onComplete, onBack, con
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{color:s.muted}}>Business Photos</p>
           <label className="rounded-[18px] py-5 px-4 cursor-pointer" style={{position:'relative',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:8,textAlign:'center',background:photos.length?'#22C55E15':s.surface,border:`2px dashed ${photos.length?'#22C55E':s.border}`,color:s.ink}}>
-            <input aria-label="Business Photos" type="file" accept="image/jpeg,image/png" multiple style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity:0,cursor:'pointer'}} onChange={event=>{const files=Array.from(event.target.files??[]);if(!files.length)return;setPhotos([]);setFileError('');if(files.length>5||files.some(file=>!validFile(file,['image/jpeg','image/png']))){setFileError('Choose up to five JPEG or PNG photos, each up to 5 MB.');event.target.value='';return;}setPhotos(files);}}/>
+            <input aria-label="Business Photos" type="file" accept="image/jpeg,image/png" multiple style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity:0,cursor:'pointer'}} disabled={reading} onChange={event=>void selectEvidence(event.currentTarget,true)}/>
             <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke={photos.length?'#22C55E':s.muted} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M14 4H10L8 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-4Z"/><circle cx="12" cy="14" r="4"/></svg>
             <span className="text-[13px] font-semibold" style={{color:photos.length?'#22C55E':s.ink}}>{photos.length?`${photos.length} photo(s) selected`:'Choose business photos'}</span>
             <span className="text-[11px]" style={{color:s.muted}}>Clear photos showcasing your business</span>
@@ -380,6 +400,7 @@ export default function BusinessOnboardingScreen({ light,onComplete, onBack, con
             {photos.map((file,index)=><span key={index} className="break-all text-xs">{file.name}</span>)}
           </label>
         </div>
+        {reading&&<p role="status">Checking selected files…</p>}
         {fileError&&<p role="alert" className="text-sm" style={{color:s.ink}}>{fileError}</p>}
         {connected?(!correction&&(idFile||photos.length>0)&&<p className="text-xs" style={{color:s.muted}}>If you refresh before submitting, select the files again.</p>):<p className="text-xs" style={{color:s.muted}}>Sign in to submit business evidence.</p>}
       </div>
@@ -445,8 +466,9 @@ export default function BusinessOnboardingScreen({ light,onComplete, onBack, con
 
       </div>
 
-      <div className="mt-auto mx-auto w-full max-w-[430px] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 md:max-w-[720px]"
+      <div className="onboarding-actions mx-auto w-full max-w-[430px] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 md:max-w-[720px]"
         style={{ background: s.bg }}>
+        {submissionError&&<p role="alert" className="onboarding-error">{submissionError}</p>}
         <button disabled={submitting} onClick={() => {if(connected){for(let current=1;current<8;current++){if(!canAdvance(current)){setStep(current);return;}}}void onComplete({businessName:bizName,evidence});}}
           className="w-full rounded-[18px] py-4 text-[15px] font-black text-white"
           style={{ background: AMBER, color:connected ? '#1A1A1A' : '#fff', boxShadow: '0 8px 32px rgba(245,158,11,0.3)' }}>

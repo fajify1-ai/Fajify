@@ -27,7 +27,7 @@
 .auth-form-page input:not([type=checkbox]):focus {border-color:#d92d27;outline:0;box-shadow:0 0 0 3px #d92d271c;}
 .auth-form-page input[type=checkbox] {width:18px;height:18px;accent-color:#d92d27;}
 .auth-password-field {display:flex;align-items:center;overflow:hidden;border:1px solid #dedde0;border-radius:14px;background:#fbfbfc;}
-.auth-form-page .auth-password-field input:not([type=checkbox]) {height:50px;border:0;background:transparent;box-shadow:none;}
+.auth-form-page .auth-password-field input:not([type=checkbox]) {min-width:0;flex:1;height:50px;border:0;background:transparent;box-shadow:none;}
 .auth-form-page .auth-password-field button {appearance:none;flex:none;min-height:36px;margin:0 8px 0 0;padding:4px 8px;border:0!important;border-radius:0!important;background-color:transparent!important;background-image:none!important;box-shadow:none!important;color:#68656a!important;font-size:13px;}
 .auth-form-page .auth-password-field button:hover {color:#a9231e!important;}
 .auth-form-page .auth-password-field button:focus-visible {border-radius:4px!important;outline:2px solid #d92d27;outline-offset:1px;}

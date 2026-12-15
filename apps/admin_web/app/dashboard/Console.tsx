@@ -1,4 +1,5 @@
 'use client';
+import BusinessPolicies from './BusinessPolicies';
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
 import {ExternalLink} from 'lucide-react';
@@ -213,7 +214,9 @@ export default function Console(){
  },[]);
 
  useEffect(()=>{void refreshApplications();void refreshPayments();},[refreshApplications,refreshPayments]);
- useEffect(()=>{if(applicationMode==='history'&&!applicationHistory.items.length&&!applicationHistory.loading)void refreshApplicationHistory();},[applicationMode,applicationHistory.items.length,applicationHistory.loading,refreshApplicationHistory]);
+ useEffect(()=>{
+  if(activeView==='applications'&&applicationMode==='history')void refreshApplicationHistory();
+ },[activeView,applicationMode,refreshApplicationHistory]);
 
  async function loadMoreApplicationHistory(){
   const offset=applicationHistory.nextOffset;
@@ -376,6 +379,7 @@ export default function Console(){
    </QueueSection>}
   </>}
 
+  {activeView==='payments'&&<BusinessPolicies/>}
   {activeView==='payments'&&<QueueSection title="Pending payment simulations" description="Synthetic outcomes are for acceptance and testing only. No provider is contacted and no real money moves." loading={payments.loading} error={payments.error} onRetry={()=>void refreshPayments()} onLoadMore={loadMorePayments} loadingMore={payments.loadingMore} hasMore={payments.nextOffset!==null} loadedCount={payments.items.length}>
    <div className="mb-4 flex gap-3 rounded-xl border border-warning-foreground/15 bg-warning p-4 text-sm text-warning-foreground">
     <TriangleAlert className="mt-0.5 size-4 shrink-0"/>

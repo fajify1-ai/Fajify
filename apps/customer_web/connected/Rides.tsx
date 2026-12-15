@@ -45,13 +45,13 @@ export default function Rides(){
   await platform('customer/rides/'+t.id+'/cancellation',{});history.reload();
  })}>Cancel ride</button>}
  {t.status==='completed'&&<form onSubmit={e=>{
-  e.preventDefault();const email=new FormData(e.currentTarget).get('email');
+  e.preventDefault();
   void run(async()=>{
    const intent=await platform<{paymentIntentId:string}>('customer/rides/'+t.id+'/payment-intent',undefined,'POST');
-   const result=await platform<{status:string}>('customer/payments/'+intent.paymentIntentId+'/checkout',{email});
+   const result=await platform<{status:string}>('customer/payments/'+intent.paymentIntentId+'/checkout',{});
    notify('Simulated payment · '+result.status);
   });
- }}><label>Receipt email<input name="email" type="email" required/></label><button disabled={busy}>Check or submit simulated payment</button></form>}
+ }}><button disabled={busy}>Check or submit simulated payment</button></form>}
  </article>)}
  </State></section></main>
 }

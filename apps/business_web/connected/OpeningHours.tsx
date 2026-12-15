@@ -157,7 +157,7 @@ export function OpeningHours({ branch }: { branch: string }) {
           })}
         </fieldset>
         <p>
-          Use branch local time. Split overnight hours at 24:00 and start the
+          Saving limits table reservations to open days and hours in Lagos. Days switched off are closed. Split overnight hours at 24:00 and start the
           next day at 00:00.
         </p>
         {status && <p role="status">{status}</p>}

@@ -9,6 +9,21 @@ import {PaystackGateway} from './paystack.gateway';
 @Injectable()
 export class FinanceJobs {
  constructor(@Inject(FinanceLedger)readonly ledger:FinanceLedger,@Inject(CommerceLifecycle)readonly commerce:CommerceLifecycle,@Inject(FinancialOperations)readonly operations:FinancialOperations,@Inject(PaymentsService)readonly payments:PaymentsService,@Inject(PaystackGateway)readonly gateway:PaystackGateway){}
+ // Preview may run the API without the dedicated finance worker.
+ private timer?:ReturnType<typeof setInterval>;
+ private running=false;
+ onModuleInit(){
+  if(process.env.FAJI_PAYMENT_MODE!=='simulated'||process.env.NODE_ENV==='test'||process.argv[1]?.includes('m5-worker'))return;
+  this.timer=setInterval(async()=>{
+   if(this.running)return;
+   this.running=true;
+   try{await this.commerce.expire(100);await this.operations.fulfilment(100);}
+   catch{console.error('Simulated booking maintenance failed');}
+   finally{this.running=false;}
+  },5000);
+  this.timer.unref();
+ }
+ onModuleDestroy(){clearInterval(this.timer);}
  async consume(limit=100){
   const c=await this.ledger.pool.connect();try{
    await c.query('BEGIN');const rows=(await c.query(`SELECT o.id,o.event_type,o.payload FROM outbox_events o

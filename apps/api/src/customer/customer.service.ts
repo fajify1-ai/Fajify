@@ -1,3 +1,5 @@
+import {FinanceLedger} from '../payments/finance-ledger.service';
+import {settleCancellation} from '../payments/cancellation';
 import {createHash,randomBytes} from 'node:crypto';
 import {BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException} from '@nestjs/common';
 import {Pool, type PoolClient} from 'pg';
@@ -35,7 +37,7 @@ export class CustomerService {
   if(input.branchId){values.push(input.branchId);filters.push(`b.id=$${values.length}`);}
   values.push(input.limit+1,input.offset);
   const rows=await this.pool.query(`SELECT ${offering} ${visible}${filters.map(v=>' AND '+v).join('')}
-   ORDER BY i.created_at DESC,i.id DESC LIMIT $${values.length-1} OFFSET $${values.length}`,values);
+   ORDER BY (i.kind='service') DESC,i.created_at DESC,i.id DESC LIMIT $${values.length-1} OFFSET $${values.length}`,values);
   return page(rows.rows,input);
  }
  async detail(id:string){
@@ -44,14 +46,17 @@ export class CustomerService {
   return result.rows[0];
  }
  async slots(id:string,input:PageQuery){
-  await this.detail(id);
+  const detail=await this.detail(id);
+  if(detail.category==='service')await this.pool.query('SELECT refresh_table_calendar($1)',[id]);
   const result=await this.pool.query(`SELECT a.id,a.catalogue_id AS "catalogueId",a.starts_at AS "startsAt",
-   a.ends_at AS "endsAt",a.capacity-a.reserved AS remaining
-   FROM business_availability a JOIN customer_catalogue i ON i.id=a.catalogue_id AND i.business_id=a.business_id AND i.branch_id=a.branch_id
+   a.ends_at AS "endsAt",a.capacity-a.reserved AS remaining,seating_price(a.catalogue_id,a.starts_at)::text AS "priceMinor",
+   settings.min_party AS "minParty",least(settings.max_party,a.capacity) AS "maxParty"
+   FROM business_availability a JOIN business_catalogue settings ON settings.id=a.catalogue_id JOIN customer_catalogue i ON i.id=a.catalogue_id AND i.business_id=a.business_id AND i.branch_id=a.branch_id
    JOIN business_branches b ON b.id=a.branch_id AND b.business_id=a.business_id
    JOIN active_businesses m ON m.id=a.business_id
    WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved'
-   AND a.active AND a.starts_at>now() AND a.reserved<a.capacity
+   AND i.kind IN ('service','package') AND a.active AND a.starts_at>now() AND a.capacity-a.reserved>=settings.min_party
+   AND (i.price_minor=0 OR a.starts_at>now()+COALESCE((SELECT hold_minutes FROM finance_policies WHERE business_id=a.business_id ORDER BY version DESC LIMIT 1),10)*interval '1 minute')
    ORDER BY a.starts_at,a.id LIMIT $2 OFFSET $3`,[id,input.limit+1,input.offset]);
   return page(result.rows,input);
  }
@@ -210,7 +215,13 @@ export class CustomerService {
   return {...result.rows[0],items:items.rows};
  }
  async orders(subject:string,input:PageQuery){
-  const result=await this.pool.query(`SELECT ${order} FROM business_orders WHERE customer_subject=$1
+  const result=await this.pool.query(`SELECT ${order},
+   (SELECT coalesce(t.penalty_platform,floor(p.amount_minor::numeric*f.cancellation_bps/10000)::bigint)::text
+    FROM finance_order_links l JOIN payment_intents p ON p.id=l.intent_id
+    JOIN payment_terms t ON t.intent_id=p.id JOIN finance_policies f ON f.id=t.policy_id
+    WHERE l.order_id=business_orders.id AND p.status='succeeded' AND p.customer_subject=$1
+    AND (business_orders.status='placed' OR t.cancellation_kind IS NOT NULL) LIMIT 1) AS "cancellationPenaltyMinor"
+   FROM business_orders WHERE customer_subject=$1
    ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`,[subject,input.limit+1,input.offset]);return page(result.rows,input);
  }
  async orderPayment(subject:string,id:string){
@@ -238,10 +249,17 @@ export class CustomerService {
  }
  async cancelOrder(identity:VerifiedIdentity,id:string){
   return this.withAccountTransaction(identity,async c=>{
+   const known=(await c.query('SELECT business_id FROM business_orders WHERE id=$1 AND customer_subject=$2',[id,identity.subject])).rows[0];
+   if(!known)throw new NotFoundException('Order not found');
+   const ledger=new FinanceLedger(this.pool);
+   await ledger.lock(c,known.business_id);
    const current=await c.query('SELECT status,business_id FROM business_orders WHERE id=$1 AND customer_subject=$2 FOR UPDATE',[id,identity.subject]);
    if(!current.rowCount)throw new NotFoundException('Order not found');
    if(current.rows[0].status==='cancelled')return this.order(c,identity.subject,id);
    if(current.rows[0].status!=='placed')throw new ConflictException('Cancellation closes when merchant accepts the order');
+   const paid=(await c.query(`SELECT p.* FROM finance_order_links l JOIN payment_intents p ON p.id=l.intent_id
+    WHERE l.order_id=$1 AND p.status='succeeded' AND p.customer_subject=$2 FOR UPDATE OF p`,[id,identity.subject])).rows[0];
+   if(paid)await settleCancellation(c,ledger,paid,false,identity.subject);
    await c.query("UPDATE business_orders SET status='cancelled',updated_at=now() WHERE id=$1",[id]);
    await c.query('INSERT INTO outbox_events(event_type,payload) VALUES($1,$2)',['business.order.cancelled',JSON.stringify({businessId:current.rows[0].business_id,resourceId:id,source:'customer'})]);
    return this.order(c,identity.subject,id);

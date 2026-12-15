@@ -80,7 +80,7 @@ function usePage<T extends Row>(path:string|null){
   try{
    const next=await adminRequest<AdminPage<T>>(`${route}?${parameters.toString()}`);
    if(latest.current.path!==requestPath||latest.current.version!==requestVersion)return;
-   const keyOf=(item:Row)=>String(item.id??`${String(item.resourceType??'')}:${String(item.resourceId??'')}`);
+   const keyOf=(item:Row)=>String(item.id??(route==='admin/governance/kyc'?item.subject:undefined)??`${String(item.resourceType??'')}:${String(item.resourceId??'')}`);
    const known=new Set(page.items.map(keyOf));
    setPage(current=>({items:[...current.items,...next.items.filter(item=>!known.has(keyOf(item)))],nextOffset:next.nextOffset}));
   }catch(reason){if(latest.current.path===requestPath&&latest.current.version===requestVersion)setMoreError(reason instanceof Error?reason.message:'Unable to load additional records.');}
@@ -393,6 +393,33 @@ function InsightCard({title,description,state,refresh,fields}:{title:string;desc
 }
 
 function AccountKycWorkspace(){
+ const [history,showHistory]=useState(false);
+ return <div className="space-y-4">
+  <div className="flex flex-wrap gap-2" role="group" aria-label="Account KYC views">
+   <Button type="button" aria-pressed={!history} variant={history?'outline':'default'} onClick={()=>showHistory(false)}>Pending reviews</Button>
+   <Button type="button" aria-pressed={history} variant={history?'default':'outline'} onClick={()=>showHistory(true)}>KYC history</Button>
+  </div>
+  {history?<KycHistory/>:<PendingKyc/>}
+ </div>;
+}
+
+function KycHistory(){
+ const {page,loading,error,refresh,hasMore,loadingMore,moreError,loadMore}=usePage<Row>('admin/governance/kyc/history?limit=30&offset=0');
+ return <PageFrame title="KYC history" description="Account verification decisions, most recent first. Times are shown in Lagos time." loading={loading} error={error} onRefresh={refresh} hasMore={hasMore} loadingMore={loadingMore} moreError={moreError} onLoadMore={loadMore}>
+  {!page.items.length?<Empty>No identity decisions yet.</Empty>:<div className="space-y-3">{page.items.map(row=>
+   <article key={String(row.id)} className="space-y-2 break-words rounded-xl border bg-card p-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+     <h3 className="font-semibold">{String(row.account_name??row.subject)}</h3>
+     <Badge variant="outline">{row.status==='verified'?'Verified':'Rejected'}</Badge>
+    </div>
+    <p className="break-all text-sm">{String(row.email??row.subject)}</p>
+    <p className="text-sm text-muted-foreground">{row.reviewed_at?new Date(String(row.reviewed_at)).toLocaleString('en-NG',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Lagos'}):'Date unavailable'} · Reviewed by {String(row.reviewer_name??row.reviewer??'Unknown')}</p>
+    {row.status==='rejected'&&<p className="rounded-lg bg-muted p-3 text-sm">{String(row.rejection_reason??'No reason recorded')}</p>}
+   </article>)}</div>}
+ </PageFrame>;
+}
+
+function PendingKyc(){
  const {page,loading,error,refresh,hasMore,loadingMore,moreError,loadMore}=usePage<Row>('admin/governance/kyc?limit=30&offset=0');
  const run=useAdminCommand(),[selected,setSelected]=useState<Row|null>(null),[docs,setDocs]=useState<{status:string;rejectionReason:string|null;documents:{id:string;name:string;mime:string}[]}|null>(null),[reason,setReason]=useState('');
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');

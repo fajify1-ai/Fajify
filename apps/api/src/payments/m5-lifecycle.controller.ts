@@ -1,7 +1,8 @@
+import {CheckoutProvider} from './checkout-provider';
 import {AdminScopeGuard,RequireAdminScope} from '../admin/admin-scope.guard';
 import {applyDecorators,BadRequestException,Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Query,Req,UseGuards,ValidationPipe,type Type,type CanActivate,type ExecutionContext} from '@nestjs/common';
 import {ApiBearerAuth,ApiBody,ApiOkResponse,ApiParam,ApiQuery,ApiResponse,ApiProperty,ApiPropertyOptional,ApiTags} from '@nestjs/swagger';
-import {IsBoolean,IsEmail,IsIn,IsInt,IsOptional,IsString,IsUUID,Length,Matches,Max,Min} from 'class-validator';
+import {IsBoolean,IsIn,IsInt,IsOptional,IsString,IsUUID,Length,Matches,Max,Min} from 'class-validator';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {RequireAccountType} from '../auth/account-type.policy';
@@ -26,14 +27,17 @@ export class SimulationPayoutInput {
  @ApiProperty({type:String,format:'uuid'}) @IsUUID() requestKey!:string;
  @ApiProperty({type:String}) @IsString() @Matches(/^[1-9][0-9]{0,15}$/) amountMinor!:string;
 }
+class MoveSeating {
+ @ApiProperty({type:String,format:'uuid'}) @IsUUID() availabilityId!:string;
+}
 export class M5HoldInput {
+ @ApiPropertyOptional({type:String}) @IsOptional() @Matches(/^[1-9][0-9]{0,15}$/) expectedAmountMinor?:string;
  @ApiProperty({enum:['reservation','ticket']}) @IsIn(['reservation','ticket']) kind!:'reservation'|'ticket';
  @ApiProperty({type:String,format:'uuid'}) @IsUUID() sourceId!:string;
  @ApiProperty({type:Number,minimum:1,maximum:50}) @IsInt() @Min(1) @Max(50) quantity!:number;
  @ApiProperty({type:String}) @IsString() @Length(1,120) guestName!:string;
  @ApiProperty({type:String}) @Matches(/^[A-Za-z0-9_-]{8,100}$/) requestKey!:string;
 }
-export class M5CheckoutInput {@ApiProperty({type:String,format:'email',description:'Receipt contact only; never establishes account ownership'}) @IsEmail() @Length(3,254) email!:string;}
 export class M5SimulationInput {
  @ApiProperty({enum:['succeeded','failed','cancelled']}) @IsIn(['succeeded','failed','cancelled']) outcome!:'succeeded'|'failed'|'cancelled';
 }
@@ -57,6 +61,12 @@ export class M5RefundInput {
  @ApiProperty({type:String}) @IsString() @Length(5,500) reason!:string;
 }
 export class M5PolicyInput {
+ @ApiPropertyOptional({type:Number,minimum:0,maximum:10000}) @IsOptional() @IsInt() @Min(0) @Max(10000) cancellationBps?:number;
+ @ApiPropertyOptional({type:Number,minimum:0,maximum:10000}) @IsOptional() @IsInt() @Min(0) @Max(10000) missedPlatformBps?:number;
+ @ApiPropertyOptional({type:Number,minimum:0,maximum:10000}) @IsOptional() @IsInt() @Min(0) @Max(10000) missedBusinessBps?:number;
+
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(0) @Max(9007199254740991) fixedCommissionMinor?:number;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(0) expectedVersion?:number;
  @ApiProperty({type:Number,minimum:0,maximum:10000}) @IsInt() @Min(0) @Max(10000) commissionBps!:number;
  @ApiProperty({enum:['platform','merchant']}) @IsIn(['platform','merchant']) gatewayFeeBearer!:'platform'|'merchant';
  @ApiProperty({enum:['platform','merchant']}) @IsIn(['platform','merchant']) payoutFeeBearer!:'platform'|'merchant';
@@ -85,6 +95,17 @@ export class GuestIdInput {
 }
 export class M5RedeemInput {@ApiProperty({type:String,description:'Opaque QR token; do not log'}) @IsString() @Length(1,300) token!:string;}
 class M5HoldResponse {
+ @ApiPropertyOptional({type:String}) branchName?:string;
+ @ApiPropertyOptional({type:String}) offeringName?:string;
+ @ApiPropertyOptional({type:String,nullable:true,format:'date-time'}) startsAt?:string|null;
+ @ApiPropertyOptional({type:String,nullable:true,format:'date-time'}) endsAt?:string|null;
+ @ApiPropertyOptional({type:String}) penaltyMinor?:string;
+ @ApiPropertyOptional({type:String}) refundMinor?:string;
+ @ApiPropertyOptional({type:String}) businessPenaltyMinor?:string;
+ @ApiPropertyOptional({type:Number}) cancellationCutoffMinutes?:number;
+ @ApiPropertyOptional({type:Boolean}) hasRedeemedTicket?:boolean;
+ @ApiPropertyOptional({type:String}) cancellationKind?:string;
+ @ApiPropertyOptional({type:String,nullable:true}) reservationStatus?:string|null;
  @ApiProperty({type:String,format:'uuid'}) id!:string;
  @ApiProperty({type:String,format:'uuid'}) paymentIntentId!:string;
  @ApiProperty({enum:['reservation','ticket']}) kind!:string;
@@ -143,15 +164,23 @@ function page<T>(rows:T[],q:PageQuery){return {items:rows.slice(0,q.limit),nextO
 @ApiTags('customer-finance') @ApiBearerAuth('session')
 @Controller({path:'customer',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard) @RequireAccountType('customer')
 export class M5CustomerController {
- constructor(@Inject(CommerceLifecycle)readonly commerce:CommerceLifecycle,@Inject(FinancialOperations)readonly finance:FinancialOperations){}
+ constructor(@Inject(CommerceLifecycle)readonly commerce:CommerceLifecycle,@Inject(FinancialOperations)readonly finance:FinancialOperations,@Inject(CheckoutProvider)readonly provider:CheckoutProvider){}
  @Post('paid-holds') @HttpCode(200) @ApiBody({type:M5HoldInput}) @ApiOkResponse({type:M5HoldResponse})
  hold(@Req()r:IdentityRequest,@Body(strict(M5HoldInput))i:M5HoldInput){return this.commerce.hold(r.identity,i);}
  @paginated() @Get('paid-holds') @Header('Cache-Control','no-store') @ApiOkResponse({type:M5HoldPage})
  async holds(@Req()r:IdentityRequest,@Query(strict(PageQuery))q:PageQuery){return page(await this.commerce.holds(r.identity.subject,q.limit+1,q.offset),q);}
+ @Post('paid-holds/:id/reschedule') @HttpCode(200) @ApiBody({type:MoveSeating}) @ApiParam({name:'id',format:'uuid'}) @ApiOkResponse({schema:schemas.id})
+ reschedule(@Req()r:IdentityRequest,@Param('id',new ParseUUIDPipe())id:string,@Body(strict(MoveSeating))i:MoveSeating){return this.commerce.reschedule(r.identity,id,i.availabilityId);}
  @Post('paid-holds/:id/cancellation') @UseGuards(FinanceEmptyBodyGuard) @ApiBody({required:false,schema:{type:'object',additionalProperties:false}}) @HttpCode(200) @ApiParam({name:'id',format:'uuid'}) @ApiOkResponse({type:M5HoldResponse})
  cancel(@Req()r:IdentityRequest,@Param('id',new ParseUUIDPipe())id:string){return this.commerce.cancel(r.identity,id);}
- @Post('payments/:id/checkout') @HttpCode(200) @Header('Cache-Control','no-store') @ApiBody({type:M5CheckoutInput}) @ApiParam({name:'id',format:'uuid'}) @ApiOkResponse({type:M5CheckoutResponse})
- checkout(@Req()r:IdentityRequest,@Param('id',new ParseUUIDPipe())id:string,@Body(strict(M5CheckoutInput))i:M5CheckoutInput){return this.commerce.checkout(r.identity,id,i.email);}
+ @Post('payments/:id/checkout') @HttpCode(200) @Header('Cache-Control','no-store') @UseGuards(FinanceEmptyBodyGuard) @ApiBody({required:false,schema:{type:'object',additionalProperties:false}}) @ApiParam({name:'id',format:'uuid'}) @ApiOkResponse({type:M5CheckoutResponse})
+ async checkout(@Req()r:IdentityRequest,@Param('id',new ParseUUIDPipe())id:string){
+  // Only the owner can open or resume checkout. The simulator derives the charge from the locked intent.
+  const session=await this.commerce.checkout(r.identity,id);
+  if(session.status!=='pending')return session;
+  const status=await this.provider.start(session.paymentIntentId);
+  return {...session,state:status,status};
+ }
  @Post('orders/:id/payment-retry') @HttpCode(200) @ApiParam({name:'id',format:'uuid'}) @ApiBody({type:M5OrderRetryInput}) @ApiOkResponse({schema:schemas.retry})
  retryOrder(@Req()r:IdentityRequest,@Param('id',new ParseUUIDPipe())id:string,@Body(strict(M5OrderRetryInput))i:M5OrderRetryInput){return this.commerce.retryOrder(r.identity,id,i.previousPaymentIntentId,i.requestKey);}
  @Post('payments/:id/refunds') @HttpCode(200) @ApiBody({type:M5RefundInput}) @ApiParam({name:'id',format:'uuid'}) @ApiOkResponse({type:M5RefundResponse})
@@ -192,6 +221,14 @@ export class M5MerchantController {
 @RequireAdminScope('finance.write')
 export class M5AdminController {
  constructor(@Inject(FinancialOperations)readonly finance:FinancialOperations,@Inject(FinanceLedger)readonly ledger:FinanceLedger,@Inject(CommerceLifecycle)readonly commerce:CommerceLifecycle,@Inject(PaymentsService)readonly payments:PaymentsService){}
+ @RequireAdminScope('finance.read') @paginated() @Get('business-policies') @Header('Cache-Control','no-store')
+ @ApiOkResponse({schema:{type:'object',properties:{items:{type:'array',items:{type:'object',properties:{id:{type:'string'},name:{type:'string'},status:{type:'string'},policy:{...schemas.policy,nullable:true}}}},nextOffset:{type:'integer',nullable:true}}}})
+ async directory(@Query(strict(PageQuery))q:PageQuery){
+  const result=await this.ledger.pool.query(`SELECT b.id,b.display_name AS name,b.status,to_jsonb(p) AS policy
+   FROM active_businesses b LEFT JOIN LATERAL (SELECT * FROM finance_policies WHERE business_id=b.id ORDER BY version DESC LIMIT 1) p ON true
+   ORDER BY lower(b.display_name),b.id LIMIT $1 OFFSET $2`,[q.limit+1,q.offset]);
+  return page(result.rows.map(row=>({...row,policy:this.finance.policyView(row.policy)})),q);
+ }
  @RequireAdminScope('finance.read') @paginated() @Get('businesses/:businessId/policies') @Header('Cache-Control','no-store') @ApiParam({name:'businessId',format:'uuid'}) @ApiOkResponse({schema:{type:'array',items:schemas.policy}})
  policies(@Param('businessId',new ParseUUIDPipe())b:string,@Query(strict(PageQuery))q:PageQuery){return this.finance.policies(b,q.limit,q.offset);}
  @RequireAdminScope('finance.read') @paginated() @Get('audit') @Header('Cache-Control','no-store') @ApiOkResponse({schema:schemas.audit})

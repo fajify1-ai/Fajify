@@ -1,54 +1,37 @@
-import { useState, useEffect } from 'react'
+import {useSyncExternalStore} from 'react'
 
-export type ThemeMode = 'light' | 'dark' | 'system'
-
-let mode: ThemeMode = 'system'
-try {
- const saved=localStorage.getItem('fajify:customer-theme')
- if(saved==='light'||saved==='dark')mode=saved
-} catch { /* Session only */ }
-const listeners = new Set<() => void>()
-
-function systemPrefersDark() {
-  return window.matchMedia('(prefers-color-scheme: dark)').matches
+export type ThemeMode = 'light' | 'dark'
+const key='fajify:customer-theme'
+const listeners=new Set<()=>void>()
+let mode:ThemeMode='dark'
+let transition:ReturnType<typeof setTimeout>|undefined
+function subscribe(callback:()=>void){
+ listeners.add(callback)
+ return ()=>{listeners.delete(callback)}
 }
-
-function resolvedDark(): boolean {
-  if (mode === 'dark') return true
-  if (mode === 'light') return false
-  return systemPrefersDark()
+function apply(next:ThemeMode,animate=true){
+ mode=next
+ const root=document.documentElement
+ if(animate){
+  root.setAttribute('data-customer-transition','true')
+  clearTimeout(transition)
+  transition=setTimeout(()=>root.removeAttribute('data-customer-transition'),650)
+ }
+ root.setAttribute('data-dark',String(mode==='dark'))
+ listeners.forEach(listener=>listener())
 }
-
-function apply() {
-  try { localStorage.setItem('fajify:customer-theme',mode) } catch { /* Session only */ }
-  const dark = resolvedDark()
-  document.documentElement.setAttribute('data-dark', dark ? 'true' : 'false')
-  listeners.forEach(fn => fn())
+function setMode(next:ThemeMode){
+ try{localStorage.setItem(key,next)}catch{ /* Keep this session's choice. */ }
+ apply(next)
 }
-
-// Listen to OS preference changes when mode is 'system'
-const mq = window.matchMedia('(prefers-color-scheme: dark)')
-mq.addEventListener('change', () => { if (mode === 'system') apply() })
-
-// Apply on load
-apply()
-
-export function useDarkMode() {
-  const [, tick] = useState(0)
-
-  useEffect(() => {
-    const cb = () => tick(n => n + 1)
-    listeners.add(cb)
-    return () => { listeners.delete(cb) }
-  }, [])
-
-  return {
-    dark: resolvedDark(),
-    mode,
-    setMode: (m: ThemeMode) => { mode = m; apply() },
-    toggle: () => {
-      mode = resolvedDark() ? 'light' : 'dark'
-      apply()
-    },
-  }
+if(typeof window!=='undefined'){
+ try{mode=localStorage.getItem(key)==='light'?'light':'dark'}catch{ /* Storage disabled. */ }
+ apply(mode,false)
+ window.addEventListener?.('storage',event=>{
+  if(event.key===key)apply(event.newValue==='light'?'light':'dark')
+ })
+}
+export function useDarkMode(){
+ const current=useSyncExternalStore(subscribe,()=>mode,()=>'dark' as const)
+ return {dark:current==='dark',mode:current,setMode,toggle:()=>setMode(current==='dark'?'light':'dark')}
 }

@@ -48,7 +48,7 @@ export default function GlobalCartScreen({ navigate, connected }: Props) {
   return (
     <>
     <div data-original-screen={!!connected?true:undefined} className="min-h-screen max-w-[430px] mx-auto font-[family-name:var(--font-ui)]" style={{ background: bg, color:ink }} data-live-cart={connected?true:undefined}>
-      <p role="note" className="text-xs text-center p-2">{connected?'Saved cart · pickup by branch':'Demo checkout · No payment is submitted'}</p>
+      <p role="note" className="text-xs text-center p-2">{connected?'Choose pickup or available branch delivery':'Demo checkout · No payment is submitted'}</p>
       {/* Header */}
       <div className="flex items-center sticky top-0 z-10 px-5 pt-14 pb-4" style={{ background: surface, borderBottom: `1px solid ${border}` }}>
         <button aria-label="Back to discovery" onClick={() => navigate({ name: 'home' })}

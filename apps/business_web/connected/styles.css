@@ -455,7 +455,7 @@
  .verification-notification-list{max-width:920px}
  .merchant-notice{min-height:82px}
 }
-.business-onboarding label:focus-within{outline:2px solid #e3ae43;outline-offset:2px}
+.business-onboarding .evidence-choice:focus-within{outline:2px solid #e3ae43;outline-offset:2px}
 
 /* Keep the viewport, overscroll area and route fallback on one canvas. */
 html[data-merchant=dark],html:has(.merchant-shell[data-theme=dark]){--boot-bg:#0b0b0b;--boot-card:#191919;--boot-ink:#eee;--boot-bar:#303030;color-scheme:dark}

@@ -165,7 +165,7 @@ async function run(){
   const snapshot=resolve(__dirname,'../../../packages/api_contracts/openapi.json');
   const previous=JSON.parse(readFileSync(snapshot,'utf8')) as typeof doc;
   const activePathContracts=JSON.stringify(doc.paths);
-  const changedPaymentSchemas=new Set(['M5CheckoutResponse','PaymentStatusResponse','CaptureReconciliationResponse','PreparedOrderIntentResponse']);
+  const changedPaymentSchemas=new Set(['CalendarInput','ReservationTransition','ReservationView','SlotView','M5PolicyInput','M5HoldInput','M5CheckoutResponse','PaymentStatusResponse','CaptureReconciliationResponse','PreparedOrderIntentResponse']);
   // Permit reviewed auth, payment-simulation and onboarding contract changes.
   const onboarding=JSON.parse(JSON.stringify(doc.paths['/api/v1/business/onboarding']));
   delete onboarding.post.requestBody;
@@ -184,6 +184,18 @@ async function run(){
      else shape.properties.key.enum=shape.properties.key.enum.filter((key:string)=>key!=='merchant_delivery');
     }
     if(!isDeepStrictEqual(current,old))throw new Error('Legacy order or service fields changed');
+   }else if(name==='M5HoldResponse'){
+    const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
+    const old=JSON.parse(JSON.stringify(schema));
+    for(const [field,type] of Object.entries({cancellationCutoffMinutes:'number',hasRedeemedTicket:'boolean'})){
+     if(current.properties[field]?.type!==type||current.required.includes(field))throw new Error('Invalid eligibility field '+field);
+     delete current.properties[field];delete old.properties[field];
+    }
+    for(const field of ['startsAt','endsAt','branchName','offeringName','reservationStatus','penaltyMinor','businessPenaltyMinor','refundMinor','cancellationKind']){
+     if(current.properties[field]?.type!=='string'||current.required.includes(field))throw new Error('Booking detail must remain optional: '+field);
+     delete current.properties[field];delete old.properties[field];
+    }
+    if(!isDeepStrictEqual(current,old))throw new Error('Existing hold fields changed');
    }else if(name==='WishlistView'){
     const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
     if(current.properties?.media?.type!=='array'||current.properties.media.items?.$ref!=='#/components/schemas/PublicMediaView')throw new Error('Wishlist media contract is not concrete');

@@ -7,7 +7,7 @@ import QRTicket from '../components/QRTicket'
 import { addBooking } from '../store/bookings'
 import SuccessOverlay from '../components/SuccessOverlay'
 
-type Props = { navigate: NavigateFn; venueId: string; bookingDate?: string; bookingTime?: string; onRide?:()=>void; connected?:{venue:VenueCheckout;guests:number;onEdit:()=>void;onBack?:()=>void;onPay:()=>void;busy:boolean;canPay:boolean;payment:ReactNode;status:ReactNode;actionLabel:string;confirmed?:boolean} }
+type Props = { navigate: NavigateFn; venueId: string; bookingDate?: string; bookingTime?: string; onRide?:()=>void; connected?:{purchaseLabel?:string;venue:VenueCheckout;guests:number;onEdit:()=>void;onBack?:()=>void;onPay:()=>void;busy:boolean;canPay:boolean;payment:ReactNode;status:ReactNode;actionLabel:string;confirmed?:boolean} }
 
 const VENUE_TIME_MAP: Record<string, VenueTimeType> = {
   v1: 'restaurant', v2: 'beach', v3: 'cinema', v4: 'park',
@@ -368,7 +368,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
 
   return (
     <>
-      <p role="note" className="px-5 py-2 text-center text-xs" style={{background:"#FFF1F0",color:"#902621"}}>{connected ? 'Live booking · Only server-confirmed results count as reservations or payments' : 'Interactive demo · No payment, order or ride is submitted'}</p>
+      <p role="note" className="px-5 py-2 text-center text-xs" style={{background:"#FFF1F0",color:"#902621"}}>{connected ? 'Simulated checkout · No real charge' : 'Interactive demo · No payment, order or ride is submitted'}</p>
     <div data-original-screen={connected?true:undefined} className="min-h-screen max-w-[430px] mx-auto font-[family-name:var(--font-ui)]" style={{ background: bg }}>
       {/* Header */}
       <div className="flex items-center sticky top-0 z-10 px-5 pt-14 pb-4" style={{ background: surface, borderBottom: `1px solid ${border}` }}>
@@ -525,7 +525,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
           <p className="text-[15px] font-black mb-3" style={{ color: ink }}>Price Breakdown</p>
           <div className="flex flex-col gap-2">
             <div className="flex justify-between text-[13px]">
-              <span style={{ color: muted }}>Package / Reservation</span>
+              <span style={{ color: muted }}>{connected?.purchaseLabel??'Package / Reservation'}</span>
               <span style={{ color: ink }}>{formatPrice(v.basePrice)}</span>
             </div>
             {v.discount > 0 && (
@@ -553,7 +553,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
           </div>
         </div>
 
-        {connected ? <section className="mx-5 mt-4 rounded-[18px] p-4" style={{background:surface,border:`1px solid ${border}`}}><h2>Faji Ride</h2><p>Coming Soon</p></section> : <>
+        {connected ? <section className="mx-5 mt-4 rounded-[18px] p-4" style={{background:surface,border:`1px solid ${border}`}}><h2>Fajify Ride</h2><p>On hold</p></section> : <>
         {/* ── TRANSPORTATION ─────────────────────────────────────── */}
 
         {/* Prompt banner */}
@@ -771,7 +771,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
         )}
 
         </>}
-        {connected ? <div className="mx-5 mt-4 rounded-[20px] p-5" style={{background:surface,border:`1px solid ${border}`}}><h2>Payment Method</h2>{connected.payment}{connected.status}</div> : <>
+        {connected ? <div className="mx-5 mt-4 rounded-[20px] p-5" style={{background:surface,border:`1px solid ${border}`}}><h2 className="text-[15px] font-black mb-3">Checkout details</h2>{connected.payment}{connected.status}</div> : <>
         {/* Payment */}
         <div className="mx-5 mt-4 rounded-[20px] overflow-hidden" style={{ background: surface, border: `1px solid ${border}` }}>
           <p className="text-[15px] font-black px-5 pt-5 pb-4" style={{ color: ink }}>Payment Method</p>
@@ -1024,7 +1024,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
             setShowSuccessOverlay(true)
           }}
           className="w-full flex items-center justify-between rounded-[16px] px-6 py-4 text-white transition-opacity"
-          style={{ background: connected ? '#D92D27' : payMethod ? RED : (dark ? '#333' : '#CCC'), opacity: connected ? 1 : payMethod ? 1 : 0.6, cursor: connected ? 'pointer' : payMethod ? 'pointer' : 'not-allowed' }}>
+          style={{ background: connected ? '#D92D27' : payMethod ? RED : (dark ? '#333' : '#CCC'), opacity: connected ? (connected.busy||!connected.canPay ? 0.65 : 1) : payMethod ? 1 : 0.6, cursor: connected ? 'pointer' : payMethod ? 'pointer' : 'not-allowed' }}>
           <div className="flex items-center gap-2">
             {!connected && !payMethod && (
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>

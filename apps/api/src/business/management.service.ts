@@ -7,7 +7,7 @@ export class ManagementService {
  constructor(@Inject(DATABASE_POOL)private readonly pool:Pool,@Inject(AccessService)private readonly access:AccessService){}
  private async transaction<T>(run:(c:PoolClient)=>Promise<T>):Promise<T>{
   const c=await this.pool.connect();try{await c.query('BEGIN');const value=await run(c);await c.query('COMMIT');return value;}
-  catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+  catch(e){await c.query('ROLLBACK');if((e as {code?:string}).code==='23P01')throw new ConflictException('This seating overlaps an existing time');throw e;}finally{c.release();}
  }
  private async audit(c:PoolClient,actor:string,type:string,id:string){await c.query('INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,$2,$3)',[actor,type,id]);}
  private async owner(c:PoolClient,actor:string,business:string,allowManager=false){
@@ -78,7 +78,7 @@ export class ManagementService {
  async setSlot(actor:string,business:string,branch:string,slot:string,input:{active:boolean}){
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
    if(input.active&&!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Business verification required before activating availability');
-   const result=await c.query('UPDATE business_availability SET active=$4 WHERE id=$1 AND business_id=$2 AND branch_id=$3 RETURNING *',[slot,business,branch,input.active]);
+   const result=await c.query('UPDATE business_availability SET active=$4,manually_closed=NOT $4 WHERE id=$1 AND business_id=$2 AND branch_id=$3 AND in_schedule RETURNING *',[slot,business,branch,input.active]);
    if(!result.rowCount)throw new NotFoundException('Slot unavailable');await this.audit(c,actor,'merchant_slot_updated',slot);return result.rows[0];});
  }
  async hours(actor:string,business:string,branch:string){
@@ -98,6 +98,8 @@ export class ManagementService {
    if(valid.rowCount!==1)throw new NotFoundException('Branch unavailable');
    await c.query('DELETE FROM business_branch_hours WHERE business_id=$1 AND branch_id=$2',[business,branch]);
    for(const slot of sorted)await c.query('INSERT INTO business_branch_hours(business_id,branch_id,weekday,opens_minute,closes_minute) VALUES($1,$2,$3,$4,$5)',[business,branch,slot.weekday,slot.opensMinute,slot.closesMinute]);
+   await c.query('UPDATE business_branches SET hours_configured=true WHERE id=$1',[branch]);
+   await c.query('SELECT refresh_table_calendar(id,true) FROM business_catalogue WHERE branch_id=$1 AND active AND reservation_capacity IS NOT NULL',[branch]);
    await this.audit(c,actor,'merchant_hours_updated',branch);
    return {branchId:branch,slots:sorted};
   });

@@ -5,6 +5,7 @@
   "exports": {
     "./client": "./client.ts",
     "./form": "./form.tsx",
+    "./visibility": "./visibility.tsx",
     "./password": "./password.ts",
     "./social": "./social.tsx",
     "./server": "./server.ts",

@@ -1,5 +1,6 @@
 'use client';
 
+import {PasswordToggle} from '@faji/web-auth/visibility';
 import {useState,type FormEvent} from 'react';
 import {authPost} from '@faji/web-auth/client';
 import Image from 'next/image';
@@ -106,9 +107,7 @@ export default function LoginForm(){
     </div>}
     {!secondFactor&&!stepUp&&<div className={styles.passwordField}>
      <input id="admin-password" name="password" type={showPassword?'text':'password'} autoComplete="current-password" maxLength={128} required value={password} onChange={event=>setPassword(event.target.value)}/>
-     <button className={styles.reveal} type="button" onClick={()=>setShowPassword(value=>!value)} aria-label={showPassword?'Hide password':'Show password'} aria-pressed={showPassword}>
-      {showPassword?'Hide':'Show'}
-     </button>
+     <PasswordToggle className={styles.reveal} visible={showPassword} toggle={()=>setShowPassword(value=>!value)}/>
     </div>}
     {stepUp&&<>
      <label htmlFor="admin-step-up-code">{useBackupCode?'Unused recovery code':'Fresh authenticator code'}</label>

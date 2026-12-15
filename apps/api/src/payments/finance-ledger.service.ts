@@ -64,11 +64,14 @@ export class FinanceLedger {
   if(!row)throw new ConflictException('An approved financial policy is required');return row;
  }
  async terms(c:PoolClient,p:FinanceIntent,policyId?:string){
-  let row=(await c.query('SELECT t.*,f.gateway_fee_bearer,f.settlement_delay_hours,f.refund_window_hours,f.cancellation_cutoff_minutes,f.hold_minutes FROM payment_terms t JOIN finance_policies f ON f.id=t.policy_id WHERE t.intent_id=$1',[p.id])).rows[0];
+  let row=(await c.query('SELECT t.*,f.cancellation_bps,f.missed_platform_bps,f.missed_business_bps,f.gateway_fee_bearer,f.settlement_delay_hours,f.refund_window_hours,f.cancellation_cutoff_minutes,f.hold_minutes FROM payment_terms t JOIN finance_policies f ON f.id=t.policy_id WHERE t.intent_id=$1',[p.id])).rows[0];
   if(!row){
    const policy=policyId?(await c.query('SELECT * FROM finance_policies WHERE id=$1 AND business_id=$2',[policyId,p.business_id])).rows[0]:await this.policy(c,p.business_id);
    if(!policy)throw new ConflictException('Invalid financial policy');
-   const split=splitCommission(minor(p.amount_minor),policy.commission_bps);
+   const amount=minor(p.amount_minor);
+   const fixed=policy.fixed_commission_minor==null?null:BigInt(policy.fixed_commission_minor);
+   const commission=fixed===null?splitCommission(amount,policy.commission_bps).commission:fixed>amount?amount:fixed;
+   const split={commission,merchant:amount-commission};
    await c.query('INSERT INTO payment_terms(intent_id,policy_id,commission_minor,merchant_minor) VALUES($1,$2,$3,$4)',[p.id,policy.id,split.commission.toString(),split.merchant.toString()]);
    row={...policy,policy_id:policy.id,commission_minor:split.commission.toString(),merchant_minor:split.merchant.toString(),allocated_at:null,resolution:'pending'};
   }return row;
@@ -134,8 +137,21 @@ export class FinanceLedger {
   const funding=await this.fundedParts(c,p,amount,commission);
   await this.reserve(c,p,id,'refund_reserve',funding);
   await c.query("UPDATE finance_refunds SET state='approved',funding=$2::jsonb,decided_by=$3,updated_at=now() WHERE id=$1",[id,JSON.stringify(funding),actor]);
-  await this.event(c,'refund',id,'approved',actor);await this.enqueue(c,'refund',id);
+  await this.event(c,'refund',id,'approved',actor);
+  if(await this.processSimulation(c,p,{...r,state:'approved'}))return {...r,state:'processed'};
+  await this.enqueue(c,'refund',id);
   return {...r,state:'approved'};
+ }
+ // Called with both the intent and refund locked. Read the persisted mode even for partial capture projections.
+ async processSimulation(c:PoolClient,p:FinanceIntent,r:{id:string;state:string;amount_minor:string;external:boolean;provider_id?:string}){
+  const intent=(await c.query('SELECT execution_mode,environment FROM payment_intents WHERE id=$1',[p.id])).rows[0];
+  if(!intent)throw new NotFoundException('Payment not found');
+  if(intent.execution_mode!=='simulated')return false;
+  if(intent.environment!=='test'||r.external||r.provider_id||r.state!=='approved')throw new ConflictException('Invalid simulated refund');
+  await this.post(c,r.id+':processed',p.id,'refund_reserve','gateway_clearing',minor(r.amount_minor));
+  await c.query("UPDATE finance_refunds SET state='processed',updated_at=now() WHERE id=$1",[r.id]);
+  await this.event(c,'refund',r.id,'simulated_refund','system:m5');
+  return true;
  }
  async fullRefund(c:PoolClient,p:FinanceIntent,reason:string){
   const old=(await c.query("SELECT id FROM finance_refunds WHERE intent_id=$1 AND request_key='system-unfulfilled'",[p.id])).rows[0];if(old)return;

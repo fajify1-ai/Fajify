@@ -11,7 +11,9 @@ type Resource = {
 };
 type Reservation = MerchantRow & {
   availability_id?: string;
+  checked_in_at?:string;
   guest_name?: string | null;
+  paid?: boolean;
 };
 const zone = 'Africa/Lagos';
 const dateKey = (date: string | Date) => {
@@ -33,11 +35,12 @@ const statuses = [
   'All',
   'confirmed',
   'checked_in',
+  'missed_order',
   'completed',
   'cancelled',
 ] as const;
 const statusLabel = (status: string) =>
-  status === 'checked_in'
+  status === 'missed_order' ? 'Missed Order' : status === 'checked_in'
     ? 'Checked in'
     : status.charAt(0).toUpperCase() + status.slice(1);
 export default function ReservationsView({
@@ -46,12 +49,14 @@ export default function ReservationsView({
   catalogue,
   branch,
   onCheckIn,
+  canManage=false,
 }: {
   reservations: Resource;
   slots: Resource;
   catalogue: MerchantRow[];
   branch: string;
   onCheckIn: () => void;
+  canManage?:boolean;
 }) {
   const today = dateKey(new Date());
   const [selected, setSelected] = useState(today),
@@ -125,8 +130,10 @@ export default function ReservationsView({
       item = catalogue.find((item) => item.id === slot?.catalogue_id),
       status = row.status ?? 'unknown',
       name = row.guest_name?.trim() || 'Guest reservation';
+    const ended=!!slot?.ends_at&&Date.parse(slot.ends_at)<=Date.now();
+    const late=!!slot?.starts_at&&Date.parse(slot.starts_at)<(row.checked_in_at?Date.parse(row.checked_in_at):Date.now());
     return (
-      <article className="reservation-card reservation-booking" key={row.id}>
+      <article className="reservation-card reservation-booking"  key={row.id}>
         <div className="reservation-heading">
           <span className="reservation-avatar" aria-hidden="true">
             {Array.from(name)[0].toUpperCase()}
@@ -135,6 +142,9 @@ export default function ReservationsView({
             <h3>{name}</h3>
             <p>{item?.name ?? 'Booking details unavailable'}</p>
             <small>REF #{row.id}</small>
+            {status==='confirmed'&&late&&<p>{ended?'Seating ended · Verify attendance':'Late arrival · Check-in still open'}</p>}
+            {row.checked_in_at&&<p>{late?'Arrived late':'Checked in'} · {format(row.checked_in_at,{hour:'2-digit',minute:'2-digit'})}</p>}
+            {row.paid&&<p>{status==='missed_order'?'Payment held · Awaiting customer decision':status==='cancelled'?'Cancelled · Check refund status':'Payment confirmed'}</p>}
           </div>
           <span className={'reservation-status is-' + status}>
             {statusLabel(status)}
@@ -168,7 +178,7 @@ export default function ReservationsView({
         </div>
         <div className="reservation-actions">
           {(status === 'confirmed'
-            ? ['cancelled', 'checked_in']
+            ? ended ? ['missed_order'] : (row.paid ? ['checked_in'] : ['cancelled', 'checked_in'])
             : status === 'checked_in'
               ? ['completed']
               : []
@@ -180,9 +190,10 @@ export default function ReservationsView({
                     ? 'Cancel'
                     : next === 'checked_in'
                       ? 'Check in'
-                      : 'Mark done'
+                      : next==='missed_order'?'Mark Missed Order':'Mark done'
                 }
                 run={async () => {
+                  if(next==='missed_order'&&!window.confirm('Mark '+name+' as a Missed Order? Paid funds stay on hold until the customer chooses to reschedule or cancel.'))return;
                   if (
                     next === 'cancelled' &&
                     !window.confirm('Cancel the reservation for ' + name + '?')
@@ -220,7 +231,7 @@ export default function ReservationsView({
               {dayRows(day).length === 1 ? 'booking' : 'bookings'}
             </p>
           </div>
-          <span>Guest capacity</span>
+          <span>Seats across all times</span>
         </div>
         {c.known ? (
           <>
@@ -241,7 +252,7 @@ export default function ReservationsView({
             <div className="reservation-details">
               {[
                 [c.total, 'Capacity'],
-                [c.reserved, 'Reserved'],
+                [c.reserved, 'Booked or held'],
                 [Math.max(0, c.total - c.reserved), 'Remaining'],
               ].map(([value, label]) => (
                 <div key={label}>
@@ -396,6 +407,19 @@ export default function ReservationsView({
                   </section>
                   <div className="day-agenda">
                     {summary(selected)}
+                    <div className="table-seats" aria-label="Remaining seats by time">
+                      {slots.data.filter(s=>s.starts_at&&dateKey(s.starts_at)===selected&&Date.parse(s.starts_at)>Date.now()).map(s=>{
+                        const item=catalogue.find(i=>i.id===s.catalogue_id);
+                        const clock={hour:'2-digit',minute:'2-digit'} as const;
+                        return <div className="seating" key={s.id}>
+                          <div><strong>{format(s.starts_at!,clock)}{s.ends_at?' – '+format(s.ends_at,clock):''}</strong>
+                           <p>{item?.name} · {s.active?Number(s.capacity)-Number(s.reserved)+' of '+s.capacity+' left':'Closed'}</p>
+                          </div>
+                          {canManage&&(s as MerchantRow & {in_schedule?:boolean}).in_schedule!==false&&
+                           <Action label={s.active?'Close':'Reopen'} run={()=>platform(branch+'/availability/'+s.id,{active:!s.active},'PATCH')} onSuccess={reloadSlots}/>}
+                        </div>;
+                      })}
+                    </div>
                     {dayRows(selected).length > 0 ? (
                       <>
                         <button

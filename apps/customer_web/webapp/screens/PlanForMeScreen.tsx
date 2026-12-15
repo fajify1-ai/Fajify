@@ -248,7 +248,7 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
 
   // State for each step
   const [occasion, setOccasion] = useState('')
-  const [guestCount, setGuestCount] = useState(6)
+  const [guestCount, setGuestCount] = useState(1)
   const [guestChip, setGuestChip] = useState('')
   const [location, setLocation] = useState('')
   const [showLocationSearch, setShowLocationSearch] = useState(false)
@@ -277,7 +277,7 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
   // Results screen
   if (step === 7) {
     const summaryParts = [
-      guestCount + ' people',
+      guestCount + (guestCount===1?' person':' people'),
       location,
       dateChoice,
       timeChoice,
@@ -412,9 +412,9 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
               </button>
               <div className="text-center">
                 <span className="text-[60px] font-black leading-none" style={{ color: RED }}>{guestCount}</span>
-                <p className="text-[13px] mt-1" style={{ color: muted }}>people</p>
+                <p className="text-[13px] mt-1" style={{ color: muted }}>{guestCount===1?'person':'people'}</p>
               </div>
-              <button onClick={() => { setGuestCount(n => n + 1); setGuestChip('') }}
+              <button onClick={() => { setGuestCount(n => Math.min(50,n + 1)); setGuestChip('') }}
                 className="flex h-14 w-14 items-center justify-center rounded-full text-white shadow-md"
                 style={{ background: RED }}>
                 <Plus />
@@ -430,7 +430,7 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
                     onClick={() => {
                       setGuestChip(chip)
                       const mid: Record<string, number> = { '1–2': 2, '3–5': 4, '6–10': 8, '11–20': 15, '20+': 25 }
-                      setGuestCount(mid[chip] ?? 6)
+                      setGuestCount(mid[chip] ?? 1)
                     }}
                     className="rounded-full px-5 py-2.5 text-[14px] font-bold border-2 transition-all"
                     style={{

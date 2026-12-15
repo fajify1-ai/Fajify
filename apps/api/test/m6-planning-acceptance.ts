@@ -191,7 +191,7 @@ test('simulated package capture issues one confirmed reservation without releasi
  try{
   process.env.PAYMENT_CALLBACK_URL='https://fixture.invalid/payment-callback';
   const payments=new PaymentsService(runtime,gateway,commerce,finance);
-  const started=await commerce.checkout(identity(a),hold.paymentIntentId,'customer@example.invalid');
+  const started=await commerce.checkout(identity(a),hold.paymentIntentId);
   assert.equal(started.mode,'simulated');
   assert.equal(started.checkoutEnabled,false);
   await Promise.all([1,2].map(()=>payments.simulate('fixture-admin',hold.paymentIntentId,'succeeded')));

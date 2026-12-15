@@ -43,7 +43,7 @@ const navigation:{label:string;items:NavigationItem[]}[]=[
  {label:'Operations',items:[
   {id:'applications',label:'Business approvals',icon:Building2,available:true},
   {id:'account-kyc',label:'Account KYC',icon:ShieldCheck,available:true},
-  {id:'payments',label:'Finance simulations',icon:CreditCard,available:true},
+  {id:'payments',label:'Payments & commissions',icon:CreditCard,available:true},
   {id:'waitlist',label:'Customer waitlist',icon:UserPlus,available:true},
   {id:'business-waitlist',label:'Business waitlist',icon:Building2,available:true},
   {id:'reviews',label:'Review moderation',icon:ShieldCheck,available:true},
@@ -68,7 +68,7 @@ const viewCopy:Record<AdminView,{title:string;description:string}>={
  overview:{title:'Platform overview',description:'A clear view of the operational queues that need attention.'},
  applications:{title:'Business approvals',description:'Review submitted business applications and record an approval decision.'},
  'account-kyc':{title:'Account KYC',description:'Review government-issued identity documents once for the account, independently from each business verification.'},
- payments:{title:'Finance simulations',description:'Review pending test payments. These controls never move real money.'},
+ payments:{title:'Payments & commissions',description:'Manage business terms and review simulated transactions.'},
  waitlist:{title:'Customer waitlist',description:'Review consented customer early-access signups. Contact data is limited to authorized administrators.'},
  'business-waitlist':{title:'Business waitlist',description:'Review Faji Business partner interest. These records are separate from submitted business applications.'},
  reviews:{title:'Review moderation',description:'Moderate customer reviews using audited governance actions.'},

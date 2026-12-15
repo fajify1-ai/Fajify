@@ -70,6 +70,9 @@ test('onboarding drafts persist privately, reject stale revisions and credential
 test('business evidence uploads are encrypted, bounded and approval requires each evidence category',async()=>{
  const base64='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=';
  const route=`/api/v1/business/onboarding/${application}/verification-documents`;const uploaded=await api().post(route).set(auth(a)).send({name:'test.png',mime:'image/png',base64});assert.equal(uploaded.status,200,JSON.stringify(uploaded.body));const id=uploaded.body.data.document.id;
+ const repeat=await api().post(route).set(auth(a)).send({name:'retry.png',mime:'image/png',base64});
+ assert.equal(repeat.body.data.document.id,id);
+ assert.equal((await api().post(route).set(auth(a)).send({name:'photo.png',mime:'image/png',base64,documentType:'business_photo'})).status,409);
  const stored=(await owner.query('SELECT ciphertext FROM web_verification_documents WHERE id=$1',[id])).rows[0];assert.notDeepEqual(stored.ciphertext,Buffer.from(base64,'base64'));
  assert.equal((await api().get(`${route}/${id}`).set(auth(a))).body.data.base64,base64);assert.equal((await api().get(`${route}/${id}`).set(auth(b))).status,404);assert.equal((await api().post(route).set(auth(b)).send({name:'test.png',mime:'image/png',base64})).status,404);
  assert.equal((await api().post(route).set(auth(a)).send({name:'wrong.png',mime:'image/png',base64:Buffer.from('not-a-png-document').toString('base64')})).status,400);
@@ -102,7 +105,14 @@ test('account KYC persists encrypted ID evidence, supports rejection and resubmi
  assert.equal(pendingStatus.status,200,JSON.stringify(pendingStatus.body));
  assert.equal(pendingStatus.body.data.status,'pending');
  const verification=app.get(WebCompletionService);
- await verification.decideKyc('synthetic-admin',b.id,'rejected','The ID image is not clear enough');
+ const reviewer=await scopedReviewer();
+ await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,'governance.write','disposable-operator')",[reviewer.id]);
+ const historyPath='/api/v1/admin/governance/kyc/history';
+ assert.equal((await api().get(historyPath).set(auth(b))).status,403);
+ await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,'governance.read','disposable-operator')",[reviewer.id]);
+ const reject=await api().post('/api/v1/admin/governance/kyc/'+b.id+'/review').set(auth(reviewer)).send({decision:'rejected',requestKey:randomUUID(),reason:'The ID image is not clear enough'});
+ assert.equal(reject.status,200,JSON.stringify(reject.body));
+ assert.ok(!(await verification.kycQueue({limit:30,offset:0})).items.some(row=>row.subject===b.id));
  const rejectionStatus=await api().get('/api/v1/business/onboarding/account/kyc').set(auth(b));
  assert.equal(rejectionStatus.status,200,JSON.stringify(rejectionStatus.body));
  assert.equal(rejectionStatus.body.data.rejection_reason,'The ID image is not clear enough');
@@ -121,6 +131,12 @@ test('account KYC persists encrypted ID evidence, supports rejection and resubmi
  const verifiedStatus=await api().get('/api/v1/business/onboarding/account/kyc').set(auth(b));
  assert.equal(verifiedStatus.status,200,JSON.stringify(verifiedStatus.body));
  assert.equal(verifiedStatus.body.data.status,'verified');
+ const history=await api().get(historyPath).set(auth(reviewer));
+ assert.equal(history.status,200,JSON.stringify(history.body));
+ const decisions=history.body.items.filter((row:{subject:string})=>row.subject===b.id);
+ assert.deepEqual(decisions.map((row:{status:string})=>row.status),['verified','rejected']);
+ assert.equal(decisions[1].rejection_reason,'The ID image is not clear enough');
+ assert.equal(decisions[0].reviewer_name,'Disposable scoped reviewer');
 });
 test('merchant reports, support, offers and notifications enforce current approved business scope',async()=>{
  for(const path of ['reports','health','support','promotions','notifications']){assert.equal((await api().get(`/api/v1/businesses/${business}/${path}`).set(auth(a))).status,200,path);assert.equal((await api().get(`/api/v1/businesses/${business}/${path}`).set(auth(b))).status,403,path);}

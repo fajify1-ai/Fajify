@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Test} from '@nestjs/testing';
 import request from 'supertest';
+import {CheckoutProvider} from '../src/payments/checkout-provider';
 import {M5CustomerController,M5MerchantController,M5AdminController} from '../src/payments/m5-lifecycle.controller';
 import {CommerceLifecycle} from '../src/payments/commerce-lifecycle.service';
 import {FinancialOperations} from '../src/payments/financial-operations.service';
@@ -22,13 +23,13 @@ const id='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
 async function fixture(){
  const calls:any[]=[];let used=0;const now=Math.floor(Date.now()/1000);
  const pool={query:async(sql:string,args?:unknown[])=>{if(sql.includes('admin_scope_grants'))return {rows:[{scope:args?.[1]??'finance.write'}],rowCount:1};if(sql.includes('customer_request_buckets'))return {rows:[{used:++used}]};calls.push({sql,args});return {rows:[],rowCount:0};}};
- const commerce={ledger:{pool},hold:async(who:any,input:any)=>{calls.push({who,input});return {id,paymentIntentId:id,...input,status:'held'};},checkout:async(who:any,payment:string,email:string)=>{calls.push({who,payment,email});return {paymentIntentId:payment,state:'ready',checkoutEnabled:true};},holds:async()=>[],tickets:async()=>[],cancel:async()=>({id,status:'cancelled'})};
+ const commerce={ledger:{pool},hold:async(who:any,input:any)=>{calls.push({who,input});return {id,paymentIntentId:id,...input,status:'held'};},checkout:async(who:any,payment:string)=>{calls.push({who,payment});return {paymentIntentId:payment,state:'pending',status:'pending',mode:'simulated',checkoutEnabled:false};},holds:async()=>[],tickets:async()=>[],cancel:async()=>({id,status:'cancelled'})};
  const finance={policy:async(actor:string,business:string,input:any)=>{calls.push({actor,business,input});return {id,...input};},customerRefunds:async()=>[],overview:async()=>({}),policies:async()=>[]};
  const payments={simulate:async(actor:string,paymentId:string,outcome:string)=>{calls.push({actor,paymentId,outcome});return {paymentIntentId:paymentId,status:outcome,replayed:false,mode:'simulated'};}};
  const module=await Test.createTestingModule({controllers:[M5CustomerController,M5MerchantController,M5AdminController],providers:[IdentityGuard,AccountGuard,PrivilegedGuard,AdminRateGuard,CustomerWriteGuard,
   {provide:IDENTITY_VERIFIER,useValue:{verifyAccessToken:async(token:string)=>({subject:token,issuedAt:token==='stale'?now-301:now-2,expiresAt:now+600,sessionId:token,roles:token==='customer'?['customer']:['platform-admin'],accountType:token==='customer'?'customer':'admin',authorizedParty:'faji-admin-web',authContext:token==='nomfa'?'1':'faji-mfa',authTime:token==='stale'?now-301:now-2})}},
   {provide:AccessService,useValue:{state:async(subject:string)=>({suspended:subject==='suspended',revokedAfter:null}),sessionRevoked:async(_s:string,session:string)=>session==='revoked',allowPrivilegedRequest:async(s:string)=>s!=='limited'}},
-  {provide:DATABASE_POOL,useValue:pool},{provide:CommerceLifecycle,useValue:commerce},{provide:FinancialOperations,useValue:finance},{provide:FinanceLedger,useValue:{pool}},{provide:PaymentsService,useValue:payments}
+  {provide:DATABASE_POOL,useValue:pool},{provide:CommerceLifecycle,useValue:commerce},{provide:FinancialOperations,useValue:finance},{provide:FinanceLedger,useValue:{pool}},{provide:PaymentsService,useValue:payments},{provide:CheckoutProvider,useValue:{start:async()=> 'pending'}}
  ]}).compile();const app=module.createNestApplication();setupApi(app);await app.init();return {app,calls,reset:()=>{used=0;}};
 }
 test('M5 lifecycle HTTP validates server-owned inputs and denies inactive identities before any financial work',async()=>{
@@ -76,8 +77,8 @@ test('simulated-payment queue requires finance-read scope, simulation mode and a
 });
 test('M5 lifecycle HTTP enforces database-backed payment budgets on rejected repeated writes',async()=>{
  const {app,calls}=await fixture();try{
-  let status=0;for(let i=0;i<12;i++)status=(await request(app.getHttpServer()).post('/api/v1/customer/payments/'+id+'/checkout').set('Authorization','Bearer customer').send({email:'fixture@example.invalid'})).status;
-  assert.equal(status,429);assert.ok(calls.filter(c=>c.email).length<12);
+  let status=0;for(let i=0;i<12;i++)status=(await request(app.getHttpServer()).post('/api/v1/customer/payments/'+id+'/checkout').set('Authorization','Bearer customer').send({})).status;
+  assert.equal(status,429);assert.ok(calls.filter(c=>c.payment).length<12);
  }finally{await app.close();}
 });
 test('M5 finance administration requires fresh MFA and explicit complete commercial policy',async()=>{
@@ -93,4 +94,22 @@ test('M5 finance administration requires fresh MFA and explicit complete commerc
 });
 test('M5 every lifecycle route exposes bearer, parameter, request and concrete response contracts',async()=>{
  const {app}=await fixture();try{const doc=apiDocument(app);for(const [path,method,body] of M5_OPERATIONS){const op=doc.paths[path]?.[method];assert.ok(op,method+' '+path);assert.ok(op.security?.some(s=>Object.hasOwn(s,'session')));if(body)assert.ok(op.requestBody);const r=op.responses['200'];assert.ok(r&&'content' in r&&r.content?.['application/json']?.schema);for(const [,name]of path.matchAll(/\{([^}]+)\}/g))assert.ok(op.parameters?.some(p=>'name' in p&&p.name===name&&p.in==='path'&&p.required));}}finally{await app.close();}
+});
+
+test('customer checkout cannot dictate a provider result or mark a pending payment paid',async()=>{
+ const {app,calls,reset}=await fixture();
+ try{
+  const checkout=()=>request(app.getHttpServer()).post('/api/v1/customer/payments/'+id+'/checkout').set('Authorization','Bearer customer');
+  assert.equal((await checkout().send({email:'other@example.invalid'})).status,400);
+  for(const field of ['status','outcome','amountMinor','provider','actor','reference']){
+   reset();
+   assert.equal((await checkout().send({[field]:'succeeded'})).status,400);
+  }
+  assert.equal(calls.length,0);
+  reset();
+  const response=await checkout().send({});
+  assert.equal(response.status,200);
+  assert.equal(response.body.status,'pending');
+  assert.equal(calls.length,1);
+ }finally{await app.close();}
 });

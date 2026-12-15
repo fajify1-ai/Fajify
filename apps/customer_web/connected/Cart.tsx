@@ -186,7 +186,7 @@ export default function Cart({ navigate }: { navigate: NavigateFn }) {
                   Order #{order.id} placed ·{' '}
                   {money(order.totalMinor, order.currency)}
                 </p>
-                <OrderPickup id={order.id} status={order.status} />
+                <OrderPickup total={money(order.totalMinor,order.currency)} id={order.id} status={order.status} />
               </div>
             ))}
             <State

@@ -43,7 +43,7 @@ export function LocationPicker({value,onChange,lookup,onPending,address}:{addres
  const [busy,setBusy]=useState(false);
  const [focus,setFocus]=useState<Coordinates|null>(null);
  const [pending,setPending]=useState<Coordinates|null>(null);
- const pick=(point:Coordinates)=>{if(isCoordinate(point)){setPending({latitude:point.latitude,longitude:point.longitude});onPending?.(true);setMessage('Confirm the pin when it marks your business premises.');}};
+ const pick=(point:Coordinates)=>{if(isCoordinate(point)){setPending({latitude:point.latitude,longitude:point.longitude});onPending?.(true);setMessage('Confirm the pin if it marks your business entrance.');}};
  async function search(reverse=false){
   setBusy(true);setMessage('');setSuggestions([]);
   try{
@@ -62,11 +62,25 @@ export function LocationPicker({value,onChange,lookup,onPending,address}:{addres
  }
  const pin=pending??value;
  return <section className="premises-picker" aria-label="Select business location" style={{display:'grid',gap:12}}>
+  <div className="address-lookup">
+   <label>Search address<input type="search" placeholder="Street, area and city" disabled={busy} value={query} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();if(query.trim().length>=3)void search();}}} onChange={event=>{setQuery(event.target.value);setSuggestions([]);setMessage("");}} maxLength={160}/></label>
+   <button type="button" className="faji-outline" disabled={busy||query.trim().length<3} onClick={()=>void search()}>Search</button>
+   {query.trim()&&<a className="pin-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(query.trim())} target="_blank" rel="noopener noreferrer">Search in Google Maps ↗</a>}
+   {pin&&<button type="button" className="faji-outline" disabled={busy} onClick={()=>void search(true)}>Look up pin address</button>}
+   {suggestions.length>0&&<ul aria-label="Address results">{suggestions.map((item,index)=><li key={index}>
+    <button type="button" className="faji-outline" onClick={()=>{setFocus(item);pick(item);setQuery(item.address);setSuggestions([]);}}>{item.address}</button>
+   </li>)}</ul>}
+  </div>
+  <div className="pin-tools">
   <button type="button" className="faji-outline" disabled={busy} onClick={locate}>Use my location</button>
+  <LocationMap pins={pin?[{...pin,id:'premises',name:'Business premises'}]:[]} center={pin} focus={focus} onPick={pick}/>
+  </div>
   <details>
    <summary>Enter coordinates</summary>
-   <label>Latitude<input value={manual.latitude} inputMode="decimal" onChange={event=>setManual({...manual,latitude:event.target.value})}/></label>
-   <label>Longitude<input value={manual.longitude} inputMode="decimal" onChange={event=>setManual({...manual,longitude:event.target.value})}/></label>
+   <div className="pin-coordinates">
+   <label>Latitude<input placeholder="6.5244" value={manual.latitude} inputMode="decimal" onChange={event=>setManual({...manual,latitude:event.target.value})}/></label>
+   <label>Longitude<input placeholder="3.3792" value={manual.longitude} inputMode="decimal" onChange={event=>setManual({...manual,longitude:event.target.value})}/></label>
+   </div>
    <button type="button" className="faji-outline" onClick={()=>{
     const point={latitude:Number(manual.latitude),longitude:Number(manual.longitude)};
     if(!manual.latitude.trim()||!manual.longitude.trim()||!isCoordinate(point)){
@@ -75,17 +89,6 @@ export function LocationPicker({value,onChange,lookup,onPending,address}:{addres
     pick(point);setFocus(point);
    }}>Use coordinates</button>
   </details>
-  <details>
-   <summary>Find an address</summary>
-   <label>Search address<input value={query} onChange={event=>setQuery(event.target.value)} maxLength={160}/></label>
-   <button type="button" className="faji-outline" disabled={busy||query.trim().length<3} onClick={()=>void search()}>Search</button>
-   {query.trim()&&<a className="pin-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(query.trim())} target="_blank" rel="noopener noreferrer">Search in Google Maps ↗</a>}
-   {pin&&<button type="button" className="faji-outline" disabled={busy} onClick={()=>void search(true)}>Look up pin address</button>}
-   {suggestions.length>0&&<ul aria-label="Address results">{suggestions.map((item,index)=><li key={index}>
-    <button type="button" className="faji-outline" onClick={()=>{setFocus(item);pick(item);}}>{item.address}</button>
-   </li>)}</ul>}
-  </details>
-  <LocationMap pins={pin?[{...pin,id:'premises',name:'Business premises'}]:[]} center={pin} focus={focus} onPick={pick}/>
   {pin&&<a className="pin-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(pin.latitude+','+pin.longitude)} target="_blank" rel="noopener noreferrer">View pin in Google Maps ↗</a>}
   {message&&<p role="status">{message}</p>}
   {pin&&<p>{pending?'Selected':'Confirmed'}: {pin.latitude.toFixed(6)}, {pin.longitude.toFixed(6)}</p>}

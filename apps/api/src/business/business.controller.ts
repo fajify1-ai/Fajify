@@ -53,6 +53,26 @@ class ItemInput{
  @ApiPropertyOptional({type:String}) @IsOptional() @Matches(/^[A-Z]{3}$/) currency?:string;
  @ApiPropertyOptional({type:Boolean}) @IsOptional() @IsBoolean() published?:boolean;
 }
+class SpecialDate {
+ @ApiProperty({type:String}) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({strict:true}) date!:string;
+ @ApiProperty({type:Boolean}) @IsBoolean() closed!:boolean;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(1) @Max(9007199254740991) priceMinor?:number;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(0) @Max(1439) open?:number;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(1) @Max(1440) close?:number;
+}
+class CalendarInput {
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(1) @Max(50) minParty?:number;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(1) @Max(50) maxParty?:number;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(1) @Max(90) advanceDays?:number;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(1) @Max(9007199254740991) weekendMinor?:number;
+ @ApiPropertyOptional({type:()=>[SpecialDate]}) @IsOptional() @IsArray() @ArrayMaxSize(366) @ValidateNested({each:true}) @Type(()=>SpecialDate) specialDates?:SpecialDate[];
+ @ApiProperty({type:String}) @IsString() @Length(2,160) name!:string;
+ @ApiProperty({type:Number}) @IsInt() @Min(1) @Max(9007199254740991) priceMinor!:number;
+ @ApiProperty({type:Number}) @IsInt() @Min(1) @Max(1000000) capacity!:number;
+ @ApiProperty({type:Number}) @IsInt() @Min(0) @Max(1439) opensMinute!:number;
+ @ApiProperty({type:Number}) @IsInt() @Min(1) @Max(1440) closesMinute!:number;
+ @ApiProperty({type:Number}) @IsInt() @Min(15) @Max(720) duration!:number;
+}
 class SlotInput{
  @ApiProperty({type:String}) @IsUUID() catalogueId!:string;
  @ApiProperty({type:String}) @IsISO8601({strict:true}) startsAt!:string;
@@ -78,7 +98,7 @@ class PickupProof {
  @ApiProperty({type:String}) @Matches(/^[A-F0-9]{16}$/) code!:string;
 }
 class OrderTransition { @ApiProperty({enum:['accepted','preparing','ready','fulfilled','cancelled']}) @IsIn(['accepted','preparing','ready','fulfilled','cancelled']) status!:'accepted'|'preparing'|'ready'|'fulfilled'|'cancelled'; }
-class ReservationTransition { @ApiProperty({enum:['checked_in','completed','cancelled']}) @IsIn(['checked_in','completed','cancelled']) status!:'checked_in'|'completed'|'cancelled'; }
+class ReservationTransition { @ApiProperty({enum:['checked_in','completed','cancelled','missed_order']}) @IsIn(['checked_in','completed','cancelled','missed_order']) status!:'checked_in'|'completed'|'cancelled'|'missed_order'; }
 type Request={identity:VerifiedIdentity};
 @ApiTags('merchant-operations') @ApiBearerAuth('session')
 @Controller({path:'businesses/:businessId',version:'1'})
@@ -146,6 +166,9 @@ export class BusinessController{
  item(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:ItemInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:ItemInput){return this.service.createItem(r.identity.subject,b,v,i);}
  @Get('branches/:branchId/catalogue') @RequireResource('business','businessId','owner','manager','staff')
  items(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string){return this.service.items(r.identity.subject,b,v);}
+ @Post('branches/:branchId/reservation-calendar') @RequireResource('business','businessId','owner','manager')
+ @ApiBody({type:CalendarInput})
+ calendar(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:CalendarInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:CalendarInput){return this.service.calendar(r.identity.subject,b,v,i);}
  @Post('branches/:branchId/availability') @RequireResource('business','businessId','owner','manager')
  @ApiBody({type:SlotInput})
  slot(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:SlotInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:SlotInput){return this.service.createSlot(r.identity.subject,b,v,i);}

@@ -10,7 +10,7 @@ export const M5_SCHEMAS={
  terminal:object({id:string,terminal:boolean}),id:object({id:uuid}),pending:object({id:string,pending:boolean,status:string},['pending','status']),queued:object({id:uuid,queued:boolean}),
  recipient:object({id:uuid,recipient_code:string,environment:{type:'string',enum:['test','live']},active:boolean}),disabled:object({id:uuid,active:boolean}),
  inventory:object({catalogue_id:uuid,capacity:integer,held:integer,issued:integer}),redeemed:object({id:uuid,status:{type:'string',enum:['redeemed']}}),
- policy:object({id:uuid,version:integer,commissionBps:integer,gatewayFeeBearer:{type:'string',enum:['platform','merchant']},payoutFeeBearer:{type:'string',enum:['platform','merchant']},settlementDelayHours:integer,refundWindowHours:integer,cancellationCutoffMinutes:integer,holdMinutes:integer,createdAt:date}),
+ policy:object({id:uuid,version:integer,cancellationBps:integer,missedPlatformBps:integer,missedBusinessBps:integer,commissionBps:integer,fixedCommissionMinor:nullable(integer),gatewayFeeBearer:{type:'string',enum:['platform','merchant']},payoutFeeBearer:{type:'string',enum:['platform','merchant']},settlementDelayHours:integer,refundWindowHours:integer,cancellationCutoffMinutes:integer,holdMinutes:integer,createdAt:date}),
  batch:object({id:uuid,businessId:uuid,amountMinor:money,recoveredMinor:money,status:{type:'string',enum:['approved','submitting','pending','otp','succeeded','failed','reversed','uncertain','recovered']},createdAt:date}),
  audit:array(object({id:uuid,resource_type:string,resource_id:string,action:string,actor:string,created_at:date})),
 };

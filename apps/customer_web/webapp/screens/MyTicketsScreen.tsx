@@ -8,11 +8,12 @@ import { useBookings } from '../store/bookings'
 
 export type HistoryCard={id:string;name:string;venue:string;date:string;image?:string;price:string;status:string;type:string;group:TabT;reference:string;qrToken?:string;actions?:ReactNode};
 type Props = { navigate: NavigateFn; liveItems?:HistoryCard[]; status?:ReactNode; pagination?:ReactNode }
-type TabT = 'Upcoming' | 'Orders' | 'Completed' | 'Cancelled'
+type TabT = 'Missed' | 'Upcoming' | 'Orders' | 'Completed' | 'Cancelled'
 
 const RED = '#FA3F38'
 
 const tickets = {
+  Missed: [],
   Upcoming: [
     { id: 't1', name: 'Moana 2', venue: 'Silverbird Cinemas, Ikeja City Mall', date: 'May 29th, 2025 · 6:00PM', image: '/reference/01d8e165a807ed65.jpg', price: '₦6,000', status: 'Upcoming', type: 'cinema', location: { lat: 6.6018, lng: 3.3515, name: 'Ikeja City Mall', address: 'Obafemi Awolowo Way, Ikeja, Lagos' } },
     { id: 't2', name: 'Ilashe Beach Day', venue: 'Ilashe Beach, Lagos', date: 'Jun 14th, 2025 · 10:00AM', image: '/reference/d45c7580a2069c51.jpg', price: '₦100,000', status: 'Upcoming', type: 'beach', location: { lat: 6.4280, lng: 3.4050, name: 'Ilashe Beach', address: 'Ilashe, Lagos Island' } },
@@ -141,6 +142,7 @@ export default function MyTicketsScreen({ navigate, liveItems, status, paginatio
 
   const statusStyle: Record<string, { bg: string; text: string }> = {
     confirmed:{bg:'#f0fdf4',text:'#146C37'},issued:{bg:'#f0fdf4',text:'#146C37'},checked_in:{bg:'#f0fdf4',text:'#146C37'},held:{bg:'#fff7ed',text:'#8C5200'},expired:{bg:'#f3f3f3',text:'#666'},cancelled:{bg:'#fef2f2',text:'#B42318'},completed:{bg:'#f3f3f3',text:'#666'},redeemed:{bg:'#f3f3f3',text:'#666'},revoked:{bg:'#fef2f2',text:'#B42318'},
+    'Missed Order': {bg:'#fff4de',text:'#864300'},
     Upcoming:    { bg: dark ? '#0a2a14' : '#f0fdf4', text: '#16a34a' },
     Completed:   { bg: dark ? '#2A2A2A' : '#F3F3F3', text: muted },
     Cancelled:   { bg: dark ? '#2a0a0a' : '#fef2f2', text: '#ef4444' },
@@ -393,7 +395,7 @@ export default function MyTicketsScreen({ navigate, liveItems, status, paginatio
         <div className="w-full">
         <h1 className="text-[22px] font-black mb-3 md:text-[32px]" style={{ color: ink }}>Bookings &amp; orders</h1>
         <div className="flex w-full">
-          {(['Upcoming', 'Orders', 'Completed', 'Cancelled'] as TabT[]).map(t => (
+          {(['Upcoming', 'Orders', ...(liveItems?['Missed']:[]), 'Completed', 'Cancelled'] as TabT[]).map(t => (
             <button key={t} onClick={() => setTab(t)} style={{
               flex: 1, padding: '10px 0 12px', background: 'none', border: 'none',
               borderBottom: tab === t ? `2.5px solid ${RED}` : '2.5px solid transparent',

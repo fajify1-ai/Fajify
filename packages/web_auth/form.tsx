@@ -1,4 +1,5 @@
 "use client";
+import {PasswordToggle} from './visibility';
 import {SocialOptions} from './social';
 import {useState,useEffect,type FormEvent} from 'react';
 import {authClient,authPost} from './client';
@@ -8,6 +9,7 @@ export function AuthForm({mode,initialSecondFactor=false,returnTo='/dashboard',a
  const [termsAccepted,setTermsAccepted]=useState(false);
  const [email,setEmail]=useState('');
  const [showPassword,setShowPassword]=useState(false);
+  const [showConfirm,setShowConfirm]=useState(false);
  useEffect(()=>{if(mode==='reset'){const url=new URL(window.location.href);setResetToken(url.searchParams.get('token')??'');url.searchParams.delete('token');window.history.replaceState(null,'',url.pathname+url.search+url.hash);}},[mode]);
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[mfa,setMfa]=useState(initialSecondFactor),[backup,setBackup]=useState(false),[sent,setSent]=useState(false);
  async function submit(event:FormEvent<HTMLFormElement>){
@@ -34,8 +36,8 @@ export function AuthForm({mode,initialSecondFactor=false,returnTo='/dashboard',a
  {!mfa&&mode==='register'&&<p><label><input type="checkbox" required checked={termsAccepted} onChange={event=>setTermsAccepted(event.target.checked)}/> I agree to the Fajify Terms &amp; Conditions and Privacy Policy.</label></p>}
  {!mfa&&!['reset','phone','phone-reset'].includes(mode)&&<p><label>Email <input name="email" type="email" autoComplete="email" placeholder={audience==='business'?'you@business.com':'you@email.com'} required maxLength={254} value={email} onChange={event=>setEmail(event.target.value)}/></label></p>}
  {!mfa&&(mode==='phone'||mode==='phone-reset')&&<p><label>Phone number <input name="phone" type="tel" autoComplete="tel" pattern="\+[1-9][0-9]{6,14}" required readOnly={sent}/></label></p>}
- {!mfa&&!['recover','phone'].includes(mode)&&(mode!=='phone-reset'||sent)&&<p><label>Password <span className="auth-password-field"><input name="password" type={showPassword?'text':'password'} autoComplete={mode==='login'?'current-password':'new-password'} minLength={mode==='login'?1:12} required maxLength={128}/><button type="button" aria-label={showPassword?'Hide password':'Show password'} aria-pressed={showPassword} onClick={()=>setShowPassword(value=>!value)}>{showPassword?'Hide':'Show'}</button></span></label></p>}
- {!mfa&&mode==='register'&&<p><label>Confirm password <input name="confirmPassword" type="password" autoComplete="new-password" minLength={12} required maxLength={128}/></label></p>}
+ {!mfa&&!['recover','phone'].includes(mode)&&(mode!=='phone-reset'||sent)&&<p><label>Password <span className="auth-password-field"><input name="password" type={showPassword?'text':'password'} autoComplete={mode==='login'?'current-password':'new-password'} minLength={mode==='login'?1:12} required maxLength={128}/><PasswordToggle visible={showPassword} toggle={()=>setShowPassword(value=>!value)}/></span></label></p>}
+ {!mfa&&mode==='register'&&<p><label>Confirm password <span className="auth-password-field"><input name="confirmPassword" type={showConfirm?"text":"password"} autoComplete="new-password" minLength={12} required maxLength={128}/><PasswordToggle confirmation visible={showConfirm} toggle={()=>setShowConfirm(value=>!value)}/></span></label></p>}
  {(mfa||(mode==='phone'||mode==='phone-reset')&&sent)&&<p><label>{backup?'Recovery code':'Verification code'} <input name="code" autoComplete="one-time-code" required maxLength={128}/></label></p>}
  {!mfa&&mode==='login'&&<div className="auth-form-options"><a href="/recover">Forgot password?</a></div>}
  <button disabled={busy} type="submit">{busy?'Please wait…':'Continue'}</button><p role="status">{message}</p></form>
