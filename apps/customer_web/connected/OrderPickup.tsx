@@ -1,5 +1,5 @@
 'use client';
-import {submitPayment} from './SimulatedPayment';
+import {PayButton,submitPayment} from './SimulatedPayment';
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { platform } from '@faji/web-ui/client';
@@ -8,7 +8,9 @@ type Pickup = { code: string; expiresAt: string };
 export default function OrderPickup({
   id,
   status,
+  total,
 }: {
+  total:string;
   id: string;
   status: string;
 }) {
@@ -67,7 +69,7 @@ export default function OrderPickup({
   }
   return (
     <section className="customer-pickup" aria-label="Order pickup">
-      <OrderPayment id={id} onDelivery={setDelivery} placed={state==='placed'}/>
+      <OrderPayment total={total} id={id} onDelivery={setDelivery} placed={state==='placed'}/>
       {delivery&&<p>Delivery by the branch</p>}<h3 aria-live="polite">
         {state === 'fulfilled'
           ? delivery?'Delivered':'Order collected'
@@ -117,7 +119,7 @@ export default function OrderPickup({
 }
 
 type PaymentState={delivery:boolean;paymentIntentId:string|null;status:string|null;mode:string|null;submitted:boolean};
-function OrderPayment({id,placed,onDelivery}:{id:string;placed:boolean;onDelivery:(delivery:boolean)=>void}){
+function OrderPayment({id,placed,onDelivery,total}:{id:string;total:string;placed:boolean;onDelivery:(delivery:boolean)=>void}){
  const [payment,setPayment]=useState<PaymentState>();
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -139,25 +141,23 @@ function OrderPayment({id,placed,onDelivery}:{id:string;placed:boolean;onDeliver
  const retry=payment.status==='failed'||payment.status==='cancelled';
  const submitted=payment.status==='pending'&&payment.submitted;
  const paid=payment.status==='succeeded';
- return <section>
-  <p aria-live="polite">{paid?(payment.mode==='simulated'?'Paid in simulation · No real charge':'Paid'):submitted?'Payment incomplete · Use your original receipt email':retry?'Payment unsuccessful':payment.status?'Payment pending':placed?'Awaiting payment':'No online payment'}</p>
+ return <section className="checkout-summary">
+  <p className="checkout-state" data-paid={paid} aria-live="polite">{paid?(payment.mode==='simulated'?'Payment confirmed · Simulation':'Paid'):submitted?'Payment incomplete':retry?'Payment unsuccessful':payment.status?'Payment pending':placed?'Awaiting payment':'No online payment'}</p>
   {paid&&payment.paymentIntentId&&<a className="faji-outline" href={`/receipts/${payment.paymentIntentId}`}>View payment receipt</a>}
-  {placed&&!paid&&(!payment.mode||payment.mode==='simulated')&&<form onSubmit={async e=>{
+  {placed&&!paid&&(!payment.mode||payment.mode==='simulated')&&<form className="faji-stack" onSubmit={async e=>{
    e.preventDefault();
    if(busy)return;
-   const email=new FormData(e.currentTarget).get('email');
    setBusy(true);setError('');
    try{
     const intent=retry?await platform<PaymentState>(root+'/payment-retry',{requestKey:'retry-'+payment.paymentIntentId,previousPaymentIntentId:payment.paymentIntentId}):
      payment.paymentIntentId?payment:await platform<PaymentState>(root+'/payment-intent',{requestKey:'pickup-'+id});
     if(!intent.paymentIntentId)throw new Error('Payment unavailable.');
-    await submitPayment(intent.paymentIntentId,String(email));
+    await submitPayment(intent.paymentIntentId);
     setPayment({...intent,status:'succeeded',mode:'simulated'});
    }catch(e){setError(e instanceof Error?e.message:'Refresh your payment status and retry.')}
    finally{refresh(v=>v+1);setBusy(false)}
   }}>
-   <label>Receipt email<input type="email" required name="email" autoComplete="email"/></label>
-   <button className="faji-primary" disabled={busy}>{busy?'Submitting…':retry?'Retry simulated payment':'Pay in simulation'}</button>
+   <PayButton total={total} busy={busy} label={retry?'Retry':submitted?'Resume payment':'Pay'}/>
   </form>}
   {!paid&&error&&<p role="alert">{error}</p>}
  </section>

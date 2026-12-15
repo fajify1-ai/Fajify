@@ -47,7 +47,7 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
   const o=await customers.placeOrder(identity(a),{branchId:f.branch,requestKey:randomUUID(),items:[{catalogueId:f.product,quantity:1,expectedPriceMinor:'10001'}]});
   const prepared=await preparations.prepare(identity(a),o.id,randomUUID());return {order:o.id,id:prepared.paymentIntentId};
  }
- async function checkout(id:string){const session=await commerce.checkout(identity(a),id,'fixture@example.invalid');assert.equal(session.mode,'simulated');assert.equal(session.checkoutEnabled,false);return session;}
+ async function checkout(id:string){const session=await commerce.checkout(identity(a),id);assert.equal(session.mode,'simulated');assert.equal(session.checkoutEnabled,false);return session;}
  async function capture(id:string){
   const p=(await admin.query('SELECT provider_reference,amount_minor::text FROM payment_intents WHERE id=$1',[id])).rows[0];
   await Promise.all(Array.from({length:4},()=>payments.simulate('fixture-admin',id,'succeeded')));
@@ -84,7 +84,7 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
    const f=await fixture(),o=await order(f);await assert.rejects(()=>merchant.orderStatus(owner,f.business,f.branch,o.order,'accepted'));
    const init=await checkout(o.id),count=fake.count('POST','/transaction/initialize');const replay=await checkout(o.id);assert.equal(replay.state,init.state);
    assert.equal(replay.state,'pending');assert.equal(fake.count('POST','/transaction/initialize'),count);
-   await assert.rejects(()=>commerce.checkout(identity(b),o.id,'fixture@example.invalid'),{status:404});
+   await assert.rejects(()=>commerce.checkout(identity(b),o.id),{status:404});
    const charge=await capture(o.id);assert.equal(charge.amount,10001);
    assert.equal((await admin.query('SELECT count(*)::int AS n FROM ledger_entries WHERE intent_id=$1',[o.id])).rows[0].n,1);
    assert.equal(await balance('merchant_payable:'+f.business),9864n);
@@ -101,7 +101,7 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
    assert.equal(fake.count('POST','/transaction/initialize'),calls);
    await assert.rejects(()=>commerce.retryInitialization('fixture-admin',o.id));
    assert.equal((await admin.query('SELECT count(*)::int AS n FROM payment_order_links WHERE order_id=$1',[o.order])).rows[0].n,1);
-   await capture(o.id);assert.equal((await commerce.checkout(identity(a),o.id,'fixture@example.invalid')).state,'succeeded');
+   await capture(o.id);assert.equal((await commerce.checkout(identity(a),o.id)).state,'succeeded');
   });
   await t.test('paused channels block new paid holds without invalidating issued holds',async()=>{
    const f=await fixture();

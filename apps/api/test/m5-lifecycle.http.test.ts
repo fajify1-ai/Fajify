@@ -23,7 +23,7 @@ const id='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
 async function fixture(){
  const calls:any[]=[];let used=0;const now=Math.floor(Date.now()/1000);
  const pool={query:async(sql:string,args?:unknown[])=>{if(sql.includes('admin_scope_grants'))return {rows:[{scope:args?.[1]??'finance.write'}],rowCount:1};if(sql.includes('customer_request_buckets'))return {rows:[{used:++used}]};calls.push({sql,args});return {rows:[],rowCount:0};}};
- const commerce={ledger:{pool},hold:async(who:any,input:any)=>{calls.push({who,input});return {id,paymentIntentId:id,...input,status:'held'};},checkout:async(who:any,payment:string,email:string)=>{calls.push({who,payment,email});return {paymentIntentId:payment,state:'pending',status:'pending',mode:'simulated',checkoutEnabled:false};},holds:async()=>[],tickets:async()=>[],cancel:async()=>({id,status:'cancelled'})};
+ const commerce={ledger:{pool},hold:async(who:any,input:any)=>{calls.push({who,input});return {id,paymentIntentId:id,...input,status:'held'};},checkout:async(who:any,payment:string)=>{calls.push({who,payment});return {paymentIntentId:payment,state:'pending',status:'pending',mode:'simulated',checkoutEnabled:false};},holds:async()=>[],tickets:async()=>[],cancel:async()=>({id,status:'cancelled'})};
  const finance={policy:async(actor:string,business:string,input:any)=>{calls.push({actor,business,input});return {id,...input};},customerRefunds:async()=>[],overview:async()=>({}),policies:async()=>[]};
  const payments={simulate:async(actor:string,paymentId:string,outcome:string)=>{calls.push({actor,paymentId,outcome});return {paymentIntentId:paymentId,status:outcome,replayed:false,mode:'simulated'};}};
  const module=await Test.createTestingModule({controllers:[M5CustomerController,M5MerchantController,M5AdminController],providers:[IdentityGuard,AccountGuard,PrivilegedGuard,AdminRateGuard,CustomerWriteGuard,
@@ -77,8 +77,8 @@ test('simulated-payment queue requires finance-read scope, simulation mode and a
 });
 test('M5 lifecycle HTTP enforces database-backed payment budgets on rejected repeated writes',async()=>{
  const {app,calls}=await fixture();try{
-  let status=0;for(let i=0;i<12;i++)status=(await request(app.getHttpServer()).post('/api/v1/customer/payments/'+id+'/checkout').set('Authorization','Bearer customer').send({email:'fixture@example.invalid'})).status;
-  assert.equal(status,429);assert.ok(calls.filter(c=>c.email).length<12);
+  let status=0;for(let i=0;i<12;i++)status=(await request(app.getHttpServer()).post('/api/v1/customer/payments/'+id+'/checkout').set('Authorization','Bearer customer').send({})).status;
+  assert.equal(status,429);assert.ok(calls.filter(c=>c.payment).length<12);
  }finally{await app.close();}
 });
 test('M5 finance administration requires fresh MFA and explicit complete commercial policy',async()=>{
@@ -100,14 +100,14 @@ test('customer checkout cannot dictate a provider result or mark a pending payme
  const {app,calls,reset}=await fixture();
  try{
   const checkout=()=>request(app.getHttpServer()).post('/api/v1/customer/payments/'+id+'/checkout').set('Authorization','Bearer customer');
-  const email='buyer@example.invalid';
+  assert.equal((await checkout().send({email:'other@example.invalid'})).status,400);
   for(const field of ['status','outcome','amountMinor','provider','actor','reference']){
    reset();
-   assert.equal((await checkout().send({email,[field]:'succeeded'})).status,400);
+   assert.equal((await checkout().send({[field]:'succeeded'})).status,400);
   }
   assert.equal(calls.length,0);
   reset();
-  const response=await checkout().send({email});
+  const response=await checkout().send({});
   assert.equal(response.status,200);
   assert.equal(response.body.status,'pending');
   assert.equal(calls.length,1);

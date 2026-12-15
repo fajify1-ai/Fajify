@@ -2,7 +2,7 @@ import {CheckoutProvider} from './checkout-provider';
 import {AdminScopeGuard,RequireAdminScope} from '../admin/admin-scope.guard';
 import {applyDecorators,BadRequestException,Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Query,Req,UseGuards,ValidationPipe,type Type,type CanActivate,type ExecutionContext} from '@nestjs/common';
 import {ApiBearerAuth,ApiBody,ApiOkResponse,ApiParam,ApiQuery,ApiResponse,ApiProperty,ApiPropertyOptional,ApiTags} from '@nestjs/swagger';
-import {IsBoolean,IsEmail,IsIn,IsInt,IsOptional,IsString,IsUUID,Length,Matches,Max,Min} from 'class-validator';
+import {IsBoolean,IsIn,IsInt,IsOptional,IsString,IsUUID,Length,Matches,Max,Min} from 'class-validator';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {RequireAccountType} from '../auth/account-type.policy';
@@ -34,7 +34,6 @@ export class M5HoldInput {
  @ApiProperty({type:String}) @IsString() @Length(1,120) guestName!:string;
  @ApiProperty({type:String}) @Matches(/^[A-Za-z0-9_-]{8,100}$/) requestKey!:string;
 }
-export class M5CheckoutInput {@ApiProperty({type:String,format:'email',description:'Receipt contact only; never establishes account ownership'}) @IsEmail() @Length(3,254) email!:string;}
 export class M5SimulationInput {
  @ApiProperty({enum:['succeeded','failed','cancelled']}) @IsIn(['succeeded','failed','cancelled']) outcome!:'succeeded'|'failed'|'cancelled';
 }
@@ -151,10 +150,10 @@ export class M5CustomerController {
  async holds(@Req()r:IdentityRequest,@Query(strict(PageQuery))q:PageQuery){return page(await this.commerce.holds(r.identity.subject,q.limit+1,q.offset),q);}
  @Post('paid-holds/:id/cancellation') @UseGuards(FinanceEmptyBodyGuard) @ApiBody({required:false,schema:{type:'object',additionalProperties:false}}) @HttpCode(200) @ApiParam({name:'id',format:'uuid'}) @ApiOkResponse({type:M5HoldResponse})
  cancel(@Req()r:IdentityRequest,@Param('id',new ParseUUIDPipe())id:string){return this.commerce.cancel(r.identity,id);}
- @Post('payments/:id/checkout') @HttpCode(200) @Header('Cache-Control','no-store') @ApiBody({type:M5CheckoutInput}) @ApiParam({name:'id',format:'uuid'}) @ApiOkResponse({type:M5CheckoutResponse})
- async checkout(@Req()r:IdentityRequest,@Param('id',new ParseUUIDPipe())id:string,@Body(strict(M5CheckoutInput))i:M5CheckoutInput){
+ @Post('payments/:id/checkout') @HttpCode(200) @Header('Cache-Control','no-store') @UseGuards(FinanceEmptyBodyGuard) @ApiBody({required:false,schema:{type:'object',additionalProperties:false}}) @ApiParam({name:'id',format:'uuid'}) @ApiOkResponse({type:M5CheckoutResponse})
+ async checkout(@Req()r:IdentityRequest,@Param('id',new ParseUUIDPipe())id:string){
   // Only the owner can open or resume checkout. The simulator derives the charge from the locked intent.
-  const session=await this.commerce.checkout(r.identity,id,i.email);
+  const session=await this.commerce.checkout(r.identity,id);
   if(session.status!=='pending')return session;
   const status=await this.provider.start(session.paymentIntentId);
   return {...session,state:status,status};

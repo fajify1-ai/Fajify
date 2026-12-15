@@ -4234,11 +4234,12 @@
           }
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/M5CheckoutInput"
+                "type": "object",
+                "additionalProperties": false
               }
             }
           }
@@ -15430,19 +15431,6 @@
         "required": [
           "items",
           "nextOffset"
-        ]
-      },
-      "M5CheckoutInput": {
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string",
-            "format": "email",
-            "description": "Receipt contact only; never establishes account ownership"
-          }
-        },
-        "required": [
-          "email"
         ]
       },
       "M5CheckoutResponse": {

@@ -7,7 +7,7 @@ import QRTicket from '../components/QRTicket'
 import { addBooking } from '../store/bookings'
 import SuccessOverlay from '../components/SuccessOverlay'
 
-type Props = { navigate: NavigateFn; venueId: string; bookingDate?: string; bookingTime?: string; onRide?:()=>void; connected?:{venue:VenueCheckout;guests:number;onEdit:()=>void;onBack?:()=>void;onPay:()=>void;busy:boolean;canPay:boolean;payment:ReactNode;status:ReactNode;actionLabel:string;confirmed?:boolean} }
+type Props = { navigate: NavigateFn; venueId: string; bookingDate?: string; bookingTime?: string; onRide?:()=>void; connected?:{purchaseLabel:string;venue:VenueCheckout;guests:number;onEdit:()=>void;onBack?:()=>void;onPay:()=>void;busy:boolean;canPay:boolean;payment:ReactNode;status:ReactNode;actionLabel:string;confirmed?:boolean} }
 
 const VENUE_TIME_MAP: Record<string, VenueTimeType> = {
   v1: 'restaurant', v2: 'beach', v3: 'cinema', v4: 'park',
@@ -525,7 +525,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
           <p className="text-[15px] font-black mb-3" style={{ color: ink }}>Price Breakdown</p>
           <div className="flex flex-col gap-2">
             <div className="flex justify-between text-[13px]">
-              <span style={{ color: muted }}>Package / Reservation</span>
+              <span style={{ color: muted }}>{connected?.purchaseLabel??'Package / Reservation'}</span>
               <span style={{ color: ink }}>{formatPrice(v.basePrice)}</span>
             </div>
             {v.discount > 0 && (
@@ -771,7 +771,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
         )}
 
         </>}
-        {connected ? <div className="mx-5 mt-4 rounded-[20px] p-5" style={{background:surface,border:`1px solid ${border}`}}><h2>Payment Method</h2>{connected.payment}{connected.status}</div> : <>
+        {connected ? <div className="mx-5 mt-4 rounded-[20px] p-5" style={{background:surface,border:`1px solid ${border}`}}><h2 className="text-[15px] font-black mb-3">Checkout details</h2>{connected.payment}{connected.status}</div> : <>
         {/* Payment */}
         <div className="mx-5 mt-4 rounded-[20px] overflow-hidden" style={{ background: surface, border: `1px solid ${border}` }}>
           <p className="text-[15px] font-black px-5 pt-5 pb-4" style={{ color: ink }}>Payment Method</p>

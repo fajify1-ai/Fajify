@@ -54,7 +54,8 @@ before(async()=>{
  assert.notEqual(runtimeDatabase.username,database.username);
  await assertDisposable(admin);await applyMigrations(admin);await grantM5Runtime(admin,runtimeDatabase.toString());
  process.env.FAJI_PAYMENT_MODE='simulated';delete process.env.PAYSTACK_SECRET_KEY;globalThis.fetch=forbiddenFetch;
- for(const subject of [owner,customer,other]){
+ await admin.query("INSERT INTO auth_user(id,name,email,email_verified,account_type) VALUES($1,'Buyer',$2,false,'customer')",[customer,'buyer-'+suffix+'@example.invalid']);
+ for(const subject of [owner,other]){
   await admin.query('INSERT INTO account_access(identity_subject) VALUES($1)',[subject]);
   await admin.query('INSERT INTO user_profiles(identity_subject) VALUES($1)',[subject]);
  }
@@ -79,7 +80,7 @@ async function prepare(subject=customer,key=randomUUID()){
  const intent=await preparations.prepare(identity(subject),order.id,key);
  const replay=await preparations.prepare(identity(subject),order.id,key);
  assert.equal(replay.paymentIntentId,intent.paymentIntentId);
- await commerce.checkout(identity(subject),intent.paymentIntentId,subject+'@example.invalid');
+ await commerce.checkout(identity(subject),intent.paymentIntentId);
  return {order:intent.orderId,id:intent.paymentIntentId};
 }
 
@@ -141,7 +142,7 @@ test('simulation is opt-in and terminal payment states are protected by database
 const controller=new M5CustomerController(commerce,operations,new SimulatedCheckoutProvider(runtime,payments));
 async function pay(id:string,subject=customer){
  const request={identity:identity(subject)} as Parameters<typeof controller.checkout>[0];
- return controller.checkout(request,id,{email:'buyer@example.invalid'});
+ return controller.checkout(request,id);
 }
 async function verifyCheckout(id:string){
  await assert.rejects(()=>pay(id,other),{status:404});
@@ -158,6 +159,7 @@ async function verifyCheckout(id:string){
 test('customer checkout settles pickup and merchant delivery without admin action',async()=>{
  await admin.query('UPDATE business_branches SET merchant_delivery=true WHERE id=$1',[branch]);
  for(const delivery of [false,true]){
+  if(delivery)await admin.query('UPDATE auth_user SET email_verified=true WHERE id=$1',[customer]);
   const order=await customers.placeOrder(identity(customer),{branchId:branch,requestKey:randomUUID(),
    ...(delivery?{deliveryAddress:'123 Test Street, Lagos'}:{}),
    items:[{catalogueId:product,quantity:1,expectedPriceMinor:'12345'}]});
@@ -167,6 +169,8 @@ test('customer checkout settles pickup and merchant delivery without admin actio
   await merchant.orderStatus(owner,business,branch,order.id,'accepted');
   const state=await customers.orderPayment(customer,order.id);
   assert.equal(state.delivery,delivery);
+  const session=await admin.query('SELECT email FROM checkout_sessions WHERE intent_id=$1',[intent.paymentIntentId]);
+  assert.equal(session.rows[0].email,delivery?'buyer-'+suffix+'@example.invalid':null);
   assert.equal(state.status,'succeeded');
  }
 });

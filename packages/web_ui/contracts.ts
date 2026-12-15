@@ -4815,13 +4815,6 @@ export interface components {
             items: components["schemas"]["M5HoldResponse"][];
             nextOffset: number | null;
         };
-        M5CheckoutInput: {
-            /**
-             * Format: email
-             * @description Receipt contact only; never establishes account ownership
-             */
-            email: string;
-        };
         M5CheckoutResponse: {
             /** Format: uuid */
             paymentIntentId: string;
@@ -8111,9 +8104,9 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
-                "application/json": components["schemas"]["M5CheckoutInput"];
+                "application/json": Record<string, never>;
             };
         };
         responses: {

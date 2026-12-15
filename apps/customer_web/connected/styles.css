@@ -85,3 +85,36 @@ html[data-dark=true]:not([data-merchant]),html[data-dark=true]:not([data-merchan
 .load-preview i:nth-child(2){height:clamp(140px,25vh,260px)}
 @media(prefers-reduced-motion:no-preference){.load-preview{animation:load-breathe 1.6s ease-in-out infinite alternate}}
 @keyframes load-breathe{to{opacity:.56}}
+
+.checkout-summary {
+  width: 100%;
+  display: grid;
+  gap: 12px;
+  text-align: center;
+}
+.checkout-summary .checkout-state {
+  justify-self: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #fff2d8;
+  color: #78440a;
+  font-weight: 700;
+}
+.checkout-summary .checkout-state[data-paid="true"] {
+  color: #116244;
+  background: #dcf7e9;
+}
+.checkout-summary .checkout-pay {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 20px;
+  border-radius: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.checkout-summary .checkout-pay:disabled { opacity: .7; cursor: progress; }
+.checkout-summary .faji-muted { font-size: 13px; line-height: 1.5; }

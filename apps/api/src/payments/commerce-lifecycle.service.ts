@@ -184,7 +184,7 @@ export class CommerceLifecycle {
   if(h.kind==='ticket'){ticketKey(h.key_id);if(!(await c.query('SELECT 1 FROM business_event_config WHERE catalogue_id=$1 AND starts_at>now() FOR SHARE',[h.catalogue_id])).rowCount)throw new ConflictException('Event has started');}
   else if(!(await c.query('SELECT 1 FROM business_availability WHERE id=$1 AND active AND starts_at>now() FOR UPDATE',[h.availability_id])).rowCount)throw new ConflictException('Slot no longer available');
  }
- async checkout(who:VerifiedIdentity,id:string,email:string){
+ async checkout(who:VerifiedIdentity,id:string){
   requireSimulatedPayments();
   const known=(await this.ledger.pool.query('SELECT business_id FROM payment_intents WHERE id=$1 AND customer_subject=$2',[id,who.subject])).rows[0];if(!known)throw new NotFoundException('Payment not found');
   const selected=await this.customers.withAccountTransaction(who,async c=>{
@@ -197,13 +197,18 @@ export class CommerceLifecycle {
    await this.validatePurchase(c,p);
    const policy=await this.simulationPolicy(c,p.business_id);
    await this.ledger.terms(c,p,policy.id);
-   const old=(await c.query('SELECT * FROM checkout_sessions WHERE intent_id=$1',[id])).rows[0];
-   if(old){if(old.email!==email.toLowerCase())throw new ConflictException('Checkout email differs from original attempt');return {old,p};}
-   await c.query("INSERT INTO checkout_sessions(intent_id,email,state) VALUES($1,$2,'simulated')",[id,email.toLowerCase()]);
+   const previous=await c.query('SELECT state FROM checkout_sessions WHERE intent_id=$1',[id]);
+   // Only verified account contacts may receive a receipt. Rebind old pending
+   // sessions too, since their email may have been entered in a legacy client.
+   await c.query(`INSERT INTO checkout_sessions(intent_id,email,state)
+    VALUES($1,(SELECT lower(trim(email)) FROM auth_user WHERE id=$2 AND account_type='customer'
+      AND email_verified AND length(trim(email)) BETWEEN 3 AND 254),'simulated')
+    ON CONFLICT(intent_id) DO UPDATE SET email=excluded.email
+    WHERE checkout_sessions.state='simulated' AND checkout_sessions.email IS DISTINCT FROM excluded.email`,[id,who.subject]);
+   if(previous.rowCount)return {p};
    await this.ledger.event(c,'checkout',id,'simulation_pending',who.subject);return {p};
   });
   if(selected.paid)return {paymentIntentId:id,state:'succeeded',status:'succeeded',mode:'simulated',checkoutEnabled:false};
-  if(selected.old)return {paymentIntentId:id,state:selected.p.status,status:selected.p.status,mode:'simulated',checkoutEnabled:false};
   return {paymentIntentId:id,state:'pending',status:'pending',mode:'simulated',checkoutEnabled:false};
  }
  async initializeSelected(p:FinanceIntent,email:string,callback:string,actor:string){
