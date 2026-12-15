@@ -165,7 +165,7 @@ async function run(){
   const snapshot=resolve(__dirname,'../../../packages/api_contracts/openapi.json');
   const previous=JSON.parse(readFileSync(snapshot,'utf8')) as typeof doc;
   const activePathContracts=JSON.stringify(doc.paths);
-  const changedPaymentSchemas=new Set(['M5CheckoutResponse','PaymentStatusResponse','CaptureReconciliationResponse','PreparedOrderIntentResponse']);
+  const changedPaymentSchemas=new Set(['CalendarInput','ReservationTransition','ReservationView','SlotView','M5PolicyInput','M5HoldInput','M5CheckoutResponse','PaymentStatusResponse','CaptureReconciliationResponse','PreparedOrderIntentResponse']);
   // Permit reviewed auth, payment-simulation and onboarding contract changes.
   const onboarding=JSON.parse(JSON.stringify(doc.paths['/api/v1/business/onboarding']));
   delete onboarding.post.requestBody;

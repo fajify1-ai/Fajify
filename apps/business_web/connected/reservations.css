@@ -259,3 +259,6 @@
 .table-seats .seating p {margin-top:4px;font-size:13px}
 .table-seats .seating button {padding:8px 14px;min-height:44px}
 @media(max-width:380px){.table-calendar form{grid-template-columns:minmax(0,1fr)}}
+
+.table-calendar .special-day {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;border:1px solid #8885;border-radius:14px;padding:14px;align-items:end}
+.table-calendar .special-day input[type=checkbox] {width:24px;height:24px;accent-color:#d92d27}

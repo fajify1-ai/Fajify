@@ -4,6 +4,8 @@ const target=new URL('../routes.json',import.meta.url);
 const {paths}=JSON.parse(readFileSync(source,'utf8'));
 const rules=[];
 const adminRoutes=new Set([
+ 'GET /api/v1/admin/finance/business-policies',
+ 'POST /api/v1/admin/finance/businesses/{businessId}/policies',
  'GET /api/v1/admin/settings/maps',
  'POST /api/v1/admin/settings/maps',
  'GET /api/v1/admin/waitlist',

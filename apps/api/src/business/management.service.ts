@@ -7,7 +7,7 @@ export class ManagementService {
  constructor(@Inject(DATABASE_POOL)private readonly pool:Pool,@Inject(AccessService)private readonly access:AccessService){}
  private async transaction<T>(run:(c:PoolClient)=>Promise<T>):Promise<T>{
   const c=await this.pool.connect();try{await c.query('BEGIN');const value=await run(c);await c.query('COMMIT');return value;}
-  catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+  catch(e){await c.query('ROLLBACK');if((e as {code?:string}).code==='23P01')throw new ConflictException('This seating overlaps an existing time');throw e;}finally{c.release();}
  }
  private async audit(c:PoolClient,actor:string,type:string,id:string){await c.query('INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,$2,$3)',[actor,type,id]);}
  private async owner(c:PoolClient,actor:string,business:string,allowManager=false){

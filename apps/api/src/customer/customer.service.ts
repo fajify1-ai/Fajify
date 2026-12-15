@@ -47,12 +47,13 @@ export class CustomerService {
   const detail=await this.detail(id);
   if(detail.category==='service')await this.pool.query('SELECT refresh_table_calendar($1)',[id]);
   const result=await this.pool.query(`SELECT a.id,a.catalogue_id AS "catalogueId",a.starts_at AS "startsAt",
-   a.ends_at AS "endsAt",a.capacity-a.reserved AS remaining
-   FROM business_availability a JOIN customer_catalogue i ON i.id=a.catalogue_id AND i.business_id=a.business_id AND i.branch_id=a.branch_id
+   a.ends_at AS "endsAt",a.capacity-a.reserved AS remaining,seating_price(a.catalogue_id,a.starts_at)::text AS "priceMinor",
+   settings.min_party AS "minParty",least(settings.max_party,a.capacity) AS "maxParty"
+   FROM business_availability a JOIN business_catalogue settings ON settings.id=a.catalogue_id JOIN customer_catalogue i ON i.id=a.catalogue_id AND i.business_id=a.business_id AND i.branch_id=a.branch_id
    JOIN business_branches b ON b.id=a.branch_id AND b.business_id=a.business_id
    JOIN active_businesses m ON m.id=a.business_id
    WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved'
-   AND i.kind IN ('service','package') AND a.active AND a.starts_at>now() AND a.reserved<a.capacity
+   AND i.kind IN ('service','package') AND a.active AND a.starts_at>now() AND a.capacity-a.reserved>=settings.min_party
    AND (i.price_minor=0 OR a.starts_at>now()+COALESCE((SELECT hold_minutes FROM finance_policies WHERE business_id=a.business_id ORDER BY version DESC LIMIT 1),10)*interval '1 minute')
    ORDER BY a.starts_at,a.id LIMIT $2 OFFSET $3`,[id,input.limit+1,input.offset]);
   return page(result.rows,input);

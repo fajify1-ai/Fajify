@@ -11,6 +11,7 @@ type Resource = {
 };
 type Reservation = MerchantRow & {
   availability_id?: string;
+  checked_in_at?:string;
   guest_name?: string | null;
   paid?: boolean;
 };
@@ -34,11 +35,12 @@ const statuses = [
   'All',
   'confirmed',
   'checked_in',
+  'no_show',
   'completed',
   'cancelled',
 ] as const;
 const statusLabel = (status: string) =>
-  status === 'checked_in'
+  status === 'no_show' ? 'No-show' : status === 'checked_in'
     ? 'Checked in'
     : status.charAt(0).toUpperCase() + status.slice(1);
 export default function ReservationsView({
@@ -128,8 +130,10 @@ export default function ReservationsView({
       item = catalogue.find((item) => item.id === slot?.catalogue_id),
       status = row.status ?? 'unknown',
       name = row.guest_name?.trim() || 'Guest reservation';
+    const ended=!!slot?.ends_at&&Date.parse(slot.ends_at)<=Date.now();
+    const late=!!slot?.starts_at&&Date.parse(slot.starts_at)<(row.checked_in_at?Date.parse(row.checked_in_at):Date.now());
     return (
-      <article className="reservation-card reservation-booking" key={row.id}>
+      <article className="reservation-card reservation-booking"  key={row.id}>
         <div className="reservation-heading">
           <span className="reservation-avatar" aria-hidden="true">
             {Array.from(name)[0].toUpperCase()}
@@ -138,6 +142,8 @@ export default function ReservationsView({
             <h3>{name}</h3>
             <p>{item?.name ?? 'Booking details unavailable'}</p>
             <small>REF #{row.id}</small>
+            {status==='confirmed'&&late&&<p>{ended?'Seating ended · Verify attendance':'Late arrival · Check-in still open'}</p>}
+            {row.checked_in_at&&<p>{late?'Arrived late':'Checked in'} · {format(row.checked_in_at,{hour:'2-digit',minute:'2-digit'})}</p>}
             {row.paid&&<p>{status==='cancelled'?'Cancelled · Check refund status':'Payment confirmed'}</p>}
           </div>
           <span className={'reservation-status is-' + status}>
@@ -172,7 +178,7 @@ export default function ReservationsView({
         </div>
         <div className="reservation-actions">
           {(status === 'confirmed'
-            ? (row.paid ? ['checked_in'] : ['cancelled', 'checked_in'])
+            ? ended ? ['no_show'] : (row.paid ? ['checked_in'] : ['cancelled', 'checked_in'])
             : status === 'checked_in'
               ? ['completed']
               : []
@@ -184,9 +190,10 @@ export default function ReservationsView({
                     ? 'Cancel'
                     : next === 'checked_in'
                       ? 'Check in'
-                      : 'Mark done'
+                      : next==='no_show'?'Mark no-show':'Mark done'
                 }
                 run={async () => {
+                  if(next==='no_show'&&!window.confirm('Mark '+name+' as absent? This records attendance only.'))return;
                   if (
                     next === 'cancelled' &&
                     !window.confirm('Cancel the reservation for ' + name + '?')

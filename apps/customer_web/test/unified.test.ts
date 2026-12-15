@@ -139,6 +139,6 @@ test('connected original checkout excludes sample bank/card and ride workflows w
 
 test('connected original reservation calendar uses actual slots and price rather than the static September fixture',async()=>{
  const {default:Reservation}=await import('../webapp/screens/ReservationScreen');
- const html=renderToStaticMarkup(React.createElement(Reservation,{venueId:'real-offering',navigate(){},live:{slots:[{id:'real-slot',startsAt:'2027-01-18T10:00:00Z',remaining:3}],selectedSlot:'real-slot',selectSlot(){},guests:1,setGuests(){},price:'₦0.00',status:null,onContinue(){}}}));
- assert.match(html,/January 2027 18/);assert.match(html,/Number of guests/);assert.match(html,/₦0.00/);assert.doesNotMatch(html,/40,000/);assert.match(html,/<option value="0" selected="">Jan<\/option>/);assert.match(html,/<option selected="">2027<\/option>/);
+ const html=renderToStaticMarkup(React.createElement(Reservation,{venueId:'real-offering',navigate(){},live:{minGuests:1,maxGuests:3,slots:[{fee:'₦2,000',id:'real-slot',startsAt:'2027-01-18T10:00:00Z',remaining:3}],selectedSlot:'real-slot',selectSlot(){},guests:1,setGuests(){},price:'₦0.00',status:null,onContinue(){}}}));
+ assert.match(html,/₦2,000 each/);assert.doesNotMatch(html,/4 people/);assert.match(html,/January 2027 18/);assert.match(html,/Number of guests/);assert.match(html,/₦0.00/);assert.doesNotMatch(html,/40,000/);assert.match(html,/<option value="0" selected="">Jan<\/option>/);assert.match(html,/<option selected="">2027<\/option>/);
 });

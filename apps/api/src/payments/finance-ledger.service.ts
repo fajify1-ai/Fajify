@@ -68,7 +68,10 @@ export class FinanceLedger {
   if(!row){
    const policy=policyId?(await c.query('SELECT * FROM finance_policies WHERE id=$1 AND business_id=$2',[policyId,p.business_id])).rows[0]:await this.policy(c,p.business_id);
    if(!policy)throw new ConflictException('Invalid financial policy');
-   const split=splitCommission(minor(p.amount_minor),policy.commission_bps);
+   const amount=minor(p.amount_minor);
+   const fixed=policy.fixed_commission_minor==null?null:BigInt(policy.fixed_commission_minor);
+   const commission=fixed===null?splitCommission(amount,policy.commission_bps).commission:fixed>amount?amount:fixed;
+   const split={commission,merchant:amount-commission};
    await c.query('INSERT INTO payment_terms(intent_id,policy_id,commission_minor,merchant_minor) VALUES($1,$2,$3,$4)',[p.id,policy.id,split.commission.toString(),split.merchant.toString()]);
    row={...policy,policy_id:policy.id,commission_minor:split.commission.toString(),merchant_minor:split.merchant.toString(),allocated_at:null,resolution:'pending'};
   }return row;

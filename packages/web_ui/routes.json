@@ -555,6 +555,11 @@
     "audience": "business"
   },
   {
+    "path": "admin/finance/businesses/{businessId}/policies",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
     "path": "admin/finance/simulations",
     "method": "GET",
     "audience": "admin"
@@ -1068,5 +1073,15 @@
     "path": "businesses/{businessId}/branches/{branchId}/reservation-calendar",
     "method": "POST",
     "audience": "business"
+  },
+  {
+    "path": "customer/paid-holds/{id}/reschedule",
+    "method": "POST",
+    "audience": "customer"
+  },
+  {
+    "path": "admin/finance/business-policies",
+    "method": "GET",
+    "audience": "admin"
   }
 ]

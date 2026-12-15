@@ -4597,6 +4597,10 @@
                         "commissionBps": {
                           "type": "integer"
                         },
+                        "fixedCommissionMinor": {
+                          "type": "integer",
+                          "nullable": true
+                        },
                         "gatewayFeeBearer": {
                           "type": "string",
                           "enum": [
@@ -4632,6 +4636,7 @@
                         "id",
                         "version",
                         "commissionBps",
+                        "fixedCommissionMinor",
                         "gatewayFeeBearer",
                         "payoutFeeBearer",
                         "settlementDelayHours",
@@ -4981,6 +4986,10 @@
                       "commissionBps": {
                         "type": "integer"
                       },
+                      "fixedCommissionMinor": {
+                        "type": "integer",
+                        "nullable": true
+                      },
                       "gatewayFeeBearer": {
                         "type": "string",
                         "enum": [
@@ -5016,6 +5025,7 @@
                       "id",
                       "version",
                       "commissionBps",
+                      "fixedCommissionMinor",
                       "gatewayFeeBearer",
                       "payoutFeeBearer",
                       "settlementDelayHours",
@@ -5086,6 +5096,10 @@
                     "commissionBps": {
                       "type": "integer"
                     },
+                    "fixedCommissionMinor": {
+                      "type": "integer",
+                      "nullable": true
+                    },
                     "gatewayFeeBearer": {
                       "type": "string",
                       "enum": [
@@ -5121,6 +5135,7 @@
                     "id",
                     "version",
                     "commissionBps",
+                    "fixedCommissionMinor",
                     "gatewayFeeBearer",
                     "payoutFeeBearer",
                     "settlementDelayHours",
@@ -11998,6 +12013,211 @@
           "merchant-operations"
         ]
       }
+    },
+    "/api/v1/customer/paid-holds/{id}/reschedule": {
+      "post": {
+        "operationId": "M5CustomerController_reschedule_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveSeating"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Purchase, policy, capacity or financial state conflict; refresh before retry"
+          },
+          "503": {
+            "description": "Provider or signing configuration unavailable; an ambiguous provider write requires reconciliation"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "customer-finance"
+        ]
+      }
+    },
+    "/api/v1/admin/finance/business-policies": {
+      "get": {
+        "operationId": "M5AdminController_directory_v1",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Page size, 1–50; default 20",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "Zero-based row offset",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "policy": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "version": {
+                                "type": "integer"
+                              },
+                              "commissionBps": {
+                                "type": "integer"
+                              },
+                              "fixedCommissionMinor": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "gatewayFeeBearer": {
+                                "type": "string",
+                                "enum": [
+                                  "platform",
+                                  "merchant"
+                                ]
+                              },
+                              "payoutFeeBearer": {
+                                "type": "string",
+                                "enum": [
+                                  "platform",
+                                  "merchant"
+                                ]
+                              },
+                              "settlementDelayHours": {
+                                "type": "integer"
+                              },
+                              "refundWindowHours": {
+                                "type": "integer"
+                              },
+                              "cancellationCutoffMinutes": {
+                                "type": "integer"
+                              },
+                              "holdMinutes": {
+                                "type": "integer"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "version",
+                              "commissionBps",
+                              "fixedCommissionMinor",
+                              "gatewayFeeBearer",
+                              "payoutFeeBearer",
+                              "settlementDelayHours",
+                              "refundWindowHours",
+                              "cancellationCutoffMinutes",
+                              "holdMinutes",
+                              "createdAt"
+                            ],
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "nextOffset": {
+                      "type": "integer",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Financial state conflict; unresolved provider evidence blocks money movement"
+          },
+          "503": {
+            "description": "Provider unavailable; reconcile ambiguous writes before retry"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "finance-admin"
+        ]
+      }
     }
   },
   "info": {
@@ -12166,7 +12386,8 @@
             "enum": [
               "checked_in",
               "completed",
-              "cancelled"
+              "cancelled",
+              "no_show"
             ]
           }
         },
@@ -12682,6 +12903,15 @@
       "SlotView": {
         "type": "object",
         "properties": {
+          "priceMinor": {
+            "type": "string"
+          },
+          "minParty": {
+            "type": "number"
+          },
+          "maxParty": {
+            "type": "number"
+          },
           "id": {
             "type": "string"
           },
@@ -12784,7 +13014,8 @@
               "confirmed",
               "checked_in",
               "completed",
-              "cancelled"
+              "cancelled",
+              "no_show"
             ]
           },
           "createdAt": {
@@ -15322,6 +15553,9 @@
       "M5HoldInput": {
         "type": "object",
         "properties": {
+          "expectedAmountMinor": {
+            "type": "string"
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -15780,6 +16014,12 @@
       "M5PolicyInput": {
         "type": "object",
         "properties": {
+          "fixedCommissionMinor": {
+            "type": "number"
+          },
+          "expectedVersion": {
+            "type": "number"
+          },
           "commissionBps": {
             "type": "number",
             "minimum": 0,
@@ -18544,6 +18784,24 @@
       "CalendarInput": {
         "type": "object",
         "properties": {
+          "minParty": {
+            "type": "number"
+          },
+          "maxParty": {
+            "type": "number"
+          },
+          "advanceDays": {
+            "type": "number"
+          },
+          "weekendMinor": {
+            "type": "number"
+          },
+          "specialDates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpecialDate"
+            }
+          },
           "name": {
             "type": "string"
           },
@@ -18570,6 +18828,42 @@
           "opensMinute",
           "closesMinute",
           "duration"
+        ]
+      },
+      "SpecialDate": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "priceMinor": {
+            "type": "number"
+          },
+          "open": {
+            "type": "number"
+          },
+          "close": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "closed"
+        ]
+      },
+      "MoveSeating": {
+        "type": "object",
+        "properties": {
+          "availabilityId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "availabilityId"
         ]
       }
     }

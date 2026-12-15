@@ -27,7 +27,11 @@ export class SimulationPayoutInput {
  @ApiProperty({type:String,format:'uuid'}) @IsUUID() requestKey!:string;
  @ApiProperty({type:String}) @IsString() @Matches(/^[1-9][0-9]{0,15}$/) amountMinor!:string;
 }
+class MoveSeating {
+ @ApiProperty({type:String,format:'uuid'}) @IsUUID() availabilityId!:string;
+}
 export class M5HoldInput {
+ @ApiPropertyOptional({type:String}) @IsOptional() @Matches(/^[1-9][0-9]{0,15}$/) expectedAmountMinor?:string;
  @ApiProperty({enum:['reservation','ticket']}) @IsIn(['reservation','ticket']) kind!:'reservation'|'ticket';
  @ApiProperty({type:String,format:'uuid'}) @IsUUID() sourceId!:string;
  @ApiProperty({type:Number,minimum:1,maximum:50}) @IsInt() @Min(1) @Max(50) quantity!:number;
@@ -57,6 +61,8 @@ export class M5RefundInput {
  @ApiProperty({type:String}) @IsString() @Length(5,500) reason!:string;
 }
 export class M5PolicyInput {
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(0) @Max(9007199254740991) fixedCommissionMinor?:number;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(0) expectedVersion?:number;
  @ApiProperty({type:Number,minimum:0,maximum:10000}) @IsInt() @Min(0) @Max(10000) commissionBps!:number;
  @ApiProperty({enum:['platform','merchant']}) @IsIn(['platform','merchant']) gatewayFeeBearer!:'platform'|'merchant';
  @ApiProperty({enum:['platform','merchant']}) @IsIn(['platform','merchant']) payoutFeeBearer!:'platform'|'merchant';
@@ -153,6 +159,8 @@ export class M5CustomerController {
  hold(@Req()r:IdentityRequest,@Body(strict(M5HoldInput))i:M5HoldInput){return this.commerce.hold(r.identity,i);}
  @paginated() @Get('paid-holds') @Header('Cache-Control','no-store') @ApiOkResponse({type:M5HoldPage})
  async holds(@Req()r:IdentityRequest,@Query(strict(PageQuery))q:PageQuery){return page(await this.commerce.holds(r.identity.subject,q.limit+1,q.offset),q);}
+ @Post('paid-holds/:id/reschedule') @HttpCode(200) @ApiBody({type:MoveSeating}) @ApiParam({name:'id',format:'uuid'}) @ApiOkResponse({schema:schemas.id})
+ reschedule(@Req()r:IdentityRequest,@Param('id',new ParseUUIDPipe())id:string,@Body(strict(MoveSeating))i:MoveSeating){return this.commerce.reschedule(r.identity,id,i.availabilityId);}
  @Post('paid-holds/:id/cancellation') @UseGuards(FinanceEmptyBodyGuard) @ApiBody({required:false,schema:{type:'object',additionalProperties:false}}) @HttpCode(200) @ApiParam({name:'id',format:'uuid'}) @ApiOkResponse({type:M5HoldResponse})
  cancel(@Req()r:IdentityRequest,@Param('id',new ParseUUIDPipe())id:string){return this.commerce.cancel(r.identity,id);}
  @Post('payments/:id/checkout') @HttpCode(200) @Header('Cache-Control','no-store') @UseGuards(FinanceEmptyBodyGuard) @ApiBody({required:false,schema:{type:'object',additionalProperties:false}}) @ApiParam({name:'id',format:'uuid'}) @ApiOkResponse({type:M5CheckoutResponse})
@@ -203,6 +211,14 @@ export class M5MerchantController {
 @RequireAdminScope('finance.write')
 export class M5AdminController {
  constructor(@Inject(FinancialOperations)readonly finance:FinancialOperations,@Inject(FinanceLedger)readonly ledger:FinanceLedger,@Inject(CommerceLifecycle)readonly commerce:CommerceLifecycle,@Inject(PaymentsService)readonly payments:PaymentsService){}
+ @RequireAdminScope('finance.read') @paginated() @Get('business-policies') @Header('Cache-Control','no-store')
+ @ApiOkResponse({schema:{type:'object',properties:{items:{type:'array',items:{type:'object',properties:{id:{type:'string'},name:{type:'string'},status:{type:'string'},policy:{...schemas.policy,nullable:true}}}},nextOffset:{type:'integer',nullable:true}}}})
+ async directory(@Query(strict(PageQuery))q:PageQuery){
+  const result=await this.ledger.pool.query(`SELECT b.id,b.display_name AS name,b.status,to_jsonb(p) AS policy
+   FROM active_businesses b LEFT JOIN LATERAL (SELECT * FROM finance_policies WHERE business_id=b.id ORDER BY version DESC LIMIT 1) p ON true
+   ORDER BY lower(b.display_name),b.id LIMIT $1 OFFSET $2`,[q.limit+1,q.offset]);
+  return page(result.rows.map(row=>({...row,policy:this.finance.policyView(row.policy)})),q);
+ }
  @RequireAdminScope('finance.read') @paginated() @Get('businesses/:businessId/policies') @Header('Cache-Control','no-store') @ApiParam({name:'businessId',format:'uuid'}) @ApiOkResponse({schema:{type:'array',items:schemas.policy}})
  policies(@Param('businessId',new ParseUUIDPipe())b:string,@Query(strict(PageQuery))q:PageQuery){return this.finance.policies(b,q.limit,q.offset);}
  @RequireAdminScope('finance.read') @paginated() @Get('audit') @Header('Cache-Control','no-store') @ApiOkResponse({schema:schemas.audit})

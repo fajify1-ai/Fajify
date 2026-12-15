@@ -8,20 +8,25 @@ import {CommerceLifecycle} from './commerce-lifecycle.service';
 import {PaystackGateway} from './paystack.gateway';
 import {providerId} from './finance-provider';
 
-export type PolicyInput={commissionBps:number;gatewayFeeBearer:'platform'|'merchant';payoutFeeBearer:'platform'|'merchant';settlementDelayHours:number;refundWindowHours:number;cancellationCutoffMinutes:number;holdMinutes:number};
+export type PolicyInput={fixedCommissionMinor?:number;expectedVersion?:number;commissionBps:number;gatewayFeeBearer:'platform'|'merchant';payoutFeeBearer:'platform'|'merchant';settlementDelayHours:number;refundWindowHours:number;cancellationCutoffMinutes:number;holdMinutes:number};
 @Injectable()
 export class FinancialOperations {
  constructor(@Inject(FinanceLedger)readonly ledger:FinanceLedger,@Inject(CommerceLifecycle)readonly commerce:CommerceLifecycle,@Inject(PaystackGateway)readonly gateway:PaystackGateway){}
  async policy(actor:string,business:string,input:PolicyInput){
   business=business.toLowerCase();
+  if(input.fixedCommissionMinor!=null&&input.commissionBps!==0)throw new ConflictException('Choose one commission method');
   return this.ledger.tx(business,async c=>{
    if(!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Approved business required');
-   const row=(await c.query(`INSERT INTO finance_policies(business_id,commission_bps,gateway_fee_bearer,settlement_delay_hours,refund_window_hours,cancellation_cutoff_minutes,hold_minutes,approved_by,payout_fee_bearer,version)
-    SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE(max(version),0)+1 FROM finance_policies WHERE business_id=$1 RETURNING *`,[business,input.commissionBps,input.gatewayFeeBearer,input.settlementDelayHours,input.refundWindowHours,input.cancellationCutoffMinutes,input.holdMinutes,actor,input.payoutFeeBearer])).rows[0];
+   if(input.expectedVersion!=null){
+    const latest=await c.query('SELECT coalesce(max(version),0) AS version FROM finance_policies WHERE business_id=$1',[business]);
+    if(latest.rows[0].version!==input.expectedVersion)throw new ConflictException('Policy changed. Refresh before saving.');
+   }
+   const row=(await c.query(`INSERT INTO finance_policies(business_id,commission_bps,gateway_fee_bearer,settlement_delay_hours,refund_window_hours,cancellation_cutoff_minutes,hold_minutes,approved_by,payout_fee_bearer,fixed_commission_minor,version)
+    SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE(max(version),0)+1 FROM finance_policies WHERE business_id=$1 RETURNING *`,[business,input.commissionBps,input.gatewayFeeBearer,input.settlementDelayHours,input.refundWindowHours,input.cancellationCutoffMinutes,input.holdMinutes,actor,input.payoutFeeBearer,input.fixedCommissionMinor??null])).rows[0];
    await this.ledger.event(c,'policy',row.id,'approved',actor);return this.policyView(row);
   });
  }
- policyView(p:any){return p?{id:p.id,version:p.version,commissionBps:p.commission_bps,gatewayFeeBearer:p.gateway_fee_bearer,payoutFeeBearer:p.payout_fee_bearer,settlementDelayHours:p.settlement_delay_hours,refundWindowHours:p.refund_window_hours,cancellationCutoffMinutes:p.cancellation_cutoff_minutes,holdMinutes:p.hold_minutes,createdAt:p.created_at}:null;}
+ policyView(p:any){return p?{id:p.id,version:p.version,commissionBps:p.commission_bps,fixedCommissionMinor:p.fixed_commission_minor==null?null:Number(p.fixed_commission_minor),gatewayFeeBearer:p.gateway_fee_bearer,payoutFeeBearer:p.payout_fee_bearer,settlementDelayHours:p.settlement_delay_hours,refundWindowHours:p.refund_window_hours,cancellationCutoffMinutes:p.cancellation_cutoff_minutes,holdMinutes:p.hold_minutes,createdAt:p.created_at}:null;}
  async policies(business:string,limit:number,offset:number){return (await this.ledger.pool.query('SELECT * FROM finance_policies WHERE business_id=$1 ORDER BY version DESC LIMIT $2 OFFSET $3',[business,limit,offset])).rows.map(p=>this.policyView(p));}
  refundView(r:any){return {id:r.id,paymentIntentId:r.intent_id,amountMinor:String(r.amount_minor),status:r.state,reason:r.reason,createdAt:r.created_at};}
  async requestRefund(who:VerifiedIdentity,id:string,input:{requestKey:string;amountMinor:string;reason:string}){

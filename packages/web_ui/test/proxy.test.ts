@@ -165,6 +165,8 @@ test('Admin bridge exposes only reviewed admin workflows and preserves the stric
   ['admin/governance/approvals/history','GET'],
   ['admin/governance/approvals/00000000-0000-4000-8000-000000000000','GET'],
   ['business/onboarding/00000000-0000-4000-8000-000000000000/review','POST'],
+  ['admin/finance/business-policies','GET'],
+  ['admin/finance/businesses/00000000-0000-4000-8000-000000000000/policies','POST'],
   ['admin/finance/simulations','GET'],
   ['admin/finance/payments/00000000-0000-4000-8000-000000000000/simulation','POST'],
   ['admin/operations/overview','GET'],

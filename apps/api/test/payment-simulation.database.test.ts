@@ -210,7 +210,7 @@ test('failed order retries create one replacement and settle only that attempt',
 test('simulation defaults are isolated and never replace merchant terms',async()=>{
  const defaults=await operations.policies(business,10,0);
  assert.equal(defaults.length,1);
- assert.equal(defaults[0].commissionBps,0);
+ assert.equal(defaults[0].commissionBps,1000);assert.equal(defaults[0].refundWindowHours,24);
  await operations.policy('simulation-test-admin',business,policy);
  const next=await prepare();
  await payments.simulate('simulation-admin',next.id,'succeeded');
@@ -277,4 +277,91 @@ test('table calendar publishes Lagos hours, shares seats, preserves closures and
  assert.equal((await current()).reservationStatus,'checked_in');
  await merchant.reservationStatus(owner,business,branch,arrivalId,'completed');
  assert.equal((await current()).reservationStatus,'completed');
+ await operations.fulfilment();
+ const result=await admin.query('SELECT eligible_at=fulfilled_at AS immediate FROM payment_terms WHERE intent_id=$1',[visit.paymentIntentId]);
+ assert.equal(result.rows[0].immediate,true);
+});
+
+test('fixed fees are capped, existing terms stay immutable and stale policy edits fail',async()=>{
+ const prior=(await operations.policies(business,1,0))[0];
+ const fixed={...policy,commissionBps:0,fixedCommissionMinor:500,expectedVersion:prior.version};
+ await operations.policy('finance-admin',business,fixed);
+ await assert.rejects(()=>operations.policy('finance-admin',business,fixed),{status:409});
+ const first=await prepare();
+ await operations.policy('finance-admin',business,{...fixed,expectedVersion:prior.version+1,fixedCommissionMinor:20000});
+ const second=await prepare();
+ for(const [attempt,expected] of [[first,500],[second,12345]] as const){
+  await payments.simulate('system:checkout-simulator',attempt.id,'succeeded');
+  const terms=(await admin.query('SELECT commission_minor,merchant_minor FROM payment_terms WHERE intent_id=$1',[attempt.id])).rows[0];
+  assert.equal(Number(terms.commission_minor),expected);
+  assert.equal(Number(terms.merchant_minor),12345-expected);
+ }
+ await operations.policy('finance-admin',business,{...policy,commissionBps:1000,refundWindowHours:24,holdMinutes:10});
+});
+
+test('special dates, limits, move and cancellation use the correct seating and amount',async()=>{
+ const venue=(await merchant.createBranch(owner,business,{name:'Policy branch'})).id;
+ const date=(n:number)=>new Date(Date.now()+3600000+n*86400000).toISOString().slice(0,10);
+ const config={name:'Dinner',priceMinor:200000,capacity:5,opensMinute:600,closesMinute:840,duration:60,
+  minParty:2,maxParty:3,advanceDays:10,weekendMinor:250000,specialDates:[{date:date(1),closed:true},{date:date(2),closed:false,priceMinor:300000,open:660,close:780}]};
+ const {id}=await merchant.calendar(owner,business,venue,config);
+ const slots=async()=> (await customers.slots(id,{limit:50,offset:0})).items;
+ const list=await slots();
+ const day=(s:typeof list[number])=>new Date(s.startsAt).toISOString().slice(0,10);
+ assert.ok(!list.some(s=>day(s)===date(1)||day(s)>=date(10)));
+ const special=list.filter(s=>day(s)===date(2));
+ assert.equal(special.length,2);
+ assert.equal(special[0].priceMinor,'300000');
+ assert.ok(list.some(s=>s.priceMinor==='250000'));
+ const book=(quantity:number,expectedAmountMinor:string)=>commerce.hold(identity(customer),{kind:'reservation',sourceId:special[0].id,quantity,guestName:'Guest',requestKey:randomUUID(),expectedAmountMinor});
+ await assert.rejects(()=>book(1,'300000'),{status:409});
+ await assert.rejects(()=>book(4,'1200000'),{status:409});
+ await assert.rejects(()=>book(2,'400000'),{status:409});
+ const held=await book(2,'600000');
+ await pay(held.paymentIntentId);
+ const move=(target:string,who=customer)=>commerce.reschedule(identity(who),held.id,target);
+ await assert.rejects(()=>move(special[1].id,other),{status:404});
+ await assert.rejects(()=>move(list.find(s=>day(s)===date(3))!.id),{status:409});
+ await move(special[1].id);
+ await move(special[1].id);
+ assert.deepEqual((await slots()).filter(s=>day(s)===date(2)).map(s=>s.remaining),[5,3]);
+ const receipt=(await commerce.holds(customer,50,0)).find(h=>h.id===held.id)!;
+ assert.equal(receipt.availabilityId,special[1].id);
+ assert.equal((await merchant.reservations(owner,business,venue))[0].availability_id,special[1].id);
+ await assert.rejects(()=>merchant.reservationStatus(owner,business,venue,receipt.reservationId,'no_show'),{status:409});
+ await commerce.cancel(identity(customer),held.id);
+ assert.deepEqual((await slots()).filter(s=>day(s)===date(2)).map(s=>s.remaining),[5,5]);
+});
+
+test('attendance after the scheduled start distinguishes late arrivals from absences',async()=>{
+ const service=await merchant.createItem(owner,business,branch,{name:'Attendance',kind:'service',priceMinor:250000,published:true});
+ for(const minutes of [-120,-20]){
+  const slot=await merchant.createSlot(owner,business,branch,{catalogueId:service.id,capacity:4,
+   startsAt:new Date(Date.now()+minutes*60000).toISOString(),endsAt:new Date(Date.now()+(minutes+60)*60000).toISOString()});
+  await admin.query('UPDATE business_availability SET reserved=1 WHERE id=$1',[slot.id]);
+  const id=(await admin.query(`INSERT INTO business_reservations(business_id,branch_id,availability_id,customer_subject,guests,guest_name)
+   VALUES($1,$2,$3,$4,1,'Guest') RETURNING id`,[business,branch,slot.id,customer])).rows[0].id;
+  const status=minutes===-120?'no_show':'checked_in';
+  await merchant.reservationStatus(owner,business,branch,id,status);
+  const record=(await merchant.reservations(owner,business,branch)).find(row=>row.id===id);
+  assert.equal(record.status,status);
+  assert.equal(!!record.checked_in_at,status==='checked_in');
+ }
+});
+
+test('overlap is rejected and expiry releases held seats exactly once',async()=>{
+ const service=await merchant.createItem(owner,business,branch,{name:'Expiry test',kind:'service',priceMinor:250000,published:true});
+ const create=(minutes:number)=>merchant.createSlot(owner,business,branch,{catalogueId:service.id,capacity:4,
+  startsAt:new Date(Date.now()+minutes*60000).toISOString(),endsAt:new Date(Date.now()+(minutes+60)*60000).toISOString()});
+ const slot=await create(140);
+ await assert.rejects(()=>create(155),{status:409});
+ await operations.policy('finance-admin',business,{...policy,holdMinutes:1});
+ const held=await commerce.hold(identity(customer),{kind:'reservation',sourceId:slot.id,quantity:2,guestName:'Pending',requestKey:randomUUID()});
+ const remaining=async()=> (await customers.slots(service.id,{limit:50,offset:0})).items[0].remaining;
+ assert.equal(await remaining(),2);
+ await new Promise(resolve=>setTimeout(resolve,61000));
+ await commerce.expire();
+ await commerce.expire();
+ assert.equal(await remaining(),4);
+ assert.equal((await commerce.holds(customer,50,0)).find(h=>h.id===held.id)?.status,'expired');
 });

@@ -23,7 +23,7 @@ export class CommerceLifecycle {
   const policy=(await c.query(`INSERT INTO finance_policies
    (business_id,version,commission_bps,gateway_fee_bearer,payout_fee_bearer,settlement_delay_hours,
     refund_window_hours,cancellation_cutoff_minutes,hold_minutes,approved_by)
-   VALUES($1,1,0,'platform','platform',0,48,30,10,$2) RETURNING *`,[business,actor])).rows[0];
+   VALUES($1,1,1000,'platform','platform',0,24,30,10,$2) RETURNING *`,[business,actor])).rows[0];
   await this.ledger.event(c,'policy',policy.id,'simulation_defaults',actor);
   return policy;
  }
@@ -78,9 +78,16 @@ export class CommerceLifecycle {
     if(packageComponents.some(row=>!Number.isSafeInteger(row.quantity)||row.quantity<1||row.quantity>100000))
      throw new ConflictException('Package component quantity unavailable');
    }
-   const amount=minor((BigInt(item.price_minor)*multiplier).toString()),policy=await this.simulationPolicy(c,source.business_id);
+   let unit=item.price_minor;
+   if(item.kind==='service'){
+    if(input.quantity<item.min_party||input.quantity>item.max_party)throw new ConflictException('Choose a group within the reservation limits');
+    const slot=(await c.query('SELECT seating_price(catalogue_id,starts_at)::text AS price FROM business_availability WHERE id=$1 AND active FOR UPDATE',[input.sourceId])).rows[0];
+    if(!slot)throw new ConflictException('Seating unavailable');
+    unit=slot.price;
+   }
+   const amount=minor((BigInt(unit)*multiplier).toString()),policy=await this.simulationPolicy(c,source.business_id);
    if(input.expectedAmountMinor!==undefined&&amount.toString()!==input.expectedAmountMinor)
-    throw new ConflictException('Offering price changed; refresh the recommendation');
+    throw new ConflictException('Price changed. Refresh availability before booking.');
    const componentSlots:{id:string;quantity:number}[]=[];
    if(input.kind==='reservation'){
     const updated=await c.query("UPDATE business_availability SET reserved=reserved+$2 WHERE id=$1 AND active AND starts_at>now()+$3*interval '1 minute' AND reserved+$2<=capacity RETURNING id",[input.sourceId,input.quantity,policy.hold_minutes]);
@@ -117,13 +124,13 @@ export class CommerceLifecycle {
    await this.ledger.event(c,'hold',id,'created',who.subject);return this.holdProjection({...hold,amount_minor:amount.toString(),currency:'NGN'});
   });
  }
- holdProjection(h:any){return {id:h.id,branchName:h.branch_name,offeringName:h.offering_name,startsAt:h.starts_at,endsAt:h.ends_at,reservationStatus:h.reservation_status,paymentIntentId:h.intent_id,kind:h.kind,status:h.status,quantity:h.quantity,expiresAt:h.expires_at,reservationId:h.reservation_id,businessId:h.business_id,branchId:h.branch_id,catalogueId:h.catalogue_id,availabilityId:h.availability_id,guestName:h.guest_name,createdAt:h.created_at,amountMinor:h.amount_minor,currency:h.currency};}
+ holdProjection(h:any){return {id:h.id,branchName:h.branch_name,offeringName:h.offering_name,startsAt:h.starts_at,endsAt:h.ends_at,reservationStatus:h.reservation_status,paymentIntentId:h.intent_id,kind:h.kind,status:h.status,quantity:h.quantity,expiresAt:h.expires_at,reservationId:h.reservation_id,businessId:h.business_id,branchId:h.branch_id,catalogueId:h.catalogue_id,availabilityId:h.current_slot??h.availability_id,guestName:h.guest_name,createdAt:h.created_at,amountMinor:h.amount_minor,currency:h.currency};}
  async holds(subject:string,limit:number,offset:number){return (await this.ledger.pool.query(`SELECT h.*,p.amount_minor::text,p.currency,b.name AS branch_name,i.name AS offering_name,
-   a.starts_at,a.ends_at,r.status AS reservation_status
+   r.availability_id AS current_slot,a.starts_at,a.ends_at,r.status AS reservation_status
    FROM paid_holds h JOIN payment_intents p ON p.id=h.intent_id
    JOIN business_branches b ON b.id=h.branch_id JOIN business_catalogue i ON i.id=h.catalogue_id
-   LEFT JOIN business_availability a ON a.id=h.availability_id
    LEFT JOIN business_reservations r ON r.id=h.reservation_id AND r.customer_subject=h.customer_subject
+   LEFT JOIN business_availability a ON a.id=coalesce(r.availability_id,h.availability_id)
    WHERE h.customer_subject=$1 ORDER BY h.created_at DESC,h.id DESC LIMIT $2 OFFSET $3`,[subject,limit,offset])).rows.map(h=>this.holdProjection(h));}
  async releaseHold(c:PoolClient,h:any,status:'expired'|'cancelled'|'late'){
   if(h.status!=='held')return;
@@ -279,6 +286,38 @@ export class CommerceLifecycle {
    return {paymentIntentId:id,orderId:orderId.toLowerCase(),amountMinor:old.amount_minor,currency:old.currency,status:'pending',checkoutEnabled:false};
   });
  }
+ async reschedule(who:VerifiedIdentity,id:string,target:string){
+  const known=(await this.ledger.pool.query('SELECT business_id FROM paid_holds WHERE id=$1 AND customer_subject=$2',[id,who.subject])).rows[0];
+  if(!known)throw new NotFoundException('Booking unavailable');
+  return this.customers.withAccountTransaction(who,async c=>{
+   await this.ledger.lock(c,known.business_id);
+   const row=(await c.query(`SELECT r.id,r.availability_id,r.guests,h.catalogue_id,p.amount_minor::text,f.cancellation_cutoff_minutes AS cutoff
+    FROM paid_holds h JOIN business_reservations r ON r.id=h.reservation_id AND r.customer_subject=h.customer_subject
+    JOIN payment_intents p ON p.id=h.intent_id JOIN payment_terms t ON t.intent_id=p.id
+    JOIN finance_policies f ON f.id=t.policy_id JOIN customer_catalogue i ON i.id=h.catalogue_id
+    JOIN business_catalogue cfg ON cfg.id=i.id JOIN business_branches b ON b.id=h.branch_id AND b.active
+    JOIN active_businesses m ON m.id=b.business_id AND m.status='approved'
+    WHERE h.id=$1 AND h.customer_subject=$2 AND h.status='confirmed' AND r.status='confirmed'
+    AND i.active AND i.published AND i.kind='service' AND r.guests BETWEEN cfg.min_party AND cfg.max_party
+    AND p.status='succeeded' AND t.resolution='confirmed' AND t.fulfilled_at IS NULL
+    AND NOT EXISTS(SELECT FROM finance_refunds fr WHERE fr.intent_id=p.id AND fr.state NOT IN ('rejected','failed'))
+    FOR UPDATE OF r,h`,[id,who.subject])).rows[0];
+   if(!row)throw new ConflictException('Only confirmed, unused table reservations can be moved');
+   if(row.availability_id===target)return {id:row.id};
+   const slots=await c.query(`SELECT id,seating_price(catalogue_id,starts_at)*$3::bigint AS total
+    FROM business_availability WHERE catalogue_id=$1 AND id=ANY($2::uuid[])
+    AND starts_at>now()+$4*interval '1 minute' ORDER BY id FOR UPDATE`,[row.catalogue_id,[row.availability_id,target],row.guests,row.cutoff]);
+   if(slots.rowCount!==2)throw new ConflictException('Choose an available time before both cancellation cutoffs');
+   if(slots.rows.find(s=>s.id===target.toLowerCase())?.total!==row.amount_minor)throw new ConflictException('Choose a seating at the same price');
+   if(!(await c.query('UPDATE business_availability SET reserved=reserved+$2 WHERE id=$1 AND active AND reserved+$2<=capacity',[target,row.guests])).rowCount)
+    throw new ConflictException('Not enough seats at that time');
+   if(!(await c.query('UPDATE business_availability SET reserved=reserved-$2 WHERE id=$1 AND reserved>=$2',[row.availability_id,row.guests])).rowCount)
+    throw new ConflictException('Original reservation capacity unavailable');
+   await c.query('UPDATE business_reservations SET availability_id=$2,updated_at=now() WHERE id=$1',[row.id,target]);
+   await c.query("INSERT INTO outbox_events(event_type,payload) VALUES('business.reservation.rescheduled',$1)",[JSON.stringify({businessId:known.business_id,resourceId:row.id,previous:row.availability_id,availabilityId:target})]);
+   return {id:row.id};
+  });
+ }
  async cancel(who:VerifiedIdentity,id:string){
   const known=(await this.ledger.pool.query('SELECT intent_id,business_id FROM paid_holds WHERE id=$1 AND customer_subject=$2',[id,who.subject])).rows[0];if(!known)throw new NotFoundException('Hold not found');
   return this.customers.withAccountTransaction(who,async c=>{
@@ -288,6 +327,7 @@ export class CommerceLifecycle {
    if(h.status==='held'){await this.releaseHold(c,h,'cancelled');await this.ledger.event(c,'hold',id,'cancelled',who.subject);return this.holdProjection({...h,status:'cancelled'});}
    const policy=await this.ledger.terms(c,p);
    if(!(await c.query("SELECT 1 FROM payment_receipts WHERE intent_id=$1 AND verified_at+$2*interval '1 hour'>=now()",[p.id,policy.refund_window_hours])).rowCount)throw new ConflictException('Refund window closed; contact support');
+   if(h.reservation_id)h.availability_id=(await c.query('SELECT availability_id FROM business_reservations WHERE id=$1 FOR UPDATE',[h.reservation_id])).rows[0].availability_id;
    const allowed=h.kind==='ticket'?(await c.query("SELECT starts_at>now()+$2*interval '1 minute' AS allowed FROM business_event_config WHERE catalogue_id=$1",[h.catalogue_id,policy.cancellation_cutoff_minutes])).rows[0]?.allowed:(await c.query("SELECT starts_at>now()+$2*interval '1 minute' AS allowed FROM business_availability WHERE id=$1",[h.availability_id,policy.cancellation_cutoff_minutes])).rows[0]?.allowed;
    if(!allowed)throw new ConflictException('Cancellation cutoff passed; contact support');
    if(h.reservation_id){const r=(await c.query('SELECT status FROM business_reservations WHERE id=$1 FOR UPDATE',[h.reservation_id])).rows[0];if(r?.status!=='confirmed')throw new ConflictException('Reservation already in use');}
@@ -305,8 +345,8 @@ export class CommerceLifecycle {
    if(h.kind==='ticket'){
     const unused=await c.query("UPDATE issued_tickets SET state='revoked' WHERE hold_id=$1 AND state='issued' RETURNING id",[h.id]);
     await c.query('UPDATE ticket_inventory SET issued=issued-$2 WHERE catalogue_id=$1',[h.catalogue_id,unused.rowCount]);
-   }else{const result=await c.query("UPDATE business_reservations SET status='cancelled',updated_at=now() WHERE id=$1 AND status='confirmed' RETURNING id",[h.reservation_id]);if(result.rowCount){
-    await c.query('UPDATE business_availability SET reserved=reserved-$2 WHERE id=$1',[h.availability_id,h.quantity]);
+   }else{const result=await c.query("UPDATE business_reservations SET status='cancelled',updated_at=now() WHERE id=$1 AND status='confirmed' RETURNING id,availability_id",[h.reservation_id]);if(result.rowCount){
+    await c.query('UPDATE business_availability SET reserved=reserved-$2 WHERE id=$1',[result.rows[0].availability_id,h.quantity]);
     const components=await c.query<{availability_id:string;quantity:number}>(`
      SELECT availability_id,quantity FROM package_component_holds WHERE hold_id=$1 AND released_at IS NULL ORDER BY availability_id FOR UPDATE`,[h.id]);
     for(const component of components.rows){

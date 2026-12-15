@@ -53,7 +53,19 @@ class ItemInput{
  @ApiPropertyOptional({type:String}) @IsOptional() @Matches(/^[A-Z]{3}$/) currency?:string;
  @ApiPropertyOptional({type:Boolean}) @IsOptional() @IsBoolean() published?:boolean;
 }
+class SpecialDate {
+ @ApiProperty({type:String}) @Matches(/^\d{4}-\d{2}-\d{2}$/) @IsISO8601({strict:true}) date!:string;
+ @ApiProperty({type:Boolean}) @IsBoolean() closed!:boolean;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(1) @Max(9007199254740991) priceMinor?:number;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(0) @Max(1439) open?:number;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(1) @Max(1440) close?:number;
+}
 class CalendarInput {
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(1) @Max(50) minParty?:number;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(1) @Max(50) maxParty?:number;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(1) @Max(90) advanceDays?:number;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(1) @Max(9007199254740991) weekendMinor?:number;
+ @ApiPropertyOptional({type:()=>[SpecialDate]}) @IsOptional() @IsArray() @ArrayMaxSize(366) @ValidateNested({each:true}) @Type(()=>SpecialDate) specialDates?:SpecialDate[];
  @ApiProperty({type:String}) @IsString() @Length(2,160) name!:string;
  @ApiProperty({type:Number}) @IsInt() @Min(1) @Max(9007199254740991) priceMinor!:number;
  @ApiProperty({type:Number}) @IsInt() @Min(1) @Max(1000000) capacity!:number;
@@ -86,7 +98,7 @@ class PickupProof {
  @ApiProperty({type:String}) @Matches(/^[A-F0-9]{16}$/) code!:string;
 }
 class OrderTransition { @ApiProperty({enum:['accepted','preparing','ready','fulfilled','cancelled']}) @IsIn(['accepted','preparing','ready','fulfilled','cancelled']) status!:'accepted'|'preparing'|'ready'|'fulfilled'|'cancelled'; }
-class ReservationTransition { @ApiProperty({enum:['checked_in','completed','cancelled']}) @IsIn(['checked_in','completed','cancelled']) status!:'checked_in'|'completed'|'cancelled'; }
+class ReservationTransition { @ApiProperty({enum:['checked_in','completed','cancelled','no_show']}) @IsIn(['checked_in','completed','cancelled','no_show']) status!:'checked_in'|'completed'|'cancelled'|'no_show'; }
 type Request={identity:VerifiedIdentity};
 @ApiTags('merchant-operations') @ApiBearerAuth('session')
 @Controller({path:'businesses/:businessId',version:'1'})

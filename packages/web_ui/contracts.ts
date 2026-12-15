@@ -3949,6 +3949,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer/paid-holds/{id}/reschedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["M5CustomerController_reschedule_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/finance/business-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["M5AdminController_directory_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3994,7 +4026,7 @@ export interface components {
         };
         ReservationTransition: {
             /** @enum {string} */
-            status: "checked_in" | "completed" | "cancelled";
+            status: "checked_in" | "completed" | "cancelled" | "no_show";
         };
         OrderLine: {
             catalogueId: string;
@@ -4124,6 +4156,9 @@ export interface components {
             customerOrderEnabled: boolean;
         };
         SlotView: {
+            priceMinor?: string;
+            minParty?: number;
+            maxParty?: number;
             id: string;
             catalogueId: string;
             /** Format: date-time */
@@ -4151,7 +4186,7 @@ export interface components {
             guests: number;
             guestName: string | null;
             /** @enum {string} */
-            status: "confirmed" | "checked_in" | "completed" | "cancelled";
+            status: "confirmed" | "checked_in" | "completed" | "cancelled" | "no_show";
             /** Format: date-time */
             createdAt: string;
         };
@@ -4790,6 +4825,7 @@ export interface components {
             checkoutEnabled: false;
         };
         M5HoldInput: {
+            expectedAmountMinor?: string;
             /** @enum {string} */
             kind: "reservation" | "ticket";
             /** Format: uuid */
@@ -4920,6 +4956,8 @@ export interface components {
             outcome: "succeeded" | "failed" | "cancelled";
         };
         M5PolicyInput: {
+            fixedCommissionMinor?: number;
+            expectedVersion?: number;
             commissionBps: number;
             /** @enum {string} */
             gatewayFeeBearer: "platform" | "merchant";
@@ -5638,12 +5676,28 @@ export interface components {
             amountMinor: string;
         };
         CalendarInput: {
+            minParty?: number;
+            maxParty?: number;
+            advanceDays?: number;
+            weekendMinor?: number;
+            specialDates?: components["schemas"]["SpecialDate"][];
             name: string;
             priceMinor: number;
             capacity: number;
             opensMinute: number;
             closesMinute: number;
             duration: number;
+        };
+        SpecialDate: {
+            date: string;
+            closed: boolean;
+            priceMinor?: number;
+            open?: number;
+            close?: number;
+        };
+        MoveSeating: {
+            /** Format: uuid */
+            availabilityId: string;
         };
     };
     responses: never;
@@ -8359,6 +8413,7 @@ export interface operations {
                             id: string;
                             version: number;
                             commissionBps: number;
+                            fixedCommissionMinor: number | null;
                             /** @enum {string} */
                             gatewayFeeBearer: "platform" | "merchant";
                             /** @enum {string} */
@@ -8489,6 +8544,7 @@ export interface operations {
                         id: string;
                         version: number;
                         commissionBps: number;
+                        fixedCommissionMinor: number | null;
                         /** @enum {string} */
                         gatewayFeeBearer: "platform" | "merchant";
                         /** @enum {string} */
@@ -8543,6 +8599,7 @@ export interface operations {
                         id: string;
                         version: number;
                         commissionBps: number;
+                        fixedCommissionMinor: number | null;
                         /** @enum {string} */
                         gatewayFeeBearer: "platform" | "merchant";
                         /** @enum {string} */
@@ -12590,6 +12647,110 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    M5CustomerController_reschedule_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveSeating"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            /** @description Purchase, policy, capacity or financial state conflict; refresh before retry */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Provider or signing configuration unavailable; an ambiguous provider write requires reconciliation */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    M5AdminController_directory_v1: {
+        parameters: {
+            query?: {
+                /** @description Page size, 1–50; default 20 */
+                limit?: number;
+                /** @description Zero-based row offset */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items?: {
+                            id?: string;
+                            name?: string;
+                            status?: string;
+                            policy?: {
+                                /** Format: uuid */
+                                id: string;
+                                version: number;
+                                commissionBps: number;
+                                fixedCommissionMinor: number | null;
+                                /** @enum {string} */
+                                gatewayFeeBearer: "platform" | "merchant";
+                                /** @enum {string} */
+                                payoutFeeBearer: "platform" | "merchant";
+                                settlementDelayHours: number;
+                                refundWindowHours: number;
+                                cancellationCutoffMinutes: number;
+                                holdMinutes: number;
+                                /** Format: date-time */
+                                createdAt: string;
+                            } | null;
+                        }[];
+                        nextOffset?: number | null;
+                    };
+                };
+            };
+            /** @description Financial state conflict; unresolved provider evidence blocks money movement */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Provider unavailable; reconcile ambiguous writes before retry */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
