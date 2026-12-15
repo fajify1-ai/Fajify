@@ -4594,6 +4594,15 @@
                         "version": {
                           "type": "integer"
                         },
+                        "cancellationBps": {
+                          "type": "integer"
+                        },
+                        "missedPlatformBps": {
+                          "type": "integer"
+                        },
+                        "missedBusinessBps": {
+                          "type": "integer"
+                        },
                         "commissionBps": {
                           "type": "integer"
                         },
@@ -4635,6 +4644,9 @@
                       "required": [
                         "id",
                         "version",
+                        "cancellationBps",
+                        "missedPlatformBps",
+                        "missedBusinessBps",
                         "commissionBps",
                         "fixedCommissionMinor",
                         "gatewayFeeBearer",
@@ -4983,6 +4995,15 @@
                       "version": {
                         "type": "integer"
                       },
+                      "cancellationBps": {
+                        "type": "integer"
+                      },
+                      "missedPlatformBps": {
+                        "type": "integer"
+                      },
+                      "missedBusinessBps": {
+                        "type": "integer"
+                      },
                       "commissionBps": {
                         "type": "integer"
                       },
@@ -5024,6 +5045,9 @@
                     "required": [
                       "id",
                       "version",
+                      "cancellationBps",
+                      "missedPlatformBps",
+                      "missedBusinessBps",
                       "commissionBps",
                       "fixedCommissionMinor",
                       "gatewayFeeBearer",
@@ -5093,6 +5117,15 @@
                     "version": {
                       "type": "integer"
                     },
+                    "cancellationBps": {
+                      "type": "integer"
+                    },
+                    "missedPlatformBps": {
+                      "type": "integer"
+                    },
+                    "missedBusinessBps": {
+                      "type": "integer"
+                    },
                     "commissionBps": {
                       "type": "integer"
                     },
@@ -5134,6 +5167,9 @@
                   "required": [
                     "id",
                     "version",
+                    "cancellationBps",
+                    "missedPlatformBps",
+                    "missedBusinessBps",
                     "commissionBps",
                     "fixedCommissionMinor",
                     "gatewayFeeBearer",
@@ -12137,6 +12173,15 @@
                               "version": {
                                 "type": "integer"
                               },
+                              "cancellationBps": {
+                                "type": "integer"
+                              },
+                              "missedPlatformBps": {
+                                "type": "integer"
+                              },
+                              "missedBusinessBps": {
+                                "type": "integer"
+                              },
                               "commissionBps": {
                                 "type": "integer"
                               },
@@ -12178,6 +12223,9 @@
                             "required": [
                               "id",
                               "version",
+                              "cancellationBps",
+                              "missedPlatformBps",
+                              "missedBusinessBps",
                               "commissionBps",
                               "fixedCommissionMinor",
                               "gatewayFeeBearer",
@@ -12387,7 +12435,7 @@
               "checked_in",
               "completed",
               "cancelled",
-              "no_show"
+              "missed_order"
             ]
           }
         },
@@ -13015,7 +13063,7 @@
               "checked_in",
               "completed",
               "cancelled",
-              "no_show"
+              "missed_order"
             ]
           },
           "createdAt": {
@@ -13128,6 +13176,10 @@
       "OrderDetail": {
         "type": "object",
         "properties": {
+          "cancellationPenaltyMinor": {
+            "type": "string",
+            "nullable": true
+          },
           "id": {
             "type": "string"
           },
@@ -13179,6 +13231,10 @@
       "OrderView": {
         "type": "object",
         "properties": {
+          "cancellationPenaltyMinor": {
+            "type": "string",
+            "nullable": true
+          },
           "id": {
             "type": "string"
           },
@@ -15606,6 +15662,18 @@
             "nullable": true,
             "format": "date-time"
           },
+          "penaltyMinor": {
+            "type": "string"
+          },
+          "refundMinor": {
+            "type": "string"
+          },
+          "businessPenaltyMinor": {
+            "type": "string"
+          },
+          "cancellationKind": {
+            "type": "string"
+          },
           "reservationStatus": {
             "type": "string",
             "nullable": true
@@ -16014,6 +16082,21 @@
       "M5PolicyInput": {
         "type": "object",
         "properties": {
+          "cancellationBps": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "missedPlatformBps": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "missedBusinessBps": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
           "fixedCommissionMinor": {
             "type": "number"
           },

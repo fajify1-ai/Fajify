@@ -2,17 +2,22 @@
 import {useEffect,useState} from 'react';
 import {adminRequest,type AdminPage} from '../../lib/admin-api';
 
-type Policy={version:number;commissionBps:number;fixedCommissionMinor:number|null;holdMinutes:number;
+type Policy={cancellationBps:number;missedPlatformBps:number;missedBusinessBps:number;version:number;commissionBps:number;fixedCommissionMinor:number|null;holdMinutes:number;
  cancellationCutoffMinutes:number;refundWindowHours:number;settlementDelayHours:number;
  gatewayFeeBearer:string;payoutFeeBearer:string};
 type Business={id:string;name:string;status:string;policy:Policy|null};
 const defaults:Policy={version:0,commissionBps:1000,fixedCommissionMinor:null,holdMinutes:10,
- cancellationCutoffMinutes:30,refundWindowHours:24,settlementDelayHours:0,gatewayFeeBearer:'platform',payoutFeeBearer:'platform'};
+ cancellationBps:1000,missedPlatformBps:500,missedBusinessBps:500,cancellationCutoffMinutes:0,refundWindowHours:0,settlementDelayHours:0,gatewayFeeBearer:'platform',payoutFeeBearer:'platform'};
 const input='w-full min-w-0 rounded-lg border bg-background p-2 text-sm';
+const penalties=[
+ ['cancellationBps','Advance cancellation · Fajify (%)'],
+ ['missedPlatformBps','Missed Order · Fajify (%)'],
+ ['missedBusinessBps','Missed Order · Business (%)'],
+] as const;
 const fields=[
  ['holdMinutes','Payment hold (minutes)',1,30],
  ['cancellationCutoffMinutes','Cancellation cutoff (minutes before start)',0,525600],
- ['refundWindowHours','Refund window (hours from payment)',0,8760],
+
  ['settlementDelayHours','Delay after fulfilment (hours)',0,8760],
 ] as const;
 function fee(p:Policy){
@@ -57,7 +62,10 @@ export default function BusinessPolicies(){
      const data=new FormData(event.currentTarget),fixed=data.get('method')==='fixed';
      const amount=Math.round(Number(data.get('fee'))*100);
      if(!Number.isSafeInteger(amount)||(!fixed&&amount>10000)){setMessage('Use a valid amount or a percentage between 0 and 100.');return;}
-     const body={expectedVersion:policy.version,commissionBps:fixed?0:amount,...(fixed?{fixedCommissionMinor:amount}:{}),
+     const rate=(key:string)=>Math.round(Number(data.get(key))*100);
+     const missedBusinessBps=rate('missedBusinessBps'),missedPlatformBps=rate('missedPlatformBps');
+     if(missedBusinessBps+missedPlatformBps>10000){setMessage('Combined Missed Order shares cannot exceed 100%.');return;}
+     const body={refundWindowHours:0,cancellationBps:rate('cancellationBps'),missedBusinessBps,missedPlatformBps,expectedVersion:policy.version,commissionBps:fixed?0:amount,...(fixed?{fixedCommissionMinor:amount}:{}),
       gatewayFeeBearer:policy.gatewayFeeBearer,payoutFeeBearer:policy.payoutFeeBearer,
       ...Object.fromEntries(fields.map(([key])=>[key,Number(data.get(key))]))};
      if(!window.confirm('Save these terms for '+business.name+' with a commission of '+(fixed?'₦'+amount/100:amount/100+'%')+' per payment?'))return;
@@ -72,8 +80,10 @@ export default function BusinessPolicies(){
       <label>Commission method<select className={input} name="method" defaultValue={policy.fixedCommissionMinor==null?'percent':'fixed'}>
        <option value="percent">Percentage (%)</option><option value="fixed">Fixed per payment (₦)</option></select></label>
       <label>Commission<input className={input} name="fee" required type="number" min="0" step="0.01" defaultValue={(policy.fixedCommissionMinor??policy.commissionBps)/100}/></label>
+      {penalties.map(([key,label])=><label key={key}>{label}<input className={input} name={key} type="number" required min="0" max="100" step="0.01" defaultValue={policy[key]/100}/></label>)}
       {fields.map(([key,title,min,max])=><label key={key}>{title}<input className={input} type="number" required name={key} min={min} max={max} defaultValue={policy[key]}/></label>)}
      </div>
+     <p className="text-sm text-muted-foreground">Each percentage applies to the original payment. Cancellation replaces commission. For a Missed Order, funds stay on hold until the customer reschedules at the same price or cancels. Cancellation returns the balance. Zero cutoff allows cancellation until the scheduled start.</p>
      <p className="text-sm text-muted-foreground">Fixed fees are capped at the payment amount. A settlement delay of zero means immediate eligibility after fulfilment.</p>
      <button className="rounded-lg bg-primary px-4 py-2 text-primary-foreground" disabled={busy}>{busy?'Saving…':'Save policy'}</button>
     </form>}

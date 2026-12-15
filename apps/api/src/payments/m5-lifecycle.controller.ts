@@ -61,6 +61,10 @@ export class M5RefundInput {
  @ApiProperty({type:String}) @IsString() @Length(5,500) reason!:string;
 }
 export class M5PolicyInput {
+ @ApiPropertyOptional({type:Number,minimum:0,maximum:10000}) @IsOptional() @IsInt() @Min(0) @Max(10000) cancellationBps?:number;
+ @ApiPropertyOptional({type:Number,minimum:0,maximum:10000}) @IsOptional() @IsInt() @Min(0) @Max(10000) missedPlatformBps?:number;
+ @ApiPropertyOptional({type:Number,minimum:0,maximum:10000}) @IsOptional() @IsInt() @Min(0) @Max(10000) missedBusinessBps?:number;
+
  @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(0) @Max(9007199254740991) fixedCommissionMinor?:number;
  @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(0) expectedVersion?:number;
  @ApiProperty({type:Number,minimum:0,maximum:10000}) @IsInt() @Min(0) @Max(10000) commissionBps!:number;
@@ -95,6 +99,10 @@ class M5HoldResponse {
  @ApiPropertyOptional({type:String}) offeringName?:string;
  @ApiPropertyOptional({type:String,nullable:true,format:'date-time'}) startsAt?:string|null;
  @ApiPropertyOptional({type:String,nullable:true,format:'date-time'}) endsAt?:string|null;
+ @ApiPropertyOptional({type:String}) penaltyMinor?:string;
+ @ApiPropertyOptional({type:String}) refundMinor?:string;
+ @ApiPropertyOptional({type:String}) businessPenaltyMinor?:string;
+ @ApiPropertyOptional({type:String}) cancellationKind?:string;
  @ApiPropertyOptional({type:String,nullable:true}) reservationStatus?:string|null;
  @ApiProperty({type:String,format:'uuid'}) id!:string;
  @ApiProperty({type:String,format:'uuid'}) paymentIntentId!:string;

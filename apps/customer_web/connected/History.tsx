@@ -9,10 +9,13 @@ import type {Schema} from '@faji/web-ui/types';
 export default function History({navigate,payment,review}:{navigate:NavigateFn;payment:(hold:Schema<'M5HoldResponse'>,refresh:()=>void)=>ReactNode;review:(resource:string)=>ReactNode}){
  const reservations=usePages<Schema<'ReservationPage'>>('customer/reservations'),orders=usePages<Schema<'OrderPage'>>('customer/orders'),holds=usePages<Schema<'M5HoldPage'>>('customer/paid-holds'),tickets=usePages<Schema<'M5TicketPage'>>('customer/tickets');
  const items:HistoryCard[]=[
-  ...(reservations.data?.items??[]).filter(row=>!holds.data?.items.some(hold=>hold.reservationId===row.id)).map(row=>({id:row.id,name:`Reservation · ${row.guests} guests`,venue:`Branch ${row.branchId}`,date:`Created ${new Date(row.createdAt).toLocaleString()}`,price:'See reservation record',status:row.status,type:'reservation',group:['completed','no_show'].includes(row.status)?'Completed' as const:row.status==='cancelled'?'Cancelled' as const:'Upcoming' as const,reference:row.id,qrToken:row.status==='confirmed'?'fajify:reservation:'+row.id:undefined,actions:<>{row.status==='confirmed'&&<small>Check in from 30 minutes before your visit until the booking ends.</small>}{row.status==='confirmed'&&<Action label="Cancel reservation" run={()=>platform(`customer/reservations/${row.id}/cancellation`,{})} onSuccess={reservations.reload}/ >}{row.status==='completed'&&review(`reservations/${row.id}`)}</>})),
-  ...(orders.data?.items??[]).map(row=>({id:row.id,name:'Order',venue:`Branch ${row.branchId}`,date:`Created ${new Date(row.createdAt).toLocaleString()}`,price:money(row.totalMinor,row.currency),status:row.status,type:'food',group:'Orders' as const,reference:row.id,actions:<>{row.status==='fulfilled'&&review(`orders/${row.id}`)}<OrderPickup total={money(row.totalMinor,row.currency)} key={row.id} id={row.id} status={row.status}/></>})),
+  ...(reservations.data?.items??[]).filter(row=>!holds.data?.items.some(hold=>hold.reservationId===row.id)).map(row=>({id:row.id,name:`Reservation · ${row.guests} guests`,venue:`Branch ${row.branchId}`,date:`Created ${new Date(row.createdAt).toLocaleString()}`,price:'See reservation record',status:row.status==='missed_order'?'Missed Order':row.status,type:'reservation',group:row.status==='missed_order'?'Missed' as const:row.status==='completed'?'Completed' as const:row.status==='cancelled'?'Cancelled' as const:'Upcoming' as const,reference:row.id,qrToken:row.status==='confirmed'?'fajify:reservation:'+row.id:undefined,actions:<>{row.status==='confirmed'&&<small>Check in from 30 minutes before your visit until the booking ends.</small>}{row.status==='confirmed'&&<Action label="Cancel reservation" run={()=>platform(`customer/reservations/${row.id}/cancellation`,{})} onSuccess={reservations.reload}/ >}{row.status==='completed'&&review(`reservations/${row.id}`)}</>})),
+  ...(orders.data?.items??[]).map(row=>({id:row.id,name:'Order',venue:`Branch ${row.branchId}`,date:`Created ${new Date(row.createdAt).toLocaleString()}`,price:money(row.totalMinor,row.currency),status:row.status,type:'food',group:'Orders' as const,reference:row.id,actions:<>{row.status==='fulfilled'&&review(`orders/${row.id}`)}<OrderCancellation order={row} refresh={orders.reload}/><OrderPickup total={money(row.totalMinor,row.currency)} key={row.id} id={row.id} status={row.status}/></>})),
   ...(holds.data?.items??[]).map((row):HistoryCard=>{
    const status=row.reservationStatus??row.status;
+   const missed=status==='missed_order';
+   const quote=row.penaltyMinor!=null&&row.refundMinor!=null?
+    'Penalty '+money(row.penaltyMinor,row.currency)+' · Refund '+money(row.refundMinor,row.currency):null;
    const cancelled=['expired','cancelled','late'].includes(status);
    const refresh=()=>{holds.reload();reservations.reload();tickets.reload();};
    const time=(instant:string)=>new Date(instant).toLocaleTimeString('en-NG',{timeZone:'Africa/Lagos',hour:'2-digit',minute:'2-digit'});
@@ -21,15 +24,18 @@ export default function History({navigate,payment,review}:{navigate:NavigateFn;p
    return {
     id:row.id,name:(row.offeringName??(row.kind==='ticket'?'Event ticket':'Reservation'))+' · '+row.quantity+(row.kind==='ticket'?' tickets':row.quantity===1?' guest':' guests'),
     venue:row.branchName??'Branch '+row.branchId,date,price:row.amountMinor?money(row.amountMinor,row.currency):'View payment status',
-    status:status==='no_show'?'No-show':status==='checked_in'?'Checked in':status,type:row.reservationId?'reservation':'hold',
-    group:cancelled?'Cancelled':['completed','no_show'].includes(status)?'Completed':'Upcoming',reference:row.reservationId??row.id,
+    status:status==='missed_order'?'Missed Order':status==='checked_in'?'Checked in':status,type:row.reservationId?'reservation':'hold',
+    group:cancelled?'Cancelled':missed?'Missed':status==='completed'?'Completed':'Upcoming',reference:row.reservationId??row.id,
     qrToken:status==='confirmed'&&row.reservationId?'fajify:reservation:'+row.reservationId:undefined,
     actions:<>
      {status==='confirmed'&&row.reservationId&&<p>Check-in opens 30 minutes before your visit and closes at the end of your seating.</p>}
       {payment(row,refresh)}
-     {status==='confirmed'&&row.reservationId&&row.kind==='reservation'&&<MoveBooking row={row} refresh={refresh}/>}
-     {row.kind==='reservation'&&['held','confirmed'].includes(status)&&<Action label={status==='held'?'Release hold':'Cancel reservation'} run={async()=>{
-      if(window.confirm(status==='held'?'Release these seats?':'Cancel this reservation and request a refund under the booking terms?')){
+     {missed&&<p>Your payment is on hold. Reschedule at the same price with no penalty, or cancel under the terms below.</p>}
+     {row.cancellationKind&&<p>Simulated cancellation processed · {quote}</p>}
+     {(status==='confirmed'||missed)&&row.reservationId&&row.kind==='reservation'&&<MoveBooking row={row} refresh={refresh}/>}
+     {(missed||status==='confirmed')&&quote&&<p>If you cancel · {quote}</p>}
+     {(status==='held'||((missed||status==='confirmed')&&quote))&&<Action label={status==='held'?'Release hold':'Cancel and refund'} run={async()=>{
+      if(window.confirm(status==='held'?'Release these seats?':'Cancel this purchase? '+quote)){
        await platform('customer/paid-holds/'+row.id+'/cancellation',{});
        refresh();
       }
@@ -47,14 +53,14 @@ export default function History({navigate,payment,review}:{navigate:NavigateFn;p
 function MoveBooking({row,refresh}:{row:Schema<'M5HoldResponse'>;refresh:()=>void}){
  const [expanded,toggle]=useState(false),[target,select]=useState('');
  const offering=useResource<Schema<'OfferingDetail'>>(expanded?'discovery/offerings/'+row.catalogueId:null);
- const slots=usePages<Schema<'SlotPage'>>(expanded&&offering.data?.category==='service'?'discovery/offerings/'+row.catalogueId+'/availability':null,false,50);
- const choices=slots.data?.items.filter(slot=>slot.id!==row.availabilityId&&slot.remaining>=row.quantity&&slot.priceMinor&&String(BigInt(slot.priceMinor)*BigInt(row.quantity))===row.amountMinor)??[];
+ const slots=usePages<Schema<'SlotPage'>>(expanded&&offering.data?'discovery/offerings/'+row.catalogueId+'/availability':null,false,50);
+ const choices=slots.data?.items.filter(slot=>slot.id!==row.availabilityId&&slot.remaining>=row.quantity&&slot.priceMinor&&String(BigInt(slot.priceMinor)*BigInt(offering.data?.package?.pricingModel==="per_group"?1:row.quantity))===row.amountMinor)??[];
  return <div className="faji-stack">
-  <button className="faji-outline" aria-expanded={expanded} onClick={()=>toggle(!expanded)}>{expanded?'Keep current time':'Reschedule'}</button>
+  <button className="faji-outline" aria-expanded={expanded} onClick={()=>toggle(!expanded)}>{expanded?'Close rescheduling':'Reschedule'}</button>
   {expanded&&<>
    <State loading={offering.loading} error={offering.error} retry={offering.reload}/>
-   {offering.data&&offering.data.category!=='service'&&<p>Only table reservations can be moved.</p>}
-   {offering.data?.category==='service'&&<>
+   <p>For a different price, cancel this booking first and make a new one. The cancellation penalty applies.</p>
+   {offering.data&&<>
    <State loading={slots.loading} error={slots.error} retry={slots.reload}/>
    <label>Same-price seating (Lagos)
     <select value={target} onChange={event=>select(event.target.value)}>
@@ -70,5 +76,18 @@ function MoveBooking({row,refresh}:{row:Schema<'M5HoldResponse'>;refresh:()=>voi
    }}/>
    </>}
   </>}
+ </div>;
+}
+
+export function OrderCancellation({order,refresh}:{order:Schema<'OrderView'>;refresh:()=>void}){
+ if(order.cancellationPenaltyMinor==null)return null;
+ const refund=String(BigInt(order.totalMinor)-BigInt(order.cancellationPenaltyMinor));
+ const quote='Penalty '+money(order.cancellationPenaltyMinor,order.currency)+' · Refund '+money(refund,order.currency);
+ return <div className="faji-stack">
+  <p>{order.status==='cancelled'?'Simulated cancellation processed':'If you cancel'} · {quote}</p>
+  {order.status==='placed'&&<Action label="Cancel and refund" run={async()=>{
+   if(!window.confirm('Cancel this order? '+quote))return;
+   await platform('customer/orders/'+order.id+'/cancellation',{});refresh();
+  }}/>}
  </div>;
 }

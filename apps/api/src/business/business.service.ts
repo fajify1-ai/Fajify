@@ -1,3 +1,5 @@
+import {holdMissedPayment} from '../payments/cancellation';
+import {FinanceLedger} from '../payments/finance-ledger.service';
 import {requireArrival} from '../business/arrival';
 import {createHash} from 'node:crypto';
 import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException} from '@nestjs/common';
@@ -5,9 +7,9 @@ import {Pool,PoolClient} from 'pg';
 import {DATABASE_POOL} from '../tokens';
 import {AccessService} from '../auth/access.service';
 type OrderState='placed'|'accepted'|'preparing'|'ready'|'fulfilled'|'cancelled';
-type ReservationState='no_show'|'confirmed'|'checked_in'|'completed'|'cancelled';
+type ReservationState='missed_order'|'confirmed'|'checked_in'|'completed'|'cancelled';
 const orderNext:Record<OrderState,readonly OrderState[]>={placed:['accepted','cancelled'],accepted:['preparing','cancelled'],preparing:['ready','cancelled'],ready:['fulfilled','cancelled'],fulfilled:[],cancelled:[]};
-const reservationNext:Record<ReservationState,readonly ReservationState[]>={no_show:[],confirmed:['checked_in','cancelled','no_show'],checked_in:['completed'],completed:[],cancelled:[]};
+const reservationNext:Record<ReservationState,readonly ReservationState[]>={missed_order:[],confirmed:['checked_in','cancelled','missed_order'],checked_in:['completed'],completed:[],cancelled:[]};
 @Injectable()
 export class BusinessService {
  constructor(@Inject(DATABASE_POOL)private readonly pool:Pool,@Inject(AccessService)private readonly access:AccessService){}
@@ -251,11 +253,14 @@ export class BusinessService {
  }
  async reservationStatus(subject:string,businessId:string,branchId:string,id:string,to:ReservationState){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId);
+   const ledger=new FinanceLedger(this.pool);
+   if(to==='missed_order')await ledger.lock(c,businessId);
    const previous=await c.query<{status:ReservationState;guests:number;availability_id:string}>('SELECT status,guests,availability_id FROM business_reservations WHERE id=$1 AND business_id=$2 AND branch_id=$3 FOR UPDATE',[id,businessId,branchId]);
    if(!previous.rowCount)throw new NotFoundException('Reservation not found');
    const from=previous.rows[0];if(!reservationNext[from.status].includes(to))throw new ConflictException('Illegal reservation transition');
-   if(to==='no_show'&&!(await c.query('SELECT 1 FROM business_availability WHERE id=$1 AND ends_at<=clock_timestamp() FOR SHARE',[from.availability_id])).rowCount)
-    throw new ConflictException('Mark a no-show only after the seating ends');
+   if(to==='missed_order'&&!(await c.query('SELECT 1 FROM business_availability WHERE id=$1 AND ends_at<=clock_timestamp() FOR SHARE',[from.availability_id])).rowCount)
+    throw new ConflictException('Mark a Missed Order only after the seating ends');
+   if(to==='missed_order')await holdMissedPayment(c,ledger,id,subject);
    if(to==='checked_in')await requireArrival(c,from.availability_id);
    if(to==='cancelled'){
     const paid=await c.query(`

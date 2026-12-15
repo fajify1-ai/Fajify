@@ -98,7 +98,7 @@ class PickupProof {
  @ApiProperty({type:String}) @Matches(/^[A-F0-9]{16}$/) code!:string;
 }
 class OrderTransition { @ApiProperty({enum:['accepted','preparing','ready','fulfilled','cancelled']}) @IsIn(['accepted','preparing','ready','fulfilled','cancelled']) status!:'accepted'|'preparing'|'ready'|'fulfilled'|'cancelled'; }
-class ReservationTransition { @ApiProperty({enum:['checked_in','completed','cancelled','no_show']}) @IsIn(['checked_in','completed','cancelled','no_show']) status!:'checked_in'|'completed'|'cancelled'|'no_show'; }
+class ReservationTransition { @ApiProperty({enum:['checked_in','completed','cancelled','missed_order']}) @IsIn(['checked_in','completed','cancelled','missed_order']) status!:'checked_in'|'completed'|'cancelled'|'missed_order'; }
 type Request={identity:VerifiedIdentity};
 @ApiTags('merchant-operations') @ApiBearerAuth('session')
 @Controller({path:'businesses/:businessId',version:'1'})

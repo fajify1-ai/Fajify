@@ -8,12 +8,13 @@ import {CommerceLifecycle} from './commerce-lifecycle.service';
 import {PaystackGateway} from './paystack.gateway';
 import {providerId} from './finance-provider';
 
-export type PolicyInput={fixedCommissionMinor?:number;expectedVersion?:number;commissionBps:number;gatewayFeeBearer:'platform'|'merchant';payoutFeeBearer:'platform'|'merchant';settlementDelayHours:number;refundWindowHours:number;cancellationCutoffMinutes:number;holdMinutes:number};
+export type PolicyInput={cancellationBps?:number;missedPlatformBps?:number;missedBusinessBps?:number;fixedCommissionMinor?:number;expectedVersion?:number;commissionBps:number;gatewayFeeBearer:'platform'|'merchant';payoutFeeBearer:'platform'|'merchant';settlementDelayHours:number;refundWindowHours:number;cancellationCutoffMinutes:number;holdMinutes:number};
 @Injectable()
 export class FinancialOperations {
  constructor(@Inject(FinanceLedger)readonly ledger:FinanceLedger,@Inject(CommerceLifecycle)readonly commerce:CommerceLifecycle,@Inject(PaystackGateway)readonly gateway:PaystackGateway){}
  async policy(actor:string,business:string,input:PolicyInput){
   business=business.toLowerCase();
+  if((input.missedPlatformBps??500)+(input.missedBusinessBps??500)>10000)throw new ConflictException('Missed Order shares cannot exceed 100%');
   if(input.fixedCommissionMinor!=null&&input.commissionBps!==0)throw new ConflictException('Choose one commission method');
   return this.ledger.tx(business,async c=>{
    if(!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Approved business required');
@@ -21,12 +22,12 @@ export class FinancialOperations {
     const latest=await c.query('SELECT coalesce(max(version),0) AS version FROM finance_policies WHERE business_id=$1',[business]);
     if(latest.rows[0].version!==input.expectedVersion)throw new ConflictException('Policy changed. Refresh before saving.');
    }
-   const row=(await c.query(`INSERT INTO finance_policies(business_id,commission_bps,gateway_fee_bearer,settlement_delay_hours,refund_window_hours,cancellation_cutoff_minutes,hold_minutes,approved_by,payout_fee_bearer,fixed_commission_minor,version)
-    SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE(max(version),0)+1 FROM finance_policies WHERE business_id=$1 RETURNING *`,[business,input.commissionBps,input.gatewayFeeBearer,input.settlementDelayHours,input.refundWindowHours,input.cancellationCutoffMinutes,input.holdMinutes,actor,input.payoutFeeBearer,input.fixedCommissionMinor??null])).rows[0];
+   const row=(await c.query(`INSERT INTO finance_policies(business_id,commission_bps,gateway_fee_bearer,settlement_delay_hours,refund_window_hours,cancellation_cutoff_minutes,hold_minutes,approved_by,payout_fee_bearer,fixed_commission_minor,cancellation_bps,missed_platform_bps,missed_business_bps,version)
+    SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,COALESCE(max(version),0)+1 FROM finance_policies WHERE business_id=$1 RETURNING *`,[business,input.commissionBps,input.gatewayFeeBearer,input.settlementDelayHours,input.refundWindowHours,input.cancellationCutoffMinutes,input.holdMinutes,actor,input.payoutFeeBearer,input.fixedCommissionMinor??null,input.cancellationBps??1000,input.missedPlatformBps??500,input.missedBusinessBps??500])).rows[0];
    await this.ledger.event(c,'policy',row.id,'approved',actor);return this.policyView(row);
   });
  }
- policyView(p:any){return p?{id:p.id,version:p.version,commissionBps:p.commission_bps,fixedCommissionMinor:p.fixed_commission_minor==null?null:Number(p.fixed_commission_minor),gatewayFeeBearer:p.gateway_fee_bearer,payoutFeeBearer:p.payout_fee_bearer,settlementDelayHours:p.settlement_delay_hours,refundWindowHours:p.refund_window_hours,cancellationCutoffMinutes:p.cancellation_cutoff_minutes,holdMinutes:p.hold_minutes,createdAt:p.created_at}:null;}
+ policyView(p:any){return p?{id:p.id,version:p.version,cancellationBps:p.cancellation_bps,missedPlatformBps:p.missed_platform_bps,missedBusinessBps:p.missed_business_bps,commissionBps:p.commission_bps,fixedCommissionMinor:p.fixed_commission_minor==null?null:Number(p.fixed_commission_minor),gatewayFeeBearer:p.gateway_fee_bearer,payoutFeeBearer:p.payout_fee_bearer,settlementDelayHours:p.settlement_delay_hours,refundWindowHours:p.refund_window_hours,cancellationCutoffMinutes:p.cancellation_cutoff_minutes,holdMinutes:p.hold_minutes,createdAt:p.created_at}:null;}
  async policies(business:string,limit:number,offset:number){return (await this.ledger.pool.query('SELECT * FROM finance_policies WHERE business_id=$1 ORDER BY version DESC LIMIT $2 OFFSET $3',[business,limit,offset])).rows.map(p=>this.policyView(p));}
  refundView(r:any){return {id:r.id,paymentIntentId:r.intent_id,amountMinor:String(r.amount_minor),status:r.state,reason:r.reason,createdAt:r.created_at};}
  async requestRefund(who:VerifiedIdentity,id:string,input:{requestKey:string;amountMinor:string;reason:string}){
@@ -37,6 +38,7 @@ export class FinancialOperations {
    if(prior){if(prior.amount_minor!==input.amountMinor||prior.reason!==input.reason.trim())throw new ConflictException('Refund retry conflict');return this.refundView(prior);}
    if(p.status!=='succeeded')throw new ConflictException('Verified capture required');
    const policy=await this.ledger.terms(c,p);
+   if((await c.query('SELECT 1 FROM paid_holds WHERE intent_id=$1 UNION ALL SELECT 1 FROM finance_order_links WHERE intent_id=$1',[id])).rowCount)throw new ConflictException('Cancel the booking to request a refund');
    if(!(await c.query("SELECT 1 FROM payment_receipts WHERE intent_id=$1 AND verified_at+($2*interval '1 hour')>=now()",[id,policy.refund_window_hours])).rowCount)throw new ConflictException('Refund window closed; contact support');
    const remaining=BigInt(p.amount_minor)-await this.ledger.refundReserved(c,id),amount=minor(input.amountMinor);
    if(amount>remaining)throw new ConflictException('Refund exceeds remaining payment');
@@ -48,6 +50,8 @@ export class FinancialOperations {
  }
  async adminRefund(actor:string,id:string,input:{requestKey:string;amountMinor:string;reason:string}){
   return this.ledger.intentTx(id,async(c,p)=>{
+   if((await c.query('SELECT FROM payment_terms WHERE intent_id=$1 AND (cancellation_kind IS NOT NULL OR missed_hold_id IS NOT NULL)',[id])).rowCount)
+    throw new ConflictException('Cancellation terms already apply to this purchase');
    if(p.status!=='succeeded'||minor(input.amountMinor)>BigInt(p.amount_minor))throw new ConflictException('Invalid refund');
    const old=(await c.query('SELECT *,amount_minor::text FROM finance_refunds WHERE intent_id=$1 AND request_key=$2',[id,input.requestKey])).rows[0];
    if(old){if(old.amount_minor!==input.amountMinor||old.reason!==input.reason.trim())throw new ConflictException('Refund retry conflict');return this.refundView(old);}
@@ -157,25 +161,25 @@ export class FinancialOperations {
   const rows=kind==='order'?(await this.ledger.pool.query('SELECT intent_id FROM finance_order_links WHERE order_id=$1',[resource])).rows:(await this.ledger.pool.query('SELECT intent_id FROM paid_holds WHERE reservation_id=$1',[resource])).rows;
   for(const row of rows)await this.ledger.intentTx(row.intent_id,async(c,p)=>{
    if(p.status!=='succeeded')return;
-   const terms=(await c.query('SELECT resolution FROM payment_terms WHERE intent_id=$1',[p.id])).rows[0];if(terms?.resolution==='refund_required')return;
+   const terms=(await c.query('SELECT resolution,cancellation_kind FROM payment_terms WHERE intent_id=$1',[p.id])).rows[0];if(terms?.cancellation_kind||terms?.resolution==='refund_required')return;
    await this.commerce.revoke(c,p);await this.ledger.fullRefund(c,p,'Purchased resource was cancelled before fulfilment');
   });
  }
  async candidates(c:PoolClient,business:string,limit=100,simulation=false){
-  const rows=(await c.query(`SELECT p.*,p.amount_minor::text,
+  const rows=(await c.query(`SELECT p.*,p.amount_minor::text,t.penalty_business,
    COALESCE((SELECT sum(i.amount_minor) FROM settlement_items i JOIN settlement_batches b ON b.id=i.batch_id WHERE i.intent_id=p.id AND b.state='succeeded'),0)::text AS paid_out,t.merchant_minor::text,t.commission_minor::text,t.recovered_minor::text,f.gateway_fee_bearer,fee.amount_minor::text AS fee_minor,
    COALESCE((SELECT sum(r.amount_minor) FROM finance_refunds r WHERE r.intent_id=p.id AND r.state IN ('approved','submitting','pending','processed','uncertain')),0)::text AS refunds,
    COALESCE((SELECT sum((part->>'amount')::bigint) FROM finance_refunds r,jsonb_array_elements(r.funding) part WHERE r.intent_id=p.id AND r.state IN ('approved','submitting','pending','processed','uncertain') AND part->>'account'='platform_revenue'),0)::text AS refund_commission,
    COALESCE((SELECT sum(COALESCE(d.resolved_amount_minor,d.amount_minor)) FROM finance_disputes d WHERE d.intent_id=p.id AND d.state='lost'),0)::text AS lost,
    COALESCE((SELECT sum((part->>'amount')::bigint) FROM finance_disputes d,jsonb_array_elements(COALESCE(d.resolved_funding,d.funding)) part WHERE d.intent_id=p.id AND d.state='lost' AND part->>'account'='platform_revenue'),0)::text AS lost_commission
    FROM payment_intents p JOIN payment_terms t ON t.intent_id=p.id JOIN finance_policies f ON f.id=t.policy_id JOIN payment_fees fee ON fee.intent_id=p.id
-   WHERE p.business_id=$1 AND (NOT $3::boolean OR (p.execution_mode='simulated' AND p.environment='test')) AND p.status='succeeded' AND t.allocated_at IS NOT NULL AND t.eligible_at<=now() AND t.resolution='confirmed'
+   WHERE p.business_id=$1 AND (NOT $3::boolean OR (p.execution_mode='simulated' AND p.environment='test')) AND p.status='succeeded' AND t.allocated_at IS NOT NULL AND t.eligible_at<=now() AND (t.resolution='confirmed' OR (t.resolution='cancelled' AND t.penalty_business>0))
    AND NOT EXISTS(SELECT 1 FROM settlement_claims s WHERE s.intent_id=p.id)
    AND NOT EXISTS(SELECT 1 FROM finance_refunds r WHERE r.intent_id=p.id AND r.state='requested')
    AND NOT EXISTS(SELECT 1 FROM finance_disputes d WHERE d.intent_id=p.id AND d.state='open')
    AND NOT EXISTS(SELECT 1 FROM finance_reconciliation_cases x WHERE x.intent_id=p.id AND x.state='open')
    ORDER BY p.id LIMIT $2 FOR UPDATE OF p`,[business,limit,simulation])).rows;
-  return rows.map(p=>({...p,net:BigInt(p.merchant_minor)-BigInt(p.paid_out)-(p.gateway_fee_bearer==='merchant'?BigInt(p.fee_minor):0n)-BigInt(p.refunds)+BigInt(p.refund_commission)-BigInt(p.lost)+BigInt(p.lost_commission)-BigInt(p.recovered_minor)})).filter(p=>p.net>0n);
+  return rows.map(p=>({...p,net:(p.penalty_business!=null?BigInt(p.penalty_business):BigInt(p.merchant_minor)-(p.gateway_fee_bearer==='merchant'?BigInt(p.fee_minor):0n)-BigInt(p.refunds)+BigInt(p.refund_commission))-BigInt(p.paid_out)-BigInt(p.lost)+BigInt(p.lost_commission)-BigInt(p.recovered_minor)})).filter(p=>p.net>0n);
  }
  async batch(actor:string,business:string,recipientId:string,key:string){
   business=business.toLowerCase();
@@ -341,7 +345,7 @@ export class FinancialOperations {
   if(p.status!=='succeeded')return false;
   await this.ledger.intentTx(id,async(c,current)=>{
    await this.ledger.fee(c,current,d.fees??undefined);
-   const t=(await c.query('SELECT resolution FROM payment_terms WHERE intent_id=$1',[id])).rows[0];if(t?.resolution==='confirmed')await this.ledger.allocate(c,current);
+   const t=(await c.query('SELECT resolution,cancellation_kind FROM payment_terms WHERE intent_id=$1',[id])).rows[0];if(t?.resolution==='confirmed')await this.ledger.allocate(c,current);
    if(['reversed','refunded'].includes(d.status)){
     const accounted=BigInt((await c.query("SELECT (COALESCE((SELECT sum(amount_minor) FROM finance_refunds WHERE intent_id=$1 AND state='processed'),0)+COALESCE((SELECT sum(resolved_amount_minor) FROM finance_disputes WHERE intent_id=$1 AND state='lost'),0))::text AS total",[id])).rows[0].total);
     if(accounted<BigInt(p.amount_minor))await this.ledger.case(c,id,'unaccounted_provider_reversal',providerId(d.id));
@@ -420,7 +424,7 @@ export class FinancialOperations {
   business=business.toLowerCase();
   return this.commerce.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.commerce.merchant(c,who.subject,business,undefined,true);
    const payable=await this.ledger.balance(c,'merchant_payable:'+business),receivable=await this.ledger.balance(c,'merchant_recoverable:'+business);
-   const payments=(await c.query(`SELECT p.id,p.amount_minor::text,p.status,t.commission_minor::text,t.merchant_minor::text,t.resolution,t.eligible_at,
+   const payments=(await c.query(`SELECT p.id,p.amount_minor::text,p.status,CASE WHEN t.missed_hold_id IS NULL THEN coalesce(t.penalty_platform,t.commission_minor)::text ELSE '0' END AS commission_minor,CASE WHEN t.missed_hold_id IS NULL THEN coalesce(t.penalty_business,t.merchant_minor)::text ELSE '0' END AS merchant_minor,CASE WHEN t.missed_hold_id IS NOT NULL THEN 'missed_order' ELSE t.resolution END AS resolution,t.eligible_at,
     f.amount_minor::text AS gateway_fee_minor FROM payment_intents p LEFT JOIN payment_terms t ON t.intent_id=p.id LEFT JOIN payment_fees f ON f.intent_id=p.id
     WHERE p.business_id=$1 ORDER BY p.created_at DESC,p.id DESC LIMIT $2 OFFSET $3`,[business,limit,offset])).rows;
    const batches=(await c.query('SELECT id,business_id,amount_minor::text,recovered_minor::text,state,created_at FROM settlement_batches WHERE business_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3',[business,limit,offset])).rows.map(b=>this.batchView(b));

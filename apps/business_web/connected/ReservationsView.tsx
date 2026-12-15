@@ -35,12 +35,12 @@ const statuses = [
   'All',
   'confirmed',
   'checked_in',
-  'no_show',
+  'missed_order',
   'completed',
   'cancelled',
 ] as const;
 const statusLabel = (status: string) =>
-  status === 'no_show' ? 'No-show' : status === 'checked_in'
+  status === 'missed_order' ? 'Missed Order' : status === 'checked_in'
     ? 'Checked in'
     : status.charAt(0).toUpperCase() + status.slice(1);
 export default function ReservationsView({
@@ -144,7 +144,7 @@ export default function ReservationsView({
             <small>REF #{row.id}</small>
             {status==='confirmed'&&late&&<p>{ended?'Seating ended · Verify attendance':'Late arrival · Check-in still open'}</p>}
             {row.checked_in_at&&<p>{late?'Arrived late':'Checked in'} · {format(row.checked_in_at,{hour:'2-digit',minute:'2-digit'})}</p>}
-            {row.paid&&<p>{status==='cancelled'?'Cancelled · Check refund status':'Payment confirmed'}</p>}
+            {row.paid&&<p>{status==='missed_order'?'Payment held · Awaiting customer decision':status==='cancelled'?'Cancelled · Check refund status':'Payment confirmed'}</p>}
           </div>
           <span className={'reservation-status is-' + status}>
             {statusLabel(status)}
@@ -178,7 +178,7 @@ export default function ReservationsView({
         </div>
         <div className="reservation-actions">
           {(status === 'confirmed'
-            ? ended ? ['no_show'] : (row.paid ? ['checked_in'] : ['cancelled', 'checked_in'])
+            ? ended ? ['missed_order'] : (row.paid ? ['checked_in'] : ['cancelled', 'checked_in'])
             : status === 'checked_in'
               ? ['completed']
               : []
@@ -190,10 +190,10 @@ export default function ReservationsView({
                     ? 'Cancel'
                     : next === 'checked_in'
                       ? 'Check in'
-                      : next==='no_show'?'Mark no-show':'Mark done'
+                      : next==='missed_order'?'Mark Missed Order':'Mark done'
                 }
                 run={async () => {
-                  if(next==='no_show'&&!window.confirm('Mark '+name+' as absent? This records attendance only.'))return;
+                  if(next==='missed_order'&&!window.confirm('Mark '+name+' as a Missed Order? Paid funds stay on hold until the customer chooses to reschedule or cancel.'))return;
                   if (
                     next === 'cancelled' &&
                     !window.confirm('Cancel the reservation for ' + name + '?')

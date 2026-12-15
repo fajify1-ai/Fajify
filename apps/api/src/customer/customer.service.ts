@@ -1,3 +1,5 @@
+import {FinanceLedger} from '../payments/finance-ledger.service';
+import {settleCancellation} from '../payments/cancellation';
 import {createHash,randomBytes} from 'node:crypto';
 import {BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException} from '@nestjs/common';
 import {Pool, type PoolClient} from 'pg';
@@ -213,7 +215,13 @@ export class CustomerService {
   return {...result.rows[0],items:items.rows};
  }
  async orders(subject:string,input:PageQuery){
-  const result=await this.pool.query(`SELECT ${order} FROM business_orders WHERE customer_subject=$1
+  const result=await this.pool.query(`SELECT ${order},
+   (SELECT coalesce(t.penalty_platform,floor(p.amount_minor::numeric*f.cancellation_bps/10000)::bigint)::text
+    FROM finance_order_links l JOIN payment_intents p ON p.id=l.intent_id
+    JOIN payment_terms t ON t.intent_id=p.id JOIN finance_policies f ON f.id=t.policy_id
+    WHERE l.order_id=business_orders.id AND p.status='succeeded' AND p.customer_subject=$1
+    AND (business_orders.status='placed' OR t.cancellation_kind IS NOT NULL) LIMIT 1) AS "cancellationPenaltyMinor"
+   FROM business_orders WHERE customer_subject=$1
    ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`,[subject,input.limit+1,input.offset]);return page(result.rows,input);
  }
  async orderPayment(subject:string,id:string){
@@ -241,10 +249,17 @@ export class CustomerService {
  }
  async cancelOrder(identity:VerifiedIdentity,id:string){
   return this.withAccountTransaction(identity,async c=>{
+   const known=(await c.query('SELECT business_id FROM business_orders WHERE id=$1 AND customer_subject=$2',[id,identity.subject])).rows[0];
+   if(!known)throw new NotFoundException('Order not found');
+   const ledger=new FinanceLedger(this.pool);
+   await ledger.lock(c,known.business_id);
    const current=await c.query('SELECT status,business_id FROM business_orders WHERE id=$1 AND customer_subject=$2 FOR UPDATE',[id,identity.subject]);
    if(!current.rowCount)throw new NotFoundException('Order not found');
    if(current.rows[0].status==='cancelled')return this.order(c,identity.subject,id);
    if(current.rows[0].status!=='placed')throw new ConflictException('Cancellation closes when merchant accepts the order');
+   const paid=(await c.query(`SELECT p.* FROM finance_order_links l JOIN payment_intents p ON p.id=l.intent_id
+    WHERE l.order_id=$1 AND p.status='succeeded' AND p.customer_subject=$2 FOR UPDATE OF p`,[id,identity.subject])).rows[0];
+   if(paid)await settleCancellation(c,ledger,paid,false,identity.subject);
    await c.query("UPDATE business_orders SET status='cancelled',updated_at=now() WHERE id=$1",[id]);
    await c.query('INSERT INTO outbox_events(event_type,payload) VALUES($1,$2)',['business.order.cancelled',JSON.stringify({businessId:current.rows[0].business_id,resourceId:id,source:'customer'})]);
    return this.order(c,identity.subject,id);

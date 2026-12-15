@@ -64,7 +64,7 @@ export class FinanceLedger {
   if(!row)throw new ConflictException('An approved financial policy is required');return row;
  }
  async terms(c:PoolClient,p:FinanceIntent,policyId?:string){
-  let row=(await c.query('SELECT t.*,f.gateway_fee_bearer,f.settlement_delay_hours,f.refund_window_hours,f.cancellation_cutoff_minutes,f.hold_minutes FROM payment_terms t JOIN finance_policies f ON f.id=t.policy_id WHERE t.intent_id=$1',[p.id])).rows[0];
+  let row=(await c.query('SELECT t.*,f.cancellation_bps,f.missed_platform_bps,f.missed_business_bps,f.gateway_fee_bearer,f.settlement_delay_hours,f.refund_window_hours,f.cancellation_cutoff_minutes,f.hold_minutes FROM payment_terms t JOIN finance_policies f ON f.id=t.policy_id WHERE t.intent_id=$1',[p.id])).rows[0];
   if(!row){
    const policy=policyId?(await c.query('SELECT * FROM finance_policies WHERE id=$1 AND business_id=$2',[policyId,p.business_id])).rows[0]:await this.policy(c,p.business_id);
    if(!policy)throw new ConflictException('Invalid financial policy');

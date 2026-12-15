@@ -187,7 +187,7 @@ async function run(){
    }else if(name==='M5HoldResponse'){
     const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
     const old=JSON.parse(JSON.stringify(schema));
-    for(const field of ['startsAt','endsAt','branchName','offeringName','reservationStatus']){
+    for(const field of ['startsAt','endsAt','branchName','offeringName','reservationStatus','penaltyMinor','businessPenaltyMinor','refundMinor','cancellationKind']){
      if(current.properties[field]?.type!=='string'||current.required.includes(field))throw new Error('Booking detail must remain optional: '+field);
      delete current.properties[field];delete old.properties[field];
     }

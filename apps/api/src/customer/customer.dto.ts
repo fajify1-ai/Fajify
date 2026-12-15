@@ -77,7 +77,7 @@ export class ReservationView {
   @ApiProperty({type:String}) availabilityId!:string;
   @ApiProperty({type:Number}) guests!:number;
   @ApiProperty({type:String, nullable:true}) guestName!:string|null;
-  @ApiProperty({enum:['confirmed','checked_in','completed','cancelled','no_show']}) status!:string;
+  @ApiProperty({enum:['confirmed','checked_in','completed','cancelled','missed_order']}) status!:string;
   @ApiProperty({type:String, format:'date-time'}) createdAt!:string;
 }
 export class ReservationPage {
@@ -85,6 +85,7 @@ export class ReservationPage {
   @ApiProperty({type:Number, nullable:true}) nextOffset!:number|null;
 }
 export class OrderView {
+  @ApiPropertyOptional({type:String,nullable:true}) cancellationPenaltyMinor?:string|null;
   @ApiProperty({type:String}) id!:string;
   @ApiProperty({type:String}) businessId!:string;
   @ApiProperty({type:String}) branchId!:string;

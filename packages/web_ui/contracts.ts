@@ -4026,7 +4026,7 @@ export interface components {
         };
         ReservationTransition: {
             /** @enum {string} */
-            status: "checked_in" | "completed" | "cancelled" | "no_show";
+            status: "checked_in" | "completed" | "cancelled" | "missed_order";
         };
         OrderLine: {
             catalogueId: string;
@@ -4186,7 +4186,7 @@ export interface components {
             guests: number;
             guestName: string | null;
             /** @enum {string} */
-            status: "confirmed" | "checked_in" | "completed" | "cancelled" | "no_show";
+            status: "confirmed" | "checked_in" | "completed" | "cancelled" | "missed_order";
             /** Format: date-time */
             createdAt: string;
         };
@@ -4214,6 +4214,7 @@ export interface components {
             unitPriceMinor: string;
         };
         OrderDetail: {
+            cancellationPenaltyMinor?: string | null;
             id: string;
             businessId: string;
             branchId: string;
@@ -4226,6 +4227,7 @@ export interface components {
             items: components["schemas"]["OrderItemView"][];
         };
         OrderView: {
+            cancellationPenaltyMinor?: string | null;
             id: string;
             businessId: string;
             branchId: string;
@@ -4841,6 +4843,10 @@ export interface components {
             startsAt?: string | null;
             /** Format: date-time */
             endsAt?: string | null;
+            penaltyMinor?: string;
+            refundMinor?: string;
+            businessPenaltyMinor?: string;
+            cancellationKind?: string;
             reservationStatus?: string | null;
             /** Format: uuid */
             id: string;
@@ -4956,6 +4962,9 @@ export interface components {
             outcome: "succeeded" | "failed" | "cancelled";
         };
         M5PolicyInput: {
+            cancellationBps?: number;
+            missedPlatformBps?: number;
+            missedBusinessBps?: number;
             fixedCommissionMinor?: number;
             expectedVersion?: number;
             commissionBps: number;
@@ -8412,6 +8421,9 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             version: number;
+                            cancellationBps: number;
+                            missedPlatformBps: number;
+                            missedBusinessBps: number;
                             commissionBps: number;
                             fixedCommissionMinor: number | null;
                             /** @enum {string} */
@@ -8543,6 +8555,9 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         version: number;
+                        cancellationBps: number;
+                        missedPlatformBps: number;
+                        missedBusinessBps: number;
                         commissionBps: number;
                         fixedCommissionMinor: number | null;
                         /** @enum {string} */
@@ -8598,6 +8613,9 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         version: number;
+                        cancellationBps: number;
+                        missedPlatformBps: number;
+                        missedBusinessBps: number;
                         commissionBps: number;
                         fixedCommissionMinor: number | null;
                         /** @enum {string} */
@@ -12724,6 +12742,9 @@ export interface operations {
                                 /** Format: uuid */
                                 id: string;
                                 version: number;
+                                cancellationBps: number;
+                                missedPlatformBps: number;
+                                missedBusinessBps: number;
                                 commissionBps: number;
                                 fixedCommissionMinor: number | null;
                                 /** @enum {string} */

@@ -193,6 +193,18 @@ test('customer checkout confirms reservations and group packages and issues tick
   assert.equal(row.status,'confirmed');
   if(sourceId===event)assert.equal((await admin.query('SELECT 1 FROM issued_tickets WHERE hold_id=$1',[hold.id])).rowCount,2);
   else assert.ok(row.reservation_id);
+  if(sourceId!==event&&sourceId!==(await admin.query('SELECT id FROM business_availability WHERE id=$1 AND catalogue_id=$2',[sourceId,service])).rows[0]?.id){
+   const create=async(catalogueId:string)=>(await merchant.createSlot(owner,business,branch,{catalogueId,capacity:6,
+    startsAt:new Date(Date.parse(startsAt)+86400000).toISOString(),endsAt:new Date(Date.parse(endsAt)+86400000).toISOString()})).id;
+   await create(service);
+   const dest=await create(pack);
+   await commerce.reschedule(identity(customer),hold.id,dest);
+   await commerce.reschedule(identity(customer),hold.id,sourceId);
+  }
+  if(sourceId===event){
+   await commerce.cancel(identity(customer),hold.id);
+   assert.equal((await admin.query('SELECT returned_minor FROM payment_terms WHERE intent_id=$1',[hold.paymentIntentId])).rows[0].returned_minor,'36000');
+  }
  }
 });
 
@@ -210,7 +222,7 @@ test('failed order retries create one replacement and settle only that attempt',
 test('simulation defaults are isolated and never replace merchant terms',async()=>{
  const defaults=await operations.policies(business,10,0);
  assert.equal(defaults.length,1);
- assert.equal(defaults[0].commissionBps,1000);assert.equal(defaults[0].refundWindowHours,24);
+ assert.equal(defaults[0].commissionBps,1000);assert.equal(defaults[0].refundWindowHours,0);
  await operations.policy('simulation-test-admin',business,policy);
  const next=await prepare();
  await payments.simulate('simulation-admin',next.id,'succeeded');
@@ -328,7 +340,7 @@ test('special dates, limits, move and cancellation use the correct seating and a
  const receipt=(await commerce.holds(customer,50,0)).find(h=>h.id===held.id)!;
  assert.equal(receipt.availabilityId,special[1].id);
  assert.equal((await merchant.reservations(owner,business,venue))[0].availability_id,special[1].id);
- await assert.rejects(()=>merchant.reservationStatus(owner,business,venue,receipt.reservationId,'no_show'),{status:409});
+ await assert.rejects(()=>merchant.reservationStatus(owner,business,venue,receipt.reservationId,'missed_order'),{status:409});
  await commerce.cancel(identity(customer),held.id);
  assert.deepEqual((await slots()).filter(s=>day(s)===date(2)).map(s=>s.remaining),[5,5]);
 });
@@ -341,7 +353,7 @@ test('attendance after the scheduled start distinguishes late arrivals from abse
   await admin.query('UPDATE business_availability SET reserved=1 WHERE id=$1',[slot.id]);
   const id=(await admin.query(`INSERT INTO business_reservations(business_id,branch_id,availability_id,customer_subject,guests,guest_name)
    VALUES($1,$2,$3,$4,1,'Guest') RETURNING id`,[business,branch,slot.id,customer])).rows[0].id;
-  const status=minutes===-120?'no_show':'checked_in';
+  const status=minutes===-120?'missed_order':'checked_in';
   await merchant.reservationStatus(owner,business,branch,id,status);
   const record=(await merchant.reservations(owner,business,branch)).find(row=>row.id===id);
   assert.equal(record.status,status);
@@ -364,4 +376,56 @@ test('overlap is rejected and expiry releases held seats exactly once',async()=>
  await commerce.expire();
  assert.equal(await remaining(),4);
  assert.equal((await commerce.holds(customer,50,0)).find(h=>h.id===held.id)?.status,'expired');
+});
+
+test('Missed Order holds payment for a free move or a single split refund',async()=>{
+ await operations.policy('finance-admin',business,{...policy,refundWindowHours:0,commissionBps:3500});
+ const service=await merchant.createItem(owner,business,branch,{name:'Missed booking',kind:'service',priceMinor:2000000,published:true});
+ const slot=async(hours:number)=>(await merchant.createSlot(owner,business,branch,{catalogueId:service.id,capacity:4,
+  startsAt:new Date(Date.now()+hours*3600000).toISOString(),endsAt:new Date(Date.now()+(hours+1)*3600000).toISOString()})).id;
+ const old=await slot(-3),first=await slot(3),next=await slot(8);
+ for(const move of [true,false]){
+  const h=await commerce.hold(identity(customer),{kind:'reservation',sourceId:first,quantity:1,guestName:'Guest',requestKey:randomUUID()});
+  await pay(h.paymentIntentId);
+  const current=async()=> (await commerce.holds(customer,50,0)).find(r=>r.id===h.id)!;
+  const rid=(await current()).reservationId;
+  // Represent elapsed time without altering an immutable paid slot.
+  await admin.query('UPDATE business_availability SET reserved=reserved+CASE WHEN id=$1 THEN 1 ELSE -1 END WHERE id IN ($1,$2)',[old,first]);
+  await admin.query('UPDATE business_reservations SET availability_id=$1 WHERE id=$2',[old,rid]);
+  await merchant.reservationStatus(owner,business,branch,rid,'missed_order');
+  assert.equal((await current()).refundMinor,'1800000');
+  const heldBalance=async()=> (await admin.query(`SELECT sum(CASE WHEN a.code='customer_funds' THEN j.amount_minor ELSE -j.amount_minor END)::text AS value
+   FROM finance_all_postings j JOIN ledger_accounts a ON a.id=j.credit_account_id JOIN ledger_accounts b ON b.id=j.debit_account_id
+   WHERE j.intent_id=$1 AND (a.code='customer_funds' OR b.code='customer_funds')`,[h.paymentIntentId])).rows[0].value;
+  assert.equal(await heldBalance(),'2000000');
+  assert.equal((await admin.query('SELECT eligible_at FROM payment_terms WHERE intent_id=$1',[h.paymentIntentId])).rows[0].eligible_at,null);
+  await assert.rejects(()=>operations.requestRefund(identity(customer),h.paymentIntentId,{amountMinor:'2000000',reason:'Test refund',requestKey:randomUUID()}),{status:409});
+  if(move){
+   await commerce.reschedule(identity(customer),h.id,next);
+   assert.equal((await current()).reservationStatus,'confirmed');
+   assert.equal((await admin.query('SELECT FROM finance_refunds WHERE intent_id=$1',[h.paymentIntentId])).rowCount,0);
+  }else{
+   await Promise.all([commerce.cancel(identity(customer),h.id),commerce.cancel(identity(customer),h.id)]);
+   await operations.cancelResource('reservation',rid);
+   const split=await admin.query('SELECT penalty_platform,penalty_business,returned_minor FROM payment_terms WHERE intent_id=$1',[h.paymentIntentId]);
+   assert.deepEqual(split.rows[0],{penalty_platform:'100000',penalty_business:'100000',returned_minor:'1800000'});
+   assert.deepEqual((await admin.query('SELECT amount_minor,state FROM finance_refunds WHERE intent_id=$1',[h.paymentIntentId])).rows,[{amount_minor:'1800000',state:'processed'}]);
+   const net=await ledger.tx(business,async c=>(await operations.candidates(c,business,100,true)).find(r=>r.id===h.paymentIntentId)?.net);
+   assert.equal(net,100000n);
+  }
+  assert.equal(await heldBalance(),'0');
+ }
+});
+
+test('order cancellation respects the original custom rate and cannot be refunded twice',async()=>{
+ await assert.rejects(()=>operations.policy('finance-admin',business,{...policy,missedBusinessBps:8000,missedPlatformBps:3000}),{status:409});
+ await operations.policy('finance-admin',business,{...policy,cancellationBps:2000,refundWindowHours:0});
+ const order=await prepare();
+ await pay(order.id);
+ await operations.policy('finance-admin',business,{...policy,cancellationBps:1000});
+ const quote=(await customers.orders(customer,{limit:50,offset:0})).items.find(o=>o.id===order.order);
+ assert.equal(quote.cancellationPenaltyMinor,'2469');
+ await customers.cancelOrder(identity(customer),order.order);
+ await operations.cancelResource('order',order.order);
+ assert.deepEqual((await admin.query('SELECT amount_minor FROM finance_refunds WHERE intent_id=$1',[order.id])).rows,[{amount_minor:'9876'}]);
 });
