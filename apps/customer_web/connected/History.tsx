@@ -1,5 +1,6 @@
 'use client';
-import {useState} from 'react';
+import {beforeCutoff,canChangeBooking} from './booking-window';
+import {useEffect,useState} from 'react';
 import OrderPickup from './OrderPickup';
 import type {ReactNode} from 'react';
 import MyTicketsScreen,{type HistoryCard} from '../webapp/screens/MyTicketsScreen';
@@ -8,11 +9,19 @@ import {State,More,useResource,usePages,Action,platform,money} from '@faji/web-u
 import type {Schema} from '@faji/web-ui/types';
 export default function History({navigate,payment,review}:{navigate:NavigateFn;payment:(hold:Schema<'M5HoldResponse'>,refresh:()=>void)=>ReactNode;review:(resource:string)=>ReactNode}){
  const reservations=usePages<Schema<'ReservationPage'>>('customer/reservations'),orders=usePages<Schema<'OrderPage'>>('customer/orders'),holds=usePages<Schema<'M5HoldPage'>>('customer/paid-holds'),tickets=usePages<Schema<'M5TicketPage'>>('customer/tickets');
+ const [now,setNow]=useState(Date.now);
+ useEffect(()=>{
+  const tick=()=>setNow(Date.now());
+  const timer=setInterval(tick,1000);
+  window.addEventListener('focus',tick);
+  return ()=>{clearInterval(timer);window.removeEventListener('focus',tick);};
+ },[]);
  const items:HistoryCard[]=[
   ...(reservations.data?.items??[]).filter(row=>!holds.data?.items.some(hold=>hold.reservationId===row.id)).map(row=>({id:row.id,name:`Reservation · ${row.guests} guests`,venue:`Branch ${row.branchId}`,date:`Created ${new Date(row.createdAt).toLocaleString()}`,price:'See reservation record',status:row.status==='missed_order'?'Missed Order':row.status,type:'reservation',group:row.status==='missed_order'?'Missed' as const:row.status==='completed'?'Completed' as const:row.status==='cancelled'?'Cancelled' as const:'Upcoming' as const,reference:row.id,qrToken:row.status==='confirmed'?'fajify:reservation:'+row.id:undefined,actions:<>{row.status==='confirmed'&&<small>Check in from 30 minutes before your visit until the booking ends.</small>}{row.status==='confirmed'&&<Action label="Cancel reservation" run={()=>platform(`customer/reservations/${row.id}/cancellation`,{})} onSuccess={reservations.reload}/ >}{row.status==='completed'&&review(`reservations/${row.id}`)}</>})),
   ...(orders.data?.items??[]).map(row=>({id:row.id,name:'Order',venue:`Branch ${row.branchId}`,date:`Created ${new Date(row.createdAt).toLocaleString()}`,price:money(row.totalMinor,row.currency),status:row.status,type:'food',group:'Orders' as const,reference:row.id,actions:<>{row.status==='fulfilled'&&review(`orders/${row.id}`)}<OrderCancellation order={row} refresh={orders.reload}/><OrderPickup total={money(row.totalMinor,row.currency)} key={row.id} id={row.id} status={row.status}/></>})),
   ...(holds.data?.items??[]).map((row):HistoryCard=>{
    const status=row.reservationStatus??row.status;
+   const eligible=canChangeBooking(row,now);
    const missed=status==='missed_order';
    const quote=row.penaltyMinor!=null&&row.refundMinor!=null?
     'Penalty '+money(row.penaltyMinor,row.currency)+' · Refund '+money(row.refundMinor,row.currency):null;
@@ -32,10 +41,11 @@ export default function History({navigate,payment,review}:{navigate:NavigateFn;p
       {payment(row,refresh)}
      {missed&&<p>Your payment is on hold. Reschedule at the same price with no penalty, or cancel under the terms below.</p>}
      {row.cancellationKind&&<p>Simulated cancellation processed · {quote}</p>}
-     {(status==='confirmed'||missed)&&row.reservationId&&row.kind==='reservation'&&<MoveBooking row={row} refresh={refresh}/>}
-     {(missed||status==='confirmed')&&quote&&<p>If you cancel · {quote}</p>}
-     {(status==='held'||((missed||status==='confirmed')&&quote))&&<Action label={status==='held'?'Release hold':'Cancel and refund'} run={async()=>{
+     {eligible&&row.reservationId&&row.kind==='reservation'&&<MoveBooking now={now} row={row} refresh={refresh}/>}
+     {eligible&&quote&&<p>If you cancel · {quote}</p>}
+     {(status==='held'||(eligible&&quote))&&<Action label={status==='held'?'Release hold':'Cancel and refund'} run={async()=>{
       if(window.confirm(status==='held'?'Release these seats?':'Cancel this purchase? '+quote)){
+       if(status!=='held'&&!canChangeBooking(row,Date.now())){refresh();return;}
        await platform('customer/paid-holds/'+row.id+'/cancellation',{});
        refresh();
       }
@@ -50,11 +60,11 @@ export default function History({navigate,payment,review}:{navigate:NavigateFn;p
  return <MyTicketsScreen navigate={navigate} liveItems={items} status={<><button className="faji-outline" onClick={()=>{reservations.reload();orders.reload();holds.reload();tickets.reload();}}>Refresh bookings & tickets</button><State loading={reservations.loading||orders.loading||holds.loading||tickets.loading} error={reservations.error||orders.error||holds.error||tickets.error} retry={()=>{reservations.reload();orders.reload();holds.reload();tickets.reload();}}/></>} pagination={<><More resource={reservations}/><More resource={orders}/><More resource={holds}/><More resource={tickets}/></>}/>;
 }
 
-function MoveBooking({row,refresh}:{row:Schema<'M5HoldResponse'>;refresh:()=>void}){
+function MoveBooking({now,row,refresh}:{now:number;row:Schema<'M5HoldResponse'>;refresh:()=>void}){
  const [expanded,toggle]=useState(false),[target,select]=useState('');
  const offering=useResource<Schema<'OfferingDetail'>>(expanded?'discovery/offerings/'+row.catalogueId:null);
  const slots=usePages<Schema<'SlotPage'>>(expanded&&offering.data?'discovery/offerings/'+row.catalogueId+'/availability':null,false,50);
- const choices=slots.data?.items.filter(slot=>slot.id!==row.availabilityId&&slot.remaining>=row.quantity&&slot.priceMinor&&String(BigInt(slot.priceMinor)*BigInt(offering.data?.package?.pricingModel==="per_group"?1:row.quantity))===row.amountMinor)??[];
+ const choices=slots.data?.items.filter(slot=>beforeCutoff(slot.startsAt,row.cancellationCutoffMinutes,now)&&slot.id!==row.availabilityId&&slot.remaining>=row.quantity&&slot.priceMinor&&String(BigInt(slot.priceMinor)*BigInt(offering.data?.package?.pricingModel==="per_group"?1:row.quantity))===row.amountMinor)??[];
  return <div className="faji-stack">
   <button className="faji-outline" aria-expanded={expanded} onClick={()=>toggle(!expanded)}>{expanded?'Close rescheduling':'Reschedule'}</button>
   {expanded&&<>
@@ -71,6 +81,8 @@ function MoveBooking({row,refresh}:{row:Schema<'M5HoldResponse'>;refresh:()=>voi
    {!choices.length&&!slots.loading&&!slots.error&&<p>No matching times on the loaded dates.</p>}
    <More resource={slots}/>
    <Action label="Confirm new time" disabled={!choices.some(slot=>slot.id===target)} run={async()=>{
+    const next=choices.find(slot=>slot.id===target);
+    if(!canChangeBooking(row,Date.now())||!beforeCutoff(next?.startsAt,row.cancellationCutoffMinutes,Date.now())){refresh();select('');return;}
     await platform('customer/paid-holds/'+row.id+'/reschedule',{availabilityId:target});
     toggle(false);select('');refresh();
    }}/>

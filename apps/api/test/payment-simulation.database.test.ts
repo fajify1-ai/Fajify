@@ -429,3 +429,13 @@ test('order cancellation respects the original custom rate and cannot be refunde
  await operations.cancelResource('order',order.order);
  assert.deepEqual((await admin.query('SELECT amount_minor FROM finance_refunds WHERE intent_id=$1',[order.id])).rows,[{amount_minor:'9876'}]);
 });
+
+test('merchant cancellation refunds the full simulated payment once without a gateway',async()=>{
+ const order=await prepare();
+ await pay(order.id);
+ await Promise.all([operations.cancelResource('order',order.order),operations.cancelResource('order',order.order)]);
+ const rows=(await admin.query('SELECT id,state,amount_minor,provider_id FROM finance_refunds WHERE intent_id=$1',[order.id])).rows;
+ assert.equal(rows.length,1);
+ assert.deepEqual(rows[0],{id:rows[0].id,state:'processed',amount_minor:'12345',provider_id:null});
+ assert.equal(await operations.submitRefund(rows[0].id),true);
+});

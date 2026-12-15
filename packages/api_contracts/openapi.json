@@ -15713,6 +15713,12 @@
           "businessPenaltyMinor": {
             "type": "string"
           },
+          "cancellationCutoffMinutes": {
+            "type": "number"
+          },
+          "hasRedeemedTicket": {
+            "type": "boolean"
+          },
           "cancellationKind": {
             "type": "string"
           },

@@ -4862,6 +4862,8 @@ export interface components {
             penaltyMinor?: string;
             refundMinor?: string;
             businessPenaltyMinor?: string;
+            cancellationCutoffMinutes?: number;
+            hasRedeemedTicket?: boolean;
             cancellationKind?: string;
             reservationStatus?: string | null;
             /** Format: uuid */

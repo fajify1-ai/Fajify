@@ -137,8 +137,21 @@ export class FinanceLedger {
   const funding=await this.fundedParts(c,p,amount,commission);
   await this.reserve(c,p,id,'refund_reserve',funding);
   await c.query("UPDATE finance_refunds SET state='approved',funding=$2::jsonb,decided_by=$3,updated_at=now() WHERE id=$1",[id,JSON.stringify(funding),actor]);
-  await this.event(c,'refund',id,'approved',actor);await this.enqueue(c,'refund',id);
+  await this.event(c,'refund',id,'approved',actor);
+  if(await this.processSimulation(c,p,{...r,state:'approved'}))return {...r,state:'processed'};
+  await this.enqueue(c,'refund',id);
   return {...r,state:'approved'};
+ }
+ // Called with both the intent and refund locked. Read the persisted mode even for partial capture projections.
+ async processSimulation(c:PoolClient,p:FinanceIntent,r:{id:string;state:string;amount_minor:string;external:boolean;provider_id?:string}){
+  const intent=(await c.query('SELECT execution_mode,environment FROM payment_intents WHERE id=$1',[p.id])).rows[0];
+  if(!intent)throw new NotFoundException('Payment not found');
+  if(intent.execution_mode!=='simulated')return false;
+  if(intent.environment!=='test'||r.external||r.provider_id||r.state!=='approved')throw new ConflictException('Invalid simulated refund');
+  await this.post(c,r.id+':processed',p.id,'refund_reserve','gateway_clearing',minor(r.amount_minor));
+  await c.query("UPDATE finance_refunds SET state='processed',updated_at=now() WHERE id=$1",[r.id]);
+  await this.event(c,'refund',r.id,'simulated_refund','system:m5');
+  return true;
  }
  async fullRefund(c:PoolClient,p:FinanceIntent,reason:string){
   const old=(await c.query("SELECT id FROM finance_refunds WHERE intent_id=$1 AND request_key='system-unfulfilled'",[p.id])).rows[0];if(old)return;

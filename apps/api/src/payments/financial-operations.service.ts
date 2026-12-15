@@ -76,6 +76,7 @@ export class FinancialOperations {
   const selected=await this.ledger.intentTx(r.intent_id,async(c,p)=>{
    const row=(await c.query('SELECT *,amount_minor::text FROM finance_refunds WHERE id=$1 FOR UPDATE',[id])).rows[0];
    if(row.state!=='approved')return {row,p,send:false};
+   if(await this.ledger.processSimulation(c,p,row))return {row,p,send:false};
    if(p.environment!==this.gateway.environment())throw new ConflictException('Environment mismatch');
    await c.query("UPDATE finance_refunds SET state='submitting',updated_at=now() WHERE id=$1",[id]);await this.ledger.event(c,'refund',id,'provider_submission','system:m5');return {row,p,send:true};
   });
@@ -88,10 +89,11 @@ export class FinancialOperations {
   }return this.reconcileRefund(id);
  }
  async reconcileRefund(id:string,attachId?:string){
-  const row=(await this.ledger.pool.query(`SELECT r.*,r.amount_minor::text,p.environment,x.provider_transaction_id FROM finance_refunds r JOIN payment_intents p ON p.id=r.intent_id
+  const row=(await this.ledger.pool.query(`SELECT r.*,r.amount_minor::text,p.environment,p.execution_mode,x.provider_transaction_id FROM finance_refunds r JOIN payment_intents p ON p.id=r.intent_id
    JOIN payment_receipts x ON x.intent_id=p.id WHERE r.id=$1`,[id])).rows[0];if(!row)throw new NotFoundException('Refund not found');
   if(['requested','rejected','approved'].includes(row.state))return row.state==='rejected';
   if(['processed','failed'].includes(row.state))return true;
+  if(row.execution_mode==='simulated')throw new ConflictException('Simulated refund cannot use provider reconciliation');
   let provider=attachId??row.provider_id;
   if(!provider)provider=await this.gateway.findRefund(row.provider_transaction_id,id);
   if(!provider)return false; // A lost POST response must not cause another non-idempotent POST.

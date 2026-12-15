@@ -127,11 +127,13 @@ export class CommerceLifecycle {
  }
  holdProjection(h:any){
   const split=h.amount_minor&&h.cancellation_bps!=null?cancellationSplit(BigInt(h.amount_minor),h,h.reservation_status==='missed_order'):null;
-  return {penaltyMinor:split?String(BigInt(h.amount_minor)-BigInt(h.returned_minor??split.refund)):undefined,
+  return {cancellationCutoffMinutes:h.cancellation_cutoff_minutes,hasRedeemedTicket:h.has_redeemed_ticket,
+   penaltyMinor:split?String(BigInt(h.amount_minor)-BigInt(h.returned_minor??split.refund)):undefined,
    refundMinor:split?String(h.returned_minor??split.refund):undefined,businessPenaltyMinor:split?String(h.penalty_business??split.business):undefined,
    cancellationKind:h.cancellation_kind??undefined,id:h.id,branchName:h.branch_name,offeringName:h.offering_name,startsAt:h.starts_at,endsAt:h.ends_at,reservationStatus:h.reservation_status,paymentIntentId:h.intent_id,kind:h.kind,status:h.status,quantity:h.quantity,expiresAt:h.expires_at,reservationId:h.reservation_id,businessId:h.business_id,branchId:h.branch_id,catalogueId:h.catalogue_id,availabilityId:h.current_slot??h.availability_id,guestName:h.guest_name,createdAt:h.created_at,amountMinor:h.amount_minor,currency:h.currency};}
  async holds(subject:string,limit:number,offset:number){return (await this.ledger.pool.query(`SELECT h.*,p.amount_minor::text,p.currency,b.name AS branch_name,i.name AS offering_name,
    r.availability_id AS current_slot,coalesce(a.starts_at,e.starts_at) AS starts_at,coalesce(a.ends_at,e.ends_at) AS ends_at,r.status AS reservation_status,
+   f.cancellation_cutoff_minutes,EXISTS(SELECT 1 FROM issued_tickets it WHERE it.hold_id=h.id AND it.state='redeemed') AS has_redeemed_ticket,
    f.cancellation_bps,f.missed_platform_bps,f.missed_business_bps,t.cancellation_kind,t.returned_minor,t.penalty_business
    FROM paid_holds h JOIN payment_intents p ON p.id=h.intent_id
    JOIN business_branches b ON b.id=h.branch_id JOIN business_catalogue i ON i.id=h.catalogue_id

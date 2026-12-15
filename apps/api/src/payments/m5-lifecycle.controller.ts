@@ -102,6 +102,8 @@ class M5HoldResponse {
  @ApiPropertyOptional({type:String}) penaltyMinor?:string;
  @ApiPropertyOptional({type:String}) refundMinor?:string;
  @ApiPropertyOptional({type:String}) businessPenaltyMinor?:string;
+ @ApiPropertyOptional({type:Number}) cancellationCutoffMinutes?:number;
+ @ApiPropertyOptional({type:Boolean}) hasRedeemedTicket?:boolean;
  @ApiPropertyOptional({type:String}) cancellationKind?:string;
  @ApiPropertyOptional({type:String,nullable:true}) reservationStatus?:string|null;
  @ApiProperty({type:String,format:'uuid'}) id!:string;
