@@ -64,7 +64,70 @@ void main() {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Settings destination'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomerNotificationsScreen), findsOneWidget);
   });
+
+  testWidgets('Browse Plans app-bar back returns to the originating screen', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => const CustomerBrowsePlansScreen(),
+                ),
+              ),
+              child: const Text('Open Browse Plans'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Browse Plans'));
+    await tester.pumpAndSettle();
+    expect(find.text('Browse Plans'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Open Browse Plans'), findsOneWidget);
+  }, skip: !DiscoveryDemoConfiguration.development.isEnabled);
+
+  testWidgets(
+    'Transportation app-bar back returns to its prior Customer route',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const TransportationPrototypeScreen(
+                      demoConfiguration: DiscoveryDemoConfiguration(
+                        requestedEnabled: true,
+                      ),
+                    ),
+                  ),
+                ),
+                child: const Text('Open Transportation'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Transportation'));
+      await tester.pumpAndSettle();
+      expect(find.text('Transportation'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Open Transportation'), findsOneWidget);
+    },
+    skip: !DiscoveryDemoConfiguration.development.isEnabled,
+  );
 
   testWidgets('settings toggles and every preference picker selection work', (
     tester,

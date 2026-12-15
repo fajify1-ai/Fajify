@@ -293,7 +293,7 @@ class _DemoPreviewNotice extends StatelessWidget {
   );
 }
 
-class CustomerDemoEventDetailScreen extends StatelessWidget {
+class CustomerDemoEventDetailScreen extends StatefulWidget {
   const CustomerDemoEventDetailScreen({
     super.key,
     required this.item,
@@ -303,7 +303,18 @@ class CustomerDemoEventDetailScreen extends StatelessWidget {
   final DiscoveryDemoConfiguration demoConfiguration;
 
   @override
+  State<CustomerDemoEventDetailScreen> createState() =>
+      _CustomerDemoEventDetailScreenState();
+}
+
+class _CustomerDemoEventDetailScreenState
+    extends State<CustomerDemoEventDetailScreen> {
+  bool _joined = false;
+
+  @override
   Widget build(BuildContext context) {
+    final item = widget.item;
+    final demoConfiguration = widget.demoConfiguration;
     final enabled =
         demoConfiguration.isEnabled &&
         item.isDevelopmentDemo &&
@@ -414,6 +425,7 @@ class CustomerDemoEventDetailScreen extends StatelessWidget {
                                 ),
                               ),
                               TextButton(
+                                key: const ValueKey('demo-event-view-venue'),
                                 onPressed: () {
                                   final venue =
                                       DiscoveryDemoPlaceholders.venueById(
@@ -454,31 +466,51 @@ class CustomerDemoEventDetailScreen extends StatelessWidget {
               child: SizedBox(
                 width: double.infinity,
                 height: 50,
-                child: FilledButton(
-                  onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute<void>(
-                      builder: (_) => CustomerSelectionHandoffScreen(
-                        handoff: CustomerSelectionHandoff(
-                          action: CustomerSelectionAction.eventTicket,
-                          businessId: item.eventBusinessId!,
-                          branchId: item.eventBranchId!,
-                          venueName: item.eventVenue ?? item.subtitle,
-                          offeringId:
-                              'demo-offering-${item.id.replaceFirst('demo-whats-on-', '')}',
-                          offeringName: item.title,
-                          offeringType: DiscoverySelectionType.event,
-                          priceMinor: item.ticketPriceMinor!,
-                          currency: item.ticketCurrency!,
-                          isPlaceholder: true,
+                child: item.ticketPriceMinor == '0'
+                    ? _joined
+                          ? Row(
+                              children: [
+                                const Expanded(
+                                  child: Center(child: Text("✓ You're going!")),
+                                ),
+                                OutlinedButton(
+                                  key: const ValueKey('demo-event-cancel-join'),
+                                  onPressed: () =>
+                                      setState(() => _joined = false),
+                                  child: const Text('Cancel'),
+                                ),
+                              ],
+                            )
+                          : FilledButton(
+                              key: const ValueKey('demo-event-join'),
+                              onPressed: () => setState(() => _joined = true),
+                              child: const Text('Join this Hangout · demo'),
+                            )
+                    : FilledButton(
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => CustomerSelectionHandoffScreen(
+                              handoff: CustomerSelectionHandoff(
+                                action: CustomerSelectionAction.eventTicket,
+                                businessId: item.eventBusinessId!,
+                                branchId: item.eventBranchId!,
+                                venueName: item.eventVenue ?? item.subtitle,
+                                offeringId:
+                                    'demo-offering-${item.id.replaceFirst('demo-whats-on-', '')}',
+                                offeringName: item.title,
+                                offeringType: DiscoverySelectionType.event,
+                                priceMinor: item.ticketPriceMinor!,
+                                currency: item.ticketCurrency!,
+                                isPlaceholder: true,
+                              ),
+                              demoConfiguration: demoConfiguration,
+                            ),
+                          ),
                         ),
-                        demoConfiguration: demoConfiguration,
+                        child: Text(
+                          item.category == 'Event' ? 'Book Ticket' : 'Continue',
+                        ),
                       ),
-                    ),
-                  ),
-                  child: Text(
-                    item.category == 'Event' ? 'Book Ticket' : 'Continue',
-                  ),
-                ),
               ),
             ),
           ],

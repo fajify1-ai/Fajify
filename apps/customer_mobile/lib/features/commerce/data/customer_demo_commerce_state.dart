@@ -34,6 +34,7 @@ class CustomerDemoMenuItem {
 }
 
 abstract final class CustomerDemoDeliveryMenu {
+  static const venueId = 'demo-venue-dominos-pizza';
   static const items = <CustomerDemoMenuItem>[
     CustomerDemoMenuItem(
       id: 'demo-delivery-pepperoni',
@@ -313,6 +314,12 @@ class CustomerDemoCommerceState extends ChangeNotifier {
 
   void remove(String id) {
     _quantities.remove(id);
+    notifyListeners();
+  }
+
+  void clearVenue(String venueId) {
+    if (venueId != CustomerDemoDeliveryMenu.venueId) return;
+    _quantities.clear();
     notifyListeners();
   }
 

@@ -374,7 +374,7 @@ void main() {
       expect(find.text('DEMO ONLY'), findsNothing);
       expect(find.text('Book'), findsOneWidget);
       expect(find.text('₦25,000+'), findsOneWidget);
-      expect(find.byIcon(Icons.info_outline_rounded), findsNothing);
+      expect(find.byIcon(Icons.info_outline_rounded), findsOneWidget);
       expect(
         find.byKey(const ValueKey('venue-demo-health-information')),
         findsNothing,

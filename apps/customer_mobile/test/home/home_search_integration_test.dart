@@ -312,7 +312,7 @@ void main() {
       );
       discovery.complete(0, const []);
       await tester.pumpAndSettle();
-      expect(find.text('SPECIAL OFFER'), findsOneWidget);
+      expect(find.text('LIMITED SPOTS TONIGHT'), findsOneWidget);
       await tester.drag(
         find.byKey(const ValueKey('customer-home-scroll')),
         const Offset(0, -560),
@@ -365,7 +365,7 @@ void main() {
         const Offset(0, 1400),
       );
       await tester.pumpAndSettle();
-      expect(find.text('SPECIAL OFFER'), findsOneWidget);
+      expect(find.text('LIMITED SPOTS TONIGHT'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       auth.dispose();
       await identity.changes.close();
@@ -681,7 +681,7 @@ void main() {
     expect(find.text('Shiro Restaurant'), findsNothing);
     expect(find.byType(PromoBannerCarousel), findsOneWidget);
     expect(find.byType(WhatsOnSection), findsOneWidget);
-    expect(find.text('SPECIAL OFFER'), findsOneWidget);
+    expect(find.text('LIMITED SPOTS TONIGHT'), findsOneWidget);
     await tester.drag(
       find.byKey(const ValueKey('customer-home-scroll')),
       const Offset(0, -700),

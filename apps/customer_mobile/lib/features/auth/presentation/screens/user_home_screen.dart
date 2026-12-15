@@ -12,6 +12,7 @@ import '../../application/auth_controller.dart';
 import '../customer_auth_navigation.dart';
 import '../../../home/data/models/discovery_presentations.dart';
 import '../../../home/data/models/home_discovery_query.dart';
+import '../../../home/data/models/home_promo.dart';
 import '../../../home/data/development_discovery_placeholders.dart';
 import '../../../home/data/models/whats_on_item.dart';
 import '../../../home/data/repositories/customer_profile_repository.dart';
@@ -55,6 +56,7 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   List<VenueSummary> _businesses = const [];
   Set<String> _demoVenueIds = const {};
   String _selectedCategory = 'All';
+  String? _healthInfoVenueId;
   HomeDemoFilters? _demoFilters;
   String _searchText = '';
   HomeDiscoveryQuery _query = const HomeDiscoveryQuery();
@@ -528,9 +530,7 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                                 ? PromoBannerCarousel(
                                     items: DiscoveryDemoPlaceholders.promotions,
                                     autoplay: true,
-                                    onCtaPressed: (_) => _showMessage(
-                                      'Demo preview only. No offer can be claimed here.',
-                                    ),
+                                    onCtaPressed: _openDemoPromotion,
                                   )
                                 : const _UnavailableHomeBanner(),
                           ),
@@ -627,6 +627,15 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                                             presentation?.ratingLabel,
                                         demoHealthScores:
                                             presentation?.healthScores,
+                                        demoHealthInfoExpanded:
+                                            _healthInfoVenueId == venue.id,
+                                        onDemoHealthInfoChanged: (expanded) {
+                                          setState(
+                                            () => _healthInfoVenueId = expanded
+                                                ? venue.id
+                                                : null,
+                                          );
+                                        },
                                         saved:
                                             demo &&
                                             WishlistRepository.instance.isSaved(
@@ -790,6 +799,51 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
         ),
       ),
     );
+  }
+
+  void _openDemoPromotion(HomePromo promo) {
+    if (!widget.demoConfiguration.isEnabled) {
+      _showMessage('This promotion preview is unavailable.');
+      return;
+    }
+    switch (promo.id) {
+      case 'demo-promo-offer':
+        _navigateCustomer(
+          context,
+          CustomerDestination.offers,
+          const OffersPrototypeScreen(),
+        );
+      case 'demo-promo-rooftop':
+        _openDemoVenuePromotion('demo-venue-shiro-lagos');
+      case 'demo-promo-beach':
+        _openDemoVenuePromotion('demo-venue-landmark-beach');
+      case 'demo-promo-city':
+        _navigateCustomer(
+          context,
+          CustomerDestination.planForMe,
+          const PlanForMeStepOneScreen(),
+        );
+      default:
+        _showMessage('This promotion preview is unavailable.');
+    }
+  }
+
+  void _openDemoVenuePromotion(String venueId) {
+    final venue = DiscoveryDemoPlaceholders.venueById(venueId);
+    final auth = context.getInheritedWidgetOfExactType<AuthScope>()?.notifier;
+    if (venue == null ||
+        auth == null ||
+        !openCustomerVenueDestination(
+          context,
+          auth,
+          CustomerVenueDestination(
+            venueId: venue.summary.id,
+            businessId: venue.summary.businessId,
+            isPlaceholder: true,
+          ),
+        )) {
+      _showMessage('Sign in to open this venue preview.');
+    }
   }
 
   void _toggleDemoEvent(WhatsOnItem item) {

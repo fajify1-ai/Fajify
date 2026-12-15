@@ -122,6 +122,10 @@ void main() {
         ),
       ),
     );
+    await tester.tap(find.byKey(const ValueKey('profile-email-settings')));
+    await tester.pump();
+    expect(opened, ['Settings']);
+    opened.clear();
     for (final label in [
       'My Space',
       'Saved Plans',

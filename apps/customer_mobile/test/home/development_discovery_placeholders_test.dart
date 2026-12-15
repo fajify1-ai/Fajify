@@ -110,6 +110,28 @@ void main() {
 
   test('Figma promotional and billboard content uses all local references', () {
     expect(DiscoveryDemoPlaceholders.promotions, hasLength(4));
+    expect(
+      DiscoveryDemoPlaceholders.promotions.map((promo) => promo.eyebrow),
+      [
+        'Limited spots tonight',
+        '12 rooftops available now',
+        'This weekend · Lekki & VI',
+        'New on fajify',
+      ],
+    );
+    expect(
+      DiscoveryDemoPlaceholders.promotions.map((promo) => promo.ctaText),
+      ['Claim Offer', 'Browse Rooftops', 'Get Day Pass', 'Plan For Me →'],
+    );
+    expect(
+      DiscoveryDemoPlaceholders.promotions.map((promo) => promo.title),
+      [
+        'Get 20% off your next reservation',
+        'Book a table with the best city views',
+        'Beach clubs open — passes from ₦5,000',
+        'Plan your night out in under 2 minutes',
+      ],
+    );
     expect(DiscoveryDemoPlaceholders.whatsOn, hasLength(6));
     expect(
       DiscoveryDemoPlaceholders.promotions.every(

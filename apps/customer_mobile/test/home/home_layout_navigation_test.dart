@@ -135,7 +135,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(PromoBannerCarousel), findsOneWidget);
       expect(find.text('Get 20% off your next reservation'), findsOneWidget);
-      expect(find.text('SPECIAL OFFER'), findsOneWidget);
+      expect(find.text('LIMITED SPOTS TONIGHT'), findsOneWidget);
       expect(find.byType(WhatsOnSection), findsOneWidget);
       expect(find.textContaining('not live merchant inventory'), findsNothing);
       expect(find.text('DEMO ONLY'), findsNothing);

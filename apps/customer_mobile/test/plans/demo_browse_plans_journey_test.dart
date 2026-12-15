@@ -8,6 +8,88 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('Browse Plans budget and guest alternatives update locally', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final plan = DiscoveryDemoPlaceholders.browsePlans.first;
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(child: DemoBrowsePlansSection()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final budget in [
+      'Under ₦100k',
+      'Under ₦500k',
+      'Under ₦50k',
+      'Under ₦1M',
+      'All Plans',
+    ]) {
+      final key = ValueKey('demo-browse-budget-$budget');
+      await tester.ensureVisible(find.byKey(key));
+      await tester.tap(find.byKey(key));
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(find.byKey(key)).selected, isTrue);
+    }
+
+    final guestKey = ValueKey('demo-browse-guests-${plan.id}');
+    for (final guests in [
+      '1 person',
+      '2 people',
+      '3–4 people',
+      '5–6 people',
+      '7–10 people',
+      '10+ people',
+    ]) {
+      await tester.ensureVisible(find.byKey(guestKey));
+      await tester.tap(find.byKey(guestKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(guests).last);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<DropdownButton<String>>(find.byKey(guestKey)).value,
+        guests,
+      );
+    }
+    expect(tester.takeException(), isNull);
+  }, skip: !DiscoveryDemoConfiguration.development.isEnabled);
+
+  testWidgets('Browse Plans date picker can close without losing its package', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final plan = DiscoveryDemoPlaceholders.browsePlans.first;
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(child: DemoBrowsePlansSection()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final bookButton = find.byKey(ValueKey('demo-browse-book-${plan.id}'));
+    await tester.ensureVisible(bookButton);
+    await tester.tap(bookButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Pick a Date'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close).last);
+    await tester.pumpAndSettle();
+    expect(find.text(plan.name), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  }, skip: !DiscoveryDemoConfiguration.development.isEnabled);
+
   testWidgets('all Browse Plans packages book without narrow-width overflow', (
     tester,
   ) async {

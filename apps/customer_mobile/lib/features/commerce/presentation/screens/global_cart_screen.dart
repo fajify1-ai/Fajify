@@ -1,13 +1,43 @@
 import 'package:flutter/material.dart';
 
+import '../../../auth/presentation/customer_auth_navigation.dart';
 import '../../data/customer_demo_commerce_state.dart';
+import '../../../home/data/development_discovery_placeholders.dart';
 
 /// Cross-venue cart presentation. A combined production checkout is unavailable.
-class GlobalCartScreen extends StatelessWidget {
-  const GlobalCartScreen({super.key, required this.onBack});
+class GlobalCartScreen extends StatefulWidget {
+  const GlobalCartScreen({
+    super.key,
+    required this.onBack,
+    this.onOpenRestaurant,
+  });
 
   final VoidCallback onBack;
+  final VoidCallback? onOpenRestaurant;
+
+  @override
+  State<GlobalCartScreen> createState() => _GlobalCartScreenState();
+}
+
+class _GlobalCartScreenState extends State<GlobalCartScreen> {
   static const _red = Color(0xfffa3f38);
+  String _promoDraft = '';
+  String? _paymentMethod;
+
+  void _openRestaurant(BuildContext context) {
+    if (widget.onOpenRestaurant != null) {
+      widget.onOpenRestaurant!();
+      return;
+    }
+    Navigator.of(context).pushNamed(
+      CustomerDestination.venueDetail,
+      arguments: const CustomerVenueDestination(
+        venueId: 'demo-venue-dominos-pizza',
+        businessId: 'demo-business-dominos-pizza',
+        isPlaceholder: true,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -29,7 +59,8 @@ class GlobalCartScreen extends StatelessWidget {
                     'Browse places and add items to start your order.',
                   ),
                   TextButton(
-                    onPressed: onBack,
+                    key: const ValueKey('global-cart-explore'),
+                    onPressed: widget.onBack,
                     child: const Text(
                       'Explore restaurants',
                       style: TextStyle(color: _red),
@@ -49,34 +80,54 @@ class GlobalCartScreen extends StatelessWidget {
                   ),
                   child: Column(
                     children: [
-                      ListTile(
-                        leading: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: Image.asset(
-                            'assets/home_images/photo-1513104890138-7c749659a591.jpg',
-                            width: 46,
-                            height: 46,
-                            fit: BoxFit.cover,
+                      Material(
+                        color: Colors.white,
+                        child: ListTile(
+                          key: const ValueKey('global-cart-venue'),
+                          onTap: () => _openRestaurant(context),
+                          leading: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.asset(
+                              'assets/home_images/photo-1513104890138-7c749659a591.jpg',
+                              width: 46,
+                              height: 46,
+                              fit: BoxFit.cover,
+                            ),
                           ),
-                        ),
-                        title: const Text(
-                          "Domino's Pizza",
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        subtitle: Text(
-                          '${cart.itemCount} items · ₦${cart.subtotalNaira}',
-                        ),
-                        trailing: TextButton(
-                          onPressed: onBack,
-                          child: const Text(
-                            'Add more',
-                            style: TextStyle(color: _red),
+                          title: const Text(
+                            "Domino's Pizza",
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          subtitle: Text(
+                            '${cart.itemCount} items · ₦${cart.subtotalNaira}',
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TextButton(
+                                key: const ValueKey('global-cart-add-more'),
+                                onPressed: widget.onBack,
+                                child: const Text(
+                                  'Add more',
+                                  style: TextStyle(color: _red),
+                                ),
+                              ),
+                              IconButton(
+                                key: const ValueKey('global-cart-clear-venue'),
+                                tooltip: 'Remove all items from this venue',
+                                onPressed: () => cart.clearVenue(
+                                  CustomerDemoDeliveryMenu.venueId,
+                                ),
+                                icon: const Icon(Icons.close, color: _red),
+                              ),
+                            ],
                           ),
                         ),
                       ),
                       const Divider(height: 1),
                       for (final line in cart.lines)
                         ListTile(
+                          key: ValueKey('global-cart-line-${line.item.id}'),
                           leading: ClipRRect(
                             borderRadius: BorderRadius.circular(8),
                             child: line.item.imageAsset.isEmpty
@@ -101,6 +152,21 @@ class GlobalCartScreen extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               IconButton(
+                                key: ValueKey(
+                                  'global-cart-remove-${line.item.id}',
+                                ),
+                                tooltip: 'Remove ${line.item.name}',
+                                onPressed: () => cart.remove(line.item.id),
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  color: _red,
+                                ),
+                              ),
+                              IconButton(
+                                key: ValueKey(
+                                  'global-cart-decrement-${line.item.id}',
+                                ),
+                                tooltip: 'Remove one ${line.item.name}',
                                 onPressed: () => cart.decrement(line.item.id),
                                 icon: const Icon(
                                   Icons.remove_circle_outline,
@@ -109,6 +175,10 @@ class GlobalCartScreen extends StatelessWidget {
                               ),
                               Text('${line.quantity}'),
                               IconButton(
+                                key: ValueKey(
+                                  'global-cart-increment-${line.item.id}',
+                                ),
+                                tooltip: 'Add one ${line.item.name}',
                                 onPressed: () => cart.increment(line.item.id),
                                 icon: const Icon(Icons.add_circle, color: _red),
                               ),
@@ -142,6 +212,45 @@ class GlobalCartScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
+                ExpansionTile(
+                  key: const ValueKey('global-cart-promo-toggle'),
+                  title: const Text('Have a promo code?'),
+                  subtitle: const Text('Demo only · no discount is applied.'),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: TextField(
+                        key: const ValueKey('global-cart-promo-input'),
+                        onChanged: (value) =>
+                            setState(() => _promoDraft = value),
+                        decoration: const InputDecoration(
+                          labelText: 'Demo code reference',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (DiscoveryDemoConfiguration.development.isEnabled) ...[
+                  const SizedBox(height: 12),
+                  const Text('Payment Method'),
+                  for (final method in const ['Card', 'Wallet', 'Transfer'])
+                    ChoiceChip(
+                      key: ValueKey(
+                        'global-cart-payment-${method.toLowerCase()}',
+                      ),
+                      label: Text(method),
+                      selected: _paymentMethod == method.toLowerCase(),
+                      onSelected: (_) =>
+                          setState(() => _paymentMethod = method.toLowerCase()),
+                    ),
+                  Text(
+                    _promoDraft.isEmpty
+                        ? 'Local demonstration only. Combined checkout is unavailable.'
+                        : 'Code entered for preview only; no discount is applied.',
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                ],
+                const SizedBox(height: 16),
                 const Text(
                   'The prototype combines items across places. Production multi-merchant checkout is not available; this is a local demonstration only.',
                   style: TextStyle(fontSize: 12, color: Colors.black54),
@@ -152,7 +261,8 @@ class GlobalCartScreen extends StatelessWidget {
         backgroundColor: const Color(0xfff8f8f8),
         appBar: AppBar(
           leading: IconButton(
-            onPressed: onBack,
+            key: const ValueKey('global-cart-back'),
+            onPressed: widget.onBack,
             icon: const Icon(Icons.chevron_left),
           ),
           title: Column(
@@ -192,12 +302,16 @@ class GlobalCartScreen extends StatelessWidget {
   static Widget _sum(String label, int value, {bool strong = false}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: TextStyle(fontWeight: strong ? FontWeight.w800 : null),
+        Expanded(
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
+            style: TextStyle(fontWeight: strong ? FontWeight.w800 : null),
+          ),
         ),
+        const SizedBox(width: 8),
         Text(
           '₦$value',
           style: TextStyle(

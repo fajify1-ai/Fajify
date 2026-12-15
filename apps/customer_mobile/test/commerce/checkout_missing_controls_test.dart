@@ -161,6 +161,20 @@ void main() {
       ),
     );
     await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('checkout-pickup-open-editor')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('checkout-new-pickup')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('checkout-new-pickup')),
+      'Prototype pickup address',
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('checkout-ride-address-mode')),
+        matching: find.text('Saved'),
+      ),
+    );
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('checkout-pickup-Work')));
     await tester.pump();
     expect(

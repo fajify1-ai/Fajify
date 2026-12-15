@@ -1,6 +1,7 @@
 import 'package:faji_app/core/customer_api/customer_api.dart';
 import 'package:faji_app/features/auth/presentation/customer_auth_navigation.dart';
 import 'package:faji_app/features/customer_activity_screens.dart';
+import 'package:faji_app/features/home/data/development_discovery_placeholders.dart';
 import 'package:faji_app/features/notifications/application/customer_notifications_controller.dart';
 import 'package:faji_app/features/notifications/data/repositories/customer_notifications_repository.dart';
 import 'package:faji_app/features/offers/application/customer_promotions_controller.dart';
@@ -9,6 +10,7 @@ import 'package:faji_app/features/support/application/customer_support_controlle
 import 'package:faji_app/features/support/data/models/customer_support.dart';
 import 'package:faji_app/features/support/data/repositories/customer_support_repository.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _reservation = '123e4567-e89b-42d3-a456-426614174001';
@@ -34,6 +36,54 @@ final _orderNotification = {
 };
 
 void main() {
+  testWidgets('production Offers has no fabricated copyable coupon', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: CustomerPromotionsScreen()),
+    );
+    expect(
+      find.text('Promotions are unavailable until API_BASE_URL is configured.'),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('demo-promotion-copy-DATE10')),
+      findsNothing,
+    );
+  }, skip: DiscoveryDemoConfiguration.development.isEnabled);
+
+  testWidgets('demo offers copy a nonredeemable label only', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final copied = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: CustomerPromotionsScreen()),
+    );
+    for (final code in ['DATE10', 'EVENT15', 'PARK2000', 'NEWFAJIFY']) {
+      final button = find.byKey(ValueKey('demo-promotion-copy-$code'));
+      expect(button, findsOneWidget);
+      await tester.ensureVisible(button);
+      expect(find.text('DEMONSTRATION ONLY · NOT REDEEMABLE'), findsWidgets);
+      await tester.tap(button);
+      await tester.pump();
+      expect(copied.last, 'DEMO ONLY · NOT REDEEMABLE', reason: code);
+      expect(find.text('✓ Copied!'), findsOneWidget, reason: code);
+    }
+  }, skip: !DiscoveryDemoConfiguration.development.isEnabled);
+
   testWidgets('unread and read notifications show correct state and routes', (
     tester,
   ) async {

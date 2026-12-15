@@ -409,19 +409,22 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
                   key: const ValueKey('venue-detail-scroll'),
                   slivers: [
                     SliverToBoxAdapter(
-                      child: _VenueGallery(
-                        venue: venue,
-                        saved:
-                            widget.destination.isPlaceholder &&
-                            WishlistRepository.instance.isSaved(venue.id),
-                        onSave: widget.destination.isPlaceholder
-                            ? () => WishlistRepository.instance.toggle(
-                                WishlistItem.fromVenue(
-                                  venue,
-                                  isPlaceholder: true,
-                                ),
-                              )
-                            : null,
+                      child: AnimatedBuilder(
+                        animation: WishlistRepository.instance,
+                        builder: (context, _) => _VenueGallery(
+                          venue: venue,
+                          saved:
+                              widget.destination.isPlaceholder &&
+                              WishlistRepository.instance.isSaved(venue.id),
+                          onSave: widget.destination.isPlaceholder
+                              ? () => WishlistRepository.instance.toggle(
+                                  WishlistItem.fromVenue(
+                                    venue,
+                                    isPlaceholder: true,
+                                  ),
+                                )
+                              : null,
+                        ),
                       ),
                     ),
                     SliverToBoxAdapter(
@@ -461,6 +464,8 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
                                 const SizedBox(height: 16),
                                 _VenueDemoPromotion(
                                   presentation: _demoPresentation!,
+                                  onPressed: () =>
+                                      _prepareVenueReservation(venue),
                                 ),
                               ],
                             ],
@@ -486,6 +491,15 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
                           onRetry: () => _loadOfferings(reset: true),
                           onLoadMore: () => _loadOfferings(),
                           onSelected: _openOffering,
+                          onToggleSaved: _toggleOfferingSaved,
+                          onPrepareOffering: (offering) {
+                            if (widget.destination.isPlaceholder &&
+                                _venue != null) {
+                              _prepareVenueReservation(_venue!);
+                            } else {
+                              _openOffering(offering);
+                            }
+                          },
                         ),
                       ),
                     ),
@@ -561,6 +575,33 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
         context,
       ).pushNamed(CustomerDestination.offeringDetail, arguments: destination);
     }
+  }
+
+  void _toggleOfferingSaved(OfferingSummary offering) {
+    final placeholder = widget.destination.isPlaceholder;
+    final demo = placeholder
+        ? DiscoveryDemoPlaceholders.offeringById(offering.id)
+        : null;
+    final media = demo?.detail.media;
+    final item = WishlistItem(
+      id: 'offering_${offering.id}',
+      sourceId: offering.id,
+      sourceType: WishlistSourceType.business,
+      businessId: offering.businessId,
+      branchId: offering.branchId,
+      catalogueId: placeholder ? null : offering.id,
+      title: offering.name,
+      imageUrl: media?.firstOrNull?.assetPath ?? '',
+      category: offeringKindApiValue(offering.kind),
+      location: offering.address?.trim().isNotEmpty == true
+          ? offering.address!.trim()
+          : offering.branchName,
+      price: int.tryParse(offering.priceMinor),
+      rating: null,
+      isPlaceholder: placeholder,
+      createdAt: DateTime.now(),
+    );
+    unawaited(WishlistRepository.instance.toggle(item));
   }
 
   void _prepareVenueReservation(VenueDetail venue) {
@@ -671,6 +712,8 @@ class _VenueCatalogue extends StatelessWidget {
     required this.onRetry,
     required this.onLoadMore,
     required this.onSelected,
+    required this.onToggleSaved,
+    required this.onPrepareOffering,
   });
 
   final List<OfferingSummary> offerings;
@@ -687,6 +730,8 @@ class _VenueCatalogue extends StatelessWidget {
   final VoidCallback onRetry;
   final VoidCallback onLoadMore;
   final ValueChanged<OfferingSummary> onSelected;
+  final ValueChanged<OfferingSummary> onToggleSaved;
+  final ValueChanged<OfferingSummary> onPrepareOffering;
 
   @override
   Widget build(BuildContext context) {
@@ -751,6 +796,9 @@ class _VenueCatalogue extends StatelessWidget {
             _CatalogueOfferingTile(
               offering: offering,
               isDemo: isDemo,
+              isSaved: WishlistRepository.instance.isSaved(offering.id),
+              onToggleSaved: () => onToggleSaved(offering),
+              onPrepareOffering: () => onPrepareOffering(offering),
               onTap: () => onSelected(offering),
             ),
           if (canLoadMore)
@@ -806,10 +854,16 @@ class _CatalogueOfferingTile extends StatelessWidget {
   const _CatalogueOfferingTile({
     required this.offering,
     required this.isDemo,
+    required this.isSaved,
+    required this.onToggleSaved,
+    required this.onPrepareOffering,
     required this.onTap,
   });
   final OfferingSummary offering;
   final bool isDemo;
+  final bool isSaved;
+  final VoidCallback onToggleSaved;
+  final VoidCallback onPrepareOffering;
   final VoidCallback onTap;
 
   @override
@@ -853,15 +907,42 @@ class _CatalogueOfferingTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      offering.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: FajiColors.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            offering.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: FajiColors.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          key: ValueKey('offering-save-${offering.id}'),
+                          tooltip: isSaved
+                              ? 'Remove from wishlist'
+                              : 'Save offering',
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints.tightFor(
+                            width: 36,
+                            height: 36,
+                          ),
+                          padding: EdgeInsets.zero,
+                          onPressed: onToggleSaved,
+                          icon: Icon(
+                            isSaved ? Icons.favorite : Icons.favorite_border,
+                            color: isSaved
+                                ? FajiColors.primary
+                                : FajiColors.textSecondary,
+                            size: 20,
+                          ),
+                        ),
+                      ],
                     ),
                     if (offering.description?.trim().isNotEmpty == true) ...[
                       const SizedBox(height: 4),
@@ -898,7 +979,23 @@ class _CatalogueOfferingTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.chevron_right, color: FajiColors.textSecondary),
+              if (offering.kind == OfferingKind.service ||
+                  offering.kind == OfferingKind.event ||
+                  offering.kind == OfferingKind.package)
+                IconButton(
+                  key: ValueKey('offering-calendar-${offering.id}'),
+                  tooltip: 'Choose a date and time',
+                  onPressed: onPrepareOffering,
+                  icon: const Icon(
+                    Icons.calendar_month_outlined,
+                    color: FajiColors.primary,
+                  ),
+                )
+              else
+                const Icon(
+                  Icons.chevron_right,
+                  color: FajiColors.textSecondary,
+                ),
             ],
           ),
         ),
@@ -1516,8 +1613,12 @@ class _VenueReservationAction extends StatelessWidget {
 }
 
 class _VenueDemoPromotion extends StatelessWidget {
-  const _VenueDemoPromotion({required this.presentation});
+  const _VenueDemoPromotion({
+    required this.presentation,
+    required this.onPressed,
+  });
   final DiscoveryDemoVenuePresentation presentation;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1570,19 +1671,19 @@ class _VenueDemoPromotion extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: FajiColors.primary,
-            borderRadius: BorderRadius.circular(99),
+        TextButton(
+          key: const ValueKey('venue-demo-promotion-book'),
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            backgroundColor: FajiColors.primary,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(0, 34),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            shape: const StadiumBorder(),
           ),
           child: const Text(
-            'Preview',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
+            'Book Now',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
           ),
         ),
       ],

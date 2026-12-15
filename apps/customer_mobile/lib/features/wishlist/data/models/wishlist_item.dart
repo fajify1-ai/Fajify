@@ -6,7 +6,7 @@ import '../../../home/data/development_discovery_placeholders.dart';
 import '../../../plans/data/models/plan_option.dart';
 import 'customer_wishlist_entry.dart';
 
-enum WishlistSourceType { venue, event, plan, business }
+enum WishlistSourceType { venue, event, plan, business, menuItem }
 
 @immutable
 class WishlistItem {

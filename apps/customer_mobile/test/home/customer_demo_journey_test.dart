@@ -114,7 +114,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     for (final item in DiscoveryDemoPlaceholders.whatsOn.where(
-      (item) => item.category.toLowerCase() == 'event',
+      (item) =>
+          item.category.toLowerCase() == 'event' &&
+          item.ticketPriceMinor != '0',
     )) {
       await tester.pumpWidget(
         MaterialApp(

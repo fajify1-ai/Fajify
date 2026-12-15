@@ -1,10 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../../../auth/presentation/customer_auth_navigation.dart';
+
 /// Restaurant reservation cart. Kept separate from delivery and global carts.
 class CartScreen extends StatefulWidget {
-  const CartScreen({super.key, required this.onBack, required this.onCheckout});
+  const CartScreen({
+    super.key,
+    required this.onBack,
+    required this.onCheckout,
+    this.onVenueDetails,
+  });
   final VoidCallback onBack;
   final ValueChanged<int> onCheckout;
+  final VoidCallback? onVenueDetails;
   @override
   State<CartScreen> createState() => _CartScreenState();
 }
@@ -13,6 +21,9 @@ class _CartScreenState extends State<CartScreen> {
   static const _red = Color(0xfffa3f38);
   final _qty = <String, int>{};
   bool? _transport;
+  bool _promoOpen = false;
+  String _promoDraft = '';
+  final _promoController = TextEditingController();
   static const _addons = [
     ('Romantic Table Setup', 10000, 'photo-1515003197210-e0cd71810b5f.jpg'),
     ('Birthday Surprise', 10000, 'photo-1481349518771-20055b2a7b24.jpg'),
@@ -22,6 +33,13 @@ class _CartScreenState extends State<CartScreen> {
   int get _addonTotal =>
       _addons.fold(0, (s, a) => s + a.$2 * (_qty[a.$1] ?? 0));
   int get _total => 30000 + _addonTotal + (_transport == true ? 8500 : 0);
+
+  @override
+  void dispose() {
+    _promoController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xfff8f8f8),
@@ -39,7 +57,7 @@ class _CartScreenState extends State<CartScreen> {
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 30),
       children: [
         _panel(
-          const Row(
+          Row(
             children: [
               Icon(Icons.restaurant, color: _red),
               SizedBox(width: 12),
@@ -47,9 +65,30 @@ class _CartScreenState extends State<CartScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Shiro Restaurant',
-                      style: TextStyle(fontWeight: FontWeight.w800),
+                    TextButton(
+                      onPressed:
+                          widget.onVenueDetails ??
+                          () => Navigator.of(context).pushNamed(
+                            CustomerDestination.venueDetail,
+                            arguments: const CustomerVenueDestination(
+                              venueId: 'demo-venue-shiro-lagos',
+                              businessId: 'demo-business-shiro-lagos',
+                              isPlaceholder: true,
+                            ),
+                          ),
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        alignment: Alignment.centerLeft,
+                      ),
+                      child: const Text(
+                        'Shiro Restaurant',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: Colors.black,
+                        ),
+                      ),
                     ),
                     Text(
                       'Reservation · 2 guests · 6:00 PM',
@@ -146,7 +185,7 @@ class _CartScreenState extends State<CartScreen> {
                 'Ride request preview · ₦8,500',
                 style: TextStyle(color: Colors.black54),
               ),
-              Row(
+              Wrap(
                 children: [
                   TextButton(
                     onPressed: () => setState(() => _transport = true),
@@ -155,12 +194,49 @@ class _CartScreenState extends State<CartScreen> {
                       style: const TextStyle(color: _red),
                     ),
                   ),
-                  TextButton(
-                    onPressed: () => setState(() => _transport = false),
-                    child: const Text('No thanks'),
-                  ),
+                  if (_transport == true)
+                    TextButton(
+                      key: const ValueKey('reservation-cart-remove-transport'),
+                      onPressed: () => setState(() => _transport = null),
+                      child: const Text('Remove transportation'),
+                    )
+                  else
+                    TextButton(
+                      onPressed: () => setState(() => _transport = false),
+                      child: const Text('No thanks'),
+                    ),
                 ],
               ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        _panel(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextButton(
+                key: const ValueKey('reservation-cart-promo-toggle'),
+                onPressed: () => setState(() => _promoOpen = !_promoOpen),
+                child: const Text('Have a promo code? Apply ›'),
+              ),
+              if (_promoOpen) ...[
+                TextField(
+                  key: const ValueKey('reservation-cart-promo-input'),
+                  controller: _promoController,
+                  onChanged: (value) => setState(() => _promoDraft = value),
+                  decoration: const InputDecoration(
+                    labelText: 'Demo code reference',
+                  ),
+                ),
+                Text(
+                  _promoDraft.isEmpty
+                      ? 'Promotion codes are unavailable in this demonstration.'
+                      : 'Code entered for preview only; no discount is applied.',
+                  key: const ValueKey('reservation-cart-promo-disclosure'),
+                  style: const TextStyle(color: Colors.black54, fontSize: 12),
+                ),
+              ],
             ],
           ),
         ),

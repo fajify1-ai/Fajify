@@ -78,7 +78,15 @@ void main() {
             findsOneWidget,
             reason: item.id,
           );
-          expect(find.text('Book Ticket'), findsOneWidget, reason: item.id);
+          expect(
+            find.text(
+              item.ticketPriceMinor == '0'
+                  ? 'Join this Hangout · demo'
+                  : 'Book Ticket',
+            ),
+            findsOneWidget,
+            reason: item.id,
+          );
           // Each category's full detail-to-preview flow is exercised in the
           // dedicated event journey test; this verifies the Home CTA destination.
           tester

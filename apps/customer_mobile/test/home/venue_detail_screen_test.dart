@@ -4,8 +4,11 @@ import 'package:faji_app/features/home/data/models/home_discovery_query.dart';
 import 'package:faji_app/features/home/data/development_discovery_placeholders.dart';
 import 'package:faji_app/features/home/data/repositories/home_business_repository.dart';
 import 'package:faji_app/features/home/presentation/screens/venue_detail_screen.dart';
+import 'package:faji_app/features/bookings/presentation/screens/reservation_screen.dart';
+import 'package:faji_app/features/wishlist/data/repositories/wishlist_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const venueId = '11111111-1111-4111-8111-111111111111';
 const businessId = '22222222-2222-4222-8222-222222222222';
@@ -50,10 +53,47 @@ void main() {
     expect(repository.offeringBranchIds, isEmpty);
   });
 
-  testWidgets('demo venue reservation action opens local reservation selection', (
+  testWidgets(
+    'demo venue reservation action opens local reservation selection',
+    (tester) async {
+      final repository = _VenueRepository(detail: _detail());
+      await tester.pumpWidget(
+        MaterialApp(
+          home: VenueDetailScreen(
+            destination: const CustomerVenueDestination(
+              venueId: 'demo-venue-shiro-lagos',
+              businessId: 'demo-business-shiro-lagos',
+              isPlaceholder: true,
+            ),
+            repository: repository,
+            demoConfiguration: const DiscoveryDemoConfiguration(
+              requestedEnabled: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('venue-reservation-selection')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Book Your\nReservation here'), findsOneWidget);
+      expect(repository.detailCalls, isEmpty);
+      expect(repository.offeringBranchIds, isEmpty);
+    },
+  );
+
+  testWidgets('each demo catalogue heart adds and removes its offering', (
     tester,
   ) async {
-    final repository = _VenueRepository(detail: _detail());
+    SharedPreferences.setMockInitialValues({});
+    final wishlist = WishlistRepository.instance
+      ..clearAccount()
+      ..bindDemoAccount('catalogue-heart-customer', enabled: true);
+    final offering = DiscoveryDemoPlaceholders.offerings.firstWhere(
+      (item) => item.summary.branchId == 'demo-venue-shiro-lagos',
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: VenueDetailScreen(
@@ -62,7 +102,7 @@ void main() {
             businessId: 'demo-business-shiro-lagos',
             isPlaceholder: true,
           ),
-          repository: repository,
+          repository: _VenueRepository(detail: _detail()),
           demoConfiguration: const DiscoveryDemoConfiguration(
             requestedEnabled: true,
           ),
@@ -70,12 +110,55 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('venue-reservation-selection')));
+    final venueHeart = find.byTooltip('Save venue');
+    expect(venueHeart, findsOneWidget);
+    await tester.tap(venueHeart);
     await tester.pumpAndSettle();
+    expect(wishlist.isSaved('demo-venue-shiro-lagos'), isTrue);
+    await tester.tap(find.byTooltip('Remove from wishlist').first);
+    await tester.pumpAndSettle();
+    expect(wishlist.isSaved('demo-venue-shiro-lagos'), isFalse);
+    await tester.scrollUntilVisible(
+      find.text('Wagyu Beef Tenderloin'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    final heart = find.byKey(ValueKey('offering-save-${offering.summary.id}'));
+    expect(heart, findsOneWidget);
+    expect(wishlist.isSaved(offering.summary.id), isFalse);
+    await tester.tap(heart);
+    await tester.pumpAndSettle();
+    await wishlist.flushDemoPersistence();
+    expect(wishlist.isSaved(offering.summary.id), isTrue);
+    expect(tester.widget<IconButton>(heart).tooltip, 'Remove from wishlist');
+    await tester.tap(heart);
+    await tester.pumpAndSettle();
+    await wishlist.flushDemoPersistence();
+    expect(wishlist.isSaved(offering.summary.id), isFalse);
 
-    expect(find.text('Book Your\nReservation here'), findsOneWidget);
-    expect(repository.detailCalls, isEmpty);
-    expect(repository.offeringBranchIds, isEmpty);
+    final eventOffering = DiscoveryDemoPlaceholders.offerings.firstWhere(
+      (item) =>
+          item.summary.branchId == 'demo-venue-shiro-lagos' &&
+          item.summary.kind == OfferingKind.event,
+    );
+    final calendar = find.byKey(
+      ValueKey('offering-calendar-${eventOffering.summary.id}'),
+    );
+    await tester.scrollUntilVisible(
+      calendar,
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(calendar);
+    await tester.pumpAndSettle();
+    expect(find.byType(ReservationScreen), findsOneWidget);
+    expect(find.text('Number of guest'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(VenueDetailScreen), findsOneWidget);
+
+    wishlist.clearAccount();
+    await (await SharedPreferences.getInstance()).clear();
   });
 
   testWidgets('loads venue, branch, hours, rating and public review', (

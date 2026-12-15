@@ -76,10 +76,11 @@ void main() {
       usePhoneViewport(tester);
       CustomerDemoCommerceState.instance.increment('demo-delivery-pepperoni');
       var checkout = false;
+      var back = false;
       await tester.pumpWidget(
         MaterialApp(
           home: DeliveryCartScreen(
-            onBack: () {},
+            onBack: () => back = true,
             onCheckout: () => checkout = true,
           ),
         ),
@@ -94,6 +95,8 @@ void main() {
       expect(CustomerDemoCommerceState.instance.itemCount, 2);
       await tester.tap(find.text('Proceed to Checkout'));
       expect(checkout, isTrue);
+      await tester.tap(find.byIcon(Icons.chevron_left).first);
+      expect(back, isTrue);
     },
   );
 
@@ -118,6 +121,97 @@ void main() {
     );
     expect(CustomerDemoCommerceState.instance.itemCount, 0);
   });
+
+  testWidgets(
+    'Global Cart actions are local and combined checkout stays disabled',
+    (tester) async {
+      usePhoneViewport(tester);
+      final state = CustomerDemoCommerceState.instance
+        ..clear()
+        ..bindAccount('global-cart-customer', enabled: true)
+        ..increment('demo-delivery-pepperoni')
+        ..increment('demo-delivery-pepperoni');
+      var backCalls = 0;
+      var venueCalls = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GlobalCartScreen(
+            onBack: () => backCalls++,
+            onOpenRestaurant: () => venueCalls++,
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('global-cart-back')));
+      expect(backCalls, 1);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('global-cart-venue')),
+          matching: find.text("Domino's Pizza"),
+        ),
+      );
+      expect(venueCalls, 1);
+      await tester.tap(find.byKey(const ValueKey('global-cart-add-more')));
+      expect(backCalls, 2);
+
+      final itemId = 'demo-delivery-pepperoni';
+      await tester.tap(find.byKey(ValueKey('global-cart-decrement-$itemId')));
+      expect(state.quantityFor(itemId), 1);
+      await tester.tap(find.byKey(ValueKey('global-cart-increment-$itemId')));
+      expect(state.quantityFor(itemId), 2);
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('global-cart-promo-toggle')),
+      );
+      await tester.tap(find.byKey(const ValueKey('global-cart-promo-toggle')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('global-cart-promo-input')),
+        'PREVIEW10',
+      );
+      final cardPayment = find.byKey(
+        const ValueKey('global-cart-payment-card'),
+      );
+      await tester.ensureVisible(cardPayment);
+      await tester.tap(cardPayment);
+      await tester.pump();
+      expect(tester.widget<ChoiceChip>(cardPayment).selected, isTrue);
+      final transferPayment = find.byKey(
+        const ValueKey('global-cart-payment-transfer'),
+      );
+      await tester.ensureVisible(transferPayment);
+      await tester.tap(transferPayment);
+      await tester.pump();
+      expect(tester.widget<ChoiceChip>(transferPayment).selected, isTrue);
+      final checkout = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Combined checkout unavailable'),
+      );
+      expect(checkout.onPressed, isNull);
+
+      await tester.drag(verticalScrollView(), const Offset(0, 2000));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(ValueKey('global-cart-remove-$itemId')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(ValueKey('global-cart-remove-$itemId')));
+      await tester.pump();
+      expect(state.itemCount, 0);
+      expect(find.text('Your cart is empty'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('global-cart-explore')));
+      expect(backCalls, 3);
+
+      state
+        ..increment(itemId)
+        ..increment(itemId);
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('global-cart-clear-venue')));
+      await tester.pump();
+      expect(state.itemCount, 0);
+      state.clear();
+    },
+    skip: !DiscoveryDemoConfiguration.development.isEnabled,
+  );
 
   testWidgets(
     'Delivery Cart supports decrement, suggestions, address, promo and remove',
@@ -420,15 +514,53 @@ void main() {
     tester,
   ) async {
     usePhoneViewport(tester);
+    var venueOpened = false;
     await tester.pumpWidget(
       MaterialApp(
-        home: CartScreen(onBack: () {}, onCheckout: (_) {}),
+        home: CartScreen(
+          onBack: () {},
+          onCheckout: (_) {},
+          onVenueDetails: () => venueOpened = true,
+        ),
       ),
     );
     expect(find.text('Special requests & experiences'), findsOneWidget);
+    await tester.tap(find.text('Shiro Restaurant'));
+    expect(venueOpened, isTrue);
     await tester.pumpWidget(MaterialApp(home: GlobalCartScreen(onBack: () {})));
     expect(find.text('Your cart is empty'), findsOneWidget);
   });
+
+  testWidgets(
+    'Order Tracking routes home and My Orders without live tracking',
+    (tester) async {
+      usePhoneViewport(tester);
+      var back = false;
+      var home = false;
+      var orders = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OrderTrackingScreen(
+            onBack: () => back = true,
+            onHome: () => home = true,
+            onMyOrders: () => orders = true,
+          ),
+        ),
+      );
+      expect(find.text('Map preview · not live courier data'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('order-tracking-home')),
+        200,
+        scrollable: verticalScrollView(),
+      );
+      await tester.tap(find.byKey(const ValueKey('order-tracking-home')));
+      expect(home, isTrue);
+      await tester.tap(find.byKey(const ValueKey('order-tracking-my-orders')));
+      expect(orders, isTrue);
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      expect(back, isTrue);
+    },
+  );
 
   testWidgets('reservation cart add-ons and ride choice update demo totals', (
     tester,
@@ -477,11 +609,36 @@ void main() {
     await tester.pump();
     expect(find.text('Transport preview'), findsOneWidget);
     expect(find.text('Continue · ₦48500'), findsOneWidget);
-    await tester.ensureVisible(find.text('No thanks'));
-    await tester.tap(find.text('No thanks'));
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('reservation-cart-remove-transport')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('reservation-cart-remove-transport')),
+    );
     await tester.pump();
     expect(find.text('Transport preview'), findsNothing);
     expect(find.text('Continue · ₦40000'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('reservation-cart-promo-toggle')),
+      180,
+      scrollable: verticalScrollView(),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('reservation-cart-promo-toggle')),
+    );
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const ValueKey('reservation-cart-promo-input')),
+      'PREVIEW10',
+    );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('reservation-cart-promo-disclosure')),
+    );
+    expect(
+      find.byKey(const ValueKey('reservation-cart-promo-disclosure')),
+      findsOneWidget,
+    );
+    expect(find.text('₦40000'), findsWidgets);
     await tester.tap(find.text('Continue · ₦40000'));
     expect(checkoutTotal, 40000);
   });
@@ -556,6 +713,11 @@ void main() {
           'No payment, live booking, or redeemable ticket was created.',
         ),
         findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.text('View My Booking'),
+        180,
+        scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(find.text('View My Booking'));
       expect(ticketsCalled, isTrue);

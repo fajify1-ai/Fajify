@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/faji_typography.dart';
@@ -284,15 +286,23 @@ class _DeliveryRestaurantScreenState extends State<DeliveryRestaurantScreen> {
                                         i < visible.length;
                                         i++
                                       ) ...[
-                                        _MenuItemRow(
-                                          item: visible[i],
-                                          quantity: state.quantityFor(
-                                            visible[i].id,
+                                        AnimatedBuilder(
+                                          animation:
+                                              WishlistRepository.instance,
+                                          builder: (context, _) => _MenuItemRow(
+                                            item: visible[i],
+                                            quantity: state.quantityFor(
+                                              visible[i].id,
+                                            ),
+                                            saved: WishlistRepository.instance
+                                                .isSaved(visible[i].id),
+                                            onAdd: () =>
+                                                state.increment(visible[i].id),
+                                            onDecrease: () =>
+                                                state.decrement(visible[i].id),
+                                            onToggleSaved: () =>
+                                                _toggleMenuSaved(visible[i]),
                                           ),
-                                          onAdd: () =>
-                                              state.increment(visible[i].id),
-                                          onDecrease: () =>
-                                              state.decrement(visible[i].id),
                                         ),
                                         if (i < visible.length - 1)
                                           const Divider(
@@ -368,6 +378,28 @@ class _DeliveryRestaurantScreenState extends State<DeliveryRestaurantScreen> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  void _toggleMenuSaved(CustomerDemoMenuItem item) {
+    unawaited(
+      WishlistRepository.instance.toggle(
+        WishlistItem(
+          id: 'menu_${item.id}',
+          sourceId: item.id,
+          sourceType: WishlistSourceType.menuItem,
+          businessId: widget.destination.businessId,
+          branchId: widget.destination.venueId,
+          title: item.name,
+          imageUrl: item.imageAsset,
+          category: item.category,
+          location: 'Lagos',
+          price: item.priceNaira,
+          rating: double.tryParse(item.rating),
+          isPlaceholder: true,
+          createdAt: DateTime.now(),
         ),
       ),
     );
@@ -688,13 +720,17 @@ class _MenuItemRow extends StatelessWidget {
   const _MenuItemRow({
     required this.item,
     required this.quantity,
+    required this.saved,
     required this.onAdd,
     required this.onDecrease,
+    required this.onToggleSaved,
   });
   final CustomerDemoMenuItem item;
   final int quantity;
+  final bool saved;
   final VoidCallback onAdd;
   final VoidCallback onDecrease;
+  final VoidCallback onToggleSaved;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 14),
@@ -729,14 +765,40 @@ class _MenuItemRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                item.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      item.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: ValueKey('delivery-menu-save-${item.id}'),
+                    tooltip: saved
+                        ? 'Remove saved menu item'
+                        : 'Save menu item',
+                    onPressed: onToggleSaved,
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 32,
+                      height: 32,
+                    ),
+                    padding: EdgeInsets.zero,
+                    icon: Icon(
+                      saved ? Icons.favorite : Icons.favorite_border,
+                      color: saved
+                          ? _DeliveryRestaurantScreenState._red
+                          : const Color(0xff999999),
+                      size: 18,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 2),
               Text(

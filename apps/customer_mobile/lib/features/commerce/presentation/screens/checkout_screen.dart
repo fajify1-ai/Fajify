@@ -418,6 +418,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                TextButton(
+                  key: const ValueKey('checkout-pickup-open-editor'),
+                  onPressed: () => setState(() => _savedAddress = false),
+                  child: const Text('Pick up'),
+                ),
                 Wrap(
                   spacing: 8,
                   children: [

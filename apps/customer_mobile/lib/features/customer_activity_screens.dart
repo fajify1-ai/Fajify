@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/theme/faji_colors.dart';
 import 'auth/presentation/customer_auth_navigation.dart';
@@ -171,9 +172,11 @@ class _CustomerPromotionsScreenState extends State<CustomerPromotionsScreen> {
         backgroundColor: FajiColors.background,
       ),
       body: controller == null
-          ? const _ActivityMessage(
-              'Promotions are unavailable until API_BASE_URL is configured.',
-            )
+          ? DiscoveryDemoConfiguration.development.isEnabled
+                ? const _CustomerDemoPromotions()
+                : const _ActivityMessage(
+                    'Promotions are unavailable until API_BASE_URL is configured.',
+                  )
           : AnimatedBuilder(
               animation: controller,
               builder: (context, _) => RefreshIndicator(
@@ -227,6 +230,135 @@ class _CustomerPromotionsScreenState extends State<CustomerPromotionsScreen> {
       ),
       isThreeLine: true,
     ),
+  );
+}
+
+class _CustomerDemoPromotions extends StatefulWidget {
+  const _CustomerDemoPromotions();
+
+  @override
+  State<_CustomerDemoPromotions> createState() =>
+      _CustomerDemoPromotionsState();
+}
+
+class _CustomerDemoPromotionsState extends State<_CustomerDemoPromotions> {
+  String? _copiedCode;
+
+  static const _promotions = [
+    (
+      '10% OFF',
+      'Get 10% Off on Date Bookings',
+      'DATE10',
+      'Expires Aug 31, 2026',
+    ),
+    (
+      '15% OFF',
+      'Weekend Special on All Events',
+      'EVENT15',
+      'Expires Sep 7, 2026',
+    ),
+    (
+      '₦2,000 OFF',
+      'Flat ₦2,000 Off on Park Bookings',
+      'PARK2000',
+      'Expires Aug 15, 2026',
+    ),
+    ('20% OFF', 'First Booking Discount', 'NEWFAJIFY', 'One-time use'),
+  ];
+
+  Future<void> _copy(String code) async {
+    await Clipboard.setData(
+      const ClipboardData(text: 'DEMO ONLY · NOT REDEEMABLE'),
+    );
+    if (mounted) setState(() => _copiedCode = code);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(18),
+    children: [
+      const Text(
+        'Exclusive deals for unforgettable experiences',
+        style: TextStyle(color: FajiColors.textSecondary),
+      ),
+      const SizedBox(height: 10),
+      for (final offer in _promotions)
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [FajiColors.primary, Color(0xffa03a10)],
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      offer.$1,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 25,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(offer.$2, style: const TextStyle(color: Colors.white)),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'DEMONSTRATION ONLY · NOT REDEEMABLE',
+                      style: TextStyle(
+                        color: FajiColors.primary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            offer.$3,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          key: ValueKey('demo-promotion-copy-${offer.$3}'),
+                          onPressed: () => _copy(offer.$3),
+                          child: Text(
+                            _copiedCode == offer.$3 ? '✓ Copied!' : 'Copy',
+                          ),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      offer.$4,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: FajiColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+    ],
   );
 }
 

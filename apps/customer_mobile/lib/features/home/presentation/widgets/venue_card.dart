@@ -23,6 +23,8 @@ class VenueCard extends StatelessWidget {
     this.demoStatusLabel,
     this.demoRatingLabel,
     this.demoHealthScores,
+    this.demoHealthInfoExpanded = false,
+    this.onDemoHealthInfoChanged,
   });
 
   final VenueSummary venue;
@@ -43,6 +45,8 @@ class VenueCard extends StatelessWidget {
   final String? demoStatusLabel;
   final String? demoRatingLabel;
   final List<int>? demoHealthScores;
+  final bool demoHealthInfoExpanded;
+  final ValueChanged<bool>? onDemoHealthInfoChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -310,6 +314,39 @@ class VenueCard extends StatelessWidget {
                               ],
                             ),
                           ),
+                          if (isPlaceholder && demoHealthScores?.length == 3)
+                            IconButton(
+                              key: ValueKey('venue-health-info-${venue.id}'),
+                              tooltip: demoHealthInfoExpanded
+                                  ? 'Hide venue health information'
+                                  : 'Show venue health information',
+                              onPressed: onDemoHealthInfoChanged == null
+                                  ? null
+                                  : () => onDemoHealthInfoChanged!(
+                                      !demoHealthInfoExpanded,
+                                    ),
+                              constraints: const BoxConstraints.tightFor(
+                                width: 24,
+                                height: 24,
+                              ),
+                              padding: EdgeInsets.zero,
+                              visualDensity: VisualDensity.compact,
+                              icon: Icon(
+                                Icons.info_outline_rounded,
+                                size: 13,
+                                color: demoHealthInfoExpanded
+                                    ? Colors.white
+                                    : muted,
+                              ),
+                              style: IconButton.styleFrom(
+                                backgroundColor: demoHealthInfoExpanded
+                                    ? FajiColors.primary
+                                    : (isDark
+                                          ? const Color(0xff2a2a2a)
+                                          : const Color(0xfff0f0f0)),
+                                shape: const CircleBorder(),
+                              ),
+                            ),
                           if (onSelected != null) ...[
                             const SizedBox(width: 6),
                             SizedBox(
@@ -344,6 +381,51 @@ class VenueCard extends StatelessWidget {
                           ],
                         ],
                       ),
+                      if (demoHealthInfoExpanded &&
+                          isPlaceholder &&
+                          demoHealthScores?.length == 3) ...[
+                        const SizedBox(height: 8),
+                        GestureDetector(
+                          key: ValueKey('venue-health-info-panel-${venue.id}'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {},
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xff222222)
+                                  : const Color(0xfff5f5f5),
+                              border: Border.all(
+                                color: isDark
+                                    ? const Color(0xff2a2a2a)
+                                    : const Color(0xffeeeeee),
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: const [
+                                _HealthInfoDescription(
+                                  label: 'Resp.',
+                                  description:
+                                      'How quickly this venue responds to booking requests.',
+                                ),
+                                _HealthInfoDescription(
+                                  label: 'Satis.',
+                                  description:
+                                      'Average customer satisfaction from post-visit reviews.',
+                                ),
+                                _HealthInfoDescription(
+                                  label: 'Qual.',
+                                  description:
+                                      'Consistency of food, service, and overall experience.',
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ],
                 ),
@@ -354,6 +436,41 @@ class VenueCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _HealthInfoDescription extends StatelessWidget {
+  const _HealthInfoDescription({required this.label, required this.description});
+
+  final String label;
+  final String description;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: FajiColors.primary,
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            description,
+            style: const TextStyle(
+              color: FajiColors.textSecondary,
+              fontSize: 10,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _DemoMetricRing extends StatelessWidget {

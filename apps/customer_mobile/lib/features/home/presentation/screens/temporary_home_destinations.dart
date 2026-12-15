@@ -29,7 +29,11 @@ import '../../../plans/data/models/plan_option.dart';
 import 'plan_for_me_step_one_screen.dart';
 
 class WishlistScreen extends StatefulWidget {
-  const WishlistScreen({super.key});
+  const WishlistScreen({super.key, this.homeScreenBuilder});
+
+  /// Allows the Explore action to be tested without starting a live discovery
+  /// request. Production uses [UserHomeScreen] when no builder is supplied.
+  final Widget Function()? homeScreenBuilder;
 
   @override
   State<WishlistScreen> createState() => _WishlistScreenState();
@@ -68,6 +72,11 @@ class _WishlistScreenState extends State<WishlistScreen> {
                   : WishlistRepository.instance.loadError,
               onRetry: _retry,
               onOpen: (item) => _openItem(context, item),
+              onExplore: () => _replaceTopLevel(
+                context,
+                HomeNavItem.home,
+                homeScreenBuilder: widget.homeScreenBuilder,
+              ),
             ),
           ),
         ),
@@ -86,6 +95,17 @@ class _WishlistScreenState extends State<WishlistScreen> {
 
   void _openItem(BuildContext context, WishlistItem item) {
     final catalogueId = item.catalogueId;
+    if (item.isPlaceholder && item.sourceType == WishlistSourceType.menuItem) {
+      Navigator.of(context).pushNamed(
+        CustomerDestination.venueDetail,
+        arguments: CustomerVenueDestination(
+          venueId: item.branchId,
+          businessId: item.businessId,
+          isPlaceholder: true,
+        ),
+      );
+      return;
+    }
     if (item.isPlaceholder && item.sourceType == WishlistSourceType.event) {
       final events = DiscoveryDemoPlaceholders.whatsOn.where(
         (candidate) => candidate.id == item.sourceId,
@@ -93,7 +113,10 @@ class _WishlistScreenState extends State<WishlistScreen> {
       if (events.isNotEmpty) {
         Navigator.of(context).push<void>(
           MaterialPageRoute<void>(
-            builder: (_) => CustomerDemoEventDetailScreen(item: events.first),
+            builder: (_) => CustomerDemoEventDetailScreen(
+              item: events.first,
+              demoConfiguration: DiscoveryDemoConfiguration.development,
+            ),
           ),
         );
         return;
@@ -115,6 +138,7 @@ class _WishlistScreenState extends State<WishlistScreen> {
           businessId: item.businessId,
           branchId: item.branchId,
           type: type,
+          isPlaceholder: item.isPlaceholder,
         ),
       );
       return;
@@ -198,12 +222,14 @@ class _WishlistContent extends StatelessWidget {
     required this.error,
     required this.onRetry,
     required this.onOpen,
+    required this.onExplore,
   });
   final List<WishlistItem> items;
   final bool loading;
   final String? error;
   final VoidCallback onRetry;
   final ValueChanged<WishlistItem> onOpen;
+  final VoidCallback onExplore;
 
   @override
   Widget build(BuildContext context) {
@@ -235,7 +261,7 @@ class _WishlistContent extends StatelessWidget {
         else if (error != null && items.isEmpty)
           _WishlistError(message: error!, onRetry: onRetry)
         else if (items.isEmpty)
-          const _WishlistEmptyState()
+          _WishlistEmptyState(onExplore: onExplore)
         else if (error != null && items.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -290,7 +316,9 @@ class _WishlistError extends StatelessWidget {
 }
 
 class _WishlistEmptyState extends StatelessWidget {
-  const _WishlistEmptyState();
+  const _WishlistEmptyState({required this.onExplore});
+
+  final VoidCallback onExplore;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -332,7 +360,7 @@ class _WishlistEmptyState extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         FilledButton(
-          onPressed: () => _replaceTopLevel(context, HomeNavItem.home),
+          onPressed: onExplore,
           style: FilledButton.styleFrom(
             backgroundColor: FajiColors.primary,
             padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 14),
@@ -1295,11 +1323,15 @@ Widget _withNavigation(
   );
 }
 
-void _replaceTopLevel(BuildContext context, HomeNavItem item) {
+void _replaceTopLevel(
+  BuildContext context,
+  HomeNavItem item, {
+  Widget Function()? homeScreenBuilder,
+}) {
   final Widget destination;
   switch (item) {
     case HomeNavItem.home:
-      destination = const UserHomeScreen();
+      destination = homeScreenBuilder?.call() ?? const UserHomeScreen();
     case HomeNavItem.wishlist:
       destination = const WishlistScreen();
     case HomeNavItem.bookings:

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../auth/presentation/customer_auth_navigation.dart';
 
 /// Explicitly simulated confirmation. It is not a backend booking/ticket.
 class ConfirmationScreen extends StatelessWidget {
@@ -7,6 +10,8 @@ class ConfirmationScreen extends StatelessWidget {
     required this.onHome,
     required this.onTickets,
     required this.onBack,
+    this.onRide,
+    this.onShare,
     this.reservationName = 'Shiro Restaurant',
     this.reservationDate,
     this.reservationTime = '06:00 PM',
@@ -16,6 +21,8 @@ class ConfirmationScreen extends StatelessWidget {
   final VoidCallback onHome;
   final VoidCallback onTickets;
   final VoidCallback onBack;
+  final VoidCallback? onRide;
+  final VoidCallback? onShare;
   final String reservationName;
   final DateTime? reservationDate;
   final String reservationTime;
@@ -90,7 +97,38 @@ class ConfirmationScreen extends StatelessWidget {
               _SummaryRow('Guest', '$guests Guest${guests == 1 ? '' : 's'}'),
               _SummaryRow('Seating', 'Indoor'),
               Divider(height: 28),
-              _SummaryRow('Reference', 'DEMO PREVIEW', emphasized: true),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Reference',
+                      style: TextStyle(color: Colors.black54, fontSize: 13),
+                    ),
+                  ),
+                  const Text(
+                    'DEMO PREVIEW',
+                    style: TextStyle(color: _red, fontWeight: FontWeight.w900),
+                  ),
+                  IconButton(
+                    key: const ValueKey('demo-reference-copy'),
+                    tooltip: 'Copy demo reference',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () {
+                      Clipboard.setData(
+                        const ClipboardData(text: 'DEMO PREVIEW'),
+                      );
+                      ScaffoldMessenger.of(context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          const SnackBar(
+                            content: Text('Demo reference copied'),
+                          ),
+                        );
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -131,10 +169,30 @@ class ConfirmationScreen extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         _action(
+          Icons.directions_car_outlined,
+          'Book a Ride',
+          'Preview transportation options; no ride is requested',
+          onRide ??
+              () =>
+                  Navigator.of(context)
+                      .pushNamed(CustomerDestination.transportation),
+        ),
+        const SizedBox(height: 10),
+        _action(
           Icons.receipt_long,
           'View My Booking',
           'Demo previews are not redeemable',
           onTickets,
+        ),
+        const SizedBox(height: 10),
+        _action(
+          Icons.share_outlined,
+          'Share Reservation',
+          'Open the local invitation preview',
+          onShare ??
+              () =>
+                  Navigator.of(context)
+                      .pushNamed(CustomerDestination.inviteFriends),
         ),
         const SizedBox(height: 10),
         _action(
@@ -289,9 +347,8 @@ class _NonRedeemableTicketPreviewState
 }
 
 class _SummaryRow extends StatelessWidget {
-  const _SummaryRow(this.label, this.value, {this.emphasized = false});
+  const _SummaryRow(this.label, this.value);
   final String label, value;
-  final bool emphasized;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
@@ -310,7 +367,6 @@ class _SummaryRow extends StatelessWidget {
             textAlign: TextAlign.right,
             style: TextStyle(
               fontWeight: FontWeight.w700,
-              color: emphasized ? const Color(0xfffa3f38) : null,
               fontSize: 14,
             ),
           ),

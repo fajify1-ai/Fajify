@@ -70,7 +70,7 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 150),
           children: [
-            _profileCard(profile, controller),
+            _profileCard(profile, controller, onSettings: widget.onSettings),
             const SizedBox(height: 20),
             if (controller?.status == CustomerProfileStatus.loading)
               const _ProfileLoading()
@@ -103,8 +103,9 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
 
   Widget _profileCard(
     CustomerProfile? profile,
-    CustomerProfileController? controller,
-  ) => Container(
+    CustomerProfileController? controller, {
+    VoidCallback? onSettings,
+  }) => Container(
     padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
       color: FajiColors.surface,
@@ -136,18 +137,30 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(
-                profile?.email ??
-                    (controller?.status == CustomerProfileStatus.loading
-                        ? 'Loading account…'
-                        : controller?.status == CustomerProfileStatus.failure
-                        ? ' '
-                        : 'Email unavailable'),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: FajiColors.textSecondary,
-                  fontSize: 13,
+              Semantics(
+                button: onSettings != null,
+                label: 'Open Settings from account email',
+                child: InkWell(
+                  key: const ValueKey('profile-email-settings'),
+                  onTap: onSettings,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text(
+                      profile?.email ??
+                          (controller?.status == CustomerProfileStatus.loading
+                              ? 'Loading account…'
+                              : controller?.status ==
+                                    CustomerProfileStatus.failure
+                              ? ' '
+                              : 'Email unavailable'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: FajiColors.textSecondary,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],

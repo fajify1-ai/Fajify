@@ -1,9 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../../../auth/presentation/customer_auth_navigation.dart';
+
 /// Static order tracking prototype. It makes no courier/network claim.
 class OrderTrackingScreen extends StatelessWidget {
-  const OrderTrackingScreen({super.key, required this.onBack});
+  const OrderTrackingScreen({
+    super.key,
+    required this.onBack,
+    this.onHome,
+    this.onMyOrders,
+  });
   final VoidCallback onBack;
+  final VoidCallback? onHome;
+  final VoidCallback? onMyOrders;
   static const _steps = [
     'Order placed',
     'Restaurant confirmed',
@@ -169,6 +178,35 @@ class OrderTrackingScreen extends StatelessWidget {
         const Text(
           'The Figma tracking view is shown as a non-live preview. No order or courier is connected.',
           style: TextStyle(color: Colors.black54, fontSize: 12),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                key: const ValueKey('order-tracking-home'),
+                onPressed:
+                    onHome ??
+                    () => Navigator.of(context).popUntil(
+                      (route) =>
+                          route.settings.name == CustomerDestination.home,
+                    ),
+                child: const Text('Back to Home'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton(
+                key: const ValueKey('order-tracking-my-orders'),
+                onPressed:
+                    onMyOrders ??
+                    () =>
+                        Navigator.of(context)
+                            .pushNamed<void>(CustomerDestination.myTickets),
+                child: const Text('My Orders'),
+              ),
+            ),
+          ],
         ),
       ],
     ),

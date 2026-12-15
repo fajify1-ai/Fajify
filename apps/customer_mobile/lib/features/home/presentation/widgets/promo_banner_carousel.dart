@@ -258,6 +258,7 @@ class _PromoSlide extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         FilledButton(
+                          key: ValueKey('promo-cta-${promo.id}'),
                           onPressed: onTap,
                           style: FilledButton.styleFrom(
                             backgroundColor: Color(promo.accentColor),
