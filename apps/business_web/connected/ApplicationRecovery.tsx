@@ -1,10 +1,29 @@
 'use client';
-import {useState,type ReactNode} from 'react';
+import {useRef,useState,type ReactNode} from 'react';
 import {Action,useResource,usePages,More} from '@faji/web-ui/client';
 import {BusinessState as State} from './BusinessLoading';
 import {journey} from './journeys';
-import {verificationUploadPayload} from './verificationUpload';
-function Form({title,children,save,submitLabel,successMessage="Document uploaded successfully."}:{title:string;children:ReactNode;save:(data:FormData)=>Promise<unknown>;submitLabel?:string;successMessage?:string}){const [message,setMessage]=useState(''),[busy,setBusy]=useState(false);return <form className="verification-form" onSubmit={async event=>{event.preventDefault();const data=new FormData(event.currentTarget);setBusy(true);setMessage('');try{await save(data);setMessage(successMessage);}catch(error){setMessage(error instanceof Error?error.message:'Unable to save.');}finally{setBusy(false);}}}><h3>{title}</h3>{children}<button className="faji-primary" disabled={busy}>{busy?'Submitting…':submitLabel??`Save ${title.toLowerCase().replace(/\bid\b/g,'ID')}`}</button>{message&&<p role="status" className="verification-message">{message}</p>}</form>;}
+import {snapshotEvidence,verificationUploadPayload} from './verificationUpload';
+function Form({title,children,save,submitLabel,successMessage="Document uploaded successfully."}:{title:string;children:ReactNode;save:(data:FormData)=>Promise<unknown>;submitLabel?:string;successMessage?:string}){const [message,setMessage]=useState(''),[busy,setBusy]=useState(false);const snapshot=useRef<Promise<File|null>|null>(null);
+ return <form className="verification-form" onChange={event=>{
+  const input=event.target;
+  if(!(input instanceof HTMLInputElement)||input.type!=='file')return;
+  const file=input.files?.[0];
+  setMessage('');
+  if(!file){snapshot.current=null;return;}
+  const copy:Promise<File|null>=snapshotEvidence(file).catch(error=>{
+   if(snapshot.current===copy){input.value='';setMessage(error.message);}
+   return null;
+  });
+  snapshot.current=copy;
+ }} onSubmit={async event=>{event.preventDefault();const data=new FormData(event.currentTarget);setBusy(true);setMessage('');try{
+ const copy=snapshot.current;
+ if(copy){
+  const file=await copy;
+  if(!file||copy!==snapshot.current)return;
+  data.set('document',file);
+ }
+ await save(data);setMessage(successMessage);}catch(error){setMessage(error instanceof Error?error.message:'Unable to save.');}finally{setBusy(false);}}}><h3>{title}</h3>{children}<button className="faji-primary" disabled={busy}>{busy?'Submitting…':submitLabel??`Save ${title.toLowerCase().replace(/\bid\b/g,'ID')}`}</button>{message&&<p role="status" className="verification-message">{message}</p>}</form>;}
 export function verificationStatusLabel(status:string){return status==='pending'?'Under review':status==='approved'||status==='verified'?'Verified':status==='rejected'?'Rejected':status==='unverified'?'Not verified':status.replaceAll('_',' ');}
 type Kyc={status:'unverified'|'pending'|'verified'|'rejected';rejection_reason:string|null;documents:{id:string;name:string;mime:string}[]};
 export function AccountVerification({onSubmitted}:{onSubmitted?:()=>void}={}){const [submitted,setSubmitted]=useState(false);const resource=useResource<{data:Kyc}>('business/onboarding/account/kyc');return <section className="verification-panel" aria-labelledby="account-verification-title"><div className="verification-panel-heading"><div><h2 id="account-verification-title">Account identity verification</h2><p>One government-issued ID verifies your account across all your businesses. Each business keeps its own documents and review decision.</p></div>{resource.data&&<span className={`verification-status is-${resource.data.data.status}`}>{verificationStatusLabel(resource.data.data.status)}</span>}</div><>{submitted&&<p className="verification-success" role="status">Identity verification submitted successfully. Your documents are under review.</p>}</><State variant="form" loading={resource.loading} error={resource.error} retry={resource.reload}>{resource.data&&<div className="verification-panel-content">{resource.data.data.status==='verified'?<p className="verification-success">Your account identity is verified. You can now submit business details for review.</p>:<>{resource.data.data.status==='pending'&&<p className="verification-status-note">Your identity documents have been submitted successfully and are under review.</p>}{resource.data.data.rejection_reason&&<p role="alert" className="verification-review-note"><strong>Review note</strong>{resource.data.data.rejection_reason}</p>}<Form submitLabel="Submit identity verification" successMessage="Identity verification submitted successfully." title={resource.data.data.status==='rejected'?'Resubmit government ID':'Government ID'} save={async data=>{const file=data.get('document') as File;if(!file?.size||file.size>5*1024*1024)throw Error('Select an ID file up to 5 MB.');const payload=await verificationUploadPayload(file);const result=await journey<{status:string}>('business/onboarding/account/kyc/documents',payload);if(result.status!=='pending')throw Error('Submission status could not be confirmed.');setSubmitted(true);resource.reload();onSubmitted?.();}}><label className="verification-field">Government-issued ID<input type="file" required name="document" accept="image/jpeg,image/png,application/pdf"/></label><p className="verification-file-help">JPEG, PNG or PDF · maximum 5 MB. Your file is encrypted and visible only to authorized reviewers.</p></Form></>}</div>}</State></section>;}

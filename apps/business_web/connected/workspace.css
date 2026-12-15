@@ -940,3 +940,59 @@
 .guest-history{text-align:left;border-top:1px solid var(--pin-edge);padding-top:14px;display:grid;gap:8px}
 .merchant-shell[data-theme] .guest-history p[role=status]{color:#66db99}
 .merchant-shell[data-theme=light] .guest-history p[role=status]{color:#096537}
+
+/* Keep the setup surface and its initial loading state on the same theme. */
+.connected.onboarding-shell {
+  --setup-bg:#080808; --setup-ink:#f6f6f6;
+  min-height:100dvh; background:var(--setup-bg); color:var(--setup-ink);
+  overflow:visible;
+}
+.connected.onboarding-shell[data-theme=light]{--setup-bg:#f8f8f8;--setup-ink:#222}
+.onboarding-loading {
+  min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:18px;font-size:15px;font-weight:600;color:inherit;background:inherit;
+}
+.onboarding-loading span {
+  width:34px;height:34px;border-radius:50%;border:3px solid #8884;border-top-color:#ef493e;
+  animation:setup-wait .9s linear infinite;
+}
+@keyframes setup-wait { to {transform:rotate(1turn)} }
+@media(prefers-reduced-motion:reduce){.onboarding-loading span{animation:none}}
+.onboarding-shell .business-onboarding {
+  display:flex;flex-direction:column;min-height:100dvh;max-width:720px;margin-inline:auto;
+  overflow:visible;overflow-wrap:anywhere;
+}
+.onboarding-shell .business-onboarding>div:first-child{padding-top:clamp(16px,3dvh,32px);padding-bottom:4px}
+.onboarding-shell .business-onboarding>div{flex-shrink:0;min-width:0}
+.onboarding-shell .business-onboarding .onboarding-actions {
+  position:sticky;bottom:0;z-index:10;align-self:center;
+  width:100%;max-width:720px;padding:12px 20px max(14px,env(safe-area-inset-bottom));
+  border-top:1px solid #8883;box-shadow:0 -8px 18px #00000008;
+}
+.onboarding-actions button{min-height:50px;width:100%;cursor:pointer}
+.onboarding-actions button:disabled{cursor:default}
+.onboarding-error,.onboarding-shell .connection-state {
+  font-size:14px;line-height:1.45;padding:12px 14px;margin:0 0 10px;
+  border-radius:12px;background:#d942351c;color:var(--setup-ink);overflow-wrap:anywhere;
+}
+.onboarding-shell .business-onboarding input:not([type=radio],[type=file]){font-size:16px;min-width:0;scroll-margin-block:32px 104px}
+.onboarding-shell .business-onboarding[data-step="1"] .grid{padding-bottom:16px}
+.onboarding-shell .premises-picker .address-lookup{display:grid;gap:10px;min-width:0}
+.onboarding-shell .premises-picker .address-lookup label{margin:0;font-weight:600;color:var(--pin-ink)}
+.onboarding-shell .premises-picker :is(.pin-tools,.pin-coordinates){
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr));gap:10px;align-items:stretch;
+}
+.onboarding-shell .premises-picker .pin-tools button{height:100%;padding:10px 8px;font-size:14px}
+.onboarding-shell .premises-picker .address-lookup>button:first-of-type{background:#c72c27;color:#fff;border-color:transparent}
+.onboarding-shell .premises-picker label input{min-height:48px;border-radius:12px;font-weight:400}
+.onboarding-shell .premises-picker input:focus-visible{outline:2px solid var(--pin-link);outline-offset:1px}
+.onboarding-shell .premises-picker details summary{font-size:14px;cursor:pointer}
+.onboarding-shell .premises-picker .pin-link{font-size:13px}
+.onboarding-shell .premises-picker ul{display:grid;gap:8px;padding:0;list-style:none}
+.onboarding-shell .premises-picker li button{text-align:left;white-space:normal}
+.onboarding-shell .premises-picker [role=status]{font-size:14px;line-height:1.5}
+@media(max-width:480px){
+ .onboarding-shell .business-onboarding[data-step="1"] .grid{gap:9px}
+ .onboarding-shell .business-onboarding[data-step="1"] .grid button{padding:12px}
+ .onboarding-shell .business-onboarding[data-step="1"] .grid button p:first-child{font-size:23px;margin-bottom:4px}
+}

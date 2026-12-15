@@ -98,6 +98,8 @@ export class AdminKycController {
  constructor(@Inject(WebCompletionService)private readonly verification:WebCompletionService,@Inject(AdminCommandService)private readonly commands:AdminCommandService){}
  @Get() @RequireAdminScope('governance.read') @Header('Cache-Control','no-store') @pagination()
  queue(@Query(validated(PageQuery)) q:PageQuery){return this.verification.kycQueue(q);}
+ @Get('history') @RequireAdminScope('governance.read') @Header('Cache-Control','no-store') @pagination()
+ history(@Query(validated(PageQuery)) q:PageQuery){return this.verification.kycHistory(q);}
  @Get(':subject/documents') @RequireAdminScope('governance.read') @Header('Cache-Control','no-store')
  documents(@Param('subject')subject:string){return this.verification.kycDocuments(subject);}
  @Get(':subject/documents/:documentId') @RequireAdminScope('governance.read') @Header('Cache-Control','no-store')

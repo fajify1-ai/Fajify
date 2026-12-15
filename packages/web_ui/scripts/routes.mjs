@@ -17,6 +17,7 @@ const adminRoutes=new Set([
  'GET /api/v1/admin/governance/approvals/{id}/documents',
  'GET /api/v1/admin/governance/approvals/{id}/documents/{documentId}',
  'GET /api/v1/admin/governance/kyc',
+ 'GET /api/v1/admin/governance/kyc/history',
  'GET /api/v1/admin/governance/kyc/{subject}/documents',
  'GET /api/v1/admin/governance/kyc/{subject}/documents/{documentId}',
  'POST /api/v1/admin/governance/kyc/{subject}/review',

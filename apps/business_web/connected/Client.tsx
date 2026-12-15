@@ -64,6 +64,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  const editApplication=(id:string)=>{location.hash=`#onboarding/${id}`;};
  const closeRegistration=()=>{location.hash='';setRegister(false);setCorrection(null);};
  const [requestError,setRequestError]=useState('');
+ useEffect(()=>{setRequestError('');},[register,correction]);
  const chooseTab=(value:Tab)=>{setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Reservations')catalogue.reload();if(value==='Reservations')slots.reload();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'){overview.reload();finance.reload();slots.reload();}};
  const reviewNotification=(row:BusinessNotice)=>{
   if(row.businessId&&!memberships.some(value=>value.resourceId===row.businessId)){chooseTab('Business Management');return;}
@@ -88,7 +89,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
   }catch(e){setRequestError(e instanceof Error?e.message:'Application or evidence upload unavailable. Retry submission or complete the evidence in Verification.');}finally{setSubmitting(false);}
  }
  if(!ready)return <BusinessPageLoading/>;
- if(register)return <div className="connected"><DraftOnboarding light={light} application={correction??undefined} submitting={submitting} onComplete={apply} onBack={closeRegistration}/>{requestError&&<p role="alert" className="connection-state">{requestError} You can retry or return to Verification to complete any saved application.</p>}</div>;
+ if(register)return <div className="connected onboarding-shell" data-theme={light?"light":"dark"}><DraftOnboarding submissionError={requestError} light={light} application={correction??undefined} submitting={submitting} onComplete={apply} onBack={closeRegistration}/></div>;
  const special=['Branches','Support','Settings','My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch','QR'].includes(tab);
  const detail=!!memberships.length&&['Staff','Profile','Gallery','Location','Hours','Finance','Verification'].includes(tab);
  const titles:Partial<Record<Tab,string>>={QR:'Verify guest ticket',Staff:'Staff & permissions',Profile:'Business Profile',Gallery:'Photos & Gallery',Location:'Location & Contact',Hours:'Opening Hours',Finance:'Payouts & Bank',Verification:'Business verification'};

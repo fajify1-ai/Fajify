@@ -91,6 +91,12 @@ export class WebCompletionService {
    const state=await client.query('SELECT status FROM active_businesses WHERE id=$1 AND applicant_subject=$2 FOR UPDATE',[application,subject]);
    if(!state.rowCount)throw new NotFoundException();
    if(state.rows[0].status==='approved')throw new ConflictException('Verified business documents cannot be changed');
+   const previous=await client.query('SELECT id,name,mime,created_at,document_type FROM web_verification_documents WHERE application_id=$1 AND digest=$2',[application,hash(bytes)]);
+   if(previous.rowCount){
+    if(previous.rows[0].document_type!==type)throw new ConflictException('This file is already used for a different evidence type. Choose a different file.');
+    await client.query('COMMIT');
+    return {stored:true,document:previous.rows[0],verificationStatus:state.rows[0].status};
+   }
    const count=await client.query('SELECT count(*)::int AS n FROM web_verification_documents WHERE application_id=$1',[application]);
    if(count.rows[0].n>=10)throw new ConflictException('Ten business verification files are already stored');
    const result=await client.query('INSERT INTO web_verification_documents(application_id,subject,name,mime,ciphertext,iv,tag,digest,document_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(application_id,digest) DO NOTHING RETURNING id,name,mime,created_at,document_type',[application,subject,input.name,input.mime,ciphertext,iv,cipher.getAuthTag(),hash(bytes),type]);
@@ -129,7 +135,25 @@ export class WebCompletionService {
   const row=(await this.pool.query('SELECT * FROM account_kyc_documents WHERE id=$1 AND identity_subject=$2',[id,subject])).rows[0];if(!row)throw new NotFoundException();
   return this.decrypt(row,'account-kyc:'+subject,'account_kyc.document_read',actor,id);
  }
- async kycQueue(page:PageQuery){return this.page("SELECT k.identity_subject AS subject,u.name AS account_name,u.email,k.status,k.submitted_at,k.reviewed_at,k.rejection_reason FROM account_kyc_verifications k JOIN auth_user u ON u.id=k.identity_subject WHERE k.status IN ('pending','rejected') ORDER BY k.submitted_at DESC NULLS LAST,k.identity_subject",[ ],page);}
+ async kycHistory(page:PageQuery){
+  // A resubmission replaces the current KYC row. Keep each audited decision visible.
+  return this.page(`WITH decisions AS (
+   SELECT e.id::text AS id,e.resource_id AS subject,e.actor_subject AS reviewer,
+    CASE WHEN e.operation='account_kyc.verified' THEN 'verified' ELSE 'rejected' END AS status,
+    e.occurred_at AS reviewed_at,e.reason AS rejection_reason
+   FROM admin_action_events e WHERE e.resource_type='account_kyc' AND e.outcome='applied'
+    AND e.operation IN ('account_kyc.verified','account_kyc.rejected')
+   UNION ALL
+   SELECT 'legacy-'||k.identity_subject,k.identity_subject,k.reviewer_subject,k.status,k.reviewed_at,k.rejection_reason
+   FROM account_kyc_verifications k WHERE k.status IN ('verified','rejected') AND NOT EXISTS(
+    SELECT FROM admin_action_events e WHERE e.resource_type='account_kyc' AND e.resource_id=k.identity_subject
+     AND e.operation='account_kyc.'||k.status AND e.outcome='applied' AND e.occurred_at=k.reviewed_at)
+  )
+  SELECT d.*,u.name AS account_name,u.email,r.name AS reviewer_name
+  FROM decisions d LEFT JOIN auth_user u ON u.id=d.subject LEFT JOIN auth_user r ON r.id=d.reviewer
+  ORDER BY d.reviewed_at DESC NULLS LAST,d.id DESC`,[],page);
+ }
+ async kycQueue(page:PageQuery){return this.page("SELECT k.identity_subject AS subject,u.name AS account_name,u.email,k.status,k.submitted_at,k.reviewed_at,k.rejection_reason FROM account_kyc_verifications k JOIN auth_user u ON u.id=k.identity_subject WHERE k.status='pending' ORDER BY k.submitted_at DESC NULLS LAST,k.identity_subject",[ ],page);}
  async kycDocuments(subject:string){
   const status=await this.kyc(subject);
   return {status:status.status,rejectionReason:status.rejection_reason,documents:status.documents};

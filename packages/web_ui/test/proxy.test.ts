@@ -163,6 +163,7 @@ test('Admin bridge exposes only reviewed admin workflows and preserves the stric
  for(const [path,method] of [
   ['admin/governance/approvals','GET'],
   ['admin/governance/approvals/history','GET'],
+  ['admin/governance/kyc/history','GET'],
   ['admin/governance/approvals/00000000-0000-4000-8000-000000000000','GET'],
   ['business/onboarding/00000000-0000-4000-8000-000000000000/review','POST'],
   ['admin/finance/business-policies','GET'],

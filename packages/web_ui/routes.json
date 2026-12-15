@@ -1083,5 +1083,10 @@
     "path": "admin/finance/business-policies",
     "method": "GET",
     "audience": "admin"
+  },
+  {
+    "path": "admin/governance/kyc/history",
+    "method": "GET",
+    "audience": "admin"
   }
 ]

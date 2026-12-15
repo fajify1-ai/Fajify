@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeVerificationFilename,verificationUploadPayload,validVerificationFile} from '../connected/verificationUpload';
+import {snapshotEvidence,normalizeVerificationFilename,verificationUploadPayload,validVerificationFile} from '../connected/verificationUpload';
 
 test('verification filenames normalize to backend-safe names',()=>{
  assert.equal(normalizeVerificationFilename("Ada's CAC.pdf",'application/pdf'),'Ada_s CAC.pdf');
@@ -58,4 +58,13 @@ test('filename normalization covers unicode, separators, classifications and fil
  assert.equal(validVerificationFile(new File([bytes],'a.exe',{type:'application/octet-stream'}),['application/pdf']),false);
  assert.equal(validVerificationFile(new File([new Uint8Array(7)],'tiny.pdf',{type:'application/pdf'}),['application/pdf']),false);
  assert.equal(validVerificationFile(new File([new Uint8Array(5*1024*1024+1)],'large.pdf',{type:'application/pdf'}),['application/pdf']),false);
+});
+
+test('verification survives loss of gallery access after selection',async()=>{
+ const original=new File(['%PDF-1.4 test'],'ID.pdf',{type:'application/pdf'});
+ const copy=await snapshotEvidence(original);
+ original.arrayBuffer=async()=>{throw new DOMException('Permission expired','NotReadableError');};
+ assert.equal((await verificationUploadPayload(copy)).base64,Buffer.from('%PDF-1.4 test').toString('base64'));
+ await assert.rejects(snapshotEvidence(original),/select it again from Files/);
+ await assert.rejects(snapshotEvidence(new File(['invalid image'],'photo.jpg',{type:'image/jpeg'})),/format/);
 });
