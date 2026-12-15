@@ -160,6 +160,8 @@ class CustomerProfileController extends ChangeNotifier {
           'Check your connection and retry loading your profile.',
         FajiAuthFailureKind.invalidSession =>
           'Your session expired. Sign in again to view your profile.',
+        FajiAuthFailureKind.invalidCredentials =>
+          'Sign in again to view your profile.',
         FajiAuthFailureKind.forbidden =>
           'This account cannot access the Customer profile.',
         FajiAuthFailureKind.validation =>

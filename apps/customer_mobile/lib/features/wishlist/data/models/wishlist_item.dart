@@ -2,9 +2,11 @@ import 'package:flutter/foundation.dart';
 
 import '../../../home/data/models/discovery_presentations.dart';
 import '../../../home/data/models/whats_on_item.dart';
+import '../../../home/data/development_discovery_placeholders.dart';
 import '../../../plans/data/models/plan_option.dart';
+import 'customer_wishlist_entry.dart';
 
-enum WishlistSourceType { venue, event, plan, business }
+enum WishlistSourceType { venue, event, plan, business, menuItem }
 
 @immutable
 class WishlistItem {
@@ -21,14 +23,20 @@ class WishlistItem {
     required this.isPlaceholder,
     required this.createdAt,
     this.businessId = '',
+    this.branchId = '',
     this.planId = '',
+    this.catalogueId,
   });
 
   final String id;
   final String sourceId;
   final WishlistSourceType sourceType;
   final String businessId;
+  final String branchId;
   final String planId;
+
+  /// Live backend key: business_catalogue.id, the offering ID.
+  final String? catalogueId;
   final String title;
   final String imageUrl;
   final String category;
@@ -38,23 +46,49 @@ class WishlistItem {
   final bool isPlaceholder;
   final DateTime createdAt;
 
-  factory WishlistItem.fromVenue(VenueSummary venue) => WishlistItem(
-    id: 'venue_${venue.id}',
-    sourceId: venue.id,
-    sourceType: WishlistSourceType.venue,
-    businessId: venue.businessId,
-    title: venue.name,
-    // Venue list summaries do not include media or a price.
-    imageUrl: '',
-    category: 'Venue',
-    location: venue.address?.trim().isNotEmpty == true
-        ? venue.address!.trim()
-        : venue.city,
-    price: null,
-    rating: venue.verifiedAverageRating,
-    isPlaceholder: false,
-    createdAt: DateTime.now(),
-  );
+  factory WishlistItem.fromCustomerEntry(CustomerWishlistEntry entry) =>
+      WishlistItem(
+        id: entry.id,
+        sourceId: entry.id,
+        sourceType: WishlistSourceType.business,
+        businessId: entry.businessId,
+        branchId: entry.branchId,
+        title: entry.name,
+        imageUrl: entry.media.isEmpty ? '' : entry.media.first.url,
+        category: entry.category,
+        location: entry.address ?? entry.branchName,
+        price: int.tryParse(entry.priceMinor),
+        rating: null,
+        isPlaceholder: false,
+        createdAt: entry.savedAt,
+        catalogueId: entry.id,
+      );
+
+  factory WishlistItem.fromVenue(
+    VenueSummary venue, {
+    bool isPlaceholder = false,
+  }) {
+    final demo = isPlaceholder
+        ? DiscoveryDemoPlaceholders.venueById(venue.id)?.presentation
+        : null;
+    return WishlistItem(
+      id: 'venue_${venue.id}',
+      sourceId: venue.id,
+      sourceType: WishlistSourceType.venue,
+      businessId: venue.businessId,
+      branchId: venue.id,
+      title: venue.name,
+      imageUrl: demo?.imageAsset ?? '',
+      category: demo?.categoryLabel ?? 'Venue',
+      location: venue.address?.trim().isNotEmpty == true
+          ? venue.address!.trim()
+          : venue.city,
+      price: demo?.priceNaira,
+      rating: venue.verifiedAverageRating,
+      isPlaceholder: isPlaceholder,
+      createdAt: DateTime.now(),
+    );
+  }
 
   factory WishlistItem.fromWhatsOn(WhatsOnItem item) => WishlistItem(
     id: 'event_${item.id}',

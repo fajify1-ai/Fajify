@@ -7,7 +7,9 @@ import 'package:faji_app/features/bookings/data/models/booking_draft.dart';
 import 'package:faji_app/features/bookings/data/repositories/booking_repository.dart';
 import 'package:faji_app/features/bookings/presentation/screens/booking_reservation_screen.dart';
 import 'package:faji_app/features/bookings/presentation/screens/booking_confirmation_screen.dart';
+import 'package:faji_app/features/commerce/data/customer_demo_commerce_state.dart';
 import 'package:faji_app/features/home/data/repositories/home_business_repository.dart';
+import 'package:faji_app/features/home/data/development_discovery_placeholders.dart';
 import 'package:faji_app/features/home/presentation/screens/plan_for_me_step_one_screen.dart';
 import 'package:faji_app/features/home/presentation/screens/temporary_home_destinations.dart';
 import 'package:faji_app/features/plans/data/repositories/plan_repository.dart';
@@ -17,11 +19,36 @@ import 'package:faji_app/features/wishlist/data/models/wishlist_item.dart';
 import 'package:faji_app/features/wishlist/data/repositories/wishlist_repository.dart';
 
 void main() {
+  testWidgets('placeholder booking details fit supported phone widths', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final width in [320.0, 360.0, 390.0, 430.0]) {
+      tester.view.physicalSize = Size(width, 844);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BookingReservationScreen(
+            draft: BookingDraft(
+              plan: placeholderPlans.first,
+              flowState: PlanForMeFlowState(),
+              bookingDate: DateTime.now().add(const Duration(days: 1)),
+              bookingTimePeriod: BookingTimePeriod.evening,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'width $width');
+    }
+  });
+
   test(
     'missing discovery and plan APIs are failures, never sample data',
     () async {
       await expectLater(
-        HomeBusinessRepository().loadHomeBusinesses(),
+        HomeBusinessRepository(baseUrl: '').loadHomeBusinesses(),
         throwsA(
           isA<ApiFailure>().having(
             (failure) => failure.kind,
@@ -41,11 +68,10 @@ void main() {
     final repository = WishlistRepository.instance;
     final fixture = WishlistItem.fromPlan(placeholderPlans.first);
     await repository.loadForCurrentUser();
-    expect(() => repository.add(fixture), throwsA(isA<ServiceUnavailable>()));
-    expect(
-      () => repository.remove(fixture.id),
-      throwsA(isA<ServiceUnavailable>()),
-    );
+    await expectLater(repository.add(fixture), throwsArgumentError);
+    // Removing an absent preview item is a local no-op and must never create a
+    // live wishlist request with its non-UUID demo identifier.
+    await repository.remove(fixture.id);
     expect(repository.items, isEmpty);
     expect(repository.savedIds, isEmpty);
     expect(repository.loadError, contains('unavailable'));
@@ -54,7 +80,16 @@ void main() {
   testWidgets('discovery unavailability retains customer navigation', (
     tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: UserHomeScreen()));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: UserHomeScreen(
+          repository: HomeBusinessRepository(baseUrl: ''),
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: false,
+          ),
+        ),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 100));
     expect(
       find.textContaining('Discovery is not configured yet'),
@@ -72,7 +107,12 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(home: PlanResultsScreen(flowState: PlanForMeFlowState())),
+      MaterialApp(
+        home: PlanResultsScreen(
+          flowState: PlanForMeFlowState(),
+          repository: PlanRepository(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Plans is unavailable'), findsOneWidget);
@@ -82,6 +122,7 @@ void main() {
   testWidgets('reservation never creates a local ticket or payment success', (
     tester,
   ) async {
+    final demoState = CustomerDemoCommerceState.instance..clear();
     await tester.pumpWidget(
       MaterialApp(
         home: BookingReservationScreen(
@@ -98,9 +139,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Book Reservation'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Bookings is unavailable'), findsOneWidget);
+    expect(find.byType(DemoPlanConfirmationScreen), findsNothing);
     expect(find.byType(BookingConfirmationScreen), findsNothing);
     expect(BookingRepository.instance.bookings, isEmpty);
+    expect(demoState.reservations, isEmpty);
+    demoState.clear();
     expect(tester.takeException(), isNull);
   });
 }

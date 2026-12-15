@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -30,7 +31,7 @@ class _FloatingHomeNavState extends State<FloatingHomeNav>
     with SingleTickerProviderStateMixin {
   late final AnimationController _animation = AnimationController(
     vsync: this,
-    duration: FajiMotion.standard,
+    duration: const Duration(milliseconds: 200),
   );
   bool _open = false;
 
@@ -61,7 +62,7 @@ class _FloatingHomeNavState extends State<FloatingHomeNav>
   void _syncMotion() {
     _animation.duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : FajiMotion.standard;
+        : const Duration(milliseconds: 200);
   }
 
   void _navigate(VoidCallback callback) {
@@ -73,9 +74,11 @@ class _FloatingHomeNavState extends State<FloatingHomeNav>
   @override
   Widget build(BuildContext context) {
     final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
-    final navBottom = 12.0 + safeBottom;
-    final fabBottom = navBottom + 82;
-    final quickActionBottom = fabBottom + 66;
+    final contentWidth = math.min(430.0, MediaQuery.sizeOf(context).width);
+    final fabInset = (contentWidth - math.min(360.0, contentWidth - 48)) / 2;
+    final navBottom = safeBottom > 16 ? safeBottom : 16.0;
+    final fabBottom = 98.0;
+    final quickActionBottom = fabBottom + 72;
 
     return PopScope<Object?>(
       canPop: !_open,
@@ -100,7 +103,7 @@ class _FloatingHomeNavState extends State<FloatingHomeNav>
               ),
             if (widget.showQuickActions) ...[
               _QuickAction(
-                bottom: quickActionBottom + 56,
+                bottom: quickActionBottom + 57,
                 visible: _open,
                 label: 'Plan For Me',
                 primary: true,
@@ -114,7 +117,7 @@ class _FloatingHomeNavState extends State<FloatingHomeNav>
                 onTap: () => _navigate(widget.onBrowsePlans),
               ),
               Positioned(
-                right: 28,
+                right: fabInset,
                 bottom: fabBottom,
                 child: Semantics(
                   button: true,
@@ -131,17 +134,15 @@ class _FloatingHomeNavState extends State<FloatingHomeNav>
                         onTap: _toggle,
                         customBorder: const CircleBorder(),
                         child: SizedBox.square(
-                          dimension: 56,
+                          dimension: 60,
                           child: AnimatedRotation(
                             turns: _open ? .125 : 0,
                             duration: MediaQuery.disableAnimationsOf(context)
                                 ? Duration.zero
-                                : FajiMotion.standard,
-                            child: Icon(
-                              _open ? Icons.close : Icons.add,
-                              semanticLabel: _open
-                                  ? 'Close plan actions'
-                                  : 'Open plan actions',
+                                : const Duration(milliseconds: 200),
+                            child: const Icon(
+                              Icons.add,
+                              semanticLabel: 'Plan actions',
                               color: FajiColors.primary,
                               size: 30,
                             ),
@@ -196,9 +197,11 @@ class _QuickAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : FajiMotion.standard;
+        : const Duration(milliseconds: 200);
+    final contentWidth = math.min(430.0, MediaQuery.sizeOf(context).width);
+    final fabInset = (contentWidth - math.min(360.0, contentWidth - 48)) / 2;
     return Positioned(
-      right: 18,
+      right: fabInset + 4,
       bottom: bottom,
       child: IgnorePointer(
         ignoring: !visible,
@@ -221,11 +224,11 @@ class _QuickAction extends StatelessWidget {
                   borderRadius: BorderRadius.circular(FajiRadii.pill),
                   child: Container(
                     constraints: const BoxConstraints(
-                      minWidth: 150,
-                      minHeight: 48,
+                      minWidth: 0,
+                      minHeight: 45,
                     ),
                     alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(FajiRadii.pill),
                       border: primary
@@ -237,7 +240,7 @@ class _QuickAction extends StatelessWidget {
                       style: TextStyle(
                         color: primary ? Colors.white : FajiColors.textPrimary,
                         fontSize: 14,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: primary ? FontWeight.w900 : FontWeight.w600,
                       ),
                     ),
                   ),
@@ -274,8 +277,9 @@ class _NavigationBar extends StatelessWidget {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
         child: Container(
-          height: 72,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+          key: const ValueKey('home-nav-bar'),
+          height: 67,
+          padding: const EdgeInsets.fromLTRB(6, 8, 6, 9),
           decoration: BoxDecoration(
             color: (dark ? FajiColors.darkSurface : FajiColors.surface)
                 .withValues(alpha: .96),
@@ -316,18 +320,28 @@ class _NavigationBar extends StatelessWidget {
                     onTap: () => onTap(item.$1),
                     borderRadius: BorderRadius.circular(24),
                     child: SizedBox(
-                      height: 60,
+                      height: 48,
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(item.$2, size: 24, color: color),
+                          AnimatedContainer(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 200),
+                            width: 24,
+                            height: 24,
+                            alignment: Alignment.center,
+                            child: Icon(item.$2, size: 24, color: color),
+                          ),
                           const SizedBox(height: 2),
                           Flexible(
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
-                              child: Text(
-                                item.$3,
-                                maxLines: 1,
+                              child: AnimatedDefaultTextStyle(
+                                duration:
+                                    MediaQuery.disableAnimationsOf(context)
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 200),
                                 style: TextStyle(
                                   color: color,
                                   fontSize: 10,
@@ -335,6 +349,7 @@ class _NavigationBar extends StatelessWidget {
                                       ? FontWeight.w700
                                       : FontWeight.w400,
                                 ),
+                                child: Text(item.$3, maxLines: 1),
                               ),
                             ),
                           ),

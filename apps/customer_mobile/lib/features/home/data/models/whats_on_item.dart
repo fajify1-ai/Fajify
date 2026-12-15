@@ -10,6 +10,13 @@ class WhatsOnItem {
     this.subtitle = '',
     this.image = '',
     this.ctaText,
+    this.isDevelopmentDemo = false,
+    this.eventDateLabel,
+    this.eventVenue,
+    this.eventBusinessId,
+    this.eventBranchId,
+    this.ticketPriceMinor,
+    this.ticketCurrency,
   });
 
   final String id;
@@ -19,4 +26,11 @@ class WhatsOnItem {
   final String subtitle;
   final String image;
   final String? ctaText;
+  final bool isDevelopmentDemo;
+  final String? eventDateLabel;
+  final String? eventVenue;
+  final String? eventBusinessId;
+  final String? eventBranchId;
+  final String? ticketPriceMinor;
+  final String? ticketCurrency;
 }

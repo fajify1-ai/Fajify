@@ -1,6 +1,7 @@
 import 'package:faji_flutter_core/better_auth.dart';
 import 'package:faji_flutter_core/security_screen.dart';
 import 'package:faji_flutter_core/auth_screen.dart';
+import 'package:faji_business/core/config.dart';
 
 import 'dart:async';
 
@@ -29,6 +30,24 @@ import 'features/home/presentation/screens/temporary_home_destinations.dart';
 import 'features/home/presentation/screens/plan_for_me_step_one_screen.dart';
 import 'features/home/presentation/screens/venue_detail_screen.dart';
 import 'features/home/presentation/screens/offering_detail_screen.dart';
+import 'features/home/presentation/screens/customer_selection_handoff_screen.dart';
+import 'features/home/data/development_discovery_placeholders.dart';
+import 'features/home/data/models/discovery_presentations.dart';
+import 'features/commerce/data/customer_demo_commerce_state.dart';
+import 'features/commerce/presentation/screens/delivery_restaurant_screen.dart';
+import 'features/commerce/presentation/screens/delivery_cart_screen.dart';
+import 'features/commerce/presentation/screens/checkout_screen.dart';
+import 'features/commerce/presentation/screens/confirmation_screen.dart';
+import 'features/commerce/presentation/screens/order_tracking_screen.dart';
+import 'features/bookings/presentation/screens/my_tickets_screen.dart';
+import 'features/bookings/presentation/screens/reservation_screen.dart';
+import 'features/commerce/presentation/screens/cart_screen.dart';
+import 'features/commerce/presentation/screens/global_cart_screen.dart';
+import 'features/customer_activity_screens.dart';
+import 'features/customer_transactions_screens.dart';
+import 'features/home/presentation/screens/customer_prototype_screens.dart';
+import 'features/customer_app_services.dart';
+import 'features/wishlist/data/repositories/wishlist_repository.dart';
 
 class FajiRoutes {
   static const roleSelection = '/role-selection';
@@ -43,6 +62,7 @@ class FajiRoutes {
   static const customerBrowsePlans = CustomerDestination.browsePlans;
   static const customerVenueDetail = CustomerDestination.venueDetail;
   static const customerOfferingDetail = CustomerDestination.offeringDetail;
+  static const customerSelectionHandoff = CustomerDestination.selectionHandoff;
   static const businessLogin = '/business-login';
   static const rideLogin = '/ride-login';
   static const termsOfService = LegalRoutes.terms;
@@ -55,8 +75,9 @@ Future<void> main() async {
 }
 
 class FajiApp extends StatefulWidget {
-  const FajiApp({super.key, this.authController});
+  const FajiApp({super.key, this.authController, this.businessConfig});
   final AuthController? authController;
+  final BusinessConfig? businessConfig;
 
   @override
   State<FajiApp> createState() => _FajiAppState();
@@ -64,6 +85,7 @@ class FajiApp extends StatefulWidget {
 
 class _FajiAppState extends State<FajiApp> with WidgetsBindingObserver {
   late final AuthController _auth;
+  CustomerAppServices? _services;
   bool _hadCustomerSession = false;
   String? _lastCustomerSubject;
   bool _accessTransitioning = false;
@@ -77,6 +99,15 @@ class _FajiAppState extends State<FajiApp> with WidgetsBindingObserver {
     // Tests and previews without platform composition fail closed.
     _auth =
         widget.authController ?? AuthController(createCustomerAuthRepository());
+    final authClient = _auth.customerApiAuthClient;
+    final apiBaseUrl = const String.fromEnvironment('API_BASE_URL');
+    if (authClient != null && apiBaseUrl.isNotEmpty) {
+      _services = CustomerAppServices(
+        auth: authClient,
+        apiBaseUrl: apiBaseUrl,
+        onSessionExpired: _auth.invalidateSession,
+      );
+    }
     WidgetsBinding.instance.addObserver(this);
     _auth.addListener(_sessionChanged);
     unawaited(
@@ -103,13 +134,23 @@ class _FajiAppState extends State<FajiApp> with WidgetsBindingObserver {
   }
 
   void _sessionChanged() {
+    if ((_auth.state.status == AuthStatus.signingOut ||
+            _auth.state.status == AuthStatus.authenticating) &&
+        _services?.subject != null) {
+      _services?.switchAccount(null);
+      if (_services == null) WishlistRepository.instance.clearAccount();
+      CustomerDemoCommerceState.instance.clear();
+    }
     if (_auth.canAccessCustomer) {
       final subject = _auth.state.session!.subject;
+      _services?.switchAccount(subject);
       final accountChanged =
           _lastCustomerSubject != null && _lastCustomerSubject != subject;
       _lastCustomerSubject = subject;
       _hadCustomerSession = true;
       if (accountChanged) {
+        CustomerDemoCommerceState.instance.clear();
+        CustomerDemoCommerceState.instance.bindAccount(subject);
         _accessTransitioning = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted &&
@@ -123,6 +164,7 @@ class _FajiAppState extends State<FajiApp> with WidgetsBindingObserver {
           if (mounted) setState(() => _accessTransitioning = false);
         });
       }
+      CustomerDemoCommerceState.instance.bindAccount(subject);
       return;
     }
     if (!_hadCustomerSession ||
@@ -132,6 +174,9 @@ class _FajiAppState extends State<FajiApp> with WidgetsBindingObserver {
     }
     _hadCustomerSession = false;
     _lastCustomerSubject = null;
+    _services?.switchAccount(null);
+    if (_services == null) WishlistRepository.instance.clearAccount();
+    CustomerDemoCommerceState.instance.clear();
     _accessTransitioning = true;
     // Discard the complete customer stack, including directly pushed pages.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -161,6 +206,7 @@ class _FajiAppState extends State<FajiApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _auth.removeListener(_sessionChanged);
+    _services?.dispose();
     // The composition root owns controllers it creates; injected ones are owned
     // by the caller (including main's application-lifetime controller).
     if (widget.authController == null) _auth.dispose();
@@ -170,111 +216,305 @@ class _FajiAppState extends State<FajiApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => AuthScope(
     controller: _auth,
-    child: MaterialApp(
-      title: 'Faji',
-      debugShowCheckedModeBanner: false,
-      navigatorKey: navigatorKey,
-      theme: FajiTheme.light,
-      themeMode: ThemeMode.light,
-      builder: (context, child) => ListenableBuilder(
-        listenable: _auth,
-        builder: (context, _) => Stack(
-          fit: StackFit.expand,
-          children: [
-            ?child,
-            if (_auth.isRevalidating || _accessTransitioning)
-              const ColoredBox(
-                color: Colors.white,
-                child: SafeArea(
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        CircularProgressIndicator(),
-                        SizedBox(height: 12),
-                        Text('Checking your session…'),
-                      ],
+    child: CustomerServicesScope(
+      services: _services,
+      child: MaterialApp(
+        title: 'Faji',
+        debugShowCheckedModeBanner: false,
+        navigatorKey: navigatorKey,
+        theme: FajiTheme.light,
+        themeMode: ThemeMode.light,
+        builder: (context, child) => ListenableBuilder(
+          listenable: _auth,
+          builder: (context, _) => Stack(
+            fit: StackFit.expand,
+            children: [
+              ?child,
+              if (_auth.isRevalidating || _accessTransitioning)
+                const ColoredBox(
+                  color: Colors.white,
+                  child: SafeArea(
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(),
+                          SizedBox(height: 12),
+                          Text('Checking your session…'),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
-      ),
-      home: SplashScreen(
-        onFinish: () {
-          _splashFinished = true;
-          _finishStartupWhenReady();
+        home: SplashScreen(
+          onFinish: () {
+            _splashFinished = true;
+            _finishStartupWhenReady();
+          },
+        ),
+        routes: {
+          '/account-recovery': (_) => DeferredAuthFeatures.enabled
+              ? FajiAuthScreen(
+                  client: FajiAuthClient(
+                    baseUrl: const String.fromEnvironment('API_BASE_URL'),
+                  ),
+                  onAuthenticated: () => _auth.restore(),
+                )
+              : const DeferredAuthFeaturesScreen(
+                  title: 'Account recovery',
+                  message: 'Password recovery, phone sign-in and reset are paused during development.',
+                ),
+          FajiRoutes.termsOfService: (_) => const TermsOfServiceScreen(),
+          FajiRoutes.privacyPolicy: (_) => const PrivacyPolicyScreen(),
+          FajiRoutes.onboarding: (_) => const OnboardingScreen(),
+          FajiRoutes.roleSelection: (_) => const RoleSelectionScreen(),
+          FajiRoutes.businessLogin: (_) =>
+              BusinessLoginScreen(config: widget.businessConfig),
+          FajiRoutes.rideLogin: (_) => const RideLoginScreen(),
+          FajiRoutes.forgotPassword: (_) => const ForgotPasswordScreen(),
+        },
+        onGenerateRoute: (settings) {
+          if (settings.name == FajiRoutes.userLogin) {
+            return _customerLoginRoute(settings.arguments);
+          }
+          final protected = _customerDestination(settings.name);
+          if (protected != null) {
+            final validArguments = CustomerDestination.validateArguments(
+              settings.name,
+              settings.arguments,
+            );
+            final destination = CustomerDestination.validate(settings.name);
+            final loginIntent =
+                validArguments &&
+                    (settings.name == CustomerDestination.venueDetail ||
+                        settings.name == CustomerDestination.offeringDetail ||
+                        settings.name == CustomerDestination.selectionHandoff)
+                ? settings.arguments
+                : destination;
+            if (validArguments &&
+                !_auth.canAccessCustomer &&
+                _auth.state.status != AuthStatus.authenticated) {
+              return _customerLoginRoute(loginIntent);
+            }
+            return MaterialPageRoute<void>(
+              settings: RouteSettings(name: settings.name),
+              builder: (_) => CustomerAccessGate(
+                controller: _auth,
+                builder: (_) => validArguments
+                    ? settings.name == CustomerDestination.venueDetail
+                          ? _venueDestinationScreen(
+                              settings.arguments! as CustomerVenueDestination,
+                            )
+                          : settings.name == CustomerDestination.offeringDetail
+                          ? _offeringDestinationScreen(
+                              settings.arguments!
+                                  as CustomerOfferingDestination,
+                            )
+                          : settings.name ==
+                                CustomerDestination.selectionHandoff
+                          ? CustomerSelectionHandoffScreen(
+                              handoff:
+                                  settings.arguments!
+                                      as CustomerSelectionHandoff,
+                            )
+                          : CustomerDestination.commerce.contains(settings.name)
+                          ? _customerCommerceDestination(settings.name!)
+                          : protected
+                    : const _DestinationUnavailableScreen(),
+                deniedBuilder: (_) => const _CustomerAccessDeniedScreen(),
+              ),
+            );
+          }
+          return null;
         },
       ),
-      routes: {
-        '/account-recovery': (_) => DeferredAuthFeatures.enabled
-            ? FajiAuthScreen(
-                client: FajiAuthClient(
-                  baseUrl: const String.fromEnvironment('API_BASE_URL'),
-                ),
-                onAuthenticated: () => _auth.restore(),
-              )
-            : const DeferredAuthFeaturesScreen(
-                title: 'Account recovery',
-                message: 'Password recovery, phone sign-in and reset are paused during development.',
-              ),
-        FajiRoutes.termsOfService: (_) => const TermsOfServiceScreen(),
-        FajiRoutes.privacyPolicy: (_) => const PrivacyPolicyScreen(),
-        FajiRoutes.onboarding: (_) => const OnboardingScreen(),
-        FajiRoutes.roleSelection: (_) => const RoleSelectionScreen(),
-        FajiRoutes.businessLogin: (_) => const BusinessLoginScreen(),
-        FajiRoutes.rideLogin: (_) => const RideLoginScreen(),
-        FajiRoutes.forgotPassword: (_) => const ForgotPasswordScreen(),
-      },
-      onGenerateRoute: (settings) {
-        if (settings.name == FajiRoutes.userLogin) {
-          return _customerLoginRoute(settings.arguments);
-        }
-        final protected = _customerDestination(settings.name);
-        if (protected != null) {
-          final validArguments = CustomerDestination.validateArguments(
-            settings.name,
-            settings.arguments,
-          );
-          final destination = CustomerDestination.validate(settings.name);
-          final loginIntent =
-              validArguments &&
-                  (settings.name == CustomerDestination.venueDetail ||
-                      settings.name == CustomerDestination.offeringDetail)
-              ? settings.arguments
-              : destination;
-          if (validArguments &&
-              !_auth.canAccessCustomer &&
-              _auth.state.status != AuthStatus.authenticated) {
-            return _customerLoginRoute(loginIntent);
-          }
-          return MaterialPageRoute<void>(
-            settings: RouteSettings(name: settings.name),
-            builder: (_) => CustomerAccessGate(
-              controller: _auth,
-              builder: (_) => validArguments
-                  ? settings.name == CustomerDestination.venueDetail
-                        ? VenueDetailScreen(
-                            destination:
-                                settings.arguments! as CustomerVenueDestination,
-                          )
-                        : settings.name == CustomerDestination.offeringDetail
-                        ? OfferingDetailScreen(
-                            destination:
-                                settings.arguments!
-                                    as CustomerOfferingDestination,
-                          )
-                        : protected
-                  : const _DestinationUnavailableScreen(),
-              deniedBuilder: (_) => const _CustomerAccessDeniedScreen(),
-            ),
-          );
-        }
-        return null;
-      },
     ),
   );
+}
+
+Widget _customerCommerceDestination(String name) => Builder(
+  builder: (context) {
+    if (name == CustomerDestination.cart &&
+        CustomerServicesScope.maybeOf(context) != null) {
+      return const CustomerCartScreen();
+    }
+    if (name == CustomerDestination.orders) return const CustomerOrdersScreen();
+    if (name == CustomerDestination.savedPlans) {
+      return const CustomerSavedPlansScreen();
+    }
+    if (name == CustomerDestination.myTickets) {
+      return const CustomerTicketsScreen();
+    }
+    if (!DiscoveryDemoConfiguration.development.isEnabled) {
+      return const _DestinationUnavailableScreen();
+    }
+    final navigator = Navigator.of(context);
+    final cart = CustomerDemoCommerceState.instance;
+    void openCheckout(int total, {DateTime? date, String? time, int? guests}) =>
+        navigator.pushNamed<void>(
+          CustomerDestination.checkout,
+          arguments: <String, Object>{
+            'total': total,
+            'date': ?date,
+            'time': ?time,
+            'guests': ?guests,
+          },
+        );
+    return switch (name) {
+      CustomerDestination.reservation => ReservationScreen(
+        onBack: () => navigator.maybePop(),
+        onContinue: (selection) => openCheckout(
+          40000,
+          date: selection.date,
+          time: selection.time,
+          guests: selection.guests,
+        ),
+      ),
+      CustomerDestination.cart => CartScreen(
+        onBack: () => navigator.maybePop(),
+        onCheckout: openCheckout,
+      ),
+      CustomerDestination.globalCart => GlobalCartScreen(
+        onBack: () => navigator.maybePop(),
+      ),
+      CustomerDestination.deliveryCart => DeliveryCartScreen(
+        onBack: () => navigator.maybePop(),
+        onCheckout: () => openCheckout(cart.subtotalNaira + 500),
+      ),
+      CustomerDestination.checkout => CheckoutScreen(
+        totalNaira: settingsTotal(context),
+        bookingDate: settingsBookingDate(context),
+        bookingTime: settingsBookingTime(context),
+        guests: settingsGuests(context),
+        demoPreviewEnabled: DiscoveryDemoConfiguration.development.isEnabled,
+        onBack: () => navigator.maybePop(),
+        onPreviewConfirmation: (_) =>
+            navigator.pushNamed<void>(CustomerDestination.confirmation),
+      ),
+      CustomerDestination.confirmation => ConfirmationScreen(
+        demoTicketPreviewEnabled:
+            DiscoveryDemoConfiguration.development.isEnabled,
+        onBack: () => navigator.maybePop(),
+        onHome: () => navigator.popUntil(
+          (route) => route.settings.name == FajiRoutes.userHome,
+        ),
+        onTickets: () =>
+            navigator.pushNamed<void>(CustomerDestination.myTickets),
+      ),
+      CustomerDestination.myTickets => const CustomerTicketsScreen(),
+      CustomerDestination.orders => const CustomerOrdersScreen(),
+      CustomerDestination.savedPlans => const CustomerSavedPlansScreen(),
+      CustomerDestination.orderTracking => OrderTrackingScreen(
+        onBack: () => navigator.maybePop(),
+      ),
+      _ => const _DestinationUnavailableScreen(),
+    };
+  },
+);
+
+Widget _offeringDestinationScreen(CustomerOfferingDestination destination) {
+  if (destination.isPlaceholder &&
+      destination.type == DiscoverySelectionType.event &&
+      DiscoveryDemoConfiguration.development.isEnabled) {
+    return EventDetailParticipationScreen(destination: destination);
+  }
+  return OfferingDetailScreen(destination: destination);
+}
+
+int settingsTotal(BuildContext context) {
+  final route = ModalRoute.of(context);
+  final args = route?.settings.arguments;
+  return args is int
+      ? args
+      : args is Map<String, Object> && args['total'] is int
+      ? args['total']! as int
+      : CustomerDemoCommerceState.instance.subtotalNaira + 500;
+}
+
+DateTime? settingsBookingDate(BuildContext context) {
+  final args = ModalRoute.of(context)?.settings.arguments;
+  return args is Map<String, Object> && args['date'] is DateTime
+      ? args['date']! as DateTime
+      : null;
+}
+
+String? settingsBookingTime(BuildContext context) {
+  final args = ModalRoute.of(context)?.settings.arguments;
+  return args is Map<String, Object> && args['time'] is String
+      ? args['time']! as String
+      : null;
+}
+
+int? settingsGuests(BuildContext context) {
+  final args = ModalRoute.of(context)?.settings.arguments;
+  return args is Map<String, Object> && args['guests'] is int
+      ? args['guests']! as int
+      : null;
+}
+
+Widget _venueDestinationScreen(CustomerVenueDestination destination) {
+  if (destination.isPlaceholder &&
+      destination.venueId == 'demo-venue-dominos-pizza') {
+    return Builder(
+      builder: (context) => DeliveryRestaurantScreen(
+        destination: destination,
+        onOpenCart: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => DeliveryCartScreen(
+              onBack: () => Navigator.of(context).maybePop(),
+              onCheckout: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => CheckoutScreen(
+                    totalNaira:
+                        CustomerDemoCommerceState.instance.subtotalNaira + 500,
+                    onBack: () => Navigator.of(context).maybePop(),
+                    onPreviewConfirmation: (_) => Navigator.of(context)
+                        .push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => ConfirmationScreen(
+                              demoTicketPreviewEnabled:
+                                  DiscoveryDemoConfiguration
+                                      .development
+                                      .isEnabled,
+                              onBack: () => Navigator.of(context).maybePop(),
+                              onHome: () => Navigator.of(context).popUntil(
+                                (route) =>
+                                    route.settings.name == FajiRoutes.userHome,
+                              ),
+                              onTickets: () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => MyTicketsScreen(
+                                    onBack: () =>
+                                        Navigator.of(context).maybePop(),
+                                    onTrack: () =>
+                                        Navigator.of(context).push<void>(
+                                          MaterialPageRoute(
+                                            builder: (_) => OrderTrackingScreen(
+                                              onBack: () =>
+                                                  Navigator.of(context)
+                                                      .maybePop(),
+                                            ),
+                                          ),
+                                        ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+  return VenueDetailScreen(destination: destination);
 }
 
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -282,7 +522,8 @@ final navigatorKey = GlobalKey<NavigatorState>();
 Route<void> _customerLoginRoute(Object? candidate) {
   final intended =
       (candidate is CustomerVenueDestination && candidate.isValid) ||
-          (candidate is CustomerOfferingDestination && candidate.isValid)
+          (candidate is CustomerOfferingDestination && candidate.isValid) ||
+          (candidate is CustomerSelectionHandoff && candidate.isValid)
       ? candidate
       : CustomerDestination.validate(candidate);
   return PageRouteBuilder<void>(
@@ -301,9 +542,28 @@ Widget? _customerDestination(String? name) => switch (name) {
   FajiRoutes.customerBookings => const BookingsScreen(),
   FajiRoutes.customerProfile => const ProfileScreen(),
   FajiRoutes.customerPlanForMe => const PlanForMeStepOneScreen(),
-  FajiRoutes.customerBrowsePlans => const BrowsePlansScreen(),
+  FajiRoutes.customerBrowsePlans => const BrowsePlansPrototypeScreen(),
+  CustomerDestination.notifications => const NotificationsPrototypeScreen(),
+  CustomerDestination.offers => const OffersPrototypeScreen(),
+  CustomerDestination.inviteFriends => const InviteFriendsPrototypeScreen(),
+  CustomerDestination.help => const HelpPrototypeScreen(),
+  CustomerDestination.settings => const SettingsPrototypeScreen(),
+  CustomerDestination.transportation => const TransportationPrototypeScreen(),
+  CustomerDestination.rideOnboarding => const RideOnboardingPrototypeScreen(),
+  CustomerDestination.fajiRide => const FajiRidePrototypeScreen(),
   CustomerDestination.venueDetail => const SizedBox.shrink(),
   CustomerDestination.offeringDetail => const SizedBox.shrink(),
+  CustomerDestination.selectionHandoff => const SizedBox.shrink(),
+  CustomerDestination.reservation => const SizedBox.shrink(),
+  CustomerDestination.cart => const SizedBox.shrink(),
+  CustomerDestination.globalCart => const SizedBox.shrink(),
+  CustomerDestination.deliveryCart => const SizedBox.shrink(),
+  CustomerDestination.checkout => const SizedBox.shrink(),
+  CustomerDestination.confirmation => const SizedBox.shrink(),
+  CustomerDestination.myTickets => const SizedBox.shrink(),
+  CustomerDestination.orders => const SizedBox.shrink(),
+  CustomerDestination.savedPlans => const SizedBox.shrink(),
+  CustomerDestination.orderTracking => const SizedBox.shrink(),
   '/account-security' =>
     DeferredAuthFeatures.enabled
         ? FajiSecurityScreen(

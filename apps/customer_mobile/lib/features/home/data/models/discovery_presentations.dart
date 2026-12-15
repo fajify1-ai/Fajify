@@ -8,12 +8,16 @@ class DiscoveryMedia {
     required this.url,
     required this.alt,
     required this.position,
+    this.assetPath,
   });
 
   final String id;
   final String url;
   final String alt;
   final int position;
+
+  /// Local-only presentation image. API decoders never populate this field.
+  final String? assetPath;
 
   bool get isSafeHttpsUrl {
     final uri = Uri.tryParse(url);

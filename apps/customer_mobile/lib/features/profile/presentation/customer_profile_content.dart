@@ -9,9 +9,28 @@ import '../application/customer_profile_controller.dart';
 import '../domain/customer_profile.dart';
 
 class CustomerProfileContent extends StatefulWidget {
-  const CustomerProfileContent({super.key, this.onTickets});
+  const CustomerProfileContent({
+    super.key,
+    this.onTickets,
+    this.onOrders,
+    this.onSavedPlans,
+    this.onOffers,
+    this.onInviteFriends,
+    this.onNotifications,
+    this.onHelp,
+    this.onSettings,
+    this.onMySpace,
+  });
 
   final VoidCallback? onTickets;
+  final VoidCallback? onOrders;
+  final VoidCallback? onSavedPlans;
+  final VoidCallback? onOffers;
+  final VoidCallback? onInviteFriends;
+  final VoidCallback? onNotifications;
+  final VoidCallback? onHelp;
+  final VoidCallback? onSettings;
+  final VoidCallback? onMySpace;
 
   @override
   State<CustomerProfileContent> createState() => _CustomerProfileContentState();
@@ -51,7 +70,7 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 150),
           children: [
-            _profileCard(profile, controller),
+            _profileCard(profile, controller, onSettings: widget.onSettings),
             const SizedBox(height: 20),
             if (controller?.status == CustomerProfileStatus.loading)
               const _ProfileLoading()
@@ -84,8 +103,9 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
 
   Widget _profileCard(
     CustomerProfile? profile,
-    CustomerProfileController? controller,
-  ) => Container(
+    CustomerProfileController? controller, {
+    VoidCallback? onSettings,
+  }) => Container(
     padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
       color: FajiColors.surface,
@@ -117,18 +137,30 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(
-                profile?.email ??
-                    (controller?.status == CustomerProfileStatus.loading
-                        ? 'Loading account…'
-                        : controller?.status == CustomerProfileStatus.failure
-                        ? ' '
-                        : 'Email unavailable'),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: FajiColors.textSecondary,
-                  fontSize: 13,
+              Semantics(
+                button: onSettings != null,
+                label: 'Open Settings from account email',
+                child: InkWell(
+                  key: const ValueKey('profile-email-settings'),
+                  onTap: onSettings,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text(
+                      profile?.email ??
+                          (controller?.status == CustomerProfileStatus.loading
+                              ? 'Loading account…'
+                              : controller?.status ==
+                                    CustomerProfileStatus.failure
+                              ? ' '
+                              : 'Email unavailable'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: FajiColors.textSecondary,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -162,6 +194,24 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
     final rows =
         <({IconData icon, String label, bool active, VoidCallback? onTap})>[
           (
+            icon: Icons.space_dashboard_outlined,
+            label: 'My Space',
+            active: widget.onMySpace != null,
+            onTap: widget.onMySpace,
+          ),
+          (
+            icon: Icons.event_note_outlined,
+            label: 'Saved Plans',
+            active: widget.onSavedPlans != null,
+            onTap: widget.onSavedPlans,
+          ),
+          (
+            icon: Icons.receipt_long_outlined,
+            label: 'My Orders',
+            active: widget.onOrders != null,
+            onTap: widget.onOrders,
+          ),
+          (
             icon: Icons.confirmation_number_outlined,
             label: 'My Tickets',
             active: true,
@@ -170,14 +220,14 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
           (
             icon: Icons.local_offer_outlined,
             label: 'Offers & Promos',
-            active: false,
-            onTap: null,
+            active: widget.onOffers != null,
+            onTap: widget.onOffers,
           ),
           (
             icon: Icons.group_add_outlined,
             label: 'Invite Friends',
-            active: false,
-            onTap: null,
+            active: widget.onInviteFriends != null,
+            onTap: widget.onInviteFriends,
           ),
           (
             icon: Icons.star_outline_rounded,
@@ -188,14 +238,14 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
           (
             icon: Icons.notifications_none_rounded,
             label: 'Notifications',
-            active: false,
-            onTap: null,
+            active: widget.onNotifications != null,
+            onTap: widget.onNotifications,
           ),
           (
             icon: Icons.support_agent_outlined,
             label: 'Help & Support',
-            active: false,
-            onTap: null,
+            active: widget.onHelp != null,
+            onTap: widget.onHelp,
           ),
           (
             icon: Icons.security_outlined,
@@ -208,8 +258,8 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
           (
             icon: Icons.tune_rounded,
             label: 'Settings',
-            active: false,
-            onTap: null,
+            active: widget.onSettings != null,
+            onTap: widget.onSettings,
           ),
         ];
     return _ProfileCard(

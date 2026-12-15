@@ -270,6 +270,10 @@ class BetterAuthRepository
   Future<void> recover(String email) => client.recover(email);
 
   AuthFailure _failure(FajiAuthException error) => switch (error.kind) {
+    FajiAuthFailureKind.invalidCredentials => AuthFailure(
+      AuthErrorCode.invalidCredentials,
+      error.message,
+    ),
     FajiAuthFailureKind.network => AuthFailure(
       AuthErrorCode.network,
       error.message,

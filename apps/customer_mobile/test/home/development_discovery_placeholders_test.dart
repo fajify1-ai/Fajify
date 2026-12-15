@@ -6,18 +6,41 @@ void main() {
   test(
     'central demo venues use typed backend-shaped detail and review models',
     () {
-      expect(DiscoveryDemoPlaceholders.venues, hasLength(3));
+    expect(DiscoveryDemoPlaceholders.venues, hasLength(12));
+      expect(
+        DiscoveryDemoPlaceholders.venues.map((venue) => venue.summary.name),
+        containsAll([
+          'Shiro Lagos',
+          'Landmark Beach',
+          'Filmhouse Cinemas',
+          'Muri Okunola Park',
+          'Nok by Alara',
+          'Hard Rock Cafe',
+          'Silverbird Cinemas',
+          'Ilashe Beach Resort',
+          'The Island Club',
+          'Sky Bar Lagos',
+          "Domino's Pizza",
+        ]),
+      );
       for (final record in DiscoveryDemoPlaceholders.venues) {
         expect(record.isPlaceholder, isTrue);
         expect(record.summary.id, startsWith('demo-venue-'));
+        expect(record.presentation.priceLabel, isNot(startsWith('Demo · ')));
+        expect(record.presentation.statusLabel, isNot(startsWith('Demo · ')));
+        expect(record.presentation.ratingLabel, isNot(startsWith('Demo rating · ')));
         expect(record.summary.businessId, startsWith('demo-business-'));
         expect(record.detail.id, record.summary.id);
         expect(record.detail.businessId, record.summary.businessId);
         expect(record.detail.media, isNotEmpty);
-        expect(record.detail.hours, isNotEmpty);
+        expect(record.detail.hours, isA<List<VenueHours>>());
         expect(record.detail.publicPhone, isNull);
         expect(
-          record.detail.media.every((media) => media.isSafeHttpsUrl),
+          record.detail.media.every(
+            (media) =>
+                media.assetPath?.startsWith('assets/home_images/') == true &&
+                media.url.isEmpty,
+          ),
           isTrue,
         );
         expect(record.reviews, everyElement(isA<VenueReview>()));
@@ -82,6 +105,50 @@ void main() {
         '11111111-1111-4111-8111-111111111111',
       ),
       isFalse,
+    );
+  });
+
+  test('Figma promotional and billboard content uses all local references', () {
+    expect(DiscoveryDemoPlaceholders.promotions, hasLength(4));
+    expect(
+      DiscoveryDemoPlaceholders.promotions.map((promo) => promo.eyebrow),
+      [
+        'Limited spots tonight',
+        '12 rooftops available now',
+        'This weekend · Lekki & VI',
+        'New on fajify',
+      ],
+    );
+    expect(
+      DiscoveryDemoPlaceholders.promotions.map((promo) => promo.ctaText),
+      ['Claim Offer', 'Browse Rooftops', 'Get Day Pass', 'Plan For Me →'],
+    );
+    expect(
+      DiscoveryDemoPlaceholders.promotions.map((promo) => promo.title),
+      [
+        'Get 20% off your next reservation',
+        'Book a table with the best city views',
+        'Beach clubs open — passes from ₦5,000',
+        'Plan your night out in under 2 minutes',
+      ],
+    );
+    expect(DiscoveryDemoPlaceholders.whatsOn, hasLength(6));
+    expect(
+      DiscoveryDemoPlaceholders.promotions.every(
+        (promo) =>
+            promo.id.startsWith('demo-') &&
+            promo.imagePath.startsWith('assets/home_images/'),
+      ),
+      isTrue,
+    );
+    expect(
+      DiscoveryDemoPlaceholders.whatsOn.every(
+        (item) =>
+            item.id.startsWith('demo-') &&
+            item.image.startsWith('assets/home_images/') &&
+            item.isDevelopmentDemo,
+      ),
+      isTrue,
     );
   });
 }

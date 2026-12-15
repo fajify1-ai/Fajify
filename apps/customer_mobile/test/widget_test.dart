@@ -1,15 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:faji_business/core/config.dart';
+import 'package:faji_app/features/auth/application/auth_controller.dart';
 import 'package:faji_app/features/auth/presentation/screens/business_login_screen.dart';
 import 'package:faji_app/main.dart';
+
+import 'auth/fake_auth_repository.dart';
 
 Future<void> openRoles(WidgetTester tester) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  await tester.pumpWidget(const FajiApp());
+  // The embedded Business flow is exercised in explicitly selected mock mode;
+  // production builds continue to use BusinessConfig.fromBuild and fail closed
+  // when API_BASE_URL is absent.
+  final authRepository = FakeAuthRepository();
+  final auth = AuthController(authRepository);
+  addTearDown(auth.dispose);
+  addTearDown(authRepository.changes.close);
+  await tester.pumpWidget(
+    FajiApp(
+      authController: auth,
+      businessConfig: const BusinessConfig(useMocks: true),
+    ),
+  );
   await tester.pump(const Duration(seconds: 4));
   await tester.pumpAndSettle();
 }
@@ -124,7 +140,10 @@ void main() {
     await tester.tap(find.text('Register Your Business'));
     await tester.pumpAndSettle();
     expect(find.text('Register Your Business'), findsOneWidget);
-    expect(find.textContaining('does not register, approve, or grant access'), findsOneWidget);
+    expect(
+      find.textContaining('does not register, approve, or grant access'),
+      findsOneWidget,
+    );
     expect(find.text('Dashboard'), findsNothing);
     expect(find.byKey(const ValueKey('enter-demo')), findsNothing);
     await tester.ensureVisible(find.text('Back to Sign In'));

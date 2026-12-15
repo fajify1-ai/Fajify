@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -55,6 +56,7 @@ void main() {
         client: MockClient((request) async {
           expect(request.url.path, '/api/auth/sign-in/email');
           expect(request.headers.containsKey('authorization'), false);
+          expect(request.headers['x-faji-auth-audience'], 'customer');
           expect(jsonDecode(request.body), {
             'email': 'user@example.test',
             'password': 'private-password-123',
@@ -72,6 +74,24 @@ void main() {
       expect(await store.readAll(), {key: 'opaque-session'});
     },
   );
+  test('Business audience is sent in headers and account type registration body', () async {
+    final auth = FajiAuthClient(
+      baseUrl: 'https://api.example.test',
+      accountType: 'business',
+      client: MockClient((request) async {
+        expect(request.url.path, '/api/auth/sign-up/email');
+        expect(request.headers['x-faji-auth-audience'], 'business');
+        expect(jsonDecode(request.body), {
+          'name': 'Merchant',
+          'email': 'merchant@example.test',
+          'password': 'safe-password',
+          'accountType': 'business',
+        });
+        return http.Response(jsonEncode({'token': 'business-session'}), 200);
+      }),
+    );
+    await auth.register('Merchant', 'merchant@example.test', 'safe-password');
+  });
   test(
     'restoration validates saved token and drops it on unauthorized response',
     () async {
@@ -85,11 +105,57 @@ void main() {
           return http.Response('{}', 401);
         }),
       );
-      await expectLater(auth.session(), throwsA(isA<FajiAuthException>()));
+      await expectLater(
+        auth.session(),
+        throwsA(isA<FajiAuthException>().having(
+          (error) => error.kind,
+          'kind',
+          FajiAuthFailureKind.invalidSession,
+        )),
+      );
       expect(await store.read(key: key), null);
     },
   );
-  test('unauthenticated credential 401 is not reported as expired session',
+  test('stale 401 cannot invalidate a newer signed-in session', () async {
+    final store = const FlutterSecureStorage();
+    await store.write(key: key, value: 'old-session');
+    final requestStarted = Completer<void>();
+    final staleResponse = Completer<http.Response>();
+    final auth = FajiAuthClient(
+      baseUrl: 'https://api.example.test',
+      storage: store,
+      client: MockClient((request) async {
+        if (request.url.path == '/api/v1/customer/profile') {
+          requestStarted.complete();
+          return staleResponse.future;
+        }
+        if (request.url.path == '/api/auth/sign-in/email') {
+          return http.Response(
+            jsonEncode({'token': 'new-session'}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        throw StateError('Unexpected request path.');
+      }),
+    );
+    final pending = auth.request('/api/v1/customer/profile');
+    await requestStarted.future;
+    await auth.signIn('new@example.test', 'safe-new-password');
+    staleResponse.complete(http.Response(
+      jsonEncode({'error': {'code': 'SESSION_EXPIRED'}}),
+      401,
+      headers: {'content-type': 'application/json'},
+    ));
+    await expectLater(
+      pending,
+      throwsA(isA<FajiAuthException>()
+          .having((error) => error.kind, 'kind', FajiAuthFailureKind.other)
+          .having((error) => error.code, 'code', 'ACCOUNT_CHANGED')),
+    );
+    expect(await store.read(key: key), 'new-session');
+  });
+  test('recognized password rejection is invalid credentials',
       () async {
     final auth = FajiAuthClient(
       baseUrl: 'https://api.example.test',
@@ -97,9 +163,7 @@ void main() {
         expect(request.url.path, '/api/auth/sign-in/email');
         expect(request.headers['authorization'], isNull);
         return http.Response(
-          jsonEncode({
-            'error': {'code': 'UNAUTHORIZED', 'requestId': 'req-test'}
-          }),
+          jsonEncode({'code': 'INVALID_EMAIL_OR_PASSWORD', 'message': 'Invalid email or password'}),
           401,
           headers: {'content-type': 'application/json'},
         );
@@ -109,11 +173,86 @@ void main() {
       auth.signIn('person@example.test', 'safe-test-password'),
       throwsA(
         isA<FajiAuthException>()
-            .having((error) => error.kind, 'kind', FajiAuthFailureKind.other)
+            .having((error) => error.kind, 'kind',
+                FajiAuthFailureKind.invalidCredentials)
             .having((error) => error.message, 'message',
-                isNot(contains('session is no longer valid'))),
+                contains('Email or password is incorrect')),
       ),
     );
+  });
+  test('account audience rejection is not mislabeled as bad credentials', () async {
+    final auth = FajiAuthClient(
+      baseUrl: 'https://api.example.test',
+      client: MockClient((_) async => http.Response(
+            jsonEncode({'code': 'UNAUTHORIZED', 'message': 'Invalid email or password for this experience'}),
+            401,
+            headers: {'content-type': 'application/json'},
+          )),
+    );
+    await expectLater(
+      auth.signIn('person@example.test', 'safe-test-password'),
+      throwsA(isA<FajiAuthException>()
+          .having((error) => error.kind, 'kind', FajiAuthFailureKind.forbidden)),
+    );
+  });
+  test('unauthenticated 401 on registration is not labeled invalid credentials', () async {
+    final auth = FajiAuthClient(
+      baseUrl: 'https://api.example.test',
+      client: MockClient((request) async {
+        expect(request.url.path, '/api/auth/sign-up/email');
+        return http.Response(
+          jsonEncode({'code': 'UNAUTHORIZED', 'message': 'Registration blocked'}),
+          401,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    await expectLater(
+      auth.register('New User', 'new@example.test', 'safe-test-password'),
+      throwsA(isA<FajiAuthException>()
+          .having((error) => error.kind, 'kind', FajiAuthFailureKind.other)
+          .having((error) => error.message, 'message',
+              isNot(contains('session is no longer valid')))),
+    );
+  });
+  test('error diagnostics parse non-JSON content type safely and include customer audience', () async {
+    final logs = <String>[];
+    final originalDebugPrint = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) {
+      if (message != null) logs.add(message);
+    };
+    try {
+      final auth = FajiAuthClient(
+        baseUrl: 'https://api.example.test',
+        client: MockClient((request) async {
+          expect(request.url.path, '/api/auth/sign-up/email');
+          expect(request.headers['x-faji-auth-audience'], 'customer');
+          return http.Response(
+            jsonEncode({
+              'code': 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL',
+              'requestId': 'req-test-42',
+              'message': 'User already exists. Contact: private@example.test',
+            }),
+            422,
+            headers: {'content-type': 'text/plain; charset=utf-8'},
+          );
+        }),
+      );
+      await expectLater(
+        auth.register('Safe Test', 'private@example.test', 'safe-test-password'),
+        throwsA(isA<FajiAuthException>()),
+      );
+    } finally {
+      debugPrint = originalDebugPrint;
+    }
+    final responseDiagnostic = logs.singleWhere((line) => line.contains('stage=response'));
+    expect(responseDiagnostic, contains('contentType=text/plain'));
+    expect(responseDiagnostic, contains('backendCode=USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL'));
+    expect(responseDiagnostic, contains('requestId=req-test-42'));
+    expect(responseDiagnostic, contains('classification=account_already_exists'));
+    expect(responseDiagnostic, contains('audience=customer'));
+    expect(responseDiagnostic, isNot(contains('private@example.test')));
+    expect(responseDiagnostic, isNot(contains('safe-test-password')));
   });
   test(
     'logout removes local token before requesting server revocation',

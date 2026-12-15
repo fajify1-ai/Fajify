@@ -13,5 +13,7 @@ CustomerAuthRepository createCustomerAuthRepository({
   final base =
       values?['API_BASE_URL'] ?? const String.fromEnvironment('API_BASE_URL');
   if (base.isEmpty) return const UnavailableAuthRepository();
-  return BetterAuthRepository(FajiAuthClient(baseUrl: base));
+  return BetterAuthRepository(
+    FajiAuthClient(baseUrl: base, accountType: 'customer'),
+  );
 }

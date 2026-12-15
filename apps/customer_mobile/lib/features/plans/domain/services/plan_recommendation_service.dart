@@ -79,12 +79,7 @@ class PlanRecommendationService {
         requestedCount <= plan.maximumGuests) {
       score += 15;
     }
-    final budget = state.selectedBudget;
-    if (budget == null || budget == PlanBudget.notSure) {
-      score += 8;
-    } else if (_priceMatches(plan, budget)) {
-      score += 20;
-    }
+    score += _budgetScore(plan, state.selectedBudget);
     final time = state.selectedTimeOfDay;
     if (time == null || plan.supportedTimes.contains(time)) score += 15;
     final date = state.selectedDate;
@@ -100,13 +95,13 @@ class PlanRecommendationService {
   int _rangeMinimum(PlanForMeFlowState state) {
     switch (state.peopleRange) {
       case PeopleRange.oneToTwo:
-        return 1;
+        return 2;
       case PeopleRange.threeToFive:
-        return 3;
+        return 5;
       case PeopleRange.sixToTen:
-        return 6;
+        return 10;
       case PeopleRange.elevenToTwenty:
-        return 11;
+        return 20;
       case PeopleRange.twentyPlus:
         return 20;
       case null:
@@ -119,6 +114,24 @@ class PlanRecommendationService {
     final max = budget.max;
     if (min == null || max == null) return min == null || plan.priceMax >= min;
     return plan.priceMax >= min && plan.priceMin <= max;
+  }
+
+  int _budgetScore(PlanOption plan, PlanBudget? budget) {
+    if (budget == null || budget == PlanBudget.notSure) return 8;
+    if (_priceMatches(plan, budget)) return 20;
+
+    // Budget is explicitly a preference, not a hard cap. When no catalogue
+    // plan overlaps it, rank the nearest price range so low-budget customers
+    // see the least expensive stretch and premium customers see the closest
+    // available premium option.
+    final min = budget.min;
+    final max = budget.max;
+    final distance = max != null && plan.priceMin > max
+        ? plan.priceMin - max
+        : min != null && plan.priceMax < min
+        ? min - plan.priceMax
+        : 0;
+    return (20 - (distance / 10000).ceil()).clamp(0, 19);
   }
 
   PlanOption? _findSpendLess(

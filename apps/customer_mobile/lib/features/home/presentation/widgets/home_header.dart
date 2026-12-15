@@ -17,7 +17,7 @@ class HomeHeader extends StatefulWidget {
 
 class _HomeHeaderState extends State<HomeHeader> {
   String _greeting = _greetingForTime(DateTime.now());
-  String _name = 'Loading profile…';
+  String _name = '';
   String? _photoUrl;
   bool _loading = true;
 
@@ -72,7 +72,7 @@ class _HomeHeaderState extends State<HomeHeader> {
 
   Future<void> _loadHeader(CustomerProfileRepository repository) async {
     final request = ++_request;
-    _name = 'Loading profile…';
+    _name = '';
     _photoUrl = null;
     _loading = true;
     CustomerProfile? profile;
@@ -93,10 +93,11 @@ class _HomeHeaderState extends State<HomeHeader> {
   @override
   Widget build(BuildContext context) {
     return Row(
+      key: const ValueKey('home-header'),
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        _ProfileAvatar(name: _name, photoUrl: _photoUrl),
-        const SizedBox(width: 13),
+        _ProfileAvatar(name: _name, photoUrl: _photoUrl, loading: _loading),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -114,6 +115,7 @@ class _HomeHeaderState extends State<HomeHeader> {
                         fontFamily: FajiTypography.bodyFamily,
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
+                        letterSpacing: -0.7,
                       ),
                     ),
                   ),
@@ -129,31 +131,34 @@ class _HomeHeaderState extends State<HomeHeader> {
                 ],
               ),
               const SizedBox(height: 4),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                child: _loading
-                    ? const Text(
-                        'Loading profile…',
-                        key: ValueKey('loading'),
-                        style: TextStyle(
-                          color: FajiColors.textSecondary,
-                          fontFamily: FajiTypography.bodyFamily,
-                          fontSize: 14,
-                        ),
-                      )
-                    : Text(
-                        _name,
-                        key: const ValueKey('name'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: FajiColors.textSecondary,
-                          fontFamily: FajiTypography.bodyFamily,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+              _loading
+                  ? Semantics(
+                      key: const ValueKey('loading'),
+                      label: 'Loading customer profile',
+                      liveRegion: true,
+                      child: const SizedBox(
+                        width: 112,
+                        height: 14,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: FajiColors.mutedSurface,
+                            borderRadius: BorderRadius.all(Radius.circular(8)),
+                          ),
                         ),
                       ),
-              ),
+                    )
+                  : Text(
+                      _name,
+                      key: const ValueKey('name'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: FajiColors.textSecondary,
+                        fontFamily: FajiTypography.bodyFamily,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
             ],
           ),
         ),
@@ -161,13 +166,7 @@ class _HomeHeaderState extends State<HomeHeader> {
         _NotificationButton(
           onTap: () {
             HapticFeedback.lightImpact();
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Notifications will be available here.'),
-                behavior: SnackBarBehavior.floating,
-                backgroundColor: FajiColors.surface,
-              ),
-            );
+            Navigator.of(context).pushNamed('/customer/notifications');
           },
         ),
       ],
@@ -176,35 +175,55 @@ class _HomeHeaderState extends State<HomeHeader> {
 }
 
 String _greetingForTime(DateTime time) {
-  if (time.hour >= 5 && time.hour < 12) return 'Good Morning';
-  if (time.hour >= 12 && time.hour < 17) return 'Good Afternoon';
-  return 'Good Night';
+  if (time.hour >= 5 && time.hour < 12) return 'Good morning';
+  if (time.hour >= 12 && time.hour < 17) return 'Good afternoon';
+  return 'Good night';
 }
 
 class _ProfileAvatar extends StatelessWidget {
-  const _ProfileAvatar({required this.name, required this.photoUrl});
+  const _ProfileAvatar({
+    required this.name,
+    required this.photoUrl,
+    required this.loading,
+  });
 
   final String name;
   final String? photoUrl;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
+    if (loading) {
+      return const CircleAvatar(
+        radius: 24,
+        backgroundColor: FajiColors.mutedSurface,
+      );
+    }
     final fallback = _InitialsAvatar(name: name);
     final url = photoUrl;
-    if (url == null || url.isEmpty) return fallback;
+    if (url == null || url.isEmpty) {
+      return CircleAvatar(
+        radius: 24,
+        backgroundColor: Colors.white,
+        child: fallback,
+      );
+    }
 
     return CircleAvatar(
       radius: 24,
-      backgroundColor: FajiColors.surface,
-      child: ClipOval(
-        child: Image.network(
-          url,
-          width: 48,
-          height: 48,
-          fit: BoxFit.cover,
-          loadingBuilder: (context, child, progress) =>
-              progress == null ? child : fallback,
-          errorBuilder: (_, _, _) => fallback,
+      backgroundColor: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: ClipOval(
+          child: Image.network(
+            url,
+            width: 44,
+            height: 44,
+            fit: BoxFit.cover,
+            loadingBuilder: (context, child, progress) =>
+                progress == null ? child : fallback,
+            errorBuilder: (_, _, _) => fallback,
+          ),
         ),
       ),
     );
@@ -250,24 +269,43 @@ class _NotificationButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: FajiColors.surface,
-      shape: const CircleBorder(),
+      shape: CircleBorder(side: BorderSide(color: FajiColors.border)),
+      elevation: 1,
+      shadowColor: const Color(0x1f000000),
       child: InkWell(
         onTap: onTap,
         customBorder: const CircleBorder(),
         child: Tooltip(
-          message: 'Notifications unavailable',
+          message: 'Notifications',
           child: Semantics(
-            label: 'Notifications, unavailable',
+            label: 'Notifications',
             button: true,
-            child: const SizedBox(
-              width: 48,
-              height: 48,
-              child: Center(
-                child: Icon(
-                  Icons.notifications_none_rounded,
-                  color: FajiColors.primary,
-                  size: 22,
-                ),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Stack(
+                children: [
+                  const Center(
+                    child: Icon(
+                      Icons.notifications_none_rounded,
+                      color: FajiColors.primary,
+                      size: 20,
+                    ),
+                  ),
+                  Positioned(
+                    top: 9,
+                    right: 9,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: FajiColors.primary,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: FajiColors.surface, width: 2),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

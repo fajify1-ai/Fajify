@@ -10,6 +10,7 @@ class HomePromo {
     required this.eyebrow,
     required this.title,
     required this.ctaText,
+    this.accentColor = 0xfffa3f38,
   });
 
   final String id;
@@ -17,4 +18,5 @@ class HomePromo {
   final String eyebrow;
   final String title;
   final String ctaText;
+  final int accentColor;
 }

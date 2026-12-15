@@ -7,11 +7,18 @@ import '../../../../core/theme/faji_colors.dart';
 import '../../../../core/theme/faji_typography.dart';
 import '../../../auth/presentation/auth_scope.dart';
 import '../../../auth/presentation/customer_auth_navigation.dart';
+import '../../../bookings/presentation/screens/reservation_screen.dart';
+import '../../../bookings/presentation/screens/my_tickets_screen.dart';
+import '../../../commerce/presentation/screens/checkout_screen.dart';
+import '../../../commerce/presentation/screens/confirmation_screen.dart';
+import '../../../commerce/data/customer_demo_commerce_state.dart';
 import '../../data/development_discovery_placeholders.dart';
 import '../../data/models/discovery_presentations.dart';
 import '../../data/repositories/home_business_repository.dart';
 import '../widgets/discovery_media_image.dart';
 import '../widgets/offering_cards.dart';
+import '../../../wishlist/data/repositories/wishlist_repository.dart';
+import '../../../wishlist/data/models/wishlist_item.dart';
 
 /// Protected venue details screen backed by the public discovery API.
 class VenueDetailScreen extends StatefulWidget {
@@ -190,6 +197,11 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
       .where((offering) => offering.summary.branchId == _venue?.id)
       .toList(growable: false);
 
+  DiscoveryDemoVenuePresentation? get _demoPresentation => _isDemoVenue
+      ? DiscoveryDemoPlaceholders.venueById(widget.destination.venueId)
+            ?.presentation
+      : null;
+
   Future<void> _loadOfferings({bool reset = false}) async {
     final venue = _venue;
     if (venue == null) return;
@@ -279,8 +291,9 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
   }
 
   void _selectDemoCategory(String? category) {
-    if (_selectedDemoCategory == category && _selectedOfferingKind == null)
+    if (_selectedDemoCategory == category && _selectedOfferingKind == null) {
       return;
+    }
     setState(() {
       _selectedDemoCategory = category;
       _selectedOfferingKind = null;
@@ -373,43 +386,129 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final venue = _venue;
-    return Scaffold(
-      backgroundColor: FajiColors.background,
-      body: SafeArea(
-        top: false,
-        child: _loading && venue == null
-            ? _InitialState(message: 'Loading venue…')
-            : _detailError != null && venue == null
-            ? _InitialState(
-                message: _detailError!,
-                onRetry: widget.destination.isPlaceholder ? null : _loadDetail,
-              )
-            : venue == null
-            ? const _InitialState(message: 'Venue information is unavailable.')
-            : CustomScrollView(
-                key: const ValueKey('venue-detail-scroll'),
-                slivers: [
-                  SliverToBoxAdapter(child: _VenueGallery(venue: venue)),
-                  if (widget.destination.isPlaceholder)
-                    const SliverToBoxAdapter(child: _DemoRecordNotice()),
-                  SliverToBoxAdapter(
-                    child: Transform.translate(
-                      offset: const Offset(0, -20),
-                      child: Container(
-                        decoration: const BoxDecoration(
-                          color: FajiColors.surface,
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(28),
+    return AnimatedBuilder(
+      animation: WishlistRepository.instance,
+      builder: (context, _) => Scaffold(
+        backgroundColor: FajiColors.background,
+        body: SafeArea(
+          top: false,
+          child: _loading && venue == null
+              ? _InitialState(message: 'Loading venue…')
+              : _detailError != null && venue == null
+              ? _InitialState(
+                  message: _detailError!,
+                  onRetry: widget.destination.isPlaceholder
+                      ? null
+                      : _loadDetail,
+                )
+              : venue == null
+              ? const _InitialState(
+                  message: 'Venue information is unavailable.',
+                )
+              : CustomScrollView(
+                  key: const ValueKey('venue-detail-scroll'),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: AnimatedBuilder(
+                        animation: WishlistRepository.instance,
+                        builder: (context, _) => _VenueGallery(
+                          venue: venue,
+                          saved:
+                              widget.destination.isPlaceholder &&
+                              WishlistRepository.instance.isSaved(venue.id),
+                          onSave: widget.destination.isPlaceholder
+                              ? () => WishlistRepository.instance.toggle(
+                                  WishlistItem.fromVenue(
+                                    venue,
+                                    isPlaceholder: true,
+                                  ),
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Transform.translate(
+                        offset: const Offset(0, -24),
+                        child: Container(
+                          decoration: const BoxDecoration(
+                            color: FajiColors.surface,
+                            borderRadius: BorderRadius.vertical(
+                              top: Radius.circular(28),
+                            ),
+                          ),
+                          padding: const EdgeInsets.fromLTRB(20, 22, 20, 24),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _Identity(venue: venue),
+                              const SizedBox(height: 14),
+                              _VenueStatusRow(
+                                venue: venue,
+                                demoPresentation: _demoPresentation,
+                              ),
+                              const SizedBox(height: 16),
+                              _VenueStatistics(
+                                venue: venue,
+                                demoPresentation: _demoPresentation,
+                              ),
+                              const SizedBox(height: 16),
+                              _VenueReservationAction(
+                                label: _demoPresentation?.actionLabel,
+                                onPressed: () =>
+                                    _prepareVenueReservation(venue),
+                              ),
+                              if (_demoPresentation?.promotionTitle != null &&
+                                  _demoPresentation?.promotionDescription !=
+                                      null) ...[
+                                const SizedBox(height: 16),
+                                _VenueDemoPromotion(
+                                  presentation: _demoPresentation!,
+                                  onPressed: () =>
+                                      _prepareVenueReservation(venue),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
-                        padding: const EdgeInsets.fromLTRB(20, 22, 20, 24),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                        child: _VenueCatalogue(
+                          offerings: _offerings,
+                          demoOfferings: _demoOfferings,
+                          selectedKind: _selectedOfferingKind,
+                          selectedDemoCategory: _selectedDemoCategory,
+                          isDemo: widget.destination.isPlaceholder,
+                          loading: _loadingOfferings,
+                          loadingMore: _loadingMoreOfferings,
+                          error: _offeringError,
+                          canLoadMore: _nextOfferingOffset != null,
+                          onKindSelected: _selectOfferingKind,
+                          onDemoCategorySelected: _selectDemoCategory,
+                          onRetry: () => _loadOfferings(reset: true),
+                          onLoadMore: () => _loadOfferings(),
+                          onSelected: _openOffering,
+                          onToggleSaved: _toggleOfferingSaved,
+                          onPrepareOffering: (offering) {
+                            if (widget.destination.isPlaceholder &&
+                                _venue != null) {
+                              _prepareVenueReservation(_venue!);
+                            } else {
+                              _openOffering(offering);
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _Identity(venue: venue),
-                            const SizedBox(height: 18),
-                            _RatingSummary(venue: venue),
-                            const SizedBox(height: 24),
                             if (venue.summary.trim().isNotEmpty) ...[
                               const _SectionHeading('About'),
                               const SizedBox(height: 8),
@@ -430,45 +529,24 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
                         ),
                       ),
                     ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                      child: _VenueCatalogue(
-                        offerings: _offerings,
-                        demoOfferings: _demoOfferings,
-                        selectedKind: _selectedOfferingKind,
-                        selectedDemoCategory: _selectedDemoCategory,
-                        isDemo: widget.destination.isPlaceholder,
-                        loading: _loadingOfferings,
-                        loadingMore: _loadingMoreOfferings,
-                        error: _offeringError,
-                        canLoadMore: _nextOfferingOffset != null,
-                        onKindSelected: _selectOfferingKind,
-                        onDemoCategorySelected: _selectDemoCategory,
-                        onRetry: () => _loadOfferings(reset: true),
-                        onLoadMore: () => _loadOfferings(),
-                        onSelected: _openOffering,
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+                        child: _ReviewsSection(
+                          reviews: _reviews,
+                          loading: _loadingReviews,
+                          loadingMore: _loadingMoreReviews,
+                          error: _reviewError,
+                          hasMore: _nextReviewOffset != null,
+                          onRetry: () => _loadReviews(reset: _reviews.isEmpty),
+                          onLoadMore: () => _loadReviews(),
+                          totalCount: venue.reviewCount,
+                        ),
                       ),
                     ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-                      child: _ReviewsSection(
-                        reviews: _reviews,
-                        loading: _loadingReviews,
-                        loadingMore: _loadingMoreReviews,
-                        error: _reviewError,
-                        hasMore: _nextReviewOffset != null,
-                        onRetry: () => _loadReviews(reset: _reviews.isEmpty),
-                        onLoadMore: () => _loadReviews(),
-                        totalCount: venue.reviewCount,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -498,6 +576,124 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
       ).pushNamed(CustomerDestination.offeringDetail, arguments: destination);
     }
   }
+
+  void _toggleOfferingSaved(OfferingSummary offering) {
+    final placeholder = widget.destination.isPlaceholder;
+    final demo = placeholder
+        ? DiscoveryDemoPlaceholders.offeringById(offering.id)
+        : null;
+    final media = demo?.detail.media;
+    final item = WishlistItem(
+      id: 'offering_${offering.id}',
+      sourceId: offering.id,
+      sourceType: WishlistSourceType.business,
+      businessId: offering.businessId,
+      branchId: offering.branchId,
+      catalogueId: placeholder ? null : offering.id,
+      title: offering.name,
+      imageUrl: media?.firstOrNull?.assetPath ?? '',
+      category: offeringKindApiValue(offering.kind),
+      location: offering.address?.trim().isNotEmpty == true
+          ? offering.address!.trim()
+          : offering.branchName,
+      price: int.tryParse(offering.priceMinor),
+      rating: null,
+      isPlaceholder: placeholder,
+      createdAt: DateTime.now(),
+    );
+    unawaited(WishlistRepository.instance.toggle(item));
+  }
+
+  void _prepareVenueReservation(VenueDetail venue) {
+    if (widget.destination.isPlaceholder &&
+        widget.demoConfiguration.isEnabled) {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => ReservationScreen(
+            onBack: () => Navigator.of(context).maybePop(),
+            onContinue: (selection) {
+              var recorded = false;
+              Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => CheckoutScreen(
+                    totalNaira: 40000,
+                    bookingDate: selection.date,
+                    bookingTime: selection.time,
+                    guests: selection.guests,
+                    demoPreviewEnabled: widget.demoConfiguration.isEnabled,
+                    merchantName: venue.name,
+                    locationLabel: [venue.address, venue.city]
+                        .whereType<String>()
+                        .where((part) => part.trim().isNotEmpty)
+                        .join(', '),
+                    imageAsset:
+                        DiscoveryDemoPlaceholders.venueById(
+                          widget.destination.venueId,
+                        )?.presentation.imageAsset ??
+                        'assets/home_images/photo-1559339352-11d035aa65de.jpg',
+                    onBack: () => Navigator.of(context).maybePop(),
+                    onPreviewConfirmation: (preview) {
+                      if (!recorded) {
+                        recorded = true;
+                        CustomerDemoCommerceState.instance.recordReservation(
+                          title: venue.name,
+                          date: preview.date,
+                          time: preview.time,
+                          guests: preview.guests,
+                          location: venue.address ?? venue.city,
+                        );
+                      }
+                      Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => ConfirmationScreen(
+                            demoTicketPreviewEnabled:
+                                widget.demoConfiguration.isEnabled,
+                            reservationName: venue.name,
+                            reservationDate: preview.date,
+                            reservationTime: preview.time,
+                            guests: preview.guests,
+                            onBack: () => Navigator.of(context).maybePop(),
+                            onHome: () =>
+                                Navigator.of(context)
+                                    .popUntil((route) => route.isFirst),
+                            onTickets: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => MyTicketsScreen(
+                                  onBack: () =>
+                                      Navigator.of(context).maybePop(),
+                                  onTrack: () =>
+                                      Navigator.of(context).maybePop(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      return;
+    }
+    final handoff = CustomerSelectionHandoff(
+      action: CustomerSelectionAction.venueReservation,
+      businessId: venue.businessId,
+      branchId: venue.id,
+      venueName: venue.name,
+      isPlaceholder: widget.destination.isPlaceholder,
+    );
+    final auth = AuthScope.maybeOf(context);
+    if (auth != null) {
+      openCustomerSelectionHandoff(context, auth, handoff);
+    } else if (handoff.isValid) {
+      Navigator.of(context)
+          .pushNamed(CustomerDestination.selectionHandoff, arguments: handoff);
+    }
+  }
 }
 
 class _VenueCatalogue extends StatelessWidget {
@@ -516,6 +712,8 @@ class _VenueCatalogue extends StatelessWidget {
     required this.onRetry,
     required this.onLoadMore,
     required this.onSelected,
+    required this.onToggleSaved,
+    required this.onPrepareOffering,
   });
 
   final List<OfferingSummary> offerings;
@@ -532,6 +730,8 @@ class _VenueCatalogue extends StatelessWidget {
   final VoidCallback onRetry;
   final VoidCallback onLoadMore;
   final ValueChanged<OfferingSummary> onSelected;
+  final ValueChanged<OfferingSummary> onToggleSaved;
+  final ValueChanged<OfferingSummary> onPrepareOffering;
 
   @override
   Widget build(BuildContext context) {
@@ -545,21 +745,6 @@ class _VenueCatalogue extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Menu & experiences',
-          style: TextStyle(
-            fontFamily: FajiTypography.headingFamily,
-            color: FajiColors.textPrimary,
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'Explore this venue’s published offerings',
-          style: TextStyle(color: FajiColors.textSecondary, fontSize: 13),
-        ),
-        const SizedBox(height: 14),
         SizedBox(
           height: 42,
           child: ListView(
@@ -600,6 +785,7 @@ class _VenueCatalogue extends StatelessWidget {
             message: error!,
             actionLabel: 'Retry',
             onPressed: onRetry,
+            actionKey: const ValueKey('venue-catalogue-retry'),
           )
         else if (offerings.isEmpty)
           const _CatalogueMessage(
@@ -610,6 +796,9 @@ class _VenueCatalogue extends StatelessWidget {
             _CatalogueOfferingTile(
               offering: offering,
               isDemo: isDemo,
+              isSaved: WishlistRepository.instance.isSaved(offering.id),
+              onToggleSaved: () => onToggleSaved(offering),
+              onPrepareOffering: () => onPrepareOffering(offering),
               onTap: () => onSelected(offering),
             ),
           if (canLoadMore)
@@ -665,10 +854,16 @@ class _CatalogueOfferingTile extends StatelessWidget {
   const _CatalogueOfferingTile({
     required this.offering,
     required this.isDemo,
+    required this.isSaved,
+    required this.onToggleSaved,
+    required this.onPrepareOffering,
     required this.onTap,
   });
   final OfferingSummary offering;
   final bool isDemo;
+  final bool isSaved;
+  final VoidCallback onToggleSaved;
+  final VoidCallback onPrepareOffering;
   final VoidCallback onTap;
 
   @override
@@ -689,8 +884,8 @@ class _CatalogueOfferingTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 104),
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          constraints: const BoxConstraints(minHeight: 112),
+          padding: const EdgeInsets.symmetric(vertical: 16),
           decoration: const BoxDecoration(
             border: Border(bottom: BorderSide(color: FajiColors.border)),
           ),
@@ -707,20 +902,47 @@ class _CatalogueOfferingTile extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      offering.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: FajiColors.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            offering.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: FajiColors.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          key: ValueKey('offering-save-${offering.id}'),
+                          tooltip: isSaved
+                              ? 'Remove from wishlist'
+                              : 'Save offering',
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints.tightFor(
+                            width: 36,
+                            height: 36,
+                          ),
+                          padding: EdgeInsets.zero,
+                          onPressed: onToggleSaved,
+                          icon: Icon(
+                            isSaved ? Icons.favorite : Icons.favorite_border,
+                            color: isSaved
+                                ? FajiColors.primary
+                                : FajiColors.textSecondary,
+                            size: 20,
+                          ),
+                        ),
+                      ],
                     ),
                     if (offering.description?.trim().isNotEmpty == true) ...[
                       const SizedBox(height: 4),
@@ -735,11 +957,20 @@ class _CatalogueOfferingTile extends StatelessWidget {
                         ),
                       ),
                     ],
+                    const SizedBox(height: 4),
+                    Text(
+                      offeringKindLabel(offering.kind),
+                      style: const TextStyle(
+                        color: FajiColors.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     const SizedBox(height: 6),
                     Text(
                       price?.formatted ?? 'Price unavailable',
                       style: const TextStyle(
-                        color: FajiColors.primary,
+                        color: FajiColors.textPrimary,
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
                       ),
@@ -748,7 +979,23 @@ class _CatalogueOfferingTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.chevron_right, color: FajiColors.textSecondary),
+              if (offering.kind == OfferingKind.service ||
+                  offering.kind == OfferingKind.event ||
+                  offering.kind == OfferingKind.package)
+                IconButton(
+                  key: ValueKey('offering-calendar-${offering.id}'),
+                  tooltip: 'Choose a date and time',
+                  onPressed: onPrepareOffering,
+                  icon: const Icon(
+                    Icons.calendar_month_outlined,
+                    color: FajiColors.primary,
+                  ),
+                )
+              else
+                const Icon(
+                  Icons.chevron_right,
+                  color: FajiColors.textSecondary,
+                ),
             ],
           ),
         ),
@@ -762,10 +1009,12 @@ class _CatalogueMessage extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onPressed,
+    this.actionKey,
   });
   final String message;
   final String? actionLabel;
   final VoidCallback? onPressed;
+  final Key? actionKey;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 22),
@@ -774,7 +1023,11 @@ class _CatalogueMessage extends StatelessWidget {
         children: [
           Text(message, textAlign: TextAlign.center),
           if (actionLabel != null && onPressed != null)
-            TextButton(onPressed: onPressed, child: Text(actionLabel!)),
+            TextButton(
+              key: actionKey,
+              onPressed: onPressed,
+              child: Text(actionLabel!),
+            ),
         ],
       ),
     ),
@@ -782,8 +1035,10 @@ class _CatalogueMessage extends StatelessWidget {
 }
 
 class _VenueGallery extends StatefulWidget {
-  const _VenueGallery({required this.venue});
+  const _VenueGallery({required this.venue, this.saved = false, this.onSave});
   final VenueDetail venue;
+  final bool saved;
+  final VoidCallback? onSave;
 
   @override
   State<_VenueGallery> createState() => _VenueGalleryState();
@@ -791,7 +1046,6 @@ class _VenueGallery extends StatefulWidget {
 
 class _VenueGalleryState extends State<_VenueGallery>
     with WidgetsBindingObserver {
-  final _controller = PageController();
   Timer? _timer;
   int _index = 0;
   bool _active = true;
@@ -812,12 +1066,7 @@ class _VenueGalleryState extends State<_VenueGallery>
     if (!_autoplayAllowed()) return;
     _timer = Timer.periodic(const Duration(milliseconds: 3500), (_) {
       if (!mounted || !_autoplayAllowed()) return;
-      final next = (_index + 1) % _media.length;
-      _controller.animateToPage(
-        next,
-        duration: const Duration(milliseconds: 400),
-        curve: Curves.easeOut,
-      );
+      setState(() => _index = (_index + 1) % _media.length);
     });
   }
 
@@ -845,7 +1094,6 @@ class _VenueGalleryState extends State<_VenueGallery>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.venue.id != widget.venue.id) {
       _index = 0;
-      if (_controller.hasClients) _controller.jumpToPage(0);
     }
     _syncTimer();
   }
@@ -854,7 +1102,6 @@ class _VenueGalleryState extends State<_VenueGallery>
   void dispose() {
     _timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    _controller.dispose();
     super.dispose();
   }
 
@@ -862,27 +1109,43 @@ class _VenueGalleryState extends State<_VenueGallery>
   Widget build(BuildContext context) {
     final media = _media;
     return SizedBox(
-      height: 280 + MediaQuery.viewPaddingOf(context).top,
+      key: const ValueKey('venue-detail-gallery'),
+      height: 260 + MediaQuery.viewPaddingOf(context).top,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (media.isEmpty)
-            const DiscoveryMediaImage(
-              media: null,
-              semanticLabel: 'Venue image unavailable',
-            )
-          else
-            PageView.builder(
-              controller: _controller,
-              itemCount: media.length,
-              onPageChanged: (value) => setState(() => _index = value),
-              itemBuilder: (context, index) => DiscoveryMediaImage(
-                media: media[index],
-                semanticLabel: media[index].alt.trim().isNotEmpty
-                    ? media[index].alt
-                    : '${widget.venue.name} photo ${index + 1}',
-              ),
+          GestureDetector(
+            onHorizontalDragEnd: media.length < 2
+                ? null
+                : (details) {
+                    final velocity = details.primaryVelocity ?? 0;
+                    if (velocity.abs() < 100) return;
+                    setState(() {
+                      _index =
+                          (velocity < 0 ? _index + 1 : _index - 1) %
+                          media.length;
+                    });
+                  },
+            child: SizedBox.expand(
+              child: media.isEmpty
+                  ? const DiscoveryMediaImage(
+                      media: null,
+                      semanticLabel: 'Venue image unavailable',
+                    )
+                  : AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 700),
+                      switchInCurve: Curves.easeInOut,
+                      switchOutCurve: Curves.easeInOut,
+                      child: DiscoveryMediaImage(
+                        key: ValueKey(media[_index].id),
+                        media: media[_index],
+                        semanticLabel: media[_index].alt.trim().isNotEmpty
+                            ? media[_index].alt
+                            : '${widget.venue.name} photo ${_index + 1}',
+                      ),
+                    ),
             ),
+          ),
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -899,11 +1162,41 @@ class _VenueGalleryState extends State<_VenueGallery>
           ),
           Positioned(
             left: 16,
-            top: MediaQuery.viewPaddingOf(context).top + 8,
+            top: MediaQuery.viewPaddingOf(context).top + 12,
             child: _HeroAction(
               tooltip: 'Back',
               icon: Icons.arrow_back_rounded,
               onPressed: () => Navigator.maybePop(context),
+              size: 40,
+            ),
+          ),
+          Positioned(
+            right: 20,
+            top: MediaQuery.viewPaddingOf(context).top + 12,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _HeroAction(
+                  tooltip: widget.saved ? 'Remove from wishlist' : 'Save venue',
+                  icon: widget.saved
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  size: 40,
+                  onPressed:
+                      widget.onSave ??
+                      () => _showUnavailableAction(
+                        context,
+                        'Save an available catalogue offering instead.',
+                      ),
+                ),
+                const SizedBox(width: 8),
+                _HeroShareAction(
+                  onPressed: () => _showUnavailableAction(
+                    context,
+                    'Sharing is not available in this release.',
+                  ),
+                ),
+              ],
             ),
           ),
           if (media.length > 1)
@@ -923,18 +1216,14 @@ class _VenueGalleryState extends State<_VenueGallery>
                           button: true,
                           label: 'Show photo ${i + 1}',
                           child: InkWell(
-                            onTap: () => _controller.animateToPage(
-                              i,
-                              duration: const Duration(milliseconds: 250),
-                              curve: Curves.easeOut,
-                            ),
+                            onTap: () => setState(() => _index = i),
                             customBorder: const StadiumBorder(),
                             child: SizedBox(
                               width: 26,
                               height: 30,
                               child: Center(
                                 child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 180),
+                                  duration: const Duration(milliseconds: 700),
                                   width: _index == i ? 20 : 6,
                                   height: 6,
                                   decoration: BoxDecoration(
@@ -964,10 +1253,12 @@ class _HeroAction extends StatelessWidget {
     required this.tooltip,
     required this.icon,
     required this.onPressed,
+    this.size = 48,
   });
   final String tooltip;
   final IconData icon;
   final VoidCallback onPressed;
+  final double size;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -978,41 +1269,51 @@ class _HeroAction extends StatelessWidget {
       onPressed: onPressed,
       color: Colors.white,
       icon: Icon(icon),
-      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+      constraints: BoxConstraints.tightFor(width: size, height: size),
     ),
   );
 }
 
-class _DemoRecordNotice extends StatelessWidget {
-  const _DemoRecordNotice();
+class _HeroShareAction extends StatelessWidget {
+  const _HeroShareAction({required this.onPressed});
+  final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => Container(
-    key: const ValueKey('venue-detail-demo-notice'),
-    margin: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-    decoration: BoxDecoration(
-      color: FajiColors.secondary,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: FajiColors.border),
-    ),
-    child: const Row(
-      children: [
-        Icon(Icons.science_outlined, color: FajiColors.primary, size: 18),
-        SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            'Demonstration venue · details and reviews are sample content',
-            style: TextStyle(
-              color: FajiColors.textSecondary,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
+  Widget build(BuildContext context) => Material(
+    color: Colors.white.withValues(alpha: .24),
+    borderRadius: BorderRadius.circular(999),
+    child: InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(999),
+      child: const SizedBox(
+        height: 40,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.share_outlined, color: Colors.white, size: 15),
+              SizedBox(width: 6),
+              Text(
+                'Share',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     ),
   );
+}
+
+void _showUnavailableAction(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
 }
 
 class _Identity extends StatelessWidget {
@@ -1023,8 +1324,8 @@ class _Identity extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Container(
-        width: 54,
-        height: 54,
+        width: 56,
+        height: 56,
         decoration: BoxDecoration(
           color: FajiColors.secondary,
           border: Border.all(color: FajiColors.border),
@@ -1033,7 +1334,7 @@ class _Identity extends StatelessWidget {
         child: venue.media.isEmpty
             ? const Icon(Icons.storefront_outlined, color: FajiColors.primary)
             : ClipRRect(
-                borderRadius: BorderRadius.circular(15),
+                borderRadius: BorderRadius.circular(14),
                 child: DiscoveryMediaImage(
                   media: ([
                     ...venue.media,
@@ -1051,7 +1352,7 @@ class _Identity extends StatelessWidget {
               venue.name,
               style: const TextStyle(
                 fontFamily: FajiTypography.headingFamily,
-                fontSize: 18,
+                fontSize: 20,
                 fontWeight: FontWeight.w800,
               ),
               maxLines: 2,
@@ -1075,44 +1376,319 @@ class _Identity extends StatelessWidget {
   );
 }
 
-class _RatingSummary extends StatelessWidget {
-  const _RatingSummary({required this.venue});
+class _VenueStatusRow extends StatelessWidget {
+  const _VenueStatusRow({required this.venue, required this.demoPresentation});
+
   final VenueDetail venue;
+  final DiscoveryDemoVenuePresentation? demoPresentation;
+
+  @override
+  Widget build(BuildContext context) {
+    final status =
+        demoPresentation?.statusLabel ??
+        (venue.hours.isEmpty ? null : 'Operating hours published');
+    if (status == null) return const SizedBox.shrink();
+    return Row(
+      children: [
+        Icon(
+          demoPresentation == null ? Icons.schedule_outlined : Icons.circle,
+          color: demoPresentation == null
+              ? FajiColors.textSecondary
+              : FajiColors.primary,
+          size: demoPresentation == null ? 15 : 9,
+        ),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Text(
+            status,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: demoPresentation == null
+                  ? FajiColors.textSecondary
+                  : FajiColors.primary,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        if (venue.hours.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              '${venue.hours.length} operating hour${venue.hours.length == 1 ? '' : 's'} listed',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                color: FajiColors.textSecondary,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _VenueStatistics extends StatelessWidget {
+  const _VenueStatistics({required this.venue, required this.demoPresentation});
+
+  final VenueDetail venue;
+  final DiscoveryDemoVenuePresentation? demoPresentation;
 
   @override
   Widget build(BuildContext context) {
     final rating = venue.verifiedAverageRating;
+    final priceGuide =
+        demoPresentation?.priceLabel.replaceFirst('Demo · ', '') ??
+        'Not published';
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      key: const ValueKey('venue-detail-statistics'),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         border: Border.all(color: FajiColors.border),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.star_rounded, color: Color(0xFFFFC107), size: 18),
-          const SizedBox(width: 5),
-          Text(
-            rating?.toStringAsFixed(1) ?? 'No rating',
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              '(${venue.reviewCount} reviews)',
-              style: const TextStyle(
-                fontSize: 11,
-                color: FajiColors.textSecondary,
-              ),
-              overflow: TextOverflow.ellipsis,
+          Expanded(
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.star_rounded,
+                      color: Color(0xFFFFC107),
+                      size: 13,
+                    ),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        rating?.toStringAsFixed(1) ?? '—',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '(${venue.reviewCount} reviews)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: FajiColors.textSecondary,
+                  ),
+                ),
+              ],
             ),
+          ),
+          Container(width: 1, height: 32, color: FajiColors.border),
+          Expanded(
+            child: _VenueStat(
+              value: demoPresentation?.reservationTimeValue ?? 'Not published',
+              label: demoPresentation?.reservationTimeLabel ?? 'Reserve time',
+            ),
+          ),
+          Container(width: 1, height: 32, color: FajiColors.border),
+          Expanded(
+            child: _VenueStat(value: priceGuide, label: 'Min. spend'),
           ),
         ],
       ),
     );
   }
+}
+
+class _VenueStat extends StatelessWidget {
+  const _VenueStat({required this.value, required this.label});
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: Column(
+      children: [
+        Text(
+          value,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 10, color: FajiColors.textSecondary),
+        ),
+      ],
+    ),
+  );
+}
+
+class _VenueReservationAction extends StatelessWidget {
+  const _VenueReservationAction({required this.label, required this.onPressed});
+  final String? label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: true,
+    label: 'Prepare venue reservation selection',
+    child: Material(
+      color: FajiColors.primary,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        key: const ValueKey('venue-reservation-selection'),
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: const BoxDecoration(
+            borderRadius: BorderRadius.all(Radius.circular(16)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .25),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.calendar_month_outlined,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label ?? 'Select reservation options',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      'Continue to prepare a selection. No reservation is submitted.',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Colors.white70, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(Icons.chevron_right, color: Colors.white, size: 20),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _VenueDemoPromotion extends StatelessWidget {
+  const _VenueDemoPromotion({
+    required this.presentation,
+    required this.onPressed,
+  });
+  final DiscoveryDemoVenuePresentation presentation;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('venue-demo-promotion'),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF5F5),
+      border: Border.all(color: const Color(0xFFFFD6D4)),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFEBE8),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(
+            Icons.redeem_outlined,
+            color: FajiColors.primary,
+            size: 18,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                presentation.promotionTitle!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                presentation.promotionDescription!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: FajiColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        TextButton(
+          key: const ValueKey('venue-demo-promotion-book'),
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            backgroundColor: FajiColors.primary,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(0, 34),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            shape: const StadiumBorder(),
+          ),
+          child: const Text(
+            'Book Now',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _SectionHeading extends StatelessWidget {
@@ -1336,7 +1912,11 @@ class _ReviewsSection extends StatelessWidget {
           ),
         )
       else if (error != null && reviews.isEmpty)
-        _InlineError(message: error!, onRetry: onRetry)
+        _InlineError(
+          message: error!,
+          onRetry: onRetry,
+          retryKey: const ValueKey('venue-reviews-retry'),
+        )
       else if (reviews.isEmpty)
         const Text(
           'No public reviews yet.',
@@ -1344,7 +1924,12 @@ class _ReviewsSection extends StatelessWidget {
         )
       else ...[
         for (final review in reviews) _ReviewCard(review: review),
-        if (error != null) _InlineError(message: error!, onRetry: onRetry),
+        if (error != null)
+          _InlineError(
+            message: error!,
+            onRetry: onRetry,
+            retryKey: const ValueKey('venue-reviews-retry'),
+          ),
         if (hasMore)
           Center(
             child: TextButton.icon(
@@ -1440,9 +2025,14 @@ class _ReviewCard extends StatelessWidget {
 }
 
 class _InlineError extends StatelessWidget {
-  const _InlineError({required this.message, required this.onRetry});
+  const _InlineError({
+    required this.message,
+    required this.onRetry,
+    required this.retryKey,
+  });
   final String message;
   final VoidCallback onRetry;
+  final Key retryKey;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1461,7 +2051,11 @@ class _InlineError extends StatelessWidget {
         ),
         Align(
           alignment: Alignment.centerRight,
-          child: TextButton(onPressed: onRetry, child: const Text('Retry')),
+          child: TextButton(
+            key: retryKey,
+            onPressed: onRetry,
+            child: const Text('Retry'),
+          ),
         ),
       ],
     ),

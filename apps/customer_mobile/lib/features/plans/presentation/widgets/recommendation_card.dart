@@ -159,8 +159,8 @@ class RecommendationCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text(
-                      'Book Now →',
+                    child: Text(
+                      plan.isPlaceholder ? 'Preview only' : 'Book Now →',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,

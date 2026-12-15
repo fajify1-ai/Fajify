@@ -12,6 +12,33 @@ import 'package:faji_app/features/auth/domain/auth_session.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Customer repository preserves invalid credential classification', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final repository = BetterAuthRepository(
+      FajiAuthClient(
+        baseUrl: 'https://api.example.test',
+        client: MockClient((request) async {
+          expect(request.url.path, '/api/auth/sign-in/email');
+          return http.Response(
+            jsonEncode({
+              'code': 'INVALID_EMAIL_OR_PASSWORD',
+              'message': 'Invalid email or password',
+            }),
+            401,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      ),
+    );
+    await expectLater(
+      repository.signIn('person@example.test', 'safe-test-password'),
+      throwsA(isA<AuthFailure>().having(
+        (failure) => failure.code,
+        'code',
+        AuthErrorCode.invalidCredentials,
+      )),
+    );
+  });
   test('native registration normalizes form profile and verifies backend access before opening home', () async {
     FlutterSecureStorage.setMockInitialValues({});
     final paths = <String>[];
@@ -26,6 +53,7 @@ void main() {
               'name',
               'email',
               'password',
+              'accountType',
               'username',
               'phoneNumber',
               'dateOfBirth',
@@ -106,6 +134,7 @@ void main() {
             'name',
             'email',
             'password',
+            'accountType',
             'termsAccepted',
             'accountType',
           });
@@ -151,6 +180,88 @@ void main() {
     );
     expect(paths, ['/api/auth/sign-up/email', '/api/auth/get-session']);
   });
+
+  test(
+    'Customer repository rejects a client configured for Business audience',
+    () {
+      final client = FajiAuthClient(
+        baseUrl: 'https://api.example.test',
+        accountType: 'business',
+      );
+      expect(() => BetterAuthRepository(client), throwsArgumentError);
+    },
+  );
+
+  test(
+    'Business identity restored into Customer context is revoked and denied',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({
+        'faji.better_auth.https://api.example.test.session': 'business-session',
+      });
+      final paths = <String>[];
+      final client = FajiAuthClient(
+        baseUrl: 'https://api.example.test',
+        accountType: 'customer',
+        client: MockClient((request) async {
+          paths.add(request.url.path);
+          expect(request.headers['x-faji-auth-audience'], 'customer');
+          switch (request.url.path) {
+            case '/api/auth/get-session':
+              return http.Response(
+                jsonEncode({
+                  'user': {'id': 'business-subject'},
+                  'session': {
+                    'expiresAt': DateTime.now()
+                        .add(const Duration(hours: 1))
+                        .toUtc()
+                        .toIso8601String(),
+                  },
+                }),
+                200,
+              );
+            case '/api/v1/auth/me':
+              return http.Response(
+                jsonEncode({
+                  'subject': 'business-subject',
+                  'accountType': 'business',
+                  'roles': ['merchant'],
+                }),
+                200,
+              );
+            case '/api/auth/sign-out':
+              expect(
+                request.headers['authorization'],
+                'Bearer business-session',
+              );
+              return http.Response('{}', 200);
+            default:
+              throw StateError('Unexpected request ${request.url.path}');
+          }
+        }),
+      );
+      await expectLater(
+        BetterAuthRepository(client).restoreSession(),
+        throwsA(
+          isA<AuthFailure>().having(
+            (failure) => failure.code,
+            'code',
+            AuthErrorCode.accessDenied,
+          ),
+        ),
+      );
+      expect(paths, [
+        '/api/auth/get-session',
+        '/api/v1/auth/me',
+        '/api/auth/sign-out',
+      ]);
+      expect(
+        await const FlutterSecureStorage().read(
+          key: 'faji.better_auth.https://api.example.test.session',
+        ),
+        isNull,
+      );
+    },
+  );
 
   test('suspended identity response denies restored Customer access', () async {
     FlutterSecureStorage.setMockInitialValues({

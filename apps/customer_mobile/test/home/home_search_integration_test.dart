@@ -12,7 +12,12 @@ import 'package:faji_app/features/home/data/models/home_discovery_query.dart';
 import 'package:faji_app/features/home/data/development_discovery_placeholders.dart';
 import 'package:faji_app/features/home/data/repositories/home_business_repository.dart';
 import 'package:faji_app/features/home/presentation/screens/venue_detail_screen.dart';
+import 'package:faji_app/features/home/presentation/widgets/promo_banner_carousel.dart';
+import 'package:faji_app/features/home/presentation/widgets/whats_on_section.dart';
 import 'package:flutter/material.dart';
+
+import 'dart:ui' show Tristate;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faji_flutter_api_client/faji_flutter_api_client.dart';
 import 'package:http/http.dart' as http;
@@ -88,7 +93,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: FajiTheme.light,
-        home: UserHomeScreen(repository: repository),
+        home: UserHomeScreen(
+          repository: repository,
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: false,
+          ),
+        ),
       ),
     );
     expect(repository.requests, hasLength(1));
@@ -187,10 +197,20 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.ensureVisible(
-        find.byKey(const ValueKey('venue-view-details')),
+        find.byKey(
+          const ValueKey(
+            'venue-view-details-11111111-1111-4111-8111-111111111111',
+          ),
+        ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('venue-view-details')));
+      await tester.tap(
+        find.byKey(
+          const ValueKey(
+            'venue-view-details-11111111-1111-4111-8111-111111111111',
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(
@@ -222,7 +242,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: FajiTheme.light,
-        home: UserHomeScreen(repository: repository),
+        home: UserHomeScreen(
+          repository: repository,
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: false,
+          ),
+        ),
       ),
     );
     repository.complete(0, const []);
@@ -287,26 +312,33 @@ void main() {
       );
       discovery.complete(0, const []);
       await tester.pumpAndSettle();
+      expect(find.text('LIMITED SPOTS TONIGHT'), findsOneWidget);
       await tester.drag(
         find.byKey(const ValueKey('customer-home-scroll')),
         const Offset(0, -560),
       );
       await tester.pumpAndSettle();
-
+      expect(find.text('DEMO ONLY'), findsNothing);
       expect(
-        find.byKey(const ValueKey('home-demo-data-notice')),
-        findsOneWidget,
+        find.bySemanticsLabel(
+          RegExp('Demo only. Illustrative merchant details.'),
+        ),
+        findsWidgets,
       );
-      expect(find.textContaining('DEMO · RESTAURANT'), findsOneWidget);
       await tester.ensureVisible(
-        find.byKey(const ValueKey('venue-view-details')).first,
+        find.byKey(const ValueKey('venue-view-details-demo-venue-shiro-lagos')),
       );
-      await tester.tap(find.byKey(const ValueKey('venue-view-details')).first);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('venue-view-details-demo-venue-shiro-lagos')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('venue-view-details-demo-venue-shiro-lagos')),
+      );
       await tester.pumpAndSettle();
 
       expect(
         find.byKey(const ValueKey('venue-detail-demo-notice')),
-        findsOneWidget,
+        findsNothing,
       );
       expect(find.text('Shiro Restaurant'), findsWidgets);
       await tester.drag(
@@ -330,20 +362,285 @@ void main() {
       await tester.pumpAndSettle();
       await tester.drag(
         find.byKey(const ValueKey('customer-home-scroll')),
-        const Offset(0, 1200),
+        const Offset(0, 1400),
       );
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('home-demo-data-notice')),
-        findsOneWidget,
-      );
+      expect(find.text('LIMITED SPOTS TONIGHT'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       auth.dispose();
       await identity.changes.close();
     },
   );
 
-  testWidgets('demo feed is suppressed for real, filtered, or failed results', (
+  testWidgets('venue searches leave promotions and Whats On state in place', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const demo = DiscoveryDemoConfiguration(requestedEnabled: true);
+    final repository = _QueuedDiscoveryRepository();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        home: UserHomeScreen(repository: repository, demoConfiguration: demo),
+      ),
+    );
+    expect(find.byKey(const ValueKey('home-promo-loading')), findsOneWidget);
+    repository.complete(0, const []);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PromoBannerCarousel), findsOneWidget);
+    expect(find.byType(WhatsOnSection), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Show promotion 2'));
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .getSemantics(find.bySemanticsLabel('Show promotion 2'))
+          .flagsCollection
+          .isSelected,
+      Tristate.isTrue,
+    );
+
+    await tester.enterText(
+      find.byKey(const ValueKey('home-search-field')),
+      'no matching place',
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(repository.requests.last.q, 'no matching place');
+    repository.complete(1, const []);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PromoBannerCarousel), findsOneWidget);
+    expect(find.byType(WhatsOnSection), findsOneWidget);
+    expect(
+      tester
+          .getSemantics(find.bySemanticsLabel('Show promotion 2'))
+          .flagsCollection
+          .isSelected,
+      Tristate.isTrue,
+    );
+    expect(find.text('Shiro Lagos'), findsNothing);
+    await tester.drag(
+      find.byKey(const ValueKey('customer-home-scroll')),
+      const Offset(0, 900),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const ValueKey('customer-home-scroll')),
+      const Offset(0, -700),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Clear filters'));
+    expect(
+      find.text('No places found for “no matching place”'),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const PageStorageKey<String>('whats-on-scroll')),
+      180,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('customer-home-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    final whatsOnViewport = find.byKey(
+      const PageStorageKey<String>('whats-on-scroll'),
+    );
+    final whatsOnScrollable = find
+        .descendant(of: whatsOnViewport, matching: find.byType(Scrollable))
+        .first;
+    await tester.drag(whatsOnViewport, const Offset(-260, 0));
+    await tester.pumpAndSettle();
+    final whatsOnOffset = tester
+        .state<ScrollableState>(whatsOnScrollable)
+        .position
+        .pixels;
+    expect(whatsOnOffset, greaterThan(0));
+
+    await tester.drag(
+      find.byKey(const ValueKey('customer-home-scroll')),
+      const Offset(0, 900),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-category-Beach')));
+    await tester.pumpAndSettle();
+    expect(repository.requests, hasLength(2));
+    await tester.drag(
+      find.byKey(const ValueKey('customer-home-scroll')),
+      const Offset(0, -900),
+    );
+    await tester.pumpAndSettle();
+    final currentWhatsOnScrollable = find
+        .descendant(of: whatsOnViewport, matching: find.byType(Scrollable))
+        .first;
+    expect(
+      tester.state<ScrollableState>(currentWhatsOnScrollable).position.pixels,
+      closeTo(whatsOnOffset, 1),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('category and demo filters show an empty venue state and clear', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const demo = DiscoveryDemoConfiguration(requestedEnabled: true);
+    final repository = _QueuedDiscoveryRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        home: UserHomeScreen(repository: repository, demoConfiguration: demo),
+      ),
+    );
+    repository.complete(0, const []);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('home-category-Beach')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-filter-open')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('₦60k–₦100k'));
+    await tester.tap(find.text('4.5+'));
+    await tester.ensureVisible(find.byKey(const ValueKey('home-filter-apply')));
+    await tester.tap(find.byKey(const ValueKey('home-filter-apply')));
+    await tester.pumpAndSettle();
+
+    expect(repository.requests, hasLength(1));
+    expect(find.byType(PromoBannerCarousel), findsOneWidget);
+    expect(find.byType(WhatsOnSection), findsOneWidget);
+    await tester.drag(
+      find.byKey(const ValueKey('customer-home-scroll')),
+      const Offset(0, -700),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Clear filters'));
+    expect(
+      find.text('No places available in this category yet.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Clear filters'));
+    await tester.pumpAndSettle();
+    expect(repository.requests, hasLength(1));
+    expect(find.text('Landmark Beach'), findsOneWidget);
+    expect(find.text('Shiro Lagos'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'location empty and error states do not replace demo home sections',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const demo = DiscoveryDemoConfiguration(requestedEnabled: true);
+      final repository = _QueuedDiscoveryRepository();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: FajiTheme.light,
+          home: UserHomeScreen(repository: repository, demoConfiguration: demo),
+        ),
+      );
+      repository.complete(0, const []);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('home-filter-open')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('home-filter-location')),
+        'Atlantis',
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('home-filter-apply')),
+      );
+      await tester.tap(find.byKey(const ValueKey('home-filter-apply')));
+      await tester.pump();
+      expect(repository.requests, hasLength(2));
+      expect(find.byType(PromoBannerCarousel), findsOneWidget);
+      expect(find.byType(WhatsOnSection), findsOneWidget);
+      repository.complete(1, const []);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Shiro Lagos'), findsNothing);
+      expect(find.byType(PromoBannerCarousel), findsOneWidget);
+      expect(find.byType(WhatsOnSection), findsOneWidget);
+      await tester.drag(
+        find.byKey(const ValueKey('customer-home-scroll')),
+        const Offset(0, -700),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Clear filters'));
+      expect(
+        find.text('No places match your search and filters.'),
+        findsOneWidget,
+      );
+
+      await tester.drag(
+        find.byKey(const ValueKey('customer-home-scroll')),
+        const Offset(0, 900),
+      );
+      await tester.pumpAndSettle();
+      final beachChip = find.descendant(
+        of: find.byKey(const ValueKey('home-category-Beach')),
+        matching: find.text('Beach'),
+      );
+      await tester.tap(beachChip);
+      await tester.pumpAndSettle();
+      expect(repository.requests, hasLength(2));
+      expect(find.byType(PromoBannerCarousel), findsOneWidget);
+      expect(find.byType(WhatsOnSection), findsOneWidget);
+
+      await tester.drag(
+        find.byKey(const ValueKey('customer-home-scroll')),
+        const Offset(0, -700),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Clear filters'));
+      await tester.tap(find.text('Clear filters'));
+      await tester.pump();
+      expect(repository.requests, hasLength(3));
+      repository.complete(2, const []);
+      await tester.pumpAndSettle();
+      expect(find.text('Shiro Lagos'), findsWidgets);
+      await tester.drag(
+        find.byKey(const ValueKey('customer-home-scroll')),
+        const Offset(0, 900),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('home-filter-open')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('home-filter-location')),
+        'Atlantis',
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('home-filter-apply')),
+      );
+      await tester.tap(find.byKey(const ValueKey('home-filter-apply')));
+      await tester.pump();
+      expect(repository.requests, hasLength(4));
+      repository.fail(3, Exception('filtered request failed'));
+      await tester.pumpAndSettle();
+      expect(find.text('Shiro Lagos'), findsNothing);
+      expect(find.textContaining('temporarily unavailable'), findsOneWidget);
+      expect(find.byType(PromoBannerCarousel), findsOneWidget);
+      expect(find.byType(WhatsOnSection), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('demo feed content is isolated from real and filtered venues', (
     tester,
   ) async {
     const demo = DiscoveryDemoConfiguration(requestedEnabled: true);
@@ -359,7 +656,6 @@ void main() {
     );
     realRepository.complete(0, [_realVenue('Live venue')]);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('home-demo-data-notice')), findsNothing);
     expect(find.text('Live venue'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -382,8 +678,30 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     filteredRepository.complete(1, const []);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('home-demo-data-notice')), findsNothing);
     expect(find.text('Shiro Restaurant'), findsNothing);
+    expect(find.byType(PromoBannerCarousel), findsOneWidget);
+    expect(find.byType(WhatsOnSection), findsOneWidget);
+    expect(find.text('LIMITED SPOTS TONIGHT'), findsOneWidget);
+    await tester.drag(
+      find.byKey(const ValueKey('customer-home-scroll')),
+      const Offset(0, -700),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Clear filters'));
+    expect(find.text('No places found for “coffee”'), findsOneWidget);
+    await tester.tap(find.text('Clear filters'));
+    await tester.pump();
+    expect(filteredRepository.requests, hasLength(3));
+    filteredRepository.complete(2, const []);
+    await tester.pumpAndSettle();
+    expect(find.text('Shiro Lagos'), findsWidgets);
+    await tester.drag(
+      find.byKey(const ValueKey('customer-home-scroll')),
+      const Offset(0, 900),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(PromoBannerCarousel), findsOneWidget);
+    expect(find.byType(WhatsOnSection), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     final failedRepository = _QueuedDiscoveryRepository();
@@ -398,12 +716,13 @@ void main() {
     );
     failedRepository.fail(0, Exception('fixture transport failure'));
     await tester.pumpAndSettle();
+    expect(find.byType(PromoBannerCarousel), findsNothing);
+    expect(find.byType(WhatsOnSection), findsNothing);
     await tester.drag(
       find.byKey(const ValueKey('customer-home-scroll')),
       const Offset(0, -600),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('home-demo-data-notice')), findsNothing);
     expect(find.textContaining('temporarily unavailable'), findsOneWidget);
   });
 

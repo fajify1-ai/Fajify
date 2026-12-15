@@ -1,13 +1,143 @@
 import 'package:faji_app/core/theme/faji_theme.dart';
 import 'package:faji_app/features/home/data/models/discovery_presentations.dart';
+import 'package:faji_app/features/home/data/development_discovery_placeholders.dart';
 import 'package:faji_app/features/home/presentation/widgets/discovery_media_image.dart';
 import 'package:faji_app/features/home/presentation/widgets/offering_cards.dart';
 import 'package:faji_app/features/home/presentation/widgets/venue_card.dart';
+import 'package:faji_app/features/home/presentation/widgets/whats_on_card.dart';
+import 'package:faji_app/features/wishlist/data/models/wishlist_item.dart';
+import 'package:faji_app/features/wishlist/data/repositories/wishlist_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('contract-shaped presentation models', () {
+    testWidgets('every What’s On card shares the persistent wishlist heart', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final repository = WishlistRepository.instance
+        ..clearAccount()
+        ..bindDemoAccount('customer-hearts', enabled: true);
+      var pending = Future<void>.value();
+      for (final item in DiscoveryDemoPlaceholders.whatsOn) {
+        var opened = false;
+        var ctaOpened = false;
+        Future<void> pumpCard({required bool saved}) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: WhatsOnCard(
+                    item: item,
+                    width: 320,
+                    saved: saved,
+                    onSaved: (_) => pending = repository.toggle(
+                      WishlistItem.fromWhatsOn(item),
+                    ),
+                    onTap: () => opened = true,
+                    onCtaPressed: () => ctaOpened = true,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await pumpCard(saved: false);
+        expect(find.text(item.title), findsOneWidget, reason: item.id);
+        await tester.tap(find.byTooltip('Save item'));
+        await pending;
+        expect(repository.isSaved(item.id), isTrue, reason: item.id);
+        await pumpCard(saved: true);
+        await tester.tap(find.byTooltip('Remove from saved'));
+        await pending;
+        expect(repository.isSaved(item.id), isFalse, reason: item.id);
+        await tester.tap(find.text(item.ctaText!));
+        expect(ctaOpened, isTrue, reason: item.id);
+        await tester.tap(find.text(item.title));
+        expect(opened, isTrue, reason: item.id);
+      }
+      repository.clearAccount();
+      await (await SharedPreferences.getInstance()).clear();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('every demo venue card exposes save, remove, and details', (
+      tester,
+    ) async {
+      for (final item in DiscoveryDemoPlaceholders.venues) {
+        var saved = false;
+        DiscoverySelection? selected;
+        Widget card({required bool isSaved}) => VenueCard(
+          key: ValueKey('${item.summary.id}-$isSaved'),
+          venue: item.summary,
+          isPlaceholder: true,
+          demoCategoryLabel: item.presentation.categoryLabel,
+          demoImageAsset: item.presentation.imageAsset,
+          demoCategoryIcon: item.presentation.categoryIcon,
+          demoTagLabel: item.presentation.tagLabel,
+          demoPriceLabel: item.presentation.priceLabel,
+          demoStatusLabel: item.presentation.statusLabel,
+          demoRatingLabel: item.presentation.ratingLabel,
+          demoHealthScores: item.presentation.healthScores,
+          saved: isSaved,
+          onSaved: (value) => saved = value,
+          onSelected: (value) => selected = value,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(child: card(isSaved: false)),
+            ),
+          ),
+        );
+        expect(
+          find.text(item.summary.name),
+          findsOneWidget,
+          reason: item.summary.id,
+        );
+        await tester.tap(
+          find.byKey(ValueKey('venue-card-photo-${item.summary.id}')),
+        );
+        expect(
+          selected?.id,
+          item.summary.id,
+          reason: 'card tap ${item.summary.id}',
+        );
+        await tester.tap(
+          find.byKey(ValueKey('venue-save-action-${item.summary.id}')),
+        );
+        expect(saved, isTrue, reason: item.summary.id);
+
+        saved = true;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(child: card(isSaved: true)),
+            ),
+          ),
+        );
+        await tester.tap(
+          find.byKey(ValueKey('venue-save-action-${item.summary.id}')),
+        );
+        expect(saved, isFalse, reason: item.summary.id);
+        await tester.tap(
+          find.byKey(ValueKey('venue-view-details-${item.summary.id}')),
+        );
+        expect(selected?.id, item.summary.id, reason: item.summary.id);
+        expect(
+          selected?.businessId,
+          item.summary.businessId,
+          reason: item.summary.id,
+        );
+        expect(tester.takeException(), isNull, reason: item.summary.id);
+      }
+    });
+
     test('venue, business, branch, and offering identifiers stay distinct', () {
       const venue = VenueSummary(
         id: 'venue-uuid',
@@ -201,9 +331,9 @@ void main() {
         );
 
         expect(find.text('Branch name'), findsOneWidget);
-        expect(find.text('Merchant name'), findsOneWidget);
+        expect(find.text('Merchant name'), findsNothing);
         expect(find.text('Lagos'), findsOneWidget);
-        expect(find.text('Venue summary'), findsOneWidget);
+        expect(find.text('Venue summary'), findsNothing);
         expect(find.byIcon(Icons.star_rounded), findsNothing);
         expect(find.textContaining('Free'), findsNothing);
         expect(find.text('Book'), findsNothing);
@@ -212,6 +342,57 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets('demo venue price sits with the name above the action row', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await _pump(
+        tester,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: VenueCard(
+            venue: _venue(rating: '0', reviewCount: 0),
+            isPlaceholder: true,
+            demoTagLabel: 'Fine Dining',
+            demoRatingLabel: 'Demo rating · 4.8',
+            demoPriceLabel: '₦25,000+',
+            demoHealthScores: const [92, 80, 70],
+            onSelected: (_) {},
+          ),
+        ),
+      );
+
+      expect(find.text('Resp.'), findsOneWidget);
+      expect(find.text('Satis.'), findsOneWidget);
+      expect(find.text('Qual.'), findsOneWidget);
+      expect(find.text('Fine Dining'), findsOneWidget);
+      expect(find.text('DEMO ONLY'), findsNothing);
+      expect(find.text('Book'), findsOneWidget);
+      expect(find.text('₦25,000+'), findsOneWidget);
+      expect(find.byIcon(Icons.info_outline_rounded), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('venue-demo-health-information')),
+        findsNothing,
+      );
+      expect(
+        tester.getCenter(find.text('Resp.')).dy,
+        closeTo(tester.getCenter(find.text('Book')).dy, 1),
+      );
+      expect(
+        tester.getCenter(find.text('Qual.')).dy,
+        closeTo(tester.getCenter(find.text('Book')).dy, 1),
+      );
+      expect(
+        tester.getCenter(find.text('₦25,000+').first).dy,
+        lessThan(tester.getCenter(find.text('Book')).dy),
+      );
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets(
       'venue card selection carries venue and business IDs separately',
@@ -225,8 +406,10 @@ void main() {
           ),
         );
         expect(find.text('4.8'), findsOneWidget);
-        expect(find.text('(6 reviews)'), findsOneWidget);
-        await tester.tap(find.byKey(const ValueKey('venue-view-details')));
+        expect(find.text('(6)'), findsNothing);
+        await tester.tap(
+          find.byKey(const ValueKey('venue-view-details-venue-id')),
+        );
         expect(selected?.type, DiscoverySelectionType.venue);
         expect(selected?.id, 'venue-id');
         expect(selected?.businessId, 'business-id');

@@ -12,6 +12,7 @@ class WhatsOnCard extends StatelessWidget {
     this.height = 165,
     required this.saved,
     this.onSaved,
+    this.onTap,
     this.onCtaPressed,
   });
 
@@ -20,144 +21,178 @@ class WhatsOnCard extends StatelessWidget {
   final double height;
   final bool saved;
   final ValueChanged<bool>? onSaved;
+  final VoidCallback? onTap;
   final VoidCallback? onCtaPressed;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: width,
-      height: height,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (item.image.trim().isEmpty)
-              const _WhatsOnImageFallback()
-            else
-              Image.asset(
-                item.image,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const _WhatsOnImageFallback(),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: ValueKey('whats-on-open-${item.id}'),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          key: ValueKey('whats-on-card-${item.id}'),
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x2e000000),
+                blurRadius: 22,
+                offset: Offset(0, 6),
               ),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0x22000000), Color(0xE6000000)],
-                ),
-              ),
-            ),
-            Positioned(
-              top: 10,
-              left: 10,
-              child: _CategoryPill(label: item.category),
-            ),
-            if (onSaved != null)
-              Positioned(
-                top: 6,
-                right: 6,
-                child: Material(
-                  color: Colors.white,
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    tooltip: saved ? 'Remove from saved' : 'Save item',
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      onSaved!(!saved);
-                    },
-                    icon: Icon(
-                      saved ? Icons.favorite : Icons.favorite_border,
-                      color: FajiColors.primary,
-                      size: 20,
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (item.image.trim().isEmpty)
+                  const _WhatsOnImageFallback()
+                else
+                  Image.asset(
+                    item.image,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const _WhatsOnImageFallback(),
+                  ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x22000000), Color(0xE6000000)],
                     ),
                   ),
                 ),
-              ),
-            Positioned(
-              left: 12,
-              right: 10,
-              bottom: 10,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (item.promoText?.trim().isNotEmpty == true) ...[
-                    Text(
-                      item.promoText!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: .3,
+                Positioned(
+                  top: 10,
+                  left: 10,
+                  child: _CategoryPill(
+                    label: '${_categoryIcon(item.category)} ${item.category}',
+                  ),
+                ),
+                if (onSaved != null)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Material(
+                      color: Colors.white,
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        key: ValueKey('whats-on-save-${item.id}'),
+                        tooltip: saved ? 'Remove from saved' : 'Save item',
+                        constraints: const BoxConstraints.tightFor(
+                          width: 36,
+                          height: 36,
+                        ),
+                        padding: EdgeInsets.zero,
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
+                          onSaved!(!saved);
+                        },
+                        icon: Icon(
+                          saved ? Icons.favorite : Icons.favorite_border,
+                          color: FajiColors.primary,
+                          size: 20,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 3),
-                  ],
-                  Text(
-                    item.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      height: 1.1,
-                      fontWeight: FontWeight.w800,
-                    ),
                   ),
-                  if (item.subtitle.trim().isNotEmpty ||
-                      item.ctaText?.trim().isNotEmpty == true) ...[
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        if (item.subtitle.trim().isNotEmpty)
-                          Expanded(
-                            child: Text(
-                              item.subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 11,
-                              ),
-                            ),
+                Positioned(
+                  left: 12,
+                  right: 10,
+                  bottom: 10,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (item.promoText?.trim().isNotEmpty == true) ...[
+                        Text(
+                          item.promoText!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: .3,
                           ),
-                        if (item.ctaText?.trim().isNotEmpty == true) ...[
-                          if (item.subtitle.trim().isNotEmpty)
-                            const SizedBox(width: 7),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 105),
-                            child: OutlinedButton(
-                              onPressed: onCtaPressed,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                side: const BorderSide(color: Colors.white70),
-                                minimumSize: const Size(48, 40),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                ),
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              child: Text(
-                                item.ctaText!,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 10),
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
+                        const SizedBox(height: 3),
                       ],
-                    ),
-                  ],
-                ],
-              ),
+                      Text(
+                        item.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          height: 1.1,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (item.subtitle.trim().isNotEmpty ||
+                          item.ctaText?.trim().isNotEmpty == true) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            if (item.subtitle.trim().isNotEmpty)
+                              Expanded(
+                                child: Text(
+                                  item.subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ),
+                            if (item.ctaText?.trim().isNotEmpty == true) ...[
+                              if (item.subtitle.trim().isNotEmpty)
+                                const SizedBox(width: 7),
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 105,
+                                ),
+                                child: FilledButton(
+                                  key: ValueKey('whats-on-cta-${item.id}'),
+                                  onPressed: onCtaPressed,
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: const Color(0xE6FA3F38),
+                                    foregroundColor: Colors.white,
+                                    minimumSize: const Size(40, 24),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 4,
+                                    ),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  child: Text(
+                                    item.ctaText!,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 10),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -187,10 +222,10 @@ class _CategoryPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(maxWidth: 150, minHeight: 32),
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+    constraints: const BoxConstraints(maxWidth: 150, minHeight: 25),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
     decoration: BoxDecoration(
-      color: Colors.black.withValues(alpha: .58),
+      color: Colors.white.withValues(alpha: .2),
       borderRadius: BorderRadius.circular(18),
       border: Border.all(color: Colors.white24),
     ),
@@ -200,9 +235,19 @@ class _CategoryPill extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: const TextStyle(
         color: Colors.white,
-        fontSize: 11,
+        fontSize: 10,
         fontWeight: FontWeight.w700,
       ),
     ),
   );
 }
+
+String _categoryIcon(String category) => switch (category.toLowerCase()) {
+  'cinema' => '🎬',
+  'event' => '🎪',
+  'offer' => '🏷️',
+  'new venue' => '✨',
+  'dining' => '🍽️',
+  'outdoor' => '🎉',
+  _ => '📍',
+};

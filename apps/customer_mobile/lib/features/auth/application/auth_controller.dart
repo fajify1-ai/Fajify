@@ -7,6 +7,9 @@ import '../domain/auth_input.dart';
 import '../domain/auth_session.dart';
 import '../../profile/domain/customer_profile.dart';
 import '../domain/deferred_auth_features.dart';
+import '../data/better_auth_repository.dart';
+
+import 'package:faji_flutter_core/better_auth.dart';
 
 /// Owns client session state; providers own credential/token verification.
 class AuthController extends ChangeNotifier {
@@ -50,6 +53,10 @@ class AuthController extends ChangeNotifier {
       _repository is CustomerProfileRepository
       ? _repository as CustomerProfileRepository
       : null;
+
+  /// The feature composition reuses this exact Customer session client.
+  FajiAuthClient? get customerApiAuthClient =>
+      _repository is BetterAuthRepository ? _repository.client : null;
 
   Future<String> loadCustomerDisplayName() async {
     final provider = _repository;
@@ -257,6 +264,12 @@ class AuthController extends ChangeNotifier {
     if (session != null && session.isExpired(_clock())) {
       _set(const AuthState(AuthStatus.expired));
     }
+  }
+
+  /// Drops Customer access after an authenticated API response invalidates the
+  /// shared Better Auth session.
+  void invalidateSession() {
+    if (_state.session != null) _set(const AuthState(AuthStatus.expired));
   }
 
   void _accept(AuthSession? session) {

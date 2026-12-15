@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:faji_app/features/auth/application/auth_controller.dart';
 import 'package:faji_app/features/auth/domain/auth_session.dart';
 import 'package:faji_app/features/auth/presentation/customer_auth_navigation.dart';
+import 'package:faji_app/features/home/data/models/discovery_presentations.dart';
 
 import 'fake_auth_repository.dart';
 
@@ -63,6 +64,49 @@ void main() {
     );
   });
 
+  test('selection handoff route accepts only a valid typed selection', () {
+    const handoff = CustomerSelectionHandoff(
+      action: CustomerSelectionAction.serviceReservation,
+      businessId: '22222222-2222-4222-8222-222222222222',
+      branchId: '11111111-1111-4111-8111-111111111111',
+      venueName: 'Shiro Lagos',
+      offeringId: '33333333-3333-4333-8333-333333333333',
+      offeringName: 'Tasting menu',
+      offeringType: DiscoverySelectionType.service,
+      slotId: '44444444-4444-4444-8444-444444444444',
+      startsAtRaw: '2027-01-05T10:00:00+01:00',
+      endsAtRaw: '2027-01-05T10:45:00+01:00',
+      priceMinor: '125000',
+      currency: 'NGN',
+    );
+    expect(
+      CustomerDestination.validateArguments(
+        CustomerDestination.selectionHandoff,
+        handoff,
+      ),
+      isTrue,
+    );
+    expect(
+      CustomerDestination.validateArguments(
+        CustomerDestination.selectionHandoff,
+        {'offeringId': handoff.offeringId},
+      ),
+      isFalse,
+    );
+    expect(
+      const CustomerSelectionHandoff(
+        action: CustomerSelectionAction.eventTicket,
+        businessId: '22222222-2222-4222-8222-222222222222',
+        branchId: '11111111-1111-4111-8111-111111111111',
+        venueName: 'Shiro Lagos',
+        offeringId: '33333333-3333-4333-8333-333333333333',
+        offeringType: DiscoverySelectionType.product,
+        eventId: '33333333-3333-4333-8333-333333333333',
+      ).isValid,
+      isFalse,
+    );
+  });
+
   testWidgets('signed-out venue selection restores only validated IDs', (
     tester,
   ) async {
@@ -118,6 +162,72 @@ void main() {
     await tester.tap(find.text('Authenticate'));
     await tester.pumpAndSettle();
     expect(find.text(destination.venueId), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('signed-out typed selection restores its protected handoff', (
+    tester,
+  ) async {
+    final repository = FakeAuthRepository()..session = customerSession('a');
+    final auth = AuthController(repository);
+    addTearDown(auth.dispose);
+    addTearDown(repository.changes.close);
+    const handoff = CustomerSelectionHandoff(
+      action: CustomerSelectionAction.productOrder,
+      businessId: '22222222-2222-4222-8222-222222222222',
+      branchId: '11111111-1111-4111-8111-111111111111',
+      venueName: 'Shiro Lagos',
+      offeringId: '33333333-3333-4333-8333-333333333333',
+      offeringName: 'Tasting menu',
+      offeringType: DiscoverySelectionType.product,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () =>
+                  openCustomerSelectionHandoff(context, auth, handoff),
+              child: const Text('Prepare selection'),
+            ),
+          ),
+        ),
+        routes: {
+          '/user-auth': (context) => Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  await auth.signIn('a@example.test', 'test-only');
+                  continueToCustomerDestination(context, auth);
+                },
+                child: const Text('Authenticate'),
+              ),
+            ),
+          ),
+        },
+        onGenerateRoute: (settings) =>
+            settings.name == CustomerDestination.selectionHandoff
+            ? MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) => Scaffold(
+                  body: Text(
+                    (settings.arguments as CustomerSelectionHandoff)
+                        .offeringName!,
+                  ),
+                ),
+              )
+            : null,
+      ),
+    );
+
+    await tester.tap(find.text('Prepare selection'));
+    await tester.pumpAndSettle();
+    expect(find.text('Authenticate'), findsOneWidget);
+    await tester.tap(find.text('Authenticate'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tasting menu'), findsOneWidget);
+    expect(auth.canAccessCustomer, isTrue);
     await tester.pump(const Duration(seconds: 6));
   });
 

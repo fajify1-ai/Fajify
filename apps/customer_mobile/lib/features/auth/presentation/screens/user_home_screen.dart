@@ -6,12 +6,15 @@ import 'package:faji_flutter_api_client/faji_flutter_api_client.dart';
 
 import '../../../../core/theme/faji_colors.dart';
 import '../../../../core/theme/faji_tokens.dart';
+import '../../../../core/theme/faji_typography.dart';
 import '../auth_scope.dart';
 import '../../application/auth_controller.dart';
 import '../customer_auth_navigation.dart';
 import '../../../home/data/models/discovery_presentations.dart';
 import '../../../home/data/models/home_discovery_query.dart';
+import '../../../home/data/models/home_promo.dart';
 import '../../../home/data/development_discovery_placeholders.dart';
+import '../../../home/data/models/whats_on_item.dart';
 import '../../../home/data/repositories/customer_profile_repository.dart';
 import '../../../home/data/repositories/home_business_repository.dart';
 import '../../../home/presentation/widgets/home_filter_sheet.dart';
@@ -19,8 +22,11 @@ import '../../../home/presentation/widgets/home_category_filter.dart';
 import '../../../home/presentation/widgets/home_header.dart';
 import '../../../home/presentation/widgets/home_search_bar.dart';
 import '../../../home/presentation/widgets/venue_card.dart';
+import '../../../home/presentation/widgets/promo_banner_carousel.dart';
+import '../../../home/presentation/widgets/whats_on_section.dart';
 import '../../../home/presentation/screens/temporary_home_destinations.dart';
 import '../../../home/presentation/screens/plan_for_me_step_one_screen.dart';
+import '../../../home/presentation/screens/customer_prototype_screens.dart';
 import '../../../home/presentation/widgets/floating_home_nav.dart';
 import '../../../wishlist/data/repositories/wishlist_repository.dart';
 import '../../../wishlist/data/models/wishlist_item.dart';
@@ -41,6 +47,7 @@ class UserHomeScreen extends StatefulWidget {
 }
 
 class _UserHomeScreenState extends State<UserHomeScreen> {
+  static bool _presentationDisclosureShown = false;
   late final CustomerDiscoveryRepository _repository =
       widget.repository ?? HomeBusinessRepository();
   final _searchController = TextEditingController();
@@ -48,11 +55,17 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
 
   List<VenueSummary> _businesses = const [];
   Set<String> _demoVenueIds = const {};
+  String _selectedCategory = 'All';
+  String? _healthInfoVenueId;
+  HomeDemoFilters? _demoFilters;
   String _searchText = '';
   HomeDiscoveryQuery _query = const HomeDiscoveryQuery();
   String? _location;
   Timer? _searchDebounce;
   int _requestGeneration = 0;
+  int _latestDefaultFeedRequest = 0;
+  bool _defaultFeedResolved = false;
+  bool _demoHomeContentEligible = false;
   AuthController? _observedAuth;
   String? _lastAccountSubject;
   bool _loading = true;
@@ -63,12 +76,85 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   String? _pageError;
   final Set<int> _requestedOffsets = {};
 
+  List<VenueSummary> get _visibleBusinesses {
+    if (_demoVenueIds.isEmpty) {
+      return _businesses;
+    }
+    return _businesses
+        .where((venue) {
+          final presentation = DiscoveryDemoPlaceholders.venueById(venue.id)
+              ?.presentation;
+          if (presentation == null) return false;
+          if (_selectedCategory != 'All' &&
+              presentation.categoryLabel != _selectedCategory) {
+            return false;
+          }
+          final budget = _demoFilters?.budget;
+          if (budget != null &&
+              !_demoPriceMatches(presentation.priceNaira, budget)) {
+            return false;
+          }
+          final minRating = _demoFilters?.minimumRating;
+          if (minRating != null &&
+              (presentation.ratingValue == null ||
+                  presentation.ratingValue! < minRating)) {
+            return false;
+          }
+          return true;
+        })
+        .toList(growable: false);
+  }
+
+  bool _demoPriceMatches(int? price, String range) {
+    if (price == null) return false;
+    return switch (range) {
+      'Under ₦10k' => price < 10000,
+      '₦10k–₦30k' => price >= 10000 && price < 30000,
+      '₦30k–₦60k' => price >= 30000 && price < 60000,
+      '₦60k–₦100k' => price >= 60000 && price < 100000,
+      '₦100k+' => price >= 100000,
+      _ => true,
+    };
+  }
+
+  Set<String> get _enabledCategories {
+    final canOfferDemoCategories =
+        _demoVenueIds.isNotEmpty ||
+        (_demoHomeContentEligible && _businesses.isEmpty);
+    if (canOfferDemoCategories) {
+      return {
+        'All',
+        ...DiscoveryDemoPlaceholders.venues
+            .map((venue) => venue.presentation.categoryLabel)
+            .whereType<String>(),
+      };
+    }
+    return {'All'};
+  }
+
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_maybeLoadMore);
-    WishlistRepository.instance.loadForCurrentUser();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) WishlistRepository.instance.loadForCurrentUser();
+    });
     _loadBusinesses(const HomeDiscoveryQuery());
+    if (widget.demoConfiguration.isEnabled && !_presentationDisclosureShown) {
+      _presentationDisclosureShown = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Presentation preview · sample interactions stay on this device.',
+            ),
+            duration: Duration(seconds: 4),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      });
+    }
   }
 
   @override
@@ -79,6 +165,10 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     _observedAuth?.removeListener(_handleAuthChange);
     _observedAuth = auth;
     _lastAccountSubject = auth?.state.session?.subject;
+    WishlistRepository.instance.bindDemoAccount(
+      _lastAccountSubject,
+      enabled: widget.demoConfiguration.isEnabled,
+    );
     auth?.addListener(_handleAuthChange);
   }
 
@@ -98,18 +188,29 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     final subject = _observedAuth?.state.session?.subject;
     if (subject == _lastAccountSubject) return;
     _lastAccountSubject = subject;
+    WishlistRepository.instance.bindDemoAccount(
+      subject,
+      enabled: widget.demoConfiguration.isEnabled,
+    );
     _searchDebounce?.cancel();
     _searchController.clear();
     setState(() {
       _searchText = '';
       _query = const HomeDiscoveryQuery();
       _location = null;
+      _selectedCategory = 'All';
+      _demoFilters = null;
+      _latestDefaultFeedRequest = 0;
+      _defaultFeedResolved = false;
+      _demoHomeContentEligible = false;
     });
     _loadBusinesses(const HomeDiscoveryQuery());
   }
 
   Future<void> _loadBusinesses(HomeDiscoveryQuery query) async {
     final request = ++_requestGeneration;
+    final isDefaultFeed = query.toQueryParameters().isEmpty;
+    if (isDefaultFeed) _latestDefaultFeedRequest = request;
     _requestedOffsets.clear();
     if (mounted) {
       setState(() {
@@ -128,6 +229,9 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     try {
       page = await _repository.loadHomeVenuePage(query: query);
     } catch (error) {
+      final resolvesLatestDefaultFeed =
+          isDefaultFeed && request == _latestDefaultFeedRequest;
+      if (resolvesLatestDefaultFeed) _defaultFeedResolved = true;
       if (mounted && request == _requestGeneration) {
         setState(() {
           _loading = false;
@@ -135,15 +239,32 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
           _unavailable = _businesses.isEmpty;
           _loadError = _discoveryMessage(error);
         });
+      } else if (mounted && resolvesLatestDefaultFeed) {
+        // The initial unfiltered response also resolves whether development
+        // promotion and event content may be shown, even if a newer venue
+        // search has already superseded its results.
+        setState(() {});
       }
       return;
     }
-    if (!mounted || request != _requestGeneration) return;
+    if (!mounted) return;
     final realVenues = _uniqueVenues(page.items);
+    final resolvesLatestDefaultFeed =
+        isDefaultFeed && request == _latestDefaultFeedRequest;
+    if (resolvesLatestDefaultFeed) {
+      _defaultFeedResolved = true;
+      _demoHomeContentEligible =
+          widget.demoConfiguration.isEnabled &&
+          realVenues.isEmpty &&
+          page.nextOffset == null;
+    }
+    if (request != _requestGeneration) {
+      if (resolvesLatestDefaultFeed) setState(() {});
+      return;
+    }
     final useDemoVenues =
         widget.demoConfiguration.isEnabled &&
-        query.q == null &&
-        query.location == null &&
+        isDefaultFeed &&
         realVenues.isEmpty &&
         page.nextOffset == null;
     final displayedVenues = useDemoVenues
@@ -260,7 +381,12 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     return 'Discovery is temporarily unavailable. Try again later.';
   }
 
-  bool get _filtersActive => _location != null;
+  bool get _filtersActive =>
+      _location != null ||
+      _demoFilters != null ||
+      _selectedCategory != 'All' ||
+      _query.q != null ||
+      _searchText.trim().isNotEmpty;
 
   void _onSearchChanged(String value) {
     _searchDebounce?.cancel();
@@ -282,10 +408,16 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   }
 
   void _clearFilters() {
+    _searchDebounce?.cancel();
+    final shouldReload = _query.toQueryParameters().isNotEmpty;
+    _searchController.clear();
     setState(() {
+      _searchText = '';
       _location = null;
+      _demoFilters = null;
+      _selectedCategory = 'All';
     });
-    _loadBusinesses(HomeDiscoveryQuery(q: _query.q));
+    if (shouldReload) _loadBusinesses(const HomeDiscoveryQuery());
   }
 
   void _navigateCustomer(
@@ -319,10 +451,19 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
       ),
       builder: (_) => HomeFilterSheet(
         location: _location,
+        demoMode: _demoVenueIds.isNotEmpty,
+        demoFilters: _demoFilters,
+        onDemoFiltersApply: (filters) => setState(() => _demoFilters = filters),
         onApply: (location) {
+          final nextQuery = HomeDiscoveryQuery(
+            q: HomeDiscoveryQuery.normalize(_searchController.text),
+            location: location,
+          );
+          final queryChanged =
+              nextQuery.q != _query.q || nextQuery.location != _query.location;
           setState(() => _location = location);
           Navigator.of(context).pop();
-          _loadBusinesses(HomeDiscoveryQuery(q: _query.q, location: location));
+          if (queryChanged) _loadBusinesses(nextQuery);
         },
       ),
     );
@@ -333,8 +474,7 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     return AnimatedBuilder(
       animation: WishlistRepository.instance,
       builder: (context, _) {
-        final results = _businesses;
-        final wishlist = WishlistRepository.instance;
+        final results = _visibleBusinesses;
         return Scaffold(
           backgroundColor: FajiColors.background,
           body: Center(
@@ -352,21 +492,25 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                         SliverAppBar(
                           pinned: true,
                           primary: true,
-                          toolbarHeight: 76,
+                          // The Figma header is 56px top padding + 48px avatar
+                          // + 16px bottom padding. The primary sliver includes
+                          // the Android status inset; keep its content aligned
+                          // to that same 120px design block.
+                          toolbarHeight: 96,
                           backgroundColor: FajiColors.background,
                           surfaceTintColor: Colors.transparent,
                           scrolledUnderElevation: 0,
                           automaticallyImplyLeading: false,
                           titleSpacing: 0,
                           title: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                             child: HomeHeader(
                               repository: widget.profileRepository,
                             ),
                           ),
                         ),
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
                           sliver: SliverToBoxAdapter(
                             child: HomeSearchBar(
                               controller: _searchController,
@@ -378,33 +522,49 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                           ),
                         ),
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                          sliver: const SliverToBoxAdapter(
-                            child: _UnavailableHomeBanner(),
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                          sliver: SliverToBoxAdapter(
+                            child: !_defaultFeedResolved
+                                ? const _PromoLoadingState()
+                                : _demoHomeContentEligible
+                                ? PromoBannerCarousel(
+                                    items: DiscoveryDemoPlaceholders.promotions,
+                                    autoplay: true,
+                                    onCtaPressed: _openDemoPromotion,
+                                  )
+                                : const _UnavailableHomeBanner(),
                           ),
                         ),
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                          sliver: const SliverToBoxAdapter(
-                            child: _UnavailableFeaturedSection(),
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+                          sliver: SliverToBoxAdapter(
+                            child: !_defaultFeedResolved
+                                ? const _WhatsOnLoadingState()
+                                : _demoHomeContentEligible
+                                ? WhatsOnSection(
+                                    items: DiscoveryDemoPlaceholders.whatsOn,
+                                    savedIds:
+                                        WishlistRepository.instance.savedIds,
+                                    onSaved: _toggleDemoEvent,
+                                    onCtaPressed: _openWhatsOnItem,
+                                    onSeeAll: _openDemoEvents,
+                                  )
+                                : const _UnavailableFeaturedSection(),
                           ),
                         ),
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                          padding: EdgeInsets.zero,
                           sliver: SliverToBoxAdapter(
                             child: HomeCategoryFilter(
-                              selectedCategory: 'All',
-                              onSelected: (_) {},
+                              selectedCategory: _selectedCategory,
+                              enabledCategories: _enabledCategories,
+                              onSelected: (category) =>
+                                  setState(() => _selectedCategory = category),
                             ),
                           ),
                         ),
                         SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            20,
-                            18,
-                            20,
-                            192 + MediaQuery.viewPaddingOf(context).bottom,
-                          ),
+                          padding: const EdgeInsets.fromLTRB(20, 20, 20, 144),
                           sliver: SliverList.list(
                             children: [
                               if (_loading)
@@ -423,13 +583,11 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                                       )
                                     : _EmptySearchState(
                                         query: _searchText,
-                                        category: 'All',
+                                        category: _selectedCategory,
                                         filtersActive: _filtersActive,
                                         onClear: _clearFilters,
                                       )
                               else ...[
-                                if (_demoVenueIds.isNotEmpty)
-                                  const _DemoFeedNotice(),
                                 if (_loadError != null)
                                   _DiscoveryInlineError(
                                     message: _loadError!,
@@ -440,64 +598,78 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                                   index < results.length;
                                   index++
                                 ) ...[
-                                  VenueCard(
-                                    venue: results[index],
-                                    isPlaceholder: _demoVenueIds.contains(
-                                      results[index].id,
-                                    ),
-                                    demoCategoryLabel:
-                                        DiscoveryDemoPlaceholders.venueById(
-                                          results[index].id,
-                                        )?.presentation.categoryLabel,
-                                    saved: wishlist.isSaved(
-                                      'venue_${results[index].id}',
-                                    ),
-                                    onSaved:
-                                        _demoVenueIds.contains(
-                                          results[index].id,
-                                        )
-                                        ? null
-                                        : (save) {
-                                            try {
-                                              if (save) {
-                                                wishlist.add(
-                                                  WishlistItem.fromVenue(
-                                                    results[index],
-                                                  ),
-                                                );
-                                              } else {
-                                                wishlist.remove(
-                                                  'venue_${results[index].id}',
-                                                );
-                                              }
-                                            } catch (_) {
-                                              _showMessage(wishlist.loadError);
-                                            }
-                                          },
-                                    onSelected: (selection) {
-                                      final auth = context
-                                          .getInheritedWidgetOfExactType<
-                                            AuthScope
-                                          >()
-                                          ?.notifier;
-                                      if (auth == null ||
-                                          !openCustomerVenueDestination(
-                                            context,
-                                            auth,
-                                            CustomerVenueDestination.fromSelection(
-                                              selection,
-                                              isPlaceholder: _demoVenueIds
-                                                  .contains(selection.id),
+                                  Builder(
+                                    builder: (context) {
+                                      final venue = results[index];
+                                      final demo = _demoVenueIds.contains(
+                                        venue.id,
+                                      );
+                                      final presentation = demo
+                                          ? DiscoveryDemoPlaceholders.venueById(
+                                              venue.id,
+                                            )?.presentation
+                                          : null;
+                                      return VenueCard(
+                                        venue: venue,
+                                        isPlaceholder: demo,
+                                        demoCategoryLabel:
+                                            presentation?.categoryLabel,
+                                        demoImageAsset:
+                                            presentation?.imageAsset,
+                                        demoCategoryIcon:
+                                            presentation?.categoryIcon,
+                                        demoTagLabel: presentation?.tagLabel,
+                                        demoPriceLabel:
+                                            presentation?.priceLabel,
+                                        demoStatusLabel:
+                                            presentation?.statusLabel,
+                                        demoRatingLabel:
+                                            presentation?.ratingLabel,
+                                        demoHealthScores:
+                                            presentation?.healthScores,
+                                        demoHealthInfoExpanded:
+                                            _healthInfoVenueId == venue.id,
+                                        onDemoHealthInfoChanged: (expanded) {
+                                          setState(
+                                            () => _healthInfoVenueId = expanded
+                                                ? venue.id
+                                                : null,
+                                          );
+                                        },
+                                        saved:
+                                            demo &&
+                                            WishlistRepository.instance.isSaved(
+                                              venue.id,
                                             ),
-                                          )) {
-                                        _showMessage(
-                                          'Venue details are unavailable right now.',
-                                        );
-                                      }
+                                        onSaved: demo
+                                            ? (_) => _toggleDemoVenue(venue)
+                                            : null,
+                                        saveUnavailableMessage: demo ? null : 'Save a specific published offering from its details. Venue-only saves are not supported.',
+                                        onSelected: (selection) {
+                                          final auth = context
+                                              .getInheritedWidgetOfExactType<
+                                                AuthScope
+                                              >()
+                                              ?.notifier;
+                                          if (auth == null ||
+                                              !openCustomerVenueDestination(
+                                                context,
+                                                auth,
+                                                CustomerVenueDestination.fromSelection(
+                                                  selection,
+                                                  isPlaceholder: demo,
+                                                ),
+                                              )) {
+                                            _showMessage(
+                                              'Venue details are unavailable right now.',
+                                            );
+                                          }
+                                        },
+                                      );
                                     },
                                   ),
                                   if (index < results.length - 1)
-                                    const SizedBox(height: 12),
+                                    const SizedBox(height: 16),
                                 ],
                                 if (_nextOffset != null)
                                   _PaginationFooter(
@@ -572,6 +744,117 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
       ),
     );
   }
+
+  void _openWhatsOnItem(WhatsOnItem item) {
+    if (!widget.demoConfiguration.isEnabled || !item.isDevelopmentDemo) {
+      _showMessage('This preview is unavailable.');
+      return;
+    }
+    if (item.category.toLowerCase() == 'event') {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => CustomerDemoEventDetailScreen(
+            item: item,
+            demoConfiguration: widget.demoConfiguration,
+          ),
+        ),
+      );
+      return;
+    }
+    final venueId = switch (item.id) {
+      'demo-whats-on-cinema-premiere' ||
+      'demo-whats-on-filmhouse' => 'demo-venue-filmhouse-lekki',
+      'demo-whats-on-dinner' => 'demo-venue-nok-by-alara',
+      'demo-whats-on-sky-bar' => 'demo-venue-sky-bar',
+      _ => null,
+    };
+    final venue = venueId == null
+        ? null
+        : DiscoveryDemoPlaceholders.venueById(venueId);
+    if (venue == null) {
+      _showMessage('Details for this preview are unavailable.');
+      return;
+    }
+    Navigator.of(context).pushNamed<void>(
+      CustomerDestination.venueDetail,
+      arguments: CustomerVenueDestination(
+        venueId: venue.summary.id,
+        businessId: venue.summary.businessId,
+        isPlaceholder: true,
+      ),
+    );
+  }
+
+  void _openDemoEvents() {
+    if (!widget.demoConfiguration.isEnabled) {
+      _showMessage('Featured events are unavailable.');
+      return;
+    }
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => CustomerDemoEventsScreen(
+          items: DiscoveryDemoPlaceholders.whatsOn
+              .where((item) => item.category.toLowerCase() == 'event')
+              .toList(growable: false),
+        ),
+      ),
+    );
+  }
+
+  void _openDemoPromotion(HomePromo promo) {
+    if (!widget.demoConfiguration.isEnabled) {
+      _showMessage('This promotion preview is unavailable.');
+      return;
+    }
+    switch (promo.id) {
+      case 'demo-promo-offer':
+        _navigateCustomer(
+          context,
+          CustomerDestination.offers,
+          const OffersPrototypeScreen(),
+        );
+      case 'demo-promo-rooftop':
+        _openDemoVenuePromotion('demo-venue-shiro-lagos');
+      case 'demo-promo-beach':
+        _openDemoVenuePromotion('demo-venue-landmark-beach');
+      case 'demo-promo-city':
+        _navigateCustomer(
+          context,
+          CustomerDestination.planForMe,
+          const PlanForMeStepOneScreen(),
+        );
+      default:
+        _showMessage('This promotion preview is unavailable.');
+    }
+  }
+
+  void _openDemoVenuePromotion(String venueId) {
+    final venue = DiscoveryDemoPlaceholders.venueById(venueId);
+    final auth = context.getInheritedWidgetOfExactType<AuthScope>()?.notifier;
+    if (venue == null ||
+        auth == null ||
+        !openCustomerVenueDestination(
+          context,
+          auth,
+          CustomerVenueDestination(
+            venueId: venue.summary.id,
+            businessId: venue.summary.businessId,
+            isPlaceholder: true,
+          ),
+        )) {
+      _showMessage('Sign in to open this venue preview.');
+    }
+  }
+
+  void _toggleDemoEvent(WhatsOnItem item) {
+    WishlistRepository.instance.toggle(WishlistItem.fromWhatsOn(item));
+  }
+
+  void _toggleDemoVenue(VenueSummary venue) {
+    WishlistRepository.instance.toggle(
+      WishlistItem.fromVenue(venue, isPlaceholder: true),
+    );
+  }
 }
 
 class _UnavailableHomeBanner extends StatelessWidget {
@@ -608,6 +891,64 @@ class _UnavailableHomeBanner extends StatelessWidget {
         ],
       ),
     ),
+  );
+}
+
+/// Keeps the Home layout stable while discovery is loading, so the temporary
+/// unavailable copy is never painted and then replaced by demo content.
+class _PromoLoadingState extends StatelessWidget {
+  const _PromoLoadingState();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+    key: ValueKey('home-promo-loading'),
+    height: 130,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: FajiColors.mutedSurface,
+        borderRadius: BorderRadius.all(Radius.circular(22)),
+      ),
+    ),
+  );
+}
+
+class _WhatsOnLoadingState extends StatelessWidget {
+  const _WhatsOnLoadingState();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    key: const ValueKey('home-whats-on-loading'),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        "What's On 🔥",
+        style: const TextStyle(
+          fontFamily: FajiTypography.bodyFamily,
+          color: FajiColors.textPrimary,
+          fontSize: 19,
+          height: 1.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.57,
+        ),
+      ),
+      const SizedBox(height: 12),
+      SizedBox(
+        height: 173,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: 2,
+          separatorBuilder: (_, _) => const SizedBox(width: 12),
+          itemBuilder: (context, index) => Container(
+            width: 220,
+            decoration: BoxDecoration(
+              color: FajiColors.mutedSurface,
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+        ),
+      ),
+    ],
   );
 }
 
@@ -650,45 +991,77 @@ class _UnavailableFeaturedSection extends StatelessWidget {
   );
 }
 
-class _DemoFeedNotice extends StatelessWidget {
-  const _DemoFeedNotice();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    key: const ValueKey('home-demo-data-notice'),
-    margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-    decoration: BoxDecoration(
-      color: FajiColors.secondary,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: FajiColors.border),
-    ),
-    child: const Row(
-      children: [
-        Icon(Icons.science_outlined, color: FajiColors.primary, size: 18),
-        SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            'Development demo content · not live merchant inventory',
-            style: TextStyle(
-              color: FajiColors.textSecondary,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 class _DiscoveryLoadingState extends StatelessWidget {
   const _DiscoveryLoadingState();
 
   @override
-  Widget build(BuildContext context) => const SizedBox(
-    height: 220,
-    child: Center(child: CircularProgressIndicator(color: FajiColors.primary)),
+  Widget build(BuildContext context) => Column(
+    key: const ValueKey('home-discovery-loading'),
+    children: [
+      for (var index = 0; index < 2; index++) ...[
+        Container(
+          height: 243,
+          decoration: BoxDecoration(
+            color: FajiColors.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: FajiColors.border),
+          ),
+          child: Column(
+            children: [
+              Container(
+                height: 130,
+                decoration: const BoxDecoration(
+                  color: FajiColors.mutedSurface,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                child: Column(
+                  children: [
+                    Container(
+                      height: 18,
+                      decoration: BoxDecoration(
+                        color: FajiColors.mutedSurface,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        width: 110,
+                        height: 13,
+                        decoration: BoxDecoration(
+                          color: FajiColors.mutedSurface,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: List.generate(
+                        4,
+                        (index) => Container(
+                          width: 28,
+                          height: 28,
+                          margin: EdgeInsets.only(right: index == 3 ? 0 : 8),
+                          decoration: const BoxDecoration(
+                            color: FajiColors.mutedSurface,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (index == 0) const SizedBox(height: 16),
+      ],
+    ],
   );
 }
 

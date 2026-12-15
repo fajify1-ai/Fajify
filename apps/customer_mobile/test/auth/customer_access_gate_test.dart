@@ -141,7 +141,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Customer A private route'), findsNothing);
-    expect(find.text('Search venues and experiences'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-search-field')), findsOneWidget);
     expect(navigatorKey.currentState!.canPop(), isFalse);
     await tester.pump(const Duration(seconds: 11));
   });
@@ -195,7 +195,7 @@ void main() {
 
     await tester.pumpWidget(FajiApp(authController: controller));
     await tester.pumpAndSettle();
-    expect(find.text('Search venues and experiences'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-search-field')), findsOneWidget);
 
     await tester.tap(find.text('Profile').last);
     await tester.pumpAndSettle();
