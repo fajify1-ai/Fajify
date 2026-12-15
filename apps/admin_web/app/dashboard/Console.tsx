@@ -214,7 +214,9 @@ export default function Console(){
  },[]);
 
  useEffect(()=>{void refreshApplications();void refreshPayments();},[refreshApplications,refreshPayments]);
- useEffect(()=>{if(applicationMode==='history'&&!applicationHistory.items.length&&!applicationHistory.loading)void refreshApplicationHistory();},[applicationMode,applicationHistory.items.length,applicationHistory.loading,refreshApplicationHistory]);
+ useEffect(()=>{
+  if(activeView==='applications'&&applicationMode==='history')void refreshApplicationHistory();
+ },[activeView,applicationMode,refreshApplicationHistory]);
 
  async function loadMoreApplicationHistory(){
   const offset=applicationHistory.nextOffset;

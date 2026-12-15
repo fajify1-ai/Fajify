@@ -40,6 +40,16 @@ for(const business of [false,true])for(const register of [false,true]){
    const input=document.querySelector('[type=email]'),photo=document.querySelector('main img');
    return [document.documentElement.scrollWidth,input.offsetHeight,photo.naturalWidth,getComputedStyle(input).color,getComputedStyle(input,'::placeholder').color];
   },[business,dark]);
+  const eyes=p.locator('form button[aria-label^="Show "] svg');
+  assert.equal(await eyes.count(),register?2:1);
+  for(const eye of await eyes.all()){
+   const centered=await eye.evaluate(svg=>{
+    const icon=svg.getBoundingClientRect();
+    const field=svg.closest('button').parentElement.querySelector('input').getBoundingClientRect();
+    return Math.abs(icon.y+icon.height/2-field.y-field.height/2)<2&&icon.x>=field.right;
+   });
+   assert.ok(centered,'Eye icon should be centred beside the input');
+  }
   assert.ok(result[0]<=width&&result[1]>=48&&result[2]>0,JSON.stringify({width,result}));
  }
  await p.locator('input[type=email]').fill('fixture@example.invalid');
@@ -47,6 +57,10 @@ for(const business of [false,true])for(const register of [false,true]){
  await p.getByLabel('Show password').click();await p.getByLabel('Hide password').click();
  await p.locator('[type=checkbox]').check();
  if(register){
+  await p.getByRole('button',{name:'Show confirmation password'}).click();
+  assert.equal(await p.getByLabel('Confirm password',{exact:true}).getAttribute('type'),'text');
+  assert.equal(await p.locator('input[aria-label=Password]').getAttribute('type'),'password');
+  await p.getByRole('button',{name:'Hide confirmation password'}).click();
   await p.locator('[autocomplete=name]').fill('Fixture Name');
   await p.locator('[type=tel]').fill('+2348012345678');
   await p.locator('[placeholder="Re-enter your password"]').fill('Fixture-only-1234');

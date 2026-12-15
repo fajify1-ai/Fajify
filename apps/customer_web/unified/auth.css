@@ -39,7 +39,7 @@ main[data-connected-auth] form input:not([type=checkbox]){
 }
 main[data-connected-auth] form input::placeholder{color:var(--sub);opacity:1}
 main[data-connected-auth] form span>input{height:100%;flex:1;border:0;background:transparent}
-main[data-connected-auth] form span>button{position:static;padding:0 15px;min-height:44px;transform:none}
+main[data-connected-auth] form span>button{position:static;translate:none;transform:none;min-height:44px}
 main[data-connected-auth] form label>:is(input:not([type=checkbox]),span:has(input)):focus-within{border-color:var(--link);box-shadow:0 0 0 3px var(--tint)}
 main[data-connected-auth] :is(button,input[type=checkbox]):focus-visible{outline:3px solid var(--link);outline-offset:3px}
 main[data-connected-auth] input[type=checkbox]{accent-color:#ce302a;flex:none;width:18px;height:18px}

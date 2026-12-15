@@ -1,3 +1,4 @@
+import {PasswordToggle} from '@faji/web-auth/visibility';
 import { SocialOptions } from "@faji/web-auth/social"
 import { useState } from "react"
 import { passwordsMatch } from "@faji/web-auth/password"
@@ -20,6 +21,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
   const [error,setError] = useState('')
   const [mode, setMode] = useState<AuthMode>(initialMode)
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirm,setShowConfirm]=useState(false);
   const [confirmPassword, setConfirmPassword] = useState("")
   const [form, setForm] = useState({
     name: "",
@@ -156,19 +158,18 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
                     if(error)setError('')
                   }}
                   placeholder={mode === "register" ? "At least 12 characters" : "Enter your password"}
-                  className="h-full min-w-0 flex-1 rounded-l-2xl border-0 bg-transparent px-4 pr-16 text-sm font-medium outline-none ring-0"
+                  className="h-full min-w-0 flex-1 rounded-l-2xl border-0 bg-transparent pl-4 pr-1 text-sm font-medium outline-none ring-0"
                 />
-                <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((shown) => !shown)} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg px-2 py-2 text-xs font-bold text-[#777477] outline-none hover:text-[#1A1A1A]">
-                  {showPassword ? "Hide" : "Show"}
-                </button>
+                <PasswordToggle visible={showPassword} toggle={()=>setShowPassword(value=>!value)}/>
               </span>
             </label>
 
             {mode === "register" && (
               <label className="flex flex-col gap-2">
                 <span className="text-xs font-bold text-[#4F4A4B]">Confirm password</span>
+                <span className="relative flex h-14 items-center overflow-hidden rounded-2xl border border-[#E4E4E4] bg-[#FAFAFA] focus-within:border-[#FA3F38] focus-within:ring-2 focus-within:ring-[#FA3F38]/10">
                 <input
-                  type="password"
+                  aria-label="Confirm password" type={showConfirm ? "text" : "password"}
                   required
                   minLength={authenticate ? 12 : undefined}
                   maxLength={128}
@@ -179,8 +180,10 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
                     if(error)setError('')
                   }}
                   placeholder="Re-enter your password"
-                  className="h-14 rounded-2xl border border-[#E4E4E4] bg-[#FAFAFA] px-4 text-sm font-medium outline-none focus:border-[#FA3F38]"
+                  className="h-full min-w-0 flex-1 border-0 bg-transparent pl-4 pr-1 text-sm font-medium outline-none"
                 />
+                <PasswordToggle confirmation visible={showConfirm} toggle={()=>setShowConfirm(value=>!value)}/>
+                </span>
               </label>
             )}
 

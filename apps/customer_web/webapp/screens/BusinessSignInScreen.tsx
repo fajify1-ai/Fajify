@@ -1,3 +1,4 @@
+import {PasswordToggle} from '@faji/web-auth/visibility';
 import { useState } from "react"
 import FajifyLogo from "../components/FajifyLogo"
 
@@ -76,9 +77,7 @@ export default function BusinessSignInScreen({ onBack, onSignIn, onRegister }: P
                   placeholder="Enter your password"
                   className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none"
                 />
-                <button type="button" onClick={() => setShowPassword((shown) => !shown)} className="text-xs font-bold text-[#777477]">
-                  {showPassword ? "Hide" : "Show"}
-                </button>
+                <PasswordToggle visible={showPassword} toggle={()=>setShowPassword(value=>!value)}/>
               </span>
             </label>
 
