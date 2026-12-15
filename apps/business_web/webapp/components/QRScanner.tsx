@@ -61,7 +61,6 @@ export default function QRScanner({ onClose, accent, dark, scans = MOCK_SCANS, c
       {/* Header */}
       <div className="flex items-center justify-between px-5 pt-14 pb-4" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-widest text-white/50">fajify</p>
           <p className="text-[18px] font-black text-white">QR Scanner</p>
         </div>
         <button aria-label="Close QR scanner" onClick={onClose} className="h-10 w-10 rounded-full flex items-center justify-center" style={{ background: 'rgba(255,255,255,0.1)' }}>

@@ -1,11 +1,11 @@
-import type { ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { NavigateFn } from '../App'
 import BottomNav from '../components/BottomNav'
 import { IconGear, IconGlyph, type IconName } from '../components/Icons'
 import { useDarkMode } from '../store/darkMode'
 
 export type NotificationCard={id:string;title:string;body:string;time:string;read:boolean};
-type Props = { navigate: NavigateFn; liveItems?: NotificationCard[]; loading?:boolean; error?:string; onRetry?:()=>void; onRead?:(id:string)=>void; pagination?:ReactNode }
+type Props = { navigate: NavigateFn; liveItems?: NotificationCard[]; loading?:boolean; error?:string; onRetry?:()=>void; onRead?:(id:string)=>void; onReadAll?:()=>void; pagination?:ReactNode }
 
 const notifications = {
   Today: [
@@ -24,8 +24,9 @@ const notifications = {
   ],
 }
 
-export default function NotificationsScreen({ navigate, liveItems, loading=false, error, onRetry, onRead, pagination }: Props) {
+export default function NotificationsScreen({ navigate, liveItems, loading=false, error, onRetry, onRead, onReadAll, pagination }: Props) {
   const { dark } = useDarkMode()
+  const [filter,setFilter]=useState<'all'|'unread'|'read'>('all')
 
   const bg      = dark ? '#0F0F0F' : '#F8F8F8'
   const surface = dark ? '#1C1C1C' : '#FFFFFF'
@@ -34,7 +35,8 @@ export default function NotificationsScreen({ navigate, liveItems, loading=false
   const border  = dark ? '#2A2A2A' : '#E8E8E8'
   const liveMode = liveItems !== undefined
   const items = liveItems ?? []
-  const hasLiveContent = liveMode && !loading && !error && items.length > 0
+  const filteredItems=useMemo(()=>items.filter(item=>filter==='all'||(filter==='unread'?!item.read:item.read)),[items,filter])
+  const hasLiveContent = liveMode && !loading && !error && filteredItems.length > 0
 
   return (
     <div className="min-h-screen w-full pb-24 md:pl-24" style={{ background: bg, fontFamily: "'Montserrat:Regular', sans-serif" }}>
@@ -53,26 +55,32 @@ export default function NotificationsScreen({ navigate, liveItems, loading=false
       </div>
 
       <div className="w-full px-5 pb-28 pt-6 md:px-10 lg:px-16">
+        {liveMode && <div className="mx-auto mb-4 flex max-w-[920px] items-center justify-between gap-3">
+          <div className="flex items-center gap-1 rounded-[10px] border p-1" role="tablist" aria-label="Notification filter" style={{borderColor:border,background:surface}}>
+            {(['all','unread','read'] as const).map(value=><button key={value} type="button" role="tab" aria-selected={filter===value} onClick={()=>setFilter(value)} className="min-h-9 rounded-[7px] px-3 text-xs font-bold" style={{border:'none',background:filter===value?(dark?'#303030':'#ECECEC'):'transparent',color:filter===value?ink:muted}}>{value[0].toUpperCase()+value.slice(1)}</button>)}
+          </div>
+          {onReadAll&&<button type="button" onClick={onReadAll} className="min-h-9 px-2 text-xs font-bold" style={{border:'none',background:'transparent',color:ink}}>Mark all as read</button>}
+        </div>}
         {loading && <div className="rounded-2xl border p-5 text-sm" role="status" aria-live="polite" style={{ background: surface, borderColor: border, color: muted }}>Loading your notifications…</div>}
         {!loading && error && <div className="rounded-2xl border p-5" role="alert" style={{ background: surface, borderColor: border, color: ink }}>
           <p className="m-0 text-sm">{error}</p>
           {onRetry && <button className="faji-outline mt-4" onClick={onRetry}>Try again</button>}
           <a className="faji-outline ml-2 mt-4 inline-block" href="/login">Sign in</a>
         </div>}
-        {liveMode && !loading && !error && items.length === 0 && <div className="rounded-2xl border p-6 text-center md:p-10" style={{ background: surface, borderColor: border }}>
+        {liveMode && !loading && !error && filteredItems.length === 0 && <div className="mx-auto max-w-[920px] rounded-[14px] border p-6 text-center" style={{ background: surface, borderColor: border }}>
           <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full" aria-hidden="true" style={{ background: dark ? '#2A2010' : '#FFF6E7', color: dark ? '#F3C879' : '#9A6414' }}>
             <IconGlyph name="message" size={22} color={dark ? '#F3C879' : '#9A6414'} />
           </div>
-          <h2 className="m-0 text-base font-bold" style={{ color: ink }}>You’re all caught up</h2>
-          <p className="mb-0 mt-2 text-sm" style={{ color: muted }}>New notifications will appear here.</p>
+          <h2 className="m-0 text-base font-bold" style={{ color: ink }}>{filter==='read'?'No read notifications':'You’re all caught up'}</h2>
+          <p className="mb-0 mt-2 text-sm" style={{ color: muted }}>{filter==='all'?'New notifications will appear here.':`There are no ${filter} notifications.`}</p>
         </div>}
-        {(liveMode ? hasLiveContent : true) && Object.entries(liveMode?{'Your notifications':items.map(item=>({icon:'ticket',color:'#FA3F38',bg:'#FFF2F1',darkBg:'#2A1010',...item}))}:notifications).map(([period, items]) => (
-          <div key={period} style={{ marginBottom: 24 }}>
+        {(liveMode ? hasLiveContent : true) && Object.entries(liveMode?{'Your notifications':filteredItems.map(item=>({icon:'ticket',color:'#FA3F38',bg:'#FFF2F1',darkBg:'#2A1010',...item}))}:notifications).map(([period, items]) => (
+          <div key={period} className="mx-auto w-full max-w-[920px]" style={{ marginBottom: 24 }}>
             <p style={{ margin: '0 0 12px', fontSize: 11, fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase', color: muted }}>{period}</p>
             <div className="flex flex-col gap-3">
               {items.map((n, i) => (
-                <div key={i} className="flex items-start gap-4 rounded-[14px] p-4 md:p-5" style={{ background: surface, border: `1px solid ${border}` }}>
-                  <div style={{ width: 42, height: 42, borderRadius: '50%', background: dark ? n.darkBg : n.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <div key={i} className="flex items-start gap-3 rounded-[14px] p-3 md:p-4" style={{ background: surface, border: `1px solid ${border}`, borderLeft: 'read' in n && !n.read ? '3px solid #D2A84A' : `1px solid ${border}` }}>
+                  <div style={{ width: 36, height: 36, borderRadius: '10px', background: dark ? n.darkBg : n.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     <IconGlyph name={n.icon as IconName} size={20} color={n.color} />
                   </div>
                   <div style={{ flex: 1 }}>

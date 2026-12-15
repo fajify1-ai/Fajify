@@ -5,7 +5,8 @@ export const WEB_COMPLETION_PATHS=[
  '/api/v1/businesses/{businessId}/branches/{branchId}/public-profile',
  '/api/v1/businesses/{businessId}/branches/{branchId}/packages/{id}/public-options',
  '/api/v1/businesses/{businessId}/reports','/api/v1/businesses/{businessId}/health',
- '/api/v1/businesses/{businessId}/notifications','/api/v1/businesses/{businessId}/notifications/{id}/read',
+ '/api/v1/businesses/{businessId}/notifications','/api/v1/businesses/{businessId}/notifications/{id}/read','/api/v1/businesses/{businessId}/notifications/unread-count',
+ '/api/v1/business/onboarding/account/notifications','/api/v1/business/onboarding/account/notifications/unread-count','/api/v1/business/onboarding/account/notifications/{id}/read',
  '/api/v1/businesses/{businessId}/support','/api/v1/businesses/{businessId}/support/{id}/messages',
  '/api/v1/businesses/{businessId}/promotions','/api/v1/businesses/{businessId}/branches/{branchId}/catalogue/{id}/media'
 ];

@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 export const BUSINESS_SETTINGS=['Payouts & Bank','Business Profile','Photos & Gallery','Opening Hours','Location & Contact','Staff & Access','Help & Support'] as const;
 type Palette={bg:string;surface:string;ink:string;muted:string;border:string;accent:string};
-export default function BusinessSettings({businessName,palette,onBack,onSelect,detailTitle,children,extraItems=[]}:{businessName:string;palette:Palette;onBack:()=>void;onSelect:(item:string)=>void;detailTitle?:string;children?:ReactNode;extraItems?:string[]}){
+export default function BusinessSettings({businessName,palette,onBack,onSelect,detailTitle,children,footer,extraItems=[]}:{businessName:string;palette:Palette;onBack:()=>void;onSelect:(item:string)=>void;detailTitle?:string;children?:ReactNode;footer?:ReactNode;extraItems?:string[]}){
  const {bg,surface,ink,muted,border,accent:ACCENT}=palette;
  const isDetail=!!detailTitle,items=[...BUSINESS_SETTINGS,...extraItems];
  return (
@@ -99,6 +99,7 @@ export default function BusinessSettings({businessName,palette,onBack,onSelect,d
                 ))}
               </div>
 
+              {footer&&<div className="rounded-[20px] p-4 text-sm font-semibold [&_button]:w-full [&_button]:py-3" style={{background:surface,border:`1px solid ${border}`,color:ACCENT}}>{footer}</div>}
               <button
                 onClick={() => onBack()}
                 className="w-full rounded-[18px] py-4 text-[14px] font-black"

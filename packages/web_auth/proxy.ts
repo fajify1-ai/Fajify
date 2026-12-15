@@ -9,7 +9,7 @@ function publicResult(value:unknown):unknown{
  return value;
 }
 /** Only a fixed, validated owned upstream; no bearer tokens enter browser JavaScript. */
-export async function proxyAuth(request:NextRequest){
+export async function proxyAuth(request:NextRequest,siteAudience?:'business'|'admin'){
  const outgoing=new Headers({'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff'});
  try{
   const {api,origin}=authConfiguration();
@@ -23,7 +23,11 @@ export async function proxyAuth(request:NextRequest){
   const headers=new Headers();
   for(const name of ['content-type','user-agent']){const value=request.headers.get(name);if(value)headers.set(name,value);}
   const audience=request.headers.get('x-faji-auth-audience');
-  if(audience){if(!['customer','business','admin'].includes(audience))return Response.json({code:'INVALID_AUDIENCE',message:'Choose a supported sign-in page.'},{status:400,headers:outgoing});headers.set('x-faji-auth-audience',audience);}
+  if(audience!==null&&(!['customer','business','admin'].includes(audience)||(siteAudience&&audience!==siteAudience)))
+   return Response.json({code:'INVALID_AUDIENCE',message:'Choose a supported sign-in page.'},{status:400,headers:outgoing});
+  if(audience)headers.set('x-faji-auth-audience',audience);
+  else if(siteAudience&&['/api/auth/get-session','/api/auth/sign-up/email'].includes(request.nextUrl.pathname))
+   headers.set('x-faji-auth-audience',siteAudience);
   if(upstreamOrigin)headers.set('origin',upstreamOrigin);
   const peer=request.headers.get('x-faji-client-ip');if(process.env.FAJI_TRUSTED_INGRESS==='true'&&peer&&isIP(peer))headers.set('x-faji-client-ip',peer);
   headers.set('cookie',authCookies(request.headers.get('cookie')??''));

@@ -2,4 +2,5 @@
 
 Public and internal API contracts.
 
-**Status:** planned module; no implementation has been merged.
+The [authentication integration contract](AUTHENTICATION.md) covers Customer,
+Business and Admin registration, sign-in and sessions.

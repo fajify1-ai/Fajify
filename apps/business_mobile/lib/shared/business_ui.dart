@@ -5,83 +5,412 @@ import '../core/models.dart';
 
 // Business-local adapter until D2 publishes reviewed shared widget exports.
 const brand = Color(0xFFFA3F38);
-const canvas = Color(0xFFFAFAFA);
-const surface = Color(0xFFFFFFFF);
-const muted = Color(0xFF76767D);
+const canvas = Color(0xFF0F0F0F);
+const surface = Color(0xFF1C1C1C);
+const muted = Color(0xFF777477);
 const good = Color(0xFF5CD58C);
-const amber = Color(0xFFFFBE4D);
+const amber = Color(0xFFFFB341);
+const availableLegendColor = brand;
 
-ThemeData businessTheme({String? fontPackage}) => ThemeData(
-  useMaterial3: true,
-  fontFamily: fontPackage == null ? 'Roboto' : 'packages/$fontPackage/Roboto',
-  progressIndicatorTheme: const ProgressIndicatorThemeData(
-    color: brand,
-    linearTrackColor: Color(0xFFE8E8EA),
-  ),
-  brightness: Brightness.light,
-  scaffoldBackgroundColor: canvas,
-  colorScheme: const ColorScheme.light(
-    primary: brand,
-    surface: surface,
-    onPrimary: Colors.white,
-    onSurface: Color(0xFF202020),
-    secondary: good,
-  ),
-  textTheme: const TextTheme(
-    headlineMedium: TextStyle(fontSize: 26, fontWeight: FontWeight.w600),
-    titleLarge: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-    bodyMedium: TextStyle(fontSize: 14, height: 1.4),
-    bodySmall: TextStyle(fontSize: 12, color: muted, height: 1.4),
-  ),
-  inputDecorationTheme: InputDecorationTheme(
-    filled: true,
-    fillColor: surface,
-    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-    contentPadding: const EdgeInsets.all(16),
-  ),
-  filledButtonTheme: FilledButtonThemeData(
-    style: FilledButton.styleFrom(
-      minimumSize: const Size(48, 48),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-    ),
-  ),
-  outlinedButtonTheme: OutlinedButtonThemeData(
-    style: OutlinedButton.styleFrom(
-      minimumSize: const Size(48, 48),
-      foregroundColor: const Color(0xFF202020),
-      side: const BorderSide(color: Color(0xFFE0E0E0)),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-    ),
-  ),
-  dividerTheme: const DividerThemeData(color: Color(0xFFE8E8EA), thickness: 1),
-  navigationRailTheme: NavigationRailThemeData(
-    backgroundColor: surface,
-    indicatorColor: brand.withValues(alpha: .12),
-    selectedIconTheme: const IconThemeData(color: brand),
-    selectedLabelTextStyle: const TextStyle(color: brand),
-    unselectedIconTheme: const IconThemeData(color: muted),
-  ),
-  segmentedButtonTheme: SegmentedButtonThemeData(
-    style: ButtonStyle(
-      backgroundColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? const Color(0xFFE8E8EA)
-            : surface,
-      ),
-      foregroundColor: const WidgetStatePropertyAll(Color(0xFF202020)),
-    ),
-  ),
-  navigationBarTheme: NavigationBarThemeData(
-    backgroundColor: surface,
-    indicatorColor: brand.withValues(alpha: .12),
-    labelTextStyle: WidgetStateProperty.resolveWith(
-      (states) => TextStyle(
-        fontSize: 11,
-        color: states.contains(WidgetState.selected) ? brand : muted,
-      ),
-    ),
-  ),
+const businessThemeMode = ThemeMode.dark;
+
+@immutable
+class BusinessUiTokens {
+  const BusinessUiTokens({
+    required this.background,
+    required this.surface,
+    required this.border,
+    required this.mutedText,
+    required this.success,
+    required this.warning,
+    required this.bookedDaySurface,
+    required this.bookedDayBorder,
+    required this.available,
+    required this.fillingUp,
+    required this.nearFull,
+    required this.capacityTrack,
+    required this.statTileSurface,
+    required this.scanSurface,
+    required this.scanBorder,
+    required this.selectedSegmentSurface,
+    required this.unselectedSegmentSurface,
+    required this.navigationIndicator,
+    required this.unreadDotColor,
+    required this.spacing2,
+    required this.spacing4,
+    required this.spacing6,
+    required this.spacing8,
+    required this.spacing10,
+    required this.spacing12,
+    required this.spacing14,
+    required this.spacing16,
+    required this.spacing18,
+    required this.spacing20,
+    required this.spacing22,
+    required this.spacing24,
+    required this.spacing32,
+    required this.radius10,
+    required this.radius12,
+    required this.radius14,
+    required this.radius16,
+    required this.radius20,
+    required this.radius22,
+    required this.statusPillRadius,
+    required this.statusPillOpacity,
+    required this.borderWidth,
+    required this.pageHorizontalPadding,
+    required this.pageTopPadding,
+    required this.pageBottomPadding,
+    required this.pageMaxWidth,
+    required this.toolbarHeight,
+    required this.toolbarTitleSpacing,
+    required this.avatarSize,
+    required this.actionButtonSize,
+    required this.unreadDotSize,
+    required this.businessStatusDotSize,
+    required this.calendarAspectRatio,
+    required this.calendarCellBorderWidth,
+    required this.legendDotSize,
+    required this.scanIconTileSize,
+    required this.scanIconSize,
+    required this.progressHeight,
+    required this.statTileVerticalPadding,
+  });
+
+  final Color background;
+  final Color surface;
+  final Color border;
+  final Color mutedText;
+  final Color success;
+  final Color warning;
+  final Color bookedDaySurface;
+  final Color bookedDayBorder;
+  final Color available;
+  final Color fillingUp;
+  final Color nearFull;
+  final Color capacityTrack;
+  final Color statTileSurface;
+  final Color scanSurface;
+  final Color scanBorder;
+  final Color selectedSegmentSurface;
+  final Color unselectedSegmentSurface;
+  final Color navigationIndicator;
+  final Color unreadDotColor;
+  final double spacing2;
+  final double spacing4;
+  final double spacing6;
+  final double spacing8;
+  final double spacing10;
+  final double spacing12;
+  final double spacing14;
+  final double spacing16;
+  final double spacing18;
+  final double spacing20;
+  final double spacing22;
+  final double spacing24;
+  final double spacing32;
+  final double radius10;
+  final double radius12;
+  final double radius14;
+  final double radius16;
+  final double radius20;
+  final double radius22;
+  final double statusPillRadius;
+  final double statusPillOpacity;
+  final double borderWidth;
+  final double pageHorizontalPadding;
+  final double pageTopPadding;
+  final double pageBottomPadding;
+  final double pageMaxWidth;
+  final double toolbarHeight;
+  final double toolbarTitleSpacing;
+  final double avatarSize;
+  final double actionButtonSize;
+  final double unreadDotSize;
+  final double businessStatusDotSize;
+  final double calendarAspectRatio;
+  final double calendarCellBorderWidth;
+  final double legendDotSize;
+  final double scanIconTileSize;
+  final double scanIconSize;
+  final double progressHeight;
+  final double statTileVerticalPadding;
+}
+
+const lightBusinessUiTokens = BusinessUiTokens(
+  background: Color(0xFFF8F8F8),
+  surface: Colors.white,
+  border: Color(0xFFE8E8E8),
+  mutedText: Color(0xFF777477),
+  success: good,
+  warning: amber,
+  bookedDaySurface: Color(0xFFFFF0EF),
+  bookedDayBorder: Color(0xFFF4D1CF),
+  available: availableLegendColor,
+  fillingUp: Color(0xFFF59E0B),
+  nearFull: Color(0xFFFF706A),
+  capacityTrack: Color(0xFFE8E8E8),
+  statTileSurface: Color(0xFFF7F1F1),
+  scanSurface: Color(0xFFFFF3F2),
+  scanBorder: Color(0xFFF4C8C5),
+  selectedSegmentSurface: Color(0xFFF7F1F1),
+  unselectedSegmentSurface: Colors.white,
+  navigationIndicator: Color(0x1FFA3F38),
+  unreadDotColor: Color(0xFFE5484D),
+  spacing2: 2,
+  spacing4: 4,
+  spacing6: 6,
+  spacing8: 8,
+  spacing10: 10,
+  spacing12: 12,
+  spacing14: 14,
+  spacing16: 16,
+  spacing18: 18,
+  spacing20: 20,
+  spacing22: 22,
+  spacing24: 24,
+  spacing32: 32,
+  radius10: 10,
+  radius12: 12,
+  radius14: 14,
+  radius16: 16,
+  radius20: 20,
+  radius22: 22,
+  statusPillRadius: 30,
+  statusPillOpacity: .10,
+  borderWidth: 1,
+  pageHorizontalPadding: 18,
+  pageTopPadding: 22,
+  pageBottomPadding: 32,
+  pageMaxWidth: 920,
+  toolbarHeight: 80,
+  toolbarTitleSpacing: 16,
+  avatarSize: 40,
+  actionButtonSize: 40,
+  unreadDotSize: 8,
+  businessStatusDotSize: 6,
+  calendarAspectRatio: .9,
+  calendarCellBorderWidth: 1,
+  legendDotSize: 6,
+  scanIconTileSize: 40,
+  scanIconSize: 18,
+  progressHeight: 6,
+  statTileVerticalPadding: 10,
 );
+
+const darkBusinessUiTokens = BusinessUiTokens(
+  background: Color(0xFF0B0B0B),
+  surface: Color(0xFF1A1A1A),
+  border: Color(0xFF262626),
+  mutedText: Color(0xFF8A8A8A),
+  success: Color(0xFF22C55E),
+  warning: Color(0xFFF59E0B),
+  bookedDaySurface: Color(0xFF2A1C1B),
+  bookedDayBorder: Color(0xFF4A2523),
+  available: availableLegendColor,
+  fillingUp: Color(0xFFF59E0B),
+  nearFull: Color(0xFFFF706A),
+  capacityTrack: Color(0xFF303030),
+  statTileSurface: Color(0xFF141414),
+  scanSurface: Color(0xFF211111),
+  scanBorder: Color(0xFF4A2523),
+  selectedSegmentSurface: Color(0xFF262626),
+  unselectedSegmentSurface: Color(0xFF1A1A1A),
+  navigationIndicator: Colors.transparent,
+  unreadDotColor: Color(0xFFE5484D),
+  spacing2: 2,
+  spacing4: 4,
+  spacing6: 6,
+  spacing8: 8,
+  spacing10: 10,
+  spacing12: 12,
+  spacing14: 14,
+  spacing16: 16,
+  spacing18: 18,
+  spacing20: 20,
+  spacing22: 22,
+  spacing24: 24,
+  spacing32: 32,
+  radius10: 10,
+  radius12: 12,
+  radius14: 14,
+  radius16: 16,
+  radius20: 20,
+  radius22: 22,
+  statusPillRadius: 30,
+  statusPillOpacity: .10,
+  borderWidth: 1,
+  pageHorizontalPadding: 18,
+  pageTopPadding: 22,
+  pageBottomPadding: 32,
+  pageMaxWidth: 920,
+  toolbarHeight: 80,
+  toolbarTitleSpacing: 16,
+  avatarSize: 40,
+  actionButtonSize: 40,
+  unreadDotSize: 8,
+  businessStatusDotSize: 6,
+  calendarAspectRatio: .9,
+  calendarCellBorderWidth: 1,
+  legendDotSize: 6,
+  scanIconTileSize: 40,
+  scanIconSize: 18,
+  progressHeight: 6,
+  statTileVerticalPadding: 10,
+);
+
+extension BusinessUiTokenContext on BuildContext {
+  BusinessUiTokens get businessTokens =>
+      Theme.of(this).brightness == Brightness.dark
+      ? darkBusinessUiTokens
+      : lightBusinessUiTokens;
+}
+
+ThemeData businessTheme({String? fontPackage, bool darkMode = false}) {
+  final tokens = darkMode ? darkBusinessUiTokens : lightBusinessUiTokens;
+  final brightness = darkMode ? Brightness.dark : Brightness.light;
+  final background = tokens.background;
+  final surfaceColor = tokens.surface;
+  final ink = darkMode ? const Color(0xFFF0F0F0) : const Color(0xFF1A1A1A);
+  final mutedColor = tokens.mutedText;
+  final line = tokens.border;
+  final subtleSurface = darkMode ? tokens.border : tokens.statTileSurface;
+  final colorScheme =
+      (darkMode
+              ? ColorScheme.dark(
+                  primary: brand,
+                  surface: surfaceColor,
+                  onPrimary: Colors.white,
+                  onSurface: ink,
+                  secondary: tokens.success,
+                )
+              : ColorScheme.light(
+                  primary: brand,
+                  surface: surfaceColor,
+                  onPrimary: Colors.white,
+                  onSurface: ink,
+                  secondary: tokens.success,
+                ))
+          .copyWith(
+            onSurfaceVariant: mutedColor,
+            outline: line,
+            surfaceContainerHighest: subtleSurface,
+          );
+
+  return ThemeData(
+    useMaterial3: true,
+    fontFamily: fontPackage == null ? 'Roboto' : 'packages/$fontPackage/Roboto',
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: brand,
+      linearTrackColor: line,
+    ),
+    brightness: brightness,
+    scaffoldBackgroundColor: background,
+    colorScheme: colorScheme,
+    textTheme: TextTheme(
+      headlineMedium: TextStyle(
+        fontSize: 26,
+        fontWeight: FontWeight.w700,
+        color: ink,
+      ),
+      titleLarge: TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        color: ink,
+      ),
+      titleMedium: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        color: ink,
+      ),
+      titleSmall: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        color: ink,
+      ),
+      labelLarge: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        color: ink,
+      ),
+      labelMedium: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: ink,
+      ),
+      labelSmall: TextStyle(
+        fontSize: 10,
+        fontWeight: FontWeight.w500,
+        color: mutedColor,
+      ),
+      bodyMedium: TextStyle(fontSize: 14, height: 1.4, color: ink),
+      bodySmall: TextStyle(fontSize: 12, color: mutedColor, height: 1.4),
+    ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: surfaceColor,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: Colors.transparent,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: surfaceColor,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(tokens.radius14),
+        borderSide: BorderSide(color: line),
+      ),
+      contentPadding: EdgeInsets.all(tokens.spacing16),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: Size(48, 48),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(tokens.radius14),
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        foregroundColor: ink,
+        side: BorderSide(color: line),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(tokens.radius14),
+        ),
+      ),
+    ),
+    dividerTheme: DividerThemeData(color: line, thickness: 1),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: surfaceColor,
+      indicatorColor: brand.withValues(alpha: .12),
+      selectedIconTheme: const IconThemeData(color: brand),
+      selectedLabelTextStyle: const TextStyle(color: brand),
+      unselectedIconTheme: IconThemeData(color: mutedColor),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? subtleSurface
+              : surfaceColor,
+        ),
+        foregroundColor: WidgetStatePropertyAll(ink),
+      ),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: surfaceColor,
+      indicatorColor: tokens.navigationIndicator,
+      indicatorShape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(tokens.radius12),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => TextStyle(
+          fontSize: 11,
+          color: states.contains(WidgetState.selected) ? brand : mutedColor,
+        ),
+      ),
+    ),
+  );
+}
 
 class Panel extends StatelessWidget {
   const Panel({
@@ -89,22 +418,31 @@ class Panel extends StatelessWidget {
     required this.child,
     this.color,
     this.borderColor,
-    this.padding = const EdgeInsets.all(18),
+    this.padding,
   });
   final Widget child;
   final Color? color;
   final Color? borderColor;
-  final EdgeInsets padding;
+  final EdgeInsets? padding;
   @override
-  Widget build(BuildContext context) => Material(
-    color: color ?? surface,
-    clipBehavior: Clip.antiAlias,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
-      side: BorderSide(color: borderColor ?? const Color(0xFFE8E8EA)),
-    ),
-    child: Padding(padding: padding, child: child),
-  );
+  Widget build(BuildContext context) {
+    final tokens = context.businessTokens;
+    return Material(
+      color: color ?? Theme.of(context).colorScheme.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(tokens.radius22),
+        side: BorderSide(
+          color: borderColor ?? Theme.of(context).colorScheme.outline,
+          width: tokens.borderWidth,
+        ),
+      ),
+      child: Padding(
+        padding: padding ?? EdgeInsets.all(tokens.spacing18),
+        child: child,
+      ),
+    );
+  }
 }
 
 class PageBody extends StatelessWidget {
@@ -120,32 +458,42 @@ class PageBody extends StatelessWidget {
   final List<Widget> children;
   final String? storageKey;
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    key: PageStorageKey(storageKey ?? title),
-    padding: const EdgeInsets.fromLTRB(18, 22, 18, 32),
-    child: Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 920),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: Theme.of(context).textTheme.headlineMedium,
+  Widget build(BuildContext context) {
+    final tokens = context.businessTokens;
+    return SingleChildScrollView(
+      key: PageStorageKey(storageKey ?? title),
+      padding: EdgeInsets.fromLTRB(
+        tokens.pageHorizontalPadding,
+        tokens.pageTopPadding,
+        tokens.pageHorizontalPadding,
+        tokens.pageBottomPadding,
+      ),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: tokens.pageMaxWidth),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 22),
-            ...children.expand((child) => [child, const SizedBox(height: 14)]),
-          ],
+              SizedBox(height: tokens.spacing4),
+              Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+              SizedBox(height: tokens.spacing22),
+              ...children.expand(
+                (child) => [child, SizedBox(height: tokens.spacing14)],
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class StatusPill extends StatelessWidget {
@@ -153,17 +501,23 @@ class StatusPill extends StatelessWidget {
   final String label;
   final Color color;
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: .10),
-      borderRadius: BorderRadius.circular(30),
-    ),
-    child: Text(
-      label,
-      style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w500),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final tokens = context.businessTokens;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: tokens.spacing10,
+        vertical: tokens.spacing6,
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: tokens.statusPillOpacity),
+        borderRadius: BorderRadius.circular(tokens.statusPillRadius),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
+      ),
+    );
+  }
 }
 
 class SectionHeading extends StatelessWidget {
@@ -212,8 +566,12 @@ class DataGate extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 FilledButton(
-                  onPressed: () => controller.scenario(DemoScenario.populated),
-                  child: const Text('Retry sample data'),
+                  onPressed: controller.isSample
+                      ? () => controller.scenario(DemoScenario.populated)
+                      : controller.reload,
+                  child: Text(
+                    controller.isSample ? 'Retry sample data' : 'Retry',
+                  ),
                 ),
               ],
             ),

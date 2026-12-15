@@ -9,7 +9,7 @@ test('unverified owner can enter business setup but cannot create business trans
  const statements:string[]=[];
  const client={query:async(sql:string)=>{
   statements.push(sql);
-  if(sql.startsWith('SELECT status FROM business_onboarding'))return {rowCount:1,rows:[{status:'pending'}]};
+  if(sql.startsWith('SELECT status FROM active_businesses'))return {rowCount:1,rows:[{status:'pending'}]};
   if(sql.startsWith('SELECT role FROM resource_memberships'))return {rowCount:1,rows:[{role:'owner'}]};
   if(sql.startsWith('INSERT INTO business_branches'))return {rowCount:1,rows:[{id:'branch-id'}]};
   return {rowCount:1,rows:[]};

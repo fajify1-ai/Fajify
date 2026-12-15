@@ -1,0 +1,160 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+import { platform } from '@faji/web-ui/client';
+
+type Pickup = { code: string; expiresAt: string };
+export default function OrderPickup({
+  id,
+  status,
+}: {
+  id: string;
+  status: string;
+}) {
+  const [delivery,setDelivery]=useState(false);
+  const [state, setState] = useState(status);
+  const [proof, setProof] = useState<Pickup>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    if (state === 'fulfilled' || state === 'cancelled') return;
+    let live = true;
+    async function check() {
+      if (document.hidden) return;
+      try {
+        const order = await platform<{ status: string }>(
+          'customer/orders/' + id,
+        );
+        if (live) {
+          setState(order.status);
+          setError((previous)=>previous.startsWith('Could not refresh')?'':previous);
+        }
+      } catch {
+        if (live) setError('Could not refresh this order. Reopen it to retry.');
+      }
+    }
+    void check();
+    const timer = setInterval(check, 15000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [id, state]);
+  useEffect(() => {
+    if (!proof) return;
+    const timer = setTimeout(
+      () => setExpired(true),
+      Math.max(0, Date.parse(proof.expiresAt) - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [proof]);
+  async function issue() {
+    setBusy(true);
+    setProof(undefined);
+    setError('');
+    setExpired(false);
+    try {
+      setProof(
+        await platform<Pickup>('customer/orders/' + id + '/pickup-code', {}),
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not get a pickup code.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="customer-pickup" aria-label="Order pickup">
+      <OrderPayment id={id} onDelivery={setDelivery} placed={state==='placed'}/>
+      {delivery&&<p>Delivery by the branch</p>}<h3 aria-live="polite">
+        {state === 'fulfilled'
+          ? delivery?'Delivered':'Order collected'
+          : state === 'cancelled'
+            ? 'Order cancelled'
+            : state === 'ready'
+              ? delivery?'Ready for delivery':'Ready for pickup'
+              : 'Order ' + state}
+      </h3>
+      {state === 'ready' ? (
+        <>
+          <p>
+            Show this code only when you receive your order. A new code
+            replaces the previous one.
+          </p>
+          {proof && !expired && (
+            <>
+              <QRCodeSVG
+                value={'FAJI-ORDER:1:' + id + ':' + proof.code}
+                size={196}
+                marginSize={4}
+              />
+              <strong>{proof.code.match(/.{4}/g)?.join(' ')}</strong>
+              <small>
+                Expires at {new Date(proof.expiresAt).toLocaleTimeString()}
+              </small>
+            </>
+          )}
+          {expired && <p role="status">Code expired. Request a new one.</p>}
+          <button className="faji-primary" disabled={busy} onClick={issue}>
+            {busy
+              ? 'Getting code…'
+              : proof
+                ? delivery?'Get new delivery code':'Get new pickup code'
+                : delivery?'Show delivery code':'Show pickup code'}
+          </button>
+        </>
+      ) : (
+        state !== 'cancelled' &&
+        state !== 'fulfilled' && (
+          <p>Your {delivery?'delivery':'pickup'} code will be available when the order is ready.</p>
+        )
+      )}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}
+
+type PaymentState={delivery:boolean;paymentIntentId:string|null;status:string|null;mode:string|null;submitted:boolean};
+function OrderPayment({id,placed,onDelivery}:{id:string;placed:boolean;onDelivery:(delivery:boolean)=>void}){
+ const [payment,setPayment]=useState<PaymentState>();
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ const [revision,refresh]=useState(0);
+ const root='customer/orders/'+id;
+ useEffect(()=>{
+  let active=true;
+  const check=async()=>{
+   try{
+    const result=await platform<PaymentState>(root+'/payment-state');
+    if(active){setPayment(result);onDelivery(result.delivery)}
+   }catch{if(active)setPayment(undefined)}
+  };
+  void check();
+  const timer=placed?setInterval(()=>{if(!document.hidden)void check()},10000):undefined;
+  return ()=>{active=false;clearInterval(timer)};
+ },[root,placed,revision,onDelivery]);
+ if(!payment)return <button onClick={()=>refresh(v=>v+1)}>Refresh payment status</button>;
+ const retry=payment.status==='failed'||payment.status==='cancelled';
+ const submitted=payment.status==='pending'&&payment.submitted;
+ const paid=payment.status==='succeeded';
+ return <section>
+  <p aria-live="polite">{paid?(payment.mode==='simulated'?'Paid in simulation · No real charge':'Paid'):submitted?'Simulated payment awaiting confirmation':retry?'Payment unsuccessful':payment.status?'Payment pending':'No online payment'}</p>
+  {placed&&!paid&&!submitted&&(!payment.mode||payment.mode==='simulated')&&<form onSubmit={async e=>{
+   e.preventDefault();
+   if(busy)return;
+   const email=new FormData(e.currentTarget).get('email');
+   setBusy(true);setError('');
+   try{
+    const intent=retry?await platform<PaymentState>(root+'/payment-retry',{requestKey:'retry-'+payment.paymentIntentId,previousPaymentIntentId:payment.paymentIntentId}):
+     payment.paymentIntentId?payment:await platform<PaymentState>(root+'/payment-intent',{requestKey:'pickup-'+id});
+    await platform('customer/payments/'+intent.paymentIntentId+'/checkout',{email});
+   }catch(e){setError(e instanceof Error?e.message:'Refresh your payment status and retry.')}
+   finally{refresh(v=>v+1);setBusy(false)}
+  }}>
+   <label>Receipt email<input type="email" required name="email" autoComplete="email"/></label>
+   <button disabled={busy}>{busy?'Submitting…':retry?'Retry simulated payment':'Pay in simulation'}</button>
+  </form>}
+  {error&&<p role="alert">{error}</p>}
+ </section>
+}

@@ -17,10 +17,15 @@ afterEach(()=>{
 function setup(){process.env.NODE_ENV='test';process.env.FAJI_API_URL='http://127.0.0.1:3001';process.env.FAJI_WEB_ORIGIN='https://customer.test';delete process.env.FAJI_WEB_ORIGINS;delete process.env.FAJI_LOCAL_STAGING_PROXY;delete process.env.FAJI_LOCAL_WEB_ORIGIN;}
 function req(path:string,method='GET',origin='https://customer.test',body?:string){return new NextRequest('https://customer.test/api/platform/'+path,{method,headers:{origin,authorization:'Bearer attacker','x-forwarded-for':'attacker',cookie:'private=secret; __Secure-better-auth.session_token=opaque'},body});}
 test('contract allowlist isolates merchant, customer and deferred products',()=>{
+ for(const path of ['customer/rides','customer/rides/quotes','customer/rides/abc/cancellation','customer/rides/abc/payment-intent']){
+  assert.ok(allowedRoute(path,'POST','customer'));
+  assert.ok(allowedRoute(path,'POST','unified'));
+  assert.equal(allowedRoute(path,'POST','business'),false);
+ }
  assert.ok(allowedRoute('discovery/venues','GET','customer'));
  assert.ok(allowedRoute('businesses/abc/branches','POST','business'));
  for(const audience of ['customer','business'] as const){
-  for(const path of ['admin/finance','customer/rides','customer/rides/quotes','customer/integrations/booking-rides','business/onboarding/abc/review','../auth','discovery//venues'])assert.equal(allowedRoute(path,'POST',audience),false,path);
+  for(const path of ['admin/finance','customer/rides/dispatch','customer/integrations/booking-rides','business/onboarding/abc/review','../auth','discovery//venues'])assert.equal(allowedRoute(path,'POST',audience),false,path);
  }
  assert.equal(allowedRoute('businesses/abc/finance','GET','customer'),false);
  assert.equal(allowedRoute('customer/profile','GET','business'),false);
@@ -80,7 +85,7 @@ test('upstream failures, redirects and permission errors never expose internals'
 test('unified bridge accepts both product contracts and preserves server denials',async()=>{
  assert.equal(allowedRoute('customer/profile','GET','unified'),true);
  assert.equal(allowedRoute('businesses/abc/finance','GET','unified'),true);
- for(const path of ['admin/finance','rides','customer/rides','business/onboarding/abc/review'])assert.equal(allowedRoute(path,'POST','unified'),false);
+ for(const path of ['admin/finance','rides','customer/rides/dispatch','business/onboarding/abc/review'])assert.equal(allowedRoute(path,'POST','unified'),false);
  setup();globalThis.fetch=async()=>Response.json({private:'not exposed'},{status:403});
  const response=await platformProxy(req('businesses/abc/finance'),'unified');
  assert.equal(response.status,403);assert.doesNotMatch(await response.text(),/not exposed/);
@@ -157,6 +162,7 @@ test('waitlist bridge explains API validation failures for customer and business
 test('Admin bridge exposes only reviewed admin workflows and preserves the strict allowlist',async()=>{
  for(const [path,method] of [
   ['admin/governance/approvals','GET'],
+  ['admin/governance/approvals/history','GET'],
   ['admin/governance/approvals/00000000-0000-4000-8000-000000000000','GET'],
   ['business/onboarding/00000000-0000-4000-8000-000000000000/review','POST'],
   ['admin/finance/simulations','GET'],
@@ -212,4 +218,46 @@ test('Admin bridge exposes only reviewed admin workflows and preserves the stric
  const response=await platformProxy(req('admin/finance/simulations?limit=20&offset=0'),'admin');
  assert.equal(response.status,200);
  assert.equal(target,'http://127.0.0.1:3001/api/v1/admin/finance/simulations?limit=20&offset=0');
+});
+
+test('customer mark-all forwards PUT and keeps customer and business inboxes separate',async()=>{
+ setup();
+ const path='customer/notifications/read-all';
+ globalThis.fetch=async(input,init)=>{
+  assert.equal(String(input),'http://127.0.0.1:3001/api/v1/'+path);
+  assert.equal(init?.method,'PUT');
+  assert.equal(new Headers(init?.headers).get('cookie'),'__Secure-better-auth.session_token=opaque');
+  return Response.json({unread:0});
+ };
+ const response=await platformProxy(req(path,'PUT',undefined,'{}'),'customer');
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{unread:0});
+ assert.equal(allowedRoute(path,'POST','customer'),false);
+ assert.equal(allowedRoute(path,'PUT','business'),false);
+ assert.equal(allowedRoute(path,'PUT','admin'),false);
+ assert.equal(allowedRoute('business/onboarding/account/notifications/read-all','PUT','customer'),false);
+});
+
+test('pickup credentials and redemption are POST-only and scoped to their respective web experiences',()=>{
+ const id='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
+ const customer='customer/orders/'+id+'/pickup-code';
+ const merchant='businesses/'+id+'/branches/'+id+'/orders/'+id+'/pickup';
+ for(const path of [customer,merchant]){
+  assert.equal(allowedRoute(path,'GET','unified'),false);
+  assert.equal(allowedRoute(path,'POST','unified'),true);
+  assert.equal(allowedRoute(path,'POST','admin'),false);
+  assert.equal(allowedRoute(path,'POST','business'),path===merchant);
+  assert.equal(allowedRoute(path,'POST','customer'),path===customer);
+ }
+});
+
+test('menu publication and branch cart checkout have separate audiences',()=>{
+ const menu='businesses/abc/branches/def/menu';
+ const checkout='customer/cart/4/orders';
+ assert.ok(allowedRoute(menu,'POST','business'));
+ assert.ok(allowedRoute(checkout,'POST','customer'));
+ assert.ok(allowedRoute(menu,'POST','unified'));
+ assert.ok(allowedRoute(checkout,'POST','unified'));
+ assert.ok(!allowedRoute(menu,'POST','customer'));
+ assert.ok(!allowedRoute(checkout,'POST','business'));
 });

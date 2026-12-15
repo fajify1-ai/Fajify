@@ -3,6 +3,7 @@ WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 COPY . .
 ARG WEB_APP
+ARG NEXT_PUBLIC_FAJI_GOOGLE_MAPS_KEY
 RUN pnpm install --frozen-lockfile && pnpm --filter ./apps/${WEB_APP} build
 RUN mkdir -p /tmp/web-public && if [ -d "/app/apps/${WEB_APP}/public" ]; then cp -a "/app/apps/${WEB_APP}/public/." /tmp/web-public/; fi
 FROM node:22-bookworm-slim

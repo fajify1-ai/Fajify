@@ -50,12 +50,11 @@
 .merchant-page-heading{display:flex;align-items:end;justify-content:space-between;margin:0 0 24px}
 .merchant-page-heading h1{margin:0;color:inherit;font-size:26px;font-weight:750;letter-spacing:-.03em}
 .merchant-page-heading p{margin:5px 0 0;color:#919191;font-size:12px}
-.verification-banner{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 16px;padding:16px 18px;border:1px solid #f1c7a6;border-radius:16px;background:#fff8f1;color:#4b3324}
+.verification-banner{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 16px;padding:16px 18px;border:1px solid #303030;border-radius:20px;background:var(--surface);color:var(--ink)}
 .verification-notification-list{display:grid;gap:12px;margin:0 0 18px}
 .verification-notification-list .verification-banner{margin:0}
-.verification-banner p{margin:5px 0 0;color:#755f50;font-size:13px}
-.verification-banner .faji-outline{flex:none}
-.account-verification-banner{border-color:#ddd4ad;background:#fffdf1}
+.verification-banner p{margin:5px 0 0;color:#b8b8b8;font-size:13px}
+.verification-banner .faji-outline{flex:none;border-color:#404040;background:#222;color:var(--ink)}
 @media(max-width:600px){.verification-banner{align-items:flex-start;flex-direction:column}.verification-banner .faji-outline{width:100%}}
 .overview-empty{margin-top:14px;border-radius:14px;background:#222;padding:16px;color:#a6a6a6;font-size:12px}
 .overview-count{display:grid;width:28px;height:28px;place-items:center;border-radius:50%;background:#351b19;color:#ff665e;font-size:11px;font-weight:750}
@@ -137,7 +136,7 @@
 .business-workspace-setup>p{max-width:680px;margin:0 0 20px;color:#a6a6a6;font-size:13px;line-height:1.7}
 .business-workspace-setup>.verification-panel,.business-workspace-setup>.verification-businesses{margin:0 0 22px}
 .business-verification-intro{max-width:760px;margin:0 0 26px}
-.verification-kicker,.verification-step{display:block;color:#ff756d;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+.verification-step{display:block;color:#ff756d;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
 .business-verification-intro h1{margin:8px 0 9px;color:#fff;font-size:clamp(28px,4vw,38px);font-weight:800;letter-spacing:-.045em;line-height:1.1}
 .business-verification-intro>p,.verification-panel-heading p,.verification-section-heading p,.verification-next-step>p{margin:0;color:#a6a6a6;font-size:13px;line-height:1.7}
 .business-verification-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(250px,.8fr);align-items:start;gap:18px}
@@ -199,7 +198,7 @@
 .merchant-dashboard .merchant-topbar{padding:18px clamp(16px,2.85vw,40px);min-height:84px}
 .merchant-dashboard .merchant-avatar{width:44px;height:44px;border-radius:14px;font-weight:600}
 .merchant-dashboard .content{max-width:1480px;margin:0 auto;padding:22px clamp(16px,2.85vw,40px) calc(112px + env(safe-area-inset-bottom))}
-.merchant-dashboard .merchant-nav{top:auto;left:50%;right:auto;bottom:0;transform:translateX(-50%);width:min(100%,580px);flex-direction:row;justify-content:space-around;gap:4px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-radius:0;border:1px solid #292929}
+.merchant-dashboard .merchant-nav{top:auto;left:50%;right:auto;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(calc(100% - 24px),580px);flex-direction:row;justify-content:space-around;gap:4px;padding:8px 10px;border-radius:24px;border:1px solid #303030;box-shadow:0 8px 28px #0009}
 .merchant-dashboard .merchant-nav button{flex:1;min-width:0;min-height:54px;font-size:11px;gap:4px}
 .merchant-dashboard .merchant-nav svg{width:23px;height:23px}
 .merchant-dashboard .merchant-overview{grid-template-columns:minmax(0,1fr);gap:18px}
@@ -373,3 +372,96 @@
 .service-unavailable{color:#aaa;font-size:13px;margin:0}
 .service-signout{text-align:center;padding:16px;color:#aaa}
 .services-page button:focus-visible{outline:2px solid #ff756d;outline-offset:2px}
+
+/* Compact workspace header and accessible branch picker. */
+.merchant-workspace-picker{position:relative;min-width:0;max-width:100%}
+.merchant-workspace-picker summary{display:flex;align-items:center;gap:5px;cursor:pointer;list-style:none;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.merchant-workspace-picker summary::-webkit-details-marker{display:none}
+.merchant-workspace-picker summary svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5}
+.merchant-workspace-options{position:absolute;top:calc(100% + 12px);left:0;z-index:50;width:min(240px,65vw);padding:14px;background:#191919;color:#f5f5f5;border:1px solid #303030;border-radius:16px;box-shadow:0 8px 24px #0008;display:grid;gap:12px}
+.merchant-workspace-options label{display:grid;gap:6px;font-size:12px}
+.merchant-workspace-options select{width:100%;max-width:100%!important;font-size:13px!important;padding:8px!important;border:1px solid #404040!important;border-radius:8px!important}
+.merchant-branch-status{display:flex;align-items:center;gap:6px;font-size:11px}
+.merchant-status-dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.merchant-topbar-actions{flex:none}
+.merchant-dashboard .content{padding-bottom:calc(124px + env(safe-area-inset-bottom))}
+
+.merchant-notification-bell{position:relative;overflow:visible}
+.merchant-unread-badge{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;padding:0 4px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-radius:999px;background:#FA3F38;color:#fff;font-size:10px;font-weight:800;border:2px solid #0b0b0b;line-height:1;pointer-events:none}
+.merchant-notification-header{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#a3a3a3;font-size:12px}
+.merchant-notification-header .faji-outline{width:auto;flex:none}
+.merchant-notice{align-items:flex-start}
+.merchant-notice.is-unread{border-color:#66532e}
+.merchant-notice-copy{min-width:0;overflow-wrap:anywhere;flex:1}
+.merchant-notice-title{display:flex;align-items:flex-start;gap:8px}
+.merchant-unread-dot{flex:none;width:7px;height:7px;border-radius:50%;background:#ffbb36;margin-top:7px}
+.merchant-notice-meta{font-size:11px!important;color:#a3a3a3!important}
+.merchant-notice-actions{display:flex;flex-direction:column;gap:8px;align-items:stretch;flex:none}
+.merchant-notice-actions .faji-primary,.merchant-notice-actions .faji-outline{min-height:36px;padding:8px 14px;font-size:12px;white-space:normal}
+.merchant-read-label{font-size:12px;color:#a3a3a3;text-align:right}
+.merchant-notification-header h2{margin:0;color:var(--ink);font-size:18px;letter-spacing:-.02em}
+.merchant-notification-header p{margin:3px 0 0!important}
+.merchant-notification-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0}
+.merchant-notification-filters{display:inline-flex;align-items:center;gap:3px;padding:3px;border:1px solid #303030;border-radius:10px;background:#151515}
+.merchant-notification-filters button{min-height:34px;padding:6px 12px;border:0;border-radius:7px;background:transparent;color:#aaa;font-size:12px;font-weight:700;cursor:pointer}
+.merchant-notification-filters button.is-active{background:#303030;color:#fff}
+.merchant-notification-text-button{min-height:36px;border:0;background:transparent;color:#d5d5d5;font-size:12px;font-weight:700;cursor:pointer;padding:6px 8px}
+.merchant-notification-text-button:hover{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.merchant-notification-error{margin:0;color:#ff7771;font-size:12px}
+.merchant-notification-empty{display:flex;align-items:center;justify-content:center;gap:8px;min-height:132px;border:1px dashed #343434;border-radius:14px;color:#9a9a9a;text-align:center}
+.merchant-notification-empty p{margin:0}
+.merchant-notice{position:relative;display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:start;gap:12px;min-width:0;margin:0;padding:12px 14px;border:1px solid #303030;border-radius:14px;background:var(--surface)}
+.merchant-notice.is-read{opacity:.78}
+.merchant-notice.is-unread{border-left:3px solid #d2a84a;padding-left:12px}
+.merchant-notice.tone-success.is-unread{border-left-color:#4ade80}
+.merchant-notice.tone-rejected.is-unread{border-left-color:#ff665e}
+.merchant-notice.tone-pending.is-unread{border-left-color:#eabf63}
+.merchant-notice.tone-info.is-unread{border-left-color:#72a8ff}
+.merchant-notice-icon{display:grid;width:36px;height:36px;place-items:center;border-radius:10px;background:#252525;color:#a7bfff}
+.merchant-notice-icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.merchant-notice-icon.is-success{background:#183326;color:#72d99a}
+.merchant-notice-icon.is-rejected{background:#361e1d;color:#ff8179}
+.merchant-notice-icon.is-pending{background:#332914;color:#e7bf66}
+.merchant-notice-icon.is-info{background:#1d2a3b;color:#82afe8}
+.merchant-notice-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px!important}
+.merchant-notice-meta span:not(:last-child)::after{content:'·';margin-left:5px;color:#666}
+.merchant-notice-actions{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.merchant-notice-actions>div{width:auto}
+.merchant-notice-actions .faji-primary,.merchant-notice-actions .faji-outline{min-height:32px;padding:5px 9px;border-radius:8px;font-size:11px;line-height:1.2}
+.merchant-notice-actions .faji-primary{background:transparent!important;border:1px solid #404040!important;color:#f5f5f5!important}
+.merchant-notice-title strong{color:#f5f5f5;font-size:13px;font-weight:800}
+.merchant-notice-copy>p:not(.merchant-notice-meta){color:#c0c0c0;font-size:12px;line-height:1.45}
+.merchant-notice.is-read .merchant-notice-title strong{color:#cfcfcf}
+.merchant-notice-actions .faji-outline{color:var(--ink)!important;border-color:#505050!important;background:#202020!important}
+@media(max-width:600px){.merchant-notice-actions{width:100%}.merchant-notice-actions .faji-primary{width:100%}.merchant-read-label{text-align:left}}
+@media(max-width:600px){
+ .merchant-notification-header{align-items:flex-start}
+ .merchant-notification-header h2{font-size:16px}
+ .merchant-notification-toolbar{align-items:stretch;flex-direction:column}
+ .merchant-notification-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .merchant-notification-filters button{width:100%;padding-inline:6px}
+ .merchant-notification-text-button{align-self:flex-end}
+ .merchant-notice{grid-template-columns:32px minmax(0,1fr);gap:10px;padding:10px 11px}
+ .merchant-notice-icon{width:32px;height:32px}
+ .merchant-notice-actions{grid-column:2;align-items:flex-start}
+ .merchant-notice-actions>div,.merchant-notice-actions .faji-primary,.merchant-notice-actions .faji-outline{width:auto}
+ .merchant-notice-actions .merchant-read-label{text-align:left}
+}
+@media(min-width:601px) and (max-width:1024px){
+ .merchant-notice{grid-template-columns:36px minmax(0,1fr) minmax(112px,auto)}
+ .merchant-notice-actions{flex-direction:row;flex-wrap:wrap;justify-content:flex-end}
+}
+@media(min-width:1025px){
+ .verification-notification-list{max-width:920px}
+ .merchant-notice{min-height:82px}
+}
+.business-onboarding label:focus-within{outline:2px solid #e3ae43;outline-offset:2px}
+
+/* Keep the viewport, overscroll area and route fallback on one canvas. */
+html[data-merchant=dark],html:has(.merchant-shell[data-theme=dark]){--boot-bg:#0b0b0b;--boot-card:#191919;--boot-ink:#eee;--boot-bar:#303030;color-scheme:dark}
+html[data-merchant=light],html:has(.merchant-shell[data-theme=light]){--boot-bg:#f7f7f9;--boot-card:white;--boot-ink:#242426;--boot-bar:#e9e9ed;color-scheme:light}
+html[data-merchant],html[data-merchant] body,html[data-merchant] .business-loading-page,html[data-merchant] .app-pending{background:var(--boot-bg);color:var(--boot-ink)}
+html[data-merchant] .business-loading-page .business-loading-card{background:var(--boot-card);border-color:transparent}
+html[data-merchant] .business-loading-page .business-loading-card span{background:var(--boot-bar)}
+.merchant-shell[data-theme] .connection-state[role=status]{background:transparent;color:inherit;border:none}
+.business-loading-page,.app-pending{box-sizing:border-box;min-height:100dvh;display:flow-root}

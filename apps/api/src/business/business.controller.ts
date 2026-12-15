@@ -1,6 +1,7 @@
+import {BranchLocationInput} from "../location/location.dto";
 import {Body,Controller,Get,Inject,Param,Patch,Post,Req,UseGuards,ParseUUIDPipe,ValidationPipe} from '@nestjs/common';
-import {ApiBearerAuth,ApiTags,ApiProperty,ApiPropertyOptional,ApiBody} from '@nestjs/swagger';
-import {IsArray,ArrayMaxSize,ArrayMinSize,IsBoolean,IsEmail,IsIn,IsInt,IsISO8601,IsOptional,IsString,IsUUID,Length,Matches,Max,Min,ValidateNested} from 'class-validator';
+import {ApiParam,ApiCreatedResponse,ApiBearerAuth,ApiTags,ApiProperty,ApiPropertyOptional,ApiBody} from '@nestjs/swagger';
+import {IsArray,ArrayMaxSize,ArrayMinSize,Equals,IsBoolean,IsEmail,IsIn,IsInt,IsISO8601,IsOptional,IsString,IsUUID,Length,Matches,Max,Min,ValidateNested} from 'class-validator';
 import {Type} from 'class-transformer';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
@@ -8,11 +9,41 @@ import {ResourceGuard,RequireResource} from '../auth/resource.guard';
 import {RequireAccountType} from '../auth/account-type.policy';
 import {BusinessService} from './business.service';
 import type {VerifiedIdentity} from '../auth/identity.types';
+class LocatedBranch extends BranchLocationInput {
+ @ApiProperty({type:String}) @IsString() @Length(2,120) name!:string;
+ @ApiProperty({type:String}) @IsEmail() @Length(3,254) contactEmail!:string;
+}
+class ArchiveBranch {
+ @ApiProperty({type:Boolean}) @Equals(true) confirmed!:boolean;
+}
 class BranchInput{
  @ApiProperty({type:String}) @IsString() @Length(2,120) name!:string;
  @ApiPropertyOptional({type:String}) @IsOptional() @IsEmail() contactEmail?:string;
  @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Length(1,2000) address?:string;
  @ApiPropertyOptional({type:String}) @IsOptional() @Matches(/^[A-Za-z_]+\/[A-Za-z_]+(?:\/[A-Za-z_]+)?$/) timezone?:string;
+}
+class BranchPresentation {
+ @ApiProperty({type:String}) @IsIn(['profile','contact','cover','logo','photo1','photo2','photo3','photo4','photo5','photo6']) section!:string;
+ @ApiProperty({type:String}) @IsString() @Length(0,44000) value!:string;
+ @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Length(0,254) email?:string;
+ @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Matches(/^[a-zA-Z0-9_.]{0,30}$/) instagram?:string;
+ @ApiPropertyOptional({type:Number}) @IsOptional() @IsInt() @Min(1000) @Max(9999) year?:number;
+}
+class ServiceSetting {
+ @ApiProperty({type:String,enum:['service','product','package','event','ride','addons','delivery','loyalty','merchant_delivery']})
+ @IsIn(['service','product','package','event','ride','addons','delivery','loyalty','merchant_delivery']) key!:string;
+ @ApiProperty({type:Boolean}) @IsBoolean() enabled!:boolean;
+}
+class MenuSubmission {
+ @ApiProperty({type:String}) @IsUUID() requestKey!:string;
+ @ApiPropertyOptional({type:String}) @IsOptional() @IsUUID() id?:string;
+ @ApiProperty({type:String}) @IsString() @Length(2,160) name!:string;
+ @ApiProperty({type:String}) @IsIn(['product','service','package','event']) kind!:string;
+ @ApiProperty({type:String}) @IsString() @Length(1,50) category!:string;
+ @ApiProperty({type:String}) @IsString() @Length(0,4000) description!:string;
+ @ApiProperty({type:String}) @IsString() @Length(0,56000) @Matches(/^(?:data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+={0,2})?$/) photo!:string;
+ @ApiProperty({type:Number}) @IsInt() @Min(0) @Max(9007199254740991) priceMinor!:number;
+ @ApiProperty({type:Boolean}) @IsBoolean() published!:boolean;
 }
 class ItemInput{
  @ApiProperty({type:String}) @IsString() @Length(2,160) name!:string;
@@ -43,6 +74,9 @@ class OrderInput{
  @ApiProperty({type:String}) @IsString() @Length(1,255) customerSubject!:string;
  @ApiProperty({type:()=>[OrderLine]}) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>OrderLine) items!:OrderLine[];
 }
+class PickupProof {
+ @ApiProperty({type:String}) @Matches(/^[A-F0-9]{16}$/) code!:string;
+}
 class OrderTransition { @ApiProperty({enum:['accepted','preparing','ready','fulfilled','cancelled']}) @IsIn(['accepted','preparing','ready','fulfilled','cancelled']) status!:'accepted'|'preparing'|'ready'|'fulfilled'|'cancelled'; }
 class ReservationTransition { @ApiProperty({enum:['checked_in','completed','cancelled']}) @IsIn(['checked_in','completed','cancelled']) status!:'checked_in'|'completed'|'cancelled'; }
 type Request={identity:VerifiedIdentity};
@@ -52,11 +86,61 @@ type Request={identity:VerifiedIdentity};
 @RequireAccountType('business')
 export class BusinessController{
  constructor(@Inject(BusinessService)private readonly service:BusinessService){}
+ @Get('deleted-branches') @RequireResource('business','businessId','owner')
+ deletedBranches(@Req()r:Request,@Param('businessId')b:string){
+  return this.service.deletedBranches(r.identity.subject,b);
+ }
+ @Post('branches/:branchId/restore') @RequireResource('business','businessId','owner')
+ @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String})
+ restoreBranch(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string){
+  return this.service.restoreBranch(r.identity.subject,b,v);
+ }
+ @Post('branches/located') @RequireResource('business','businessId','owner','manager')
+ @ApiParam({name:'businessId',type:String}) @ApiBody({type:LocatedBranch})
+ located(@Req()r:Request,@Param('businessId')b:string,@Body(new ValidationPipe({expectedType:LocatedBranch,whitelist:true,forbidNonWhitelisted:true,transform:true}))input:LocatedBranch){
+  return this.service.createBranch(r.identity.subject,b,input);
+ }
+ @Post('branches/:branchId/archive') @RequireResource('business','businessId','owner')
+ @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String}) @ApiBody({type:ArchiveBranch})
+ archive(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:ArchiveBranch,whitelist:true,forbidNonWhitelisted:true,transform:true}))input:ArchiveBranch){
+  return this.service.archiveBranch(r.identity.subject,b,v,input.confirmed);
+ }
  @Post('branches') @RequireResource('business','businessId','owner','manager')
  @ApiBody({type:BranchInput})
  branch(@Req()r:Request,@Param('businessId')b:string,@Body(new ValidationPipe({expectedType:BranchInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:BranchInput){return this.service.createBranch(r.identity.subject,b,i);}
  @Get('branches') @RequireResource('business','businessId','owner','manager','staff')
  branches(@Req()r:Request,@Param('businessId')b:string){return this.service.branches(r.identity.subject,b);}
+ @Get('branches/:branchId/presentation') @RequireResource('business','businessId','owner','manager')
+ @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String})
+ presentation(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string){
+  return this.service.presentation(r.identity.subject,b,v);
+ }
+ @Patch('branches/:branchId/presentation') @RequireResource('business','businessId','owner','manager')
+ @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String})
+ @ApiBody({type:BranchPresentation})
+ savePresentation(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,
+ @Body(new ValidationPipe({expectedType:BranchPresentation,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:BranchPresentation){
+  return this.service.presentation(r.identity.subject,b,v,i);
+ }
+ @Get('branches/:branchId/services') @RequireResource('business','businessId','owner','manager','staff')
+ @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String})
+ services(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string){
+  return this.service.services(r.identity.subject,b,v);
+ }
+ @Patch('branches/:branchId/services') @RequireResource('business','businessId','owner','manager')
+ @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String})
+ @ApiBody({type:ServiceSetting})
+ updateService(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,
+ @Body(new ValidationPipe({expectedType:ServiceSetting,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:ServiceSetting){
+  return this.service.services(r.identity.subject,b,v,i);
+ }
+ @Post('branches/:branchId/menu') @RequireResource('business','businessId','owner','manager')
+ @ApiParam({name:'businessId',type:String}) @ApiParam({name:'branchId',type:String})
+ @ApiBody({type:MenuSubmission})
+ saveMenu(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,
+ @Body(new ValidationPipe({expectedType:MenuSubmission,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:MenuSubmission){
+  return this.service.saveMenu(r.identity.subject,b,v,i);
+ }
  @Post('branches/:branchId/catalogue') @RequireResource('business','businessId','owner','manager')
  @ApiBody({type:ItemInput})
  item(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:ItemInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:ItemInput){return this.service.createItem(r.identity.subject,b,v,i);}
@@ -80,6 +164,16 @@ export class BusinessController{
  placeOrder(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:OrderInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:OrderInput){return this.service.placeOrder(r.identity.subject,b,v,i);}
  @Get('branches/:branchId/orders') @RequireResource('business','businessId','owner','manager','staff')
  orders(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string){return this.service.orders(r.identity.subject,b,v);}
+ @Post('branches/:branchId/orders/:id/pickup') @RequireResource('business','businessId','owner','manager','staff')
+ @ApiParam({name:'businessId',type:String,format:'uuid'})
+ @ApiParam({name:'branchId',type:String,format:'uuid'})
+ @ApiParam({name:'id',type:String,format:'uuid'})
+ @ApiCreatedResponse({schema:{type:'object',required:['id','status'],properties:{id:{type:'string',format:'uuid'},status:{type:'string',enum:['fulfilled']}}}})
+ @ApiBody({type:PickupProof})
+ async pickup(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Param('id',new ParseUUIDPipe())id:string,@Body(new ValidationPipe({expectedType:PickupProof,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:PickupProof){
+  const order=await this.service.orderStatus(r.identity.subject,b,v,id,'fulfilled',i.code);
+  return {id:order.id,status:order.status};
+ }
  @Patch('branches/:branchId/orders/:id/status') @RequireResource('business','businessId','owner','manager','staff')
  @ApiBody({type:OrderTransition})
  orderStatus(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Param('id',new ParseUUIDPipe())id:string,@Body(new ValidationPipe({expectedType:OrderTransition,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:OrderTransition){return this.service.orderStatus(r.identity.subject,b,v,id,i.status);}

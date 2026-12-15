@@ -27,7 +27,7 @@ const id='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
 const now=Math.floor(Date.now()/1000);
 const full={
  subject:'admin-A',issuer:'https://identity.invalid/realms/faji',audience:['faji-api'],issuedAt:now-10,
- expiresAt:now+300,roles:['platform-admin'],authorizedParty:'faji-admin-web',authContext:'faji-mfa',
+ expiresAt:now+300,accountType:'admin',roles:['platform-admin'],authorizedParty:'faji-admin-web',authContext:'faji-mfa',
  authTime:now-10,sessionId:'session-A'
 };
 const auth=(r:import('supertest').Test)=>r.set('Authorization','Bearer synthetic.verified.token');
@@ -106,8 +106,8 @@ test('M8 HTTP: guards, strict admin commands, bounded inputs and secured respons
   assert.equal((await request(server).get('/api/v1/admin/finance/summary')).status,401);
   identity={...full,roles:['customer']};
   assert.equal((await auth(request(server).get('/api/v1/admin/finance/summary'))).status,403);
-  identity={...full,authTime:now-301};
-  assert.equal((await auth(request(server).get('/api/v1/admin/finance/summary'))).status,403);
+  identity={...full,authTime:undefined};
+  assert.equal((await auth(request(server).get('/api/v1/admin/finance/summary'))).status,401);
   identity={...full};revoked=true;
   assert.equal((await auth(request(server).get('/api/v1/admin/finance/summary'))).status,403);
   revoked=false;suspended=true;

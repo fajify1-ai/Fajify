@@ -224,6 +224,45 @@ class FajiAuthClient {
     bool useBearerOverride = false,
     bool requireCurrentSession = false,
   }) async {
+    final response = await _requestJson(
+      path,
+      body: body,
+      method: method,
+      authenticated: authenticated,
+      bearerOverride: bearerOverride,
+      useBearerOverride: useBearerOverride,
+      requireCurrentSession: requireCurrentSession,
+    );
+    if (response == null || response is Map<String, dynamic>) {
+      return response as Map<String, dynamic>?;
+    }
+    throw const FajiAuthException(
+      'The service returned an unexpected response. Please try again.',
+      kind: FajiAuthFailureKind.invalidResponse,
+    );
+  }
+
+  Future<Object?> requestData(
+    String path, {
+    Map<String, dynamic>? body,
+    String? method,
+    bool requireCurrentSession = false,
+  }) => _requestJson(
+        path,
+        body: body,
+        method: method,
+        requireCurrentSession: requireCurrentSession,
+      );
+
+  Future<Object?> _requestJson(
+    String path, {
+    Map<String, dynamic>? body,
+    String? method,
+    bool authenticated = true,
+    String? bearerOverride,
+    bool useBearerOverride = false,
+    bool requireCurrentSession = false,
+  }) async {
     final requestGeneration = _generation;
     final token = useBearerOverride
         ? bearerOverride
@@ -487,15 +526,10 @@ class FajiAuthClient {
         kind: FajiAuthFailureKind.invalidResponse,
       );
     }
-    if (decoded is! Map<String, dynamic>) {
-      throw const FajiAuthException(
-        'The service returned an unexpected response. Please try again.',
-        kind: FajiAuthFailureKind.invalidResponse,
-      );
+    if (decoded is Map<String, dynamic> && rotated != null) {
+      decoded['token'] = rotated;
     }
-    final data = decoded;
-    if (rotated != null) data['token'] = rotated;
-    return data;
+    return decoded;
   }
 
   void _authDiagnostic(

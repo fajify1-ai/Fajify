@@ -61,9 +61,9 @@ export class PlanningService {
    i.name,i.description,i.kind AS category,COALESCE(b.address,'') AS address,i.currency,i.price_minor::text AS "priceMinor",
    CASE WHEN i.kind='package' THEN p.pricing_model ELSE 'per_guest' END AS "pricingModel",
    (a.capacity-a.reserved) AS "availableSeats",a.starts_at AS "startsAt"
-   FROM business_catalogue i
+   FROM customer_catalogue i
    JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id AND b.active
-   JOIN business_onboarding m ON m.id=i.business_id AND m.status='approved'
+   JOIN active_businesses m ON m.id=i.business_id AND m.status='approved'
    JOIN business_availability a ON a.catalogue_id=i.id AND a.branch_id=i.branch_id AND a.business_id=i.business_id
    AND a.active AND a.starts_at>now() AND a.capacity-a.reserved >= $1
    LEFT JOIN business_public_packages p ON p.catalogue_id=i.id
@@ -83,7 +83,7 @@ export class PlanningService {
    AND (i.kind<>'package' OR (
      p.catalogue_id IS NOT NULL AND $1 BETWEEN p.min_guests AND p.max_guests
      AND EXISTS(SELECT 1 FROM business_package_components pc WHERE pc.package_id=i.id)
-     AND NOT EXISTS(SELECT 1 FROM business_package_components pc LEFT JOIN business_catalogue component
+     AND NOT EXISTS(SELECT 1 FROM business_package_components pc LEFT JOIN customer_catalogue component
        ON component.id=pc.component_id AND component.business_id=pc.business_id AND component.branch_id=pc.branch_id
        WHERE pc.package_id=i.id AND (component.id IS NULL OR NOT component.active OR NOT component.published OR component.kind='package' OR component.currency<>i.currency))
      AND NOT EXISTS (

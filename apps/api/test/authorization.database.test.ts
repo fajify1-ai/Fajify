@@ -33,7 +33,7 @@ async function seedReviewRequirements(subjectId:string,applications:string[]){
   }
  }
 }
-const subject='m2_'+randomUUID(),actor='admin_'+randomUUID(),liveSubject='m2_'+randomUUID(),signedSubject='m2_'+randomUUID();
+const subject='m2_'+randomUUID(),actor='admin_'+randomUUID(),liveSubject='m2_'+randomUUID(),signedSubject='m2_'+randomUUID(),applicationIds:string[]=[];
 before(async()=>{
  if(!enabled||!admin||!runtime)throw Error('M2 database integration requires explicitly disposable migration/runtime URLs');
  const {assertDisposable}=await import('../../../packages/database/scripts/disposable-target');
@@ -43,11 +43,14 @@ before(async()=>{
 after(async()=>{
  if(admin){
   await admin.query('DELETE FROM web_verification_documents WHERE subject=ANY($1::varchar[])',[[subject,actor,liveSubject,signedSubject]]);
+  await admin.query('DELETE FROM merchant_notification_events WHERE business_id IN (SELECT id FROM business_onboarding WHERE applicant_subject=ANY($1::varchar[]))',[[subject,actor,liveSubject,signedSubject]]);
   await admin.query('DELETE FROM account_kyc_documents WHERE identity_subject=ANY($1::varchar[])',[[subject,actor,liveSubject,signedSubject]]);
   await admin.query('DELETE FROM account_kyc_verifications WHERE identity_subject=ANY($1::varchar[])',[[subject,actor,liveSubject,signedSubject]]);
+  await admin.query('DELETE FROM merchant_notification_events WHERE account_subject=ANY($1::varchar[])',[[subject,actor,liveSubject,signedSubject]]);
   await admin.query('DELETE FROM identity_security_events WHERE actor_subject=ANY($1::varchar[])',[[subject,actor,liveSubject,signedSubject]]);
   await admin.query('DELETE FROM resource_memberships WHERE identity_subject=$1',[subject]);
-  await admin.query('DELETE FROM business_onboarding WHERE applicant_subject=$1',[subject]);
+  await admin.query('DELETE FROM merchant_notification_events WHERE business_id=ANY($1::uuid[])',[applicationIds]);
+  await admin.query('DELETE FROM business_onboarding WHERE id=ANY($1::uuid[])',[applicationIds]);
   await admin.query('DELETE FROM account_access WHERE identity_subject=ANY($1::varchar[])',[[subject,liveSubject,signedSubject]]);
   await admin.query('DELETE FROM user_profiles WHERE identity_subject=ANY($1::varchar[])',[[subject,liveSubject]]);
  }
@@ -59,6 +62,7 @@ test('unapproved identity denied then privileges remain scoped to verified resou
  const business=new BusinessApprovalService(runtime!);
  const registration=await business.apply(subject,'Fajify Scoped Fixture');
  const resource=registration.id;
+ applicationIds.push(resource);
  await seedReviewRequirements(subject,[resource]);
  assert.equal((await access.state(subject)).suspended,true);
  await assert.rejects(runtime!.query('CREATE TABLE m2_privilege_escape(id integer)'),{code:'42501'});
@@ -177,6 +181,7 @@ test('business application stays pending, approval creates only its own scoped o
  await access.setSuspended(actor,second,false);
  const first=await business.apply(applicant,'Fajify Synthetic Vendor');
  const other=await business.apply(second,'Fajify Separate Vendor');
+ applicationIds.push(first.id,other.id);
  try{
   assert.equal(first.status,'pending');
   assert.equal(await business.approvedMember(applicant,first.id,['owner']),false);
@@ -198,6 +203,8 @@ test('business application stays pending, approval creates only its own scoped o
  }finally{
   await admin!.query('DELETE FROM web_verification_documents WHERE application_id=ANY($1::uuid[])',[[first.id,other.id]]);
   await admin!.query('DELETE FROM resource_memberships WHERE resource_id=ANY($1::uuid[])',[[first.id,other.id]]);
+  await admin!.query('DELETE FROM merchant_notification_events WHERE business_id=ANY($1::uuid[])',[[first.id,other.id]]);
+  await admin!.query('DELETE FROM merchant_notification_events WHERE account_subject=ANY($1::varchar[])',[[applicant,second]]);
   await admin!.query('DELETE FROM business_onboarding WHERE id=ANY($1::uuid[])',[[first.id,other.id]]);
   await admin!.query('DELETE FROM account_kyc_documents WHERE identity_subject=$1',[applicant]);
   await admin!.query('DELETE FROM account_kyc_verifications WHERE identity_subject=$1',[applicant]);
@@ -216,6 +223,7 @@ test('actual Business workspace HTTP route allows pending and rejected owners bu
  const approved=await business.apply(first,'Approved Workspace');
  const rejected=await business.apply(first,'Rejected Workspace');
  const foreignWorkspace=await business.apply(foreign,'Foreign Workspace');
+ applicationIds.push(pending.id,approved.id,rejected.id,foreignWorkspace.id);
  await seedReviewRequirements(first,[approved.id]);
  await seedReviewRequirements(foreign,[foreignWorkspace.id]);
  await business.review(actor,approved.id,'approved');
@@ -254,6 +262,8 @@ test('actual Business workspace HTTP route allows pending and rejected owners bu
   await app.close();
    await admin!.query('DELETE FROM web_verification_documents WHERE application_id=ANY($1::uuid[])',[[pending.id,approved.id,rejected.id,foreignWorkspace.id]]);
    await admin!.query('DELETE FROM resource_memberships WHERE resource_id=ANY($1::uuid[])',[[pending.id,approved.id,rejected.id,foreignWorkspace.id]]);
+  await admin!.query('DELETE FROM merchant_notification_events WHERE business_id=ANY($1::uuid[])',[[pending.id,approved.id,rejected.id,foreignWorkspace.id]]);
+  await admin!.query('DELETE FROM merchant_notification_events WHERE account_subject=ANY($1::varchar[])',[[first,foreign]]);
    await admin!.query('DELETE FROM business_onboarding WHERE id=ANY($1::uuid[])',[[pending.id,approved.id,rejected.id,foreignWorkspace.id]]);
    await admin!.query('DELETE FROM account_kyc_documents WHERE identity_subject=ANY($1::varchar[])',[[first,foreign]]);
    await admin!.query('DELETE FROM account_kyc_verifications WHERE identity_subject=ANY($1::varchar[])',[[first,foreign]]);

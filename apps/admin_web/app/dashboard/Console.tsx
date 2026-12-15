@@ -1,5 +1,7 @@
 'use client';
 import {useCallback,useEffect,useMemo,useState} from 'react';
+import Link from 'next/link';
+import {ExternalLink} from 'lucide-react';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {
  Activity,
@@ -10,15 +12,11 @@ import {
  ChevronRight,
  Clock3,
  CreditCard,
- ExternalLink,
- FileCheck2,
- LockKeyhole,
  RefreshCw,
  ShieldCheck,
  TriangleAlert
 } from 'lucide-react';
 import {useForm,type UseFormRegisterReturn} from 'react-hook-form';
-import Link from 'next/link';
 import {
  Bar,
  BarChart,
@@ -39,6 +37,9 @@ import {Badge} from '../../components/ui/badge';
 import {Button} from '../../components/ui/button';
 import {Card,CardContent,CardDescription,CardHeader,CardTitle} from '../../components/ui/card';
 import {Checkbox} from '../../components/ui/checkbox';
+import MapSettings from '../../components/admin/MapSettings';
+import LocationReviews from '../../components/admin/LocationReviews';
+import {BusinessReviewDetails,approvalRequirements} from '../../components/admin/BusinessReviewDetails';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '../../components/ui/dialog';
 import {Skeleton} from '../../components/ui/skeleton';
 import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuLabel,DropdownMenuSeparator,DropdownMenuTrigger} from '../../components/ui/dropdown-menu';
@@ -54,24 +55,6 @@ type Acknowledgement={acknowledged:boolean};
 const acknowledgementSchema=z.object({
  acknowledged:z.boolean().refine(value=>value,'Please confirm that you have reviewed the request.')
 });
-
-async function request<T>(path:string,body?:unknown):Promise<T>{
- const response=await fetch('/api/platform/'+path,{
-  method:body===undefined?'GET':'POST',
-  credentials:'same-origin',
-  cache:'no-store',
-  headers:{'content-type':'application/json'},
-  ...(body===undefined?{}:{body:JSON.stringify(body)})
- });
- const text=await response.text();
- let result:unknown;
- try{result=text?JSON.parse(text):null;}catch{throw new Error('The administration service returned an invalid response.');}
- if(!response.ok){
-  const message=result&&typeof result==='object'&&'message'in result&&typeof result.message==='string'?result.message:`Request failed (${response.status}).`;
-  throw new Error(message);
- }
- return result as T;
-}
 
 function formatMoney(amountMinor:string,currency:string){
  const amount=Number(amountMinor)/100;
@@ -169,24 +152,18 @@ function QueueChart({applications}:{applications:Application[]}){
  </Card>;
 }
 
-function DetailValue({value}:{value:unknown}){
- if(value===null||value===undefined||value==='')return <span className="text-muted-foreground">Not provided</span>;
- if(typeof value==='object')return <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/70 p-3 text-xs leading-5">{JSON.stringify(value,null,2)}</pre>;
- return <span className="break-words">{String(value)}</span>;
-}
-
 export default function Console(){
  const [activeView,setActiveView]=useState<AdminView>('overview');
  const [canManageAdmins,setCanManageAdmins]=useState(false);
  const [managerSubject,setManagerSubject]=useState<string|null>(null);
  const [accessManagerError,setAccessManagerError]=useState<string|null>(null);
  const [applications,setApplications]=useState<QueueState<Application>>({items:[],nextOffset:null,loading:true,loadingMore:false,error:null});
+ const [applicationMode,setApplicationMode]=useState<'pending'|'history'>('pending');
+ const [applicationHistory,setApplicationHistory]=useState<QueueState<Application>>({items:[],nextOffset:null,loading:false,loadingMore:false,error:null});
  const [payments,setPayments]=useState<QueueState<Payment>>({items:[],nextOffset:null,loading:true,loadingMore:false,error:null});
  const [selectedApplication,setSelectedApplication]=useState<{row:Application;detail:ApplicationDetails|null;loading:boolean;error:string|null}|null>(null);
- const selectedCanApprove=Boolean(selectedApplication?.detail?.accountKycStatus==='verified'&&
-  selectedApplication.detail.verificationDocuments.some(document=>document.documentType==='business_registration')&&
-  selectedApplication.detail.verificationDocuments.some(document=>document.documentType==='business_photo'));
- const [reviewAction,setReviewAction]=useState<{application:Application;decision:Decision}|null>(null);
+ const selectedCanApprove=!!selectedApplication?.detail&&approvalRequirements(selectedApplication.detail).every(item=>item.met);
+ const [reviewAction,setReviewAction]=useState<{application:Application;decision:Decision;reviewRevision:number}|null>(null);
  const [reviewReason,setReviewReason]=useState('');
  const [paymentAction,setPaymentAction]=useState<{payment:Payment;outcome:SimulationOutcome}|null>(null);
  const [busy,setBusy]=useState<string|null>(null);
@@ -206,7 +183,7 @@ export default function Console(){
  const refreshApplications=useCallback(async()=>{
   setApplications(current=>({...current,loading:true,error:null}));
   try{
-   const result=await request<Page<Application>>('admin/governance/approvals?limit=50&offset=0');
+   const result=await adminRequest<Page<Application>>('admin/governance/approvals?limit=50&offset=0');
    setApplications({items:result.items,nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null});
   }catch(error){
    const message=error instanceof Error?error.message:'Unable to load business applications.';
@@ -214,10 +191,20 @@ export default function Console(){
   }
  },[]);
 
+ const refreshApplicationHistory=useCallback(async()=>{
+  setApplicationHistory(current=>({...current,loading:true,error:null}));
+  try{
+   const result=await adminRequest<Page<Application>>('admin/governance/approvals/history?limit=50&offset=0');
+   setApplicationHistory({items:result.items,nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null});
+  }catch(error){
+   setApplicationHistory(current=>({...current,loading:false,error:error instanceof Error?error.message:'Unable to load application history.'}));
+  }
+ },[]);
+
  const refreshPayments=useCallback(async()=>{
   setPayments(current=>({...current,loading:true,error:null}));
   try{
-   const result=await request<Page<Payment>>('admin/finance/simulations?limit=50&offset=0');
+   const result=await adminRequest<Page<Payment>>('admin/finance/simulations?limit=50&offset=0');
    setPayments({items:result.items,nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null});
   }catch(error){
    const message=error instanceof Error?error.message:'Unable to load simulated payments.';
@@ -226,13 +213,26 @@ export default function Console(){
  },[]);
 
  useEffect(()=>{void refreshApplications();void refreshPayments();},[refreshApplications,refreshPayments]);
+ useEffect(()=>{if(applicationMode==='history'&&!applicationHistory.items.length&&!applicationHistory.loading)void refreshApplicationHistory();},[applicationMode,applicationHistory.items.length,applicationHistory.loading,refreshApplicationHistory]);
+
+ async function loadMoreApplicationHistory(){
+  const offset=applicationHistory.nextOffset;
+  if(offset===null||applicationHistory.loadingMore)return;
+  setApplicationHistory(current=>({...current,loadingMore:true,error:null}));
+  try{
+   const result=await adminRequest<Page<Application>>(`admin/governance/approvals/history?limit=50&offset=${offset}`);
+   setApplicationHistory(current=>({items:appendUnique(current.items,result.items),nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null}));
+  }catch(error){
+   setApplicationHistory(current=>({...current,loadingMore:false,error:error instanceof Error?error.message:'Unable to load more application history.'}));
+  }
+ }
 
  async function loadMoreApplications(){
   const offset=applications.nextOffset;
   if(offset===null||applications.loadingMore)return;
   setApplications(current=>({...current,loadingMore:true,error:null}));
   try{
-   const result=await request<Page<Application>>(`admin/governance/approvals?limit=50&offset=${offset}`);
+   const result=await adminRequest<Page<Application>>(`admin/governance/approvals?limit=50&offset=${offset}`);
    setApplications(current=>({items:appendUnique(current.items,result.items),nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null}));
   }catch(error){
    setApplications(current=>({...current,loadingMore:false,error:error instanceof Error?error.message:'Unable to load more applications.'}));
@@ -244,7 +244,7 @@ export default function Console(){
   if(offset===null||payments.loadingMore)return;
   setPayments(current=>({...current,loadingMore:true,error:null}));
   try{
-   const result=await request<Page<Payment>>(`admin/finance/simulations?limit=50&offset=${offset}`);
+   const result=await adminRequest<Page<Payment>>(`admin/finance/simulations?limit=50&offset=${offset}`);
    setPayments(current=>({items:appendUnique(current.items,result.items),nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null}));
   }catch(error){
    setPayments(current=>({...current,loadingMore:false,error:error instanceof Error?error.message:'Unable to load more payment simulations.'}));
@@ -254,7 +254,7 @@ export default function Console(){
  async function inspect(application:Application){
   setSelectedApplication({row:application,detail:null,loading:true,error:null});
   try{
-   const detail=await request<ApplicationDetails>(`admin/governance/approvals/${application.id}`);
+   const detail=await adminRequest<ApplicationDetails>(`admin/governance/approvals/${application.id}`);
    setSelectedApplication(current=>current?.row.id===application.id?{row:application,detail,loading:false,error:null}:current);
   }catch(error){
    setSelectedApplication(current=>current?.row.id===application.id?{...current,loading:false,error:error instanceof Error?error.message:'Unable to inspect this application.'}:current);
@@ -262,7 +262,8 @@ export default function Console(){
  }
 
  function openReview(application:Application,decision:Decision){
-  setReviewAction({application,decision});
+  if(!selectedApplication?.detail)return;
+  setReviewAction({application,decision,reviewRevision:selectedApplication.detail.reviewRevision});
   setReviewReason('');
   decisionForm.reset({acknowledged:false});
  }
@@ -273,7 +274,7 @@ export default function Console(){
   setBusy(application.id);
   try{
    if(decision==='rejected'&&reviewReason.trim().length<8)throw new Error('Provide a rejection reason of at least 8 characters.');
-   await request(`business/onboarding/${application.id}/review`,{decision,...(decision==='rejected'?{reason:reviewReason.trim()}: {})});
+   await adminRequest(`business/onboarding/${application.id}/review`,{decision,reviewRevision:reviewAction.reviewRevision,...(reviewReason.trim()?{reason:reviewReason.trim()}: {})});
    toast.success(decision==='approved'?'Business application approved.':'Business application rejected.');
    setReviewAction(null);
    setSelectedApplication(null);
@@ -295,7 +296,7 @@ export default function Console(){
   const {payment,outcome}=paymentAction;
   setBusy(payment.id);
   try{
-   await request(`admin/finance/payments/${payment.id}/simulation`,{outcome});
+   await adminRequest(`admin/finance/payments/${payment.id}/simulation`,{outcome});
    toast.success(`Simulation outcome recorded: ${outcome}. No money moved.`);
    setPaymentAction(null);
    await refreshPayments();
@@ -362,9 +363,18 @@ export default function Console(){
    <p className="sr-only" aria-live="polite">{activitySummary} operational records loaded.</p>
   </div>}
 
-  {activeView==='applications'&&<QueueSection title="Business application queue" description="Applications returned by the platform review endpoint. Decisions are recorded individually and require explicit confirmation." loading={applications.loading} error={applications.error} onRetry={()=>void refreshApplications()} onLoadMore={loadMoreApplications} loadingMore={applications.loadingMore} hasMore={applications.nextOffset!==null} loadedCount={applications.items.length}>
-   <DataTable rows={applications.items} columns={applicationColumns} rowKey={row=>row.id} searchText={row=>`${row.displayName} ${row.id} ${row.status}`} emptyTitle="No business applications awaiting review" emptyDescription="New submissions will appear here when the governance service returns them." filter={{label:'Filter by status',options:[...new Set(applications.items.map(row=>row.status))].map(status=>({label:capitalize(status),value:status})),getValue:row=>row.status}} actions={row=><Button type="button" size="sm" variant="outline" onClick={()=>void inspect(row)}>Review<ChevronRight className="size-3.5"/></Button>}/>
-  </QueueSection>}
+  {activeView==='applications'&&<LocationReviews/>}
+  {activeView==='applications'&&<>
+   <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Business approvals view">
+    <Button type="button" size="sm" variant={applicationMode==='pending'?'default':'outline'} onClick={()=>setApplicationMode('pending')}>Pending queue</Button>
+    <Button type="button" size="sm" variant={applicationMode==='history'?'default':'outline'} onClick={()=>setApplicationMode('history')}>Activity history</Button>
+   </div>
+   {applicationMode==='pending'?<QueueSection title="Business application queue" description="Applications returned by the platform review endpoint. Decisions are recorded individually and require explicit confirmation." loading={applications.loading} error={applications.error} onRetry={()=>void refreshApplications()} onLoadMore={loadMoreApplications} loadingMore={applications.loadingMore} hasMore={applications.nextOffset!==null} loadedCount={applications.items.length}>
+    <DataTable rows={applications.items} columns={applicationColumns} rowKey={row=>row.id} searchText={row=>`${row.displayName} ${row.id} ${row.status}`} emptyTitle="No business applications awaiting review" emptyDescription="New submissions will appear here when the governance service returns them." filter={{label:'Filter by status',options:[...new Set(applications.items.map(row=>row.status))].map(status=>({label:capitalize(status),value:status})),getValue:row=>row.status}} actions={row=><Button type="button" size="sm" variant="outline" onClick={()=>void inspect(row)}>Review<ChevronRight className="size-3.5"/></Button>}/>
+   </QueueSection>:<QueueSection title="Business application activity history" description="Current application states and stored prior review decisions. Historical approvals are not the current business authorization status." loading={applicationHistory.loading} error={applicationHistory.error} onRetry={()=>void refreshApplicationHistory()} onLoadMore={loadMoreApplicationHistory} loadingMore={applicationHistory.loadingMore} hasMore={applicationHistory.nextOffset!==null} loadedCount={applicationHistory.items.length}>
+    <DataTable<Application> rows={applicationHistory.items} columns={[{id:'displayName',header:'Business',cell:(row:Application)=><span className="font-semibold">{row.displayName}</span>},{id:'status',header:'Current status',cell:(row:Application)=><StatusBadge status={row.status}/>},{id:'createdAt',header:'Submitted',cell:(row:Application)=>formatDate(row.createdAt,{dateStyle:'medium',timeStyle:'short'})},{id:'id',header:'Reference',cell:(row:Application)=><span className="font-mono text-xs">{row.id}</span>}]} rowKey={row=>row.id} searchText={row=>`${row.displayName} ${row.id} ${row.status}`} emptyTitle="No application history" emptyDescription="Completed and submitted application events will appear here." actions={row=><Button type="button" size="sm" variant="outline" onClick={()=>void inspect(row)}>View<ChevronRight className="size-3.5"/></Button>}/>
+   </QueueSection>}
+  </>}
 
   {activeView==='payments'&&<QueueSection title="Pending payment simulations" description="Synthetic outcomes are for acceptance and testing only. No provider is contacted and no real money moves." loading={payments.loading} error={payments.error} onRetry={()=>void refreshPayments()} onLoadMore={loadMorePayments} loadingMore={payments.loadingMore} hasMore={payments.nextOffset!==null} loadedCount={payments.items.length}>
    <div className="mb-4 flex gap-3 rounded-xl border border-warning-foreground/15 bg-warning p-4 text-sm text-warning-foreground">
@@ -376,41 +386,20 @@ export default function Console(){
 
   {isBackendView(activeView)&&<AdminBackendViews view={activeView}/>}
   {activeView==='access'&&canManageAdmins&&<AdminAccessWorkspace managerSubject={managerSubject}/>}
-  {activeView==='settings'&&<ComingSoon onBack={()=>setActiveView('overview')}/>}
+  {activeView==='settings'&&<MapSettings/>}
 
   <Dialog open={selectedApplication!==null} onOpenChange={open=>{if(!open)setSelectedApplication(null);}}>
-   <DialogContent className="max-w-2xl">
-    <DialogHeader>
-     <div className="mb-1 flex items-center gap-2"><Badge variant="outline"><FileCheck2 className="size-3.5"/>Governance review</Badge>{selectedApplication?.detail&&<StatusBadge status={selectedApplication.detail.status}/>}</div>
+   <DialogContent className="flex flex-col gap-4 overflow-hidden sm:max-w-4xl">
+    <DialogHeader className="shrink-0 pr-7">
+     <div className="mb-1 flex items-center gap-2">{selectedApplication?.detail&&<StatusBadge status={selectedApplication.detail.status}/>}</div>
      <DialogTitle>{selectedApplication?.detail?.displayName??selectedApplication?.row.displayName??'Business application'}</DialogTitle>
      <DialogDescription>Review the submitted information before recording a decision.</DialogDescription>
     </DialogHeader>
-    {selectedApplication?.loading?<div className="mt-5 space-y-3"><Skeleton className="h-5 w-48"/><Skeleton className="h-24 w-full"/><Skeleton className="h-24 w-full"/></div>:selectedApplication?.error?<div role="alert" className="mt-5"><QueueError message={selectedApplication.error} onRetry={()=>void inspect(selectedApplication.row)}/></div>:selectedApplication?.detail&&<div className="mt-5 space-y-5">
-     <div className="grid grid-cols-1 gap-3 rounded-xl border bg-muted/30 p-4 sm:grid-cols-2">
-      <DetailField label="Submitted" value={formatDate(selectedApplication.detail.submittedAt??selectedApplication.detail.createdAt,{dateStyle:'long',timeStyle:'short'})}/>
-      <DetailField label="Application ID" value={selectedApplication.detail.id} mono/>
-      <DetailField label="Review status" value={capitalize(selectedApplication.detail.status)}/>
-      <DetailField label="Account KYC" value={capitalize(selectedApplication.detail.accountKycStatus)}/>
-      {selectedApplication.detail.reviewReason&&<DetailField label="Previous review reason" value={selectedApplication.detail.reviewReason}/>}
-     </div>
-     <section>
-      <h3 className="mb-3 text-sm font-semibold">Submitted application details</h3>
-      {selectedApplication.detail.application?Object.entries(selectedApplication.detail.application).length?
-       <dl className="grid grid-cols-1 gap-3 rounded-xl border p-4 sm:grid-cols-2">
-        {Object.entries(selectedApplication.detail.application).map(([key,value])=><div key={key} className="min-w-0 space-y-1.5">
-         <dt className="text-xs font-medium capitalize text-muted-foreground">{humanize(key)}</dt>
-         <dd className="m-0 text-sm"><DetailValue value={value}/></dd>
-        </div>)}
-       </dl>:<EmptyDetails/>:<EmptyDetails/>}
-     </section>
-     <section>
-      <h3 className="mb-3 text-sm font-semibold">Business verification evidence</h3>
-      {selectedApplication.detail.verificationDocuments.length===0?<EmptyDetails/>:<div className="space-y-2">{selectedApplication.detail.verificationDocuments.map(file=><div key={file.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"><span>{humanize(file.documentType)} · {file.name} · {file.mime}</span><Button type="button" size="sm" variant="outline" onClick={async()=>{try{const fileData=await request<{name:string;mime:string;base64:string}>(`admin/governance/approvals/${selectedApplication.detail!.id}/documents/${file.id}`);const bytes=Uint8Array.from(atob(fileData.base64),value=>value.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));const anchor=document.createElement('a');anchor.href=url;anchor.download=fileData.name;anchor.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){toast.error(error instanceof Error?error.message:'Unable to retrieve the verification file.');}}}>Download for review</Button></div>)}</div>}
-     </section>
+    {selectedApplication?.loading?<div className="mt-5 space-y-3"><Skeleton className="h-5 w-48"/><Skeleton className="h-24 w-full"/><Skeleton className="h-24 w-full"/></div>:selectedApplication?.error?<div role="alert" className="mt-5"><QueueError message={selectedApplication.error} onRetry={()=>void inspect(selectedApplication.row)}/></div>:selectedApplication?.detail&&<div data-review-body role="region" aria-label="Application details" tabIndex={0} className="min-h-0 space-y-5 overflow-y-auto pr-2">
+     <BusinessReviewDetails key={selectedApplication.detail.id} detail={selectedApplication.detail} retrieve={id=>adminRequest(`admin/governance/approvals/${selectedApplication.detail!.id}/documents/${id}`)}/>
      {selectedApplication.detail.status==='pending'&&<div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
-      <Button type="button" variant="outline" onClick={()=>openReview(selectedApplication.row,'rejected')}>Reject application</Button>
+      <Button type="button" variant="outline" onClick={()=>openReview(selectedApplication.row,'rejected')}>Request corrections</Button>
       <Button type="button" disabled={!selectedCanApprove} onClick={()=>openReview(selectedApplication.row,'approved')}><CheckCircle2 className="size-4"/>Approve business</Button>
-      {!selectedCanApprove&&<p role="status" className="self-center text-sm text-muted-foreground">Approval requires verified account KYC, a business registration document, and at least one business photo.</p>}
      </div>}
     </div>}
    </DialogContent>
@@ -420,11 +409,11 @@ export default function Console(){
    <DialogContent>
     <DialogHeader>
      <div className={cn('mb-1 grid size-10 place-items-center rounded-xl',reviewAction?.decision==='approved'?'bg-success text-success-foreground':'bg-accent text-accent-foreground')}>{reviewAction?.decision==='approved'?<CheckCircle2 className="size-5"/>:<TriangleAlert className="size-5"/>}</div>
-     <DialogTitle>{reviewAction?.decision==='approved'?'Approve this business?':'Reject this application?'}</DialogTitle>
+     <DialogTitle>{reviewAction?.decision==='approved'?'Approve this business?':'Request corrections for this application?'}</DialogTitle>
      <DialogDescription>{reviewAction?.application.displayName} will be recorded as {reviewAction?.decision}. The API retains its existing platform-admin authorization and review safeguards.</DialogDescription>
     </DialogHeader>
     <form className="mt-5 space-y-5" onSubmit={decisionForm.handleSubmit(submitReview)}>
-     {reviewAction?.decision==='rejected'&&<label className="block text-sm">Reason for rejection<textarea className="mt-1 min-h-24 w-full rounded-md border bg-background p-2" required minLength={8} maxLength={500} value={reviewReason} onChange={event=>setReviewReason(event.target.value)} /></label>}
+     <label className="block text-sm">{reviewAction?.decision==='rejected'?'Corrections required':'Review notes (optional, visible to applicant)'}<textarea className="mt-1 min-h-24 w-full rounded-md border bg-background p-2" required={reviewAction?.decision==='rejected'} minLength={8} maxLength={500} value={reviewReason} onChange={event=>setReviewReason(event.target.value)} /></label>
      <AcknowledgementControl register={decisionForm.register('acknowledged')} error={decisionForm.formState.errors.acknowledged?.message} text="I have reviewed the submitted application and confirm this decision."/>
      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
       <Button type="button" variant="outline" disabled={!!busy} onClick={()=>setReviewAction(null)}>Cancel</Button>
@@ -461,10 +450,6 @@ function appendUnique<T extends {id:string}>(current:T[],incoming:T[]){
 
 function capitalize(value:string){
  return value.length?value[0].toLocaleUpperCase()+value.slice(1).replaceAll('_',' '):value;
-}
-
-function humanize(value:string){
- return value.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replaceAll('_',' ').replace(/^\w/,character=>character.toLocaleUpperCase());
 }
 
 function QueueLink({icon:Icon,label,detail,loading,error,onClick}:{icon:typeof Building2;label:string;detail:string;loading:boolean;error:boolean;onClick:()=>void}){
@@ -535,18 +520,6 @@ function AcknowledgementControl({register,error,text}:{
  </div>;
 }
 
-function DetailField({label,value,mono=false}:{label:string;value:string;mono?:boolean}){
- return <div className="min-w-0"><p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p><p className={cn('mt-1 break-words text-sm font-medium',mono&&'font-mono text-xs')}>{value}</p></div>;
-}
-
-function EmptyDetails(){
- return <div className="rounded-xl border border-dashed bg-muted/20 p-5 text-center">
-  <LockKeyhole className="mx-auto size-5 text-muted-foreground"/>
-  <p className="mt-2 text-sm font-medium">No application snapshot is available</p>
-  <p className="mt-1 text-xs text-muted-foreground">The API did not return a complete submitted application for this record.</p>
- </div>;
-}
-
 function PaymentActions({onChoose}:{onChoose:(outcome:SimulationOutcome)=>void}){
  return <DropdownMenu>
   <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm">Record outcome<ChevronRight className="size-3.5"/></Button></DropdownMenuTrigger>
@@ -558,23 +531,6 @@ function PaymentActions({onChoose}:{onChoose:(outcome:SimulationOutcome)=>void})
    <DropdownMenuItem onSelect={()=>onChoose('cancelled')}><ArrowUpRight className="size-4 text-muted-foreground"/>Cancel simulation</DropdownMenuItem>
   </DropdownMenuContent>
  </DropdownMenu>;
-}
-
-function ComingSoon({onBack}:{onBack:()=>void}){
- return <Card className="mx-auto max-w-3xl border-dashed">
-  <CardContent className="grid min-h-[360px] place-items-center p-8 text-center">
-   <div className="max-w-lg">
-    <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-accent text-primary"><ShieldCheck className="size-6"/></span>
-    <Badge variant="outline" className="mt-5">Backend not connected</Badge>
-    <h2 className="mt-3 text-xl font-semibold">Platform settings</h2>
-    <p className="mt-2 text-sm leading-6 text-muted-foreground">Global settings do not have a connected administration API yet. This view will remain unavailable until scoped and audited backend workflows are implemented.</p>
-    <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
-     <Button type="button" variant="outline" onClick={onBack}>Back to overview</Button>
-     <Link href="/account-security" className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:brightness-95">Open account security<ExternalLink className="size-4"/></Link>
-    </div>
-   </div>
-  </CardContent>
- </Card>;
 }
 
 function isBackendView(view:AdminView):view is Exclude<AdminView,'overview'|'applications'|'payments'|'access'|'settings'>{

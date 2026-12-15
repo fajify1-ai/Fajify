@@ -27,7 +27,7 @@ export class RideFinanceService {
    if(!ride.rows[0]||ride.rows[0].customer_subject!==subject)throw new NotFoundException();
    if(ride.rows[0].status!=='completed'||BigInt(ride.rows[0].gross_minor)<1n)throw new ConflictException('Trip not payable');
    if(ride.rows[0].payment_intent_id)return {rideId,paymentIntentId:ride.rows[0].payment_intent_id,replayed:true};
-   const active=await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[business]);
+   const active=await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business]);
    if(!active.rowCount)throw new ConflictException('Ride operator finance account unavailable');
    const policy=await this.ledger.policy(c,business);
    // The ride tariff owns commission. M5 must not charge it a second time.

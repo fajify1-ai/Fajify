@@ -1,18 +1,279 @@
 'use client';
-import type {CSSProperties} from 'react';
-import {SignOut} from '@faji/web-auth/form';
-type Destination='Reservations'|'Orders'|'Packages'|'QR';
-type Service={id:string;name:string;tagline:string;color:string;destination?:Destination;action?:string;metrics:[string,string]};
-const services:Service[]=[
- {id:'reservations',name:'Table & Seat Reservations',tagline:'Let customers book in advance',color:'#FA3F38',destination:'Reservations',action:'Manage reservations',metrics:['This month','Avg. value']},
- {id:'ordering',name:'In-Venue Ordering',tagline:'Table-side digital ordering',color:'#F59E0B',destination:'Orders',action:'Manage orders',metrics:['Orders/week','Via ordering']},
- {id:'tickets',name:'Event Tickets',tagline:'Sell tickets right on fajify',color:'#8B5CF6',destination:'Packages',action:'Configure events',metrics:['Sold/season','Last event']},
- {id:'delivery',name:'Delivery & Takeout',tagline:'Reach customers beyond your walls',color:'#22C55E',metrics:['Orders/week','Avg. value']},
- {id:'ride',name:'fajify Ride Integration',tagline:'Guests arrive, stress-free',color:'#3B82F6',metrics:['Rides/month','Ride revenue']},
- {id:'loyalty',name:'Loyalty & Rewards',tagline:'Keep them coming back',color:'#F97316',metrics:['Members','Points redeemed']},
- {id:'packages',name:'Curated Date Packages',tagline:'Offer unforgettable experiences',color:'#EC4899',destination:'Packages',action:'Configure packages',metrics:['Sold/month','Avg. value']},
- {id:'gifting',name:'Gifting & Add-ons',tagline:'The little extras that delight',color:'#14B8A6',metrics:['Add-ons/month','Add-on revenue']},
+import { useState, type CSSProperties } from 'react';
+import { SignOut } from '@faji/web-auth/form';
+import { platform } from '@faji/web-ui/client';
+import { useScoped } from './workspace';
+import { BusinessState } from './BusinessLoading';
+type Destination = 'Reservations' | 'Orders' | 'Packages' | 'QR';
+type Stats = {
+  bookings: number;
+  orders: number;
+  tickets: number;
+  packages: number;
+  rides: number;
+  extras: number;
+};
+type Settings = Stats & {
+  name: string;
+  merchant_delivery?:boolean;
+  paused: string[];
+  requested: string[];
+  listings: Record<string, number> | null;
+};
+type Tool = {
+  id: string;
+  name: string;
+  description: string;
+  color: string;
+  metric?: keyof Stats;
+  label?: string;
+  tab?: Destination;
+};
+const tools: Tool[] = [
+  {
+    id: 'service',
+    name: 'Table & Seat Reservations',
+    description: 'Let guests book in advance',
+    color: '#fa3f38',
+    metric: 'bookings',
+    label: 'Bookings · 30 days',
+    tab: 'Reservations',
+  },
+  {
+    id: 'product',
+    name: 'In-Venue Ordering',
+    description: 'Accept customer orders for pickup',
+    color: '#f59e0b',
+    metric: 'orders',
+    label: 'Orders · 7 days',
+    tab: 'Orders',
+  },
+  {
+    id: 'event',
+    name: 'Event Tickets',
+    description: 'Sell tickets for scheduled events',
+    color: '#9868ff',
+    metric: 'tickets',
+    label: 'Tickets issued',
+    tab: 'Packages',
+  },
+  {
+    id:'merchant_delivery',name:'Deliver with your own team',
+    description:'Offer delivery at no extra charge. Your team handles delivery and verifies the recipient code.',
+    color:'#13865d',metric:'orders',label:'All orders this week',tab:'Orders',
+  },
+  {
+    id: 'delivery',
+    name: 'Platform courier access',
+    description: 'Request delivery access. Pickup uses In-Venue Ordering.',
+    color: '#22c55e',
+  },
+  {
+    id: 'ride',
+    name: 'Fajify Ride Integration',
+    description: 'Let customers link rides to reservations',
+    color: '#438bff',
+    metric: 'rides',
+    label: 'Active ride links',
+  },
+  {
+    id: 'loyalty',
+    name: 'Loyalty & Rewards',
+    description: 'Register interest in rewards for returning guests',
+    color: '#f97316',
+  },
+  {
+    id: 'package',
+    name: 'Curated Date Packages',
+    description: 'Offer bookable experiences with available components',
+    color: '#ec4899',
+    metric: 'packages',
+    label: 'Package bookings',
+    tab: 'Packages',
+  },
+  {
+    id: 'addons',
+    name: 'Package Add-ons',
+    description: 'Include optional extras in customer package quotes',
+    color: '#14b8a6',
+    metric: 'extras',
+    label: 'Configured extras',
+    tab: 'Packages',
+  },
 ];
-export default function ServicesView({businessName,onTab,signInHref}:{businessName:string;onTab:(tab:Destination)=>void;signInHref:"/login"|"/business/login"}){
- return <section className="services-page"><article className="services-summary"><div><p>FAJIFY BUSINESS SUITE</p><h2>8 business tools</h2><small>Explore services for {businessName}. Activation status is not available yet.</small></div><span aria-hidden="true">★</span></article>{services.map(service=><article key={service.id} className={'service-card'+(service.destination?' has-tool':'')} style={{'--service-color':service.color} as CSSProperties}><header><div><h2>{service.name}</h2><p>{service.tagline}</p></div><span className="service-status">{service.destination?'Manage':'Unavailable'}</span></header><div className="service-body">{service.destination?<><div className="service-metrics">{service.metrics.map(metric=><div key={metric}><small>{metric}</small><strong aria-label={metric+': unavailable'}>—</strong></div>)}</div><button onClick={()=>onTab(service.destination!)}>{service.action} →</button>{service.id==='tickets'&&<button onClick={()=>onTab('QR')}>Redeem server-issued ticket →</button>}</>:<p className="service-unavailable">Service activation is not available yet.</p>}</div></article>)}<div className="service-signout"><SignOut signInHref={signInHref}/></div></section>;
+export default function ServicesView({
+  branch,
+  editable,
+  businessName,
+  onTab,
+  signInHref,
+}: {
+  branch: string;
+  editable: boolean;
+  businessName: string;
+  onTab: (tab: Destination) => void;
+  signInHref: '/login' | '/business/login';
+}) {
+  const path = branch + '/services';
+  const resource = useScoped<Settings>(branch ? path : null);
+  const [saved, setSaved] = useState<Settings>();
+  const [busy, setBusy] = useState('');
+  const [changed, setChanged] = useState('');
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const data = saved ?? resource.data;
+  async function change(tool: Tool, enabled: boolean) {
+    if (busy || !editable) return;
+    setBusy(tool.id);
+    setChanged(tool.id);
+    setNotice('');
+    setError('');
+    try {
+      setSaved(
+        await platform<Settings>(path, { key: tool.id, enabled }, 'PATCH'),
+      );
+      setNotice(
+        tool.name +
+          (tool.metric
+            ? enabled
+              ? ' enabled.'
+              : ' paused.'
+            : enabled
+              ? ' requested for admin review.'
+              : ' request withdrawn.'),
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to save. Try again.');
+    } finally {
+      setBusy('');
+    }
+  }
+  return (
+    <section className="services-page">
+      {!branch ? (
+        <p>Select a branch to view services.</p>
+      ) : (
+        <BusinessState
+          loading={resource.loading}
+          error={resource.error}
+          retry={resource.reload}
+        >
+          {data && (
+            <>
+              <article className="services-summary">
+                <div>
+                  <p>FAJIFY BUSINESS SUITE</p>
+                  <h2>
+                    {
+                      tools.filter(
+                        (t) => t.id==='merchant_delivery'?data.merchant_delivery:t.metric && !data.paused.includes(t.id),
+                      ).length
+                    }{' '}
+                    of {tools.length} active
+                  </h2>
+                  <small>
+                    {data.name || businessName} ·{' '}
+                    {editable
+                      ? 'Pausing affects new customer activity. Existing orders and bookings remain available.'
+                      : 'Only owners and managers of approved businesses can change services.'}
+                  </small>
+                </div>
+                <span aria-hidden="true">★</span>
+              </article>
+              {tools.map((t) => {
+                const active = t.id==='merchant_delivery'?!!data.merchant_delivery:t.metric
+                  ? !data.paused.includes(t.id)
+                  : data.requested.includes(t.id);
+                const pending = busy === t.id;
+                return (
+                  <article
+                    key={t.id}
+                    className={
+                      'service-card' + (active && t.metric ? ' has-tool' : '')
+                    }
+                    style={{ '--accent': t.color } as CSSProperties}
+                  >
+                    <header>
+                      <div>
+                        <h2>{t.name}</h2>
+                        <p>{t.description}</p>
+                      </div>
+                      {t.metric ? (
+                        <button
+                          type="button"
+                          className="service-switch"
+                          role="switch"
+                          aria-label={t.name}
+                          aria-checked={active}
+                          disabled={!editable || !!busy}
+                          onClick={() => change(t, !active)}
+                        />
+                      ) : (
+                        <span className="service-status">
+                          {active ? 'Requested' : 'By request'}
+                        </span>
+                      )}
+                    </header>
+                    <div className="service-body" aria-busy={pending}>
+                      {changed === t.id && notice && (
+                        <p role="status">{notice}</p>
+                      )}
+                      {changed === t.id && error && <p role="alert">{error}</p>}
+                      {t.metric && active ? (
+                        <div className="service-metrics">
+                          <div>
+                            <small>{t.label}</small>
+                            <strong>{data[t.metric]}</strong>
+                          </div>
+                          {t.id !== 'merchant_delivery' && t.id !== 'ride' && t.id !== 'addons' && (
+                            <div>
+                              <small>Published items</small>
+                              <strong>{data.listings?.[t.id] ?? 0}</strong>
+                            </div>
+                          )}
+                        </div>
+                      ) : editable ? (
+                        <button
+                          disabled={!!busy}
+                          onClick={() => change(t, !active)}
+                        >
+                          {pending
+                            ? 'Saving…'
+                            : t.metric
+                              ? 'Enable ' + t.name + ' →'
+                              : active
+                                ? 'Withdraw request'
+                                : 'Request access →'}
+                        </button>
+                      ) : (
+                        <small>
+                          {t.metric ? 'Paused' : 'Contact a business manager'}
+                        </small>
+                      )}
+                      {t.tab && (editable || t.tab !== 'Packages') && (
+                        <button onClick={() => onTab(t.tab!)}>
+                          {t.tab === 'Packages'
+                            ? 'Configure ' + t.name
+                            : 'Manage ' + t.tab}{' '}
+                          →
+                        </button>
+                      )}
+                      {t.id === 'event' && (
+                        <button onClick={() => onTab('QR')}>
+                          Redeem ticket →
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </>
+          )}
+        </BusinessState>
+      )}
+      <div className="service-signout">
+        <SignOut signInHref={signInHref} />
+      </div>
+    </section>
+  );
 }

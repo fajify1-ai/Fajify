@@ -470,21 +470,6 @@
     "audience": "business"
   },
   {
-    "path": "business/onboarding/account/kyc",
-    "method": "GET",
-    "audience": "business"
-  },
-  {
-    "path": "business/onboarding/account/kyc/documents",
-    "method": "POST",
-    "audience": "business"
-  },
-  {
-    "path": "business/onboarding/account/kyc/documents/{documentId}",
-    "method": "GET",
-    "audience": "business"
-  },
-  {
     "path": "business/onboarding/{id}/verification-documents",
     "method": "GET",
     "audience": "business"
@@ -625,6 +610,31 @@
     "audience": "customer"
   },
   {
+    "path": "customer/rides/quotes",
+    "method": "POST",
+    "audience": "customer"
+  },
+  {
+    "path": "customer/rides",
+    "method": "POST",
+    "audience": "customer"
+  },
+  {
+    "path": "customer/rides",
+    "method": "GET",
+    "audience": "customer"
+  },
+  {
+    "path": "customer/rides/{id}/cancellation",
+    "method": "POST",
+    "audience": "customer"
+  },
+  {
+    "path": "customer/rides/{id}/payment-intent",
+    "method": "POST",
+    "audience": "customer"
+  },
+  {
     "path": "customer/support-notifications",
     "method": "GET",
     "audience": "customer"
@@ -667,36 +677,6 @@
   {
     "path": "admin/governance/approvals/{id}",
     "method": "GET",
-    "audience": "admin"
-  },
-  {
-    "path": "admin/governance/approvals/{id}/documents",
-    "method": "GET",
-    "audience": "admin"
-  },
-  {
-    "path": "admin/governance/approvals/{id}/documents/{documentId}",
-    "method": "GET",
-    "audience": "admin"
-  },
-  {
-    "path": "admin/governance/kyc",
-    "method": "GET",
-    "audience": "admin"
-  },
-  {
-    "path": "admin/governance/kyc/{subject}/documents",
-    "method": "GET",
-    "audience": "admin"
-  },
-  {
-    "path": "admin/governance/kyc/{subject}/documents/{documentId}",
-    "method": "GET",
-    "audience": "admin"
-  },
-  {
-    "path": "admin/governance/kyc/{subject}/review",
-    "method": "POST",
     "audience": "admin"
   },
   {
@@ -833,5 +813,255 @@
     "path": "admin/waitlist/business",
     "method": "GET",
     "audience": "admin"
+  },
+  {
+    "path": "businesses/{business}/branches/{branch}/location",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{business}/branches/{branch}/location/draft",
+    "method": "PUT",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{business}/branches/{branch}/location/{id}/submit",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/location-search",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "admin/governance/location-reviews",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/governance/location-reviews/{id}/decision",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "auth/admin-session",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "business/onboarding/{id}/resubmit",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/{id}/correction-draft",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/{id}/correction-draft",
+    "method": "PUT",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/kyc",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/kyc/documents",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/kyc/documents/{documentId}",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "admin/governance/approvals/{id}/documents",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/governance/approvals/{id}/documents/{documentId}",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/governance/kyc",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/governance/kyc/{subject}/documents",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/governance/kyc/{subject}/documents/{documentId}",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/governance/kyc/{subject}/review",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "mapping/web-load",
+    "method": "POST",
+    "audience": "all"
+  },
+  {
+    "path": "businesses/{businessId}/notifications/unread-count",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/notifications",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/notifications/unread-count",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/notifications/{id}/read",
+    "method": "PUT",
+    "audience": "business"
+  },
+  {
+    "path": "customer/notifications/read-all",
+    "method": "PUT",
+    "audience": "customer"
+  },
+  {
+    "path": "businesses/{businessId}/notifications/read-all",
+    "method": "PUT",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/notifications/read-all",
+    "method": "PUT",
+    "audience": "business"
+  },
+  {
+    "path": "admin/governance/approvals/history",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/orders/{id}/pickup",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "customer/orders/{id}/pickup-code",
+    "method": "POST",
+    "audience": "customer"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/menu",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "customer/cart/{revision}/orders",
+    "method": "POST",
+    "audience": "customer"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/services",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/services",
+    "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/portfolio/recoverable",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/{id}/delete",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/{id}/restore",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/presentation",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/presentation",
+    "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/settlement-summary",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/located",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/archive",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/staff/email",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "admin/settings/maps",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/maps",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/tickets/check-in",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/deleted-branches",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/restore",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/simulated-payouts",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "customer/orders/{id}/payment-state",
+    "method": "GET",
+    "audience": "customer"
   }
 ]

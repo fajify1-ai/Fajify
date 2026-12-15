@@ -1,26 +1,470 @@
 'use client';
-import {useState} from 'react';
-import {Action,platform} from '@faji/web-ui/client';
-import type {MerchantRow} from '@faji/web-ui/types';
-import {BusinessState} from './BusinessLoading';
-type Resource={data:MerchantRow[]|null;loading:boolean;error:string;reload:()=>void};
-type Reservation=MerchantRow&{availability_id?:string};
-const zone='Africa/Lagos';
-const dateKey=(date:string|Date)=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(typeof date==='string'?date:date.getTime()));return ['year','month','day'].map(type=>parts.find(p=>p.type===type)?.value).join('-');};
-const format=(date:string,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('en-NG',{timeZone:zone,...options}).format(new Date(date));
-const statuses=['All','confirmed','checked_in','completed','cancelled'] as const;
-const statusLabel=(status:string)=>status==='checked_in'?'Checked in':status.charAt(0).toUpperCase()+status.slice(1);
-export default function ReservationsView({reservations,slots,catalogue,branch,onCheckIn}:{reservations:Resource;slots:Resource;catalogue:MerchantRow[];branch:string;onCheckIn:()=>void}){
- const today=dateKey(new Date());
- const [selected,setSelected]=useState(today),[month,setMonth]=useState(today.slice(0,7)),[view,setView]=useState<'calendar'|'all'>('calendar'),[filter,setFilter]=useState<string>('All');
- const rows=(reservations.data??[]) as Reservation[];
- const slotFor=(row:Reservation)=>slots.data?.find(slot=>slot.id===row.availability_id);
- const dayRows=(day:string)=>rows.filter(row=>{const slot=slotFor(row);return slot?.starts_at&&dateKey(slot.starts_at)===day;});
- const capacity=(day:string)=>{const list=(slots.data??[]).filter(slot=>slot.active&&slot.starts_at&&dateKey(slot.starts_at)===day);return {total:list.reduce((n,s)=>n+(s.capacity??0),0),reserved:list.reduce((n,s)=>n+(s.reserved??0),0),known:list.length>0};};
- const [year,m]=month.split('-').map(Number),offset=new Date(Date.UTC(year,m-1,1)).getUTCDay(),length=new Date(Date.UTC(year,m,0)).getUTCDate();
- const move=(delta:number)=>setMonth(new Date(Date.UTC(year,m-1+delta,1)).toISOString().slice(0,7));
- const refresh=()=>{reservations.reload();slots.reload();};
- const card=(row:Reservation)=>{const slot=slotFor(row),item=catalogue.find(item=>item.id===slot?.catalogue_id),status=row.status??'unknown';return <article className="reservation-card reservation-booking" key={row.id}><div className="reservation-heading"><span className="reservation-avatar" aria-hidden="true">G</span><div><h3>Guest reservation</h3><p>{item?.name??'Booking details unavailable'}</p><small>REF #{row.id}</small></div><span className={'reservation-status is-'+status}>{statusLabel(status)}</span></div><div className="reservation-details"><div><small>Date</small><strong>{slot?.starts_at?format(slot.starts_at,{weekday:'short',day:'numeric',month:'short'}):'Unavailable'}</strong></div><div><small>Time</small><strong>{slot?.starts_at?format(slot.starts_at,{hour:'2-digit',minute:'2-digit'}):'—'}</strong></div><div><small>Guests</small><strong>{row.guests??'—'}</strong></div></div><div className="reservation-preorder"><small>FOOD PRE-ORDER</small><p>Pre-order details unavailable</p></div><div className="reservation-actions">{(status==='confirmed'?['cancelled','checked_in']:status==='checked_in'?['completed']:[]).map(next=><Action key={next} label={next==='cancelled'?'Cancel':next==='checked_in'?'Check in':'Mark done'} run={()=>platform(`${branch}/reservations/${row.id}/status`,{status:next},'PATCH')} onSuccess={refresh}/>)}</div></article>;};
- const summary=(day:string)=>{const c=capacity(day);return <section className="reservation-card"><div className="reservation-heading"><div><h3>{format(day+'T12:00:00Z',{weekday:'long',day:'numeric',month:'long'})}</h3><p>{dayRows(day).length} bookings</p></div><span>Scheduled guest capacity</span></div>{c.known?<><div className="reservation-progress"><span style={{width:`${Math.min(100,c.reserved/c.total*100)}%`}}/></div><div className="reservation-details">{[[c.total,'Capacity'],[c.reserved,'Reserved'],[Math.max(0,c.total-c.reserved),'Remaining']].map(([value,label])=><div key={label}><strong>{value}</strong><small>{label}</small></div>)}</div></>:<p>No active capacity scheduled for this day.</p>}</section>;};
- return <section className="reservation-page"><button className="reservation-checkin" disabled={!branch} onClick={onCheckIn}><span className="reservation-avatar" aria-hidden="true">▦</span><span><strong>Guest ticket — Check-in</strong><small>Verify ticket before entry</small></span><span aria-hidden="true">›</span></button><div className="reservation-tabs" role="group" aria-label="Reservation view"><button aria-pressed={view==='calendar'} onClick={()=>setView('calendar')}>Calendar</button><button aria-pressed={view==='all'} onClick={()=>setView('all')}>All Reservations</button></div>{!branch?<p>Select a branch to view reservations.</p>:<BusinessState loading={reservations.loading||slots.loading} error={reservations.error||slots.error} retry={refresh}>{reservations.data&&slots.data&&<>{view==='calendar'?<><section className="reservation-card"><div className="reservation-month"><button aria-label="Previous month" onClick={()=>move(-1)}>‹</button><div><h2>{format(month+'-01T12:00:00Z',{month:'long',year:'numeric'})}</h2><p>Tap a day to see reservations</p></div><button aria-label="Next month" onClick={()=>move(1)}>›</button></div><div className="reservation-calendar">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=><small key={d}>{d.slice(0,1)}</small>)}{Array.from({length:offset},(_,i)=><span key={'blank'+i}/>)}{Array.from({length},(_,i)=>{const day=month+'-'+String(i+1).padStart(2,'0'),count=dayRows(day).length,c=capacity(day);return <button key={day} aria-pressed={selected===day} aria-label={day+', '+count+' bookings'} className={count?'has-bookings':''} onClick={()=>setSelected(day)}><strong>{i+1}</strong>{count>0&&<small>{count} bk</small>}{c.known&&<small>{c.reserved}/{c.total}</small>}</button>;})}</div></section>{summary(selected)}<details className="reservation-card"><summary>View {dayRows(selected).length} reservations <small>Guest details and actions</small></summary>{dayRows(selected).map(card)}</details></>:<>{summary(today)}<div className="reservation-filters" role="group" aria-label="Filter reservations">{statuses.map(status=><button key={status} aria-pressed={filter===status} onClick={()=>setFilter(status)}>{statusLabel(status)} {status==='All'?rows.length:rows.filter(r=>r.status===status).length}</button>)}</div>{rows.filter(r=>filter==='All'||r.status===filter).map(card)}{!rows.some(r=>filter==='All'||r.status===filter)&&<p>No reservations in this view.</p>}</>}</>}</BusinessState>}</section>;
+import { useState, useEffect } from 'react';
+import { Action, platform } from '@faji/web-ui/client';
+import type { MerchantRow } from '@faji/web-ui/types';
+import { BusinessState } from './BusinessLoading';
+type Resource = {
+  data: MerchantRow[] | null;
+  loading: boolean;
+  error: string;
+  reload: () => void;
+};
+type Reservation = MerchantRow & {
+  availability_id?: string;
+  guest_name?: string | null;
+};
+const zone = 'Africa/Lagos';
+const dateKey = (date: string | Date) => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(typeof date === 'string' ? date : date.getTime()));
+  return ['year', 'month', 'day']
+    .map((type) => parts.find((p) => p.type === type)?.value)
+    .join('-');
+};
+const format = (date: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('en-NG', { timeZone: zone, ...options }).format(
+    new Date(date),
+  );
+const statuses = [
+  'All',
+  'confirmed',
+  'checked_in',
+  'completed',
+  'cancelled',
+] as const;
+const statusLabel = (status: string) =>
+  status === 'checked_in'
+    ? 'Checked in'
+    : status.charAt(0).toUpperCase() + status.slice(1);
+export default function ReservationsView({
+  reservations,
+  slots,
+  catalogue,
+  branch,
+  onCheckIn,
+}: {
+  reservations: Resource;
+  slots: Resource;
+  catalogue: MerchantRow[];
+  branch: string;
+  onCheckIn: () => void;
+}) {
+  const today = dateKey(new Date());
+  const [selected, setSelected] = useState(today),
+    [month, setMonth] = useState(today.slice(0, 7)),
+    [view, setView] = useState<'calendar' | 'all'>('calendar'),
+    [filter, setFilter] = useState<string>('All');
+  const rows = (reservations.data ?? []) as Reservation[];
+  const slotIndex = new Map((slots.data ?? []).map((slot) => [slot.id, slot]));
+  const slotFor = (row: Reservation) =>
+    slotIndex.get(row.availability_id ?? '');
+  const days = new Map<string, Reservation[]>();
+  const totals = new Map<
+    string,
+    { total: number; reserved: number; known: boolean }
+  >();
+  for (const slot of slots.data ?? []) {
+    if (!slot.active || !slot.starts_at) continue;
+    const key = dateKey(slot.starts_at),
+      c = totals.get(key) ?? { total: 0, reserved: 0, known: true };
+    c.total += slot.capacity ?? 0;
+    c.reserved += slot.reserved ?? 0;
+    totals.set(key, c);
+  }
+  for (const row of rows) {
+    const start = slotFor(row)?.starts_at;
+    if (!start) continue;
+    const key = dateKey(start),
+      list = days.get(key) ?? [];
+    list.push(row);
+    days.set(key, list);
+  }
+  const dayRows = (day: string) => days.get(day) ?? [];
+  const capacity = (day: string) =>
+    totals.get(day) ?? { total: 0, reserved: 0, known: false };
+  const [expanded, setExpanded] = useState(true);
+  const { reload: reloadRows } = reservations,
+    { reload: reloadSlots } = slots;
+  useEffect(() => {
+    if (!branch) return;
+    const update = () => {
+      if (!document.hidden) {
+        reloadRows();
+        reloadSlots();
+      }
+    };
+    update();
+    window.addEventListener('focus', update);
+    const timer = setInterval(update, 60000);
+    return () => {
+      window.removeEventListener('focus', update);
+      clearInterval(timer);
+    };
+  }, [branch, reloadRows, reloadSlots]);
+  const [year, m] = month.split('-').map(Number),
+    offset = new Date(Date.UTC(year, m - 1, 1)).getUTCDay(),
+    length = new Date(Date.UTC(year, m, 0)).getUTCDate();
+  const move = (delta: number) => {
+    const next = new Date(Date.UTC(year, m - 1 + delta, 1))
+      .toISOString()
+      .slice(0, 7);
+    setMonth(next);
+    setSelected(next === today.slice(0, 7) ? today : next + '-01');
+    setExpanded(true);
+  };
+  const refresh = () => {
+    reservations.reload();
+    slots.reload();
+  };
+  const card = (row: Reservation) => {
+    const slot = slotFor(row),
+      item = catalogue.find((item) => item.id === slot?.catalogue_id),
+      status = row.status ?? 'unknown',
+      name = row.guest_name?.trim() || 'Guest reservation';
+    return (
+      <article className="reservation-card reservation-booking" key={row.id}>
+        <div className="reservation-heading">
+          <span className="reservation-avatar" aria-hidden="true">
+            {Array.from(name)[0].toUpperCase()}
+          </span>
+          <div>
+            <h3>{name}</h3>
+            <p>{item?.name ?? 'Booking details unavailable'}</p>
+            <small>REF #{row.id}</small>
+          </div>
+          <span className={'reservation-status is-' + status}>
+            {statusLabel(status)}
+          </span>
+        </div>
+        <div className="reservation-details">
+          <div>
+            <small>Date</small>
+            <strong>
+              {slot?.starts_at
+                ? format(slot.starts_at, {
+                    weekday: 'short',
+                    day: 'numeric',
+                    month: 'short',
+                  })
+                : 'Unavailable'}
+            </strong>
+          </div>
+          <div>
+            <small>Time</small>
+            <strong>
+              {slot?.starts_at
+                ? format(slot.starts_at, { hour: '2-digit', minute: '2-digit' })
+                : '—'}
+            </strong>
+          </div>
+          <div>
+            <small>Guests</small>
+            <strong>{row.guests ?? '—'}</strong>
+          </div>
+        </div>
+        <div className="reservation-actions">
+          {(status === 'confirmed'
+            ? ['cancelled', 'checked_in']
+            : status === 'checked_in'
+              ? ['completed']
+              : []
+          ).map((next) => (
+            <div key={next} data-transition={next}>
+              <Action
+                label={
+                  next === 'cancelled'
+                    ? 'Cancel'
+                    : next === 'checked_in'
+                      ? 'Check in'
+                      : 'Mark done'
+                }
+                run={async () => {
+                  if (
+                    next === 'cancelled' &&
+                    !window.confirm('Cancel the reservation for ' + name + '?')
+                  )
+                    return;
+                  return platform(
+                    `${branch}/reservations/${row.id}/status`,
+                    { status: next },
+                    'PATCH',
+                  );
+                }}
+                onSuccess={refresh}
+              />
+            </div>
+          ))}
+        </div>
+      </article>
+    );
+  };
+  const summary = (day: string) => {
+    const c = capacity(day);
+    return (
+      <section className="reservation-card">
+        <div className="reservation-heading">
+          <div>
+            <h3>
+              {format(day + 'T12:00:00Z', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+              })}
+            </h3>
+            <p>
+              {dayRows(day).length}{' '}
+              {dayRows(day).length === 1 ? 'booking' : 'bookings'}
+            </p>
+          </div>
+          <span>Guest capacity</span>
+        </div>
+        {c.known ? (
+          <>
+            <div
+              className="reservation-progress"
+              role="progressbar"
+              aria-label="Guest capacity"
+              aria-valuemin={0}
+              aria-valuemax={c.total}
+              aria-valuenow={c.reserved}
+            >
+              <span
+                style={{
+                  width: `${Math.min(100, (c.reserved / Math.max(1, c.total)) * 100)}%`,
+                }}
+              />
+            </div>
+            <div className="reservation-details">
+              {[
+                [c.total, 'Capacity'],
+                [c.reserved, 'Reserved'],
+                [Math.max(0, c.total - c.reserved), 'Remaining'],
+              ].map(([value, label]) => (
+                <div key={label}>
+                  <strong>{value}</strong>
+                  <small>{label}</small>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p>No active capacity scheduled for this day.</p>
+        )}
+      </section>
+    );
+  };
+  return (
+    <section className="reservation-page" data-view={view}>
+      <button
+        className="reservation-checkin"
+        disabled={!branch}
+        onClick={onCheckIn}
+      >
+        <span className="reservation-avatar" aria-hidden="true">
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 14v4h3v3m3-7v3m-7 4h1" />
+          </svg>
+        </span>
+        <span>
+          <strong>Verify guest ticket</strong>
+          <small>Scan a QR code or enter a ticket ID · Check-in opens 30 minutes before the visit</small>
+        </span>
+        <span aria-hidden="true">›</span>
+      </button>
+      <div
+        className="reservation-tabs"
+        role="group"
+        aria-label="Reservation view"
+      >
+        <button
+          aria-pressed={view === 'calendar'}
+          onClick={() => setView('calendar')}
+        >
+          Calendar
+        </button>
+        <button aria-pressed={view === 'all'} onClick={() => setView('all')}>
+          All Reservations
+        </button>
+      </div>
+      {!branch ? (
+        <p>Select a branch to view reservations.</p>
+      ) : (
+        <BusinessState
+          loading={reservations.loading || slots.loading}
+          error={reservations.error || slots.error}
+          retry={refresh}
+        >
+          {reservations.data && slots.data && (
+            <>
+              {view === 'calendar' ? (
+                <>
+                  <section className="reservation-card month-card">
+                    <div className="reservation-month">
+                      <button
+                        aria-label="Previous month"
+                        onClick={() => move(-1)}
+                      >
+                        ‹
+                      </button>
+                      <div>
+                        <h2 aria-live="polite">
+                          {format(month + '-01T12:00:00Z', {
+                            month: 'long',
+                            year: 'numeric',
+                          })}
+                        </h2>
+                        <p>Select a date · Lagos time</p>
+                      </div>
+                      <button aria-label="Next month" onClick={() => move(1)}>
+                        ›
+                      </button>
+                    </div>
+                    <div className="reservation-calendar">
+                      {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(
+                        (d) => (
+                          <small key={d}>{d.slice(0, 1)}</small>
+                        ),
+                      )}
+                      {Array.from({ length: offset }, (_, i) => (
+                        <span key={'blank' + i} />
+                      ))}
+                      {Array.from({ length }, (_, i) => {
+                        const day =
+                            month + '-' + String(i + 1).padStart(2, '0'),
+                          count = dayRows(day).length,
+                          c = capacity(day);
+                        return (
+                          <button
+                            key={day}
+                            aria-pressed={selected === day}
+                            aria-current={day === today ? 'date' : undefined}
+                            data-load={
+                              !c.known
+                                ? 'none'
+                                : c.reserved >= c.total * 0.9
+                                  ? 'near'
+                                  : c.reserved >= c.total * 0.6
+                                    ? 'filling'
+                                    : 'available'
+                            }
+                            aria-label={
+                              day +
+                              ', ' +
+                              count +
+                              (count === 1 ? ' booking' : ' bookings') +
+                              (c.known
+                                ? ', ' +
+                                  c.reserved +
+                                  ' of ' +
+                                  c.total +
+                                  ' reserved'
+                                : '')
+                            }
+                            className={count ? 'has-bookings' : ''}
+                            onClick={() => {
+                              setSelected(day);
+                              setExpanded(true);
+                            }}
+                          >
+                            <strong>{i + 1}</strong>
+                            {count > 0 && <small>{count} bk</small>}
+                            {c.known && (
+                              <small>
+                                {c.reserved}/{c.total}
+                              </small>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="capacity-key">
+                      <span data-load="available">Available</span>
+                      <span data-load="filling">Filling up</span>
+                      <span data-load="near">Near full</span>
+                    </div>
+                  </section>
+                  <div className="day-agenda">
+                    {summary(selected)}
+                    {dayRows(selected).length > 0 ? (
+                      <>
+                        <button
+                          className="reservation-card disclosure"
+                          aria-expanded={expanded}
+                          aria-controls="day-bookings"
+                          onClick={() => setExpanded(!expanded)}
+                        >
+                          {expanded ? 'Hide' : 'View'}{' '}
+                          {dayRows(selected).length}{' '}
+                          {dayRows(selected).length === 1
+                            ? 'reservation'
+                            : 'reservations'}
+                          <small>Guest details and actions</small>
+                        </button>
+                        <div id="day-bookings" hidden={!expanded}>
+                          {expanded && dayRows(selected).map(card)}
+                        </div>
+                      </>
+                    ) : (
+                      <p role="status">No reservations for this date.</p>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <section className="reservation-card reservation-heading">
+                    <div>
+                      <h3>Today at a glance</h3>
+                      <p>Guest capacity</p>
+                    </div>
+                    <strong>
+                      {capacity(today).known
+                        ? capacity(today).reserved +
+                          ' / ' +
+                          capacity(today).total
+                        : 'No active slots'}
+                    </strong>
+                  </section>
+                  <div
+                    className="reservation-filters"
+                    role="group"
+                    aria-label="Filter reservations"
+                  >
+                    {statuses.map((status) => (
+                      <button
+                        key={status}
+                        aria-pressed={filter === status}
+                        onClick={() => setFilter(status)}
+                      >
+                        {statusLabel(status)}{' '}
+                        {status === 'All'
+                          ? rows.length
+                          : rows.filter((r) => r.status === status).length}
+                      </button>
+                    ))}
+                  </div>
+                  {rows
+                    .filter((r) => filter === 'All' || r.status === filter)
+                    .map(card)}
+                  {!rows.some(
+                    (r) => filter === 'All' || r.status === filter,
+                  ) && <p>No reservations in this view.</p>}
+                </>
+              )}
+            </>
+          )}
+        </BusinessState>
+      )}
+    </section>
+  );
 }

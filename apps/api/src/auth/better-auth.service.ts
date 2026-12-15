@@ -43,7 +43,7 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
   const options:import('better-auth').BetterAuthOptions={secret,baseURL:this.baseURL,basePath:'/api/auth',trustedOrigins:origins,
    database:drizzleAdapter(drizzle(this.pool,{schema}),{provider:'pg',schema,transaction:true}),
    emailVerification:emailEnabled?{
-    sendOnSignUp:true,
+    sendOnSignUp:false,
     sendVerificationEmail:async({user,url})=>{
      if(!mail)throw new APIError('SERVICE_UNAVAILABLE',{message:'Email verification delivery is not configured'});
      await mail.sendMail({
@@ -70,7 +70,12 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
    hooks:{before:createAuthMiddleware(async ctx=>{
     if(ctx.path==='/sign-up/email'){
      if(process.env.FAJI_REGISTRATION_ENABLED==='false'||(['production','staging'].includes(process.env.NODE_ENV??'')&&process.env.FAJI_REGISTRATION_ENABLED!=='true'))throw new APIError('FORBIDDEN',{message:'Registration temporarily unavailable'});
-     if(!['customer','business'].includes(String(ctx.body?.accountType)))throw new APIError('BAD_REQUEST',{message:'Choose a Customer or Business account type'});
+     const accountType=ctx.body?.accountType;
+     const audience=ctx.headers?.get('x-faji-auth-audience');
+     if((accountType!=='customer'&&accountType!=='business')||(audience!=null&&audience!==accountType))
+      throw new APIError('BAD_REQUEST',{message:'Choose a matching Customer or Business account type'});
+     if(Object.hasOwn(ctx.body,'role')||Object.hasOwn(ctx.body,'roles'))
+      throw new APIError('BAD_REQUEST',{message:'Roles are assigned by Fajify'});
      if(ctx.body?.termsAccepted!==true)throw new APIError('BAD_REQUEST',{message:'Accept the Terms & Conditions to create an account'});
      // Compatibility with released native forms: profile phone is never a verified login identity.
      if(ctx.body?.phoneNumber){ctx.body.registrationPhone=ctx.body.phoneNumber;delete ctx.body.phoneNumber;}
@@ -81,7 +86,9 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
      const email=typeof ctx.body?.email==='string'?ctx.body.email.trim().toLowerCase():'';
      const selectedType=ctx.headers?.get('x-faji-auth-audience');
      const account=await this.pool.query<{account_type:string|null}>(
-      'SELECT a.account_type FROM auth_user u JOIN account_access a ON a.identity_subject=u.id WHERE lower(u.email)=lower($1)',
+      `SELECT a.account_type FROM auth_user u JOIN account_access a ON a.identity_subject=u.id
+       JOIN user_profiles p ON p.identity_subject=u.id
+       WHERE lower(u.email)=lower($1) AND u.account_type=a.account_type AND NOT a.suspended AND NOT p.suspended`,
       [email]);
      if(account.rowCount!==1||!['customer','business','admin'].includes(selectedType??'')||account.rows[0].account_type!==selectedType)
       throw new APIError('UNAUTHORIZED',{message:'Invalid email or password for this experience'});
@@ -119,6 +126,20 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
      const enrolled=await this.pool.query('SELECT 1 FROM auth_user WHERE id=$1 AND two_factor_enabled',[existing.user.id]);
      if(enrolled.rowCount)await this.requireStepUp(existing.session.id,existing.user.id);
     }
+   }),after:createAuthMiddleware(async ctx=>{
+    if(ctx.path!=='/get-session'||!ctx.request)return;
+    const result=ctx.context.returned as Awaited<ReturnType<typeof this.auth.api.getSession>>;
+    if(!result?.session||!result.user)return;
+    const audience=ctx.headers?.get('x-faji-auth-audience');
+    const active=await this.pool.query(
+     `SELECT 1 FROM account_access a JOIN user_profiles p USING(identity_subject)
+      JOIN auth_user u ON u.id=a.identity_subject
+      WHERE u.id=$1 AND u.account_type=a.account_type AND NOT a.suspended AND NOT p.suspended
+       AND (a.revoked_after IS NULL OR a.revoked_after<$2)
+       AND ($3::text IS NULL OR a.account_type=$3)
+       AND NOT EXISTS(SELECT 1 FROM revoked_identity_sessions WHERE identity_subject=u.id AND session_id=$4)`,
+     [result.user.id,result.session.createdAt,audience??null,result.session.id]);
+    if(active.rowCount!==1)throw new APIError('UNAUTHORIZED',{message:'Session unavailable'});
    })},
    plugins:[bearer(),twoFactor({issuer:'Faji',skipVerificationOnEnable:false,accountLockout:{enabled:true,maxFailedAttempts:5,durationSeconds:900}}),phoneNumber({otpLength:6,expiresIn:300,allowedAttempts:3,requireVerification:true,
     callbackOnVerification:async({phoneNumber,user})=>{await this.pool.query('UPDATE user_profiles SET phone_number=$2,updated_at=now() WHERE identity_subject=$1',[user.id,phoneNumber]);await this.pool.query("INSERT INTO identity_security_events(actor_subject,event_type) VALUES($1,'phone_verified')",[user.id]);},
@@ -141,9 +162,12 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
   const proof=await this.pool.query<{step_up_at:Date|null}>('SELECT step_up_at FROM auth_session WHERE id=$1',[result.session.id]);
   const [roles,accountType]=await Promise.all([
    this.pool.query<{role:string}>('SELECT role FROM application_roles WHERE identity_subject=$1',[result.user.id]),
-   this.pool.query<{account_type:'customer'|'business'|'admin'|null}>('SELECT account_type FROM account_access WHERE identity_subject=$1',[result.user.id])
+   this.pool.query<{account_type:'customer'|'business'|'admin'}>(
+    'SELECT a.account_type FROM account_access a JOIN auth_user u ON u.id=a.identity_subject WHERE u.id=$1 AND u.account_type=a.account_type',
+    [result.user.id])
   ]);
-  if(accountType.rowCount!==1)throw new UnauthorizedException();
+  const audience=headers.get('x-faji-auth-audience');
+  if(accountType.rowCount!==1||(audience!==null&&accountType.rows[0].account_type!==audience))throw new UnauthorizedException();
   return {subject:result.user.id,issuer:this.baseURL,audience:['faji-api'],
    expiresAt:Math.floor(result.session.expiresAt.getTime()/1000),issuedAt:Math.floor(result.session.createdAt.getTime()/1000),
    authTime:proof.rows[0]?.step_up_at?Math.floor(proof.rows[0].step_up_at.getTime()/1000):undefined,sessionId:result.session.id,roles:roles.rows.map(r=>r.role),accountType:accountType.rows[0].account_type};

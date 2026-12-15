@@ -1,0 +1,43 @@
+name: Business Flutter integration
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/business_mobile/**'
+      - 'packages/flutter_core/**'
+      - '.github/workflows/business-flutter-integration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+      - name: Shared Flutter Core
+        working-directory: packages/flutter_core
+        run: |
+          flutter pub get
+          flutter test --no-pub
+      - name: Resolve Business Mobile dependencies
+        working-directory: apps/business_mobile
+        run: flutter pub get
+      - name: Analyze Business Mobile
+        working-directory: apps/business_mobile
+        shell: bash
+        run: |
+          if ! flutter analyze --no-pub 2>&1 | tee "$RUNNER_TEMP/business-analyze.log"; then
+            grep ' • ' "$RUNNER_TEMP/business-analyze.log" | head -20 | sed 's/^/::error::/' || true
+            exit 1
+          fi
+      - name: Test Business Mobile
+        working-directory: apps/business_mobile
+        shell: bash
+        run: |
+          if ! flutter test --no-pub --reporter expanded --dart-define=USE_MOCK_SERVICES=true 2>&1 | tee "$RUNNER_TEMP/business-test.log"; then
+            grep -E '\[E\]|Expected:|Actual:' "$RUNNER_TEMP/business-test.log" | head -20 | sed 's/^/::error::/' || true
+            exit 1
+          fi

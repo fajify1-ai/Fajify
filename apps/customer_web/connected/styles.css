@@ -24,3 +24,64 @@
 .connected .original-create-event [class*="text-[#ff4741]"]{color:#C82924}
 
 @media(min-width:768px){.connected main.original-reservation,.connected main.original-create-event{max-width:680px}}
+
+/* Live booking calendar follows the customer's appearance preference. */
+.connected main.original-reservation[data-original-screen] {
+  background:var(--app-canvas,#f8f8f8);
+  color:var(--app-ink,#191919);
+}
+.connected .original-reservation[data-original-screen] :is(section.bg-white,select,button.bg-white:not([aria-pressed=true])) {
+  background:var(--app-surface,white);
+  color:inherit;
+  border-color:var(--app-line,#ddd);
+}
+.connected .original-reservation[data-original-screen] button[aria-pressed=true] {
+  color:white;
+  background:#c92b25;
+}
+.connected .original-reservation[data-original-screen] button:disabled {opacity:.45}
+.connected .original-reservation[data-original-screen] :is(select,button) {min-height:44px}
+html[data-dark=true] .connected .original-reservation [class*="text-[#797477]"] {color:#bbb}
+html[data-dark=true] .original-reservation header button svg {filter:invert(1)}
+@media(max-width:380px){
+  .connected main.original-reservation[data-original-screen]{padding-inline:12px}
+  .original-reservation[data-original-screen] section.rounded-\[18px\]{padding-inline:6px}
+  .original-reservation[data-original-screen] select {padding-inline:4px}
+}
+.customer-pickup{display:grid;justify-items:center;gap:12px;text-align:center;background:var(--app-surface,#fff);color:var(--app-ink,#191919);padding:20px 16px;border:1px solid var(--app-line,#ddd);border-radius:20px;margin:12px auto;max-width:440px;overflow-wrap:anywhere}
+.customer-pickup svg{max-width:100%;height:auto;border-radius:12px}
+.customer-pickup strong{font:600 clamp(14px,4vw,20px) monospace}
+.customer-pickup p,.customer-pickup small{font-size:13px;line-height:1.55}
+.cart-receipt {padding:16px;color:var(--app-ink,#191919);overflow-wrap:anywhere}
+.connected .connected-adapter .faji-primary {max-width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere;margin-top:10px}
+.connected main.product-order {background:var(--app-canvas,#f7f7f8);color:var(--app-ink,#191919);min-height:100dvh;max-width:1080px;padding:clamp(14px,3vw,32px) clamp(14px,3vw,32px) 120px}
+.product-order .faji-grid {align-items:start;grid-template-columns:minmax(0,1fr)}
+.connected .product-order .faji-card {background:var(--app-surface,white);color:inherit;border-color:var(--app-line,#ddd);padding:clamp(16px,3vw,26px);overflow-wrap:anywhere}
+.connected .product-order .faji-card > img {width:100%;height:auto;max-height:420px;object-fit:cover;aspect-ratio:4/3}
+.connected .product-order section.faji-card {display:grid;gap:14px}
+.connected .product-order .faji-card :is(input,label) {color:inherit;border-color:var(--app-line,#ddd)}
+.connected .product-order .faji-card input {background:var(--app-canvas,#f7f7f8);font-size:16px;max-width:100%;min-height:44px}
+.connected .product-order .faji-card button {white-space:normal;min-height:44px;max-width:100%}
+.connected .product-order .faji-card .faji-primary {background:#c9322b;color:#fff}
+html[data-dark=true] .product-order :is(.faji-muted,.faji-price){color:#ffaca6}
+@media(min-width:760px){.product-order .faji-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+[data-live-cart] .cart-product button{min-width:40px;min-height:40px}
+[data-live-cart] .cart-product p{overflow-wrap:anywhere;white-space:normal}
+[data-live-cart] .cart-product button:last-child{background:#c9322b!important}
+[data-live-cart] .connected-adapter .faji-primary {background:#c9322b;width:100%;padding:12px;font-size:14px;line-height:1.45}
+@media(max-width:480px){
+ [data-live-cart] .cart-product{display:grid;grid-template-columns:auto minmax(0,1fr)}
+ [data-live-cart] .cart-product>div:last-child{grid-column:2}
+}
+@media(min-width:760px){
+ .connected [data-live-cart]{max-width:720px}
+}
+html[data-dark=true]:not([data-merchant]),html[data-dark=true]:not([data-merchant]) .connected:not(.merchant-shell){background:var(--app-canvas);color:var(--app-ink)}
+.app-pending.connected{padding:clamp(18px,4vw,40px);background:var(--app-canvas);color:var(--app-ink)}
+.app-pending.connected .connection-state{background:transparent;color:inherit;padding:0;margin:auto;border:0}
+.load-preview{display:grid;gap:18px;width:100%;text-align:left}
+.load-preview i{display:block;height:110px;border-radius:20px;background:var(--boot-bar,var(--app-line))}
+.load-preview i:first-child{width:42%;height:26px}
+.load-preview i:nth-child(2){height:clamp(140px,25vh,260px)}
+@media(prefers-reduced-motion:no-preference){.load-preview{animation:load-breathe 1.6s ease-in-out infinite alternate}}
+@keyframes load-breathe{to{opacity:.56}}

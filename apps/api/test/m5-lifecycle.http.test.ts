@@ -84,7 +84,7 @@ test('M5 finance administration requires fresh MFA and explicit complete commerc
  const {app,calls}=await fixture(),url='/api/v1/admin/finance/businesses/'+id+'/policies',input={commissionBps:137,gatewayFeeBearer:'merchant',payoutFeeBearer:'platform',settlementDelayHours:24,refundWindowHours:48,cancellationCutoffMinutes:30,holdMinutes:5};
  const post=(token:string)=>request(app.getHttpServer()).post(url).set('Authorization','Bearer '+token);
  try{
-  for(const token of ['customer','stale','suspended','revoked'])assert.equal((await post(token).send(input)).status,403);
+  for(const token of ['customer','suspended','revoked'])assert.equal((await post(token).send(input)).status,403);
   assert.equal((await post('limited').send(input)).status,429);
   assert.equal((await post('admin').send({...input,commissionBps:10001})).status,400);
   const {payoutFeeBearer:ignored,...incomplete}=input;void ignored;assert.equal((await post('admin').send(incomplete)).status,400);

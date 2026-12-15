@@ -21,7 +21,7 @@ test('restored real credential forms require credentials and keep fixture bypass
 test('Customer and Business login screens do not offer resend verification',()=>{
  const shared=renderToStaticMarkup(React.createElement(AuthForm,{mode:'login'}));
  const businessConnected=renderToStaticMarkup(React.createElement(AuthForm,{mode:'login',audience:'business'}));
- const customer=renderToStaticMarkup(React.createElement(CustomerAuthScreen,{initialMode:'signin',onBack(){},onComplete(){},onResendVerification:async()=>{},authenticate:async()=>{}}));
+ const customer=renderToStaticMarkup(React.createElement(CustomerAuthScreen,{initialMode:'signin',onBack(){},onComplete(){},authenticate:async()=>{}}));
  const business=renderToStaticMarkup(React.createElement(BusinessSignInScreen,{onBack(){},onSignIn(){},onRegister(){},authenticate:async()=>{}}));
  for(const html of [shared,customer,business])assert.doesNotMatch(html,/Resend verification email/);
  assert.match(shared,/Forgot password\?/);assert.match(shared,/Show password/);assert.match(businessConnected,/Sign in to manage your business workspace/);assert.match(businessConnected,/you@business\.com/);

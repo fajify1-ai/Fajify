@@ -8,7 +8,7 @@ test('approved business review confirms owner membership only after verification
  const queries:string[]=[];
  const client={query:async(sql:string)=>{
   queries.push(sql);
-  if(sql.startsWith('SELECT applicant_subject'))return {rowCount:1,rows:[{applicant_subject:'owner',status:'pending'}]};
+  if(sql.startsWith('SELECT applicant_subject'))return {rowCount:1,rows:[{applicant_subject:'owner',status:'pending',review_revision:0}]};
   if(sql.includes('account_kyc_verifications'))return {rowCount:1,rows:[{status:'verified'}]};
   if(sql.includes('count(*) FILTER'))return {rowCount:1,rows:[{registration:1,photos:1}]};
   return {rowCount:1,rows:[]};
@@ -22,7 +22,7 @@ test('rejected business review does not grant approval membership',async()=>{
  const queries:string[]=[];
  const client={query:async(sql:string)=>{
   queries.push(sql);
-  if(sql.startsWith('SELECT applicant_subject'))return {rowCount:1,rows:[{applicant_subject:'owner',status:'pending'}]};
+  if(sql.startsWith('SELECT applicant_subject'))return {rowCount:1,rows:[{applicant_subject:'owner',status:'pending',review_revision:0}]};
   return {rowCount:1,rows:[]};
  },release:()=>{}};
  await new BusinessApprovalService({connect:async()=>client} as unknown as Pool).review('admin','ae5d7bce-c422-4eae-bf45-e68e46c06c11','rejected','Documentation does not match');

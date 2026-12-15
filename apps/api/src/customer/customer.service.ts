@@ -1,17 +1,17 @@
-import {createHash} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
 import {BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException} from '@nestjs/common';
 import {Pool, type PoolClient} from 'pg';
 import {DATABASE_POOL} from '../tokens';
 import type {VerifiedIdentity} from '../auth/identity.types';
 import type {CustomerOrderInput, CustomerReservationInput, DiscoveryQuery, PageQuery} from './customer.dto';
 
-const visible = `FROM business_catalogue i
+const visible = `FROM customer_catalogue i
  JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
- JOIN business_onboarding m ON m.id=i.business_id
+ JOIN active_businesses m ON m.id=i.business_id
  WHERE i.active AND i.published AND b.active AND m.status='approved'`;
 const offering = `i.id,i.business_id AS "businessId",i.branch_id AS "branchId",
  m.display_name AS "businessName",b.name AS "branchName",b.address,
- i.name,i.description,i.kind AS category,i.price_minor::text AS "priceMinor",i.currency`;
+ i.name,i.description,i.menu_category AS "menuCategory",i.menu_photo AS "menuPhoto",i.kind AS category,i.price_minor::text AS "priceMinor",i.currency`;
 const reservation = `id,business_id AS "businessId",branch_id AS "branchId",
  availability_id AS "availabilityId",guests,guest_name AS "guestName",status,created_at AS "createdAt"`;
 const order = `id,business_id AS "businessId",branch_id AS "branchId",
@@ -47,9 +47,9 @@ export class CustomerService {
   await this.detail(id);
   const result=await this.pool.query(`SELECT a.id,a.catalogue_id AS "catalogueId",a.starts_at AS "startsAt",
    a.ends_at AS "endsAt",a.capacity-a.reserved AS remaining
-   FROM business_availability a JOIN business_catalogue i ON i.id=a.catalogue_id AND i.business_id=a.business_id AND i.branch_id=a.branch_id
+   FROM business_availability a JOIN customer_catalogue i ON i.id=a.catalogue_id AND i.business_id=a.business_id AND i.branch_id=a.branch_id
    JOIN business_branches b ON b.id=a.branch_id AND b.business_id=a.business_id
-   JOIN business_onboarding m ON m.id=a.business_id
+   JOIN active_businesses m ON m.id=a.business_id
    WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved'
    AND a.active AND a.starts_at>now() AND a.reserved<a.capacity
    ORDER BY a.starts_at,a.id LIMIT $2 OFFSET $3`,[id,input.limit+1,input.offset]);
@@ -97,7 +97,7 @@ export class CustomerService {
    operation==='order'?'business.order.placed':'business.reservation.confirmed',JSON.stringify({businessId,resourceId:id,source:'customer'})]);
  }
  private async eligibleBranch(c:PoolClient,branchId:string){
-  const result=await c.query(`SELECT b.business_id FROM business_branches b JOIN business_onboarding m ON m.id=b.business_id
+  const result=await c.query(`SELECT b.business_id FROM business_branches b JOIN active_businesses m ON m.id=b.business_id
    WHERE b.id=$1 AND b.active AND m.status='approved' FOR SHARE OF m,b`,[branchId]);
   if(!result.rowCount)throw new NotFoundException('Branch unavailable');
   return result.rows[0].business_id as string;
@@ -110,7 +110,7 @@ export class CustomerService {
    if(!slot.rowCount)throw new NotFoundException('Slot unavailable');
    const businessId=await this.eligibleBranch(c,slot.rows[0].branch_id);
    const item=await c.query(`SELECT price_minor::text,kind FROM business_catalogue
-    WHERE id=$1 AND business_id=$2 AND branch_id=$3 AND active AND published FOR SHARE`,[slot.rows[0].catalogue_id,businessId,slot.rows[0].branch_id]);
+    WHERE id=$1 AND business_id=$2 AND branch_id=$3 AND id IN (SELECT id FROM customer_catalogue) AND active AND published FOR SHARE`,[slot.rows[0].catalogue_id,businessId,slot.rows[0].branch_id]);
    if(!item.rowCount)throw new ConflictException('Offering unavailable');
    // M5 owns verified paid confirmation and tickets; M6 owns package composition capacity.
    if(item.rows[0].kind!=='service'||item.rows[0].price_minor!=='0')throw new ConflictException('Only free service reservations are enabled before M5 paid checkout');
@@ -162,17 +162,28 @@ export class CustomerService {
    return this.reservation(c,identity.subject,id);
   });
  }
- async placeOrder(identity:VerifiedIdentity,input:CustomerOrderInput){
+ async placeOrder(identity:VerifiedIdentity,input:CustomerOrderInput,cartRevision?:number){
   input={...input,branchId:input.branchId.toLowerCase(),items:input.items.map(line=>({catalogueId:line.catalogueId.toLowerCase(),quantity:line.quantity,expectedPriceMinor:line.expectedPriceMinor}))};
   if(new Set(input.items.map(i=>i.catalogueId)).size!==input.items.length)throw new BadRequestException('Duplicate catalogue items');
   return this.withAccountTransaction(identity,async c=>{
-   const canonical={branchId:input.branchId,items:[...input.items].sort((a,b)=>a.catalogueId.localeCompare(b.catalogueId))};
+   const address=input.deliveryAddress?.trim();
+   if(input.deliveryAddress!==undefined&&(!address||address.length<8||address.length>300))throw new BadRequestException('Enter a complete delivery address');
+   const canonical={cartRevision,...(address?{deliveryAddress:address}:{}),branchId:input.branchId,items:[...input.items].sort((a,b)=>a.catalogueId.localeCompare(b.catalogueId))};
    const retry=await this.retry(c,identity.subject,'order',input.requestKey,canonical);
    if(retry.id)return this.order(c,identity.subject,retry.id);
+   if(cartRevision!==undefined){
+    const cart=await c.query('SELECT items FROM web_carts WHERE subject=$1 AND revision=$2 FOR UPDATE',[identity.subject,cartRevision]);
+    const saved=cart.rows[0]?.items as {catalogueId:string;quantity:number}[]|undefined;
+    if(!saved||!input.items.every(line=>saved.some(entry=>entry.catalogueId.toLowerCase()===line.catalogueId&&entry.quantity===line.quantity)))
+     throw new ConflictException('Cart changed');
+    const remaining=saved.filter(entry=>!input.items.some(line=>line.catalogueId===entry.catalogueId.toLowerCase()));
+    await c.query('UPDATE web_carts SET items=$2,revision=revision+1,updated_at=now() WHERE subject=$1',[identity.subject,JSON.stringify(remaining)]);
+   }
    const businessId=await this.eligibleBranch(c,input.branchId);
+   if(address&&!(await c.query('SELECT 1 FROM business_branches WHERE id=$1 AND business_id=$2 AND active AND merchant_delivery FOR SHARE',[input.branchId,businessId])).rowCount)throw new ConflictException('This branch does not offer delivery');
    const products=await c.query<{id:string;price_minor:string;currency:string}>(`SELECT id,price_minor::text,currency
     FROM business_catalogue WHERE branch_id=$1 AND business_id=$2 AND id=ANY($3::uuid[])
-    AND kind='product' AND active AND published ORDER BY id FOR SHARE`,[input.branchId,businessId,input.items.map(i=>i.catalogueId)]);
+    AND kind='product' AND id IN (SELECT id FROM customer_catalogue) AND active AND published ORDER BY id FOR SHARE`,[input.branchId,businessId,input.items.map(i=>i.catalogueId)]);
    if(products.rows.length!==input.items.length)throw new ConflictException('Product unavailable');
    if(new Set(products.rows.map(p=>p.currency)).size!==1)throw new ConflictException('Mixed currencies');
    const byId=new Map(products.rows.map(p=>[p.id,p]));
@@ -183,8 +194,8 @@ export class CustomerService {
     total+=BigInt(product.price_minor)*BigInt(line.quantity);
    }
    if(total>9223372036854775807n)throw new BadRequestException('Order total overflow');
-   const created=await c.query(`INSERT INTO business_orders(business_id,branch_id,customer_subject,total_minor,currency)
-    VALUES($1,$2,$3,$4,$5) RETURNING id`,[businessId,input.branchId,identity.subject,total.toString(),products.rows[0].currency]);
+   const created=await c.query(`INSERT INTO business_orders(business_id,branch_id,customer_subject,total_minor,currency,delivery_address)
+    VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,[businessId,input.branchId,identity.subject,total.toString(),products.rows[0].currency,address??null]);
    const id=created.rows[0].id as string;
    for(const line of input.items)await c.query(`INSERT INTO business_order_items(business_id,branch_id,order_id,catalogue_id,quantity,unit_price_minor)
     VALUES($1,$2,$3,$4,$5,$6)`,[businessId,input.branchId,id,line.catalogueId,line.quantity,byId.get(line.catalogueId)!.price_minor]);
@@ -202,7 +213,29 @@ export class CustomerService {
   const result=await this.pool.query(`SELECT ${order} FROM business_orders WHERE customer_subject=$1
    ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`,[subject,input.limit+1,input.offset]);return page(result.rows,input);
  }
+ async orderPayment(subject:string,id:string){
+  const result=await this.pool.query(`SELECT o.delivery_address IS NOT NULL AS delivery,p.id AS "paymentIntentId",p.status,p.execution_mode AS mode,
+    EXISTS(SELECT FROM checkout_sessions s WHERE s.intent_id=p.id AND s.state='simulated') AS submitted
+    FROM business_orders o LEFT JOIN payment_order_links l ON l.order_id=o.id
+    LEFT JOIN payment_order_current n ON n.order_id=o.id
+    LEFT JOIN payment_intents p ON p.id=coalesce(n.intent_id,l.intent_id) AND p.customer_subject=o.customer_subject
+    WHERE o.id=$1 AND o.customer_subject=$2`,[id,subject]);
+  if(!result.rowCount)throw new NotFoundException('Order not found');
+  return result.rows[0];
+ }
  async orderDetail(subject:string,id:string){return this.order(this.pool,subject,id);}
+ async pickupCode(identity:VerifiedIdentity,id:string){
+  return this.withAccountTransaction(identity,async c=>{
+   const code=randomBytes(8).toString('hex').toUpperCase();
+   const result=await c.query(`UPDATE business_orders o SET pickup_digest=$3,
+     pickup_expires_at=clock_timestamp()+interval '5 minutes'
+     WHERE o.id=$1 AND o.customer_subject=$2 AND o.status='ready'
+       AND EXISTS(SELECT 1 FROM customer_request_keys k WHERE k.resource_id=o.id AND k.operation='order')
+     RETURNING pickup_expires_at AS "expiresAt"`,[id,identity.subject,createHash('sha256').update(code).digest()]);
+   if(!result.rowCount)throw new NotFoundException('No ready pickup for this account');
+   return {code,expiresAt:result.rows[0].expiresAt};
+  });
+ }
  async cancelOrder(identity:VerifiedIdentity,id:string){
   return this.withAccountTransaction(identity,async c=>{
    const current=await c.query('SELECT status,business_id FROM business_orders WHERE id=$1 AND customer_subject=$2 FOR UPDATE',[id,identity.subject]);

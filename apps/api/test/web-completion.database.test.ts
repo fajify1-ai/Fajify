@@ -1,3 +1,4 @@
+import {LocationModule} from '../src/location/location.module';
 import 'reflect-metadata';
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,15 +28,16 @@ import {PaymentsService} from '../src/payments/payments.service';
 import {CustomerService} from '../src/customer/customer.service';
 import {BusinessApprovalService} from '../src/auth/business-approval.service';
 const owner=new Pool({connectionString:process.env.FAJI_DATABASE_URL}),runtime=new Pool({connectionString:process.env.FAJI_RUNTIME_DATABASE_URL});
-let app:NestExpressApplication,a:{id:string;token:string;email:string},b:{id:string;token:string;email:string},business:string,application:string;
+let app:NestExpressApplication,a:{id:string;token:string;email:string},b:{id:string;token:string;email:string},customer:typeof a,otherCustomer:typeof a,business:string,application:string;
 const auth=(user:{token:string})=>({Authorization:`Bearer ${user.token}`});
 const api=()=>request(app.getHttpServer());
 before(async()=>{
  await assertDisposable(owner);await applyMigrations(owner);await grantM7Runtime(owner,process.env.FAJI_RUNTIME_DATABASE_URL!);
- process.env.NODE_ENV='test';process.env.BETTER_AUTH_SECRET='disposable-web-continuation-secret-over-thirty-two-characters';process.env.BETTER_AUTH_URL='http://localhost:3041';process.env.FAJI_WEB_ORIGINS='http://localhost:3000';process.env.FAJI_VERIFICATION_ENCRYPTION_KEY='12'.repeat(32);
- const module=await Test.createTestingModule({imports:[DatabaseModule,IdentityModule,WebCompletionModule,AdminOperationsModule,BusinessModule]}).overrideProvider(DATABASE_POOL).useValue(runtime).compile(); app=module.createNestApplication<NestExpressApplication>({bodyParser:false});app.use('/api/auth',(req:import('node:http').IncomingMessage,res:import('node:http').ServerResponse,next:(error?:unknown)=>void)=>{module.get(BetterAuthService).handle(req,res).catch(next);});app.useBodyParser('json',{limit:'8mb'});setupApi(app);await app.init();
- async function signup(){const result=await api().post('/api/auth/sign-up/email').send({name:'Disposable Web Test',email:`web-${randomUUID()}@example.test`,password:'Disposable-web-test-password-2026!',termsAccepted:true});assert.equal(result.status,200);return {id:result.body.user.id as string,token:result.body.token as string,email:result.body.user.email as string};}
- a=await signup();b=await signup();
+ process.env.NODE_ENV='test';process.env.FAJI_TRUSTED_PROXY_CIDRS='127.0.0.1/32';process.env.BETTER_AUTH_SECRET='disposable-web-continuation-secret-over-thirty-two-characters';process.env.BETTER_AUTH_URL='http://localhost:3041';process.env.FAJI_WEB_ORIGINS='http://localhost:3000';process.env.FAJI_VERIFICATION_ENCRYPTION_KEY='12'.repeat(32);
+ const module=await Test.createTestingModule({imports:[DatabaseModule,IdentityModule,WebCompletionModule,AdminOperationsModule,BusinessModule,LocationModule]}).overrideProvider(DATABASE_POOL).useValue(runtime).compile(); app=module.createNestApplication<NestExpressApplication>({bodyParser:false});app.use('/api/auth',(req:import('node:http').IncomingMessage,res:import('node:http').ServerResponse,next:(error?:unknown)=>void)=>{module.get(BetterAuthService).handle(req,res).catch(next);});app.useBodyParser('json',{limit:'8mb'});setupApi(app);await app.init();
+ let signupIp=1;
+ async function signup(accountType:'business'|'customer'='business'){const result=await api().post('/api/auth/sign-up/email').set('x-faji-client-ip',`198.51.100.${signupIp++}`).send({name:'Disposable Web Test',email:`web-${randomUUID()}@example.test`,password:'Disposable-web-test-password-2026!',termsAccepted:true,accountType});assert.equal(result.status,200);return {id:result.body.user.id as string,token:result.body.token as string,email:result.body.user.email as string};}
+ a=await signup();b=await signup();customer=await signup('customer');otherCustomer=await signup('customer');
  const applied=await api().post('/api/v1/business/onboarding').set(auth(a)).send({displayName:'Disposable completion merchant'});
  assert.equal(applied.status,201);application=applied.body.id;business=application;
  const identityImage='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=';
@@ -45,11 +47,24 @@ before(async()=>{
  await verification.decideKyc('synthetic-admin',a.id,'verified');
 });
 after(async()=>{await app?.close();await owner.end();});
+let reviewerIp=50;
+async function scopedReviewer(){
+ const actorId=randomUUID(),email=`review-${actorId}@example.test`,password='Disposable-web-test-password-2026!';
+ const passwordHash=(await owner.query("SELECT password FROM auth_account WHERE user_id=$1 AND provider_id='credential'",[a.id])).rows[0].password;
+ await owner.query("INSERT INTO auth_user(id,name,email,account_type) VALUES($1,'Disposable scoped reviewer',$2,'admin')",[actorId,email]);
+ await owner.query("INSERT INTO auth_account(id,account_id,provider_id,user_id,password) VALUES($1,$1,'credential',$1,$2)",[actorId,passwordHash]);
+ await owner.query("INSERT INTO application_roles(identity_subject,role) VALUES($1,'platform-admin')",[actorId]);
+ const reviewer=await api().post('/api/auth/sign-in/email').set('x-faji-client-ip',`198.51.100.${reviewerIp++}`).set('x-faji-auth-audience','admin').send({email,password});assert.equal(reviewer.status,200);
+ const actor={id:actorId,token:reviewer.body.token};await owner.query('UPDATE auth_session SET step_up_at=now() WHERE user_id=$1',[actor.id]);
+ return actor;
+}
 test('onboarding drafts persist privately, reject stale revisions and credentials, recover only own applications',async()=>{
  const draft={revision:0,step:4,businessName:'Draft name',fields:JSON.stringify({category:'restaurant',fullName:'Test merchant'})};const saved=await api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send(draft);assert.equal(saved.status,200,JSON.stringify(saved.body));assert.equal(saved.body.data.revision,1);
  assert.equal((await api().get('/api/v1/business/onboarding/draft/current').set(auth(a))).body.data.data.step,4);assert.equal((await api().get('/api/v1/business/onboarding/draft/current').set(auth(b))).body.data.revision,0);
- const concurrent=await Promise.all([5,6].map(step=>api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({...draft,revision:1,step})));assert.deepEqual(concurrent.map(row=>row.status).sort(),[200,409]);
- assert.equal((await api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({...draft,revision:2,fields:JSON.stringify({password:'must-not-persist'})})).status,400);
+ const selected=await api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({...draft,revision:1,fields:JSON.stringify({category:'restaurant',idType:'business_nin'})});assert.equal(selected.status,200);assert.equal(JSON.parse(selected.body.data.data.fields).idType,'business_nin');
+ assert.equal((await api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({...draft,revision:2,fields:JSON.stringify({idType:'unsupported'})})).status,400);
+ const concurrent=await Promise.all([5,6].map(step=>api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({...draft,revision:2,step})));assert.deepEqual(concurrent.map(row=>row.status).sort(),[200,409]);
+ assert.equal((await api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({...draft,revision:3,fields:JSON.stringify({password:'must-not-persist'})})).status,400);
  const own=await api().get('/api/v1/business/onboarding/applications/mine').set(auth(a));assert.equal(own.body.data.items[0].id,business);assert.equal((await api().get('/api/v1/business/onboarding/applications/mine').set(auth(b))).body.data.items.length,0);
 });
 test('business evidence uploads are encrypted, bounded and approval requires each evidence category',async()=>{
@@ -58,14 +73,16 @@ test('business evidence uploads are encrypted, bounded and approval requires eac
  const stored=(await owner.query('SELECT ciphertext FROM web_verification_documents WHERE id=$1',[id])).rows[0];assert.notDeepEqual(stored.ciphertext,Buffer.from(base64,'base64'));
  assert.equal((await api().get(`${route}/${id}`).set(auth(a))).body.data.base64,base64);assert.equal((await api().get(`${route}/${id}`).set(auth(b))).status,404);assert.equal((await api().post(route).set(auth(b)).send({name:'test.png',mime:'image/png',base64})).status,404);
  assert.equal((await api().post(route).set(auth(a)).send({name:'wrong.png',mime:'image/png',base64:Buffer.from('not-a-png-document').toString('base64')})).status,400);
+ const registrationPdf=Buffer.from('%PDF-1.4\\nregistration').toString('base64');
+ assert.equal((await api().post(route).set(auth(a)).send({name:"Ada's CAC.pdf",documentType:'business_registration',mime:'application/pdf',base64:registrationPdf})).status,400);
  assert.equal((await owner.query('SELECT status FROM business_onboarding WHERE id=$1',[application])).rows[0].status,'pending');
  const photo=Buffer.from('ffd8ff112233445566','hex').toString('base64');
  for(const [name,type,mime,evidence] of [
-  ['registration.pdf','business_registration','application/pdf',Buffer.from('%PDF-1.4\\nregistration').toString('base64')],
+    ['Ada_s CAC.pdf','business_registration','application/pdf',registrationPdf],
   ['business.jpg','business_photo','image/jpeg',photo]
  ] as const){
   const uploaded=await api().post(route).set(auth(a)).send({name,documentType:type,mime,base64:evidence});
-  assert.equal(uploaded.status,200,JSON.stringify(uploaded.body));
+    assert.equal(uploaded.status,200,JSON.stringify(uploaded.body));assert.equal(uploaded.body.data.document.name,name);
  }
  await assert.doesNotReject(()=>new BusinessApprovalService(runtime).review('synthetic-admin',application,'approved'));
  assert.equal((await owner.query('SELECT status FROM business_onboarding WHERE id=$1',[application])).rows[0].status,'approved');
@@ -92,16 +109,14 @@ test('account KYC persists encrypted ID evidence, supports rejection and resubmi
  const resubmitted=await api().post(route).set(auth(b)).send({name:'government-id.png',mime:'image/png',base64});
  assert.equal(resubmitted.status,200,JSON.stringify(resubmitted.body));assert.equal(resubmitted.body.data.status,'pending');
  assert.equal(Number((await owner.query('SELECT count(*)::int AS n FROM account_kyc_documents WHERE identity_subject=$1',[b.id])).rows[0].n),1);
- await owner.query("UPDATE auth_user SET email_verified=true WHERE id=$1",[a.id]);
- await owner.query("INSERT INTO application_roles(identity_subject,role) VALUES($1,'platform-admin') ON CONFLICT DO NOTHING",[a.id]);
- await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,'governance.write','disposable-operator') ON CONFLICT DO NOTHING",[a.id]);
- await owner.query('UPDATE auth_session SET step_up_at=now() WHERE user_id=$1',[a.id]);
+ const actor=await scopedReviewer();
+ await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,'governance.write','disposable-operator')",[actor.id]);
  const requestKey=randomUUID(),reviewPath=`/api/v1/admin/governance/kyc/${b.id}/review`;
- const decision=await api().post(reviewPath).set(auth(a)).send({decision:'verified',requestKey});
+ const decision=await api().post(reviewPath).set(auth(actor)).send({decision:'verified',requestKey});
  assert.equal(decision.status,200,JSON.stringify(decision.body));assert.equal(decision.body.status,'verified');
- const replay=await api().post(reviewPath).set(auth(a)).send({decision:'verified',requestKey});
+ const replay=await api().post(reviewPath).set(auth(actor)).send({decision:'verified',requestKey});
  assert.equal(replay.status,200,JSON.stringify(replay.body));assert.deepEqual(replay.body,decision.body);
- const conflict=await api().post(reviewPath).set(auth(a)).send({decision:'rejected',reason:'Changed decision after replay',requestKey});
+ const conflict=await api().post(reviewPath).set(auth(actor)).send({decision:'rejected',reason:'Changed decision after replay',requestKey});
  assert.equal(conflict.status,409);
  const verifiedStatus=await api().get('/api/v1/business/onboarding/account/kyc').set(auth(b));
  assert.equal(verifiedStatus.status,200,JSON.stringify(verifiedStatus.body));
@@ -118,25 +133,25 @@ test('merchant reports, support, offers and notifications enforce current approv
  await new BusinessApprovalService(runtime).review('synthetic-admin',business,'approved');
 });
 test('cart revisions and hosted invitations stay private, one-use and capacity bounded',async()=>{
- const save=await api().put('/api/v1/customer/cart').set(auth(a)).send({revision:0,items:[]});assert.equal(save.status,200);assert.equal((await api().put('/api/v1/customer/cart').set(auth(a)).send({revision:0,items:[]})).status,409);assert.equal((await api().get('/api/v1/customer/cart').set(auth(b))).body.data.revision,0);
- const event=await api().post('/api/v1/customer/events').set(auth(a)).send({name:'Private gathering',description:'Disposable test event',location:'Local test',startsAt:new Date(Date.now()+86400000).toISOString(),endsAt:new Date(Date.now()+90000000).toISOString(),capacity:1});assert.equal(event.status,200,JSON.stringify(event.body));const id=event.body.data.id;assert.equal((await api().get(`/api/v1/customer/events/${id}`).set(auth(a))).status,200);assert.equal((await api().get(`/api/v1/customer/events/${id}`).set(auth(b))).status,404);
- assert.equal((await api().post(`/api/v1/customer/events/${id}/invitations`).set(auth(b)).send({})).status,404);
- const invitation=await api().post(`/api/v1/customer/events/${id}/invitations`).set(auth(a)).send({});const token=invitation.body.data.token;assert.equal((await api().post('/api/v1/customer/invitations/acceptance').set(auth(b)).send({token})).status,200);assert.equal((await api().post('/api/v1/customer/invitations/acceptance').set(auth(a)).send({token})).status,409);
- assert.equal((await api().get('/api/v1/customer/events').set(auth(b))).body.data.items[0].id,id);assert.equal((await api().get(`/api/v1/customer/events/${id}`).set(auth(b))).body.data.is_owner,false);
+ const save=await api().put('/api/v1/customer/cart').set(auth(customer)).send({revision:0,items:[]});assert.equal(save.status,200);assert.equal((await api().put('/api/v1/customer/cart').set(auth(customer)).send({revision:0,items:[]})).status,409);assert.equal((await api().get('/api/v1/customer/cart').set(auth(otherCustomer))).body.data.revision,0);
+ const event=await api().post('/api/v1/customer/events').set(auth(customer)).send({name:'Private gathering',description:'Disposable test event',location:'Local test',startsAt:new Date(Date.now()+86400000).toISOString(),endsAt:new Date(Date.now()+90000000).toISOString(),capacity:1});assert.equal(event.status,200,JSON.stringify(event.body));const id=event.body.data.id;assert.equal((await api().get(`/api/v1/customer/events/${id}`).set(auth(customer))).status,200);assert.equal((await api().get(`/api/v1/customer/events/${id}`).set(auth(otherCustomer))).status,404);
+ assert.equal((await api().post(`/api/v1/customer/events/${id}/invitations`).set(auth(otherCustomer)).send({})).status,404);
+ const invitation=await api().post(`/api/v1/customer/events/${id}/invitations`).set(auth(customer)).send({});const token=invitation.body.data.token;assert.equal((await api().post('/api/v1/customer/invitations/acceptance').set(auth(otherCustomer)).send({token})).status,200);assert.equal((await api().post('/api/v1/customer/invitations/acceptance').set(auth(customer)).send({token})).status,409);
+ assert.equal((await api().get('/api/v1/customer/events').set(auth(otherCustomer))).body.data.items[0].id,id);assert.equal((await api().get(`/api/v1/customer/events/${id}`).set(auth(otherCustomer))).body.data.is_owner,false);
 });
 test('real receipts require owned verified capture and immutable receipt/journal evidence',async()=>{
- const key=randomUUID(),reference='faji_'+randomUUID();const intent=(await owner.query("INSERT INTO payment_intents(customer_subject,business_id,request_key,provider_reference,environment,amount_minor,currency) VALUES($1,$2,$3,$4,'test',12500,'NGN') RETURNING id",[a.id,business,key,reference])).rows[0].id;
- const path=`/api/v1/customer/payments/${intent}/receipt`;assert.equal((await api().get(path).set(auth(a))).status,404);
+ const key=randomUUID(),reference='faji_'+randomUUID();const intent=(await owner.query("INSERT INTO payment_intents(customer_subject,business_id,request_key,provider_reference,environment,amount_minor,currency) VALUES($1,$2,$3,$4,'test',12500,'NGN') RETURNING id",[customer.id,business,key,reference])).rows[0].id;
+ const path=`/api/v1/customer/payments/${intent}/receipt`;assert.equal((await api().get(path).set(auth(customer))).status,404);
  process.env.PAYSTACK_SECRET_KEY='sk_test_disposablefixture';const gateway=new PaystackGateway();gateway.verify=async()=>({id:BigInt('0x'+randomUUID().replaceAll('-','').slice(0,12)).toString(),reference,amountMinor:12500,currency:'NGN',environment:'test'});const ledger=new FinanceLedger(runtime),commerce=new CommerceLifecycle(ledger,new CustomerService(runtime)),operations=new FinancialOperations(ledger,commerce,gateway),payments=new PaymentsService(runtime,gateway,commerce,operations);const raw=Buffer.from(JSON.stringify({event:'charge.success',data:{reference}}));await payments.webhook(raw,createHmac('sha512',process.env.PAYSTACK_SECRET_KEY).update(raw).digest('hex'));
- const receipt=await api().get(path).set(auth(a));assert.equal(receipt.status,200,JSON.stringify(receipt.body));assert.match(receipt.body.data.content,/FAJIFY PAYMENT RECEIPT/);assert.equal(receipt.body.data.amount_minor,'12500');assert.equal(receipt.headers['cache-control'],'no-store');assert.equal((await api().get(path).set(auth(b))).status,404);assert.equal((await api().get(path)).status,401);if(process.env.FAJI_WEB_TEST_FIXTURE_FILE)writeFileSync(process.env.FAJI_WEB_TEST_FIXTURE_FILE,JSON.stringify({owner:{email:a.email,password:'Disposable-web-test-password-2026!',subject:a.id},other:{email:b.email,password:'Disposable-web-test-password-2026!',subject:b.id},business,receipt:intent}));
+ const receipt=await api().get(path).set(auth(customer));assert.equal(receipt.status,200,JSON.stringify(receipt.body));assert.match(receipt.body.data.content,/FAJIFY PAYMENT RECEIPT/);assert.equal(receipt.body.data.amount_minor,'12500');assert.equal(receipt.headers['cache-control'],'no-store');assert.equal((await api().get(path).set(auth(otherCustomer))).status,404);assert.equal((await api().get(path)).status,401);if(process.env.FAJI_WEB_TEST_FIXTURE_FILE)writeFileSync(process.env.FAJI_WEB_TEST_FIXTURE_FILE,JSON.stringify({owner:{email:customer.email,password:'Disposable-web-test-password-2026!',subject:customer.id},other:{email:otherCustomer.email,password:'Disposable-web-test-password-2026!',subject:otherCustomer.id},business,receipt:intent}));
 });
 
-test('new journey lists paginate, cap requests and do not expose foreign customer data',async()=>{await owner.query("INSERT INTO web_customer_events(subject,name,description,location,starts_at,ends_at,capacity) SELECT $1,'Paged event '||n,'Disposable pagination test','Local',now()+interval '2 days',now()+interval '3 days',10 FROM generate_series(1,21) AS n",[a.id]);const first=await api().get('/api/v1/customer/events?limit=20&offset=0').set(auth(a));assert.equal(first.status,200);assert.equal(first.body.data.items.length,20);assert.equal(first.body.data.nextOffset,20);const second=await api().get('/api/v1/customer/events?limit=20&offset=20').set(auth(a));assert.ok(second.body.data.items.length>=2);assert.equal((await api().get('/api/v1/customer/events?limit=51').set(auth(a))).status,400);assert.equal((await api().get('/api/v1/customer/events?offset=-1').set(auth(a))).status,400);const other=await api().get('/api/v1/customer/events').set(auth(b));assert.ok(other.body.data.items.every((item:{name:string})=>!item.name.startsWith('Paged event')));});
+test('new journey lists paginate, cap requests and do not expose foreign customer data',async()=>{await owner.query("INSERT INTO web_customer_events(subject,name,description,location,starts_at,ends_at,capacity) SELECT $1,'Paged event '||n,'Disposable pagination test','Local',now()+interval '2 days',now()+interval '3 days',10 FROM generate_series(1,21) AS n",[customer.id]);const first=await api().get('/api/v1/customer/events?limit=20&offset=0').set(auth(customer));assert.equal(first.status,200);assert.equal(first.body.data.items.length,20);assert.equal(first.body.data.nextOffset,20);const second=await api().get('/api/v1/customer/events?limit=20&offset=20').set(auth(customer));assert.ok(second.body.data.items.length>=2);assert.equal((await api().get('/api/v1/customer/events?limit=51').set(auth(customer))).status,400);assert.equal((await api().get('/api/v1/customer/events?offset=-1').set(auth(customer))).status,400);const other=await api().get('/api/v1/customer/events').set(auth(otherCustomer));assert.ok(other.body.data.items.every((item:{name:string})=>!item.name.startsWith('Paged event')));});
 
-test('merchant support reuses the operations queue without a customer-route access backdoor after revocation',async()=>{const result=await api().post(`/api/v1/businesses/${business}/support`).set(auth(a)).send({title:'Scoped queue test',message:'Private business case.'});assert.equal(result.status,200);const row=(await owner.query('SELECT customer_case_id FROM web_merchant_support WHERE id=$1',[result.body.data.id])).rows[0];assert.ok(row.customer_case_id);await owner.query("UPDATE resource_memberships SET active=false WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2",[a.id,business]);assert.equal((await api().get(`/api/v1/customer/support/${row.customer_case_id}`).set(auth(a))).status,404);assert.equal((await api().get(`/api/v1/businesses/${business}/support/${result.body.data.id}/messages`).set(auth(a))).status,403);await owner.query("UPDATE resource_memberships SET active=true WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2",[a.id,business]);assert.equal((await api().get(`/api/v1/customer/support/${row.customer_case_id}`).set(auth(a))).status,200);});
+test('merchant support reuses the operations queue without a customer-route access backdoor after revocation',async()=>{const result=await api().post(`/api/v1/businesses/${business}/support`).set(auth(a)).send({title:'Scoped queue test',message:'Private business case.'});assert.equal(result.status,200);const row=(await owner.query('SELECT customer_case_id FROM web_merchant_support WHERE id=$1',[result.body.data.id])).rows[0];assert.ok(row.customer_case_id);await owner.query("UPDATE resource_memberships SET active=false WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2",[a.id,business]);assert.equal((await api().get(`/api/v1/customer/support/${row.customer_case_id}`).set(auth(a))).status,403);assert.equal((await api().get(`/api/v1/businesses/${business}/support/${result.body.data.id}/messages`).set(auth(a))).status,403);await owner.query("UPDATE resource_memberships SET active=true WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2",[a.id,business]);assert.equal((await api().get(`/api/v1/customer/support/${row.customer_case_id}`).set(auth(a))).status,403);});
 
 test('complete merchant submissions are immutable, retry-safe and visible only to a fresh scoped Admin reviewer',async()=>{
- const fields={category:'restaurant',services:['reservations','ordering'],scale:'small',fullName:'Submitted Merchant',email:'merchant@example.test',phone:'+2348012345678',regNum:'RC-12345',bizAddr:'12 Submitted Street',city:'Lagos',lga:'Lekki',landmark:'Near the park'};
+ const fields={category:'restaurant',services:['reservations','ordering'],scale:'small',fullName:'Submitted Merchant',email:'merchant@example.test',phone:'+2348012345678',regNum:'RC-12345',bizAddr:'12 Submitted Street',city:'Lagos',lga:'Lekki',landmark:'Near the park',latitude:6.5244,longitude:3.3792};
  const current=(await api().get('/api/v1/business/onboarding/draft/current').set(auth(a))).body.data;
  const save=await api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({revision:current.revision,step:8,businessName:'Full submitted business',fields:JSON.stringify(fields)});
  assert.equal(save.status,200,JSON.stringify(save.body));const draftRevision=save.body.data.revision;
@@ -146,14 +161,19 @@ test('complete merchant submissions are immutable, retry-safe and visible only t
  assert.equal(results[0].body.status,'pending');assert.equal((await api().get(`/api/v1/business/onboarding/${id}/workspace`).set(auth(a))).status,200);
  assert.equal((await owner.query('SELECT count(*)::int AS n FROM resource_memberships WHERE resource_id=$1',[id])).rows[0].n,1);
  const path=`/api/v1/admin/governance/approvals/${id}`;assert.equal((await api().get(path)).status,401);assert.equal((await api().get(path).set(auth(a))).status,403);assert.equal((await api().get(path).set(auth(b))).status,403);
- const reviewer=await api().post('/api/auth/sign-up/email').send({name:'Disposable scoped reviewer',email:`review-${randomUUID()}@example.test`,password:'Disposable-web-test-password-2026!',termsAccepted:true});assert.equal(reviewer.status,200);
- const actor={id:reviewer.body.user.id,token:reviewer.body.token};await owner.query("INSERT INTO application_roles(identity_subject,role) VALUES($1,'platform-admin')",[actor.id]);await owner.query('UPDATE auth_session SET step_up_at=now() WHERE user_id=$1',[actor.id]);
+ const nextDraft=await api().get('/api/v1/business/onboarding/draft/current?newBusiness=true').set(auth(a));
+ assert.deepEqual(nextDraft.body.data.data,{step:1,businessName:'',fields:'{}'});
+ assert.equal(nextDraft.body.data.revision,draftRevision);
+ assert.equal((await api().get('/api/v1/business/onboarding/draft/current').set(auth(a))).body.data.data.businessName,'Full submitted business');
+ const actor=await scopedReviewer();
  assert.equal((await api().get(path).set(auth(actor))).status,403);
  await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,'governance.read','disposable-operator')",[actor.id]);
- const detail=await api().get(path).set(auth(actor));assert.equal(detail.status,200,JSON.stringify(detail.body));assert.deepEqual(detail.body.application.contact,{fullName:fields.fullName,email:fields.email,phone:fields.phone});assert.equal(detail.body.application.business.registrationNumber,fields.regNum);assert.equal(detail.body.application.location.area,'Lekki');assert.equal(detail.body.application.verificationStatus,'not_reviewed');
+ const rights=await runtime.query("SELECT has_column_privilege('web_business_review_history','snapshot','SELECT') AS snapshot,has_table_privilege('web_business_review_history','UPDATE') AS editable");
+ assert.deepEqual(rights.rows[0],{snapshot:false,editable:false});
+ const detail=await api().get(path).set(auth(actor));assert.equal(detail.status,200,JSON.stringify(detail.body));assert.deepEqual(detail.body.application.contact,{fullName:fields.fullName,email:fields.email,phone:fields.phone});assert.equal(detail.body.application.business.registrationNumber,fields.regNum);assert.equal(detail.body.application.location.area,'Lekki');assert.equal(detail.body.application.location.latitude,fields.latitude);assert.equal(detail.body.application.verificationStatus,'not_reviewed');
  await api().put('/api/v1/business/onboarding/draft/current').set(auth(a)).send({revision:draftRevision,step:8,businessName:'Later private edits',fields:JSON.stringify({...fields,fullName:'Changed private draft'})});
  assert.equal((await api().get(path).set(auth(actor))).body.application.contact.fullName,fields.fullName);
- await assert.rejects(()=>runtime.query("UPDATE web_business_submissions SET snapshot='{}' WHERE application_id=$1",[id]),/permission denied/);
+ await assert.rejects(()=>runtime.query("UPDATE web_business_submissions SET subject='replacement' WHERE application_id=$1",[id]),/permission denied/);
  const review=`/api/v1/business/onboarding/${id}/review`;assert.equal((await api().post(review).set(auth(actor)).send({decision:'approved'})).status,403);
  await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,'governance.write','disposable-operator')",[actor.id]);
  assert.equal((await api().post(review).set(auth(actor)).send({decision:'approved'})).status,409,'approval requires per-business registration and photo evidence');
@@ -162,7 +182,47 @@ test('complete merchant submissions are immutable, retry-safe and visible only t
  assert.equal(registration.status,200,JSON.stringify(registration.body));
  const photo=await api().post(evidence).set(auth(a)).send({name:'business.jpg',mime:'image/jpeg',documentType:'business_photo',base64:Buffer.from('ffd8ff998877665544','hex').toString('base64')});
  assert.equal(photo.status,200,JSON.stringify(photo.body));
- assert.equal((await api().post(review).set(auth(actor)).send({decision:'approved'})).status,201);
+ const file=registration.body.data.document;
+ const documentPath=`${path}/documents/${file.id}`;
+ assert.equal((await api().get(documentPath)).status,401);
+ assert.equal((await api().get(documentPath).set(auth(a))).status,403);
+ const retrieved=await api().get(documentPath).set(auth(actor));
+ assert.equal(retrieved.status,200);assert.equal(retrieved.body.base64,Buffer.from('%PDF-1.4\\nregistration').toString('base64'));
+ assert.equal((await api().get(`/api/v1/admin/governance/approvals/${business}/documents/${file.id}`).set(auth(actor))).status,404);
+ assert.equal((await api().post(review).set(auth(actor)).send({decision:'rejected',reason:'Please correct the submitted contact details.'})).status,201);
+ const correction=`/api/v1/business/onboarding/${id}/correction-draft`;
+ assert.equal((await api().get(correction).set(auth(b))).status,404);
+ const correctionDraft=(await api().get(correction).set(auth(a))).body.data;
+ assert.equal(correctionDraft.data.businessName,'Full submitted business');
+ assert.equal(JSON.parse(correctionDraft.data.fields).fullName,fields.fullName);
+ const corrected=await api().put(correction).set(auth(a)).send({
+  ...correctionDraft.data,revision:0,fields:JSON.stringify({...fields,fullName:'Corrected selected application',longitude:3.4}),
+ });
+ assert.equal(corrected.status,200);
+ assert.equal((await api().get(correction).set(auth(a))).body.data.revision,1);
+ assert.equal((await api().get('/api/v1/business/onboarding/draft/current').set(auth(a))).body.data.data.businessName,'Later private edits');
+ const resubmit=`/api/v1/business/onboarding/${id}/resubmit`;
+ assert.equal((await api().post(resubmit).set(auth(b)).send({})).status,404);
+ assert.equal((await api().post(resubmit).set(auth(a)).send({draftRevision:draftRevision+1})).status,409);
+ assert.equal((await api().post(resubmit).set(auth(a)).send({draftRevision:1})).status,201);
+ assert.equal((await api().post(resubmit).set(auth(a)).send({})).status,409);
+ assert.equal((await api().get(path).set(auth(actor))).body.application.contact.fullName,'Corrected selected application');
+ assert.equal((await owner.query('SELECT snapshot FROM web_business_review_history WHERE application_id=$1',[id])).rows[0].snapshot.contact.fullName,fields.fullName);
+ const listed=await api().get(`/api/v1/businesses/${id}/branches`).set(auth(a));
+ assert.equal(listed.body.length,1);assert.equal(listed.body[0].is_default,true);
+ const setup=listed.body[0];
+ const other=await api().post(`/api/v1/businesses/${id}/branches`).set(auth(a)).send({name:'Independent branch',address:'Other premises'});
+ assert.equal(other.status,201);
+ await owner.query("INSERT INTO business_public_profiles(branch_id,business_id,city,latitude,longitude) VALUES($1,$2,'Abuja',9,7)",[other.body.id,id]);
+ assert.equal((await api().post(review).set(auth(actor)).send({decision:'approved',reviewRevision:0})).status,409);
+ assert.equal((await api().post(review).set(auth(actor)).send({decision:'approved',reviewRevision:1})).status,201);
+ const provisioned=(await owner.query('SELECT b.id,b.name,b.address,p.latitude,p.longitude FROM business_branches b JOIN business_public_profiles p ON p.branch_id=b.id WHERE b.business_id=$1 ORDER BY b.name',[id])).rows;
+ assert.deepEqual(provisioned,[
+  {id:setup.id,name:'Full submitted business',address:fields.bizAddr,latitude:fields.latitude,longitude:3.4},
+  {id:other.body.id,name:'Independent branch',address:'Other premises',latitude:9,longitude:7},
+ ]);
+ assert.equal((await owner.query("SELECT count(*)::int AS count FROM branch_location_reviews WHERE business_id=$1 AND status='approved'",[id])).rows[0].count,1);
+ assert.equal((await api().post(review).set(auth(actor)).send({decision:'approved',reviewRevision:1})).status,409);
  assert.equal((await api().get(`/api/v1/business/onboarding/${id}/workspace`).set(auth(a))).status,200);assert.equal((await api().get(`/api/v1/business/onboarding/${id}/workspace`).set(auth(b))).status,403);
  assert.ok((await owner.query("SELECT 1 FROM admin_action_events WHERE actor_subject=$1 AND resource_id='AdminGovernanceController:application'",[actor.id])).rowCount);
  const latest=(await api().get('/api/v1/business/onboarding/draft/current').set(auth(a))).body.data;
@@ -175,10 +235,10 @@ test('saved wishlist and cart return published media and branch names without ex
  const item=await api().post(`/api/v1/businesses/${business}/branches/${branch}/catalogue`).set(auth(a)).send({name:'Published media product',description:'Disposable product',kind:'product',priceMinor:1250,currency:'NGN',published:false});assert.equal(item.status,201,JSON.stringify(item.body));const id=item.body.id;
  await owner.query('INSERT INTO business_public_media(business_id,branch_id,catalogue_id,url,alt,position) VALUES($1,$2,$3,$4,$5,0)',[business,branch,id,'https://media.fixture.test/preserved.jpg','Original bundled test artwork']);
  assert.equal((await api().patch(`/api/v1/businesses/${business}/branches/${branch}/catalogue/${id}`).set(auth(a)).send({published:true})).status,200);
- assert.equal((await api().put(`/api/v1/customer/wishlist/${id}`).set(auth(a)).send({})).status,200);
- const saved=await api().get('/api/v1/customer/wishlist').set(auth(a));assert.equal(saved.status,200);assert.equal(saved.body.items.find((row:{id:string})=>row.id===id).media[0].url,'https://media.fixture.test/preserved.jpg');
- const current=(await api().get('/api/v1/customer/cart').set(auth(a))).body.data;
- const cart=await api().put('/api/v1/customer/cart').set(auth(a)).send({revision:current.revision,items:[{catalogueId:id,quantity:2}]});assert.equal(cart.status,200,JSON.stringify(cart.body));assert.equal(cart.body.data.quotes[0].branch_name,'Media contract branch');assert.equal(cart.body.data.quotes[0].media[0].alt,'Original bundled test artwork');assert.equal((await api().get('/api/v1/customer/cart').set(auth(b))).body.data.items.length,0);
+ assert.equal((await api().put(`/api/v1/customer/wishlist/${id}`).set(auth(customer)).send({})).status,200);
+ const saved=await api().get('/api/v1/customer/wishlist').set(auth(customer));assert.equal(saved.status,200);assert.equal(saved.body.items.find((row:{id:string})=>row.id===id).media[0].url,'https://media.fixture.test/preserved.jpg');
+ const current=(await api().get('/api/v1/customer/cart').set(auth(customer))).body.data;
+ const cart=await api().put('/api/v1/customer/cart').set(auth(customer)).send({revision:current.revision,items:[{catalogueId:id,quantity:2}]});assert.equal(cart.status,200,JSON.stringify(cart.body));assert.equal(cart.body.data.quotes[0].branch_name,'Media contract branch');assert.equal(cart.body.data.quotes[0].media[0].alt,'Original bundled test artwork');assert.equal((await api().get('/api/v1/customer/cart').set(auth(otherCustomer))).body.data.items.length,0);
 });
 
 
@@ -192,4 +252,194 @@ test('public event availability exposes only configured active approved inventor
  const available=await api().get(path);assert.equal(available.status,200);assert.deepEqual(Object.keys(available.body.data).sort(),['capacity','endsAt','held','issued','remaining','startsAt']);assert.equal(available.body.data.remaining,10);assert.equal(available.body.data.issued,0);
  await owner.query('UPDATE business_catalogue SET published=false WHERE id=$1',[event]);assert.equal((await api().get(path)).status,404);
  await owner.query('UPDATE business_catalogue SET published=true WHERE id=$1',[event]);await owner.query("UPDATE business_onboarding SET status='rejected' WHERE id=$1",[business]);assert.equal((await api().get(path)).status,404);await owner.query("UPDATE business_onboarding SET status='approved' WHERE id=$1",[business]);
+});
+
+test('branch location remains published until scoped review approves the exact revision',async()=>{
+ const branch=(await owner.query(
+  "INSERT INTO business_branches(business_id,name,address) VALUES($1,'Location approval fixture','Old published address') RETURNING id",[business])).rows[0].id;
+ await owner.query("INSERT INTO business_public_profiles(branch_id,business_id,city,latitude,longitude) VALUES($1,$2,'Lagos',6.52,3.37)",[branch,business]);
+ await owner.query("INSERT INTO business_catalogue(business_id,branch_id,name,kind,price_minor,published) VALUES($1,$2,'Location fixture item','service',1000,true)",[business,branch]);
+ const root=`/api/v1/businesses/${business}/branches/${branch}`;
+ const path=root+'/location';
+ const proposed={revision:0,address:'Updated premises',city:'Lagos',area:'Ikeja',landmark:'Fixture landmark',latitude:0,longitude:0};
+ const visible=async(latitude:number,longitude:number)=>{
+  const response=await api().get('/api/v1/discovery/venues').query({latitude,longitude,radiusKm:1});
+  assert.equal(response.status,200);
+  return response.body.items.some((item:{id:string})=>item.id===branch);
+ };
+ assert.equal(await visible(6.52,3.37),true);
+ const nearbyBranch=(await owner.query(
+  "INSERT INTO business_branches(business_id,name,address) VALUES($1,'Second location fixture','Second published address') RETURNING id",[business])).rows[0].id;
+ await owner.query("INSERT INTO business_public_profiles(branch_id,business_id,city,latitude,longitude) VALUES($1,$2,'Lagos',6.522,3.37)",[nearbyBranch,business]);
+ const nearby=async()=>{
+  const response=await api().get('/api/v1/discovery/venues').query({latitude:6.52,longitude:3.37,radiusKm:1});
+  assert.equal(response.status,200);
+  return response.body.items.filter((row:{id:string})=>[branch,nearbyBranch].includes(row.id));
+ };
+ assert.deepEqual((await nearby()).map((row:{id:string})=>row.id),[branch],'an approved branch without published catalogue entries is excluded');
+ await owner.query("INSERT INTO business_catalogue(business_id,branch_id,name,kind,price_minor,published) VALUES($1,$2,'Second location item','service',1000,true)",[business,nearbyBranch]);
+ const matches=await nearby();
+ assert.deepEqual(matches.map((row:{id:string})=>row.id),[branch,nearbyBranch]);
+ assert.equal(matches[0].distanceKm,0);
+ assert.ok(Math.abs(matches[1].distanceKm-0.221)<0.01);
+ assert.equal((await api().put(path+'/draft').set(auth(b)).send(proposed)).status,404);
+ assert.equal((await api().put(path+'/draft').set(auth(a)).send({...proposed,latitude:91})).status,400);
+ assert.equal((await api().patch(root).set(auth(a)).send({address:'Unauthorized replacement'})).status,400);
+ assert.equal((await api().put(root+'/public-profile').set(auth(a)).send({summary:'Bypass attempt',city:'Lagos',latitude:0,longitude:0})).status,400);
+ assert.equal((await api().put(root+'/public-profile').set(auth(a)).send({summary:'Bypass attempt',city:null})).status,400);
+ const saved=await api().put(path+'/draft').set(auth(a)).send(proposed);
+ assert.equal(saved.status,200,JSON.stringify(saved.body));
+ const draft=saved.body;
+ assert.equal((await api().put(path+'/draft').set(auth(a)).send(proposed)).body.id,draft.id);
+ const submit=path+'/'+draft.id+'/submit';
+ assert.equal((await api().post(submit).set(auth(a)).send({revision:draft.revision})).status,201);
+ assert.equal((await api().post(submit).set(auth(a)).send({revision:draft.revision})).status,201);
+ assert.equal(await visible(6.52,3.37),true);
+ assert.equal(await visible(0,0),false);
+ const review='/api/v1/admin/governance/location-reviews/'+draft.id+'/decision';
+ const actor=await scopedReviewer();
+ const decision={decision:'approved',revision:draft.revision,reason:'Verified synthetic premises'};
+ assert.equal((await api().post(review).set(auth(actor)).send(decision)).status,403);
+ await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,'governance.write','disposable-operator')",[actor.id]);
+ assert.equal((await api().post(review).set(auth(actor)).send({...decision,revision:draft.revision+1})).status,409);
+ assert.equal((await api().post(review).set(auth(actor)).send(decision)).status,201);
+ assert.equal((await api().post(review).set(auth(actor)).send(decision)).status,201);
+ assert.equal(await visible(6.52,3.37),false);
+ assert.equal(await visible(0,0),true);
+ assert.equal((await api().get(path).set(auth(a))).body.approved.address,proposed.address);
+ const rejectedDraft=(await api().put(path+'/draft').set(auth(a)).send({...proposed,address:'Unverified replacement',latitude:6.52,longitude:3.37})).body;
+ assert.equal((await api().post(path+'/'+rejectedDraft.id+'/submit').set(auth(a)).send({revision:rejectedDraft.revision})).status,201);
+ const rejectedDecision='/api/v1/admin/governance/location-reviews/'+rejectedDraft.id+'/decision';
+ const reason='The new premises could not be verified';
+ assert.equal((await api().post(rejectedDecision).set(auth(actor)).send({decision:'rejected',revision:rejectedDraft.revision,reason})).status,201);
+ const view=(await api().get(path).set(auth(a))).body;
+ assert.equal(view.approved.address,proposed.address);
+ assert.equal(view.proposal,null);
+ assert.equal(view.history.find((item:{id:string})=>item.id===rejectedDraft.id).reason,reason);
+ const notices=(await api().get(`/api/v1/businesses/${business}/notifications`).set(auth(a))).body.data.items;
+ assert.ok(notices.some((item:{id:string})=>item.id==='location-'+draft.id+'-submitted'));
+ assert.ok(notices.some((item:{id:string})=>item.id==='location-'+draft.id+'-approved'));
+ assert.ok(notices.some((item:{id:string;title:string})=>item.id==='location-'+rejectedDraft.id+'-rejected'&&item.title.includes(reason)));
+ assert.equal(await visible(6.52,3.37),false);
+ assert.equal(await visible(0,0),true);
+ await owner.query('UPDATE business_branches SET active=false WHERE id=$1',[branch]);
+ assert.equal(await visible(0,0),false);
+});
+
+test('merchant inbox has durable account-wide unread counts, scoped receipts, and verification/location history',async()=>{
+ const inbox='/api/v1/business/onboarding/account/notifications';
+ const count=async(user:typeof a)=>{const response=await api().get(inbox+'/unread-count').set(auth(user));assert.equal(response.status,200,JSON.stringify(response.body));assert.equal(response.headers['cache-control'],'no-store');return response.body.data.unread as number;};
+ const list=async(user:typeof a,limit=50)=>{const response=await api().get(inbox+'?limit='+limit).set(auth(user));assert.equal(response.status,200,JSON.stringify(response.body));return response.body.data.items as {id:string;kind:string;title:string;read:boolean;businessId:string|null}[];};
+ const before=await count(a),notices=await list(a);
+ assert.ok(notices.some(row=>row.title==='Business verification submitted successfully'));
+ assert.ok(notices.some(row=>row.title==='Business verification approved'));
+ assert.ok(notices.some(row=>row.title==='Account identity: Under review'&&row.businessId===null));
+ assert.ok(notices.some(row=>row.kind==='location'));
+ assert.equal(before,notices.filter(row=>!row.read).length);
+ assert.equal((await list(a,1)).length,1);
+ assert.equal(await count(a),before,'Listing a page must not clear or undercount unread items');
+ const selected=notices.find(row=>row.kind==='business_verification'&&!row.read)!;
+ assert.ok(selected);
+ assert.equal((await api().put(inbox+'/'+selected.id+'/read').set(auth(b)).send({})).status,404);
+ assert.equal((await api().get(inbox).set(auth(customer))).status,403);
+ assert.equal((await api().get(inbox+'/unread-count')).status,401);
+ assert.equal(await count(a),before);
+ const reads=await Promise.all([1,2].map(()=>api().put(inbox+'/'+selected.id+'/read').set(auth(a)).send({})));
+ assert.deepEqual(reads.map(row=>row.status),[200,200]);
+ assert.equal(await count(a),before-1);
+ assert.equal((await list(a)).find(row=>row.id===selected.id)?.read,true);
+ const legacy=(await api().get(`/api/v1/businesses/${selected.businessId}/notifications?limit=50`).set(auth(a))).body.data.items;
+ assert.equal(legacy.find((row:{id:string})=>row.id===selected.id).read,true);
+ const identity=notices.find(row=>row.kind==='account_verification'&&!row.read)!;
+ assert.ok(identity);
+ assert.equal((await api().put(inbox+'/'+identity.id+'/read').set(auth(b)).send({})).status,404);
+ assert.equal((await api().put(inbox+'/'+identity.id+'/read').set(auth(a)).send({})).status,200);
+ assert.equal(await count(a),before-2);
+ assert.equal((await list(a)).find(row=>row.id===identity.id)?.read,true);
+ const other=await list(b);
+ assert.ok(other.every(row=>row.businessId!==business));
+ assert.ok(other.some(row=>row.title==='Account identity verification rejected'));
+ const scoped=await api().get(`/api/v1/businesses/${business}/notifications/unread-count`).set(auth(a));
+ assert.equal(scoped.status,200);
+ assert.equal(scoped.body.data.unread,(await list(a)).filter(row=>row.businessId===business&&!row.read).length);
+ assert.equal((await api().get(`/api/v1/businesses/${business}/notifications/unread-count`).set(auth(b))).status,403);
+ const otherUnread=await count(b);
+ assert.equal((await api().put(inbox+'/read-all').set(auth(a)).send({})).status,200);
+ assert.equal(await count(a),0);
+ assert.equal(await count(b),otherUnread);
+ assert.equal((await api().put(inbox+'/read-all').set(auth(a)).send({})).body.data.count,0);
+
+});
+
+test('mapping budgets default off and enforce a shared monthly cap under concurrent requests',async t=>{
+ const variable='FAJI_MAPS_WEB_MONTHLY_LIMIT';
+ const original=process.env[variable];
+ t.after(()=>{if(original===undefined)delete process.env[variable];else process.env[variable]=original;});
+ delete process.env[variable];
+ const path='/api/v1/mapping/web-load';
+ assert.equal((await api().post(path).send({})).status,401);
+ assert.equal((await api().post(path).set(auth(customer)).send({})).status,503);
+ process.env[variable]='9001';
+ assert.equal((await api().post(path).set(auth(customer)).send({})).status,503);
+ await owner.query(`INSERT INTO mapping_monthly_usage(month_start,operation,used)
+  VALUES((date_trunc('month',statement_timestamp() AT TIME ZONE 'America/Los_Angeles')-interval '1 month')::date,'web_map',9000)`);
+ process.env[variable]='2';
+ const grants=await Promise.all([customer,otherCustomer,a,b].map(actor=>api().post(path).set(auth(actor)).send({})));
+ assert.deepEqual(grants.map(grant=>grant.status).sort(),[201,201,429,429]);
+ assert.ok(grants.filter(grant=>grant.status===201).every(grant=>grant.body.allowed===true));
+ const usage=await runtime.query("SELECT used FROM mapping_monthly_usage WHERE operation='web_map' ORDER BY month_start DESC");
+ assert.deepEqual(usage.rows.map(row=>row.used),[2,9000]);
+ assert.equal((await api().get('/api/v1/discovery/venues')).status,200);
+ assert.equal((await api().get('/api/v1/business/onboarding/draft/current').set(auth(a))).status,200);
+});
+
+test('Business authentication is independent of transaction and workspace authority',async()=>{
+ const identity=await api().get('/api/v1/auth/me').set(auth(b));
+ assert.equal(identity.status,200);
+ assert.equal(identity.body.accountType,'business');
+ assert.deepEqual(identity.body.memberships,[]);
+ assert.equal((await api().get(`/api/v1/businesses/${business}/branches`).set(auth(b))).status,403);
+
+ const pending=await api().post('/api/v1/business/onboarding').set(auth(b)).send({displayName:'Approval restriction test'});
+ assert.equal(pending.status,201);
+ const root=`/api/v1/businesses/${pending.body.id}`;
+ const branch=await api().post(root+'/branches').set(auth(b)).send({name:'Pending workspace branch'});
+ assert.equal(branch.status,201);
+ const path=root+'/branches/'+branch.body.id;
+ assert.equal((await api().get(path+'/orders').set(auth(b))).status,200);
+ assert.equal((await api().get(path+'/reservations').set(auth(b))).status,403);
+ assert.equal((await api().patch(path+'/orders/'+randomUUID()+'/status').set(auth(b)).send({status:'accepted'})).status,403);
+ assert.equal((await api().patch(path+'/reservations/'+randomUUID()+'/status').set(auth(b)).send({status:'checked_in'})).status,403);
+ const draft=await api().post(path+'/catalogue').set(auth(b)).send({name:'Draft product',kind:'product',priceMinor:1000,published:false});
+ assert.equal(draft.status,201);
+ assert.equal((await api().post(path+'/catalogue').set(auth(b)).send({name:'Publish attempt',kind:'product',priceMinor:1000,published:true})).status,409);
+});
+
+test('verified email staff grants are owner-only, branch scoped and revocable',async()=>{
+ const path='/api/v1/businesses/'+business+'/staff';
+ const branchId=(await owner.query('SELECT id FROM business_branches WHERE business_id=$1 AND active LIMIT 1',[business])).rows[0].id;
+ const email=(await owner.query('UPDATE auth_user SET email_verified=true WHERE id=$1 RETURNING email',[b.id])).rows[0].email;
+ const input={email,branchId,role:'staff'};
+ assert.equal((await api().post(path+'/email').set(auth(b)).send(input)).status,403);
+ const result=await api().post(path+'/email').set(auth(a)).send(input);
+ assert.equal(result.status,201,JSON.stringify(result.body));
+ const list=await api().get(path).set(auth(a));
+ assert.ok(list.body.some((r:{email:string;resource_id:string})=>r.email===email&&r.resource_id===branchId));
+ assert.equal((await api().post(path+'/revocations').set(auth(a)).send({subject:b.id,role:'staff',branchId})).status,201);
+ assert.equal((await api().get(path).set(auth(a))).body.some((r:{email:string})=>r.email===email),false);
+});
+
+test('maps settings require scopes, encrypt keys and only expose browser key on permitted loads',async()=>{
+ const actor=await scopedReviewer(),path='/api/v1/admin/settings/maps';
+ const browser='AIza'+'a'.repeat(35),server='AIza'+'b'.repeat(35);
+ const input={enabled:true,browser,server};
+ assert.equal((await api().post(path).set(auth(actor)).send(input)).status,403);
+ for(const scope of ['integrations.read','governance.write'])await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,$2,'disposable-operator')",[actor.id,scope]);
+ const save=await api().post(path).set(auth(actor)).send(input);
+ assert.equal(save.status,201,JSON.stringify(save.body));
+ assert.deepEqual((await api().get(path).set(auth(actor))).body,{configured:true,enabled:true});
+ assert.ok(!(await owner.query('SELECT encrypted_keys FROM mapping_settings')).rows[0].encrypted_keys.includes(server));
+ assert.deepEqual((await api().post('/api/v1/mapping/web-load').set(auth(a)).send({})).body,{allowed:true,browserKey:browser});
+ assert.equal((await api().post(path).set(auth(actor)).send({enabled:false})).status,201);
+ assert.equal((await api().post('/api/v1/mapping/web-load').set(auth(a)).send({})).status,503);
 });

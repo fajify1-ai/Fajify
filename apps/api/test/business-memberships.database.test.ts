@@ -50,6 +50,7 @@ test('business /auth/me workspaces expose unverified owners only and enforce mem
  }finally{
   if(app)await app.close();
   if(fixturesStarted){await admin.query('DELETE FROM resource_memberships WHERE identity_subject=ANY($1::varchar[])',[subjects]);
+    await admin.query('DELETE FROM merchant_notification_events WHERE business_id=ANY($1::uuid[])',[ids]);
   await admin.query('DELETE FROM business_onboarding WHERE id=ANY($1::uuid[])',[ids]);
   await admin.query('DELETE FROM account_access WHERE identity_subject=ANY($1::varchar[])',[subjects]);
   await admin.query('DELETE FROM user_profiles WHERE identity_subject=ANY($1::varchar[])',[subjects]);

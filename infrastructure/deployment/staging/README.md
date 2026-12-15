@@ -16,7 +16,7 @@ docker compose --env-file .env -f compose.yaml build
 docker compose --env-file .env -f compose.yaml up -d
 ```
 
-Map `api.faji.test`, `customer.faji.test`, `admin.faji.test`, `business.faji.test` and `dispatch.faji.test` to the private host through approved local DNS/hosts configuration, then use HTTPS port 8443. Trust the test certificate only in the sandbox. Do not disable certificate verification in application code.
+Map `api.faji.test`, `customer.faji.test`, `admin.faji.test` and `dispatch.faji.test` to the private host through approved local DNS/hosts configuration, then use HTTPS port 8443. Trust the test certificate only in the sandbox. Do not disable certificate verification in application code.
 
 ## Controls and acceptance gates
 
@@ -30,3 +30,59 @@ Map `api.faji.test`, `customer.faji.test`, `admin.faji.test`, `business.faji.tes
 - Validate image builds/startup, health endpoints, restricted grants, SMTP/SMS sandbox delivery, fresh/expired sessions, recovery, optional MFA, ingress budgets, DNS/TLS renewal, backups and restart behavior before declaring staging accepted. The local acceptance harness tests the same application over loopback TLS; it is not evidence that this entire container stack has been deployed.
 
 Do not run `docker compose down -v` on a shared staging environment: it deletes persistent database/Redis volumes. Use `tooling/backup-rehearsal.sh` and the database backup/restore procedures; never replace persistent data as a routine code deployment step.
+
+## Registration and Business verification release
+
+Apply migration `0119_business_review_history.sql` through the existing migration
+job. It adds a review revision and preserves the previous rejected snapshot,
+decision, and reviewer when an applicant resubmits. The migration job also
+refreshes restricted runtime grants. Preserve the existing verification
+encryption key and back up the database before applying the migration.
+
+From the exact merged checkout, use the deployment's existing env file and
+Compose overrides. Check free disk space with `df -h` and `docker system df`.
+Record current service image IDs and take a verified private database backup
+using the deployment's existing backup procedure. Build serially on Wilberry:
+
+```bash
+stack=(docker compose -p fajify-private-staging --env-file "$env_file"
+       -f infrastructure/deployment/staging/compose.yaml -f "$runtime_override")
+"${stack[@]}" config --quiet
+COMPOSE_PARALLEL_LIMIT=1 "${stack[@]}" build migrate api admin
+"${stack[@]}" run --rm migrate
+"${stack[@]}" up -d --no-deps api admin
+"${stack[@]}" ps
+```
+
+Use the paths and service names from the running deployment. For a separately
+managed unified preview, build the image from the same merged checkout:
+
+```bash
+docker build -f infrastructure/deployment/staging/web.Dockerfile \
+  --build-arg WEB_APP=customer_web -t "$preview_image" .
+```
+
+Set `preview_image` to the new release tag in the existing preview service
+definition, then recreate that service through its existing deployment command.
+Keep its bindings and Caddy route.
+Rebuild any independently deployed Business instance that uses the shared
+registration form. Keep the pre-release images available for application
+rollback and preserve all persistent volumes.
+
+At both web and API ingress, allow up to 7,200,000 bytes on the two verification
+upload routes only. The JSON upload wraps at most 5 MiB of validated evidence
+in base64. Keep normal request limits elsewhere and keep private document
+responses uncached. Verify the host-specific ingress configuration before
+reloading it, including continued routing of the public waitlist.
+
+Admin application detail includes a `reviewRevision`, private document
+metadata and byte sizes. Send that revision with the review decision. A stale
+decision returns HTTP 409. An applicant can submit corrections with
+`POST /api/v1/business/onboarding/{id}/resubmit` using the same application ID
+and existing evidence. GET and PUT `/api/v1/business/onboarding/{id}/correction-draft`
+read and save the application-specific form. A supplied `draftRevision` must
+identify the current complete correction draft. The backend checks ownership, rejection status, KYC and
+required evidence before returning the application to the queue. Preserve the
+Admin governance scopes and step-up requirements.
+
+The standalone Business web container is retired. Business frontend source remains in `apps/business_web` and is imported by the unified `apps/customer_web` application. On Wilberry, `https://preview.fajify.com/business/dashboard` is served by the separately deployed unified preview container, not the public waitlist customer container. Do not recreate the retired standalone service. Flutter applications remain independent.

@@ -59,6 +59,7 @@ void main() {
               'dateOfBirth',
               'homeAddress',
               'termsAccepted',
+              'accountType',
             });
             expect(body['accountType'], 'customer');
             expect(body['phoneNumber'], '+2348012345678');
@@ -135,6 +136,7 @@ void main() {
             'password',
             'accountType',
             'termsAccepted',
+            'accountType',
           });
           expect(body['accountType'], 'customer');
           expect(body['termsAccepted'], isTrue);

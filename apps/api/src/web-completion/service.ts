@@ -5,27 +5,70 @@ import {DATABASE_POOL} from '../tokens';
 import {AccessService} from '../auth/access.service';
 import type {PageQuery} from '../customer/customer.dto';
 import type {DraftInput,UploadInput,CartInput,HostedEventInput,PromotionInput,MerchantSupportInput} from './dto';
+import {optionalCoordinates} from '../location/coordinates';
+import {merchantInbox} from './merchant-inbox';
+import {correctionDraft,type ApplicationSnapshot} from './onboarding';
 const hash=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
 @Injectable()
 export class WebCompletionService {
  constructor(@Inject(DATABASE_POOL)private readonly pool:Pool,@Inject(AccessService)private readonly access:AccessService){}
  private async page(sql:string,values:unknown[],page:PageQuery){const rows=(await this.pool.query(sql+` LIMIT $${values.length+1} OFFSET $${values.length+2}`,[...values,page.limit+1,page.offset])).rows;return {items:rows.slice(0,page.limit),nextOffset:rows.length>page.limit?page.offset+page.limit:null};}
  async scope(subject:string,business:string){if(!await this.access.member(subject,'business',business,['owner','manager']))throw new ForbiddenException();}
- async eventAvailability(id:string){const row=(await this.pool.query(`SELECT t.capacity,t.issued,t.held,(t.capacity-t.held-t.issued) AS remaining,e.starts_at AS "startsAt",e.ends_at AS "endsAt" FROM ticket_inventory t JOIN business_event_config e ON e.catalogue_id=t.catalogue_id JOIN business_catalogue c ON c.id=t.catalogue_id JOIN business_branches b ON b.id=c.branch_id JOIN business_onboarding m ON m.id=c.business_id WHERE c.id=$1 AND c.active AND c.published AND b.active AND m.status='approved' AND e.ends_at>now()`,[id])).rows[0];if(!row)throw new NotFoundException('Ticket availability is not published');return row;}
- async draft(subject:string){return (await this.pool.query('SELECT revision,data,updated_at FROM web_onboarding_drafts WHERE subject=$1',[subject])).rows[0]??{revision:0,data:{step:1,businessName:'',fields:'{}'}};}
+ async eventAvailability(id:string){const row=(await this.pool.query(`SELECT t.capacity,t.issued,t.held,(t.capacity-t.held-t.issued) AS remaining,e.starts_at AS "startsAt",e.ends_at AS "endsAt" FROM ticket_inventory t JOIN business_event_config e ON e.catalogue_id=t.catalogue_id JOIN customer_catalogue c ON c.id=t.catalogue_id JOIN business_branches b ON b.id=c.branch_id JOIN active_businesses m ON m.id=c.business_id WHERE c.id=$1 AND c.active AND c.published AND b.active AND m.status='approved' AND e.ends_at>now()`,[id])).rows[0];if(!row)throw new NotFoundException('Ticket availability is not published');return row;}
+ async draft(subject:string,newBusiness=false){
+  // Keep optimistic concurrency intact when the previous draft was submitted.
+  const result=await this.pool.query(`SELECT d.revision,d.data,d.updated_at,
+    EXISTS (SELECT 1 FROM web_business_submissions s
+      WHERE s.subject=d.subject AND s.draft_revision=d.revision
+        AND s.submitted_at>=d.updated_at AND s.snapshot->>'businessName'=d.data->>'businessName') AS submitted
+    FROM web_onboarding_drafts d WHERE d.subject=$1`,[subject]);
+  const empty={step:1,businessName:'',fields:'{}'};
+  if(!result.rows.length)return {revision:0,data:empty};
+  const {submitted,...draft}=result.rows[0];
+  return newBusiness&&submitted?{...draft,data:empty}:draft;
+ }
  async saveDraft(subject:string,input:DraftInput){
+  return this.saveDraftRow(this.pool,subject,input,false);
+ }
+ async correction(subject:string,application:string){
+  const result=await this.pool.query<{display_name:string;snapshot:ApplicationSnapshot|null;revision:number|null;data:unknown;updated_at:Date|null}>(`
+   SELECT b.display_name,s.snapshot,d.revision,d.data,d.updated_at
+   FROM active_businesses b LEFT JOIN web_business_submissions s ON s.application_id=b.id
+   LEFT JOIN web_business_correction_drafts d ON d.application_id=b.id
+   WHERE b.id=$1 AND b.applicant_subject=$2 AND b.status='rejected'`,[application,subject]);
+  const row=result.rows[0];
+  if(!row)throw new NotFoundException('Rejected business application not found');
+  return row.revision===null?{revision:0,data:correctionDraft(row.display_name,row.snapshot)}
+   :{revision:row.revision,data:row.data,updated_at:row.updated_at};
+ }
+ async saveCorrection(subject:string,application:string,input:DraftInput){
+  const client=await this.pool.connect();
+  try{
+   await client.query('BEGIN');
+   const result=await client.query("SELECT 1 FROM active_businesses WHERE id=$1 AND applicant_subject=$2 AND status='rejected' FOR UPDATE",[application,subject]);
+   if(!result.rowCount)throw new NotFoundException('Rejected business application not found');
+   const saved=await this.saveDraftRow(client,application,input,true);
+   await client.query('COMMIT');
+   return saved;
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
+ }
+ private async saveDraftRow(client:Pool|PoolClient,id:string,input:DraftInput,correction:boolean){
   let fields:Record<string,unknown>;try{fields=JSON.parse(input.fields??'{}');}catch{throw new BadRequestException('Invalid draft');}
-  const keys=['category','services','scale','fullName','email','phone','bizAddr','regNum','city','lga','landmark'];
-  if(!fields||Array.isArray(fields)||typeof fields!=='object'||Object.keys(fields).some(key=>!keys.includes(key))||Object.entries(fields).some(([key,value])=>key==='services'?(!Array.isArray(value)||value.length>20||value.some(item=>typeof item!=='string'||item.length>64)):(typeof value!=='string'||value.length>1000)))throw new BadRequestException('Unexpected draft field');
-  const result=await this.pool.query(`INSERT INTO web_onboarding_drafts(subject,revision,data) SELECT $1,1,$2 WHERE $3::integer=0
-   ON CONFLICT(subject) DO UPDATE SET data=EXCLUDED.data,revision=web_onboarding_drafts.revision+1,updated_at=now() WHERE web_onboarding_drafts.revision=$3 RETURNING revision,data,updated_at`,[subject,JSON.stringify({step:input.step,businessName:input.businessName,fields:JSON.stringify(fields)}),input.revision]);
-  // Existing drafts require an UPDATE, since the insert predicate above is deliberately new-only.
-  if(result.rows[0])return result.rows[0];
-  if(input.revision>0){const updated=await this.pool.query('UPDATE web_onboarding_drafts SET data=$2,revision=revision+1,updated_at=now() WHERE subject=$1 AND revision=$3 RETURNING revision,data,updated_at',[subject,JSON.stringify({step:input.step,businessName:input.businessName,fields:JSON.stringify(fields)}),input.revision]);if(updated.rows[0])return updated.rows[0];}
+  const keys=['category','services','scale','fullName','email','phone','bizAddr','regNum','city','lga','landmark','idType'];
+  if(!fields||Array.isArray(fields)||typeof fields!=='object'||Object.keys(fields).some(key=>!keys.includes(key)&&key!=='latitude'&&key!=='longitude')||Object.entries(fields).filter(([key])=>key!=='latitude'&&key!=='longitude').some(([key,value])=>key==='services'?(!Array.isArray(value)||value.length>20||value.some(item=>typeof item!=='string'||item.length>64)):(typeof value!=='string'||value.length>1000)))throw new BadRequestException('Unexpected draft field');
+  if(fields.idType!==undefined&&!['','business_registration','business_nin','business_passport','business_drivers_license'].includes(String(fields.idType)))throw new BadRequestException('Unsupported business evidence type');
+  optionalCoordinates(fields.latitude,fields.longitude);
+  const table=correction?'web_business_correction_drafts':'web_onboarding_drafts';
+  const column=correction?'application_id':'subject';
+  const data=JSON.stringify({step:input.step,businessName:input.businessName,fields:JSON.stringify(fields)});
+  const result=input.revision===0
+   ?await client.query(`INSERT INTO ${table}(${column},revision,data) VALUES($1,1,$2) ON CONFLICT DO NOTHING RETURNING revision,data,updated_at`,[id,data])
+   :await client.query(`UPDATE ${table} SET data=$2,revision=revision+1,updated_at=now() WHERE ${column}=$1 AND revision=$3 RETURNING revision,data,updated_at`,[id,data,input.revision]);
+  if(result.rowCount)return result.rows[0];
   throw new ConflictException('Draft changed. Reload before saving.');
  }
- async applications(subject:string,page:PageQuery){return this.page('SELECT id,display_name,status,review_reason,created_at FROM business_onboarding WHERE applicant_subject=$1 ORDER BY created_at DESC,id',[subject],page);}
- async application(subject:string,id:string){const row=(await this.pool.query('SELECT id,status FROM business_onboarding WHERE id=$1 AND applicant_subject=$2',[id,subject])).rows[0];if(!row)throw new NotFoundException();return row;}
+ async applications(subject:string,page:PageQuery){return this.page('SELECT id,display_name,status,review_reason,created_at FROM active_businesses WHERE applicant_subject=$1 ORDER BY created_at DESC,id',[subject],page);}
+ async application(subject:string,id:string){const row=(await this.pool.query('SELECT id,status FROM active_businesses WHERE id=$1 AND applicant_subject=$2',[id,subject])).rows[0];if(!row)throw new NotFoundException();return row;}
  private key(){const value=process.env.FAJI_VERIFICATION_ENCRYPTION_KEY;if(!value||!/^[a-f0-9]{64}$/i.test(value))throw new ServiceUnavailableException('Secure verification storage is not configured');return Buffer.from(value,'hex');}
  private validFile(input:UploadInput,bytes:Buffer){
   const valid=input.mime==='image/png'?bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))
@@ -39,12 +82,13 @@ export class WebCompletionService {
   const key=this.key();await this.application(subject,application);const bytes=Buffer.from(input.base64,'base64');
   this.validFile(input,bytes);
   if(input.mime.startsWith('video/')&&input.documentType!=='business_video')throw new BadRequestException('Video files must be submitted as business video evidence');
-  if(input.mime.startsWith('image/')&&input.documentType==='business_video')throw new BadRequestException('Business video evidence must be a video file');
+  if(input.documentType==='business_photo'&&!input.mime.startsWith('image/'))throw new BadRequestException('Business photos must be JPEG or PNG images');
+  if(!input.mime.startsWith('video/')&&input.documentType==='business_video')throw new BadRequestException('Business video evidence must be a video file');
   const type=input.documentType??'business_document';
   const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv);cipher.setAAD(Buffer.from(application+':'+subject));const ciphertext=Buffer.concat([cipher.update(bytes),cipher.final()]);
   const client=await this.pool.connect();try{
    await client.query('BEGIN');
-   const state=await client.query('SELECT status FROM business_onboarding WHERE id=$1 AND applicant_subject=$2 FOR UPDATE',[application,subject]);
+   const state=await client.query('SELECT status FROM active_businesses WHERE id=$1 AND applicant_subject=$2 FOR UPDATE',[application,subject]);
    if(!state.rowCount)throw new NotFoundException();
    if(state.rows[0].status==='approved')throw new ConflictException('Verified business documents cannot be changed');
    const count=await client.query('SELECT count(*)::int AS n FROM web_verification_documents WHERE application_id=$1',[application]);
@@ -114,7 +158,7 @@ export class WebCompletionService {
   return result.rows[0];
  }
  async receipt(subject:string,id:string){const row=(await this.pool.query(`SELECT p.id,p.amount_minor::text,p.currency,p.verified_at,r.evidence_source FROM payment_intents p JOIN payment_receipts r ON r.intent_id=p.id JOIN ledger_entries l ON l.intent_id=p.id WHERE p.id=$1 AND p.customer_subject=$2 AND p.status='succeeded' AND l.amount_minor=p.amount_minor AND l.currency=p.currency`,[id,subject])).rows[0];if(!row)throw new NotFoundException('Payment receipt not found');const {evidence_source,...receipt}=row;const simulated=evidence_source==='simulation';return {...receipt,filename:`fajify-receipt-${receipt.id}.txt`,contentType:'text/plain',content:`FAJIFY PAYMENT RECEIPT\nPayment ${receipt.id}\nAmount (minor units): ${receipt.amount_minor} ${receipt.currency}\n${simulated?'Simulated at':'Verified at'}: ${new Date(receipt.verified_at).toISOString()}\n${simulated?'This receipt records a simulated payment outcome; no money was moved.':'This receipt records a verified payment, not settlement or delivery.'}\n`};}
- async cart(subject:string){const saved=(await this.pool.query('SELECT revision,items FROM web_carts WHERE subject=$1',[subject])).rows[0]??{revision:0,items:[]};const ids=saved.items.map((line:{catalogueId:string})=>line.catalogueId);const items=(await this.pool.query(`SELECT c.id,c.name,c.branch_id,b.name AS branch_name,a.display_name AS business_name,c.price_minor::text,c.currency,COALESCE((SELECT json_agg(json_build_object('id',p.id,'url',p.url,'alt',p.alt,'position',p.position) ORDER BY p.position) FROM business_public_media p WHERE p.catalogue_id=c.id),'[]'::json) AS media FROM business_catalogue c JOIN business_branches b ON b.id=c.branch_id JOIN business_onboarding a ON a.id=c.business_id WHERE c.id=ANY($1::uuid[]) AND c.kind='product' AND c.active AND c.published AND b.active AND a.status='approved'`,[ids])).rows;return {...saved,quotes:items,checkoutEnabled:false};}
+ async cart(subject:string){const saved=(await this.pool.query('SELECT revision,items FROM web_carts WHERE subject=$1',[subject])).rows[0]??{revision:0,items:[]};const ids=saved.items.map((line:{catalogueId:string})=>line.catalogueId);const items=(await this.pool.query(`SELECT c.id,c.name,c.branch_id,b.merchant_delivery,b.name AS branch_name,a.display_name AS business_name,c.price_minor::text,c.currency,CASE WHEN c.menu_photo IS NOT NULL THEN json_build_array(json_build_object('id',c.id,'url',c.menu_photo,'alt',c.name,'position',0)) ELSE COALESCE((SELECT json_agg(json_build_object('id',p.id,'url',p.url,'alt',p.alt,'position',p.position) ORDER BY p.position) FROM business_public_media p WHERE p.catalogue_id=c.id),'[]'::json) END AS media FROM customer_catalogue c JOIN business_branches b ON b.id=c.branch_id JOIN active_businesses a ON a.id=c.business_id WHERE c.id=ANY($1::uuid[]) AND c.kind='product' AND c.active AND c.published AND b.active AND a.status='approved'`,[ids])).rows;return {...saved,quotes:items,checkoutEnabled:items.length>0};}
  async saveCart(subject:string,input:CartInput){if(new Set(input.items.map(item=>item.catalogueId)).size!==input.items.length)throw new BadRequestException('Duplicate cart item');const result=input.revision===0?await this.pool.query('INSERT INTO web_carts(subject,items) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING revision',[subject,JSON.stringify(input.items)]):await this.pool.query('UPDATE web_carts SET items=$2,revision=revision+1,updated_at=now() WHERE subject=$1 AND revision=$3 RETURNING revision',[subject,JSON.stringify(input.items),input.revision]);if(!result.rows[0])throw new ConflictException('Cart changed');return this.cart(subject);}
  async events(subject:string,page:PageQuery){return this.page('SELECT e.id,e.name,e.description,e.location,e.starts_at,e.ends_at,e.capacity,(e.subject=$1) AS is_owner FROM web_customer_events e WHERE e.subject=$1 OR EXISTS(SELECT 1 FROM web_event_invitations i WHERE i.event_id=e.id AND i.accepted_subject=$1) ORDER BY e.starts_at,e.id',[subject],page);}
  async event(subject:string,id:string){const row=(await this.pool.query(`SELECT e.id,e.name,e.description,e.location,e.starts_at,e.ends_at,e.capacity,(e.subject=$1) AS is_owner,(SELECT count(DISTINCT accepted_subject)::int FROM web_event_invitations WHERE event_id=e.id AND accepted_subject IS NOT NULL) AS accepted_guests FROM web_customer_events e WHERE e.id=$2 AND (e.subject=$1 OR EXISTS(SELECT 1 FROM web_event_invitations i WHERE i.event_id=e.id AND i.accepted_subject=$1))`,[subject,id])).rows[0];if(!row)throw new NotFoundException();return row;}
@@ -122,14 +166,53 @@ export class WebCompletionService {
  async invite(subject:string,event:string){if(!(await this.pool.query('SELECT id FROM web_customer_events WHERE id=$1 AND subject=$2',[event,subject])).rowCount)throw new NotFoundException();const token=randomBytes(32).toString('hex');const row=(await this.pool.query('INSERT INTO web_event_invitations(event_id,subject,token_hash) VALUES($1,$2,$3) RETURNING id,expires_at',[event,subject,hash(token)])).rows[0];return {...row,token,delivery:'share_link',grants:'event_attendance_only'};}
  async previewInvite(subject:string,token:string){const row=(await this.pool.query(`SELECT e.id,e.name,e.description,e.location,e.starts_at,e.ends_at,e.capacity FROM web_event_invitations i JOIN web_customer_events e ON e.id=i.event_id WHERE i.token_hash=$1 AND i.expires_at>now() AND e.ends_at>now() AND (i.accepted_subject IS NULL OR i.accepted_subject=$2)`,[hash(token),subject])).rows[0];if(!row)throw new NotFoundException();return row;}
  async acceptInvite(subject:string,token:string){const client=await this.pool.connect();try{await client.query('BEGIN');const row=(await client.query(`SELECT i.*,e.capacity,e.subject AS owner FROM web_event_invitations i JOIN web_customer_events e ON e.id=i.event_id WHERE i.token_hash=$1 AND i.expires_at>now() AND e.ends_at>now() FOR UPDATE OF e,i`,[hash(token)])).rows[0];if(!row)throw new NotFoundException();if(row.accepted_subject&&row.accepted_subject!==subject)throw new ConflictException('Invitation already used');const count=(await client.query('SELECT count(DISTINCT accepted_subject)::int AS n FROM web_event_invitations WHERE event_id=$1 AND accepted_subject IS NOT NULL',[row.event_id])).rows[0].n;const attending=await client.query('SELECT 1 FROM web_event_invitations WHERE event_id=$1 AND accepted_subject=$2 LIMIT 1',[row.event_id,subject]);if(!row.accepted_subject&&!attending.rowCount&&count>=row.capacity)throw new ConflictException('Event is full');await client.query('UPDATE web_event_invitations SET accepted_subject=$2,accepted_at=COALESCE(accepted_at,now()) WHERE id=$1',[row.id,subject]);await client.query('COMMIT');return {eventId:row.event_id,status:'accepted',bookingCreated:false};}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
- async promotions(business:string|undefined,page:PageQuery){return this.page(`SELECT p.id,p.business_id,p.title,p.description,p.expires_at FROM web_merchant_promotions p JOIN business_onboarding b ON b.id=p.business_id WHERE b.status='approved' AND p.active AND p.expires_at>now() AND ($1::uuid IS NULL OR p.business_id=$1) ORDER BY p.created_at DESC,p.id`,[business??null],page);}
+ async promotions(business:string|undefined,page:PageQuery){return this.page(`SELECT p.id,p.business_id,p.title,p.description,p.expires_at FROM web_merchant_promotions p JOIN active_businesses b ON b.id=p.business_id WHERE b.status='approved' AND p.active AND p.expires_at>now() AND ($1::uuid IS NULL OR p.business_id=$1) ORDER BY p.created_at DESC,p.id`,[business??null],page);}
  async createPromotion(subject:string,business:string,input:PromotionInput){await this.scope(subject,business);if(new Date(input.expiresAt).getTime()<=Date.now())throw new BadRequestException('Choose a future expiry');return (await this.pool.query('INSERT INTO web_merchant_promotions(business_id,title,description,expires_at) VALUES($1,$2,$3,$4) RETURNING id,business_id,title,description,expires_at',[business,input.title,input.description,input.expiresAt])).rows[0];}
  async packageOptions(subject:string,business:string,branch:string,item:string){await this.scope(subject,business);if(!(await this.pool.query("SELECT id FROM business_catalogue WHERE id=$1 AND branch_id=$2 AND business_id=$3 AND kind='package'",[item,branch,business])).rowCount)throw new NotFoundException();const row=(await this.pool.query('SELECT pricing_model,min_guests,max_guests FROM business_public_packages WHERE catalogue_id=$1 AND business_id=$2 AND branch_id=$3',[item,business,branch])).rows[0];const addons=(await this.pool.query('SELECT addon_id,max_quantity FROM business_package_addons WHERE package_id=$1 AND business_id=$2 AND branch_id=$3',[item,business,branch])).rows;return {configured:!!row,pricingModel:row?.pricing_model??'per_group',minGuests:row?.min_guests??1,maxGuests:row?.max_guests??10,addOns:addons.map(addon=>({catalogueId:addon.addon_id,maxQuantity:addon.max_quantity}))};}
  async publicProfile(subject:string,business:string,branch:string){await this.scope(subject,business);if(!(await this.pool.query('SELECT id FROM business_branches WHERE id=$1 AND business_id=$2',[branch,business])).rowCount)throw new NotFoundException();return (await this.pool.query('SELECT summary,city,public_phone,latitude,longitude FROM business_public_profiles WHERE branch_id=$1 AND business_id=$2',[branch,business])).rows[0]??{summary:'',city:'',public_phone:null,latitude:null,longitude:null};}
  async catalogueMedia(subject:string,business:string,branch:string,item:string){await this.scope(subject,business);if(!(await this.pool.query('SELECT id FROM business_catalogue WHERE id=$1 AND branch_id=$2 AND business_id=$3',[item,branch,business])).rowCount)throw new NotFoundException();return {items:(await this.pool.query('SELECT id,url,alt,position FROM business_public_media WHERE catalogue_id=$1 AND branch_id=$2 AND business_id=$3 ORDER BY position',[item,branch,business])).rows};}
  async reporting(subject:string,business:string){await this.scope(subject,business);const orders=(await this.pool.query(`SELECT currency,count(*)::int AS orders,count(*) FILTER(WHERE status='cancelled')::int AS cancelled,COALESCE(sum(total_minor) FILTER(WHERE status='fulfilled'),0)::text AS fulfilled_minor FROM business_orders WHERE business_id=$1 GROUP BY currency`,[business])).rows;const reservations=(await this.pool.query("SELECT status,count(*)::int AS count FROM business_reservations WHERE business_id=$1 GROUP BY status",[business])).rows;const daily=(await this.pool.query(`SELECT to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day,currency,count(*)::int AS orders,COALESCE(sum(total_minor) FILTER(WHERE status='fulfilled'),0)::text AS fulfilled_minor FROM business_orders WHERE business_id=$1 AND created_at>now()-interval '30 days' GROUP BY day,currency ORDER BY day`,[business])).rows;return {orders,reservations,daily,timezone:'UTC',periodDays:30,metric:'fulfilled_order_value_not_settled_earnings'};}
- async notifications(subject:string,business:string,page:PageQuery){await this.scope(subject,business);const result=await this.page(`SELECT 'order-'||id||'-'||status AS id,'Order '||status AS title,created_at FROM business_orders WHERE business_id=$1 UNION ALL SELECT 'reservation-'||id||'-'||status,'Reservation '||status,created_at FROM business_reservations WHERE business_id=$1 UNION ALL SELECT 'support-'||m.id,'Support team replied',m.created_at FROM customer_support_messages m JOIN web_merchant_support w ON w.customer_case_id=m.case_id WHERE w.business_id=$1 AND m.author_kind='admin' ORDER BY created_at DESC,id`,[business],page);const read=(await this.pool.query('SELECT notification_id FROM web_merchant_notification_reads WHERE business_id=$1 AND subject=$2',[business,subject])).rows.map(row=>row.notification_id);return {...result,items:result.items.map(row=>({...row,read:read.includes(row.id)}))};}
- async readNotification(subject:string,business:string,id:string){await this.scope(subject,business);const support=/^support-([a-f0-9-]{36})$/.exec(id);if(support){if(!(await this.pool.query("SELECT m.id FROM customer_support_messages m JOIN web_merchant_support w ON w.customer_case_id=m.case_id WHERE m.id=$1 AND w.business_id=$2 AND m.author_kind='admin'",[support[1],business])).rowCount)throw new NotFoundException();await this.pool.query('INSERT INTO web_merchant_notification_reads(business_id,subject,notification_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[business,subject,id]);return {read:true};}const match=/^(order|reservation)-([a-f0-9-]{36})-([a-z_]+)$/.exec(id);if(!match)throw new BadRequestException();const table=match[1]==='order'?'business_orders':'business_reservations';if(!(await this.pool.query(`SELECT id FROM ${table} WHERE id=$1 AND business_id=$2 AND status=$3`,[match[2],business,match[3]])).rowCount)throw new NotFoundException();await this.pool.query('INSERT INTO web_merchant_notification_reads(business_id,subject,notification_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[business,subject,id]);return {read:true};}
+ async notifications(subject:string,business:string|null,page:PageQuery,state:'all'|'unread'|'read'='all'){
+  if(business)await this.scope(subject,business);
+  const filter=state==='unread'? ' WHERE NOT read':state==='read'?' WHERE read':'';
+  return this.page(merchantInbox+` SELECT * FROM inbox${filter} ORDER BY created_at DESC,id`,[subject,business],page);
+ }
+ async unreadNotifications(subject:string,business:string|null=null){
+  if(business)await this.scope(subject,business);
+  return (await this.pool.query<{unread:number}>(merchantInbox+' SELECT count(*)::int AS unread FROM inbox WHERE NOT read',[subject,business])).rows[0];
+ }
+ async readAllNotifications(subject:string,business:string|null){
+  if(business)await this.scope(subject,business);
+  const rows=(await this.pool.query<{id:string;businessId:string|null}>(merchantInbox+' SELECT id,"businessId" FROM inbox WHERE NOT read',[subject,business])).rows;
+  const client=await this.pool.connect();
+  try{
+   await client.query('BEGIN');
+   for(const row of rows.filter(row=>row.businessId)){
+    await client.query(`INSERT INTO web_merchant_notification_reads(business_id,subject,notification_id)
+     VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,[row.businessId,subject,row.id]);
+   }
+   const accountIds=rows.filter(row=>!row.businessId).map(row=>row.id);
+   if(accountIds.length)await client.query(`INSERT INTO merchant_account_notification_reads(subject,notification_id)
+    SELECT $1,unnest($2::text[]) ON CONFLICT DO NOTHING`,[subject,accountIds]);
+   await client.query('COMMIT');
+   return {read:true,count:rows.length};
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
+ }
+ async readNotification(subject:string,business:string|null,id:string){
+  if(business)await this.scope(subject,business);
+  if(!/^[a-z0-9_-]{1,100}$/i.test(id))throw new BadRequestException('Invalid notification ID');
+  const result=await this.pool.query(merchantInbox+`
+   , target AS (SELECT "businessId" FROM inbox WHERE id=$3),
+   business_receipt AS (
+    INSERT INTO web_merchant_notification_reads(business_id,subject,notification_id)
+    SELECT "businessId",$1,$3 FROM target WHERE "businessId" IS NOT NULL ON CONFLICT DO NOTHING
+   ), account_receipt AS (
+    INSERT INTO merchant_account_notification_reads(subject,notification_id)
+    SELECT $1,$3 FROM target WHERE "businessId" IS NULL ON CONFLICT DO NOTHING
+   ) SELECT 1 FROM target`,[subject,business,id]);
+  if(!result.rowCount)throw new NotFoundException('Notification not found');
+  return {read:true};
+ }
  async support(subject:string,business:string,page:PageQuery){await this.scope(subject,business);return this.page('SELECT m.id,m.title,COALESCE(c.status,m.status) AS status,m.created_at FROM web_merchant_support m LEFT JOIN customer_support_cases c ON c.id=m.customer_case_id WHERE m.business_id=$1 ORDER BY m.created_at DESC,m.id',[business],page);}
  async createSupport(subject:string,business:string,input:MerchantSupportInput){await this.scope(subject,business);const client=await this.pool.connect();try{await client.query('BEGIN');const support=(await client.query("INSERT INTO customer_support_cases(customer_subject,request_key,fingerprint,category,subject) VALUES($1,$2,$3,'other',$4) RETURNING id",[subject,randomBytes(16).toString('hex'),hash(JSON.stringify({business,...input})),(`[Business ${business.slice(0,8)}] `+input.title).slice(0,160)])).rows[0];const row=(await client.query('INSERT INTO web_merchant_support(business_id,subject,title,customer_case_id) VALUES($1,$2,$3,$4) RETURNING id,title,status,created_at',[business,subject,input.title,support.id])).rows[0];await client.query('INSERT INTO customer_support_messages(case_id,request_key,body,author_subject) VALUES($1,$2,$3,$4)',[support.id,randomBytes(16).toString('hex'),input.message,subject]);await client.query('COMMIT');return row;}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
  async thread(subject:string,business:string,id:string,message?:string,page:PageQuery={limit:20,offset:0}){await this.scope(subject,business);const support=(await this.pool.query('SELECT m.customer_case_id,COALESCE(c.status,m.status) AS status FROM web_merchant_support m LEFT JOIN customer_support_cases c ON c.id=m.customer_case_id WHERE m.id=$1 AND m.business_id=$2',[id,business])).rows[0];if(!support)throw new NotFoundException();if(message&&support.status==='closed')throw new ConflictException('Support case is closed');if(support.customer_case_id){if(message)await this.pool.query('INSERT INTO customer_support_messages(case_id,request_key,body,author_subject) VALUES($1,$2,$3,$4)',[support.customer_case_id,randomBytes(16).toString('hex'),message,subject]);return this.page('SELECT id,body,created_at FROM customer_support_messages WHERE case_id=$1 ORDER BY created_at,id',[support.customer_case_id],page);}if(message)await this.pool.query('INSERT INTO web_merchant_support_messages(case_id,subject,body) VALUES($1,$2,$3)',[id,subject,message]);return this.page('SELECT id,body,created_at FROM web_merchant_support_messages WHERE case_id=$1 ORDER BY created_at,id',[id],page);}

@@ -5,6 +5,7 @@
 build/
 coverage/
 config/*.local.json
+config/development.json
 android/local.properties
 android/key.properties
 android/.gradle/

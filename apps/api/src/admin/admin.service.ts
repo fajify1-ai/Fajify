@@ -13,7 +13,7 @@ export class AdminOperationsService {
  async overview():Promise<AdminOverviewView>{
   const result=await this.pool.query<AdminOverviewView>(
    "SELECT " +
-   "(SELECT count(*)::int FROM business_onboarding WHERE status='pending') AS \"pendingBusinessApprovals\", " +
+   "(SELECT count(*)::int FROM active_businesses WHERE status='pending') AS \"pendingBusinessApprovals\", " +
    "(SELECT count(*)::int FROM customer_support_cases WHERE status='open') AS \"openSupportCases\", " +
    "(SELECT count(*)::int FROM customer_reviews WHERE moderation_status='hidden' AND withdrawn=false) AS \"hiddenReviews\"");
   return result.rows[0];

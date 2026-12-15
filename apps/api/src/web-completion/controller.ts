@@ -1,5 +1,5 @@
 import {Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Put,Query,Req,UseGuards,BadRequestException} from '@nestjs/common';
-import {ApiBearerAuth,ApiBody,ApiTags} from '@nestjs/swagger';
+import {ApiBearerAuth,ApiBody,ApiTags,ApiQuery} from '@nestjs/swagger';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {ResourceGuard,RequireResource} from '../auth/resource.guard';
@@ -7,10 +7,14 @@ import {CustomerWriteGuard} from '../customer/customer-write.guard';
 import {RequireAccountType} from '../auth/account-type.policy';
 import {PageQuery} from '../customer/customer.dto';
 import {pagination,validated} from '../customer/customer-http';
+import {IsIn,IsOptional} from 'class-validator';
 import {WebCompletionService} from './service';
 import * as Views from './responses';
 import {CartInput,DraftInput,HostedEventInput,InvitationAcceptance,MerchantMessageInput,MerchantSupportInput,PromotionInput,UploadInput} from './dto';
 type AuthRequest={identity:{subject:string}};
+class NotificationQuery extends PageQuery {
+ @IsOptional() @IsIn(['all','unread','read']) state:'all'|'unread'|'read'='all';
+}
 @ApiTags('web-customer-journeys') @ApiBearerAuth('session') @Controller({path:'customer',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard) @RequireAccountType('customer')
 export class WebCustomerController {
  constructor(@Inject(WebCompletionService)private readonly service:WebCompletionService){}
@@ -28,8 +32,16 @@ export class WebCustomerController {
 @ApiTags('web-onboarding') @ApiBearerAuth('session') @Controller({path:'business/onboarding',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard) @RequireAccountType('business')
 export class WebOnboardingController {
  constructor(@Inject(WebCompletionService)private readonly service:WebCompletionService){}
- @Header('Cache-Control','no-store') @Get('draft/current') @Views.journeyResponse(Views.WebDraftView) async draft(@Req()r:AuthRequest){return {data:await this.service.draft(r.identity.subject)};}
+ @Header('Cache-Control','no-store') @Get('draft/current') @ApiQuery({name:'newBusiness',required:false,type:String}) @Views.journeyResponse(Views.WebDraftView) async draft(@Req()r:AuthRequest,@Query('newBusiness') newBusiness?:string){return {data:await this.service.draft(r.identity.subject,newBusiness==='true')};}
  @Put('draft/current') @ApiBody({type:DraftInput}) @Views.journeyResponse(Views.WebDraftView) async save(@Req()r:AuthRequest,@Body(validated(DraftInput))input:DraftInput){return {data:await this.service.saveDraft(r.identity.subject,input)};}
+ @Header('Cache-Control','no-store') @Get(':id/correction-draft') @Views.journeyResponse(Views.WebDraftView)
+ async correction(@Req()r:AuthRequest,@Param('id',ParseUUIDPipe)id:string){return {data:await this.service.correction(r.identity.subject,id)};}
+ @Put(':id/correction-draft') @ApiBody({type:DraftInput}) @Views.journeyResponse(Views.WebDraftView)
+ async saveCorrection(@Req()r:AuthRequest,@Param('id',ParseUUIDPipe)id:string,@Body(validated(DraftInput))input:DraftInput){return {data:await this.service.saveCorrection(r.identity.subject,id,input)};}
+ @Header('Cache-Control','no-store') @Get('account/notifications') @pagination() @Views.journeyResponse(Views.WebMerchantNotifications) async inbox(@Req()r:AuthRequest,@Query(validated(NotificationQuery))query:NotificationQuery){return {data:await this.service.notifications(r.identity.subject,null,query,query.state)};}
+ @Header('Cache-Control','no-store') @Get('account/notifications/unread-count') @Views.journeyResponse(Views.WebNotificationUnread) async unread(@Req()r:AuthRequest){return {data:await this.service.unreadNotifications(r.identity.subject)};}
+ @Put('account/notifications/read-all') @Views.journeyResponse(Views.WebNotificationRead) async readAll(@Req()r:AuthRequest){return {data:await this.service.readAllNotifications(r.identity.subject,null)};}
+ @Put('account/notifications/:id/read') @Views.journeyResponse(Views.WebNotificationRead) async read(@Req()r:AuthRequest,@Param('id')id:string){return {data:await this.service.readNotification(r.identity.subject,null,id)};}
  @Header('Cache-Control','no-store') @Get('applications/mine') @pagination() @Views.journeyResponse(Views.WebApplications) async applications(@Req()r:AuthRequest,@Query(validated(PageQuery))page:PageQuery){return {data:await this.service.applications(r.identity.subject,page)};}
  @Header('Cache-Control','no-store') @Get('account/kyc') async kyc(@Req()r:AuthRequest){return {data:await this.service.kyc(r.identity.subject)};}
  @HttpCode(200) @Post('account/kyc/documents') @ApiBody({type:UploadInput}) async uploadKyc(@Req()r:AuthRequest,@Body(validated(UploadInput))input:UploadInput){if(input.documentType)throw new BadRequestException('Account identity documents do not use a business document type');return {data:await this.service.uploadKyc(r.identity.subject,input)};}
@@ -46,7 +58,9 @@ export class WebMerchantController {
  @Header('Cache-Control','no-store') @Get('branches/:branchId/catalogue/:id/media') @Views.journeyResponse(Views.WebMedia) async media(@Req()r:AuthRequest,@Param('businessId',ParseUUIDPipe)b:string,@Param('branchId',ParseUUIDPipe)branch:string,@Param('id',ParseUUIDPipe)id:string){return {data:await this.service.catalogueMedia(r.identity.subject,b,branch,id)};}
  @Header('Cache-Control','no-store') @Get('reports') @Views.journeyResponse(Views.WebReport) async report(@Req()r:AuthRequest,@Param('businessId',ParseUUIDPipe)b:string){return {data:await this.service.reporting(r.identity.subject,b)};}
  @Header('Cache-Control','no-store') @Get('health') @Views.journeyResponse(Views.WebReport) async health(@Req()r:AuthRequest,@Param('businessId',ParseUUIDPipe)b:string){return {data:await this.service.reporting(r.identity.subject,b)};}
- @Header('Cache-Control','no-store') @Get('notifications') @pagination() @Views.journeyResponse(Views.WebMerchantNotifications) async notifications(@Req()r:AuthRequest,@Param('businessId',ParseUUIDPipe)b:string,@Query(validated(PageQuery))page:PageQuery){return {data:await this.service.notifications(r.identity.subject,b,page)};}
+ @Header('Cache-Control','no-store') @Get('notifications') @pagination() @Views.journeyResponse(Views.WebMerchantNotifications) async notifications(@Req()r:AuthRequest,@Param('businessId',ParseUUIDPipe)b:string,@Query(validated(NotificationQuery))query:NotificationQuery){return {data:await this.service.notifications(r.identity.subject,b,query,query.state)};}
+ @Header('Cache-Control','no-store') @Get('notifications/unread-count') @Views.journeyResponse(Views.WebNotificationUnread) async unread(@Req()r:AuthRequest,@Param('businessId',ParseUUIDPipe)b:string){return {data:await this.service.unreadNotifications(r.identity.subject,b)};}
+ @Put('notifications/read-all') @Views.journeyResponse(Views.WebNotificationRead) async readAll(@Req()r:AuthRequest,@Param('businessId',ParseUUIDPipe)b:string){return {data:await this.service.readAllNotifications(r.identity.subject,b)};}
  @Put('notifications/:id/read') @Views.journeyResponse(Views.WebNotificationRead) async read(@Req()r:AuthRequest,@Param('businessId',ParseUUIDPipe)b:string,@Param('id')id:string){return {data:await this.service.readNotification(r.identity.subject,b,id)};}
  @Header('Cache-Control','no-store') @Get('support') @pagination() @Views.journeyResponse(Views.WebSupportCases) async support(@Req()r:AuthRequest,@Param('businessId',ParseUUIDPipe)b:string,@Query(validated(PageQuery))page:PageQuery){return {data:await this.service.support(r.identity.subject,b,page)};}
  @HttpCode(200) @Post('support') @ApiBody({type:MerchantSupportInput}) @Views.journeyResponse(Views.WebSupportCase) async createSupport(@Req()r:AuthRequest,@Param('businessId',ParseUUIDPipe)b:string,@Body(validated(MerchantSupportInput))input:MerchantSupportInput){return {data:await this.service.createSupport(r.identity.subject,b,input)};}

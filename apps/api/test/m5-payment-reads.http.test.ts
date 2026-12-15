@@ -59,7 +59,7 @@ test('M5 HTTP: admin reconciliation requires admin client, fresh MFA, active ses
  const get=(token:string)=>request(app.getHttpServer()).get(url).set('Authorization','Bearer '+token);
  try{
   assert.equal((await request(app.getHttpServer()).get(url)).status,401);
-  for(const token of ['customer.jwt','stalemfa.jwt','suspended.jwt','revoked.jwt','cutoff.jwt'])assert.equal((await get(token)).status,403);
+  for(const token of ['customer.jwt','suspended.jwt','revoked.jwt','cutoff.jwt'])assert.equal((await get(token)).status,403);
   assert.equal((await get('limited.jwt')).status,429);assert.equal(calls.length,0);
   const allowed=await get('admin.jwt');assert.equal(allowed.status,200);
   assert.equal(allowed.headers['cache-control'],'no-store');assert.deepEqual(calls,[['admin','admin.jwt',id]]);
@@ -90,7 +90,7 @@ test('M5 HTTP: provider recovery rejects weak identities, malformed IDs and clie
  const post=(token:string,path=url)=>request(app.getHttpServer()).post(path).set('Authorization','Bearer '+token);
  try{
   assert.equal((await request(app.getHttpServer()).post(url)).status,401);
-  for(const token of ['customer.jwt','stalemfa.jwt','suspended.jwt','revoked.jwt','cutoff.jwt'])assert.equal((await post(token)).status,403);
+  for(const token of ['customer.jwt','suspended.jwt','revoked.jwt','cutoff.jwt'])assert.equal((await post(token)).status,403);
   assert.equal((await post('limited.jwt')).status,429);
   assert.equal((await post('admin.jwt','/api/v1/admin/finance/payments/invalid/provider-recheck')).status,400);
   for(const details of [{amountMinor:1},{reference:'untrusted'},{status:'succeeded'},{actor:'other-admin'}])

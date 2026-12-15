@@ -1,0 +1,695 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:faji_flutter_core/better_auth.dart';
+import 'package:faji_business/core/business_api.dart';
+import 'package:faji_business/core/business_controller.dart';
+import 'package:faji_business/core/config.dart';
+import 'package:faji_business/core/models.dart';
+import 'package:faji_business/core/services.dart';
+import 'package:faji_business/features/operations.dart';
+import 'package:faji_business/features/orders.dart';
+import 'package:faji_business/features/reservations.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+void main() {
+  test(
+    'staff loads authorized branch records without requesting owner overview',
+    () async {
+      final requests = <String>[];
+      final client = MockClient((request) async {
+        requests.add(request.url.path);
+        return request.url.path.endsWith('/overview')
+            ? http.Response('{}', 403)
+            : http.Response('[]', 200);
+      });
+      final repository = BusinessApiRepository(
+        BusinessApiClient(
+          const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+          accessToken: () async => 'staff-session',
+          client: client,
+        ),
+      )..selectBranch('branch-1');
+      final controller = BusinessController(repository: repository)
+        ..session = SessionStatus.merchant
+        ..businessId = 'business-1'
+        ..selectedBranchId = 'branch-1'
+        ..account = const BusinessIdentity(
+          subject: 'staff',
+          roles: {'merchant'},
+          businessMemberships: {'business-1'},
+          membershipRoles: {'business-1': 'staff'},
+          membershipStatuses: {'business-1': 'approved'},
+        );
+      await controller.reload();
+      expect(controller.state, LoadState.empty);
+      for (final path in [
+        'catalogue',
+        'availability',
+        'orders',
+        'reservations',
+      ]) {
+        expect(requests.any((request) => request.endsWith('/$path')), isTrue);
+      }
+      expect(requests.any((request) => request.endsWith('/overview')), isFalse);
+      expect(controller.overview, isNull);
+      controller.dispose();
+      client.close();
+    },
+  );
+
+  testWidgets(
+    'branch switch reloads hours and a split interval survives saving',
+    (tester) async {
+      final controller = _HoursController();
+      await tester.pumpWidget(
+        MaterialApp(home: OperationsPage(controller: controller)),
+      );
+      final save = find.widgetWithText(FilledButton, 'Save operating hours');
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      controller.changeBranch();
+      await tester.pump();
+      controller.first.complete([const BranchHour(1, 420, 480)]);
+      await tester.pump();
+      expect(controller.requests, ['first', 'second']);
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      controller.second.complete([
+        const BranchHour(1, 540, 720),
+        const BranchHour(1, 840, 1080),
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.text('Also open 14:00–18:00'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, '08:00');
+      await tester.pump();
+      tester.widget<FilledButton>(save).onPressed!();
+      await tester.pump();
+      expect(
+        controller.saved?.map(
+          (hour) => [hour.weekday, hour.opensMinute, hour.closesMinute],
+        ),
+        [
+          [1, 480, 720],
+          [1, 840, 1080],
+        ],
+      );
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    },
+  );
+
+  test(
+    'Better Auth API requests keep the business audience and versioned path',
+    () async {
+      final tokenStorage = _MemorySessionTokenStorage()
+        ..values['faji.better_auth.https://api.example.test.session'] =
+            'business-session';
+      final client = MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(
+          request.url,
+          Uri.parse(
+            'https://api.example.test/api/v1/businesses/business-1/branches',
+          ),
+        );
+        expect(request.headers['authorization'], 'Bearer business-session');
+        expect(request.headers['x-faji-auth-audience'], 'business');
+        return http.Response(
+          jsonEncode([
+            {'id': 'branch-1'},
+          ]),
+          200,
+        );
+      });
+      final authClient = FajiAuthClient(
+        baseUrl: 'https://api.example.test/api/v1',
+        accountType: 'business',
+        tokenStorage: tokenStorage,
+        client: client,
+      );
+      final api = BusinessApiClient.withBetterAuth(
+        const BusinessConfig(apiBaseUrl: 'https://api.example.test/api/v1'),
+        authClient: authClient,
+      );
+
+      expect(await api.get(['businesses', 'business-1', 'branches']), [
+        {'id': 'branch-1'},
+      ]);
+      client.close();
+    },
+  );
+
+  test('Better Auth failures preserve business API status handling', () async {
+    final tokenStorage = _MemorySessionTokenStorage()
+      ..values['faji.better_auth.https://api.example.test.session'] =
+          'business-session';
+    final client = MockClient(
+      (_) async => http.Response('{"message":"Forbidden"}', 403),
+    );
+    final api = BusinessApiClient.withBetterAuth(
+      const BusinessConfig(apiBaseUrl: 'https://api.example.test/api/v1'),
+      authClient: FajiAuthClient(
+        baseUrl: 'https://api.example.test/api/v1',
+        accountType: 'business',
+        tokenStorage: tokenStorage,
+        client: client,
+      ),
+    );
+
+    await expectLater(
+      api.get(['businesses', 'business-1', 'branches']),
+      throwsA(
+        isA<BusinessApiFailure>().having(
+          (failure) => failure.statusCode,
+          'status',
+          403,
+        ),
+      ),
+    );
+    client.close();
+  });
+
+  test(
+    'API requests carry the current bearer token and exact versioned path',
+    () async {
+      late http.Request captured;
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response('[]', 200);
+      });
+      final api = BusinessApiClient(
+        const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+        accessToken: () async => 'test-access-token',
+        client: client,
+      );
+
+      await api.get(['businesses', 'business id', 'branches']);
+
+      expect(captured.url.path, '/api/v1/businesses/business%20id/branches');
+      expect(captured.headers['Authorization'], 'Bearer test-access-token');
+      expect(captured.headers['Accept'], 'application/json');
+      client.close();
+    },
+  );
+
+  test('default API base URL and dart-define override are supported', () async {
+    const defaults = BusinessConfig();
+    expect(defaults.apiBaseUrl, 'https://api.fajify.com/api/v1');
+
+    final client = MockClient((request) async {
+      expect(
+        request.url,
+        Uri.parse(
+          'https://api.fajify.com/api/v1/businesses/business-1/branches',
+        ),
+      );
+      return http.Response('[]', 200);
+    });
+    final api = BusinessApiClient(
+      defaults,
+      accessToken: () async => 'test-access-token',
+      client: client,
+    );
+
+    await api.get(['businesses', 'business-1', 'branches']);
+    client.close();
+  });
+
+  test('API failures preserve server status and message', () async {
+    final client = MockClient(
+      (_) async => http.Response(
+        jsonEncode({'message': 'Branch access was revoked.'}),
+        403,
+        headers: {'content-type': 'application/json'},
+      ),
+    );
+    final api = BusinessApiClient(
+      const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+      accessToken: () async => 'test-access-token',
+      client: client,
+    );
+
+    await expectLater(
+      api.get(['businesses', 'business-id', 'branches']),
+      throwsA(
+        isA<BusinessApiFailure>()
+            .having((failure) => failure.statusCode, 'status', 403)
+            .having(
+              (failure) => failure.message,
+              'message',
+              'Branch access was revoked.',
+            ),
+      ),
+    );
+    client.close();
+  });
+
+  test(
+    'repository loads typed branch operations from the API contract',
+    () async {
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/branches')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'branch-1',
+                'business_id': 'business-1',
+                'name': 'Lagos',
+                'active': true,
+                'timezone': 'Africa/Lagos',
+              },
+            ]),
+            200,
+          );
+        }
+
+        if (path.endsWith('/catalogue') ||
+            path.endsWith('/availability') ||
+            path.endsWith('/reservations') ||
+            path.endsWith('/orders')) {
+          return http.Response('[]', 200);
+        }
+        if (path.endsWith('/overview')) {
+          return http.Response(
+            jsonEncode({
+              'branches': 1,
+              'catalogue_items': 0,
+              'reservations': 0,
+              'orders': 0,
+              'fulfilled_order_total_minor': '0',
+            }),
+            200,
+          );
+        }
+
+        return http.Response('Not found', 404);
+      });
+      final repository = BusinessApiRepository(
+        BusinessApiClient(
+          const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+          accessToken: () async => 'test-access-token',
+          client: client,
+        ),
+      );
+
+      final branches = await repository.loadBranches('business-1');
+      final snapshot = await repository.load('business-1');
+
+      expect(branches.single.name, 'Lagos');
+      expect(repository.selectedBranchId, 'branch-1');
+      expect(snapshot.orders, isEmpty);
+      expect(repository.lastOverview?.branches, 1);
+      client.close();
+    },
+  );
+
+  testWidgets(
+    'M4 merchant inbox maps customer reservation details and live capacity',
+    (tester) async {
+      var includeOrders = true;
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/catalogue')) return http.Response('[]', 200);
+        if (path.endsWith('/availability')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'slot-1',
+                'catalogue_id': 'catalogue-1',
+                'starts_at': '2026-08-30T19:00:00+01:00',
+                'ends_at': '2026-08-30T20:00:00+01:00',
+                'capacity': 8,
+                'reserved': 3,
+                'active': true,
+              },
+            ]),
+            200,
+          );
+        }
+        if (path.endsWith('/reservations')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'reservation-1',
+                'availability_id': 'slot-1',
+                'customer_subject': 'private-subject',
+                'guest_name': 'Avery Guest',
+                'guests': 3,
+                'status': 'confirmed',
+                'created_at': '2026-08-29T10:00:00Z',
+              },
+            ]),
+            200,
+          );
+        }
+        if (path.endsWith('/orders')) {
+          if (!includeOrders) return http.Response('[]', 200);
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'order-1',
+                'customer_subject': 'private-subject',
+                'status': 'placed',
+                'total_minor': '3250',
+                'currency': 'NGN',
+                'created_at': '2026-08-30T17:15:00Z',
+                'items': [
+                  {
+                    'name': 'Jollof Rice',
+                    'quantity': 2,
+                    'unit_price_minor': '1250',
+                    'total_minor': '2500',
+                  },
+                  {
+                    'catalogue_id': 'drink-1',
+                    'quantity': 1,
+                    'unit_price_minor': '750',
+                    'total_minor': '750',
+                  },
+                ],
+              },
+            ]),
+            200,
+          );
+        }
+        if (path.endsWith('/overview')) {
+          return http.Response(
+            jsonEncode({
+              'branches': 1,
+              'catalogue_items': 0,
+              'reservations': 1,
+              'orders': 1,
+              'fulfilled_order_total_minor': '0',
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+      final repository = BusinessApiRepository(
+        BusinessApiClient(
+          const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+          accessToken: () async => 'test-access-token',
+          client: client,
+        ),
+      )..selectBranch('branch-1');
+      final controller = BusinessController(repository: repository)
+        ..session = SessionStatus.merchant
+        ..businessId = 'business-1'
+        ..selectedBranchId = 'branch-1'
+        ..selectedDate = DateTime(2026, 8, 30)
+        ..account = const BusinessIdentity(
+          subject: 'owner',
+          roles: {'merchant'},
+          businessMemberships: {'business-1'},
+          membershipRoles: {'business-1': 'owner'},
+          membershipStatuses: {'business-1': 'approved'},
+        );
+
+      await controller.reload();
+
+      expect(controller.state, LoadState.data);
+      expect(controller.data.reservations.single.guest, 'Customer');
+      expect(controller.data.reservations.single.guestName, 'Avery Guest');
+      expect(repository.lastAvailability.single.capacity, 8);
+      expect(repository.lastAvailability.single.reserved, 3);
+      expect(
+        controller.data.orders.single.createdAt,
+        DateTime.utc(2026, 8, 30, 17, 15),
+      );
+      expect(controller.data.orders.single.lines, hasLength(2));
+      expect(controller.data.orders.single.lines.first.name, 'Jollof Rice');
+      expect(controller.data.orders.single.lines.first.quantity, 2);
+      expect(controller.data.orders.single.lines.last.totalMinor, 750);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ReservationDetailPage(
+            controller: controller,
+            id: 'reservation-1',
+          ),
+        ),
+      );
+      expect(find.text('Avery Guest'), findsOneWidget);
+      expect(find.text('private-subject'), findsNothing);
+
+      await tester.pumpWidget(
+        MaterialApp(home: ReservationsPage(controller: controller)),
+      );
+      expect(
+        find.bySemanticsLabel('3 of 8 guest spaces reserved'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('3 of 40 guest spaces reserved'),
+        findsNothing,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OrderDetailPage(controller: controller, id: 'order-1'),
+        ),
+      );
+      expect(find.text('2 × Jollof Rice'), findsOneWidget);
+      expect(find.text('1 × drink-1'), findsOneWidget);
+      expect(find.text('₦25'), findsOneWidget);
+      expect(find.text('₦7.50'), findsOneWidget);
+      expect(find.text('private-subject'), findsNothing);
+
+      includeOrders = false;
+      await controller.reload();
+      expect(controller.data.orders, isEmpty);
+      expect(controller.state, LoadState.data);
+
+      controller.dispose();
+      client.close();
+    },
+  );
+
+  test(
+    'identity includes owner setup scopes but excludes other unapproved memberships',
+    () {
+      final identity = BusinessIdentity.fromAuthResponse({
+        'subject': 'existing-subject',
+        'accountType': 'business',
+        'roles': ['merchant'],
+        'memberships': [
+          {
+            'resourceType': 'business',
+            'resourceId': 'approved-business',
+            'role': 'manager',
+            'status': 'approved',
+          },
+          {
+            'resourceType': 'business',
+            'resourceId': 'pending-business',
+            'role': 'owner',
+            'status': 'pending',
+          },
+          {
+            'resourceType': 'business',
+            'resourceId': 'rejected-business',
+            'role': 'owner',
+            'status': 'rejected',
+          },
+          {
+            'resourceType': 'business',
+            'resourceId': 'pending-manager-business',
+            'role': 'manager',
+            'status': 'pending',
+          },
+          {
+            'resourceType': 'branch',
+            'resourceId': 'branch-1',
+            'role': 'staff',
+            'status': 'approved',
+          },
+        ],
+      });
+
+      expect(identity.businessMemberships, {
+        'approved-business',
+        'pending-business',
+        'rejected-business',
+      });
+      expect(identity.membershipRoles, {
+        'approved-business': 'manager',
+        'pending-business': 'owner',
+        'rejected-business': 'owner',
+      });
+    },
+  );
+
+  testWidgets(
+    'branch edits submit only fields supported by the PATCH contract',
+    (tester) async {
+      final branchJson = {
+        'id': 'branch-1',
+        'business_id': 'business-1',
+        'name': 'Lagos',
+        'active': true,
+        'timezone': 'Africa/Lagos',
+        'address': 'Main Street',
+        'contact_email': 'owner@example.test',
+      };
+      Map<String, dynamic>? updateBody;
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (request.method == 'PATCH' && path.endsWith('/branches/branch-1')) {
+          updateBody = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({...branchJson, 'name': updateBody!['name']}),
+            200,
+          );
+        }
+        if (path.endsWith('/branches')) {
+          return http.Response(jsonEncode([branchJson]), 200);
+        }
+        if (path.endsWith('/hours') ||
+            path.endsWith('/catalogue') ||
+            path.endsWith('/availability') ||
+            path.endsWith('/reservations') ||
+            path.endsWith('/orders')) {
+          return http.Response('[]', 200);
+        }
+        if (path.endsWith('/overview')) {
+          return http.Response(
+            jsonEncode({
+              'branches': 1,
+              'catalogue_items': 0,
+              'reservations': 0,
+              'orders': 0,
+              'fulfilled_order_total_minor': '0',
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+      final repository = BusinessApiRepository(
+        BusinessApiClient(
+          const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+          accessToken: () async => 'test-access-token',
+          client: client,
+        ),
+      )..selectBranch('branch-1');
+      final controller = BusinessController(repository: repository)
+        ..session = SessionStatus.merchant
+        ..businessId = 'business-1'
+        ..selectedBranchId = 'branch-1'
+        ..branches = [
+          MerchantBranch(
+            id: 'branch-1',
+            businessId: 'business-1',
+            name: 'Lagos',
+            active: true,
+            timezone: 'Africa/Lagos',
+            address: 'Main Street',
+            contactEmail: 'owner@example.test',
+          ),
+        ]
+        ..account = const BusinessIdentity(
+          subject: 'owner',
+          roles: {'merchant'},
+          businessMemberships: {'business-1'},
+          membershipRoles: {'business-1': 'owner'},
+        );
+
+      await tester.pumpWidget(
+        MaterialApp(home: OperationsPage(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Edit branch settings'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Timezone'), findsNothing);
+      expect(find.text('Address (optional)'), findsNothing);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Branch name'),
+        'Updated Lagos',
+      );
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(updateBody, {
+        'name': 'Updated Lagos',
+        'contactEmail': 'owner@example.test',
+        'active': true,
+      });
+      controller.dispose();
+      client.close();
+    },
+  );
+}
+
+class _MemorySessionTokenStorage implements FajiSessionTokenStorage {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
+}
+
+class _HoursController extends BusinessController {
+  _HoursController()
+    : super(
+        repository: BusinessApiRepository(
+          BusinessApiClient(
+            const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+            accessToken: () async => 'unused',
+          ),
+        ),
+      ) {
+    businessId = 'business-1';
+    selectedBranchId = 'first';
+    account = const BusinessIdentity(
+      subject: 'owner',
+      roles: {'merchant'},
+      businessMemberships: {'business-1'},
+      membershipRoles: {'business-1': 'owner'},
+    );
+    branches = [
+      for (final id in ['first', 'second'])
+        MerchantBranch(
+          id: id,
+          businessId: businessId,
+          name: id,
+          active: true,
+          timezone: 'Africa/Lagos',
+        ),
+    ];
+  }
+  final first = Completer<List<BranchHour>>();
+  final second = Completer<List<BranchHour>>();
+  final requests = <String>[];
+  List<BranchHour>? saved;
+
+  void changeBranch() {
+    selectedBranchId = 'second';
+    notifyListeners();
+  }
+
+  @override
+  Future<List<BranchHour>> loadBranchHours() {
+    requests.add(selectedBranchId!);
+    return selectedBranchId == 'first' ? first.future : second.future;
+  }
+
+  @override
+  Future<bool> saveBranchHours(List<BranchHour> hours) async {
+    saved = List.of(hours);
+    return true;
+  }
+}

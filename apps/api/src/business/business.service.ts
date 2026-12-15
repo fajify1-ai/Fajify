@@ -1,3 +1,5 @@
+import {requireArrival} from '../business/arrival';
+import {createHash} from 'node:crypto';
 import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException} from '@nestjs/common';
 import {Pool,PoolClient} from 'pg';
 import {DATABASE_POOL} from '../tokens';
@@ -19,7 +21,7 @@ export class BusinessService {
  private async authorized(client:PoolClient,subject:string,businessId:string,roles:readonly string[],branchId?:string,allowOwnerSetup=false){
   const state=await this.access.state(subject);
   if(state.suspended)throw new ForbiddenException();
-  const approval=await client.query("SELECT status FROM business_onboarding WHERE id=$1::uuid FOR SHARE",[businessId]);
+  const approval=await client.query("SELECT status FROM active_businesses WHERE id=$1::uuid FOR SHARE",[businessId]);
   if(approval.rowCount!==1)throw new ForbiddenException();
   // Lock granted membership rows until the transaction commits; revocation cannot overtake a write.
   const membership=await client.query(`SELECT role FROM resource_memberships WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2::uuid AND role=ANY($3::varchar[]) AND active=true ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END LIMIT 1 FOR SHARE`,[subject,businessId,roles]);
@@ -30,23 +32,163 @@ export class BusinessService {
   const canUseUnverified=allowOwnerSetup&&role==='owner'&&['pending','rejected'].includes(approval.rows[0].status);
   if(membership.rowCount!==1 || (approval.rows[0].status!=='approved'&&!canUseUnverified) || (branchId&&!['owner','manager'].includes(role??'')&&branch?.rowCount!==1))throw new ForbiddenException('Business verification required for this operation');
  }
- async createBranch(subject:string,businessId:string,input:{name:string;contactEmail?:string;address?:string;timezone?:string}){
-  return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager'],undefined,true);
-   const r=await c.query("INSERT INTO business_branches(business_id,name,contact_email,address,timezone) VALUES($1,$2,$3,$4,$5) RETURNING *",[businessId,input.name.trim(),input.contactEmail??null,input.address??null,input.timezone??'Africa/Lagos']);return r.rows[0];});
+ async presentation(subject:string,business:string,branch:string,input?:{section:string;value:string;email?:string;instagram?:string;year?:number}){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,business,['owner','manager'],branch,true);
+   if(input){
+    const {section,value}=input;
+    await c.query('INSERT INTO business_public_profiles(business_id,branch_id) VALUES($1,$2) ON CONFLICT(branch_id) DO NOTHING',[business,branch]);
+    if(section==='profile'){
+     if(value.length>2000||(input.year!=null&&input.year>new Date().getUTCFullYear()))throw new BadRequestException('Invalid description or year');
+     await c.query('UPDATE business_public_profiles SET summary=$2,established_year=$3 WHERE branch_id=$1',[branch,value.trim(),input.year??null]);
+    }else if(section==='contact'){
+     if((value&&!/^[+()0-9 -]{7,40}$/.test(value))||(input.email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email)))throw new BadRequestException('Check public phone and email');
+     await c.query('UPDATE business_public_profiles SET public_phone=$2,public_email=$3,instagram=$4 WHERE branch_id=$1',[branch,value||null,input.email||null,input.instagram||null]);
+    }else{
+     if(!/^(cover|logo|photo[1-6])$/.test(section)||value.length>44000||(value&&!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value)))throw new BadRequestException('Invalid venue image');
+     await c.query(`UPDATE business_public_profiles SET brand_images=CASE WHEN $3::text='' THEN brand_images-$2::text ELSE brand_images||jsonb_build_object($2::text,$3::text) END WHERE branch_id=$1`,[branch,section,value]);
+    }
+    await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business.presentation.updated',$2)",[subject,JSON.stringify({business,branch,section})]);
+   }
+   const result=await c.query(`SELECT b.name,b.address,b.timezone,m.display_name,m.status,p.summary,p.public_phone,p.public_email,p.instagram,p.established_year,p.brand_images,
+     s.snapshot->>'category' AS category,s.snapshot#>>'{business,registrationNumber}' AS registration,
+     s.snapshot#>>'{contact,fullName}' AS contact_name,
+     (m.status='approved' AND p.latitude IS NOT NULL AND p.longitude IS NOT NULL AND EXISTS(SELECT 1 FROM branch_location_reviews r WHERE r.branch_id=b.id AND r.status='approved')) AS verified
+     FROM business_branches b JOIN active_businesses m ON m.id=b.business_id
+     LEFT JOIN business_public_profiles p ON p.branch_id=b.id LEFT JOIN web_business_submissions s ON s.application_id=m.id
+     WHERE b.id=$1 AND b.business_id=$2 AND b.active`,[branch,business]);
+   if(!result.rowCount)throw new NotFoundException();
+   return result.rows[0];
+  });
+ }
+ async services(subject:string,business:string,branch:string,change?:{key:string;enabled:boolean}){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,business,change?['owner','manager']:['owner','manager','staff'],branch,!change);
+   if(change){
+    if(change.key==='merchant_delivery'){
+     const updated=await c.query('UPDATE business_branches SET merchant_delivery=$3 WHERE id=$1 AND business_id=$2 AND active',[branch,business,change.enabled]);
+     if(!updated.rowCount)throw new NotFoundException();
+    }else{
+    const request=['delivery','loyalty'].includes(change.key);
+    const field=request?'requested_services':'paused_services';
+    const add=request?change.enabled:!change.enabled;
+    const updated=await c.query(`UPDATE business_branches SET ${field}=CASE WHEN $4 THEN array_append(array_remove(${field},$3),$3) ELSE array_remove(${field},$3) END
+      WHERE id=$1 AND business_id=$2 AND active`,[branch,business,change.key,add]);
+    if(!updated.rowCount)throw new NotFoundException();
+    }
+    await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business.services.changed',$2)",[subject,JSON.stringify({business,branch,...change})]);
+   }
+   const result=await c.query(`SELECT b.name,b.merchant_delivery,b.paused_services AS paused,b.requested_services AS requested,
+    (SELECT count(*)::int FROM business_orders WHERE branch_id=b.id AND status<>'cancelled' AND created_at>=now()-interval '7 days') AS orders,
+    (SELECT count(*)::int FROM business_reservations r JOIN business_availability a ON a.id=r.availability_id
+      JOIN business_catalogue i ON i.id=a.catalogue_id WHERE r.branch_id=b.id AND i.kind='service' AND r.status<>'cancelled' AND r.created_at>=now()-interval '30 days') AS bookings,
+    (SELECT count(*)::int FROM issued_tickets t JOIN paid_holds h ON h.id=t.hold_id WHERE h.branch_id=b.id) AS tickets,
+    (SELECT count(*)::int FROM customer_booking_ride_links l JOIN business_reservations r ON r.id=l.reservation_id WHERE r.branch_id=b.id AND l.status='active') AS rides,
+    (SELECT count(*)::int FROM business_package_addons WHERE branch_id=b.id) AS extras,
+    (SELECT count(*)::int FROM business_reservations r JOIN paid_holds h ON h.reservation_id=r.id JOIN business_catalogue i ON i.id=h.catalogue_id WHERE r.branch_id=b.id AND i.kind='package' AND r.status<>'cancelled') AS packages,
+    (SELECT json_object_agg(kind,n) FROM (SELECT kind,count(*) AS n FROM business_catalogue WHERE branch_id=$1 AND active AND published GROUP BY kind) counts) AS listings
+    FROM business_branches b WHERE b.id=$1 AND b.business_id=$2 AND b.active`,[branch,business]);
+   if(!result.rowCount)throw new NotFoundException();
+   return result.rows[0];
+  });
+ }
+ async createBranch(subject:string,businessId:string,input:{name:string;contactEmail?:string;address?:string;timezone?:string;latitude?:number;longitude?:number;city?:string;area?:string;landmark?:string}){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,businessId,['owner','manager'],undefined,true);
+   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text,91))',[businessId]);
+   const located=input.latitude!==undefined;
+   if(located&&(!input.address?.trim()||!input.city?.trim()||!input.area?.trim()))throw new BadRequestException('Complete the branch address');
+   const r=await c.query(`INSERT INTO business_branches(business_id,name,contact_email,address,timezone,is_default,active,location_required)
+    VALUES($1,$2,$3,$4,$5,NOT EXISTS(SELECT FROM business_branches WHERE business_id=$1 AND archived_at IS NULL),NOT $6::boolean,$6) RETURNING *`,
+    [businessId,input.name.trim(),input.contactEmail??null,located?null:input.address??null,input.timezone??'Africa/Lagos',located]);
+   if(located){
+    const {latitude,longitude,address,city,area,landmark}=input;
+    await c.query(`INSERT INTO branch_location_reviews(business_id,branch_id,proposed,previous,status,author,submitted_at)
+      VALUES($1,$2,$3,'{}','pending',$4,now())`,[businessId,r.rows[0].id,JSON.stringify({latitude,longitude,address,city,area,landmark}),subject]);
+   }
+   return r.rows[0];
+  });
+ }
+ async archiveBranch(subject:string,business:string,branch:string,confirmed:boolean){
+  if(confirmed!==true)throw new BadRequestException('Confirm branch deletion');
+  return this.tx(async c=>{
+   await this.authorized(c,subject,business,['owner'],undefined,true);
+   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text,91))',[business]);
+   const current=await c.query('SELECT is_default FROM business_branches WHERE business_id=$1 AND id=$2 AND archived_at IS NULL FOR UPDATE',[business,branch]);
+   if(!current.rowCount)throw new NotFoundException('Branch unavailable');
+   if(current.rows[0].is_default||!(await c.query('SELECT 1 FROM business_branches WHERE business_id=$1 AND id<>$2 AND archived_at IS NULL LIMIT 1',[business,branch])).rowCount)throw new ConflictException('The default or only branch must be kept.');
+   const open=await c.query(`SELECT 1 FROM business_orders WHERE branch_id=$1 AND status NOT IN ('fulfilled','cancelled')
+     UNION ALL SELECT 1 FROM business_reservations WHERE branch_id=$1 AND status NOT IN ('completed','cancelled')
+     UNION ALL SELECT 1 FROM paid_holds WHERE branch_id=$1 AND status='held'
+     UNION ALL SELECT 1 FROM business_event_config WHERE branch_id=$1 AND ends_at>now() LIMIT 1`,[branch]);
+   if(open.rowCount)throw new ConflictException('Resolve outstanding orders, reservations, holds or events before deleting this branch.');
+   await c.query('UPDATE business_branches SET active_before_archive=active,archived_at=clock_timestamp(),active=false WHERE id=$1',[branch]);
+   const revoked=await c.query(`UPDATE resource_memberships SET active=false WHERE resource_type='branch'
+    AND resource_id=$1 AND active RETURNING identity_subject`,[branch]);
+   if(revoked.rowCount)await c.query(`UPDATE resource_memberships m SET active=false WHERE m.resource_type='business'
+    AND m.resource_id=$1 AND m.role='staff' AND m.active AND m.identity_subject=ANY($2::text[])
+    AND NOT EXISTS (SELECT FROM resource_memberships a JOIN business_branches b ON b.id=a.resource_id
+      WHERE a.resource_type='branch' AND a.identity_subject=m.identity_subject AND a.role='staff'
+       AND a.active AND b.business_id=$1 AND b.archived_at IS NULL)`,[business,revoked.rows.map(r=>r.identity_subject)]);
+   await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business.branch_archived',$2)",[subject,JSON.stringify({business,branch})]);
+   return {archived:true};
+  });
+ }
+ async deletedBranches(subject:string,business:string){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,business,['owner'],undefined,true);
+   return (await c.query(`SELECT id,name,archived_at + interval '720 hours' AS restore_until,clock_timestamp() AS server_time
+    FROM business_branches WHERE business_id=$1 AND archived_at > clock_timestamp()-interval '720 hours'
+    ORDER BY archived_at DESC,id`,[business])).rows;
+  });
+ }
+ async restoreBranch(subject:string,business:string,branch:string){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,business,['owner'],undefined,true);
+   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text,91))',[business]);
+   const result=await c.query(`UPDATE business_branches SET archived_at=NULL,
+    active=coalesce(active_before_archive,false) AND NOT location_required,active_before_archive=NULL
+    WHERE business_id=$1 AND id=$2 AND archived_at > clock_timestamp()-interval '720 hours'
+    RETURNING id,active`,[business,branch]);
+   if(!result.rowCount)throw new NotFoundException('Branch unavailable or recovery period has ended.');
+   await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business.branch_restored',$2)",[subject,JSON.stringify({business,branch})]);
+   return result.rows[0];
+  });
  }
  async branches(subject:string,businessId:string){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],undefined,true);const permissions=await c.query("SELECT role FROM resource_memberships WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2 AND active AND role IN ('owner','manager') LIMIT 1",[subject,businessId]);
-   return (await c.query(permissions.rowCount?'SELECT * FROM business_branches WHERE business_id=$1 ORDER BY created_at,id':"SELECT b.* FROM business_branches b JOIN resource_memberships m ON m.resource_type='branch' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active AND m.role='staff' WHERE b.business_id=$1 ORDER BY b.created_at,b.id",permissions.rowCount?[businessId]:[businessId,subject])).rows;});
+   return (await c.query(permissions.rowCount?'SELECT * FROM business_branches WHERE business_id=$1 AND archived_at IS NULL ORDER BY is_default DESC,created_at,id':"SELECT b.* FROM business_branches b JOIN resource_memberships m ON m.resource_type='branch' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active AND m.role='staff' WHERE b.business_id=$1 AND b.archived_at IS NULL ORDER BY b.is_default DESC,b.created_at,b.id",permissions.rowCount?[businessId]:[businessId,subject])).rows;});
+ }
+ async saveMenu(subject:string,business:string,branch:string,input:{requestKey:string;id?:string;name:string;description:string;category:string;photo:string;priceMinor:number;published:boolean;kind:string}){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,business,['owner','manager'],branch,!input.published);
+   if(input.name.trim().length<2||!input.category.trim())throw new BadRequestException('Name and category required');
+   const values=[business,branch,input.name.trim(),input.description.trim()||null,input.kind,input.priceMinor,input.published,input.category.trim(),input.photo||null];
+   if(input.id){
+    const result=await c.query(`UPDATE business_catalogue SET name=$3,description=$4,price_minor=$6,published=$7,menu_category=$8,menu_photo=$9
+     WHERE business_id=$1 AND branch_id=$2 AND kind=$5 AND id=$10 AND active RETURNING id,published`,[...values,input.id]);
+    if(!result.rowCount)throw new NotFoundException('Item unavailable');
+    return result.rows[0];
+   }
+   const result=await c.query(`INSERT INTO business_catalogue(business_id,branch_id,name,description,kind,price_minor,published,menu_category,menu_photo,menu_request,currency)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'NGN')
+    ON CONFLICT(branch_id,menu_request) WHERE menu_request IS NOT NULL DO NOTHING RETURNING id,published`,[...values,input.requestKey]);
+   if(result.rowCount)return result.rows[0];
+   const prior=await c.query(`SELECT id,published FROM business_catalogue WHERE business_id=$1 AND branch_id=$2 AND menu_request=$10
+    AND name=$3 AND description IS NOT DISTINCT FROM $4 AND kind=$5 AND price_minor=$6 AND published=$7 AND menu_category=$8 AND menu_photo IS NOT DISTINCT FROM $9`,[...values,input.requestKey]);
+   if(!prior.rowCount)throw new ConflictException('Menu submission changed');
+   return prior.rows[0];
+  });
  }
  async createItem(subject:string,businessId:string,branchId:string,input:{name:string;description?:string;kind:string;priceMinor:number;currency?:string;published?:boolean}){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager'],branchId,true);
-   if(input.published===true&&!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[businessId])).rowCount)throw new ConflictException('Business verification required before publishing');
+   if(input.published===true&&!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[businessId])).rowCount)throw new ConflictException('Business verification required before publishing');
    const r=await c.query("INSERT INTO business_catalogue(business_id,branch_id,name,description,kind,price_minor,currency,published) SELECT $1,$2,$3,$4,$5,$6,$7,$8 WHERE EXISTS(SELECT 1 FROM business_branches WHERE id=$2 AND business_id=$1 AND active) RETURNING *",[businessId,branchId,input.name.trim(),input.description??null,input.kind,input.priceMinor,input.currency??'NGN',input.published??false]);
    if(!r.rowCount)throw new NotFoundException('Branch unavailable');return r.rows[0];});
  }
  async items(subject:string,businessId:string,branchId:string){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
-   return (await c.query('SELECT * FROM business_catalogue WHERE business_id=$1 AND branch_id=$2 AND active ORDER BY created_at,id',[businessId,branchId])).rows;});
+   return (await c.query('SELECT i.*,i.kind=ANY(b.paused_services) AS service_paused FROM business_catalogue i JOIN business_branches b ON b.id=i.branch_id WHERE i.business_id=$1 AND i.branch_id=$2 AND i.active ORDER BY i.created_at,i.id',[businessId,branchId])).rows;});
  }
  async createSlot(subject:string,businessId:string,branchId:string,input:{catalogueId:string;startsAt:string;endsAt:string;capacity:number}){
   if(!Number.isFinite(Date.parse(input.startsAt))||!Number.isFinite(Date.parse(input.endsAt))||Date.parse(input.endsAt)<=Date.parse(input.startsAt))throw new BadRequestException('Invalid slot time');
@@ -80,6 +222,7 @@ export class BusinessService {
    const previous=await c.query<{status:ReservationState;guests:number;availability_id:string}>('SELECT status,guests,availability_id FROM business_reservations WHERE id=$1 AND business_id=$2 AND branch_id=$3 FOR UPDATE',[id,businessId,branchId]);
    if(!previous.rowCount)throw new NotFoundException('Reservation not found');
    const from=previous.rows[0];if(!reservationNext[from.status].includes(to))throw new ConflictException('Illegal reservation transition');
+   if(to==='checked_in')await requireArrival(c,from.availability_id);
    if(to==='cancelled'){
     const paid=await c.query(`
      SELECT 1 FROM paid_holds h JOIN payment_intents p ON p.id=h.intent_id
@@ -128,13 +271,37 @@ export class BusinessService {
  }
  async orders(subject:string,businessId:string,branchId:string){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
-   return (await c.query('SELECT * FROM business_orders WHERE business_id=$1 AND branch_id=$2 ORDER BY created_at DESC',[businessId,branchId])).rows;});
+   return (await c.query(`SELECT o.id,o.business_id,o.branch_id,o.customer_subject,o.status,o.total_minor,o.currency,
+     o.created_at,o.updated_at,o.pickup_verified_at,o.delivery_address IS NOT NULL AS delivery,
+     CASE WHEN o.status NOT IN ('fulfilled','cancelled') THEN o.delivery_address END AS delivery_address,
+     (SELECT CASE WHEN p.status='succeeded' AND p.execution_mode='simulated' THEN 'simulated_paid'
+       WHEN p.status='succeeded' THEN 'paid' ELSE p.status::text END
+      FROM payment_order_links l LEFT JOIN payment_order_current n ON n.order_id=l.order_id
+      JOIN payment_intents p ON p.id=coalesce(n.intent_id,l.intent_id) WHERE l.order_id=o.id) AS payment_state,
+     EXISTS(SELECT 1 FROM customer_request_keys k WHERE k.resource_id=o.id AND k.operation='order') AS pickup_required,
+     (SELECT json_agg(json_build_object('name',p.name,'quantity',i.quantity,'unit_price_minor',i.unit_price_minor::text)
+       ORDER BY i.catalogue_id) FROM business_order_items i
+       JOIN business_catalogue p ON p.id=i.catalogue_id AND p.branch_id=i.branch_id AND p.business_id=i.business_id
+       WHERE i.order_id=o.id AND i.branch_id=o.branch_id AND i.business_id=o.business_id) AS items
+     FROM business_orders o WHERE o.business_id=$1 AND o.branch_id=$2 ORDER BY o.created_at DESC`,[businessId,branchId])).rows;});
  }
- async orderStatus(subject:string,businessId:string,branchId:string,id:string,to:OrderState){
+ async orderStatus(subject:string,businessId:string,branchId:string,id:string,to:OrderState,code?:string){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId);
    const current=await c.query<{status:OrderState}>('SELECT status FROM business_orders WHERE id=$1 AND business_id=$2 AND branch_id=$3 FOR UPDATE',[id,businessId,branchId]);
    if(!current.rowCount)throw new NotFoundException('Order not found');
    if(!orderNext[current.rows[0].status].includes(to))throw new ConflictException('Illegal order transition');
-   const updated=await c.query('UPDATE business_orders SET status=$2,updated_at=now() WHERE id=$1 RETURNING *',[id,to]);await this.emit(c,'business.order.'+to,businessId,id);return updated.rows[0];});
+   // A customer order cannot be closed via the legacy status endpoint.
+   // The order lock serializes concurrent scans, replacement codes and cancellations.
+   if(to==='fulfilled'){
+    const origin=await c.query("SELECT 1 FROM customer_request_keys WHERE resource_id=$1 AND operation='order'",[id]);
+    if(origin.rowCount||code!==undefined){
+     if(!code||!origin.rowCount)throw new ConflictException('A customer pickup code is required');
+     const proof=await c.query(`UPDATE business_orders SET pickup_verified_at=clock_timestamp(),pickup_verified_by=$2
+       WHERE id=$1 AND pickup_digest=$3 AND pickup_expires_at>clock_timestamp() RETURNING id`,
+       [id,subject,createHash('sha256').update(code).digest()]);
+     if(!proof.rowCount)throw new ConflictException('Code invalid or expired. Ask the customer for a new code.');
+    }
+   }
+   const updated=await c.query('UPDATE business_orders SET status=$2,updated_at=now(),pickup_digest=NULL,pickup_expires_at=NULL WHERE id=$1 RETURNING *',[id,to]);await this.emit(c,'business.order.'+to,businessId,id);return updated.rows[0];});
  }
 }

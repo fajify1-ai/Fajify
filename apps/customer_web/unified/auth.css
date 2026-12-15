@@ -1,0 +1,62 @@
+/* Unify the customer and merchant credential pages without affecting the waitlist. */
+main[data-connected-auth] {
+ --paper:#fff; --ink:#201c20; --sub:#615d62; --field:#fbfaf9; --edge:#dcd8d6;
+ --link:#bb2924; --wash:#f7f4f1; --tint:#fff0ed;
+ color-scheme:light; background:var(--wash); color:var(--ink);
+ display:grid;grid-template-columns:minmax(0,1fr);min-height:100svh;isolation:isolate;
+}
+html[data-merchant=dark] main[data-connected-auth],html[data-dark=true] main[data-connected-auth] {
+ color-scheme:dark;--wash:#100f11;--paper:#1c1b1e;--ink:#faf8f6;--sub:#c1bcbf;
+ --edge:#48454a;--field:#131215;--link:#ff8881;--tint:#3e2425;
+}
+main[data-connected-auth]>section:first-child{display:block;position:absolute;inset:0 0 auto;height:clamp(205px,34svh,330px);min-height:0;overflow:hidden;background:#241813}
+main[data-connected-auth]>section:first-child img{position:absolute;width:100%;height:100%;object-fit:cover;object-position:50% 48%;opacity:.96}
+main[data-connected-auth]>section:first-child>div:nth-child(2){position:absolute;inset:0;background:linear-gradient(150deg,#0f05087a,transparent 64%),linear-gradient(transparent 45%,#0b050975)}
+main[data-connected-auth]>section:first-child>div:last-child{display:none}
+main[data-connected-auth]>section:last-child{display:flex;position:relative;min-width:0;min-height:100svh;padding:clamp(16px,4vw,36px);flex-direction:column}
+main[data-connected-auth]>section:last-child>button{display:flex;align-items:center;gap:7px;background:#181214a8;backdrop-filter:blur(16px);border:1px solid #ffffff40;border-radius:32px;color:white;min-height:44px;padding:0 16px;width:fit-content;font-size:14px}
+main[data-connected-auth]>section:last-child>div {
+ margin:clamp(44px,10svh,112px) auto 18px;padding:clamp(22px,5vw,40px);width:100%;max-width:496px;
+ display:block;flex:none;background:var(--paper);border:1px solid color-mix(in srgb,var(--edge) 60%,transparent);
+ border-radius:28px;box-shadow:0 16px 60px #29141414,0 2px 6px #29141408;
+}
+main[data-connected-auth] [aria-label^=fajify]{display:flex;align-items:center;gap:6px}
+main[data-connected-auth] [aria-label^=fajify] svg{width:34px;height:34px}
+main[data-connected-auth] [aria-label^=fajify]>span{color:var(--ink);font-size:21px;letter-spacing:-.05em;font-weight:750}
+main[data-connected-auth] h2{font-size:clamp(26px,5vw,34px);font-weight:700;line-height:1.14;letter-spacing:-.045em;color:var(--ink);margin:24px 0 8px}
+main[data-connected-auth] :is(h2+p,form+p){font-size:15px;line-height:1.5;color:var(--sub);font-weight:450}
+main[data-connected-auth] form+p{text-align:center;margin-top:22px}
+main[data-connected-auth] .auth-credentials{display:flex;flex-direction:column;gap:17px;margin-top:24px}
+main[data-connected-auth] form label{display:flex;gap:8px;color:var(--sub);font-size:14px}
+main[data-connected-auth] form label:not(:has([type=checkbox])){flex-direction:column}
+main[data-connected-auth] form label>span:first-child{color:var(--ink);font-weight:600;font-size:14px}
+main[data-connected-auth] form label>:is(input:not([type=checkbox]),span:has(input)){
+ display:flex;align-items:center;position:relative;width:100%;height:52px;background:var(--field);
+ border:1px solid var(--edge);border-radius:14px;box-shadow:none
+}
+main[data-connected-auth] form input:not([type=checkbox]){
+ padding:0 15px;color:var(--ink);caret-color:var(--link);font:inherit;font-size:16px;font-weight:450;outline:none;min-width:0
+}
+main[data-connected-auth] form input::placeholder{color:var(--sub);opacity:1}
+main[data-connected-auth] form span>input{height:100%;flex:1;border:0;background:transparent}
+main[data-connected-auth] form span>button{position:static;padding:0 15px;min-height:44px;transform:none}
+main[data-connected-auth] form label>:is(input:not([type=checkbox]),span:has(input)):focus-within{border-color:var(--link);box-shadow:0 0 0 3px var(--tint)}
+main[data-connected-auth] :is(button,input[type=checkbox]):focus-visible{outline:3px solid var(--link);outline-offset:3px}
+main[data-connected-auth] input[type=checkbox]{accent-color:#ce302a;flex:none;width:18px;height:18px}
+main[data-connected-auth] form>div{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+main[data-connected-auth] :is(form,form+p) button{font-size:14px;font-weight:650;color:var(--link);cursor:pointer}
+main[data-connected-auth] form button[type=submit]{width:100%;height:52px;border-radius:15px;color:white;font-size:16px;background:linear-gradient(#df352d,#c72822);box-shadow:0 6px 14px #cf28201c}
+main[data-connected-auth] form button[type=submit]:hover{filter:brightness(.94)}
+main[data-connected-auth] form button:disabled{opacity:.65;cursor:wait}
+main[data-connected-auth] [role=alert]{padding:12px 16px;border-radius:12px;background:var(--tint);color:var(--link)}
+@media(max-width:400px){main[data-connected-auth]>section:last-child{padding:12px}main[data-connected-auth]>section:last-child>div{padding:20px 16px}main[data-connected-auth] form>div :is(button,label){font-size:13px}}
+@media(min-width:960px){
+ main[data-connected-auth]{grid-template-columns:minmax(0,1fr) minmax(510px,1fr);background:var(--paper)}
+ main[data-connected-auth]>section:first-child{position:sticky;top:0;height:100svh;border:16px solid var(--paper);border-radius:48px}
+ main[data-connected-auth]>section:first-child>div:nth-child(2){background:linear-gradient(transparent 24%,#120807ed)}
+ main[data-connected-auth]>section:first-child>div:last-child{display:block;position:absolute;bottom:0;padding:clamp(36px,5vw,90px);color:#fff}
+ main[data-connected-auth]>section:first-child h1{font-size:clamp(36px,4vw,64px);line-height:1.05;letter-spacing:-.05em;text-wrap:balance}
+ main[data-connected-auth]>section:first-child p:last-child{color:#f4efee;font-size:17px;line-height:1.55}
+ main[data-connected-auth]>section:last-child>button{background:var(--field);border-color:var(--edge);color:var(--sub)}
+ main[data-connected-auth]>section:last-child>div{margin:auto;padding:32px 12px;max-width:444px;box-shadow:none;border:none}
+}

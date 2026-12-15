@@ -63,3 +63,17 @@ test('missing or malformed web origin configuration fails closed as JSON',async(
   assert.deepEqual(await response.json(),{code:'AUTH_UNAVAILABLE',message:'Authentication is temporarily unavailable'});
  }
 });
+test('dedicated web auth proxies reject another audience and scope session retrieval',async()=>{
+ setup();
+ const signIn=req();
+ signIn.headers.set('x-faji-auth-audience','customer');
+ globalThis.fetch=async()=>{throw Error('wrong audience reached API');};
+ assert.equal((await proxyAuth(signIn,'admin')).status,400);
+ assert.equal((await proxyAuth(signIn,'business')).status,400);
+ globalThis.fetch=async(_input,init)=>{
+  assert.equal(new Headers(init?.headers).get('x-faji-auth-audience'),'admin');
+  return Response.json(null);
+ };
+ const session=new NextRequest('https://app.example.test/api/auth/get-session');
+ assert.equal((await proxyAuth(session,'admin')).status,200);
+});

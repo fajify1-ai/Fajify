@@ -17,7 +17,7 @@ export class PlanQuery extends VenueQuery {
 }
 export class PublicProfileInput {
  @ApiProperty({type:String,maxLength:2000}) @IsString() @Length(0,2000) summary!:string;
- @ApiProperty({type:String,maxLength:120}) @IsString() @Length(0,120) city!:string;
+ @ApiPropertyOptional({type:String,maxLength:120}) @IsOptional() @IsString() @Length(0,120) city?:string;
  @ApiPropertyOptional({type:String,nullable:true}) @IsOptional() @IsString() @Matches(/^[+0-9 ()-]{5,40}$/) publicPhone?:string|null;
  @ApiPropertyOptional({type:Number,nullable:true}) @IsOptional() @IsNumber() @Min(-90) @Max(90) latitude?:number|null;
  @ApiPropertyOptional({type:Number,nullable:true}) @IsOptional() @IsNumber() @Min(-180) @Max(180) longitude?:number|null;

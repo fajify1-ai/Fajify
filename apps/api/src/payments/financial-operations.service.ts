@@ -1,3 +1,4 @@
+import {requireSimulatedPayments} from './payment-mode';
 import {randomUUID} from 'node:crypto';
 import {ConflictException,Inject,Injectable,NotFoundException,ServiceUnavailableException} from '@nestjs/common';
 import type {PoolClient} from 'pg';
@@ -14,7 +15,7 @@ export class FinancialOperations {
  async policy(actor:string,business:string,input:PolicyInput){
   business=business.toLowerCase();
   return this.ledger.tx(business,async c=>{
-   if(!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Approved business required');
+   if(!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Approved business required');
    const row=(await c.query(`INSERT INTO finance_policies(business_id,commission_bps,gateway_fee_bearer,settlement_delay_hours,refund_window_hours,cancellation_cutoff_minutes,hold_minutes,approved_by,payout_fee_bearer,version)
     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE(max(version),0)+1 FROM finance_policies WHERE business_id=$1 RETURNING *`,[business,input.commissionBps,input.gatewayFeeBearer,input.settlementDelayHours,input.refundWindowHours,input.cancellationCutoffMinutes,input.holdMinutes,actor,input.payoutFeeBearer])).rows[0];
    await this.ledger.event(c,'policy',row.id,'approved',actor);return this.policyView(row);
@@ -124,7 +125,7 @@ export class FinancialOperations {
   business=business.toLowerCase();
   await this.gateway.recipient(code);const environment=this.gateway.environment();
   return this.ledger.tx(business,async c=>{
-   if(!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Approved merchant required');
+   if(!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Approved merchant required');
    const r=(await c.query('INSERT INTO merchant_recipients(business_id,recipient_code,environment,verified_by) VALUES($1,$2,$3,$4) ON CONFLICT(business_id,recipient_code,environment) DO UPDATE SET active=true RETURNING id,recipient_code,environment,active',[business,code,environment,actor])).rows[0];
    await this.ledger.event(c,'recipient',r.id,'provider_verified',actor);return r;
   });
@@ -155,20 +156,21 @@ export class FinancialOperations {
    await this.commerce.revoke(c,p);await this.ledger.fullRefund(c,p,'Purchased resource was cancelled before fulfilment');
   });
  }
- async candidates(c:PoolClient,business:string,limit=100){
-  const rows=(await c.query(`SELECT p.*,p.amount_minor::text,t.merchant_minor::text,t.commission_minor::text,t.recovered_minor::text,f.gateway_fee_bearer,fee.amount_minor::text AS fee_minor,
+ async candidates(c:PoolClient,business:string,limit=100,simulation=false){
+  const rows=(await c.query(`SELECT p.*,p.amount_minor::text,
+   COALESCE((SELECT sum(i.amount_minor) FROM settlement_items i JOIN settlement_batches b ON b.id=i.batch_id WHERE i.intent_id=p.id AND b.state='succeeded'),0)::text AS paid_out,t.merchant_minor::text,t.commission_minor::text,t.recovered_minor::text,f.gateway_fee_bearer,fee.amount_minor::text AS fee_minor,
    COALESCE((SELECT sum(r.amount_minor) FROM finance_refunds r WHERE r.intent_id=p.id AND r.state IN ('approved','submitting','pending','processed','uncertain')),0)::text AS refunds,
    COALESCE((SELECT sum((part->>'amount')::bigint) FROM finance_refunds r,jsonb_array_elements(r.funding) part WHERE r.intent_id=p.id AND r.state IN ('approved','submitting','pending','processed','uncertain') AND part->>'account'='platform_revenue'),0)::text AS refund_commission,
    COALESCE((SELECT sum(COALESCE(d.resolved_amount_minor,d.amount_minor)) FROM finance_disputes d WHERE d.intent_id=p.id AND d.state='lost'),0)::text AS lost,
    COALESCE((SELECT sum((part->>'amount')::bigint) FROM finance_disputes d,jsonb_array_elements(COALESCE(d.resolved_funding,d.funding)) part WHERE d.intent_id=p.id AND d.state='lost' AND part->>'account'='platform_revenue'),0)::text AS lost_commission
    FROM payment_intents p JOIN payment_terms t ON t.intent_id=p.id JOIN finance_policies f ON f.id=t.policy_id JOIN payment_fees fee ON fee.intent_id=p.id
-   WHERE p.business_id=$1 AND p.status='succeeded' AND t.allocated_at IS NOT NULL AND t.eligible_at<=now() AND t.resolution='confirmed'
+   WHERE p.business_id=$1 AND (NOT $3::boolean OR (p.execution_mode='simulated' AND p.environment='test')) AND p.status='succeeded' AND t.allocated_at IS NOT NULL AND t.eligible_at<=now() AND t.resolution='confirmed'
    AND NOT EXISTS(SELECT 1 FROM settlement_claims s WHERE s.intent_id=p.id)
    AND NOT EXISTS(SELECT 1 FROM finance_refunds r WHERE r.intent_id=p.id AND r.state='requested')
    AND NOT EXISTS(SELECT 1 FROM finance_disputes d WHERE d.intent_id=p.id AND d.state='open')
    AND NOT EXISTS(SELECT 1 FROM finance_reconciliation_cases x WHERE x.intent_id=p.id AND x.state='open')
-   ORDER BY p.id LIMIT $2 FOR UPDATE OF p`,[business,limit])).rows;
-  return rows.map(p=>({...p,net:BigInt(p.merchant_minor)-(p.gateway_fee_bearer==='merchant'?BigInt(p.fee_minor):0n)-BigInt(p.refunds)+BigInt(p.refund_commission)-BigInt(p.lost)+BigInt(p.lost_commission)-BigInt(p.recovered_minor)})).filter(p=>p.net>0n);
+   ORDER BY p.id LIMIT $2 FOR UPDATE OF p`,[business,limit,simulation])).rows;
+  return rows.map(p=>({...p,net:BigInt(p.merchant_minor)-BigInt(p.paid_out)-(p.gateway_fee_bearer==='merchant'?BigInt(p.fee_minor):0n)-BigInt(p.refunds)+BigInt(p.refund_commission)-BigInt(p.lost)+BigInt(p.lost_commission)-BigInt(p.recovered_minor)})).filter(p=>p.net>0n);
  }
  async batch(actor:string,business:string,recipientId:string,key:string){
   business=business.toLowerCase();
@@ -221,6 +223,7 @@ export class FinancialOperations {
  }
  async reconcilePayout(id:string){
   const b=(await this.ledger.pool.query('SELECT *,amount_minor::text FROM settlement_batches WHERE id=$1',[id])).rows[0];if(!b)throw new NotFoundException('Payout not found');
+  if(b.provider_reference.startsWith('sim-payout-'))return b.state==='succeeded';
   if(b.state==='recovered')return true;
   if(b.state==='approved')return false;
   const result=await this.gateway.transferStatus(b.provider_reference),recipient=typeof result.recipient==='object'?result.recipient.recipient_code:result.recipient;
@@ -344,6 +347,70 @@ export class FinancialOperations {
   const refunds=await this.gateway.transactionRefunds(providerId(d.id));for(const refund of refunds)await this.providerEvent({event:'refund.reconciliation',data:{id:refund.id}});return true;
  }
  async customerRefunds(subject:string,limit:number,offset:number){return (await this.ledger.pool.query('SELECT r.*,r.amount_minor::text FROM finance_refunds r JOIN payment_intents p ON p.id=r.intent_id WHERE p.customer_subject=$1 ORDER BY r.created_at DESC,r.id DESC LIMIT $2 OFFSET $3',[subject,limit,offset])).rows.map(r=>this.refundView(r));}
+ private async simulatedFunds(c:PoolClient,business:string){
+  const blocked=await c.query(`SELECT 1 FROM finance_disputes d JOIN payment_intents p ON p.id=d.intent_id WHERE p.business_id=$1 AND d.state='open'
+    UNION ALL SELECT 1 FROM finance_reconciliation_cases x JOIN payment_intents p ON p.id=x.intent_id WHERE p.business_id=$1 AND x.state='open' LIMIT 1`,[business]);
+  const items=await this.candidates(c,business,100,true);
+  const debt=await this.ledger.balance(c,'merchant_recoverable:'+business);
+  const payable=await this.ledger.balance(c,'merchant_payable:'+business);
+  const net=items.reduce((sum,p)=>sum+p.net,0n)+(debt<0n?debt:0n);
+  return {items,available:!blocked.rowCount&&net>0n&&net<=payable?net:0n};
+ }
+ async simulatePayout(who:VerifiedIdentity,business:string,key:string,amountMinor:string){
+  requireSimulatedPayments();
+  business=business.toLowerCase();
+  const amount=minor(amountMinor);
+  return this.commerce.customers.withAccountTransaction(who,async c=>{
+   await this.ledger.lock(c,business);
+   await this.commerce.merchant(c,who.subject,business,undefined,true);
+   const owner=await c.query("SELECT 1 FROM resource_memberships WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2 AND role='owner' AND active FOR SHARE",[who.subject,business]);
+   if(!owner.rowCount)throw new ConflictException('Only the owner can withdraw');
+   const prior=(await c.query('SELECT * FROM settlement_batches WHERE business_id=$1 AND request_key=$2',[business,key])).rows[0];
+   if(prior){
+    if(prior.provider_reference.indexOf('sim-payout-')!==0||BigInt(prior.amount_minor)!==amount||prior.created_by!==who.subject)throw new ConflictException('Payout retry conflict');
+    return this.batchView(prior);
+   }
+   const {items,available}=await this.simulatedFunds(c,business);
+   if(amount>available)throw new ConflictException('Balance changed. Refresh before withdrawing.');
+   // Inactive by design. A simulated recipient must never qualify for provider submission.
+   await c.query("INSERT INTO merchant_recipients(business_id,recipient_code,environment,verified_by,active) VALUES($1,'simulation-only','test',$2,false) ON CONFLICT DO NOTHING",[business,who.subject]);
+   const id=randomUUID();
+   const batch=(await c.query(`INSERT INTO settlement_batches(id,business_id,request_key,recipient_id,recipient_code,environment,provider_reference,amount_minor,created_by,state,payout_fee_bearer)
+    SELECT $1,$2,$3,id,recipient_code,'test',$4,$5,$6,'succeeded','platform' FROM merchant_recipients
+    WHERE business_id=$2 AND recipient_code='simulation-only' AND environment='test' AND NOT active RETURNING *`,[id,business,key,'sim-payout-'+id,amountMinor,who.subject])).rows[0];
+   if(!batch)throw new ConflictException('Simulation unavailable');
+   let remaining=amount;
+   for(const item of items){
+    const part=item.net<remaining?item.net:remaining;
+    await c.query('INSERT INTO settlement_items(batch_id,intent_id,amount_minor) VALUES($1,$2,$3)',[id,item.id,part.toString()]);
+    if(part===item.net)await c.query('INSERT INTO settlement_claims(intent_id,batch_id) VALUES($1,$2)',[item.id,id]);
+    await this.ledger.post(c,id+':paid:'+item.id,item.id,'merchant_payable:'+business,'gateway_clearing',part);
+    remaining-=part;
+    if(!remaining)break;
+   }
+   await this.ledger.event(c,'payout',id,'simulated_success',who.subject);
+   return this.batchView(batch);
+  });
+ }
+ async settlementSummary(who:VerifiedIdentity,business:string){
+  business=business.toLowerCase();
+  return this.commerce.customers.withAccountTransaction(who,async c=>{
+   await this.ledger.lock(c,business);
+   await this.commerce.merchant(c,who.subject,business,undefined,true);
+   if(process.env.FAJI_PAYMENT_MODE==='simulated'){
+    const funds=await this.simulatedFunds(c,business);
+    return {environment:'simulated',recipient:true,eligibleMinor:funds.available.toString()};
+   }
+   let environment:string;
+   try{environment=this.gateway.environment();}catch{return {environment:null,recipient:false,eligibleMinor:'0'};}
+   const recipient=!!(await c.query('SELECT 1 FROM merchant_recipients WHERE business_id=$1 AND active AND environment=$2 LIMIT 1',[business,environment])).rowCount;
+   const blocked=!!(await c.query("SELECT 1 FROM finance_disputes d JOIN payment_intents p ON p.id=d.intent_id WHERE p.business_id=$1 AND d.state='open' UNION ALL SELECT 1 FROM finance_reconciliation_cases x JOIN payment_intents p ON p.id=x.intent_id WHERE p.business_id=$1 AND x.state='open'",[business])).rowCount;
+   const payable=await this.ledger.balance(c,'merchant_payable:'+business);
+   const recovery=await this.ledger.balance(c,'merchant_recoverable:'+business);
+   const net=(await this.candidates(c,business)).filter(p=>p.environment===environment).reduce((sum,p)=>sum+p.net,0n)+(recovery<0n?recovery:0n);
+   return {environment,recipient,eligibleMinor:!blocked&&net>0n&&net<=payable?net.toString():'0'};
+  });
+ }
  async merchantFinance(who:VerifiedIdentity,business:string,limit:number,offset:number){
   business=business.toLowerCase();
   return this.commerce.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.commerce.merchant(c,who.subject,business,undefined,true);

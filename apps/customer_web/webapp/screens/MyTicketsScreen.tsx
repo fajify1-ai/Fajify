@@ -214,7 +214,7 @@ export default function MyTicketsScreen({ navigate, liveItems, status, paginatio
               ].map(([label, val]) => (
                 <div key={label}>
                   <p className="text-[10px] font-bold uppercase tracking-wider mb-0.5" style={{ color: muted }}>{label}</p>
-                  <p className="text-[13px] font-bold leading-snug" style={{ color: ink }}>{val}</p>
+                  <p className="text-[13px] font-bold leading-snug break-all" style={{ color: ink }}>{val}</p>
                 </div>
               ))}
             </div>
@@ -226,13 +226,13 @@ export default function MyTicketsScreen({ navigate, liveItems, status, paginatio
             </div>
 
             {/* QR */}
-            <div className="flex flex-col items-center py-6">
+            {!(liveItems&&t.type==="food")&&<div className="flex flex-col items-center py-6">
               <div className="rounded-2xl p-4" style={{ background: '#fff', boxShadow: `0 0 0 3px ${RED}20` }}>
-                <>{qrVal ? <QRCodeSVG value={qrVal} size={140} fgColor="#1A1A1A"/> : <p>No server-issued QR is available for this record.</p>}</>
+                <>{qrVal ? <QRCodeSVG value={qrVal} size={192} marginSize={4} fgColor="#1A1A1A"/> : <p>No server-issued QR is available for this record.</p>}</>
               </div>
-              <p className="text-[11px] font-mono mt-3" style={{ color: muted }}>{'reference' in t ? t.reference : `FJ-${t.id.toUpperCase()}-2025`}</p>
+              <p className="text-[11px] font-mono mt-3 break-all px-4 text-center" style={{ color: muted }}>{qrVal&&'Ticket ID · '}{'reference' in t ? t.reference : `FJ-${t.id.toUpperCase()}-2025`}</p>
               <p className="text-[11px] mt-1" style={{ color: muted }}>{qrVal ? 'Show this QR at the entrance' : 'A hold or order is not an admission ticket.'}</p>
-            </div>
+            </div>}
           </div>
 
           {'actions' in t && <div className="connected-adapter">{t.actions}</div>}

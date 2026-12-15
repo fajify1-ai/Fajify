@@ -53,7 +53,7 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
   await Promise.all(Array.from({length:4},()=>payments.simulate('fixture-admin',id,'succeeded')));
   return {id:'sim-'+id,reference:p.provider_reference,amount:Number(p.amount_minor),status:'success'};
  }
- async function fulfil(f:Awaited<ReturnType<typeof fixture>>,id:string){for(const status of ['accepted','preparing','ready','fulfilled'] as const)await merchant.orderStatus(owner,f.business,f.branch,id,status);await operations.fulfilment();}
+ async function fulfil(f:Awaited<ReturnType<typeof fixture>>,id:string){for(const status of ['accepted','preparing','ready'] as const)await merchant.orderStatus(owner,f.business,f.branch,id,status);await merchant.orderStatus(owner,f.business,f.branch,id,'fulfilled',(await customers.pickupCode(identity(a),id)).code);await operations.fulfilment();}
  async function balance(code:string){return ledger.tx(randomUUID(),c=>ledger.balance(c,code));}
  // Fixture-only passage of time: only the migration owner can disable a guard, in this
  // marked disposable database, and it is restored before commit. Production has no clock bypass.
@@ -103,6 +103,19 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
    assert.equal((await admin.query('SELECT count(*)::int AS n FROM payment_order_links WHERE order_id=$1',[o.order])).rows[0].n,1);
    await capture(o.id);assert.equal((await commerce.checkout(identity(a),o.id,'fixture@example.invalid')).state,'succeeded');
   });
+  await t.test('paused channels block new paid holds without invalidating issued holds',async()=>{
+   const f=await fixture();
+   for(const [key,kind,sourceId] of [['event','ticket',f.event],['service','reservation',f.slot]] as const){
+    const input={kind,sourceId,quantity:1,guestName:'Fixture',requestKey:randomUUID()};
+    await merchant.services(owner,f.business,f.branch,{key,enabled:false});
+    await assert.rejects(()=>commerce.hold(identity(a),input),{status:409});
+    await merchant.services(owner,f.business,f.branch,{key,enabled:true});
+    const hold=await commerce.hold(identity(a),input);
+    await merchant.services(owner,f.business,f.branch,{key,enabled:false});
+    assert.equal((await commerce.hold(identity(a),input)).id,hold.id);
+    await checkout(hold.paymentIntentId);await capture(hold.paymentIntentId);
+   }
+  });
   await t.test('concurrent holds consume one seat; expiry releases once; a late capture creates refund without a reservation',async()=>{
    const f=await fixture(),input={kind:'reservation' as const,sourceId:f.slot,quantity:1,guestName:'Fixture',requestKey:randomUUID()};
    const [one,two]=await Promise.all([commerce.hold(identity(a),input),commerce.hold(identity(a),input)]);assert.equal(one.id,two.id);
@@ -120,13 +133,24 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
    await Promise.all([commerce.cancel(identity(a),hold.id),commerce.cancel(identity(a),hold.id)]);
    assert.equal((await admin.query('SELECT reserved FROM business_availability WHERE id=$1',[f.slot])).rows[0].reserved,0);assert.equal((await admin.query('SELECT count(*)::int AS n FROM finance_refunds WHERE intent_id=$1',[hold.paymentIntentId])).rows[0].n,1);
   });
+  await t.test('guest ID check-in requires this branch and a confirmed reservation',async()=>{
+   const f=await fixture();
+   await admin.query("UPDATE business_availability SET starts_at=now()+interval '20 minutes',ends_at=now()+interval '1 hour' WHERE id=$1",[f.slot]);
+   const hold=await commerce.hold(identity(a),{kind:'reservation',sourceId:f.slot,quantity:1,guestName:'Guest',requestKey:randomUUID()});
+   await checkout(hold.paymentIntentId);await capture(hold.paymentIntentId);
+   const id=(await admin.query('SELECT reservation_id FROM paid_holds WHERE id=$1',[hold.id])).rows[0].reservation_id;
+   await assert.rejects(()=>commerce.admit(identity(owner),f.business,randomUUID(),{id}),{status:404});
+   assert.equal((await commerce.admit(identity(owner),f.business,f.branch,{id})).status,'checked_in');
+   await assert.rejects(()=>commerce.admit(identity(owner),f.business,f.branch,{id}),{status:409});
+  });
   await t.test('ticket inventory, owned QR, wrong-branch denial and concurrent one-time redemption',async()=>{
    const f=await fixture(),hold=await commerce.hold(identity(a),{kind:'ticket',sourceId:f.event,quantity:2,guestName:'Fixture',requestKey:randomUUID()});await checkout(hold.paymentIntentId);await capture(hold.paymentIntentId);
    await assert.rejects(()=>commerce.hold(identity(b),{kind:'ticket',sourceId:f.event,quantity:1,guestName:'Other',requestKey:randomUUID()}),{status:409});
    const tickets=(await commerce.tickets(a,100,0)).filter(v=>v.holdId===hold.id);assert.equal(tickets.length,2);assert.ok(!(await commerce.tickets(b,100,0)).some(v=>v.holdId===hold.id));
    await assert.rejects(()=>commerce.redeem(identity(owner),f.business,randomUUID(),tickets[0].qrToken!),{status:404});
    await timeFixture('business_event_config',f.event);
-   const attempts=await Promise.allSettled([commerce.redeem(identity(owner),f.business,f.branch,tickets[0].qrToken!),commerce.redeem(identity(owner),f.business,f.branch,tickets[0].qrToken!)]);assert.equal(attempts.filter(v=>v.status==='fulfilled').length,1);
+   await assert.rejects(()=>commerce.admit(identity(owner),f.business,randomUUID(),{id:tickets[0].id}),{status:404});
+   const attempts=await Promise.allSettled([commerce.redeem(identity(owner),f.business,f.branch,tickets[0].qrToken!),commerce.admit(identity(owner),f.business,f.branch,{id:tickets[0].id})]);assert.equal(attempts.filter(v=>v.status==='fulfilled').length,1);
    await assert.rejects(()=>commerce.cancel(identity(a),hold.id),{status:409});
    const refund=await operations.adminRefund('fixture-admin',hold.paymentIntentId,{requestKey:randomUUID(),amountMinor:'20002',reason:'Synthetic support refund'});await operations.decision('fixture-admin',refund.id,true);
    await assert.rejects(()=>commerce.redeem(identity(owner),f.business,f.branch,tickets[1].qrToken!),{status:409});
@@ -145,9 +169,30 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
    const key=randomUUID(),retry=await commerce.retryOrder(identity(a),o.order,o.id,key);assert.equal((await commerce.retryOrder(identity(a),o.order,o.id,key)).paymentIntentId,retry.paymentIntentId);await checkout(retry.paymentIntentId);await capture(retry.paymentIntentId);await assert.rejects(()=>capture(o.id),{status:409});
    assert.equal((await admin.query('SELECT resolution FROM payment_terms WHERE intent_id=$1',[o.id])).rows[0].resolution,'cancelled');assert.equal((await admin.query('SELECT resolution FROM payment_terms WHERE intent_id=$1',[retry.paymentIntentId])).rows[0].resolution,'confirmed');
   });
+  await t.test('owner simulation pays eligible orders once without contacting the transfer provider',async()=>{
+   const f=await fixture(),o=await order(f),key=randomUUID(),calls=fake.count('POST','/transfer');
+   await checkout(o.id);await capture(o.id);
+   assert.equal((await customers.orderPayment(a,o.order)).status,'succeeded');await assert.rejects(()=>customers.orderPayment(b,o.order),{status:404});
+   assert.equal((await merchant.orders(owner,f.business,f.branch))[0].payment_state,'simulated_paid');
+   const pay=()=>operations.simulatePayout(identity(owner),f.business,key,'1000');
+   await assert.rejects(pay,{status:409});
+   await fulfil(f,o.order);
+   await assert.rejects(()=>operations.simulatePayout(identity(b),f.business,key,'1000'),{status:403});
+   const [one,two]=await Promise.all([pay(),pay()]);
+   assert.equal(one.id,two.id);
+   assert.equal(await operations.reconcilePayout(one.id),true);
+   assert.equal((await operations.settlementSummary(identity(owner),f.business)).eligibleMinor,'8864');
+   await assert.rejects(()=>operations.simulatePayout(identity(owner),f.business,randomUUID(),'8865'),{status:409});
+   await operations.simulatePayout(identity(owner),f.business,randomUUID(),'8864');
+   assert.equal(await balance('merchant_payable:'+f.business),0n);
+   assert.equal((await operations.settlementSummary(identity(owner),f.business)).eligibleMinor,'0');
+   assert.equal(fake.count('POST','/transfer'),calls);
+  });
   await t.test('settlement claims race safely; OTP requires canonical success; reversal compensates and fee recovery remains exact',async()=>{
    const f=await fixture(),o=await order(f);await checkout(o.id);await capture(o.id);await fulfil(f,o.order);
    const recipient=await operations.registerRecipient('fixture-admin',f.business,'RCP_fixture'),key=randomUUID();
+   assert.equal((await operations.settlementSummary(identity(owner),f.business)).recipient,true);
+   await assert.rejects(()=>operations.settlementSummary(identity(b),f.business),{status:403});
    const simultaneous=await Promise.all([operations.batch('fixture-admin',f.business,recipient.id,key),operations.batch('fixture-admin',f.business,recipient.id,key)]);assert.equal(simultaneous[0].id,simultaneous[1].id);const batch=simultaneous[0];assert.equal(batch.amountMinor,'9864');
    await assert.rejects(()=>operations.batch('fixture-admin',f.business,recipient.id,randomUUID()),{status:409});
    fake.transferState='otp';fake.loseTransferResponse=true;const submissions=fake.count('POST','/transfer');assert.equal(await operations.submitPayout(batch.id),false);assert.equal(await operations.submitPayout(batch.id),false);assert.equal(fake.count('POST','/transfer'),submissions+1);assert.equal((await admin.query('SELECT state FROM settlement_batches WHERE id=$1',[batch.id])).rows[0].state,'otp');await operations.finalize('fixture-admin',batch.id,'123456');await Promise.all([operations.reconcilePayout(batch.id),operations.reconcilePayout(batch.id)]);

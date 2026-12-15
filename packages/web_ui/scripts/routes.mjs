@@ -4,10 +4,22 @@ const target=new URL('../routes.json',import.meta.url);
 const {paths}=JSON.parse(readFileSync(source,'utf8'));
 const rules=[];
 const adminRoutes=new Set([
+ 'GET /api/v1/admin/settings/maps',
+ 'POST /api/v1/admin/settings/maps',
  'GET /api/v1/admin/waitlist',
  'GET /api/v1/admin/waitlist/business',
  'GET /api/v1/admin/governance/approvals',
+ 'GET /api/v1/admin/governance/approvals/history',
  'GET /api/v1/admin/governance/approvals/{id}',
+ 'GET /api/v1/auth/admin-session',
+ 'GET /api/v1/admin/governance/approvals/{id}/documents',
+ 'GET /api/v1/admin/governance/approvals/{id}/documents/{documentId}',
+ 'GET /api/v1/admin/governance/kyc',
+ 'GET /api/v1/admin/governance/kyc/{subject}/documents',
+ 'GET /api/v1/admin/governance/kyc/{subject}/documents/{documentId}',
+ 'POST /api/v1/admin/governance/kyc/{subject}/review',
+ 'GET /api/v1/admin/governance/location-reviews',
+ 'POST /api/v1/admin/governance/location-reviews/{id}/decision',
  'POST /api/v1/business/onboarding/{id}/review',
  'GET /api/v1/admin/finance/simulations',
  'POST /api/v1/admin/finance/payments/{id}/simulation',
@@ -41,13 +53,15 @@ const adminRoutes=new Set([
  'GET /api/v1/admin/integrations/customers/{subject}/activity',
 ]);
 for(const [path,operations] of Object.entries(paths)){
- if(/ride|dispatch|delivery/.test(path))continue;
+ const rider=['/api/v1/customer/rides','/api/v1/customer/rides/quotes','/api/v1/customer/rides/{id}/cancellation','/api/v1/customer/rides/{id}/payment-intent'].includes(path);
+ if(/ride|dispatch|delivery/.test(path)&&!rider)continue;
  for(const method of Object.keys(operations)){
   if(!['get','post','put','patch','delete'].includes(method))continue;
   let audience=adminRoutes.has(method.toUpperCase()+' '+path)?'admin':
    (path==='/api/v1/waitlist'||path==='/api/v1/waitlist/business')&&method==='post'?'customer':
    path.startsWith('/api/v1/discovery/')||path.startsWith('/api/v1/customer/')||path.startsWith('/api/v1/plans')?'customer':
    (path.startsWith('/api/v1/businesses/')||path.startsWith('/api/v1/business/onboarding'))&&!path.endsWith('/review')?'business':null;
+  if(path==='/api/v1/mapping/web-load'&&method==='post')audience='all';
   if(path==='/api/v1/auth/me')audience='both';
   if(audience)rules.push({path:path.replace('/api/v1/',''),method:method.toUpperCase(),audience});
  }
