@@ -1,4 +1,5 @@
 'use client';
+import {submitPayment} from './SimulatedPayment';
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { platform } from '@faji/web-ui/client';
@@ -139,8 +140,9 @@ function OrderPayment({id,placed,onDelivery}:{id:string;placed:boolean;onDeliver
  const submitted=payment.status==='pending'&&payment.submitted;
  const paid=payment.status==='succeeded';
  return <section>
-  <p aria-live="polite">{paid?(payment.mode==='simulated'?'Paid in simulation · No real charge':'Paid'):submitted?'Simulated payment awaiting confirmation':retry?'Payment unsuccessful':payment.status?'Payment pending':'No online payment'}</p>
-  {placed&&!paid&&!submitted&&(!payment.mode||payment.mode==='simulated')&&<form onSubmit={async e=>{
+  <p aria-live="polite">{paid?(payment.mode==='simulated'?'Paid in simulation · No real charge':'Paid'):submitted?'Payment incomplete · Use your original receipt email':retry?'Payment unsuccessful':payment.status?'Payment pending':placed?'Awaiting payment':'No online payment'}</p>
+  {paid&&payment.paymentIntentId&&<a className="faji-outline" href={`/receipts/${payment.paymentIntentId}`}>View payment receipt</a>}
+  {placed&&!paid&&(!payment.mode||payment.mode==='simulated')&&<form onSubmit={async e=>{
    e.preventDefault();
    if(busy)return;
    const email=new FormData(e.currentTarget).get('email');
@@ -148,13 +150,15 @@ function OrderPayment({id,placed,onDelivery}:{id:string;placed:boolean;onDeliver
    try{
     const intent=retry?await platform<PaymentState>(root+'/payment-retry',{requestKey:'retry-'+payment.paymentIntentId,previousPaymentIntentId:payment.paymentIntentId}):
      payment.paymentIntentId?payment:await platform<PaymentState>(root+'/payment-intent',{requestKey:'pickup-'+id});
-    await platform('customer/payments/'+intent.paymentIntentId+'/checkout',{email});
+    if(!intent.paymentIntentId)throw new Error('Payment unavailable.');
+    await submitPayment(intent.paymentIntentId,String(email));
+    setPayment({...intent,status:'succeeded',mode:'simulated'});
    }catch(e){setError(e instanceof Error?e.message:'Refresh your payment status and retry.')}
    finally{refresh(v=>v+1);setBusy(false)}
   }}>
    <label>Receipt email<input type="email" required name="email" autoComplete="email"/></label>
-   <button disabled={busy}>{busy?'Submitting…':retry?'Retry simulated payment':'Pay in simulation'}</button>
+   <button className="faji-primary" disabled={busy}>{busy?'Submitting…':retry?'Retry simulated payment':'Pay in simulation'}</button>
   </form>}
-  {error&&<p role="alert">{error}</p>}
+  {!paid&&error&&<p role="alert">{error}</p>}
  </section>
 }

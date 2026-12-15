@@ -12,6 +12,21 @@ export type HoldInput={kind:'reservation'|'ticket';sourceId:string;quantity:numb
 @Injectable()
 export class CommerceLifecycle {
  constructor(@Inject(FinanceLedger)readonly ledger:FinanceLedger,@Inject(CustomerService)readonly customers:CustomerService){}
+ // Called under the business finance lock. Never seed terms in a live ledger.
+ private async simulationPolicy(c:PoolClient,business:string){
+  const existing=(await c.query('SELECT * FROM finance_policies WHERE business_id=$1 ORDER BY version DESC LIMIT 1',[business])).rows[0];
+  if(existing&&existing.approved_by!=='system:simulated-checkout')return existing;
+  requireSimulatedPayments();
+  await this.ledger.environment(c,SIMULATED_PAYMENT_ENVIRONMENT);
+  if(existing)return existing;
+  const actor='system:simulated-checkout';
+  const policy=(await c.query(`INSERT INTO finance_policies
+   (business_id,version,commission_bps,gateway_fee_bearer,payout_fee_bearer,settlement_delay_hours,
+    refund_window_hours,cancellation_cutoff_minutes,hold_minutes,approved_by)
+   VALUES($1,1,0,'platform','platform',0,48,30,10,$2) RETURNING *`,[business,actor])).rows[0];
+  await this.ledger.event(c,'policy',policy.id,'simulation_defaults',actor);
+  return policy;
+ }
  async hold(who:VerifiedIdentity,input:HoldInput){
   if(!input.guestName.trim())throw new BadRequestException('Guest name is required');
   const environment=SIMULATED_PAYMENT_ENVIRONMENT;const key=input.kind==='ticket'?ticketKey().keyId:null;
@@ -63,7 +78,7 @@ export class CommerceLifecycle {
     if(packageComponents.some(row=>!Number.isSafeInteger(row.quantity)||row.quantity<1||row.quantity>100000))
      throw new ConflictException('Package component quantity unavailable');
    }
-   const amount=minor((BigInt(item.price_minor)*multiplier).toString()),policy=await this.ledger.policy(c,source.business_id);
+   const amount=minor((BigInt(item.price_minor)*multiplier).toString()),policy=await this.simulationPolicy(c,source.business_id);
    if(input.expectedAmountMinor!==undefined&&amount.toString()!==input.expectedAmountMinor)
     throw new ConflictException('Offering price changed; refresh the recommendation');
    const componentSlots:{id:string;quantity:number}[]=[];
@@ -179,7 +194,9 @@ export class CommerceLifecycle {
    if(p.status==='failed'||p.status==='cancelled')throw new ConflictException('Payment is terminal; create a new payment attempt');
    await this.ledger.environment(c,p.environment);
    if(p.status==='succeeded')return {paid:true,p};
-   await this.validatePurchase(c,p);await this.ledger.terms(c,p);
+   await this.validatePurchase(c,p);
+   const policy=await this.simulationPolicy(c,p.business_id);
+   await this.ledger.terms(c,p,policy.id);
    const old=(await c.query('SELECT * FROM checkout_sessions WHERE intent_id=$1',[id])).rows[0];
    if(old){if(old.email!==email.toLowerCase())throw new ConflictException('Checkout email differs from original attempt');return {old,p};}
    await c.query("INSERT INTO checkout_sessions(intent_id,email,state) VALUES($1,$2,'simulated')",[id,email.toLowerCase()]);

@@ -368,7 +368,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
 
   return (
     <>
-      <p role="note" className="px-5 py-2 text-center text-xs" style={{background:"#FFF1F0",color:"#902621"}}>{connected ? 'Live booking · Only server-confirmed results count as reservations or payments' : 'Interactive demo · No payment, order or ride is submitted'}</p>
+      <p role="note" className="px-5 py-2 text-center text-xs" style={{background:"#FFF1F0",color:"#902621"}}>{connected ? 'Simulated checkout · No real charge' : 'Interactive demo · No payment, order or ride is submitted'}</p>
     <div data-original-screen={connected?true:undefined} className="min-h-screen max-w-[430px] mx-auto font-[family-name:var(--font-ui)]" style={{ background: bg }}>
       {/* Header */}
       <div className="flex items-center sticky top-0 z-10 px-5 pt-14 pb-4" style={{ background: surface, borderBottom: `1px solid ${border}` }}>
@@ -1024,7 +1024,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
             setShowSuccessOverlay(true)
           }}
           className="w-full flex items-center justify-between rounded-[16px] px-6 py-4 text-white transition-opacity"
-          style={{ background: connected ? '#D92D27' : payMethod ? RED : (dark ? '#333' : '#CCC'), opacity: connected ? 1 : payMethod ? 1 : 0.6, cursor: connected ? 'pointer' : payMethod ? 'pointer' : 'not-allowed' }}>
+          style={{ background: connected ? '#D92D27' : payMethod ? RED : (dark ? '#333' : '#CCC'), opacity: connected ? (connected.busy||!connected.canPay ? 0.65 : 1) : payMethod ? 1 : 0.6, cursor: connected ? 'pointer' : payMethod ? 'pointer' : 'not-allowed' }}>
           <div className="flex items-center gap-2">
             {!connected && !payMethod && (
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>

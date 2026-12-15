@@ -144,7 +144,7 @@ export class PaymentsService {
     await this.lifecycleEvent(client,intent.id,'simulated_success','pending','succeeded',evidence.actor!);
     await this.commerce.ledger.event(client,'payment',intent.id,'payment.simulated.succeeded',evidence.actor!);
    }
-   if(evidence.actor)await this.auditRecheck(client,evidence.actor,intent.id);
+   if(evidence.source==='provider_recheck'&&evidence.actor)await this.auditRecheck(client,evidence.actor,intent.id);
    if(evidence.source!=='simulation')await this.commerce.ledger.enqueue(client,'payment',intent.id,30);
    await client.query('COMMIT');
    return {paymentIntentId:intent.id,status:'succeeded' as const,replayed:false};

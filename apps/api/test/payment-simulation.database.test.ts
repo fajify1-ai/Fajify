@@ -18,6 +18,11 @@ import {PaymentReadsService} from '../src/payments/payment-reads.service';
 import {PaymentsService} from '../src/payments/payments.service';
 import {PaystackGateway} from '../src/payments/paystack.gateway';
 
+import {SimulatedCheckoutProvider} from '../src/payments/checkout-provider';
+import {M5CustomerController} from '../src/payments/m5-lifecycle.controller';
+import {ManagementService} from '../src/business/management.service';
+import {MarketplaceService} from '../src/customer/marketplace.service';
+
 const migrationUrl=process.env.FAJI_DATABASE_URL;
 const runtimeUrl=process.env.FAJI_RUNTIME_DATABASE_URL;
 assert.ok(migrationUrl,'FAJI_DATABASE_URL required');
@@ -58,7 +63,7 @@ before(async()=>{
  await admin.query("INSERT INTO resource_memberships(identity_subject,resource_type,resource_id,role,active) VALUES($1,'business',$2,'owner',true)",[owner,business]);
  branch=(await merchant.createBranch(owner,business,{name:'Simulation branch'})).id as string;
  product=(await merchant.createItem(owner,business,branch,{name:'Simulation item',kind:'product',priceMinor:12345,published:true})).id as string;
- await operations.policy('simulation-test-admin',business,policy);
+
 });
 
 after(async()=>{
@@ -131,4 +136,81 @@ test('simulation is opt-in and terminal payment states are protected by database
  await assert.rejects(runtime.query("UPDATE payment_intents SET status='succeeded',verified_at=now() WHERE id=$1",[payment.id]));
  await assert.rejects(runtime.query("UPDATE payment_lifecycle_events SET actor_subject='forged' WHERE intent_id=$1",[payment.id]));
  await assert.rejects(()=>payments.simulate('simulation-admin',payment.id,'cancelled'),{status:409});
+});
+
+const controller=new M5CustomerController(commerce,operations,new SimulatedCheckoutProvider(runtime,payments));
+async function pay(id:string,subject=customer){
+ const request={identity:identity(subject)} as Parameters<typeof controller.checkout>[0];
+ return controller.checkout(request,id,{email:'buyer@example.invalid'});
+}
+async function verifyCheckout(id:string){
+ await assert.rejects(()=>pay(id,other),{status:404});
+ const results=await Promise.all([pay(id),pay(id)]);
+ assert.deepEqual(results.map(r=>r.status),['succeeded','succeeded']);
+ assert.equal((await reads.customerPayment(customer,id)).status,'succeeded');
+ const receipt=await admin.query('SELECT verification_actor FROM payment_receipts WHERE intent_id=$1',[id]);
+ assert.equal(receipt.rows[0].verification_actor,'system:checkout-simulator');
+ for(const table of ['payment_receipts','ledger_entries']){
+  assert.equal((await admin.query('SELECT 1 FROM '+table+' WHERE intent_id=$1',[id])).rowCount,1);
+ }
+}
+
+test('customer checkout settles pickup and merchant delivery without admin action',async()=>{
+ await admin.query('UPDATE business_branches SET merchant_delivery=true WHERE id=$1',[branch]);
+ for(const delivery of [false,true]){
+  const order=await customers.placeOrder(identity(customer),{branchId:branch,requestKey:randomUUID(),
+   ...(delivery?{deliveryAddress:'123 Test Street, Lagos'}:{}),
+   items:[{catalogueId:product,quantity:1,expectedPriceMinor:'12345'}]});
+  const intent=await preparations.prepare(identity(customer),order.id,randomUUID());
+  await assert.rejects(()=>merchant.orderStatus(owner,business,branch,order.id,'accepted'));
+  await verifyCheckout(intent.paymentIntentId);
+  await merchant.orderStatus(owner,business,branch,order.id,'accepted');
+  const state=await customers.orderPayment(customer,order.id);
+  assert.equal(state.delivery,delivery);
+  assert.equal(state.status,'succeeded');
+ }
+});
+
+test('customer checkout confirms reservations and group packages and issues tickets once',async()=>{
+ process.env.TICKET_SIGNING_KEYS=JSON.stringify({fixture:'4'.repeat(64)});
+ process.env.TICKET_ACTIVE_KEY_ID='fixture';
+ const item=async(kind:'service'|'package'|'event')=>(await merchant.createItem(owner,business,branch,{name:'Checkout '+kind,kind,priceMinor:20000,published:true})).id as string;
+ const service=await item('service'),pack=await item('package'),event=await item('event');
+ await new ManagementService(runtime,new AccessService(runtime)).replacePackage(owner,business,branch,pack,[{catalogueId:service,quantity:1}]);
+ await new MarketplaceService(runtime,customers).configurePackage(identity(owner),business,branch,pack,{pricingModel:'per_group',minGuests:2,maxGuests:3,addOns:[]});
+ const startsAt=new Date(Date.now()+86400000).toISOString(),endsAt=new Date(Date.now()+90000000).toISOString();
+ const slot=async(catalogueId:string)=>(await merchant.createSlot(owner,business,branch,{catalogueId,startsAt,endsAt,capacity:6})).id as string;
+ await admin.query('INSERT INTO business_event_config(catalogue_id,business_id,branch_id,starts_at,ends_at,max_guests) VALUES($1,$2,$3,$4,$5,10)',[event,business,branch,startsAt,endsAt]);
+ await commerce.inventory(identity(owner),business,branch,event,4);
+ for(const sourceId of [await slot(service),await slot(pack),event]){
+  const hold=await commerce.hold(identity(customer),{kind:sourceId===event?'ticket':'reservation',sourceId,quantity:2,guestName:'Guest',requestKey:randomUUID()});
+  await verifyCheckout(hold.paymentIntentId);
+  const row=(await admin.query('SELECT status,reservation_id FROM paid_holds WHERE id=$1',[hold.id])).rows[0];
+  assert.equal(row.status,'confirmed');
+  if(sourceId===event)assert.equal((await admin.query('SELECT 1 FROM issued_tickets WHERE hold_id=$1',[hold.id])).rowCount,2);
+  else assert.ok(row.reservation_id);
+ }
+});
+
+test('failed order retries create one replacement and settle only that attempt',async()=>{
+ const original=await prepare();
+ await payments.simulate('simulation-admin',original.id,'failed');
+ await assert.rejects(()=>pay(original.id),{status:409});
+ const retry=()=>commerce.retryOrder(identity(customer),original.order,original.id,'retry-'+original.id);
+ const next=await retry();
+ assert.equal((await retry()).paymentIntentId,next.paymentIntentId);
+ await verifyCheckout(next.paymentIntentId);
+ assert.equal((await customers.orderPayment(customer,original.order)).paymentIntentId,next.paymentIntentId);
+});
+
+test('simulation defaults are isolated and never replace merchant terms',async()=>{
+ const defaults=await operations.policies(business,10,0);
+ assert.equal(defaults.length,1);
+ assert.equal(defaults[0].commissionBps,0);
+ await operations.policy('simulation-test-admin',business,policy);
+ const next=await prepare();
+ await payments.simulate('simulation-admin',next.id,'succeeded');
+ const terms=(await admin.query('SELECT commission_minor::text FROM payment_terms WHERE intent_id=$1',[next.id])).rows[0];
+ assert.equal(terms.commission_minor,'169');
+ assert.equal((await operations.policies(business,10,0)).length,2);
 });

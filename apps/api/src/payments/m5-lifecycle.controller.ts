@@ -1,3 +1,4 @@
+import {CheckoutProvider} from './checkout-provider';
 import {AdminScopeGuard,RequireAdminScope} from '../admin/admin-scope.guard';
 import {applyDecorators,BadRequestException,Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Query,Req,UseGuards,ValidationPipe,type Type,type CanActivate,type ExecutionContext} from '@nestjs/common';
 import {ApiBearerAuth,ApiBody,ApiOkResponse,ApiParam,ApiQuery,ApiResponse,ApiProperty,ApiPropertyOptional,ApiTags} from '@nestjs/swagger';
@@ -143,7 +144,7 @@ function page<T>(rows:T[],q:PageQuery){return {items:rows.slice(0,q.limit),nextO
 @ApiTags('customer-finance') @ApiBearerAuth('session')
 @Controller({path:'customer',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard) @RequireAccountType('customer')
 export class M5CustomerController {
- constructor(@Inject(CommerceLifecycle)readonly commerce:CommerceLifecycle,@Inject(FinancialOperations)readonly finance:FinancialOperations){}
+ constructor(@Inject(CommerceLifecycle)readonly commerce:CommerceLifecycle,@Inject(FinancialOperations)readonly finance:FinancialOperations,@Inject(CheckoutProvider)readonly provider:CheckoutProvider){}
  @Post('paid-holds') @HttpCode(200) @ApiBody({type:M5HoldInput}) @ApiOkResponse({type:M5HoldResponse})
  hold(@Req()r:IdentityRequest,@Body(strict(M5HoldInput))i:M5HoldInput){return this.commerce.hold(r.identity,i);}
  @paginated() @Get('paid-holds') @Header('Cache-Control','no-store') @ApiOkResponse({type:M5HoldPage})
@@ -151,7 +152,13 @@ export class M5CustomerController {
  @Post('paid-holds/:id/cancellation') @UseGuards(FinanceEmptyBodyGuard) @ApiBody({required:false,schema:{type:'object',additionalProperties:false}}) @HttpCode(200) @ApiParam({name:'id',format:'uuid'}) @ApiOkResponse({type:M5HoldResponse})
  cancel(@Req()r:IdentityRequest,@Param('id',new ParseUUIDPipe())id:string){return this.commerce.cancel(r.identity,id);}
  @Post('payments/:id/checkout') @HttpCode(200) @Header('Cache-Control','no-store') @ApiBody({type:M5CheckoutInput}) @ApiParam({name:'id',format:'uuid'}) @ApiOkResponse({type:M5CheckoutResponse})
- checkout(@Req()r:IdentityRequest,@Param('id',new ParseUUIDPipe())id:string,@Body(strict(M5CheckoutInput))i:M5CheckoutInput){return this.commerce.checkout(r.identity,id,i.email);}
+ async checkout(@Req()r:IdentityRequest,@Param('id',new ParseUUIDPipe())id:string,@Body(strict(M5CheckoutInput))i:M5CheckoutInput){
+  // Only the owner can open or resume checkout. The simulator derives the charge from the locked intent.
+  const session=await this.commerce.checkout(r.identity,id,i.email);
+  if(session.status!=='pending')return session;
+  const status=await this.provider.start(session.paymentIntentId);
+  return {...session,state:status,status};
+ }
  @Post('orders/:id/payment-retry') @HttpCode(200) @ApiParam({name:'id',format:'uuid'}) @ApiBody({type:M5OrderRetryInput}) @ApiOkResponse({schema:schemas.retry})
  retryOrder(@Req()r:IdentityRequest,@Param('id',new ParseUUIDPipe())id:string,@Body(strict(M5OrderRetryInput))i:M5OrderRetryInput){return this.commerce.retryOrder(r.identity,id,i.previousPaymentIntentId,i.requestKey);}
  @Post('payments/:id/refunds') @HttpCode(200) @ApiBody({type:M5RefundInput}) @ApiParam({name:'id',format:'uuid'}) @ApiOkResponse({type:M5RefundResponse})
