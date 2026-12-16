@@ -69,7 +69,7 @@ const api = createServer((req, res) => {
       payments: [],
       batches: [],
     };
-  if (path.endsWith('/availability')) body = [{ capacity: 12, reserved: 8 }];
+  if (path.endsWith('/availability')) body = [{ id: 'fixture-slot', catalogue_id: 'fixture-service', starts_at: new Date(Date.now()+86400000).toISOString(), ends_at: new Date(Date.now()+90000000).toISOString(), active: true, capacity: 12, reserved: 8 }];
   if (path.endsWith('/onboarding') && req.method === 'POST') {
     count = 2;
     statuses[1] = 'pending';
@@ -117,7 +117,8 @@ const browser = await chromium.launch({
 const page = await browser.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-page.setDefaultTimeout(5000);
+page.on('console', message => { if (message.type() === 'error') console.error('BROWSER ERROR:', message.text()); });
+page.setDefaultTimeout(Number(process.env.WEB_TEST_TIMEOUT_MS ?? 5000));
 await page
   .context()
   .addCookies([
@@ -169,7 +170,53 @@ async function state(business, branch) {
   assert.equal(await button('Switch business').count(), Number(business));
   assert.equal(await button('Select branch').count(), Number(branch));
 }
+async function reservationRegression() {
+  // Regression: duplicate sibling keys previously left orphaned setup panels on Home.
+  for (let cycle = 0; cycle < 4; cycle++) {
+    await click('Reservations');
+    const panel = page.locator('.table-calendar');
+    await panel.waitFor();
+    assert.equal(await panel.count(), 1, 'single reservation setup panel');
+    const heading = panel.locator('summary');
+    if (!(await panel.evaluate(node => node.open))) await heading.click();
+    await panel.getByLabel('Reservation name').fill('Draft seating');
+    await panel.getByRole('button', { name: 'Add special date' }).click();
+    assert.equal(await panel.getByLabel('Reservation name').inputValue(), 'Draft seating');
+    assert.equal(await panel.count(), 1);
+    await heading.click();
+    assert.equal(await panel.evaluate(node => node.open), false);
+    await click('Home');
+    assert.equal(await page.locator('.table-calendar').count(), 0, 'no orphan panel on Dashboard');
+  }
+}
 try {
+  if (process.env.WEB_RESERVATION_ONLY === '1') {
+    count = 1;
+    locations = 2;
+    for (const width of [320,390,768,1280]) {
+      await page.setViewportSize({width,height:900});
+      await load();
+      for (const mode of ['Dark','Light']) {
+        await click('My account');
+        await page.getByRole('button',{name:new RegExp(mode+' mode')}).click();
+        await click('Home');
+        await reservationRegression();
+        await click('Reservations');
+        const panel=page.locator('.table-calendar');
+        await panel.waitFor();
+        assert.equal(await panel.count(),1);
+        if (!(await panel.evaluate(node=>node.open))) await panel.locator('summary').click();
+        await capture('reservation-'+mode+'-'+width);
+        const input=panel.getByLabel('Reservation name');
+        const colours=await input.evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).color]);
+        assert.equal(colours[0],mode==='Dark'?'rgb(11, 11, 11)':'rgb(246, 246, 248)');
+        await click('Home');
+        assert.equal(await page.locator('.table-calendar').count(),0);
+      }
+      console.log('PASS reservation stability, light/dark theme and no horizontal overflow at '+width+'px');
+    }
+    assert.deepEqual(errors,[]);
+  } else {
   count = 0;
   await load();
   await state(false, false);
@@ -185,6 +232,7 @@ try {
     await click('Verify order recipient');
     await wait('No pickups ready');
     await capture('pickup-' + width);
+    await reservationRegression();
     await click('Reservations');
     await page.locator('.reservation-checkin').click();
     const input = page.getByLabel('Ticket ID', { exact: true });
@@ -362,6 +410,7 @@ try {
     'passed roles, branch creation, registration entry, status, restoration, revocation',
   );
   assert.deepEqual(errors, []);
+  }
 } catch (error) {
   console.log((await page.locator('body').innerText()).slice(0, 500), errors);
   throw error;

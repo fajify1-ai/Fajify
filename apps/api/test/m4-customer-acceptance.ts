@@ -46,8 +46,11 @@ before(async()=>{
  foreign=(await merchant.createItem(owner,business,other,{name:'Foreign Product',kind:'product',priceMinor:2500,published:true})).id;
 });
 after(async()=>{await Promise.all([admin.end(),runtime.end()]);});
+// Each fixture needs a distinct seating under the overlap protection introduced by the reservation calendar.
+let nextSlot=0;
 async function slot(item=free,capacity=1){
- return (await merchant.createSlot(owner,business,branch,{catalogueId:item,startsAt:new Date(Date.now()+86400000).toISOString(),endsAt:new Date(Date.now()+90000000).toISOString(),capacity})).id as string;
+ const start=Date.now()+86400000+nextSlot++*7200000;
+ return (await merchant.createSlot(owner,business,branch,{catalogueId:item,startsAt:new Date(start).toISOString(),endsAt:new Date(start+3600000).toISOString(),capacity})).id as string;
 }
 const input=(availabilityId:string,key:string)=>({availabilityId,guests:1,guestName:'Synthetic guest',requestKey:key});
 
@@ -127,7 +130,7 @@ test('customer booking reaches the branch calendar, customer history and admin r
  assert.equal(await capacity(),3);
  await assert.rejects(()=>merchant.reservationStatus(owner,business,branch,booking.id,'completed'),ConflictException);
  await assert.rejects(()=>merchant.reservationStatus(owner,business,branch,booking.id,'checked_in'),ConflictException);
- await admin.query("UPDATE business_availability SET starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' WHERE id=$1",[availabilityId]);
+ await admin.query("UPDATE business_availability SET starts_at=now()-interval '4 hours',ends_at=now()-interval '3 hours' WHERE id=$1",[availabilityId]);
  await assert.rejects(()=>merchant.reservationStatus(owner,business,branch,booking.id,'checked_in'),ConflictException);
  await admin.query("UPDATE business_availability SET starts_at=now()+interval '20 minutes',ends_at=now()+interval '80 minutes' WHERE id=$1",[availabilityId]);
  for(const state of ['checked_in','completed'] as const){

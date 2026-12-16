@@ -77,7 +77,7 @@ export function MyAccount({
           <Icon path="M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 5v2" />
           Account security
         </a>
-        <button onClick={support}>
+        <button aria-label="Help &amp; Support" onClick={support}>
           <Icon path="M3 13v-2a9 9 0 0 1 18 0v5a5 5 0 0 1-5 5h-4M3 11h4v7H5a2 2 0 0 1-2-2zm18 0h-4v7h2a2 2 0 0 0 2-2z"/>
           Help &amp; Support
         </button>

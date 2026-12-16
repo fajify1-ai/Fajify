@@ -156,10 +156,12 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
    await assert.rejects(()=>commerce.redeem(identity(owner),f.business,f.branch,tickets[1].qrToken!),{status:409});
    assert.equal((await admin.query('SELECT issued FROM ticket_inventory WHERE catalogue_id=$1',[f.event])).rows[0].issued,1);
   });
-  await t.test('simulated-payment refunds remain pending for an external decision; cumulative excess is rejected',async()=>{
+  await t.test('simulated-payment refunds respect cancellation policy, settle internally, and reject cumulative excess',async()=>{
    const f=await fixture(),o=await order(f);await checkout(o.id);await capture(o.id);
-   const r=await operations.requestRefund(identity(a),o.id,{requestKey:randomUUID(),amountMinor:'3000',reason:'Synthetic partial refund'});await operations.decision('fixture-admin',r.id,true);
-   assert.equal((await admin.query('SELECT state FROM finance_refunds WHERE id=$1',[r.id])).rows[0].state,'approved');
+   const partial={requestKey:randomUUID(),amountMinor:'3000',reason:'Synthetic partial refund'};
+   await assert.rejects(()=>operations.requestRefund(identity(a),o.id,partial),{status:409});
+   const r=await operations.adminRefund('fixture-admin',o.id,partial);await operations.decision('fixture-admin',r.id,true);
+   assert.equal((await admin.query('SELECT state FROM finance_refunds WHERE id=$1',[r.id])).rows[0].state,'processed');
    assert.equal(fake.count('POST','/refund'),0);
    const excess=await operations.adminRefund('fixture-admin',o.id,{requestKey:randomUUID(),amountMinor:'8000',reason:'Synthetic excessive refund'});await assert.rejects(()=>operations.decision('fixture-admin',excess.id,true),{status:409});await operations.decision('fixture-admin',excess.id,false);
    await operations.cancelResource('order',o.order);assert.equal((await admin.query("SELECT amount_minor::text FROM finance_refunds WHERE intent_id=$1 AND request_key='system-unfulfilled'",[o.id])).rows[0].amount_minor,'7001');
