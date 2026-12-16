@@ -247,18 +247,31 @@
   color: white;
 }
 
-.merchant-shell .table-calendar {margin:16px 0;padding:18px}
+.merchant-shell[data-theme] .table-calendar {
+  margin:16px 0;padding:clamp(12px,2vw,18px);
+  background:var(--surface);color:var(--ink);border-color:var(--line);
+  min-width:0;overflow-wrap:anywhere;
+}
+.merchant-shell[data-theme='dark'] .table-calendar {color-scheme:dark}
+.merchant-shell[data-theme='light'] .table-calendar {color-scheme:light}
+.merchant-shell[data-theme] .table-calendar :is(input:not([type=checkbox]),.faji-outline) {
+  background:var(--canvas); color:var(--ink); border:1px solid var(--line);
+  max-width:100%;min-height:44px;box-sizing:border-box;
+}
+.merchant-shell[data-theme] .table-calendar input::placeholder {color:var(--subtle);opacity:1}
+.merchant-shell[data-theme] .table-calendar :is(p,small) {color:var(--subtle)}
+.merchant-shell[data-theme] .table-calendar :is(input,button,summary):focus-visible {outline:2px solid var(--action);outline-offset:2px}
 .table-calendar summary {font-weight:700;cursor:pointer}
 .table-calendar p {margin:12px 0;line-height:1.5}
 .table-calendar form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}
 .table-calendar .wide {grid-column:1/-1}
-.table-calendar label {display:grid;gap:6px;font-size:14px}
+.table-calendar label {display:grid;gap:6px;font-size:14px;min-width:0}
 .table-calendar input {width:100%;min-width:0;padding:12px;border-radius:12px}
 .table-seats {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .table-seats .seating {display:flex;flex:1 1 270px;align-items:center;justify-content:space-between;gap:12px;padding:14px;border:1px solid var(--app-line,#8885);border-radius:14px;font-size:14px}
 .table-seats .seating p {margin-top:4px;font-size:13px}
 .table-seats .seating button {padding:8px 14px;min-height:44px}
-@media(max-width:380px){.table-calendar form{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.table-calendar form{grid-template-columns:minmax(0,1fr)}}
 
 .table-calendar .special-day {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;border:1px solid #8885;border-radius:14px;padding:14px;align-items:end}
 .table-calendar .special-day input[type=checkbox] {width:24px;height:24px;accent-color:#d92d27}

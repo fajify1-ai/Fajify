@@ -23,9 +23,10 @@ export default function TableCalendar({branch,item,refresh,hours}:{
  branch:string;item?:TableItem;refresh:()=>void;hours:()=>void;
 }){
  const [dates,setDates]=useState(()=>Object.values(item?.special_dates??{}).map(value=>({...value,key:crypto.randomUUID()})));
+ const [expanded,setExpanded]=useState(!item);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
- return <details className="reservation-card table-calendar" open={!item}>
+ return <details className="reservation-card table-calendar" open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}>
   <summary>{item?item.name+' · '+item.reservation_capacity+' seats per seating':'Set up table reservations'}</summary>
   <p>Your booking window rolls forward daily. Saved branch hours limit which days and times are available.</p>
   <button type="button" className="faji-outline" onClick={hours}>Review opening hours</button>
