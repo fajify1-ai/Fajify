@@ -70,7 +70,7 @@ services:
       FAJI_DB_NAME: fajify_staging_local
       FAJI_DB_PASSWORD_SECRET: db_runtime_password
       BETTER_AUTH_URL: https://api.fajify.com
-      FAJI_WEB_ORIGINS: https://preview.fajify.com,https://admin-dev.fajify.com,https://fajify.com
+      FAJI_WEB_ORIGINS: https://preview.fajify.com,https://business.fajify.com,https://ride.fajify.com,https://admin-dev.fajify.com,https://fajify.com
       FAJI_TRUSTED_PROXY_CIDRS: 172.30.88.0/24
       FAJI_REGISTRATION_ENABLED: 'true'
       FAJI_GOOGLE_MAPS_SERVER_KEY: ${FAJI_GOOGLE_MAPS_SERVER_KEY:-}
