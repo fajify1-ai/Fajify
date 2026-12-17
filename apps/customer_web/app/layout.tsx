@@ -15,7 +15,7 @@ export default function Layout({children}:{children:ReactNode}) { return <html l
  const read=k=>{try{return localStorage.getItem(k)}catch{return null}};
  if(location.pathname==='/business'||location.pathname.startsWith('/business/')){
   root.dataset.merchant=read('fajify:merchant-theme')==='light'?'light':'dark';
- }else if(['/login','/register'].includes(location.pathname)||location.pathname.startsWith('/customer')||location.pathname.startsWith('/dashboard')||location.pathname.startsWith('/receipts')||location.pathname==='/account-security'){
+ }else if(['/login','/register','/recover','/reset-password','/phone-login','/phone-recovery'].includes(location.pathname)||location.pathname.startsWith('/customer')||location.pathname.startsWith('/dashboard')||location.pathname.startsWith('/receipts')||location.pathname==='/account-security'){
   const mode=read('fajify:customer-theme');
   root.dataset.dark=String(mode!=='light');
  }

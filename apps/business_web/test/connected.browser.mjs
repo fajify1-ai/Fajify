@@ -43,7 +43,7 @@ try{
   await page.getByRole('heading',{name:'Lekki',exact:true}).first().waitFor();
   await page.getByRole('button',{name:'Menu',exact:true}).click();
   async function menuService(name,price){
-   await page.getByRole('button',{name:'+ Add Menu',exact:true}).click();
+   await page.getByRole('button',{name:'+ Add Menu Item',exact:true}).click();
    const sheet=page.getByRole('dialog');
    await sheet.getByLabel('Name',{exact:true}).fill(name);
    await sheet.locator('select[name=kind]').selectOption('service');

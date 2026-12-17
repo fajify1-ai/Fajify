@@ -7,3 +7,9 @@ test('application snapshots validate and normalize all merchant application sect
  const snapshot=applicationSnapshot(complete);assert.equal(snapshot.businessName,'A merchant');assert.equal(snapshot.contact.fullName,'Ada Merchant');assert.deepEqual(snapshot.services,['ordering','reservations']);assert.equal(snapshot.verificationStatus,'not_reviewed');
  for(const override of [{step:7},{businessName:'x'},{fields:'null'},{fields:'invalid JSON'},...Object.entries({category:'unsupported',services:[],scale:'wrong',fullName:'',email:'invalid',phone:'bad',bizAddr:'',city:'',lga:''}).map(([key,value])=>({fields:JSON.stringify({...fields,[key]:value})}))])assert.throws(()=>applicationSnapshot({...complete,...override}));
 });
+
+test('application contact phone rejects incomplete numbers and accepts local and international formats',()=>{
+ const submit=(phone:string)=>applicationSnapshot({...complete,fields:JSON.stringify({...fields,phone})});
+ for(const phone of ['8012345','+2348012345','0801234567','+++++++++++'])assert.throws(()=>submit(phone));
+ for(const phone of ['0801 234 5678','+234 801 234 5678','+44 7700 900123'])assert.equal(submit(phone).contact.phone,phone);
+});

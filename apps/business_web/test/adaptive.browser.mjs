@@ -13,16 +13,19 @@ const names = ['Shiro Lagos', 'Shiro Market', 'Shiro Beauty'];
 const statuses = ['approved', 'approved', 'pending'];
 const memberships = () =>
   names.slice(0, count).map((name, i) => ({
-    resourceId: 'biz' + i,
+    resourceId: i===1&&submissions ? onboardingId : 'biz' + i,
     role,
     status: statuses[i],
     resourceType: 'business',
   }));
-let uploads = 0;
-const api = createServer((req, res) => {
+let uploads = 0, submissions = 0, branchPending = false, archived = false;
+const onboardingId = '39b54390-c615-4ab0-85d9-0b925742e013';
+const reservationItems = [];
+let slotRequest, calendarRequest, calendarRequests = 0;
+const api = createServer(async (req, res) => {
   const path = req.url.split('?')[0],
-    i = Number(path.match(/biz(\d)/)?.[1] ?? 0);
-  const id = 'biz' + i;
+    i = path.includes(onboardingId) ? 1 : Number(path.match(/biz(\d)/)?.[1] ?? 0);
+  const id = i===1&&submissions ? onboardingId : 'biz' + i;
   let body = [];
   if (path.endsWith('/auth/me'))
     body = {
@@ -33,7 +36,7 @@ const api = createServer((req, res) => {
     };
   if (path.endsWith('/workspace'))
     body = { id, display_name: names[i], status: statuses[i] };
-  if (path.endsWith('/branches/located')) { locations++; body={id:id+'1'}; }
+  if (path.endsWith('/branches/located')) { locations++; branchPending=true; body={id:id+'1'}; }
   if (path.endsWith('/branches')) {
     body = ['Victoria Island', 'Lekki']
       .slice(0, i === 0 ? locations : i === 1 ? 1 : 0)
@@ -41,16 +44,50 @@ const api = createServer((req, res) => {
         id: id + n,
         name,
         business_id: id,
-        active: true,
-        address: name + ', Lagos',
+        active: !(i===0&&n===1&&branchPending),
+        location_required: i===0&&n===1&&branchPending,
+        address: i===0&&n===1&&branchPending ? null : name + ', Lagos',
       }));
     if (req.method === 'POST') {
       locations++;
       body = { id: id + '1' };
     }
   }
-  if (path.endsWith('/location'))
-    body = { approved: {}, proposal: null, history: [] };
+  if (path.endsWith('/location')) {
+    const proposal = {id:'pending-location',revision:1,status:'pending',proposed:{address:'Lekki, Lagos'}};
+    body = { approved: {}, proposal, history: [proposal] };
+  }
+  if (path.endsWith('/catalogue') && process.env.WEB_QA_ONLY==='1')
+    body = archived ? [] : [{id:'fixture-menu',name:'Fixture meal',kind:'product',menu_category:'Mains',price_minor:'10000',published:false}];
+  if (process.env.WEB_RESERVATION_ONLY === '1') {
+    if (path.endsWith('/catalogue')) body = reservationItems;
+    if (req.method === 'POST' && /\/(menu|availability|reservation-calendar)$/.test(path)) {
+      let raw = '';
+      for await (const chunk of req) raw += chunk;
+      const input = JSON.parse(raw);
+      if (path.endsWith('/menu')) {
+        body = {id:'fixture-service', published:input.published};
+        reservationItems.push({...body, name:input.name, kind:input.kind});
+      }
+      if (path.endsWith('/availability')) {
+        slotRequest = input;
+        body = {id:'fixture-slot'};
+      }
+      if (path.endsWith('/reservation-calendar')) {
+        calendarRequest = input;
+        calendarRequests++;
+        if (calendarRequests === 1) {
+          res.statusCode = 409;
+          body = {error:{message:'Capacity is below seats already booked or held'}};
+        } else body = {id:'fixture-calendar'};
+      }
+    }
+  }
+  if (path.endsWith('/media')) body = {data:{items:[]}};
+  if (path.endsWith('/catalogue/fixture-menu') && req.method==='PATCH') {
+    archived = true;
+    body = {id:'fixture-menu',active:false,published:false};
+  }
   if (path.endsWith('/overview'))
     body = {
       branches: locations,
@@ -69,13 +106,14 @@ const api = createServer((req, res) => {
       payments: [],
       batches: [],
     };
-  if (path.endsWith('/availability')) body = [{ id: 'fixture-slot', catalogue_id: 'fixture-service', starts_at: new Date(Date.now()+86400000).toISOString(), ends_at: new Date(Date.now()+90000000).toISOString(), active: true, capacity: 12, reserved: 8 }];
+  if (path.endsWith('/availability') && req.method === 'GET') body = [{ id: 'fixture-slot', catalogue_id: 'fixture-service', starts_at: new Date(Date.now()+86400000).toISOString(), ends_at: new Date(Date.now()+90000000).toISOString(), active: true, capacity: 12, reserved: 8 }];
   if (path.endsWith('/onboarding') && req.method === 'POST') {
     count = 2;
+    submissions++;
     statuses[1] = 'pending';
-    body = { id: 'biz1' };
+    body = { id: onboardingId };
   }
-  if (path.endsWith('/biz1/verification-documents') && req.method === 'POST') {
+  if (path.endsWith('/'+onboardingId+'/verification-documents') && req.method === 'POST') {
     uploads++;
     body = { data: {} };
   }
@@ -189,8 +227,91 @@ async function reservationRegression() {
     assert.equal(await page.locator('.table-calendar').count(), 0, 'no orphan panel on Dashboard');
   }
 }
+async function reservationPublishing() {
+  await page.setViewportSize({width:390,height:900});
+  statuses[0] = 'pending';
+  await page.goto(origin + '/dashboard');
+  await wait('Under review');
+  await click('My account');
+  await page.getByRole('button',{name:/Dark mode/}).click();
+  await click('Reservations');
+  const additional = page.locator('.additional-availability');
+  await additional.locator(':scope > summary').click();
+  const card = additional.locator('.faji-card').first();
+  await card.waitFor();
+  assert.equal(await card.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(25, 25, 25)');
+
+  statuses[0] = 'approved';
+  await load();
+  if (await additional.count() === 0) await click('Reservations');
+  await additional.locator(':scope > summary').click();
+  await wait('This branch has no published services or packages yet.');
+  assert.equal(await button('Save changes').isDisabled(),true);
+  const search = additional.getByLabel('Search or enter an item name');
+  await search.fill('Sunday brunch');
+  await click('Create a service or package');
+  const dialog = page.getByRole('dialog');
+  assert.equal(await dialog.getByLabel('Name',{exact:true}).inputValue(),'Sunday brunch');
+  await dialog.getByLabel('Price (NGN)',{exact:true}).fill('5000');
+  await click('Publish item');
+  const picker = additional.getByLabel('Published service or package');
+  await picker.waitFor();
+  assert.equal(await picker.inputValue(),'fixture-service');
+  assert.equal(reservationItems[0].published,true);
+  assert.equal(await picker.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(25, 25, 25)');
+  await search.fill('Lunch');
+  await wait('No published items match your search.');
+  assert.equal(await button('Save changes').isDisabled(),true);
+  await search.fill('BRUNCH');
+  assert.equal(await picker.inputValue(),'fixture-service');
+  await additional.getByLabel('Start (Lagos time)').fill('2035-01-24T12:00');
+  await additional.getByLabel('End (Lagos time)').fill('2035-01-24T11:00');
+  await additional.getByLabel('Capacity').fill('30');
+  await click('Save changes');
+  await wait('Enter an end time after the start time.');
+  assert.equal(slotRequest,undefined);
+  await additional.getByLabel('End (Lagos time)').fill('2035-01-24T13:00');
+  await click('Save changes');
+  await wait('Saved by the server.');
+  assert.deepEqual(slotRequest,{catalogueId:'fixture-service',capacity:30,
+    startsAt:'2035-01-24T11:00:00.000Z',endsAt:'2035-01-24T12:00:00.000Z'});
+
+  const calendar = page.locator('.table-calendar');
+  if (!(await calendar.evaluate(el=>el.open))) await calendar.locator('summary').click();
+  await calendar.getByLabel('Seats per seating').fill('4');
+  await calendar.getByLabel('Fee per guest (₦)',{exact:true}).fill('1000');
+  await calendar.getByLabel('Maximum guests').fill('5');
+  await click('Publish table reservations');
+  await calendar.getByRole('alert').filter({hasText:'maximum at or below seats per seating'}).waitFor();
+  assert.equal(calendarRequests,0);
+  await calendar.getByLabel('Maximum guests').fill('4');
+  await click('Publish table reservations');
+  await calendar.getByRole('alert').filter({hasText:'Capacity is below seats already booked or held.'}).waitFor();
+  await calendar.getByLabel('Seats per seating').fill('8');
+  await click('Publish table reservations');
+  await wait('Reservation calendar saved. Select a date to review available seats.');
+  assert.equal(calendarRequest.capacity,8);
+  assert.equal(calendarRequest.priceMinor,100000);
+  console.log('PASS reservation publishing, typed catalogue creation, Lagos time and pending/approved dark mode');
+}
 try {
-  if (process.env.WEB_RESERVATION_ONLY === '1') {
+  if (process.env.WEB_QA_ONLY === '1') {
+    await load();
+    await click('Menu');
+    await page.reload();
+    await page.getByRole('heading',{name:'Menu',exact:true}).waitFor();
+    await click('Fixture meal');
+    await page.getByLabel('Price (NGN)',{exact:true}).fill('-1');
+    await click('Save Item');
+    await page.getByRole('alert').filter({hasText:'Enter zero or a positive price'}).waitFor();
+    await click('Archive item');
+    await click('Cancel');
+    await click('Archive item');
+    await click('Confirm archive');
+    await wait('Fixture meal archived.');
+    await page.getByText('No menu items yet.',{exact:true}).waitFor();
+    console.log('PASS menu refresh and confirmed archival');
+  } else if (process.env.WEB_RESERVATION_ONLY === '1') {
     count = 1;
     locations = 2;
     for (const width of [320,390,768,1280]) {
@@ -215,6 +336,7 @@ try {
       }
       console.log('PASS reservation stability, light/dark theme and no horizontal overflow at '+width+'px');
     }
+    await reservationPublishing();
     assert.deepEqual(errors,[]);
   } else {
   count = 0;
@@ -350,9 +472,26 @@ try {
   const create=page.getByText('Create branch and submit location',{exact:true});
   assert.ok(await create.isDisabled());
   await page.getByText('Confirm location',{exact:true}).click();
+  const email=page.getByLabel('Contact email',{exact:true});
+  await email.fill('name@gmail');
+  await create.click();
+  await page.getByRole('alert').filter({hasText:'Enter a complete email address'}).waitFor();
+  await email.fill('test@example.test');
   await create.click();
   await page.getByRole('heading',{name:'Lekki',exact:true}).first().waitFor();
-  await state(false, true);
+  await state(false, false);
+  for(const [mode,background] of [['Dark','rgb(27, 27, 29)'],['Light','rgb(255, 255, 255)']]){
+    await click('My account');
+    await page.getByRole('button',{name:new RegExp(mode+' mode')}).click();
+    await page.goto(origin+'/dashboard?tab=Branches');
+    await wait('Review location status');
+    await page.getByText('Review location status',{exact:true}).click();
+    const review=page.locator('.branch-location-review');
+    await review.getByRole('status').filter({hasText:'first location is awaiting review'}).waitFor();
+    assert.equal(await review.getByText(/Current address/).count(),0);
+    assert.equal(await review.evaluate(el=>getComputedStyle(el).backgroundColor),background);
+  }
+  branchPending=false;
   await click('Business Management');
   await page.getByText(/Register another business/).click();
   const image = {
@@ -383,10 +522,15 @@ try {
   await click('Submit Application');
   await button('Switch business').waitFor();
   assert.equal(uploads, 2);
+  await page.getByRole('heading',{name:'Notifications',exact:true}).waitFor();
+  await page.goBack();
+  await page.locator('.merchant-page-heading h1').filter({hasText:'Business Management'}).waitFor();
+  assert.equal(await button('Submit Application').count(),0);
+  assert.equal(submissions,1);
   await click('Business Management');
   await wait('Under review');
   statuses[1] = 'rejected';
-  await load();
+  await page.goto(origin + '/dashboard');
   await click('Business Management');
   await wait('Rejected');
   statuses[1] = 'approved';

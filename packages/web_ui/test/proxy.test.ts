@@ -159,6 +159,22 @@ test('waitlist bridge explains API validation failures for customer and business
   assert.equal((await response.json()).message,validation.message.join(' '));
  }
 });
+test('reservation publishing exposes known validation and conflict messages only',async()=>{
+ setup();
+ const path='businesses/business-1/branches/branch-1/reservation-calendar';
+ const cases=[
+  {status:400,detail:'Guest limits must fit the seating capacity',message:'Guest limits must fit the seating capacity.'},
+  {status:409,detail:'Capacity is below seats already booked or held',message:'Capacity is below seats already booked or held.'},
+  {status:400,detail:'unexpected internal error',message:'Check the seating capacity, guest limits, fees and opening hours before publishing.'},
+  {status:500,detail:'unexpected internal error',message:'The service is currently unavailable. No action has been confirmed.'},
+ ];
+ for(const {status,detail,message} of cases){
+  globalThis.fetch=async()=>Response.json({error:{message:detail}},{status});
+  const response=await platformProxy(req(path,'POST','https://customer.test','{}'),'business');
+  assert.equal(response.status,status===500?503:status);
+  assert.deepEqual(await response.json(),{message});
+ }
+});
 test('Admin bridge exposes only reviewed admin workflows and preserves the strict allowlist',async()=>{
  for(const [path,method] of [
   ['admin/governance/approvals','GET'],

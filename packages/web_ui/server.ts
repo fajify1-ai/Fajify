@@ -55,6 +55,28 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
    if(upstream.status===429&&(path==='mapping/web-load'||path==='business/onboarding/location-search'))message='The monthly mapping allowance has been reached.';
    if(privateDocument&&upstream.status===404)message='This verification document could not be found.';
    if(path.startsWith('waitlist')&&upstream.status===403)message='This signup request was blocked. Refresh the page and try again.';
+   if(/^businesses\/[^/]+\/branches\/[^/]+\/reservation-calendar$/.test(path)&&[400,409].includes(upstream.status)){
+    const knownMessages=[
+     'Guest limits must fit the seating capacity',
+     'Each date must be unique and fit a complete seating',
+     'Enter a reservation name and hours that fit at least one seating',
+     'Choose an approved, active branch',
+     'Capacity is below seats already booked or held',
+    ];
+    if(upstream.status===400)message='Check the seating capacity, guest limits, fees and opening hours before publishing.';
+    try{
+     const detail=JSON.parse(raw)?.error?.message;
+     if(knownMessages.includes(detail))message=detail+'.';
+    }catch{/* Keep the safe fallback for unexpected upstream responses. */}
+   }
+   if(request.method==='POST'&&/^businesses\/[^/]+\/branches\/[^/]+\/availability$/.test(path)&&[400,404,409].includes(upstream.status)){
+    try{
+     const detail=JSON.parse(raw)?.error?.message;
+     if(detail==='Choose a start time in the future')message='Choose a start time in the future.';
+     else if(detail==='This seating overlaps an existing time')message='This time overlaps an existing slot. Choose a different start or end time.';
+     else if(detail==='Published catalogue item unavailable')message='This service or package is no longer available. Refresh the catalogue and choose a published item.';
+    }catch{/* Keep the safe fallback for unexpected upstream responses. */}
+   }
    if(path.startsWith('waitlist')&&upstream.status===400){
     try{
      const errorBody:unknown=JSON.parse(raw);

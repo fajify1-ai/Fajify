@@ -67,7 +67,7 @@ export default function BusinessNotifications({onRead,onReview}:{onRead:()=>void
  };
  return <section className="verification-notification-list" aria-label="Business notifications">
   <div className="merchant-notification-header">
-   <div><h2>Notifications</h2><p>Updates from your account and businesses.</p></div>
+   <p>Updates from your account and businesses.</p>
    <button type="button" className="merchant-notification-text-button" onClick={()=>{resource.reload();onRead();}}>Refresh</button>
   </div>
   <div className="merchant-notification-toolbar">

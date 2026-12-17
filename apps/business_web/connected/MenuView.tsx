@@ -132,11 +132,12 @@ function MenuRow({
     </article>
   );
 }
-function MenuSheet({
+export function MenuSheet({
   branch,
   item,
   items,
   canTransact,
+  availabilityName,
   onClose,
   reload,
 }: {
@@ -145,7 +146,8 @@ function MenuSheet({
   items: Item[];
   canTransact: boolean;
   onClose: () => void;
-  reload: (message: string) => void;
+  availabilityName?: string;
+  reload: (message: string, id: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null),
     lock = useRef(false);
@@ -153,21 +155,37 @@ function MenuSheet({
     [error, setError] = useState(''),
     [photo, setPhoto] = useState(item?.menu_photo ?? ''),
     [key] = useState(requestKey);
+  const forAvailability = availabilityName !== undefined;
   const categories = Array.from(
     new Set([
-      'Mains',
-      'Starters',
-      'Drinks',
-      'Desserts',
+      ...(forAvailability ? ['Experiences'] : ['Mains', 'Starters', 'Drinks', 'Desserts']),
       ...items.map((i) => i.menu_category).filter((c): c is string => !!c),
     ]),
   );
   const [custom, setCustom] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const [fieldError, setFieldError] = useState<{name:string;message:string} | null>(null);
   useEffect(() => {
     const el = dialog.current;
     el?.showModal();
     return () => el?.close();
   }, []);
+  async function archive() {
+    if (!item || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await platform(branch + '/catalogue/' + item.id, { active: false, published: false }, 'PATCH');
+      reload(item.name + ' archived.',item.id);
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to archive item.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (lock.current || busy) return;
@@ -192,8 +210,8 @@ function MenuSheet({
     setBusy(true);
     setError('');
     try {
-      const published = form.has('publish');
-      await platform(branch + '/menu', {
+      const published = canTransact && (forAvailability || form.has('publish'));
+      const saved = await platform<{id:string}>(branch + '/menu', {
         id: item?.id,
         requestKey: key,
         name,
@@ -208,6 +226,7 @@ function MenuSheet({
         published
           ? name + ' saved. Service settings control customer visibility.'
           : name + ' saved off the public menu.',
+        saved.id,
       );
       onClose();
     } catch (e) {
@@ -229,12 +248,34 @@ function MenuSheet({
     >
       <div className="menu-handle" />
       <header>
-        <h2 id="menu-sheet-title">{item ? 'Edit Menu' : 'Add Menu'}</h2>
+        <h2 id="menu-sheet-title">{forAvailability ? 'Create a service or package' : item ? 'Edit Menu Item' : 'Add Menu Item'}</h2>
         <button disabled={busy} onClick={onClose} aria-label="Close">
           ×
         </button>
       </header>
-      <form onSubmit={save}>
+      {archiving && <section className="menu-archive-confirmation">
+        <p>Archive {item?.name}? It will be removed from this branch’s menu.</p>
+        {error&&<p className="menu-error" role="alert">{error}</p>}
+        <button type="button" autoFocus disabled={busy} onClick={()=>{setError('');setArchiving(false);}}>Cancel</button>
+        <button type="button" disabled={busy} onClick={()=>void archive()}>{busy?'Archiving…':'Confirm archive'}</button>
+      </section>}
+      <form hidden={archiving} onSubmit={save} onChange={event=>{
+        if(event.target instanceof HTMLElement&&event.target.getAttribute('name')===fieldError?.name)setFieldError(null);
+      }} onInvalid={event=>{
+        const input=event.target;
+        if(!(input instanceof HTMLInputElement||input instanceof HTMLSelectElement))return;
+        const messages:Record<string,string>={
+          name:'Enter an item name of at least two characters.',
+          category:'Select or enter a category.',
+          price:'Enter zero or a positive price with up to two decimal places.',
+        };
+        if(!messages[input.name])return;
+        event.preventDefault();
+        if(event.currentTarget.querySelector(':invalid')===input){
+          setFieldError({name:input.name,message:messages[input.name]});
+          input.focus();
+        }
+      }}>
         <label>
           Item photo
           <span className="photo-target">
@@ -289,10 +330,13 @@ function MenuSheet({
             required
             minLength={2}
             maxLength={160}
-            defaultValue={item?.name}
-            placeholder="e.g. Grilled Snapper"
+            defaultValue={item?.name ?? availabilityName}
+            placeholder={forAvailability ? 'e.g. Sunday brunch' : 'e.g. Grilled Snapper'}
+            aria-invalid={fieldError?.name==='name'||undefined}
+            aria-describedby={fieldError?.name==='name'?'menu-name-error':undefined}
           />
         </label>
+        {fieldError?.name==='name'&&<p id="menu-name-error" className="menu-error" role="alert">{fieldError.message}</p>}
         <div className="category-heading">
           <label htmlFor="menu-category">Category</label>
           <button type="button" onClick={() => setCustom(!custom)}>
@@ -302,6 +346,8 @@ function MenuSheet({
         {custom ? (
           <input
             id="menu-category"
+            aria-invalid={fieldError?.name==='category'||undefined}
+            aria-describedby={fieldError?.name==='category'?'menu-category-error':undefined}
             name="category"
             required
             maxLength={50}
@@ -310,9 +356,11 @@ function MenuSheet({
         ) : (
           <select
             id="menu-category"
+            aria-invalid={fieldError?.name==='category'||undefined}
+            aria-describedby={fieldError?.name==='category'?'menu-category-error':undefined}
             name="category"
             required
-            defaultValue={item?.menu_category ?? ''}
+            defaultValue={item?.menu_category ?? (forAvailability ? 'Experiences' : '')}
           >
             <option value="">Select a category</option>
             {categories.map((c) => (
@@ -320,6 +368,7 @@ function MenuSheet({
             ))}
           </select>
         )}
+        {fieldError?.name==='category'&&<p id="menu-category-error" className="menu-error" role="alert">{fieldError.message}</p>}
         <label>
           Price ({item?.currency ?? 'NGN'})
           <input
@@ -334,16 +383,20 @@ function MenuSheet({
                 : undefined
             }
             placeholder="0"
+            aria-invalid={fieldError?.name==='price'||undefined}
+            aria-describedby={fieldError?.name==='price'?'menu-price-hint menu-price-error':'menu-price-hint'}
           />
         </label>
+        <small id="menu-price-hint">Enter 0 for a complimentary item.</small>
+        {fieldError?.name==='price'&&<p id="menu-price-error" className="menu-error" role="alert">{fieldError.message}</p>}
         {!item && (
           <label>
             Type
-            <select name="kind" defaultValue="product">
-              <option value="product">Product · customer orders</option>
+            <select name="kind" defaultValue={forAvailability ? 'service' : 'product'}>
+              {!forAvailability && <option value="product">Product · customer orders</option>}
               <option value="service">Service</option>
               <option value="package">Package</option>
-              <option value="event">Event</option>
+              {!forAvailability && <option value="event">Event</option>}
             </select>
           </label>
         )}
@@ -355,7 +408,7 @@ function MenuSheet({
             defaultValue={item?.description ?? ''}
           />
         </label>
-        <label className="publish-choice">
+        {!forAvailability && <label className="publish-choice">
           <input
             name="publish"
             type="checkbox"
@@ -363,14 +416,15 @@ function MenuSheet({
             defaultChecked={canTransact && (item?.published ?? true)}
           />
           Available to customers
-        </label>
+        </label>}
         {!canTransact && (
           <small>Save as a draft until the business is approved.</small>
         )}
         {error && <p role="alert">{error}</p>}
         <button className="menu-save" disabled={busy} type="submit">
-          {busy ? 'Saving…' : 'Save Item'}
+          {busy ? 'Saving…' : forAvailability ? 'Publish item' : 'Save Item'}
         </button>
+        {item&&<button type="button" className="menu-archive" disabled={busy} onClick={()=>{setError('');setArchiving(true);}}>Archive item</button>}
       </form>
     </dialog>
   );
@@ -405,7 +459,7 @@ export default function MenuView({
             </h2>
             {canManage && (
               <button onClick={() => setSheet({ item: null })}>
-                + Add Menu
+                + Add Menu Item
               </button>
             )}
           </div>

@@ -169,7 +169,7 @@
   color: var(--good);
   background: var(--canvas);
 }
-.merchant-shell .reservation-page + details {
+.merchant-shell .additional-availability {
   margin-top: 16px;
 }
 @media (max-width: 480px) {
@@ -221,22 +221,24 @@
   }
 }
 .merchant-shell[data-theme]
-  .reservation-page
-  + details
-  :is(.faji-card, input, select, .faji-row) {
+  .additional-availability
+  :is(.faji-card, input, select, .faji-row, .faji-outline) {
   background: var(--surface);
   color: var(--ink);
   border-color: var(--line);
   min-width: 0;
   max-width: 100%;
 }
-.merchant-shell[data-theme='dark'] .reservation-page + details {
+.additional-availability > form {display:grid;gap:14px}
+.additional-availability > form label {display:grid;gap:6px;min-width:0}
+.merchant-shell[data-theme='light'] .additional-availability {color-scheme:light}
+.merchant-shell[data-theme='dark'] .additional-availability {
   color-scheme: dark;
 }
-.merchant-shell[data-theme] .reservation-page + details label {
+.merchant-shell[data-theme] .additional-availability label {
   color: var(--subtle);
 }
-.merchant-shell[data-theme] .reservation-page + details summary {
+.merchant-shell[data-theme] .additional-availability summary {
   cursor: pointer;
 }
 .merchant-shell[data-theme]

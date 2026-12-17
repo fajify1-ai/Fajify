@@ -379,6 +379,7 @@
 .merchant-workspace-picker summary::-webkit-details-marker{display:none}
 .merchant-workspace-picker summary svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5}
 .merchant-workspace-options{position:absolute;top:calc(100% + 12px);left:0;z-index:50;width:min(240px,65vw);padding:14px;background:#191919;color:#f5f5f5;border:1px solid #303030;border-radius:16px;box-shadow:0 8px 24px #0008;display:grid;gap:12px}
+.service-toggle{display:grid;gap:6px;justify-items:end;flex:none}
 .merchant-workspace-options label{display:grid;gap:6px;font-size:12px}
 .merchant-workspace-options select{width:100%;max-width:100%!important;font-size:13px!important;padding:8px!important;border:1px solid #404040!important;border-radius:8px!important}
 .merchant-branch-status{display:flex;align-items:center;gap:6px;font-size:11px}

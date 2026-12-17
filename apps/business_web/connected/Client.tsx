@@ -16,7 +16,7 @@ import {BusinessPageLoading,BusinessState as State} from './BusinessLoading';
 import type {BusinessOverview,Identity,MerchantRow} from '@faji/web-ui/types';
 import Overview from './Overview';
 import OrdersView from './OrdersView';
-import MenuView from './MenuView';
+import MenuView,{MenuSheet} from './MenuView';
 import ServicesView from './ServicesView';
 import TableCalendar,{type TableItem} from './TableCalendar';
 import ReservationsView from './ReservationsView';
@@ -31,7 +31,15 @@ import {AccountVerification,ApplicationRecovery} from './ApplicationRecovery';
 import BusinessNotifications,{NotificationBell,useUnreadNotifications,type BusinessNotice} from './BusinessNotifications';
 import {ExperienceSettings as ExperienceEditor,SlotControls,Reports,MerchantTools} from './Features';
 
-type Tab='My account'|'Identity verification'|'Personal profile'|'Business Management'|'Switch business'|'Select branch'|'Add branch'|'Home'|'Reservations'|'Orders'|'Menu'|'Services'|'Settings'|'Finance'|'Location'|'Branches'|'Profile'|'Gallery'|'Staff'|'Hours'|'Packages'|'Reports'|'Notifications'|'Support'|'QR'|'Verification';
+const tabs=['My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch','Home','Reservations','Orders','Menu','Services','Settings','Finance','Location','Branches','Profile','Gallery','Staff','Hours','Packages','Reports','Notifications','Support','QR','Verification'] as const;
+type Tab=(typeof tabs)[number];
+
+function replaceDashboardLocation(tab:Tab,hash=''){
+ const url=new URL(location.href);
+ url.searchParams.set('tab',tab);
+ url.hash=hash;
+ history.replaceState(history.state,'',url);
+}
 export default function BusinessClient({identity:initial,experienceHref,initialTab='Home'}:{identity:Identity;experienceHref?:string;initialTab?:Tab}){
  const {ready,identity,memberships,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
  const notificationCount=useUnreadNotifications(identity.subject);
@@ -50,22 +58,28 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  const [correction,setCorrection]=useState<string|null>(null);
  useEffect(()=>{
   const restore=()=>{
-   if(location.hash==='#business-management'){setTab('Business Management');history.replaceState(null,'',location.pathname+location.search);}
+   const route=new URL(location.href);
+   const savedTab=tabs.find(value=>value===route.searchParams.get('tab'));
+   setTab(savedTab??initialTab);
+   if(route.hash==='#business-management'){
+    setTab('Business Management');
+    replaceDashboardLocation('Business Management');
+   }
    const target=location.hash.match(/^#onboarding\/([a-f0-9-]{36})$/i)?.[1]??null;
    setCorrection(target);
    setRegister(location.hash==='#onboarding'||target!==null);
    const notificationTarget=location.hash.match(/^#notifications\/([a-f0-9-]{36})$/i)?.[1];
-   if(notificationTarget){if(initial.memberships?.some(value=>value.resourceId===notificationTarget))setBusinessId(notificationTarget);setBranchId('');setTab('Notifications');history.replaceState(null,'',location.pathname+location.search);}
+   if(notificationTarget){if(initial.memberships?.some(value=>value.resourceId===notificationTarget))setBusinessId(notificationTarget);setBranchId('');setTab('Notifications');replaceDashboardLocation('Notifications');}
   };
   window.addEventListener('hashchange',restore);
   restore();
   return()=>window.removeEventListener('hashchange',restore);
- },[initial.memberships]);
+ },[initial.memberships,initialTab]);
  const editApplication=(id:string)=>{location.hash=`#onboarding/${id}`;};
- const closeRegistration=()=>{location.hash='';setRegister(false);setCorrection(null);};
+ const closeRegistration=()=>{replaceDashboardLocation(tab);setRegister(false);setCorrection(null);};
  const [requestError,setRequestError]=useState('');
  useEffect(()=>{setRequestError('');},[register,correction]);
- const chooseTab=(value:Tab)=>{setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Reservations')catalogue.reload();if(value==='Reservations')slots.reload();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'){overview.reload();finance.reload();slots.reload();}};
+ const chooseTab=(value:Tab)=>{replaceDashboardLocation(value);setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Reservations')catalogue.reload();if(value==='Reservations')slots.reload();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'){overview.reload();finance.reload();slots.reload();}};
  const reviewNotification=(row:BusinessNotice)=>{
   if(row.businessId&&!memberships.some(value=>value.resourceId===row.businessId)){chooseTab('Business Management');return;}
   if(row.businessId){setBusinessId(row.businessId);setBranchId('');}
@@ -85,7 +99,9 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
     await journey(`business/onboarding/${application}/verification-documents`,payload);
    }
    if(correction)await platform(`business/onboarding/${correction}/resubmit`,{draftRevision:draft?.draftRevision});
-   location.hash=`#notifications/${application}`;window.location.reload();
+   // Replace the wizard entry so browser Back returns to the page that opened onboarding.
+   replaceDashboardLocation('Notifications',`#notifications/${application}`);
+   window.location.reload();
   }catch(e){setRequestError(e instanceof Error?e.message:'Application or evidence upload unavailable. Retry submission or complete the evidence in Verification.');}finally{setSubmitting(false);}
  }
  if(!ready)return <BusinessPageLoading/>;
@@ -113,7 +129,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  </header>
  <div className={detail?"content venue-settings":"content"} key={special&&tab!=='Settings'?tab:businessId+':'+selectedBranch+':'+member?.role}><State error={memberships.length?business.error||branches.error:''} loading={Boolean(tab!=='Home'&&memberships.length&&(business.loading||branches.loading))} retry={()=>{business.reload();branches.reload();}}/>
  <nav className="merchant-nav" aria-label="Merchant navigation">{(['Home','Reservations','Orders','Menu','Services'] as Tab[]).map(value=><button key={value} aria-current={tab===value?'page':undefined} onClick={()=>chooseTab(value)}><NavIcon id={value==='Home'?'overview':value==='Reservations'?'tab2':value==='Orders'?'tab3':value==='Menu'?'tab4':'services'} active={tab===value} color={tab===value?'#D92D27':'#777'}/>{value}</button>)}</nav>
- <div className="merchant-page-heading"><div>{detail&&<small className="venue-title">{businessName}</small>}<h1>{(special||detail)&&<button className="workspace-back" aria-label="Back" onClick={()=>chooseTab(tab==='QR'?'Reservations':tab==='Add branch'?'Branches':detail||tab==='Branches'?'Settings':tab==='Settings'?'Business Management':['Identity verification','Personal profile','Support'].includes(tab)?'My account':'Home')}>←</button>}{tab==='Support'?'Help & Support':tab==='Settings'?'Business settings':tab==='Home'?'Dashboard':titles[tab]??tab}</h1>{tab==='Services'&&<p>Choose which fajify tools your business uses</p>}{tab==='Menu'&&<p>Additional availability & ticket inventory and pricing</p>}{tab==='Orders'&&<p>Track every order from new to completed</p>}{tab==='Reservations'&&<p>Review and manage guest bookings</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat('en-NG',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</p>}</div></div>
+ <div className="merchant-page-heading"><div>{detail&&<small className="venue-title">{businessName}</small>}<h1>{(special||detail)&&<button className="workspace-back" aria-label="Back" onClick={()=>chooseTab(tab==='QR'?'Reservations':tab==='Add branch'?'Branches':detail||tab==='Branches'?'Settings':tab==='Settings'?'Business Management':['Identity verification','Personal profile','Support'].includes(tab)?'My account':'Home')}>←</button>}{tab==='Support'?'Help & Support':tab==='Settings'?'Business settings':tab==='Home'?'Dashboard':titles[tab]??tab}</h1>{tab==='Services'&&<p>Choose which fajify tools your business uses</p>}{tab==='Menu'&&<p>Manage menu items and pricing</p>}{tab==='Orders'&&<p>Track every order from new to completed</p>}{tab==='Reservations'&&<p>Review and manage guest bookings</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat('en-NG',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</p>}</div></div>
 
  {tab==='Notifications'&&<BusinessNotifications key={identity.subject} onRead={()=>void notificationCount.refresh()} onReview={reviewNotification}/>}
  {tab==='Settings'&&business.data&&member&&<BusinessOptions key={businessId} id={businessId} name={businessName} owner={isOwner} manage={canManage} branch={!!selectedBranch} open={chooseTab}/>}
@@ -138,7 +154,15 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  {tab==='Reservations'&&canManage&&canTransact&&selectedBranch&&catalogue.data&&<TableCalendar key={`TableCalendar:${branch}`} branch={branch} item={(catalogue.data as TableItem[]).find(i=>i.reservation_capacity)} refresh={()=>{catalogue.reload();slots.reload();}} hours={()=>chooseTab('Hours')}/>}
  {tab==='Reservations'?(canTransact?<ReservationsView canManage={canManage} key={`ReservationsView:${branch}`} reservations={reservations} slots={slots} catalogue={catalogue.data??[]} branch={selectedBranch?branch:''} onCheckIn={()=>chooseTab('QR')}/>:<p role="status">Reservations are available after business approval.</p>):null}
  {tab==='Orders'?<OrdersView catalogue={catalogue.data??[]} resource={orders} canTransact={canTransact} key={`OrdersView:${branch}`} branch={selectedBranch?branch:''}/>:null}
- {tab==='Reservations'&&canManage&&selectedBranch?<details className="reservation-card"><summary>Additional availability & ticket inventory</summary><SlotEditor branch={branch} items={(catalogue.data as TableItem[]??[]).filter(i=>i.published&&!i.reservation_capacity&&['service','package'].includes(i.kind??''))} refresh={slots.reload}/><SlotControls canTransact={canTransact} branch={branch} slots={(slots.data??[]).filter(s=>!(s as MerchantRow & {generated?:boolean}).generated)} items={catalogue.data??[]} reload={slots.reload}/></details>:null}
+ {tab==='Reservations'&&canManage&&selectedBranch?<details className="reservation-card additional-availability">
+  <summary>Additional availability & ticket inventory</summary>
+  <State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>
+   {canTransact&&catalogue.data
+    ?<SlotEditor branch={branch} items={catalogue.data} reloadItems={catalogue.reload} refresh={slots.reload}/>
+    :!canTransact&&<section className="faji-card mt-5"><h2>One-off service or package</h2><p>Publish a service or package and add availability after business approval.</p></section>}
+   <SlotControls canTransact={canTransact} branch={branch} slots={(slots.data??[]).filter(s=>!(s as MerchantRow & {generated?:boolean}).generated)} items={catalogue.data??[]} reload={slots.reload}/>
+  </State>
+ </details>:null}
  {tab==='Menu'?<MenuView canTransact={canTransact} resource={catalogue} key={`MenuView:${branch}`} branch={selectedBranch?branch:''} canManage={canManage}/>:null}
  {tab==='Services'?<ServicesView key={`ServicesView:${branch}`} branch={selectedBranch?branch:""} editable={canManage&&canTransact} businessName={businessName} onTab={chooseTab} signInHref={experienceHref?'/business/login':'/login'}/>:null}
 
@@ -156,9 +180,51 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  </div>
  </div>;
 }
-function MutationForm({title,children,submit}:{title:string;children:React.ReactNode;submit:(form:FormData)=>Promise<unknown>}){
- const [busy,setBusy]=useState(false),[message,setMessage]=useState('');return <form className="faji-card mt-6" onSubmit={async event=>{event.preventDefault();setBusy(true);setMessage('');const data=new FormData(event.currentTarget);try{await submit(data);setMessage('Saved by the server.');}catch(e){setMessage(e instanceof Error?e.message:'Unable to save.');}finally{setBusy(false);}}}><h2>{title}</h2>{children}<button className="faji-primary" disabled={busy}>{busy?'Saving…':'Save changes'}</button>{message&&<p role="status">{message}</p>}</form>;
+function MutationForm({title,children,submit,disabled}:{title:string;children:React.ReactNode;submit:(form:FormData)=>Promise<unknown>;disabled:boolean}){
+ const [busy,setBusy]=useState(false),[message,setMessage]=useState('');return <form className="faji-card mt-6" onSubmit={async event=>{event.preventDefault();if(busy||disabled)return;setBusy(true);setMessage('');const data=new FormData(event.currentTarget);try{await submit(data);setMessage('Saved by the server.');}catch(e){setMessage(e instanceof Error?e.message:'Unable to save.');}finally{setBusy(false);}}}><h2>{title}</h2>{children}<button className="faji-primary" disabled={busy||disabled}>{busy?'Saving…':'Save changes'}</button>{message&&<p role="status">{message}</p>}</form>;
 }
 
 
-function SlotEditor({branch,items,refresh}:{branch:string;items:MerchantRow[];refresh:()=>void}){return <MutationForm title="One-off service or package" submit={async form=>{await platform(`${branch}/availability`,{catalogueId:String(form.get('catalogueId')),startsAt:new Date(String(form.get('start'))+'+01:00').toISOString(),endsAt:new Date(String(form.get('end'))+'+01:00').toISOString(),capacity:Number(form.get('capacity'))});refresh();}}><label>Published service or package<select name="catalogueId" required><option value="">Select item</option>{items.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}</select></label><label>Start (Lagos time)<input type="datetime-local" name="start" required/></label><label>End (Lagos time)<input type="datetime-local" name="end" required/></label><label>Capacity<input type="number" min={1} max={1000000} name="capacity" required/></label></MutationForm>;}
+function SlotEditor({branch,items,reloadItems,refresh}:{
+ branch:string;items:TableItem[];reloadItems:()=>void;refresh:()=>void;
+}){
+ const [query,setQuery]=useState('');
+ const [selected,setSelected]=useState('');
+ const [creating,setCreating]=useState(false);
+ const eligible=items.filter(item=>item.published&&!item.reservation_capacity&&(item.kind==='service'||item.kind==='package'));
+ const matches=eligible.filter(item=>item.name?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+ const catalogueId=matches.some(item=>item.id===selected)?selected:'';
+
+ return <>
+  <MutationForm title="One-off service or package" submit={async form=>{
+   const start=new Date(String(form.get('start'))+'+01:00');
+   const end=new Date(String(form.get('end'))+'+01:00');
+   if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end<=start){
+    throw new Error('Enter an end time after the start time.');
+   }
+   if(start.getTime()<=Date.now())throw new Error('Choose a start time in the future.');
+   await platform(`${branch}/availability`,{
+    catalogueId,startsAt:start.toISOString(),endsAt:end.toISOString(),capacity:Number(form.get('capacity')),
+   });
+   refresh();
+  }} disabled={!catalogueId}>
+   <label>Search or enter an item name<input type="search" maxLength={160} value={query} onChange={event=>setQuery(event.target.value)}/></label>
+   {matches.length>0
+    ?<label>Published service or package<select aria-label="Published service or package" value={catalogueId} onChange={event=>setSelected(event.target.value)}>
+     <option value="">Select item</option>
+     {matches.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}
+    </select></label>
+    :<p role="status">{eligible.length?'No published items match your search.':'This branch has no published services or packages yet.'}</p>}
+   <button type="button" className="faji-outline" onClick={()=>setCreating(true)}>Create a service or package</button>
+   <label>Start (Lagos time)<input type="datetime-local" name="start" required/></label>
+   <label>End (Lagos time)<input type="datetime-local" name="end" required/></label>
+   <label>Capacity<input type="number" min={1} max={1000000} name="capacity" required/></label>
+  </MutationForm>
+  {creating&&<MenuSheet branch={branch} item={null} items={items} canTransact
+   availabilityName={query.trim()} onClose={()=>setCreating(false)} reload={(_,id)=>{
+    setQuery('');
+    setSelected(id);
+    reloadItems();
+   }}/>}
+ </>;
+}

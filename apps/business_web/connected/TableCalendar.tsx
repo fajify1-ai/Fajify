@@ -26,6 +26,7 @@ export default function TableCalendar({branch,item,refresh,hours}:{
  const [expanded,setExpanded]=useState(!item);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
+ const [error,setError]=useState('');
  return <details className="reservation-card table-calendar" open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}>
   <summary>{item?item.name+' · '+item.reservation_capacity+' seats per seating':'Set up table reservations'}</summary>
   <p>Your booking window rolls forward daily. Saved branch hours limit which days and times are available.</p>
@@ -35,24 +36,43 @@ export default function TableCalendar({branch,item,refresh,hours}:{
    event.preventDefault();
    if(busy)return;
    const form=new FormData(event.currentTarget);
-   const opensMinute=minute(form.get('open')),closesMinute=minute(form.get('close'))||1440,duration=Number(form.get('duration'));
-   if(opensMinute+duration>closesMinute){setMessage('Choose a time window long enough for one seating.');return;}
-   setBusy(true);setMessage('');
+   const name=String(form.get('name')).trim();
+   const capacity=Number(form.get('capacity'));
+   const minParty=Number(form.get('minParty'));
+   const maxParty=Number(form.get('maxParty'))||Math.min(50,capacity);
+   const opensMinute=minute(form.get('open'));
+   const closesMinute=minute(form.get('close'))||1440;
+   const duration=Number(form.get('duration'));
+   setMessage('');
+   setError('');
+   if(name.length<2){setError('Enter a reservation name with at least two characters.');return;}
+   if(minParty>maxParty||maxParty>capacity){
+    setError('Set the minimum guests at or below the maximum, and the maximum at or below seats per seating.');
+    return;
+   }
+   if(opensMinute+duration>closesMinute){setError('Choose a time window long enough for one seating.');return;}
+   const specialDates=dates.map(({key})=>{
+    const date=String(form.get(key+'date')),closed=form.has(key+'closed');
+    if(closed)return {date,closed};
+    return {date,closed,...(form.get(key+'price')?{priceMinor:Math.round(Number(form.get(key+'price'))*100)}:{}),
+     ...(form.get(key+'open')?{open:minute(form.get(key+'open'))}:{}),
+     ...(form.get(key+'close')?{close:minute(form.get(key+'close'))||1440}:{})};
+   });
+   if(new Set(specialDates.map(day=>day.date)).size!==specialDates.length){
+    setError('Enter each special date only once.');
+    return;
+   }
+   const shortDay=specialDates.find(day=>!day.closed&&(day.open??opensMinute)+duration>(day.close??closesMinute));
+   if(shortDay){setError(`Choose hours on ${shortDay.date} that allow at least one complete seating.`);return;}
+
+   setBusy(true);
    try{
-    const specialDates=dates.map(({key})=>{
-     const date=String(form.get(key+'date')),closed=form.has(key+'closed');
-     if(closed)return {date,closed};
-     return {date,closed,...(form.get(key+'price')?{priceMinor:Math.round(Number(form.get(key+'price'))*100)}:{}),
-      ...(form.get(key+'open')?{open:minute(form.get(key+'open'))}:{}),
-      ...(form.get(key+'close')?{close:minute(form.get(key+'close'))||1440}:{})};
-    });
-    await platform(branch+'/reservation-calendar',{name:String(form.get('name')).trim(),capacity:Number(form.get('capacity')),
-     minParty:Number(form.get('minParty')),maxParty:Number(form.get('maxParty'))||Math.min(50,Number(form.get('capacity'))),
+    await platform(branch+'/reservation-calendar',{name,capacity,minParty,maxParty,
      advanceDays:Number(form.get('days')),specialDates,...(form.get('weekend')?{weekendMinor:Math.round(Number(form.get('weekend'))*100)}:{}),
      priceMinor:Math.round(Number(form.get('price'))*100),opensMinute,closesMinute,duration});
     setMessage('Reservation calendar saved. Select a date to review available seats.');
     refresh();
-   }catch(e){setMessage(e instanceof Error?e.message:'Unable to save reservation hours.');}
+   }catch(e){setError(e instanceof Error?e.message:'Unable to save reservation hours.');}
    finally{setBusy(false);}
   }}>
    <label className="wide">Reservation name<input name="name" required minLength={2} maxLength={160} defaultValue={item?.name??'Table reservation'}/></label>
@@ -81,6 +101,7 @@ export default function TableCalendar({branch,item,refresh,hours}:{
    <button type="button" className="wide faji-outline" onClick={()=>setDates([...dates,{key:crypto.randomUUID(),date:'',closed:false}])}>Add special date</button>
    <button className="wide faji-primary"  disabled={busy}>{busy?'Saving…':item?'Save reservation hours':'Publish table reservations'}</button>
   </form>
+  {error&&<p role="alert">{error}</p>}
   {message&&<p role="status">{message}</p>}
  </details>;
 }
