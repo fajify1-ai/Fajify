@@ -430,7 +430,7 @@ try {
   assert.equal(uploads, 2);
   await page.getByRole('heading',{name:'Notifications',exact:true}).waitFor();
   await page.goBack();
-  await page.getByRole('heading',{name:'Business Management',exact:true}).waitFor();
+  await page.locator('.merchant-page-heading h1').filter({hasText:'Business Management'}).waitFor();
   assert.equal(await button('Submit Application').count(),0);
   assert.equal(submissions,1);
   await click('Business Management');
