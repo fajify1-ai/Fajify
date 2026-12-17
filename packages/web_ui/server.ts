@@ -69,6 +69,14 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
      if(knownMessages.includes(detail))message=detail+'.';
     }catch{/* Keep the safe fallback for unexpected upstream responses. */}
    }
+   if(request.method==='POST'&&/^businesses\/[^/]+\/branches\/[^/]+\/availability$/.test(path)&&[400,404,409].includes(upstream.status)){
+    try{
+     const detail=JSON.parse(raw)?.error?.message;
+     if(detail==='Choose a start time in the future')message='Choose a start time in the future.';
+     else if(detail==='This seating overlaps an existing time')message='This time overlaps an existing slot. Choose a different start or end time.';
+     else if(detail==='Published catalogue item unavailable')message='This service or package is no longer available. Refresh the catalogue and choose a published item.';
+    }catch{/* Keep the safe fallback for unexpected upstream responses. */}
+   }
    if(path.startsWith('waitlist')&&upstream.status===400){
     try{
      const errorBody:unknown=JSON.parse(raw);

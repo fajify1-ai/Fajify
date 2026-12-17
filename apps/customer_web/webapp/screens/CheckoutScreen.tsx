@@ -7,7 +7,7 @@ import QRTicket from '../components/QRTicket'
 import { addBooking } from '../store/bookings'
 import SuccessOverlay from '../components/SuccessOverlay'
 
-type Props = { navigate: NavigateFn; venueId: string; bookingDate?: string; bookingTime?: string; onRide?:()=>void; connected?:{purchaseLabel?:string;venue:VenueCheckout;guests:number;onEdit:()=>void;onBack?:()=>void;onPay:()=>void;busy:boolean;canPay:boolean;payment:ReactNode;status:ReactNode;actionLabel:string;confirmed?:boolean} }
+type Props = { navigate: NavigateFn; venueId: string; bookingDate?: string; bookingTime?: string; onRide?:()=>void; connected?:{purchaseLabel?:string;freeReservation?:boolean;ticketQuantity?:{max:number;disabled:boolean;onChange:(value:number)=>void};canEdit?:boolean;venue:VenueCheckout;guests:number;onEdit:()=>void;onBack?:()=>void;onPay:()=>void;busy:boolean;canPay:boolean;payment:ReactNode;status:ReactNode;actionLabel:string;confirmed?:boolean} }
 
 const VENUE_TIME_MAP: Record<string, VenueTimeType> = {
   v1: 'restaurant', v2: 'beach', v3: 'cinema', v4: 'park',
@@ -308,10 +308,11 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
   const [calOpen, setCalOpen] = useState(false)
   const [selectedDate, setSelectedDate] = useState<string | undefined>(bookingDate)
   const [selectedTime, setSelectedTime] = useState<string | undefined>(bookingTime)
-  const [guests, setGuests] = useState(() => {
-    const n = connected?.guests ?? parseInt((VENUE_DATA[venueId] ?? FALLBACK).guests)
+  const [previewGuests, setGuests] = useState(() => {
+    const n = parseInt((VENUE_DATA[venueId] ?? FALLBACK).guests)
     return isNaN(n) ? 2 : n
   })
+  const guests=connected?.guests??previewGuests
 
   // transport state machine: prompt → declined | configuring → confirmed
   type TState = 'prompt' | 'declined' | 'configuring' | 'confirmed'
@@ -356,6 +357,9 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
   const transportCost = tState === 'confirmed' ? selectedCar.price : 0
   const total = v.basePrice - v.discount + transportCost + basketTotal
 
+  const ticketQuantity=connected?.ticketQuantity
+  const canEdit=connected?.canEdit!==false
+
   const displayDate = selectedDate ?? v.date
   const displayTime = selectedTime ?? v.time
 
@@ -368,7 +372,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
 
   return (
     <>
-      <p role="note" className={`px-5 py-2 text-center text-xs ${connected ? 'customer-booking-notice' : ''}`} style={connected ? undefined : {background:"#FFF1F0",color:"#902621"}}>{connected ? 'Simulated checkout · No real charge' : 'Interactive demo · No payment, order or ride is submitted'}</p>
+      <p role="note" className={`px-5 py-2 text-center text-xs ${connected ? 'customer-booking-notice' : ''}`} style={connected ? undefined : {background:"#FFF1F0",color:"#902621"}}>{connected ? connected.freeReservation?'Free reservation · No payment required':'Simulated checkout · No real charge' : 'Interactive demo · No payment, order or ride is submitted'}</p>
     <div data-original-screen={connected?true:undefined} className="min-h-screen max-w-[430px] mx-auto font-[family-name:var(--font-ui)]" style={{ background: bg }}>
       {/* Header */}
       <div className="flex items-center sticky top-0 z-10 px-5 pt-14 pb-4" style={{ background: surface, borderBottom: `1px solid ${border}` }}>
@@ -493,18 +497,22 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
             style={{ background: dark ? '#1A1A1A' : '#F8F8F8', border: `1px solid ${border}` }}>
             <div className="flex items-center gap-2">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={RED} strokeWidth="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
-              <span className="text-[12px] font-semibold" style={{ color: muted }}>Guests</span>
+              <span className="text-[12px] font-semibold" style={{ color: muted }}>{ticketQuantity?"Tickets":"Guests"}</span>
             </div>
             <div className="flex items-center gap-3">
               <button
-                aria-label="Decrease guests" onClick={() => connected ? connected.onEdit() : setGuests(g => Math.max(1, g - 1))}
+                aria-label={ticketQuantity?"Decrease tickets":"Decrease guests"}
+                disabled={ticketQuantity?(ticketQuantity.disabled||guests<=1):!canEdit}
+                onClick={() => ticketQuantity ? ticketQuantity.onChange(guests-1) : connected ? connected.onEdit() : setGuests(g => Math.max(1, g - 1))}
                 className="h-7 w-7 rounded-full border-2 flex items-center justify-center text-[16px] font-bold"
                 style={{ borderColor: guests > 1 ? RED : border, color: guests > 1 ? RED : muted }}>
                 −
               </button>
               <span className="text-[15px] font-black w-5 text-center" style={{ color: ink }}>{guests}</span>
               <button
-                aria-label="Increase guests" onClick={() => connected ? connected.onEdit() : setGuests(g => Math.min(20, g + 1))}
+                aria-label={ticketQuantity?"Increase tickets":"Increase guests"}
+                disabled={ticketQuantity?(ticketQuantity.disabled||guests>=ticketQuantity.max):!canEdit}
+                onClick={() => ticketQuantity ? ticketQuantity.onChange(guests+1) : connected ? connected.onEdit() : setGuests(g => Math.min(20, g + 1))}
                 className="h-7 w-7 rounded-full border-2 flex items-center justify-center text-[16px] font-bold"
                 style={{ borderColor: RED, color: connected ? 'var(--customer-link)' : RED }}>
                 +
@@ -512,12 +520,12 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
             </div>
           </div>
 
-          <div className="flex justify-end">
-            <button onClick={() => connected ? connected.onEdit() : setCalOpen(true)} className="flex items-center gap-1.5 text-[13px] font-bold" style={{ color: connected ? 'var(--customer-link)' : RED }}>
+          {!ticketQuantity&&<div className="flex justify-end">
+            <button disabled={!canEdit} onClick={() => connected ? connected.onEdit() : setCalOpen(true)} className="flex items-center gap-1.5 text-[13px] font-bold" style={{ color: connected ? 'var(--customer-link)' : RED }}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={RED} strokeWidth="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
               Edit date & time
             </button>
-          </div>
+          </div>}
         </div>
 
         {/* Price Breakdown */}

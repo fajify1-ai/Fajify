@@ -202,6 +202,7 @@ function SlotEditor({branch,items,reloadItems,refresh}:{
    if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end<=start){
     throw new Error('Enter an end time after the start time.');
    }
+   if(start.getTime()<=Date.now())throw new Error('Choose a start time in the future.');
    await platform(`${branch}/availability`,{
     catalogueId,startsAt:start.toISOString(),endsAt:end.toISOString(),capacity:Number(form.get('capacity')),
    });
@@ -209,7 +210,7 @@ function SlotEditor({branch,items,reloadItems,refresh}:{
   }} disabled={!catalogueId}>
    <label>Search or enter an item name<input type="search" maxLength={160} value={query} onChange={event=>setQuery(event.target.value)}/></label>
    {matches.length>0
-    ?<label>Published service or package<select value={catalogueId} onChange={event=>setSelected(event.target.value)}>
+    ?<label>Published service or package<select aria-label="Published service or package" value={catalogueId} onChange={event=>setSelected(event.target.value)}>
      <option value="">Select item</option>
      {matches.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}
     </select></label>

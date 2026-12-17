@@ -1,5 +1,5 @@
 import {BranchLocationInput} from "../location/location.dto";
-import {Body,Controller,Get,Inject,Param,Patch,Post,Req,UseGuards,ParseUUIDPipe,ValidationPipe} from '@nestjs/common';
+import {BadRequestException,Body,Controller,Get,Inject,Param,Patch,Post,Req,UseGuards,ParseUUIDPipe,ValidationPipe} from '@nestjs/common';
 import {ApiParam,ApiCreatedResponse,ApiBearerAuth,ApiTags,ApiProperty,ApiPropertyOptional,ApiBody} from '@nestjs/swagger';
 import {IsArray,ArrayMaxSize,ArrayMinSize,Equals,IsBoolean,IsEmail,IsIn,IsInt,IsISO8601,IsOptional,IsString,IsUUID,Length,Matches,Max,Min,ValidateNested} from 'class-validator';
 import {Type} from 'class-transformer';
@@ -171,7 +171,10 @@ export class BusinessController{
  calendar(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:CalendarInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:CalendarInput){return this.service.calendar(r.identity.subject,b,v,i);}
  @Post('branches/:branchId/availability') @RequireResource('business','businessId','owner','manager')
  @ApiBody({type:SlotInput})
- slot(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:SlotInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:SlotInput){return this.service.createSlot(r.identity.subject,b,v,i);}
+ slot(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:SlotInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:SlotInput){
+  if(Date.parse(i.startsAt)<=Date.now())throw new BadRequestException('Choose a start time in the future');
+  return this.service.createSlot(r.identity.subject,b,v,i);
+ }
  @Get('branches/:branchId/availability') @RequireResource('business','businessId','owner','manager','staff')
  slots(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string){return this.service.slots(r.identity.subject,b,v);}
  @Post('branches/:branchId/reservations') @RequireResource('business','businessId','owner','manager','staff')
