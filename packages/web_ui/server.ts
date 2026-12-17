@@ -55,6 +55,20 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
    if(upstream.status===429&&(path==='mapping/web-load'||path==='business/onboarding/location-search'))message='The monthly mapping allowance has been reached.';
    if(privateDocument&&upstream.status===404)message='This verification document could not be found.';
    if(path.startsWith('waitlist')&&upstream.status===403)message='This signup request was blocked. Refresh the page and try again.';
+   if(/^businesses\/[^/]+\/branches\/[^/]+\/reservation-calendar$/.test(path)&&[400,409].includes(upstream.status)){
+    const knownMessages=[
+     'Guest limits must fit the seating capacity',
+     'Each date must be unique and fit a complete seating',
+     'Enter a reservation name and hours that fit at least one seating',
+     'Choose an approved, active branch',
+     'Capacity is below seats already booked or held',
+    ];
+    if(upstream.status===400)message='Check the seating capacity, guest limits, fees and opening hours before publishing.';
+    try{
+     const detail=JSON.parse(raw)?.error?.message;
+     if(knownMessages.includes(detail))message=detail+'.';
+    }catch{/* Keep the safe fallback for unexpected upstream responses. */}
+   }
    if(path.startsWith('waitlist')&&upstream.status===400){
     try{
      const errorBody:unknown=JSON.parse(raw);
