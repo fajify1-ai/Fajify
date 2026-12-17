@@ -6,7 +6,7 @@ export type Coordinates={latitude:number;longitude:number};
 export type MapPin=Coordinates&{id:string;name:string};
 const mapKey=process.env.NEXT_PUBLIC_FAJI_GOOGLE_MAPS_KEY;
 export const isCoordinate=(point:Coordinates|null|undefined):point is Coordinates=>!!point&&Number.isFinite(point.latitude)&&Math.abs(point.latitude)<=90&&Number.isFinite(point.longitude)&&Math.abs(point.longitude)<=180;
-export type MapProps={pins:MapPin[];center?:Coordinates|null;focus?:Coordinates|null;onPick?:(point:Coordinates)=>void;onSelect?:(id:string)=>void};
+export type MapProps={pins:MapPin[];fallbackText?:string;center?:Coordinates|null;focus?:Coordinates|null;onPick?:(point:Coordinates)=>void;onSelect?:(id:string)=>void};
 
 export function LocationMap(props:MapProps){
  const [Renderer,setRenderer]=useState<ComponentType<MapProps&{apiKey:string}>|null>(null);
@@ -32,7 +32,7 @@ export function LocationMap(props:MapProps){
   <button type="button" className="faji-outline" disabled={loading} onClick={()=>void open()}>{loading?'Checking map availability…':'Open interactive map'}</button>
   {!props.onPick&&isCoordinate(pin)&&<a className="pin-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(pin.latitude+','+pin.longitude)} target="_blank" rel="noopener noreferrer">View pin in Google Maps ↗</a>}
   {error&&<p className="location-map-error" role="status">
-   {error}{props.onPick&&' Use device location or enter coordinates to place the pin.'}
+   {error}{props.fallbackText&&' '+props.fallbackText}
   </p>}
  </div>;
 }
@@ -81,7 +81,7 @@ export function LocationPicker({value,onChange,lookup,onPending,address,onAddres
   </div>
   <div className="pin-tools">
   <button type="button" className="faji-outline" disabled={busy} onClick={locate}>Use my location</button>
-  <LocationMap pins={pin?[{...pin,id:'premises',name:'Business premises'}]:[]} center={pin} focus={focus} onPick={pick}/>
+  <LocationMap pins={pin?[{...pin,id:'premises',name:'Business premises'}]:[]} center={pin} focus={focus} onPick={pick} fallbackText="Use device location or enter coordinates to place the pin."/>
   </div>
   <details>
    <summary>Enter coordinates</summary>
