@@ -436,7 +436,7 @@ try {
   await click('Business Management');
   await wait('Under review');
   statuses[1] = 'rejected';
-  await load();
+  await page.goto(origin + '/dashboard');
   await click('Business Management');
   await wait('Rejected');
   statuses[1] = 'approved';
