@@ -5,7 +5,7 @@ import { useDarkMode } from '../store/darkMode'
 import { useCart } from '../store/cart'
 import SuccessOverlay from '../components/SuccessOverlay'
 
-type Props = { navigate: NavigateFn; connected?:{cart:ReturnType<typeof useCart>;busy:boolean;status:ReactNode;payment:ReactNode} }
+type Props = { navigate: NavigateFn; connected?:{cart:ReturnType<typeof useCart>;busy:boolean;showEmpty:boolean;status:ReactNode;payment:ReactNode} }
 
 const RED = '#FA3F38'
 
@@ -68,7 +68,7 @@ export default function GlobalCartScreen({ navigate, connected }: Props) {
       {connected?.status}
       {cart.totalQty === 0 ? (
         /* Empty state */
-        <div className="flex flex-col items-center justify-center px-8 pt-32">
+        (!connected || connected.showEmpty) && <div className="flex flex-col items-center justify-center px-8 pt-32">
           <div className="text-[64px] mb-4">🛒</div>
           <h3 className="text-[20px] font-black mb-2" style={{ color: ink }}>Your cart is empty</h3>
           <p className="text-[14px] text-center mb-8" style={{ color: muted }}>

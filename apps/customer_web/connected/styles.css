@@ -129,11 +129,94 @@ html[data-dark=true] .connected:not(.merchant-shell) :is(.faji-card,.faji-tabs,.
  background:var(--app-surface);color:var(--app-ink);border-color:var(--app-line)
 }
 html[data-dark=true] .connected:not(.merchant-shell) .faji-muted {color:#c3bfc0}
-html[data-dark=true] .connected:not(.merchant-shell) :is(.faji-price,.connection-state a) {color:#ff928c}
+html[data-dark=true] .connected:not(.merchant-shell) :is(.faji-price,.connection-state a:not(.faji-primary,.faji-outline)) {color:#ff928c}
 @media(prefers-reduced-motion:no-preference){
  html[data-customer-transition] body,
  html[data-customer-transition] .connected:not(.merchant-shell),
  html[data-customer-transition] .connected:not(.merchant-shell) * {
   transition:background-color 550ms ease,color 500ms ease,border-color 550ms ease,box-shadow 550ms ease,transform 160ms ease!important;
  }
+}
+
+/* Server-backed customer controls use the same palette inside preserved screens. */
+.customer-shell {
+ --customer-secondary: #625e62;
+ --customer-link: #b52420;
+ --customer-error: #a52520;
+ --customer-notice: #fff1ee;
+}
+html[data-dark=true] .customer-shell {
+ --customer-secondary: #bdb8bb;
+ --customer-link: #ff918b;
+ --customer-error: #ffaaa4;
+ --customer-notice: #341b1b;
+}
+.connected.customer-shell .connected-adapter {
+ color: var(--app-ink);
+}
+.connected.customer-shell .connected-adapter :is(input:not([type=checkbox],[type=radio]), select, textarea) {
+ width: 100%;
+ min-height: 44px;
+ background: var(--app-surface);
+ border-color: var(--app-line);
+ color: var(--app-ink);
+ font-size: 16px;
+}
+.customer-shell .connected-adapter textarea {resize:vertical}
+.customer-shell .connected-adapter input[type=checkbox] {accent-color:var(--app-accent)}
+.connected.customer-shell [role=alert]:not(.connection-state) {color:var(--customer-error)}
+.customer-shell :is(.connection-state,.faji-card,.faji-outline,.faji-primary) {overflow-wrap:anywhere}
+.customer-shell .customer-booking-notice {
+ margin: 0;
+ max-width: 430px;
+ margin-inline: auto;
+ background: var(--customer-notice);
+ color: var(--customer-link);
+}
+.customer-shell :is(.original-create-event,.original-reservation)[data-original-screen] {
+ background: var(--app-canvas);
+ color: var(--app-ink);
+}
+.customer-shell :is(.original-create-event,.original-reservation)[data-original-screen]
+ :is(section.bg-white,select,button.bg-white:not([aria-pressed=true])) {
+ background: var(--app-surface);
+ color: var(--app-ink);
+ border-color: var(--app-line);
+}
+.customer-shell .original-create-event[data-original-screen] header button svg {color:var(--app-ink)}
+.customer-shell :is(.original-create-event,.original-reservation)[data-original-screen]
+ [class*="text-[#797477]"] {color:var(--customer-secondary)}
+.customer-shell .original-create-event[data-original-screen] .gathering-time {
+ gap: 8px;
+ padding-inline: 0;
+}
+.customer-shell .original-create-event[data-original-screen] .gathering-time button {min-height:44px}
+.customer-shell .original-create-event[data-original-screen] .gathering-date {
+ padding-inline: clamp(8px, 3vw, 16px);
+}
+.customer-shell .original-create-event[data-original-screen] .gathering-date button {min-width:0}
+.customer-shell .original-create-event[data-original-screen] .gathering-date select {min-width:0}
+.customer-shell .customer-event-detail, .customer-shell .customer-event-actions {
+ width: 100%;
+ max-width: 430px;
+}
+@media(min-width:768px) {
+ .customer-shell :is(.customer-event-detail,.customer-event-actions,.customer-booking-notice) {max-width:680px}
+}
+
+.customer-shell.customer-receipt {
+ padding: clamp(12px, 4vw, 36px);
+}
+.customer-receipt > .connection-state {
+ grid-template-columns: minmax(0, 1fr);
+ padding: clamp(16px, 4vw, 32px);
+}
+.customer-receipt .receipt-content {
+ width: 100%;
+ padding: 16px;
+ border-radius: 12px;
+ background: var(--app-canvas);
+ text-align: left;
+ white-space: pre-wrap;
+ overflow-wrap: anywhere;
 }

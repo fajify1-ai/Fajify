@@ -55,14 +55,14 @@ export default function NotificationsScreen({ navigate, liveItems, loading=false
       </div>
 
       <div className="w-full px-5 pb-28 pt-6 md:px-10 lg:px-16">
-        {liveMode && <div className="mx-auto mb-4 flex max-w-[920px] items-center justify-between gap-3">
+        {liveMode && <div className="mx-auto mb-4 flex max-w-[920px] flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1 rounded-[10px] border p-1" role="tablist" aria-label="Notification filter" style={{borderColor:border,background:surface}}>
             {(['all','unread','read'] as const).map(value=><button key={value} type="button" role="tab" aria-selected={filter===value} onClick={()=>setFilter(value)} className="min-h-9 rounded-[7px] px-3 text-xs font-bold" style={{border:'none',background:filter===value?(dark?'#303030':'#ECECEC'):'transparent',color:filter===value?ink:muted}}>{value[0].toUpperCase()+value.slice(1)}</button>)}
           </div>
-          {onReadAll&&<button type="button" onClick={onReadAll} className="min-h-9 px-2 text-xs font-bold" style={{border:'none',background:'transparent',color:ink}}>Mark all as read</button>}
+          {onReadAll&&items.some(item=>!item.read)&&<button type="button" onClick={onReadAll} className="min-h-9 px-2 text-xs font-bold" style={{border:'none',background:'transparent',color:ink}}>Mark all as read</button>}
         </div>}
-        {loading && <div className="rounded-2xl border p-5 text-sm" role="status" aria-live="polite" style={{ background: surface, borderColor: border, color: muted }}>Loading your notifications…</div>}
-        {!loading && error && <div className="rounded-2xl border p-5" role="alert" style={{ background: surface, borderColor: border, color: ink }}>
+        {loading && <div className="mx-auto max-w-[920px] rounded-2xl border p-5 text-sm" role="status" aria-live="polite" style={{ background: surface, borderColor: border, color: muted }}>Loading your notifications…</div>}
+        {!loading && error && <div className="mx-auto max-w-[920px] rounded-2xl border p-5" role="alert" style={{ background: surface, borderColor: border, color: ink }}>
           <p className="m-0 text-sm">{error}</p>
           {onRetry && <button className="faji-outline mt-4" onClick={onRetry}>Try again</button>}
           <a className="faji-outline ml-2 mt-4 inline-block" href="/login">Sign in</a>
@@ -83,8 +83,8 @@ export default function NotificationsScreen({ navigate, liveItems, loading=false
                   <div style={{ width: 36, height: 36, borderRadius: '10px', background: dark ? n.darkBg : n.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     <IconGlyph name={n.icon as IconName} size={20} color={n.color} />
                   </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
+                  <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 4, marginBottom: 4 }}>
                       <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: ink, flex: 1, paddingRight: 8 }}>{n.title}</p>
                       <span style={{ fontSize: 10, color: muted, whiteSpace: 'nowrap' }}>{n.time}</span>
                     </div>

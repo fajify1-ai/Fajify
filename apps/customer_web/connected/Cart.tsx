@@ -178,6 +178,7 @@ export default function Cart({ navigate }: { navigate: NavigateFn }) {
       connected={{
         cart: state,
         busy,
+        showEmpty: !!data && !resource.loading && !resource.error && placed.length===0,
         status: (
           <>
             {placed.map((order) => (

@@ -368,7 +368,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
 
   return (
     <>
-      <p role="note" className="px-5 py-2 text-center text-xs" style={{background:"#FFF1F0",color:"#902621"}}>{connected ? 'Simulated checkout · No real charge' : 'Interactive demo · No payment, order or ride is submitted'}</p>
+      <p role="note" className={`px-5 py-2 text-center text-xs ${connected ? 'customer-booking-notice' : ''}`} style={connected ? undefined : {background:"#FFF1F0",color:"#902621"}}>{connected ? 'Simulated checkout · No real charge' : 'Interactive demo · No payment, order or ride is submitted'}</p>
     <div data-original-screen={connected?true:undefined} className="min-h-screen max-w-[430px] mx-auto font-[family-name:var(--font-ui)]" style={{ background: bg }}>
       {/* Header */}
       <div className="flex items-center sticky top-0 z-10 px-5 pt-14 pb-4" style={{ background: surface, borderBottom: `1px solid ${border}` }}>
@@ -377,7 +377,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
           style={{ background: bg, border: `1px solid ${border}` }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="2.2" strokeLinecap="round"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
-        <h1 className="flex-1 text-center text-[18px] font-black" style={{ color: ink }}>Book your Reservation</h1>
+        <h1 className="flex-1 text-center text-[18px] font-black" style={{ color: ink }}>{connected?.purchaseLabel ? connected.purchaseLabel + " checkout" : "Book your Reservation"}</h1>
         <div className="w-10" />
       </div>
 
@@ -389,10 +389,10 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
 
         {/* Venue name + rating */}
         <div className="mx-5 mt-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[18px] font-black" style={{ color: ink }}>{v.name}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="min-w-0 break-words text-[18px] font-black" style={{ color: ink }}>{v.name}</h2>
             <div className="flex items-center gap-1">
-              {[1,2,3,4,5].map(s => (
+              {(!connected || v.rating != null) && [1,2,3,4,5].map(s => (
                 <svg key={s} width="13" height="13" viewBox="0 0 24 24"
                   fill={s <= Math.round(v.rating??0) ? '#FFC107' : '#E0E0E0'} stroke="none">
                   <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
@@ -449,13 +449,13 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
                     <div className="flex-1 min-w-0">
                       <p className="text-[13px] font-bold truncate" style={{ color: ink }}>{item.name}</p>
                       <p className="text-[11px] truncate" style={{ color: muted }}>{item.desc}</p>
-                      <p className="text-[13px] font-black mt-0.5" style={{ color: connected ? '#C82924' : RED }}>{formatPrice(item.price)}</p>
+                      <p className="text-[13px] font-black mt-0.5" style={{ color: connected ? 'var(--customer-link)' : RED }}>{formatPrice(item.price)}</p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       {qty > 0 && (
                         <button onClick={() => removeItem(item.id)}
                           className="h-7 w-7 rounded-full border-2 flex items-center justify-center font-bold text-[16px]"
-                          style={{ borderColor: RED, color: connected ? '#C82924' : RED }}>−</button>
+                          style={{ borderColor: RED, color: connected ? 'var(--customer-link)' : RED }}>−</button>
                       )}
                       <button onClick={() => addItem(item.id)}
                         className="h-7 w-7 rounded-full flex items-center justify-center font-bold text-[16px] text-white"
@@ -506,14 +506,14 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
               <button
                 aria-label="Increase guests" onClick={() => connected ? connected.onEdit() : setGuests(g => Math.min(20, g + 1))}
                 className="h-7 w-7 rounded-full border-2 flex items-center justify-center text-[16px] font-bold"
-                style={{ borderColor: RED, color: connected ? '#C82924' : RED }}>
+                style={{ borderColor: RED, color: connected ? 'var(--customer-link)' : RED }}>
                 +
               </button>
             </div>
           </div>
 
           <div className="flex justify-end">
-            <button onClick={() => connected ? connected.onEdit() : setCalOpen(true)} className="flex items-center gap-1.5 text-[13px] font-bold" style={{ color: connected ? '#C82924' : RED }}>
+            <button onClick={() => connected ? connected.onEdit() : setCalOpen(true)} className="flex items-center gap-1.5 text-[13px] font-bold" style={{ color: connected ? 'var(--customer-link)' : RED }}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={RED} strokeWidth="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
               Edit date & time
             </button>
@@ -548,7 +548,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
             )}
             <div className="border-t border-dashed mt-1 pt-2 flex justify-between text-[15px] font-black" style={{ borderColor: border }}>
               <span style={{ color: ink }}>Total</span>
-              <span style={{ color: connected ? '#C82924' : RED }}>{formatPrice(total)}</span>
+              <span style={{ color: connected ? 'var(--customer-link)' : RED }}>{formatPrice(total)}</span>
             </div>
           </div>
         </div>
@@ -663,7 +663,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
                   style={{ background: dark ? '#141414' : '#F8F8F8', border: `1px solid ${border}` }}>
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={RED} strokeWidth="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
                   <p className="text-[12px] font-semibold flex-1" style={{ color: ink }}>{SAVED_ADDR}</p>
-                  <button onClick={() => setTAddrMode('new')} className="text-[11px] font-bold shrink-0" style={{ color: connected ? '#C82924' : RED }}>Change</button>
+                  <button onClick={() => setTAddrMode('new')} className="text-[11px] font-bold shrink-0" style={{ color: connected ? 'var(--customer-link)' : RED }}>Change</button>
                 </div>
               ) : (
                 <div className="flex items-center gap-2 rounded-[12px] px-3 py-2.5"
@@ -763,7 +763,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
                 </div>
               </div>
               <button onClick={() => onRide?onRide():setTState('configuring')}
-                className="text-[12px] font-bold shrink-0 ml-2" style={{ color: connected ? '#C82924' : RED }}>
+                className="text-[12px] font-bold shrink-0 ml-2" style={{ color: connected ? 'var(--customer-link)' : RED }}>
                 Edit
               </button>
             </div>
@@ -926,7 +926,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
                       {(row.label === 'Account Number' || row.label === 'Reference') && (
                         <button onClick={() => { navigator.clipboard?.writeText(row.val); setCopiedRef(true); setTimeout(() => setCopiedRef(false), 2000) }}
                           className="text-[10px] font-black rounded-full px-2 py-0.5"
-                          style={{ background: RED + '18', color: connected ? '#C82924' : RED }}>
+                          style={{ background: RED + '18', color: connected ? 'var(--customer-link)' : RED }}>
                           {copiedRef && row.label === 'Reference' ? 'Copied!' : 'Copy'}
                         </button>
                       )}
@@ -979,7 +979,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
                     <div key={bank} className="rounded-[10px] px-3 py-2.5"
                       style={{ background: dark ? '#1A1A1A' : '#FFF', border: `1px solid ${border}` }}>
                       <p className="text-[10px] font-bold uppercase tracking-wider mb-0.5" style={{ color: muted }}>{bank}</p>
-                      <p className="text-[11px] font-black" style={{ color: connected ? '#C82924' : RED }}>{code}</p>
+                      <p className="text-[11px] font-black" style={{ color: connected ? 'var(--customer-link)' : RED }}>{code}</p>
                     </div>
                   ))}
                 </div>
@@ -1104,7 +1104,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
                   <p className="text-[14px] font-black" style={{ color: dark ? '#F0F0F0' : '#1A1A1A' }}>{car.label}</p>
                   <p className="text-[11px]" style={{ color: dark ? '#888' : '#888' }}>{car.sub}</p>
                 </div>
-                <p className="text-[14px] font-black shrink-0" style={{ color: connected ? '#C82924' : RED }}>₦{car.price.toLocaleString('en-NG')}</p>
+                <p className="text-[14px] font-black shrink-0" style={{ color: connected ? 'var(--customer-link)' : RED }}>₦{car.price.toLocaleString('en-NG')}</p>
               </button>
             ))}
           </div>
