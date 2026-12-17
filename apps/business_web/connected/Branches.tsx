@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { platform, useResource } from '@faji/web-ui/client';
 import { LocationPicker, type Coordinates } from '@faji/web-ui/location';
 import type { MerchantRow } from '@faji/web-ui/types';
@@ -9,6 +9,26 @@ type Branch = MerchantRow & {
   location_required?: boolean;
 };
 type Props = { root: string; refresh: () => void };
+
+function ContactEmailField({label,initial}:{label:string;initial?:string}) {
+  const description=useId();
+  const [error,setError]=useState('');
+  return <><label>
+    {label}
+    <input type="email" name="contactEmail" required maxLength={254}
+      pattern="[^\s@]+@[^\s@]+\.[^\s@]+" defaultValue={initial}
+      aria-invalid={error ? true : undefined} aria-describedby={error ? description : undefined}
+      onChange={()=>setError('')}
+      onInvalid={event=>{
+        event.preventDefault();
+        const input=event.currentTarget;
+        setError(input.validity.valueMissing?'Enter a contact email address.':'Enter a complete email address, such as name@example.com.');
+        if(input.form?.querySelector(':invalid')===input)input.focus();
+      }}
+    />
+  </label>
+  {error&&<p id={description} role="alert">{error}</p>}</>;
+}
 export function BranchEditor({ root, refresh }: Props) {
   const [point, setPoint] = useState<Coordinates | null>(null),
     [pending, setPending] = useState(false);
@@ -40,10 +60,7 @@ export function BranchEditor({ root, refresh }: Props) {
         Branch name
         <input name="name" required minLength={2} maxLength={120} />
       </label>
-      <label>
-        Contact email
-        <input type="email" name="contactEmail" required maxLength={254} />
-      </label>
+      <ContactEmailField label="Contact email" />
       <label>
         Address
         <input
@@ -73,6 +90,7 @@ export function BranchEditor({ root, refresh }: Props) {
         value={point}
         onPending={setPending}
         onChange={setPoint}
+        onAddress={setAddress}
         lookup={(input) =>
           platform('business/onboarding/location-search', input)
         }
@@ -220,15 +238,7 @@ export function Branches({
                         defaultValue={b.name}
                       />
                     </label>
-                    <label>
-                      Branch contact email
-                      <input
-                        name="contactEmail"
-                        type="email"
-                        required
-                        defaultValue={b.contact_email}
-                      />
-                    </label>
+                    <ContactEmailField label="Branch contact email" initial={b.contact_email} />
                     <button disabled={busy}>Save changes</button>
                   </form>
                 </details>

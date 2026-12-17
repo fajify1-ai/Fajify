@@ -161,7 +161,7 @@ export default function ServicesView({
                         (t) => t.id==='merchant_delivery'?data.merchant_delivery:t.metric && !data.paused.includes(t.id),
                       ).length
                     }{' '}
-                    of {tools.length} active
+                    of {tools.length} enabled
                   </h2>
                   <small>
                     {data.name || businessName} ·{' '}
@@ -191,15 +191,20 @@ export default function ServicesView({
                         <p>{t.description}</p>
                       </div>
                       {t.metric ? (
-                        <button
-                          type="button"
-                          className="service-switch"
-                          role="switch"
-                          aria-label={t.name}
-                          aria-checked={active}
-                          disabled={!editable || !!busy}
-                          onClick={() => change(t, !active)}
-                        />
+                        <div className="service-toggle">
+                          <span className="service-status">
+                            {active ? 'Enabled' : t.id === 'merchant_delivery' ? 'Disabled' : 'Paused'}
+                          </span>
+                          <button
+                            type="button"
+                            className="service-switch"
+                            role="switch"
+                            aria-label={t.name}
+                            aria-checked={active}
+                            disabled={!editable || !!busy}
+                            onClick={() => change(t, !active)}
+                          />
+                        </div>
                       ) : (
                         <span className="service-status">
                           {active ? 'Requested' : 'By request'}

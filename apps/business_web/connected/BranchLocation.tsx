@@ -19,6 +19,7 @@ function LocationForm({path,data,reload}:{path:string;data:BranchView;reload:()=
  const [point,setPoint]=useState<Coordinates|null>(()=>isCoordinate(data.proposal?.proposed)?data.proposal.proposed:isCoordinate(data.approved as Location)?data.approved as Location:null);
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const proposal=data.proposal,initial=proposal?.proposed??(data.history[0]?.status==="rejected"?data.history[0].proposed:data.approved);
+ const [address,setAddress]=useState(initial.address??'');
  async function save(form:HTMLFormElement,submit:boolean){
   if(!point||pending){setMessage('Confirm the location pin first.');return;}
   setBusy(true);setMessage('');
@@ -34,18 +35,22 @@ function LocationForm({path,data,reload}:{path:string;data:BranchView;reload:()=
   finally{setBusy(false);}
  }
  const approved=data.approved as Location;
- return <section className="faji-card">
+ const hasCurrentLocation=Boolean(approved.address?.trim())||isCoordinate(approved);
+ return <section className="faji-card branch-location-review">
   <h2>Branch location</h2>
-  <p>Current address: {approved.address||'Address unavailable'}</p>
+  {hasCurrentLocation&&<p>Current address: {approved.address||'Address unavailable'}</p>}
+  {proposal?.status==='pending'&&!hasCurrentLocation&&<p>Proposed address: {proposal.proposed.address}</p>}
   {isCoordinate(approved)&&<LocationMap pins={[{id:'approved',name:'Current location',...approved}]}/>}
-  {proposal?.status==='pending'?<p role="status">Location change awaiting review. The current location remains in effect.</p>:
+  {proposal?.status==='pending'?<p role="status">{hasCurrentLocation
+    ? 'Location change awaiting review. The current location remains in effect.'
+    : 'This branch’s first location is awaiting review. The branch will become active after approval.'}</p>:
    <form className="faji-stack" onSubmit={event=>{event.preventDefault();void save(event.currentTarget,(event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='submit');}}>
     <h3>Propose a location</h3>
-    <label>Address<input name="address" required maxLength={1000} defaultValue={initial.address??''}/></label>
+    <label>Address<input name="address" required maxLength={1000} value={address} onChange={event=>setAddress(event.target.value)}/></label>
     <label>City<input name="city" required maxLength={120} defaultValue={initial.city??''}/></label>
     <label>LGA / Area<input name="area" required maxLength={120} defaultValue={initial.area??''}/></label>
     <label>Closest landmark<input name="landmark" maxLength={300} defaultValue={initial.landmark??''}/></label>
-    <LocationPicker address={initial.address} onPending={setPending} value={point} onChange={setPoint} lookup={input=>platform('business/onboarding/location-search',input)}/>
+    <LocationPicker address={address} onPending={setPending} value={point} onChange={setPoint} onAddress={setAddress} lookup={input=>platform('business/onboarding/location-search',input)}/>
     <div className="flex flex-wrap gap-2">
      <button className="faji-outline" type="submit" disabled={busy||!point||pending}>Save draft</button>
      <button className="faji-primary" type="submit" value="submit" disabled={busy||!point||pending}>Submit for review</button>

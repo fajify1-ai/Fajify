@@ -9,7 +9,7 @@ export type BusinessEvidence={file:File;documentType:string};
 export type BusinessSubmission={businessName:string;evidence?:BusinessEvidence[]};
 type Props = { submissionError?:string; light?:boolean; onComplete: (draft?: BusinessSubmission) => void | Promise<void>; onBack: () => void; connected?: boolean; submitting?: boolean; initialDraft?: OnboardingDraft; correction?:boolean; onDraftChange?: (draft:OnboardingDraft)=>void }
 
-const AMBER = '#F59E0B'
+const RED = '#CE2823'
 
 const CATEGORIES = [
   { id: 'restaurant', emoji: '🍽', label: 'Restaurant / Bar',       sub: 'Dine-in, takeout, cocktail bar' },
@@ -72,7 +72,7 @@ function StepHeader({ step, s, onPrev }: { step: number; s: S; onPrev: () => voi
         <div className="flex-1 h-1.5 rounded-full overflow-hidden"
           style={{ background: s.dark ? '#222' : '#E8E8E8' }}>
           <div className="h-full rounded-full transition-all duration-300"
-            style={{ width: `${(step / TOTAL_STEPS) * 100}%`, background: step===7?"#ef4038":AMBER }} />
+            style={{ width: `${(step / TOTAL_STEPS) * 100}%`, background: RED }} />
         </div>
         <span className="text-[11px] font-black shrink-0" style={{ color: s.muted }}>
           {step}/{TOTAL_STEPS}
@@ -84,9 +84,9 @@ function StepHeader({ step, s, onPrev }: { step: number; s: S; onPrev: () => voi
 
 // ── Field — module-level so inputs keep focus across re-renders ───────────────
 
-function Field({ label, value, onChange, placeholder, type = 'text', s }: {
+function Field({ label, value, onChange, placeholder, type = 'text', descriptionId, s }: {
   label: string; value: string; onChange: (v: string) => void
-  placeholder?: string; type?: string; s: S
+  placeholder?: string; type?: string; descriptionId?: string; s: S
 }) {
   return (
     <div>
@@ -94,7 +94,7 @@ function Field({ label, value, onChange, placeholder, type = 'text', s }: {
         {label}
       </p>
       <input
-        aria-label={label} type={type} value={value} placeholder={placeholder}
+        aria-label={label} aria-describedby={descriptionId} type={type} value={value} placeholder={placeholder}
         onChange={e => onChange(e.target.value)}
         className="w-full rounded-[14px] px-4 py-3.5 text-[14px] font-medium outline-none border"
         style={{ background: s.inputBg, borderColor: s.border, color: s.ink }}
@@ -111,7 +111,7 @@ function Cta({ label, action, disabled, bg, connected = false }: { label: string
       style={{ background: bg }}>
       <button onClick={action} disabled={disabled}
         className="w-full rounded-[18px] py-4 text-[15px] font-black text-white transition-opacity"
-        style={{ background:connected?(disabled?'#65656c':'#ce2823'):AMBER,color:'#fff',opacity:disabled&&!connected?0.35:1 }}>
+        style={{ background:connected?(disabled?'#65656c':'#ce2823'):RED,color:'#fff',opacity:disabled&&!connected?0.35:1 }}>
         {label}
       </button>
     </div>
@@ -140,6 +140,12 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
   const [idType, setIdType] = useState(String(fields.idType??''))
   const [idFile, setIdFile] = useState<File|null>(null)
   const [photos, setPhotos] = useState<File[]>([])
+  const [photoPreviews, setPhotoPreviews] = useState<string[]>([])
+  useEffect(()=>{
+    const urls=photos.map(file=>URL.createObjectURL(file))
+    setPhotoPreviews(urls)
+    return ()=>urls.forEach(url=>URL.revokeObjectURL(url))
+  },[photos])
   const [fileError, setFileError] = useState('')
   const [reading,setReading]=useState(false)
   const readingRef=useRef(false)
@@ -188,11 +194,14 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
   const toggleService = (id: string) =>
     setServices(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
 
+  const phoneValid=/^(?:0[1-9]\d{9}|\+234[1-9]\d{9}|\+(?!234)[1-9]\d{7,14})$/.test(phone.replace(/[\s()-]/g,''))
+  const phoneHint='Enter 11 digits starting with 0, or +234 followed by 10 digits. For other countries, include the country code.'
+
   const canAdvance = (current = step) => {
     if (current === 1) return !!category
     if (current === 2) return services.length > 0
     if (current === 3) return !!scale
-    if (current === 4) return fullName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && /^[+()\d\s-]{7,30}$/.test(phone.trim())
+    if (current === 4) return fullName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && phoneValid && phone.trim().length <= 30
     if (current === 5) return bizName.trim().length >= 2 && bizName.trim().length <= 120 && !!bizAddr.trim()
     if (current === 6) return !reading && !fileError && (correction ? (!idFile || !!idType) : !!(idType && idFile && photos.length))
     if (current === 7 && connected&&(!point||pendingPin)) return false
@@ -225,8 +234,8 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
           <button key={c.id} onClick={() => setCategory(c.id)}
             className="rounded-[20px] p-4 text-left transition-all"
             style={{
-              background: category === c.id ? AMBER + '15' : s.surface,
-              border: `2px solid ${category === c.id ? AMBER : s.border}`,
+              background: category === c.id ? RED + '15' : s.surface,
+              border: `2px solid ${category === c.id ? RED : s.border}`,
             }}>
             <p className="text-[28px] mb-2">{c.emoji}</p>
             <p className="text-[13px] font-black leading-tight" style={{ color: s.ink }}>{c.label}</p>
@@ -254,13 +263,13 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
             <button key={svc.id} onClick={() => toggleService(svc.id)}
               className="flex items-center gap-4 rounded-[16px] px-4 py-4 text-left transition-all"
               style={{
-                background: active ? AMBER + '12' : s.surface,
-                border: `1.5px solid ${active ? AMBER : s.border}`,
+                background: active ? RED + '12' : s.surface,
+                border: `1.5px solid ${active ? RED : s.border}`,
               }}>
               <div className="h-5 w-5 rounded-[6px] flex items-center justify-center shrink-0 transition-all"
                 style={{
-                  background: active ? AMBER : (s.dark ? '#2A2A2A' : '#EEEEEE'),
-                  border: `1.5px solid ${active ? AMBER : s.border}`,
+                  background: active ? RED : (s.dark ? '#2A2A2A' : '#EEEEEE'),
+                  border: `1.5px solid ${active ? RED : s.border}`,
                 }}>
                 {active && (
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5">
@@ -291,16 +300,16 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
           <button key={sc.id} onClick={() => setScale(sc.id)}
             className="flex items-center gap-4 rounded-[20px] px-5 py-4 text-left transition-all"
             style={{
-              background: scale === sc.id ? AMBER + '12' : s.surface,
-              border: `2px solid ${scale === sc.id ? AMBER : s.border}`,
+              background: scale === sc.id ? RED + '12' : s.surface,
+              border: `2px solid ${scale === sc.id ? RED : s.border}`,
             }}>
             <p className="text-[28px]">{sc.emoji}</p>
             <div className="flex-1">
-              <p className="text-[15px] font-black" style={{ color: scale === sc.id ? (connected ? (dark ? '#FBBF24' : '#8C5200') : AMBER) : s.ink }}>{sc.label}</p>
+              <p className="text-[15px] font-black" style={{ color: scale === sc.id ? (connected ? (dark ? '#FF9690' : '#AC211D') : RED) : s.ink }}>{sc.label}</p>
               <p className="text-[12px] mt-0.5" style={{ color: s.muted }}>{sc.sub}</p>
             </div>
             {scale === sc.id && (
-              <div className="h-6 w-6 rounded-full flex items-center justify-center" style={{ background: AMBER }}>
+              <div className="h-6 w-6 rounded-full flex items-center justify-center" style={{ background: RED }}>
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5">
                   <polyline points="20 6 9 17 4 12"/>
                 </svg>
@@ -325,7 +334,10 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
       <div className="px-5 pb-8 flex flex-col gap-3.5">
         <Field label="Full Name"     value={fullName} onChange={setFullName} placeholder="Ada Okafor"          s={s} />
         <Field label="Email Address" value={email}    onChange={setEmail}    placeholder="ada@business.com" type="email" s={s} />
-        <Field label="Phone Number"  value={phone}    onChange={setPhone}    placeholder="+234 801 234 5678" type="tel"   s={s} />
+        <div>
+          <Field label="Phone Number" value={phone} onChange={setPhone} placeholder="+234 801 234 5678" type="tel" descriptionId="business-phone-format" s={s} />
+          <p id="business-phone-format" className="mt-1 text-xs" style={{color:s.muted}}>{phoneHint}</p>
+        </div>
 
       </div>
       <Cta connected={connected} label="Continue" action={next} disabled={!canAdvance()} bg={s.bg} />
@@ -350,10 +362,10 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
             Category (from earlier)
           </p>
           <div className="rounded-[14px] px-4 py-3.5 flex items-center gap-3"
-            style={{ background: AMBER + '12', border: `1.5px solid ${AMBER}40` }}>
+            style={{ background: RED + '12', border: `1.5px solid ${RED}40` }}>
             <p className="text-[22px]">{CATEGORIES.find(c => c.id === category)?.emoji}</p>
             <div>
-              <p className="text-[14px] font-black" style={{ color: connected ? (s.dark ? '#FBBF24' : '#8C5200') : AMBER }}>
+              <p className="text-[14px] font-black" style={{ color: connected ? (s.dark ? '#FF9690' : '#AC211D') : RED }}>
                 {CATEGORIES.find(c => c.id === category)?.label}
               </p>
               <button onClick={() => setStep(1)} className="text-[11px] font-medium" style={{ color: s.muted }}>
@@ -378,7 +390,7 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
       <div className="px-5 pb-5 flex flex-col gap-4">
         <fieldset className="flex flex-col gap-2">
           <legend className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{color:s.muted}}>ID Type</legend>
-          {ID_TYPES.map(t=><label key={t.value} className="evidence-choice rounded-[14px] px-4 py-3.5" style={{display:'flex',flexDirection:'row',alignItems:'center',gap:12,background:idType===t.value?AMBER+'12':s.surface,border:`1.5px solid ${idType===t.value?AMBER:s.border}`,color:s.ink}}><input type="radio" disabled={reading} name="business-evidence-type" checked={idType===t.value} style={{appearance:'none',width:20,height:20,minHeight:20,flex:'0 0 20px',margin:0,padding:0,borderRadius:'50%',border:`2px solid ${idType===t.value?AMBER:s.muted}`,background:idType===t.value?`radial-gradient(circle, ${AMBER} 0 44%, transparent 48%)`:'transparent'}} onChange={()=>{setIdType(t.value);setIdFile(null);setFileError('')}}/><span className="text-[13px] font-semibold">{t.label}</span></label>)}
+          {ID_TYPES.map(t=><label key={t.value} className="evidence-choice rounded-[14px] px-4 py-3.5" style={{display:'flex',flexDirection:'row',alignItems:'center',gap:12,background:idType===t.value?RED+'12':s.surface,border:`1.5px solid ${idType===t.value?RED:s.border}`,color:s.ink}}><input type="radio" disabled={reading} name="business-evidence-type" checked={idType===t.value} style={{appearance:'none',width:20,height:20,minHeight:20,flex:'0 0 20px',margin:0,padding:0,borderRadius:'50%',border:`2px solid ${idType===t.value?RED:s.muted}`,background:idType===t.value?`radial-gradient(circle, ${RED} 0 44%, transparent 48%)`:'transparent'}} onChange={()=>{setIdType(t.value);setIdFile(null);setFileError('')}}/><span className="text-[13px] font-semibold">{t.label}</span></label>)}
         </fieldset>
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{color:s.muted}}>Upload ID document</p>
@@ -397,8 +409,14 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
             <span className="text-[13px] font-semibold" style={{color:photos.length?'#22C55E':s.ink}}>{photos.length?`${photos.length} photo(s) selected`:'Choose business photos'}</span>
             <span className="text-[11px]" style={{color:s.muted}}>Clear photos showcasing your business</span>
             <span className="text-[11px]" style={{color:s.muted}}>JPEG or PNG · up to 5 photos, 5 MB each</span>
-            {photos.map((file,index)=><span key={index} className="break-all text-xs">{file.name}</span>)}
           </label>
+          {photoPreviews.length>0&&<ul className="mt-3 flex flex-wrap gap-3" aria-label="Selected business photos">
+            {photos.map((file,index)=>photoPreviews[index]&&<li key={photoPreviews[index]} className="w-24">
+              {/* Blob URLs preview local files before they are uploaded. */}
+              <img src={photoPreviews[index]} alt="" className="h-20 w-24 rounded-lg object-cover"/>
+              <span className="block break-words text-xs">{file.name}</span>
+            </li>)}
+          </ul>}
         </div>
         {reading&&<p role="status">Checking selected files…</p>}
         {fileError&&<p role="alert" className="text-sm" style={{color:s.ink}}>{fileError}</p>}
@@ -418,7 +436,7 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
         <p className="text-[13px]" style={{ color: s.muted }}>Confirm the pin for your first branch. Customers nearby can find you after verification.</p>
       </div>
       <div className="px-5 pb-5 flex flex-col gap-4">
-        {connected&&<LocationPicker address={bizAddr} onPending={setPendingPin} value={point} onChange={setPoint} lookup={input=>platform('business/onboarding/location-search',input)}/>}
+        {connected&&<LocationPicker address={bizAddr} onPending={setPendingPin} value={point} onChange={setPoint} onAddress={setBizAddr} lookup={input=>platform('business/onboarding/location-search',input)}/>}
         <Field label="City" value={city} onChange={setCity} placeholder="City or town" s={s} />
         <Field label="LGA / Area"        value={lga}      onChange={setLga}      placeholder="e.g. Victoria Island, Lekki Phase 1" s={s} />
         <Field label="Closest Landmark"  value={landmark} onChange={setLandmark} placeholder="e.g. Near Eko Hotel"                 s={s} />
@@ -457,7 +475,7 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
               <p className="text-[13px] font-semibold leading-snug" style={{ color: s.ink }}>{row.content}</p>
             </div>
             <button onClick={() => setStep(row.step)}
-              className="text-[11px] font-black shrink-0 mt-0.5" style={{ color: connected ? (s.dark ? '#FBBF24' : '#8C5200') : AMBER }}>
+              className="text-[11px] font-black shrink-0 mt-0.5" style={{ color: connected ? (s.dark ? '#FF9690' : '#AC211D') : RED }}>
               Edit
             </button>
           </div>
@@ -471,7 +489,7 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
         {submissionError&&<p role="alert" className="onboarding-error">{submissionError}</p>}
         <button disabled={submitting} onClick={() => {if(connected){for(let current=1;current<8;current++){if(!canAdvance(current)){setStep(current);return;}}}void onComplete({businessName:bizName,evidence});}}
           className="w-full rounded-[18px] py-4 text-[15px] font-black text-white"
-          style={{ background: AMBER, color:connected ? '#1A1A1A' : '#fff', boxShadow: '0 8px 32px rgba(245,158,11,0.3)' }}>
+          style={{ background: RED, color:'#fff', opacity:submitting?0.65:1, boxShadow:'0 8px 32px rgba(206,40,35,0.22)' }}>
           {submitting ? 'Submitting…' : 'Submit Application'}
         </button>
 

@@ -16,7 +16,7 @@ function MapPanel({pins,center,onPick,onSelect,focus}:MapProps){
   const timeout=setTimeout(()=>setTimedOut(true),12_000);
   return ()=>clearTimeout(timeout);
  },[status]);
- if(status===APILoadingStatus.FAILED||status===APILoadingStatus.AUTH_FAILURE)return <p role="alert">Google Maps could not load. Check the connection and reload the page.</p>;
+ if(status===APILoadingStatus.FAILED||status===APILoadingStatus.AUTH_FAILURE)return <p className="location-map-error" role="alert">Google Maps could not load. {onPick ? 'Use device location or enter coordinates to place the pin.' : 'Check your connection and reload the page.'}</p>;
  if(status!==APILoadingStatus.LOADED)return timedOut?<p role="status">The map is taking longer than expected. You can continue without it.</p>:<p role="status">Loading map…</p>;
  const start=isCoordinate(center)?center:pins[0];
  return <>

@@ -13,16 +13,17 @@ const names = ['Shiro Lagos', 'Shiro Market', 'Shiro Beauty'];
 const statuses = ['approved', 'approved', 'pending'];
 const memberships = () =>
   names.slice(0, count).map((name, i) => ({
-    resourceId: 'biz' + i,
+    resourceId: i===1&&submissions ? onboardingId : 'biz' + i,
     role,
     status: statuses[i],
     resourceType: 'business',
   }));
-let uploads = 0;
+let uploads = 0, submissions = 0, branchPending = false, archived = false;
+const onboardingId = '39b54390-c615-4ab0-85d9-0b925742e013';
 const api = createServer((req, res) => {
   const path = req.url.split('?')[0],
-    i = Number(path.match(/biz(\d)/)?.[1] ?? 0);
-  const id = 'biz' + i;
+    i = path.includes(onboardingId) ? 1 : Number(path.match(/biz(\d)/)?.[1] ?? 0);
+  const id = i===1&&submissions ? onboardingId : 'biz' + i;
   let body = [];
   if (path.endsWith('/auth/me'))
     body = {
@@ -33,7 +34,7 @@ const api = createServer((req, res) => {
     };
   if (path.endsWith('/workspace'))
     body = { id, display_name: names[i], status: statuses[i] };
-  if (path.endsWith('/branches/located')) { locations++; body={id:id+'1'}; }
+  if (path.endsWith('/branches/located')) { locations++; branchPending=true; body={id:id+'1'}; }
   if (path.endsWith('/branches')) {
     body = ['Victoria Island', 'Lekki']
       .slice(0, i === 0 ? locations : i === 1 ? 1 : 0)
@@ -41,16 +42,26 @@ const api = createServer((req, res) => {
         id: id + n,
         name,
         business_id: id,
-        active: true,
-        address: name + ', Lagos',
+        active: !(i===0&&n===1&&branchPending),
+        location_required: i===0&&n===1&&branchPending,
+        address: i===0&&n===1&&branchPending ? null : name + ', Lagos',
       }));
     if (req.method === 'POST') {
       locations++;
       body = { id: id + '1' };
     }
   }
-  if (path.endsWith('/location'))
-    body = { approved: {}, proposal: null, history: [] };
+  if (path.endsWith('/location')) {
+    const proposal = {id:'pending-location',revision:1,status:'pending',proposed:{address:'Lekki, Lagos'}};
+    body = { approved: {}, proposal, history: [proposal] };
+  }
+  if (path.endsWith('/catalogue') && process.env.WEB_QA_ONLY==='1')
+    body = archived ? [] : [{id:'fixture-menu',name:'Fixture meal',kind:'product',menu_category:'Mains',price_minor:'10000',published:false}];
+  if (path.endsWith('/media')) body = {data:{items:[]}};
+  if (path.endsWith('/catalogue/fixture-menu') && req.method==='PATCH') {
+    archived = true;
+    body = {id:'fixture-menu',active:false,published:false};
+  }
   if (path.endsWith('/overview'))
     body = {
       branches: locations,
@@ -72,10 +83,11 @@ const api = createServer((req, res) => {
   if (path.endsWith('/availability')) body = [{ id: 'fixture-slot', catalogue_id: 'fixture-service', starts_at: new Date(Date.now()+86400000).toISOString(), ends_at: new Date(Date.now()+90000000).toISOString(), active: true, capacity: 12, reserved: 8 }];
   if (path.endsWith('/onboarding') && req.method === 'POST') {
     count = 2;
+    submissions++;
     statuses[1] = 'pending';
-    body = { id: 'biz1' };
+    body = { id: onboardingId };
   }
-  if (path.endsWith('/biz1/verification-documents') && req.method === 'POST') {
+  if (path.endsWith('/'+onboardingId+'/verification-documents') && req.method === 'POST') {
     uploads++;
     body = { data: {} };
   }
@@ -190,7 +202,23 @@ async function reservationRegression() {
   }
 }
 try {
-  if (process.env.WEB_RESERVATION_ONLY === '1') {
+  if (process.env.WEB_QA_ONLY === '1') {
+    await load();
+    await click('Menu');
+    await page.reload();
+    await page.getByRole('heading',{name:'Menu',exact:true}).waitFor();
+    await click('Fixture meal');
+    await page.getByLabel('Price (NGN)',{exact:true}).fill('-1');
+    await click('Save Item');
+    await page.getByRole('alert').filter({hasText:'Enter zero or a positive price'}).waitFor();
+    await click('Archive item');
+    await click('Cancel');
+    await click('Archive item');
+    await click('Confirm archive');
+    await wait('Fixture meal archived.');
+    await page.getByText('No menu items yet.',{exact:true}).waitFor();
+    console.log('PASS menu refresh and confirmed archival');
+  } else if (process.env.WEB_RESERVATION_ONLY === '1') {
     count = 1;
     locations = 2;
     for (const width of [320,390,768,1280]) {
@@ -350,9 +378,26 @@ try {
   const create=page.getByText('Create branch and submit location',{exact:true});
   assert.ok(await create.isDisabled());
   await page.getByText('Confirm location',{exact:true}).click();
+  const email=page.getByLabel('Contact email',{exact:true});
+  await email.fill('name@gmail');
+  await create.click();
+  await page.getByRole('alert').filter({hasText:'Enter a complete email address'}).waitFor();
+  await email.fill('test@example.test');
   await create.click();
   await page.getByRole('heading',{name:'Lekki',exact:true}).first().waitFor();
-  await state(false, true);
+  await state(false, false);
+  for(const [mode,background] of [['Dark','rgb(27, 27, 29)'],['Light','rgb(255, 255, 255)']]){
+    await click('My account');
+    await page.getByRole('button',{name:new RegExp(mode+' mode')}).click();
+    await page.goto(origin+'/dashboard?tab=Branches');
+    await wait('Review location status');
+    await page.getByText('Review location status',{exact:true}).click();
+    const review=page.locator('.branch-location-review');
+    await review.getByRole('status').filter({hasText:'first location is awaiting review'}).waitFor();
+    assert.equal(await review.getByText(/Current address/).count(),0);
+    assert.equal(await review.evaluate(el=>getComputedStyle(el).backgroundColor),background);
+  }
+  branchPending=false;
   await click('Business Management');
   await page.getByText(/Register another business/).click();
   const image = {
@@ -383,6 +428,11 @@ try {
   await click('Submit Application');
   await button('Switch business').waitFor();
   assert.equal(uploads, 2);
+  await page.getByRole('heading',{name:'Notifications',exact:true}).waitFor();
+  await page.goBack();
+  await page.getByRole('heading',{name:'Business Management',exact:true}).waitFor();
+  assert.equal(await button('Submit Application').count(),0);
+  assert.equal(submissions,1);
   await click('Business Management');
   await wait('Under review');
   statuses[1] = 'rejected';

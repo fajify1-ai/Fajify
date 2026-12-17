@@ -77,3 +77,34 @@ test('dedicated web auth proxies reject another audience and scope session retri
  const session=new NextRequest('https://app.example.test/api/auth/get-session');
  assert.equal((await proxyAuth(session,'admin')).status,200);
 });
+
+test('Business and Rider auth proxies accept their own origin and issue host-only cookies',async()=>{
+ setup();
+ process.env.NODE_ENV='production';
+ process.env.FAJI_API_URL='https://api.fajify.com';
+ const business='https://business.fajify.com', rider='https://ride.fajify.com';
+ for(const [host,other] of [[business,rider],[rider,business]]){
+  process.env.FAJI_WEB_ORIGIN=host;
+  let requests=0;
+  globalThis.fetch=async(_input,init)=>{
+   requests++;
+   assert.equal(new Headers(init?.headers).get('origin'),host);
+   return Response.json({user:{id:'fixture'}},{headers:{
+    'set-cookie':'__Secure-better-auth.session_token=fixture; Path=/; HttpOnly; Secure; SameSite=Lax',
+   }});
+  };
+  const signIn=(origin:string)=>new NextRequest(host+'/api/auth/sign-in/email',{
+   method:'POST',headers:{origin,'content-type':'application/json'},body:'{}',
+  });
+  const audience=host===business?'business':undefined;
+  assert.equal((await proxyAuth(signIn(other),audience)).status,403);
+  assert.equal(requests,0);
+  const response=await proxyAuth(signIn(host),audience);
+  assert.equal(response.status,200);
+  assert.equal(requests,1);
+  const cookies=response.headers.getSetCookie();
+  assert.equal(cookies.length,1);
+  assert.match(cookies[0],/; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
+  assert.doesNotMatch(cookies[0],/;\s*domain=/i);
+ }
+});

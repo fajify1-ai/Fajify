@@ -31,7 +31,15 @@ import {AccountVerification,ApplicationRecovery} from './ApplicationRecovery';
 import BusinessNotifications,{NotificationBell,useUnreadNotifications,type BusinessNotice} from './BusinessNotifications';
 import {ExperienceSettings as ExperienceEditor,SlotControls,Reports,MerchantTools} from './Features';
 
-type Tab='My account'|'Identity verification'|'Personal profile'|'Business Management'|'Switch business'|'Select branch'|'Add branch'|'Home'|'Reservations'|'Orders'|'Menu'|'Services'|'Settings'|'Finance'|'Location'|'Branches'|'Profile'|'Gallery'|'Staff'|'Hours'|'Packages'|'Reports'|'Notifications'|'Support'|'QR'|'Verification';
+const tabs=['My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch','Home','Reservations','Orders','Menu','Services','Settings','Finance','Location','Branches','Profile','Gallery','Staff','Hours','Packages','Reports','Notifications','Support','QR','Verification'] as const;
+type Tab=(typeof tabs)[number];
+
+function replaceDashboardLocation(tab:Tab,hash=''){
+ const url=new URL(location.href);
+ url.searchParams.set('tab',tab);
+ url.hash=hash;
+ history.replaceState(history.state,'',url);
+}
 export default function BusinessClient({identity:initial,experienceHref,initialTab='Home'}:{identity:Identity;experienceHref?:string;initialTab?:Tab}){
  const {ready,identity,memberships,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
  const notificationCount=useUnreadNotifications(identity.subject);
@@ -50,22 +58,28 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  const [correction,setCorrection]=useState<string|null>(null);
  useEffect(()=>{
   const restore=()=>{
-   if(location.hash==='#business-management'){setTab('Business Management');history.replaceState(null,'',location.pathname+location.search);}
+   const route=new URL(location.href);
+   const savedTab=tabs.find(value=>value===route.searchParams.get('tab'));
+   setTab(savedTab??initialTab);
+   if(route.hash==='#business-management'){
+    setTab('Business Management');
+    replaceDashboardLocation('Business Management');
+   }
    const target=location.hash.match(/^#onboarding\/([a-f0-9-]{36})$/i)?.[1]??null;
    setCorrection(target);
    setRegister(location.hash==='#onboarding'||target!==null);
    const notificationTarget=location.hash.match(/^#notifications\/([a-f0-9-]{36})$/i)?.[1];
-   if(notificationTarget){if(initial.memberships?.some(value=>value.resourceId===notificationTarget))setBusinessId(notificationTarget);setBranchId('');setTab('Notifications');history.replaceState(null,'',location.pathname+location.search);}
+   if(notificationTarget){if(initial.memberships?.some(value=>value.resourceId===notificationTarget))setBusinessId(notificationTarget);setBranchId('');setTab('Notifications');replaceDashboardLocation('Notifications');}
   };
   window.addEventListener('hashchange',restore);
   restore();
   return()=>window.removeEventListener('hashchange',restore);
- },[initial.memberships]);
+ },[initial.memberships,initialTab]);
  const editApplication=(id:string)=>{location.hash=`#onboarding/${id}`;};
- const closeRegistration=()=>{location.hash='';setRegister(false);setCorrection(null);};
+ const closeRegistration=()=>{replaceDashboardLocation(tab);setRegister(false);setCorrection(null);};
  const [requestError,setRequestError]=useState('');
  useEffect(()=>{setRequestError('');},[register,correction]);
- const chooseTab=(value:Tab)=>{setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Reservations')catalogue.reload();if(value==='Reservations')slots.reload();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'){overview.reload();finance.reload();slots.reload();}};
+ const chooseTab=(value:Tab)=>{replaceDashboardLocation(value);setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Reservations')catalogue.reload();if(value==='Reservations')slots.reload();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'){overview.reload();finance.reload();slots.reload();}};
  const reviewNotification=(row:BusinessNotice)=>{
   if(row.businessId&&!memberships.some(value=>value.resourceId===row.businessId)){chooseTab('Business Management');return;}
   if(row.businessId){setBusinessId(row.businessId);setBranchId('');}
@@ -85,7 +99,9 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
     await journey(`business/onboarding/${application}/verification-documents`,payload);
    }
    if(correction)await platform(`business/onboarding/${correction}/resubmit`,{draftRevision:draft?.draftRevision});
-   location.hash=`#notifications/${application}`;window.location.reload();
+   // Replace the wizard entry so browser Back returns to the page that opened onboarding.
+   replaceDashboardLocation('Notifications',`#notifications/${application}`);
+   window.location.reload();
   }catch(e){setRequestError(e instanceof Error?e.message:'Application or evidence upload unavailable. Retry submission or complete the evidence in Verification.');}finally{setSubmitting(false);}
  }
  if(!ready)return <BusinessPageLoading/>;
@@ -113,7 +129,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  </header>
  <div className={detail?"content venue-settings":"content"} key={special&&tab!=='Settings'?tab:businessId+':'+selectedBranch+':'+member?.role}><State error={memberships.length?business.error||branches.error:''} loading={Boolean(tab!=='Home'&&memberships.length&&(business.loading||branches.loading))} retry={()=>{business.reload();branches.reload();}}/>
  <nav className="merchant-nav" aria-label="Merchant navigation">{(['Home','Reservations','Orders','Menu','Services'] as Tab[]).map(value=><button key={value} aria-current={tab===value?'page':undefined} onClick={()=>chooseTab(value)}><NavIcon id={value==='Home'?'overview':value==='Reservations'?'tab2':value==='Orders'?'tab3':value==='Menu'?'tab4':'services'} active={tab===value} color={tab===value?'#D92D27':'#777'}/>{value}</button>)}</nav>
- <div className="merchant-page-heading"><div>{detail&&<small className="venue-title">{businessName}</small>}<h1>{(special||detail)&&<button className="workspace-back" aria-label="Back" onClick={()=>chooseTab(tab==='QR'?'Reservations':tab==='Add branch'?'Branches':detail||tab==='Branches'?'Settings':tab==='Settings'?'Business Management':['Identity verification','Personal profile','Support'].includes(tab)?'My account':'Home')}>←</button>}{tab==='Support'?'Help & Support':tab==='Settings'?'Business settings':tab==='Home'?'Dashboard':titles[tab]??tab}</h1>{tab==='Services'&&<p>Choose which fajify tools your business uses</p>}{tab==='Menu'&&<p>Additional availability & ticket inventory and pricing</p>}{tab==='Orders'&&<p>Track every order from new to completed</p>}{tab==='Reservations'&&<p>Review and manage guest bookings</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat('en-NG',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</p>}</div></div>
+ <div className="merchant-page-heading"><div>{detail&&<small className="venue-title">{businessName}</small>}<h1>{(special||detail)&&<button className="workspace-back" aria-label="Back" onClick={()=>chooseTab(tab==='QR'?'Reservations':tab==='Add branch'?'Branches':detail||tab==='Branches'?'Settings':tab==='Settings'?'Business Management':['Identity verification','Personal profile','Support'].includes(tab)?'My account':'Home')}>←</button>}{tab==='Support'?'Help & Support':tab==='Settings'?'Business settings':tab==='Home'?'Dashboard':titles[tab]??tab}</h1>{tab==='Services'&&<p>Choose which fajify tools your business uses</p>}{tab==='Menu'&&<p>Manage menu items and pricing</p>}{tab==='Orders'&&<p>Track every order from new to completed</p>}{tab==='Reservations'&&<p>Review and manage guest bookings</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat('en-NG',{weekday:'long',day:'numeric',month:'long'}).format(new Date())}</p>}</div></div>
 
  {tab==='Notifications'&&<BusinessNotifications key={identity.subject} onRead={()=>void notificationCount.refresh()} onReview={reviewNotification}/>}
  {tab==='Settings'&&business.data&&member&&<BusinessOptions key={businessId} id={businessId} name={businessName} owner={isOwner} manage={canManage} branch={!!selectedBranch} open={chooseTab}/>}
@@ -161,4 +177,28 @@ function MutationForm({title,children,submit}:{title:string;children:React.React
 }
 
 
-function SlotEditor({branch,items,refresh}:{branch:string;items:MerchantRow[];refresh:()=>void}){return <MutationForm title="One-off service or package" submit={async form=>{await platform(`${branch}/availability`,{catalogueId:String(form.get('catalogueId')),startsAt:new Date(String(form.get('start'))+'+01:00').toISOString(),endsAt:new Date(String(form.get('end'))+'+01:00').toISOString(),capacity:Number(form.get('capacity'))});refresh();}}><label>Published service or package<select name="catalogueId" required><option value="">Select item</option>{items.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}</select></label><label>Start (Lagos time)<input type="datetime-local" name="start" required/></label><label>End (Lagos time)<input type="datetime-local" name="end" required/></label><label>Capacity<input type="number" min={1} max={1000000} name="capacity" required/></label></MutationForm>;}
+function SlotEditor({branch,items,refresh}:{branch:string;items:MerchantRow[];refresh:()=>void}){
+ if(!items.length)return <p role="status">Publish a service or package before adding a one-off availability slot.</p>;
+ return <MutationForm title="One-off service or package" submit={async form=>{
+  const start=new Date(String(form.get('start'))+'+01:00');
+  const end=new Date(String(form.get('end'))+'+01:00');
+  if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end<=start){
+   throw new Error('Enter an end time after the start time.');
+  }
+  await platform(`${branch}/availability`,{
+   catalogueId:String(form.get('catalogueId')),
+   startsAt:start.toISOString(),
+   endsAt:end.toISOString(),
+   capacity:Number(form.get('capacity')),
+  });
+  refresh();
+ }}>
+  <label>Published service or package<select name="catalogueId" required>
+   <option value="">Select item</option>
+   {items.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}
+  </select></label>
+  <label>Start (Lagos time)<input type="datetime-local" name="start" required/></label>
+  <label>End (Lagos time)<input type="datetime-local" name="end" required/></label>
+  <label>Capacity<input type="number" min={1} max={1000000} name="capacity" required/></label>
+ </MutationForm>;
+}
