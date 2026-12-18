@@ -12,6 +12,8 @@ import {CompleteStaffPasswordResetController} from './admin-staff-passwords.cont
 import {AdminStaffPasswordsService} from './admin-staff-passwords.service';
 import {AdminAccessController} from './admin-access.controller';
 import {AdminGovernanceController,AdminSupportController,AdminIncidentController,AdminKycController} from './admin-workflows.controller';
+import {AdminDirectoryController} from './admin-directory.controller';
+import {AdminDirectoryService} from './admin-directory.service';
 import {AdminInsightsController} from './admin-insights.controller';
 import {AdminOperationsService} from './admin.service';
 import {AdminAccessService,PlatformAdminOwnerGuard} from './admin-access.service';
@@ -30,8 +32,8 @@ import {WebCompletionModule} from '../web-completion/module';
 
 @Module({
  imports:[IdentityModule,CustomerModule,WebCompletionModule],
- controllers:[CustomerSupportNotificationsController,CustomerBookingRideController,AdminOperationsController,AdminAccessController,AcceptAdminInvitationController,CompleteStaffPasswordResetController,AdminGovernanceController,AdminSupportController,AdminIncidentController,AdminKycController,AdminInsightsController,WaitlistController,AdminWaitlistController],
+ controllers:[CustomerSupportNotificationsController,CustomerBookingRideController,AdminOperationsController,AdminAccessController,AcceptAdminInvitationController,CompleteStaffPasswordResetController,AdminGovernanceController,AdminSupportController,AdminIncidentController,AdminKycController,AdminInsightsController,AdminDirectoryController,WaitlistController,AdminWaitlistController],
  providers:[CustomerBookingRideService,BookingRideEmptyBodyGuard,CustomerSupportNotificationsService,SupportNoticeEmptyBodyGuard,WaitlistService,AdminReadAuditGuard,AdminEmptyBodyGuard,AdminScopeGuard,AdminOperationsService,AdminAccessService,AdminInvitationsService,AdminStaffPasswordsService,PlatformAdminOwnerGuard,AdminCommandService,AdminGovernanceService,AdminSupportService,
-  AdminIncidentService,AdminInsightsService,AdminMonitorService]
+  AdminIncidentService,AdminInsightsService,AdminDirectoryService,AdminMonitorService]
 })
 export class AdminOperationsModule {}

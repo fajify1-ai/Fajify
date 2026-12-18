@@ -296,3 +296,10 @@ test('staff password reset issuance is isolated to the Admin platform bridge',()
  assert.equal(allowedRoute(path,'POST','admin'),true);
  for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,'POST',audience),false);
 });
+test('customer and business directories and business activity are private Admin reads',()=>{
+ for(const path of ['admin/directory/customers','admin/directory/businesses','admin/directory/businesses/fixture/activity']){
+  assert.equal(allowedRoute(path,'GET','admin'),true);
+  assert.equal(allowedRoute(path,'POST','admin'),false);
+  for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,'GET',audience),false);
+ }
+});

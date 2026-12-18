@@ -1,12 +1,14 @@
 'use client';
 
 import {useEffect,useRef,useState} from 'react';
-import {Activity,AlertTriangle,Check,ChevronRight,RefreshCw,ShieldAlert} from 'lucide-react';
+import {Activity,AlertTriangle,Check,ChevronLeft,ChevronRight,RefreshCw,Search,ShieldAlert} from 'lucide-react';
 import {toast} from 'sonner';
 import {Badge} from '../ui/badge';
 import {Button} from '../ui/button';
 import {Card,CardContent,CardDescription,CardHeader,CardTitle} from '../ui/card';
 import {Input} from '../ui/input';
+import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '../ui/dialog';
+import type {components} from '@faji/web-ui/contracts';
 import {Skeleton} from '../ui/skeleton';
 import {adminRequest,type AdminPage,useAdminCommand} from '../../lib/admin-api';
 import type {AdminView} from './types';
@@ -352,33 +354,168 @@ function WaitlistWorkspace({business=false}:{business?:boolean}){
  </div>;
 }
 
-function InsightsWorkspace({view}:{view:'customers'|'businesses'|'rides'|'reports'|'audit'|'integrations'}){
+type DirectoryView='customers'|'businesses';
+type DirectoryEntry=components['schemas']['CustomerDirectoryEntry']|components['schemas']['BusinessDirectoryEntry'];
+type DirectoryPage=components['schemas']['CustomerDirectoryPage']|components['schemas']['BusinessDirectoryPage'];
+
+const customerDirectoryStatuses={active:'Active',suspended:'Suspended'};
+const businessDirectoryStatuses={approved:'Approved',pending:'Pending review',rejected:'Rejected',inactive:'Inactive',deleted:'Deleted'};
+const directoryStatusLabels={...customerDirectoryStatuses,...businessDirectoryStatuses};
+const directoryNumber=new Intl.NumberFormat('en-NG');
+const directoryDate=new Intl.DateTimeFormat('en-NG',{dateStyle:'medium',timeZone:'Africa/Lagos'});
+
+function DirectoryWorkspace({view}:{view:DirectoryView}){
+ const isCustomer=view==='customers';
+ const statuses=isCustomer?customerDirectoryStatuses:businessDirectoryStatuses;
+ const [mode,setMode]=useState<'directory'|'report'>('directory');
+ const [search,setSearch]=useState('');
+ const [submitted,setSubmitted]=useState('');
+ const [status,setStatus]=useState('');
+ const [cursors,setCursors]=useState<string[]>([]);
+ const [selected,setSelected]=useState<DirectoryEntry|null>(null);
+ const parameters=new URLSearchParams();
+ if(submitted)parameters.set('q',submitted);
+ if(status)parameters.set('status',status);
+ const cursor=cursors.at(-1);
+ if(cursor)parameters.set('cursor',cursor);
+ const path='admin/directory/'+view+'?'+parameters.toString();
+ const resetSearch=()=>{setSearch('');setSubmitted('');setStatus('');setCursors([]);};
+
+ return <div className="space-y-5">
+  {!isCustomer&&<div className="flex flex-wrap gap-2" role="group" aria-label="Business views">
+   <Button type="button" aria-pressed={mode==='directory'} variant={mode==='directory'?'default':'outline'} onClick={()=>setMode('directory')}>Directory</Button>
+   <Button type="button" aria-pressed={mode==='report'} variant={mode==='report'?'default':'outline'} onClick={()=>setMode('report')}>Performance reports</Button>
+  </div>}
+  {mode==='report'?<BusinessReportLookup/>:<>
+   <Card>
+    <CardContent className="pt-5">
+     <form className="flex flex-wrap items-end gap-3" onSubmit={event=>{
+      event.preventDefault();setSubmitted(search.trim());setCursors([]);
+     }}>
+      <label className="min-w-0 flex-1 basis-56 space-y-1 text-sm font-medium">
+       {isCustomer?'Search customers':'Search businesses'}
+       <Input value={search} onChange={event=>setSearch(event.target.value)} maxLength={120}
+        placeholder={isCustomer?'Name, email, or customer ID':'Business name or ID'}/>
+      </label>
+      <div className="min-w-32 space-y-1">
+       <label htmlFor="directory-status" className="block text-sm font-medium">Status</label>
+       <select id="directory-status" value={status} onChange={event=>{setStatus(event.target.value);setCursors([]);}}
+        className="block h-10 w-full rounded-md border bg-background px-3 text-sm text-foreground">
+        <option value="">All statuses</option>
+        {Object.entries(statuses).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+       </select>
+      </div>
+      <Button type="submit"><Search className="size-4"/>Search</Button>
+      {(search||status||submitted)&&<Button type="button" variant="ghost" onClick={resetSearch}>Clear</Button>}
+     </form>
+    </CardContent>
+   </Card>
+   <DirectoryResults key={path} path={path} view={view} statuses={statuses} pageNumber={cursors.length+1}
+    select={setSelected} previous={()=>setCursors(current=>current.slice(0,-1))}
+    next={value=>setCursors(current=>[...current,value])}/>
+  </>}
+  <Dialog open={selected!==null} onOpenChange={open=>{if(!open)setSelected(null);}}>
+   {selected&&<DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
+    <DialogHeader>
+     <DialogTitle>{selected.name}</DialogTitle>
+     <DialogDescription>{'email'in selected?selected.email:selected.id}</DialogDescription>
+    </DialogHeader>
+    <DirectoryActivity key={selected.id} entry={selected} view={view}/>
+   </DialogContent>}
+  </Dialog>
+ </div>;
+}
+
+function DirectoryResults({path,view,statuses,pageNumber,select,previous,next}:{
+ path:string;view:DirectoryView;statuses:Record<string,string>;pageNumber:number;select:(entry:DirectoryEntry)=>void;
+ previous:()=>void;next:(cursor:string)=>void;
+}){
+ const state=useResource<DirectoryPage>(path);
+ const data=state.data;
+ const title=view==='customers'?'Customer accounts':'Registered businesses';
+ const nextCursor=data?.nextCursor;
+ const noun=view==='customers'?'customer':'business';
+ return <PageFrame title={title} description={`Platform totals and matching ${view}.`}
+  loading={state.loading||(!data&&!state.error)} error={state.error} onRefresh={state.refresh}>
+  {data&&<>
+   <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+    {[['total','Total'],...Object.entries(statuses)].map(([key,label])=><div key={key} className="rounded-lg border bg-muted/20 px-3 py-2">
+     <dt className="text-xs text-muted-foreground">{label}</dt>
+     <dd className="mt-1 text-xl font-semibold tabular-nums">{directoryNumber.format((data.totals as Record<string,number>)[key])}</dd>
+    </div>)}
+   </dl>
+   <p className="mb-2 mt-5 text-sm text-muted-foreground" role="status">{directoryNumber.format(data.matchingTotal)} matching {data.matchingTotal===1?noun:view}</p>
+   {data.items.length?<div className="divide-y rounded-lg border">
+    {data.items.map(entry=><article key={entry.id} className="flex flex-wrap items-center justify-between gap-3 p-3 sm:p-4">
+     <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-2">
+       <h3 className="break-words text-sm font-semibold">{entry.name}</h3>
+       <Badge variant={entry.status==='active'||entry.status==='approved'?'success':entry.status==='pending'||entry.status==='suspended'?'warning':'outline'}>
+        {directoryStatusLabels[entry.status]}
+       </Badge>
+       {'emailVerified'in entry&&!entry.emailVerified&&<Badge variant="outline">Email unverified</Badge>}
+      </div>
+      {'email'in entry&&<p className="mt-1 break-all text-sm text-muted-foreground">{entry.email}</p>}
+      <p className="mt-1 text-xs text-muted-foreground">Registered {directoryDate.format(new Date(entry.createdAt))}</p>
+     </div>
+     <Button type="button" variant="outline" size="sm" aria-label={`View activity for ${entry.name}`} onClick={()=>select(entry)}>
+      View activity<ChevronRight className="size-3.5"/>
+     </Button>
+    </article>)}
+   </div>:<Empty>No {view} match your filters.</Empty>}
+   {(pageNumber>1||nextCursor)&&<div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+    <Button type="button" size="sm" variant="outline" onClick={previous} disabled={pageNumber===1}><ChevronLeft className="size-4"/>Previous</Button>
+    <span className="text-sm text-muted-foreground">Page {pageNumber}</span>
+    <Button type="button" size="sm" variant="outline" onClick={()=>{if(nextCursor)next(nextCursor);}} disabled={!nextCursor}>Next<ChevronRight className="size-4"/></Button>
+   </div>}
+  </>}
+ </PageFrame>;
+}
+
+function DirectoryActivity({entry,view}:{entry:DirectoryEntry;view:DirectoryView}){
+ const customer=view==='customers',id=encodeURIComponent(entry.id);
+ const activity=usePage<Row>((customer?`admin/integrations/customers/${id}/activity`:`admin/directory/businesses/${id}/activity`)+'?limit=25');
+ return <PageFrame title="Recent activity" description={customer?'Orders, reservations, and other account events.':'Orders and reservations across this business’s branches.'}
+  loading={activity.loading} error={activity.error} onRefresh={activity.refresh} hasMore={activity.hasMore}
+  loadingMore={activity.loadingMore} moreError={activity.moreError} onLoadMore={activity.loadMore}>
+  {activity.page.items.length?<div className="space-y-2">{activity.page.items.map(item=>
+   <article key={String(item.kind)+':'+String(item.id)} className="rounded-lg border p-3">
+    <RecordFields record={item} fields={customer?['kind','status','createdAt','id']:['kind','status','branchName','createdAt','id']}/>
+   </article>)}</div>:<Empty>No activity recorded for this {customer?'customer':'business'}.</Empty>}
+ </PageFrame>;
+}
+
+function BusinessReportLookup(){
+ const [lookup,setLookup]=useState('');
+ const [submitted,setSubmitted]=useState('');
+ const business=useResource<Row>(submitted?`admin/reports/businesses/${encodeURIComponent(submitted)}`:null);
+ return <div className="space-y-5">
+  <Card>
+   <CardHeader><CardTitle>Business performance lookup</CardTitle><CardDescription>View financial and operational figures for a business.</CardDescription></CardHeader>
+   <CardContent><form className="flex flex-col gap-3 sm:flex-row" onSubmit={event=>{event.preventDefault();setSubmitted(lookup.trim());}}>
+    <Input value={lookup} onChange={event=>setLookup(event.target.value)} required pattern="[A-Fa-f0-9-]{36}" placeholder="Business UUID" aria-label="Business UUID"/>
+    <Button type="submit">Load report</Button>
+   </form></CardContent>
+  </Card>
+  <InsightCard title="Business report" description={submitted||'Enter a business UUID to retrieve its verified report.'}
+   state={business} refresh={business.refresh} fields={['id','displayName','status','activeBranches','deletedBranches','serviceRequests','pausedServices','fulfilledOrders','completedReservations','linkedCustomerRides','verifiedCapturedMinor','processedRefundMinor','settledMinor','currency']}/>
+ </div>;
+}
+
+function InsightsWorkspace({view}:{view:'rides'|'reports'|'audit'|'integrations'}){
  const [days,setDays]=useState('30');
  const [appliedDays,setAppliedDays]=useState('30');
  const report=useResource<Row>(view==='reports'||view==='rides'?`admin/reports/overview?days=${view==='reports'?appliedDays:30}`:null);
  const finance=useResource<Row>(view==='reports'?'admin/finance/summary':null);
  const consistency=useResource<Row>(view==='integrations'?'admin/integrations/consistency':null);
- const [lookup,setLookup]=useState('');
- const [submitted,setSubmitted]=useState('');
- const business=useResource<Row>(view==='businesses'&&submitted?`admin/reports/businesses/${encodeURIComponent(submitted)}`:null);
- const activity=usePage<Row>(view==='customers'&&submitted?`admin/integrations/customers/${encodeURIComponent(submitted)}/activity?limit=30&offset=0`:null);
  const [auditMode,setAuditMode]=useState<'security'|'commands'>('security');
  const audit=usePage<Row>(view==='audit'?`admin/operations/${auditMode==='security'?'audit':'command-audit'}?limit=30&offset=0`:null);
- const runLookup=(event:React.FormEvent<HTMLFormElement>)=>{event.preventDefault();setSubmitted(lookup.trim());};
  if(view==='reports'||view==='rides')return <div className="space-y-5">
   {view==='reports'&&<Card><CardHeader><CardTitle>Reporting period</CardTitle><CardDescription>Counts use each source record’s creation or verification time as defined by the reporting API.</CardDescription></CardHeader><CardContent><form className="flex flex-wrap items-end gap-3" onSubmit={event=>{event.preventDefault();setAppliedDays(days);if(days===appliedDays)report.refresh();finance.refresh();}}><label className="space-y-1 text-xs font-medium">Lookback days (1–90)<Input type="number" min={1} max={90} value={days} onChange={event=>setDays(event.target.value)} required/></label><Button type="submit" variant="outline">Refresh range</Button></form></CardContent></Card>}
   <div className="grid gap-5 xl:grid-cols-2">
    <InsightCard title={view==='rides'?'Ride activity (30 days)':'Platform activity'} description="Live, API-calculated reporting data." state={report} refresh={report.refresh} fields={view==='rides'?['requestedRides','completedRides','verifiedRideGrossMinor','currency']:['days','customers','approvedBusinesses','createdOrders','createdReservations','issuedTickets','requestedRides','completedRides','verifiedRideGrossMinor','verifiedCaptureMinor','ledgerPlatformRevenueMinor','currency']}/>
    {view==='reports'&&<InsightCard title="Finance summary" description="Totals include simulated payments and payouts. Simulation moves no real funds." state={finance} refresh={finance.refresh} fields={['capturedMinor','refundedMinor','settledMinor','openReconciliationCases','openDisputes','uncertainRefunds','reconciledRideDriverPayoutMinor']}/>}
   </div>
- </div>;
- if(view==='businesses')return <div className="space-y-5">
-  <Card><CardHeader><CardTitle>Business performance lookup</CardTitle><CardDescription>Look up an existing business report by its UUID. This is not a business directory.</CardDescription></CardHeader><CardContent><form className="flex flex-col gap-3 sm:flex-row" onSubmit={runLookup}><Input value={lookup} onChange={event=>setLookup(event.target.value)} required pattern="[A-Fa-f0-9-]{36}" placeholder="Business UUID" aria-label="Business UUID"/><Button type="submit">Load report</Button></form></CardContent></Card>
-  <InsightCard title="Business report" description={submitted||'Enter a business UUID to retrieve its verified report.'} state={business} refresh={business.refresh} fields={['id','displayName','status','activeBranches','deletedBranches','serviceRequests','pausedServices','fulfilledOrders','completedReservations','linkedCustomerRides','verifiedCapturedMinor','processedRefundMinor','settledMinor','currency']}/>
- </div>;
- if(view==='customers')return <div className="space-y-5">
-  <Card><CardHeader><CardTitle>Customer activity lookup</CardTitle><CardDescription>Reads a customer’s cross-domain activity. Every lookup is recorded in the administrative action history.</CardDescription></CardHeader><CardContent><form className="flex flex-col gap-3 sm:flex-row" onSubmit={runLookup}><Input value={lookup} onChange={event=>setLookup(event.target.value)} required pattern="[A-Za-z0-9_-]{1,255}" placeholder="Customer subject ID" aria-label="Customer subject ID"/><Button type="submit">Load activity</Button></form></CardContent></Card>
-  <PageFrame title="Customer activity" description={submitted||'Enter a customer subject ID to view its recent activity.'} loading={activity.loading} error={activity.error} onRefresh={activity.refresh} hasMore={activity.page.nextOffset!==null} loadingMore={activity.loadingMore} moreError={activity.moreError} onLoadMore={()=>void activity.loadMore()}>{activity.page.items.length?<div className="space-y-3">{activity.page.items.map(item=><article key={String(item.id)} className="rounded-lg border p-4"><RecordFields record={item} fields={['kind','status','createdAt','id']}/></article>)}</div>:submitted?<Empty>No customer activity records were returned.</Empty>:<Empty>Customer lookups are audited and use the backend’s restricted activity endpoint.</Empty>}</PageFrame>
  </div>;
  if(view==='audit')return <PageFrame title="Administrative audit history" description="Review security events and audited privileged commands. Sensitive payloads are not returned." loading={audit.loading} error={audit.error} onRefresh={audit.refresh} hasMore={audit.page.nextOffset!==null} loadingMore={audit.loadingMore} moreError={audit.moreError} onLoadMore={()=>void audit.loadMore()}>
   <div className="mb-4 flex gap-2"><Button type="button" size="sm" variant={auditMode==='security'?'default':'outline'} onClick={()=>setAuditMode('security')}>Security events</Button><Button type="button" size="sm" variant={auditMode==='commands'?'default':'outline'} onClick={()=>setAuditMode('commands')}>Admin commands</Button></div>
@@ -446,6 +583,7 @@ export default function AdminBackendViews({view}:{view:AdminViewWithApi}){
  if(view==='support')return <SupportWorkspace/>;
  if(view==='incidents')return <IncidentsWorkspace/>;
  if(view==='monitoring')return <MonitoringWorkspace/>;
- if(view==='customers'||view==='businesses'||view==='rides'||view==='reports'||view==='audit'||view==='integrations')return <InsightsWorkspace view={view}/>;
+ if(view==='customers'||view==='businesses')return <DirectoryWorkspace key={view} view={view}/>;
+ if(view==='rides'||view==='reports'||view==='audit'||view==='integrations')return <InsightsWorkspace view={view}/>;
  return <Card><CardContent className="p-6"><AlertTriangle className="size-5 text-muted-foreground"/><p className="mt-2 text-sm text-muted-foreground">No admin API is connected to this section yet.</p></CardContent></Card>;
 }

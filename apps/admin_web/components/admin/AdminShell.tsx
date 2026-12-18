@@ -53,8 +53,8 @@ const navigation:{label:string;items:NavigationItem[]}[]=[
   {id:'monitoring',label:'Monitoring',icon:Activity,available:true}
  ]},
  {label:'Platform',items:[
-  {id:'customers',label:'Customer activity',icon:Users,available:true},
-  {id:'businesses',label:'Business reports',icon:Building2,available:true},
+  {id:'customers',label:'Customers',icon:Users,available:true},
+  {id:'businesses',label:'Businesses',icon:Building2,available:true},
   {id:'rides',label:'Ride reporting',icon:Activity,available:true},
   {id:'reports',label:'Platform reports',icon:ArrowUpRight,available:true},
   {id:'integrations',label:'Data consistency',icon:ShieldCheck,available:true},
@@ -76,8 +76,8 @@ const viewCopy:Record<AdminView,{title:string;description:string}>={
  support:{title:'Support cases',description:'Review customer support cases and record scoped, audited actions.'},
  incidents:{title:'Incident register',description:'Track platform incidents using API-enforced state transitions.'},
  monitoring:{title:'Monitoring',description:'Review database-derived platform health signals and alerts.'},
- customers:{title:'Customer activity',description:'Look up customer activity; each inspection is recorded in the audit history.'},
- businesses:{title:'Business reports',description:'Retrieve a verified business report by business ID.'},
+ customers:{title:'Customers',description:'Find customer accounts and review their activity.'},
+ businesses:{title:'Businesses',description:'Find registered businesses and review their activity and performance.'},
  rides:{title:'Ride reporting',description:'View ride counts and verified ride totals from platform reporting.'},
  reports:{title:'Platform reports',description:'View persisted platform activity and verified finance totals.'},
  audit:{title:'Audit history',description:'Review security events and audited privileged commands.'},

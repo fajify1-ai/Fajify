@@ -59,6 +59,9 @@ const adminRoutes=new Set([
  'POST /api/v1/admin/monitoring/alerts/{id}/acknowledgement',
  'GET /api/v1/admin/operations/command-audit',
  'GET /api/v1/admin/integrations/customers/{subject}/activity',
+ 'GET /api/v1/admin/directory/customers',
+ 'GET /api/v1/admin/directory/businesses',
+ 'GET /api/v1/admin/directory/businesses/{id}/activity',
 ]);
 for(const [path,operations] of Object.entries(paths)){
  const rider=['/api/v1/customer/rides','/api/v1/customer/rides/quotes','/api/v1/customer/rides/{id}/cancellation','/api/v1/customer/rides/{id}/payment-intent'].includes(path);
