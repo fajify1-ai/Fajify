@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../core/business_api.dart';
 import '../core/business_controller.dart';
 import '../shared/business_ui.dart';
+import 'business_location_picker.dart';
 
 const _onboarding = ['business', 'onboarding'];
 const _draftPath = [..._onboarding, 'draft', 'current'];
@@ -74,8 +75,7 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
   int _step = 1;
   String _businessName = '';
   String _saved = '';
-  String _latitude = '';
-  String _longitude = '';
+  bool _locationPending = false;
   String _kyc = '';
   String? _applicationId;
   String? _error;
@@ -136,8 +136,6 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       _fields
         ..clear()
         ..addAll(_map(jsonDecode(saved['fields'] as String? ?? '{}')));
-      _latitude = _field('latitude');
-      _longitude = _field('longitude');
       _saved = jsonEncode(_draft(_step));
       _loaded = true;
     } catch (error) {
@@ -233,20 +231,19 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
     3 => _scales.containsKey(_field('scale')),
     4 =>
       _field('fullName').trim().length >= 2 &&
-          RegExp(
-            r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-          ).hasMatch(_field('email').trim()) &&
-          RegExp(
-            r'^(?:0[1-9]\d{9}|\+234[1-9]\d{9}|\+(?!234)[1-9]\d{7,14})$',
-          ).hasMatch(_field('phone').replaceAll(RegExp(r'[\s()-]'), '')),
-    5 =>
-      _businessName.trim().length >= 2 && _field('bizAddr').trim().isNotEmpty,
+          RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+              .hasMatch(_field('email').trim()) &&
+          RegExp(r'^(?:0[1-9]\d{9}|\+234[1-9]\d{9}|\+(?!234)[1-9]\d{7,14})$')
+              .hasMatch(_field('phone').replaceAll(RegExp(r'[\s()-]'), '')),
+    5 => _businessName.trim().length >= 2,
     6 =>
       _documents.containsKey(_field('idType')) &&
           _document != null &&
           _photos.isNotEmpty,
     7 =>
-      _field('city').trim().isNotEmpty &&
+      !_locationPending &&
+          _field('bizAddr').trim().isNotEmpty &&
+          _field('city').trim().isNotEmpty &&
           _field('lga').trim().isNotEmpty &&
           _fields.containsKey('latitude') &&
           _fields.containsKey('longitude'),
@@ -256,17 +253,6 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
   Future<void> _goToStep(int step) async {
     await _save(step);
     if (mounted) setState(() => _step = step);
-  }
-
-  void _coordinate() {
-    final lat = double.tryParse(_latitude), lng = double.tryParse(_longitude);
-    if (lat != null && lat.abs() <= 90 && lng != null && lng.abs() <= 180) {
-      _fields['latitude'] = lat;
-      _fields['longitude'] = lng;
-    } else {
-      _fields.remove('latitude');
-      _fields.remove('longitude');
-    }
   }
 
   Future<void> _submit() => _run(() async {
@@ -329,8 +315,6 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
   Widget _input(String key, String name, {int limit = 120}) => TextFormField(
     initialValue: switch (key) {
       'businessName' => _businessName,
-      'latitude' => _latitude,
-      'longitude' => _longitude,
       _ => _field(key),
     },
     decoration: InputDecoration(labelText: name),
@@ -340,12 +324,6 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       switch (key) {
         case 'businessName':
           _businessName = value;
-        case 'latitude':
-          _latitude = value;
-          _coordinate();
-        case 'longitude':
-          _longitude = value;
-          _coordinate();
         default:
           _fields[key] = value;
       }
@@ -383,7 +361,6 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
     5 => [
       _input('businessName', 'Business name'),
       _input('regNum', 'Registration number (optional)'),
-      _input('bizAddr', 'Business address', limit: 1000),
     ],
     6 => [
       _choice('idType', 'Document type', _documents),
@@ -418,14 +395,27 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       ),
     ],
     7 => [
-      _input('city', 'City'),
-      _input('lga', 'LGA / Area'),
-      _input('landmark', 'Closest landmark (optional)', limit: 300),
-      const Text(
-        'Copy the coordinates of the entrance to your first branch from your map app.',
+      BusinessLocationPicker(
+        api: _api,
+        enabled: !_busy,
+        confirmedAddress: _fields.containsKey('latitude')
+            ? _field('bizAddr')
+            : null,
+        onPending: (pending) => setState(() => _locationPending = pending),
+        onConfirm: (place) {
+          setState(
+            () => _fields.addAll({
+              'bizAddr': place.address,
+              'city': place.city,
+              'lga': place.area,
+              'landmark': '',
+              'latitude': place.latitude,
+              'longitude': place.longitude,
+            }),
+          );
+          _changed();
+        },
       ),
-      _input('latitude', 'Latitude', limit: 24),
-      _input('longitude', 'Longitude', limit: 24),
     ],
     _ => [
       for (final entry in {

@@ -171,7 +171,7 @@ void main() {
     expect(find.text('Set up your business'), findsOneWidget);
     expect(find.text('Step 5 of 8 · Business details'), findsOneWidget);
     expect(find.text('Draft Kitchen'), findsOneWidget);
-    expect(find.text('12 Test Street'), findsOneWidget);
+    expect(find.text('Business address'), findsNothing);
     expect(find.text('Dashboard'), findsNothing);
     expect(controller.account?.subject, 'business-user');
     expect(controller.hasBusinessScope, isFalse);

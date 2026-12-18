@@ -12,6 +12,7 @@ import type {VerifiedIdentity} from '../auth/identity.types';
 class LocatedBranch extends BranchLocationInput {
  @ApiProperty({type:String}) @IsString() @Length(2,120) name!:string;
  @ApiProperty({type:String}) @IsEmail() @Length(3,254) contactEmail!:string;
+ @ApiPropertyOptional({type:String}) @IsOptional() @Matches(/^[A-Za-z_]+\/[A-Za-z_]+(?:\/[A-Za-z_]+)?$/) timezone?:string;
 }
 class ArchiveBranch {
  @ApiProperty({type:Boolean}) @Equals(true) confirmed!:boolean;

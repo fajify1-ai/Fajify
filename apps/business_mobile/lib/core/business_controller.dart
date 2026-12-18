@@ -568,10 +568,22 @@ class BusinessController extends ChangeNotifier {
     if (repository is! BusinessApiRepository) return false;
     final live = repository as BusinessApiRepository;
     return _liveMutation(() async {
-      final created = await live.createBranch(businessId, input);
+      final created = await live.createLocatedBranch(businessId, input);
       branches = await live.loadBranches(businessId);
-      live.selectBranch(created.id);
-      selectedBranchId = created.id;
+      if (created.active) live.selectBranch(created.id);
+      selectedBranchId = live.selectedBranchId;
+      return null;
+    });
+  }
+
+  Future<bool> submitBranchLocation(Map<String, Object?> input) async {
+    if (repository is! BusinessApiRepository || selectedBranchId == null) {
+      return false;
+    }
+    final live = repository as BusinessApiRepository;
+    final branchId = selectedBranchId!;
+    return _liveMutation(() async {
+      await live.submitBranchLocation(businessId, branchId, input);
       return null;
     });
   }

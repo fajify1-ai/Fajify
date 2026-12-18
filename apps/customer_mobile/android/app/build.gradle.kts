@@ -31,6 +31,7 @@ android {
 
     defaultConfig {
         applicationId = "com.faji.app"
+        manifestPlaceholders["fajiMapsApiKey"] = System.getenv("FAJI_ANDROID_MAPS_KEY") ?: ""
         // Published Phase 1 mobile callback; issuer/client activation is separate.
 
         minSdk = maxOf(flutter.minSdkVersion, 23)

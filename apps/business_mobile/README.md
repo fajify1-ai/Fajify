@@ -22,6 +22,13 @@ validated local destination after successful authentication. Live mode uses
 Better Auth and the configured API endpoint. Set `USE_MOCK_SERVICES=true` only
 when intentionally running the isolated in-memory sample mode.
 
+Business location search and address detection use the configured Fajify API.
+To enable the native pin map, build with `--dart-define=FAJI_NATIVE_MAP_ENABLED=true`
+and configure a restricted Maps SDK key for the platform. Supply
+`FAJI_ANDROID_MAPS_KEY` to Gradle on Android or `FAJI_IOS_MAPS_KEY` as an Xcode
+build setting on iOS. iOS builds using Swift Package Manager should use
+`BYPASS_PERMISSION_LOCATION_ALWAYS=1` for foreground-only device location.
+
 For Android/iOS identity integration, create an ignored
 `config/development.local.json` and set `USE_MOCK_SERVICES` to
 `false`, `API_BASE_URL` to the verified staging API endpoint, and

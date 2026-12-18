@@ -5,6 +5,7 @@ import '../core/business_api.dart';
 import '../core/business_controller.dart';
 import '../core/models.dart';
 import '../shared/business_ui.dart';
+import 'business_location_picker.dart';
 
 class OperationsPage extends StatefulWidget {
   const OperationsPage({super.key, required this.controller});
@@ -80,14 +81,12 @@ class _OperationsPageState extends State<OperationsPage> {
           body: SafeArea(
             child: PageBody(
               title: 'Branch operations',
-              subtitle:
-                  'Branch settings and availability require a live business workspace.',
+              subtitle: 'Branch settings and availability require a live business workspace.',
               children: [
                 _InfoNotice(
                   icon: Icons.info_outline,
                   title: 'Sample mode',
-                  message:
-                      'No branch settings or availability are changed in sample mode.',
+                  message: 'No branch settings or availability are changed in sample mode.',
                 ),
               ],
             ),
@@ -141,6 +140,12 @@ class _OperationsPageState extends State<OperationsPage> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                if (controller.canManageBusiness)
+                  OutlinedButton.icon(
+                    onPressed: controller.busy ? null : _changeBranchLocation,
+                    icon: const Icon(Icons.edit_location_alt_outlined),
+                    label: const Text('Change branch location'),
+                  ),
                 _hoursSection(controller),
                 const SizedBox(height: 12),
                 _availabilitySection(controller),
@@ -314,7 +319,13 @@ class _OperationsPageState extends State<OperationsPage> {
     final form = await _branchDialog();
     if (form == null || !mounted) return;
     final saved = await widget.controller.createBranch(form);
-    if (mounted && !saved) _showError(widget.controller.error);
+    if (mounted) {
+      _showError(
+        saved
+            ? 'Branch location submitted for review.'
+            : widget.controller.error,
+      );
+    }
   }
 
   Future<void> _editBranch() async {
@@ -326,11 +337,52 @@ class _OperationsPageState extends State<OperationsPage> {
     if (mounted && !saved) _showError(widget.controller.error);
   }
 
-  Future<Map<String, Object?>?> _branchDialog({MerchantBranch? branch}) =>
-      showDialog<Map<String, Object?>>(
-        context: context,
-        builder: (_) => _BranchDialog(branch: branch),
+  Future<Map<String, Object?>?> _branchDialog({MerchantBranch? branch}) async {
+    final repository = widget.controller.repository;
+    if (repository is! BusinessApiRepository) return null;
+    return showDialog<Map<String, Object?>>(
+      context: context,
+      builder: (_) => _BranchDialog(branch: branch, api: repository.api),
+    );
+  }
+
+  Future<void> _changeBranchLocation() async {
+    final repository = widget.controller.repository;
+    final branch = widget.controller.selectedBranch;
+    if (repository is! BusinessApiRepository || branch == null) return;
+    final place = await showDialog<BusinessPlace>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Change branch location'),
+        content: SingleChildScrollView(
+          child: BusinessLocationPicker(
+            api: repository.api,
+            confirmedAddress: branch.address,
+            onConfirm: (place) => Navigator.pop(context, place),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted ||
+        place == null ||
+        branch.id != widget.controller.selectedBranchId) {
+      return;
+    }
+    final saved = await widget.controller.submitBranchLocation(place.toJson());
+    if (mounted) {
+      _showError(
+        saved
+            ? 'Location change submitted for review.'
+            : widget.controller.error,
       );
+    }
+  }
 
   Future<void> _createAvailability() async {
     final catalogue = widget.controller.data.menu
@@ -353,16 +405,16 @@ class _OperationsPageState extends State<OperationsPage> {
 
   void _showError(String? message) {
     if (message == null || message.isEmpty) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
 class _BranchDialog extends StatefulWidget {
-  const _BranchDialog({this.branch});
+  const _BranchDialog({this.branch, required this.api});
 
   final MerchantBranch? branch;
+  final BusinessApiClient api;
 
   @override
   State<_BranchDialog> createState() => _BranchDialogState();
@@ -374,9 +426,8 @@ class _BranchDialogState extends State<_BranchDialog> {
   late final _timezone = TextEditingController(
     text: widget.branch?.timezone ?? 'Africa/Lagos',
   );
-  late final _address = TextEditingController(
-    text: widget.branch?.address ?? '',
-  );
+  BusinessPlace? _place;
+  bool _locationPending = false;
   late final _email = TextEditingController(
     text: widget.branch?.contactEmail ?? '',
   );
@@ -386,7 +437,6 @@ class _BranchDialogState extends State<_BranchDialog> {
   void dispose() {
     _name.dispose();
     _timezone.dispose();
-    _address.dispose();
     _email.dispose();
     super.dispose();
   }
@@ -417,11 +467,12 @@ class _BranchDialogState extends State<_BranchDialog> {
                       ? 'Enter a timezone.'
                       : null,
                 ),
-                TextFormField(
-                  controller: _address,
-                  decoration: const InputDecoration(
-                    labelText: 'Address (optional)',
-                  ),
+                BusinessLocationPicker(
+                  api: widget.api,
+                  confirmedAddress: _place?.address,
+                  onPending: (pending) =>
+                      setState(() => _locationPending = pending),
+                  onConfirm: (place) => setState(() => _place = place),
                 ),
               ],
               TextFormField(
@@ -429,9 +480,13 @@ class _BranchDialogState extends State<_BranchDialog> {
                 keyboardType: TextInputType.emailAddress,
                 decoration: InputDecoration(
                   labelText: branch == null
-                      ? 'Contact email (optional)'
+                      ? 'Contact email'
                       : 'Contact email (leave blank to keep current)',
                 ),
+                validator: (value) =>
+                    branch == null && (value == null || !value.contains('@'))
+                    ? 'Enter a contact email address.'
+                    : null,
               ),
               if (branch != null)
                 SwitchListTile(
@@ -450,22 +505,22 @@ class _BranchDialogState extends State<_BranchDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
-          onPressed: () {
-            if (!_formKey.currentState!.validate()) return;
-            Navigator.pop(context, {
-              'name': _name.text.trim(),
-              'contactEmail': _email.text.trim().isEmpty
-                  ? null
-                  : _email.text.trim(),
-              if (branch == null) ...{
-                'timezone': _timezone.text.trim(),
-                'address': _address.text.trim().isEmpty
-                    ? null
-                    : _address.text.trim(),
-              } else
-                'active': _active,
-            });
-          },
+          onPressed: branch == null && (_place == null || _locationPending)
+              ? null
+              : () {
+                  if (!_formKey.currentState!.validate()) return;
+                  Navigator.pop(context, {
+                    'name': _name.text.trim(),
+                    'contactEmail': _email.text.trim().isEmpty
+                        ? null
+                        : _email.text.trim(),
+                    if (branch == null) ...{
+                      'timezone': _timezone.text.trim(),
+                      ..._place!.toJson(),
+                    } else
+                      'active': _active,
+                  });
+                },
           child: Text(branch == null ? 'Create' : 'Save'),
         ),
       ],
@@ -728,9 +783,8 @@ String _weekdayLabel(int weekday) => const [
 
 int? _minute(String value, {bool allowEndOfDay = false}) {
   if (allowEndOfDay && value.trim() == '24:00') return 1440;
-  final match = RegExp(
-    r'^([0-1]\d|2[0-3]):([0-5]\d)$',
-  ).firstMatch(value.trim());
+  final match = RegExp(r'^([0-1]\d|2[0-3]):([0-5]\d)$')
+      .firstMatch(value.trim());
   if (match == null) return null;
   return int.parse(match[1]!) * 60 + int.parse(match[2]!);
 }

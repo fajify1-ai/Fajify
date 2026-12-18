@@ -18831,6 +18831,9 @@
           },
           "contactEmail": {
             "type": "string"
+          },
+          "timezone": {
+            "type": "string"
           }
         },
         "required": [

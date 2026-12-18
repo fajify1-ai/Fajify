@@ -824,9 +824,10 @@ class BusinessApiRepository implements services.BusinessRepository {
     return '$hour:$minute ${local.hour < 12 ? 'AM' : 'PM'}';
   }
 
-  Future<List<MerchantBranch>> branches(String businessId) async => _list(
-    await api.get(['businesses', businessId, 'branches']),
-  ).map(MerchantBranch.fromJson).toList(growable: false);
+  Future<List<MerchantBranch>> branches(String businessId) async =>
+      _list(await api.get(['businesses', businessId, 'branches']))
+          .map(MerchantBranch.fromJson)
+          .toList(growable: false);
 
   Future<MerchantBranch> createBranch(
     String businessId,
@@ -834,6 +835,41 @@ class BusinessApiRepository implements services.BusinessRepository {
   ) async => MerchantBranch.fromJson(
     _map(await api.post(['businesses', businessId, 'branches'], input)),
   );
+
+  Future<MerchantBranch> createLocatedBranch(
+    String businessId,
+    Map<String, Object?> input,
+  ) async => MerchantBranch.fromJson(
+    _map(
+      await api.post(['businesses', businessId, 'branches', 'located'], input),
+    ),
+  );
+
+  Future<void> submitBranchLocation(
+    String businessId,
+    String branchId,
+    Map<String, Object?> input,
+  ) async {
+    final path = ['businesses', businessId, 'branches', branchId, 'location'];
+    final current = _map(await api.get(path));
+    final proposal = current['proposal'];
+    if (proposal is Map && proposal['status'] == 'pending') {
+      throw const BusinessApiFailure(
+        409,
+        'A location change is already under review.',
+      );
+    }
+    final draft = _map(
+      await api.put(
+        [...path, 'draft'],
+        {...input, 'revision': proposal is Map ? proposal['revision'] : 0},
+      ),
+    );
+    await api.post(
+      [...path, _string(draft, 'id'), 'submit'],
+      {'revision': _integer(draft, 'revision')},
+    );
+  }
 
   Future<MerchantBranch> updateBranch(
     String businessId,
@@ -1091,9 +1127,10 @@ class BusinessApiRepository implements services.BusinessRepository {
         _map(await api.get(['businesses', businessId, 'overview'])),
       );
 
-  Future<List<MerchantStaffGrant>> staff(String businessId) async => _list(
-    await api.get(['businesses', businessId, 'staff']),
-  ).map(MerchantStaffGrant.fromJson).toList(growable: false);
+  Future<List<MerchantStaffGrant>> staff(String businessId) async =>
+      _list(await api.get(['businesses', businessId, 'staff']))
+          .map(MerchantStaffGrant.fromJson)
+          .toList(growable: false);
 
   Future<Object?> grantStaff(
     String businessId, {
