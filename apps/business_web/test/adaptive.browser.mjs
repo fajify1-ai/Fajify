@@ -165,6 +165,8 @@ await page
 const button = (name) => page.getByRole('button', { name, exact: true });
 const click = (name) => button(name).click();
 const wait = (name) => page.getByText(name, { exact: true }).first().waitFor();
+const waitHeaderStatus = (status) =>
+  page.locator('.merchant-branch-status').filter({ hasText: new RegExp('^'+status+'$') }).waitFor();
 async function capture(name) {
   await page.waitForTimeout(680);
   assert.equal(
@@ -202,7 +204,7 @@ async function capture(name) {
 async function load() {
   await page.goto(origin + '/dashboard');
   if (!count) await wait('Set up your business');
-  if (count) await wait('Active branch');
+  if (count) await waitHeaderStatus('Active');
 }
 async function state(business, branch) {
   assert.equal(await button('Switch business').count(), Number(business));
@@ -229,9 +231,12 @@ async function reservationRegression() {
 }
 async function reservationPublishing() {
   await page.setViewportSize({width:390,height:900});
+  statuses[0] = 'rejected';
+  await page.goto(origin + '/dashboard');
+  await waitHeaderStatus('Verification rejected');
   statuses[0] = 'pending';
   await page.goto(origin + '/dashboard');
-  await wait('Under review');
+  await waitHeaderStatus('Under review');
   await click('My account');
   await page.getByRole('button',{name:/Dark mode/}).click();
   await click('Reservations');
@@ -382,7 +387,7 @@ try {
     await click('Back');
     await button('Help & Support').waitFor();
     await page.reload();
-    await wait('Active branch');
+    await waitHeaderStatus('Active');
     assert.equal(
       await page.locator('.merchant-shell').getAttribute('data-theme'),
       'light',
@@ -411,14 +416,14 @@ try {
       .locator('.workspace-row')
       .filter({ hasText: 'Shiro Market' })
       .click();
-    await wait('Active branch');
+    await waitHeaderStatus('Active');
     await state(true, false);
     await click('Switch business');
     await page
       .locator('.workspace-row')
       .filter({ hasText: 'Shiro Lagos' })
       .click();
-    await wait('Active branch');
+    await waitHeaderStatus('Active');
     await click('Select branch');
     await page.locator('.workspace-row').filter({ hasText: 'Lekki' }).click();
     await page
@@ -540,15 +545,15 @@ try {
     .locator('.workspace-row')
     .filter({ hasText: 'Shiro Market' })
     .click();
-  await wait('Active branch');
+  await waitHeaderStatus('Active');
   await page.reload();
-  await wait('Active branch');
+  await waitHeaderStatus('Active');
   assert.match(await page.locator('.workspace-name').innerText(), /Market/);
   count = 1;
   locations = 1;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await wait('Shiro Lagos');
-  await wait('Active branch');
+  await waitHeaderStatus('Active');
   await state(false, false);
   console.log(
     'passed roles, branch creation, registration entry, status, restoration, revocation',

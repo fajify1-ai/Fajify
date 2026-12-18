@@ -50,6 +50,17 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  const business=useScoped<MerchantRow>(businessId?`business/onboarding/${businessId}/workspace`:null,version);
  const selectedBranchData=branches.data?.find(value=>value.id===selectedBranch);
  const businessName=business.data?.display_name??(business.error?'Business unavailable':'Loading…');
+ const verificationStatus=business.data?.status;
+ const activeBranch=verificationStatus==='approved'&&selectedBranchData?.active===true;
+ const headerStatus=business.loading?'Checking status…'
+  :business.error?'Verification status unavailable'
+  :verificationStatus==='pending'?'Under review'
+  :verificationStatus==='rejected'?'Verification rejected'
+  :verificationStatus!=='approved'?'Not verified'
+  :branches.loading?'Checking status…'
+  :activeBranch?'Active'
+  :selectedBranchData?.active===false?'Inactive branch'
+  :branches.error?'Branch status unavailable':'No branch selected';
  const root=`businesses/${businessId}`,branch=`${root}/branches/${selectedBranch}`;
  const member=memberships.find(value=>value.resourceId===businessId),canManage=member?.role==='owner'||member?.role==='manager',isOwner=member?.role==='owner';
  const overview=useScoped<BusinessOverview>(businessId&&canManage?`${root}/overview`:null);
@@ -152,7 +163,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
    <button className="merchant-avatar" aria-label="My account" onClick={()=>chooseTab("My account")}>{business.data?.display_name?.trim().charAt(0).toUpperCase()||<Store/>}</button>
    <div className="merchant-identity-controls">
     {memberships.length>1?<button className="workspace-name" aria-label="Switch business" onClick={()=>chooseTab('Switch business')}>{businessName} ﹀</button>:<strong className="workspace-name">{businessName}</strong>}
-    <span className={`merchant-branch-status${selectedBranchData?.active===true&&business.data?.status==='approved'?' is-active':''}`}><span aria-hidden="true" className="merchant-status-dot"/>{business.loading||branches.loading?'Checking status…':business.data?.status==='pending'?'Under review':business.data?.status==='rejected'?'Verification rejected':selectedBranchData?.active===true?'Active branch':selectedBranchData?.active===false?'Inactive branch':branches.error?'Branch status unavailable':'No branch selected'}</span>
+    <span className={'merchant-branch-status'+(activeBranch?' is-active':'')}><span aria-hidden="true" className="merchant-status-dot"/>{headerStatus}</span>
    </div>
   </div>
   <div className="merchant-topbar-actions">
