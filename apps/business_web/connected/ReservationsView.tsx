@@ -289,7 +289,7 @@ export default function ReservationsView({
             stroke="currentColor"
             strokeWidth="2"
           >
-            <path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 14v4h3v3m3-7v3m-7 4h1" />
+            <path strokeLinejoin="round" d="M3 3h5v5H3zM16 3h5v5h-5zM3 16h5v5H3zM16 21v-5h5v5" />
           </svg>
         </span>
         <span>
