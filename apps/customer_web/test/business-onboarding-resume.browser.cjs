@@ -70,7 +70,6 @@ async function main() {
     await button(page, 'Continue').click();
     await step(page, 5);
     await page.getByLabel('Business Name', { exact: true }).fill(business);
-    await page.getByLabel('Business Address', { exact: true }).fill('12 Synthetic Street');
     await button(page, 'Sign out').click();
     await page.waitForURL('**/business/login');
     await page.context().close();
@@ -79,7 +78,6 @@ async function main() {
     await page.waitForURL('**' + setup);
     await step(page, 5);
     assert.equal(await page.getByLabel('Business Name', { exact: true }).inputValue(), business);
-    assert.equal(await page.getByLabel('Business Address', { exact: true }).inputValue(), '12 Synthetic Street');
     const saved = await api(page, 'business/onboarding/draft/current');
     assert.equal(saved.data.data.step, 5);
     assert.equal(saved.data.data.businessName, business);
@@ -97,13 +95,21 @@ async function main() {
     await button(page, 'Continue').click();
     await step(page, 7);
     const picker = page.getByRole('region', { name: 'Select business location' });
-    await picker.getByText('Enter coordinates', { exact: true }).click();
-    await picker.getByLabel('Latitude', { exact: true }).fill('6.5244');
-    await picker.getByLabel('Longitude', { exact: true }).fill('3.3792');
-    await button(picker, 'Use coordinates').click();
-    await button(picker, 'Confirm location').click();
-    await page.getByLabel('City', { exact: true }).fill('Lagos');
-    await page.getByLabel('LGA / Area', { exact: true }).fill('Lekki');
+    await page.route('**/api/platform/business/onboarding/location-search', async (route) => {
+      const input = route.request().postDataJSON();
+      assert.deepEqual(input, { query: 'Synthetic Kitchen' });
+      await route.fulfill({ json: [{ address: '12 Synthetic Street, Lekki, Lagos',
+        city: 'Lagos', area: 'Lekki', latitude: 6.5244, longitude: 3.3792 }] });
+    });
+    await button(picker, 'Use my current location').click();
+    await picker.getByText(/Location access was denied or unavailable/).waitFor();
+    assert.equal(await picker.getByLabel(/latitude|longitude/i).count(), 0);
+    await picker.getByLabel('Find my business').fill('Synthetic Kitchen');
+    await button(picker, 'Search').click();
+    await button(picker, '12 Synthetic Street, Lekki, Lagos').click();
+    await button(picker, 'Confirm business location').click();
+    await picker.getByText('Confirmed address', { exact: true }).waitFor();
+    console.log('PASS address search and confirmation worked after device location was denied');
     await button(page, 'Continue').click();
     await step(page, 8);
     await button(page, 'Submit Application').click();

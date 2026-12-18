@@ -18,16 +18,16 @@ test('location provider translates text search and reverse lookup into valid coo
    assert.equal(options?.method,'POST');
    assert.equal(JSON.parse(String(options?.body)).textQuery,'Synthetic premises');
    return Response.json({places:[
-    {formattedAddress:'12 Example Road',location:{latitude:6.52,longitude:3.38}},
+    {formattedAddress:'12 Example Road',location:{latitude:6.52,longitude:3.38},addressComponents:[{longText:'Lagos',types:['locality']},{longText:'Lekki',types:['sublocality_level_1']}]},
     {formattedAddress:'Invalid fixture',location:{latitude:95,longitude:3}},
    ]});
   }
   assert.equal(url.hostname,'maps.googleapis.com');
   assert.equal(url.searchParams.get('latlng'),'0,0');
-  return Response.json({status:'OK',results:[{formatted_address:'Mocked result'}]});
+  return Response.json({status:'OK',results:[{formatted_address:'Mocked result',address_components:[{long_name:'Abuja',types:['locality']},{long_name:'Wuse',types:['neighborhood']}]}]});
  });
- assert.deepEqual(await provider.search({query:'Synthetic premises'}),[{address:'12 Example Road',latitude:6.52,longitude:3.38}]);
- assert.deepEqual(await provider.search({latitude:0,longitude:0}),[{address:'Mocked result',latitude:0,longitude:0}]);
+ assert.deepEqual(await provider.search({query:'Synthetic premises'}),[{address:'12 Example Road',latitude:6.52,longitude:3.38,city:'Lagos',area:'Lekki'}]);
+ assert.deepEqual(await provider.search({latitude:0,longitude:0}),[{address:'Mocked result',latitude:0,longitude:0,city:'Abuja',area:'Wuse'}]);
  await assert.rejects(provider.search({latitude:0}),BadRequestException);
  await assert.rejects(provider.search({query:'Both inputs',latitude:0,longitude:0}),BadRequestException);
  assert.deepEqual(reserve.mock.calls.map(call=>call.arguments[0]),['text_search','reverse_geocode']);

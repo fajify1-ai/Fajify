@@ -1009,7 +1009,7 @@
 .onboarding-shell .business-onboarding[data-step="1"] .grid{padding-bottom:16px}
 .onboarding-shell .premises-picker .address-lookup{display:grid;gap:10px;min-width:0}
 .onboarding-shell .premises-picker .address-lookup label{margin:0;font-weight:600;color:var(--pin-ink)}
-.onboarding-shell .premises-picker :is(.pin-tools,.pin-coordinates){
+.onboarding-shell .premises-picker .pin-tools{
  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr));gap:10px;align-items:stretch;
 }
 .onboarding-shell .premises-picker .pin-tools{align-items:start}
@@ -1022,7 +1022,6 @@
 .onboarding-shell .premises-picker .address-lookup>button:first-of-type{background:#c72c27;color:#fff;border-color:transparent}
 .onboarding-shell .premises-picker label input{min-height:48px;border-radius:12px;font-weight:400}
 .onboarding-shell .premises-picker input:focus-visible{outline:2px solid var(--pin-link);outline-offset:1px}
-.onboarding-shell .premises-picker details summary{font-size:14px;cursor:pointer}
 .onboarding-shell .premises-picker .pin-link{font-size:13px}
 .onboarding-shell .premises-picker ul{display:grid;gap:8px;padding:0;list-style:none}
 .onboarding-shell .premises-picker li button{text-align:left;white-space:normal}
@@ -1045,3 +1044,25 @@
 .first-business-setup h1 { margin: 0; }
 .review-draft-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .onboarding-sign-out { padding: 16px; text-align: center; }
+
+.premises-card {
+  display: grid;
+  gap: 14px;
+  padding: clamp(14px, 3vw, 22px);
+  border: 1px solid var(--pin-edge);
+  border-radius: 18px;
+  background: var(--pin-card);
+  color: var(--pin-ink);
+}
+.premises-card h3,
+.premises-card p { margin: 0; }
+.premises-intro p { margin-top: 4px; color: var(--pin-muted); }
+.premises-card :is(.pin-tools, .address-lookup) { display: grid; gap: 10px; }
+.premises-card .location-map-controls button { width: 100%; }
+.premises-card button { min-height: 44px; }
+.premises-address {
+  padding: 12px;
+  border-inline-start: 3px solid var(--action, #ce2823);
+  background: #ce282314;
+  border-radius: 8px;
+}

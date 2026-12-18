@@ -27,6 +27,8 @@ export class LocationSearchInput {
 
 export class PlaceResult {
  @ApiProperty({type:String}) address!:string;
+ @ApiProperty({type:String}) city!:string;
+ @ApiProperty({type:String}) area!:string;
  @ApiProperty({type:Number}) latitude!:number;
  @ApiProperty({type:Number}) longitude!:number;
 }

@@ -202,10 +202,10 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
     if (current === 2) return services.length > 0
     if (current === 3) return !!scale
     if (current === 4) return fullName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && phoneValid && phone.trim().length <= 30
-    if (current === 5) return bizName.trim().length >= 2 && bizName.trim().length <= 120 && !!bizAddr.trim()
+    if (current === 5) return bizName.trim().length >= 2 && bizName.trim().length <= 120 && (connected || !!bizAddr.trim())
     if (current === 6) return !reading && !fileError && (correction ? (!idFile || !!idType) : !!(idType && idFile && photos.length))
     if (current === 7 && connected&&(!point||pendingPin)) return false
-    if (current === 7) return !!city.trim()&&!!lga.trim()
+    if (current === 7) return !!bizAddr.trim()&&!!city.trim()&&!!lga.trim()
     return true
   }
 
@@ -356,7 +356,7 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
       <div className="px-5 pb-8 flex flex-col gap-3.5">
         <Field label="Business Name"                       value={bizName} onChange={setBizName} placeholder="e.g. Shiro Lagos"               s={s} />
         <Field label="CAC / Registration Number (optional)" value={regNum}  onChange={setRegNum}  placeholder="RC-123456"                       s={s} />
-        <Field label="Business Address"                    value={bizAddr} onChange={setBizAddr} placeholder="12 Admiralty Way, Lekki, Lagos" s={s} />
+        {!connected&&<Field label="Business Address" value={bizAddr} onChange={setBizAddr} placeholder="12 Admiralty Way, Lekki, Lagos" s={s} />}
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: s.muted }}>
             Category (from earlier)
@@ -431,15 +431,19 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
     <>
       <div className="px-5 pb-4">
         <h1 className="text-[26px] font-black leading-tight mb-1" style={{ color: s.ink }}>
-          Where are you located?
+          Where is your business?
         </h1>
         <p className="text-[13px]" style={{ color: s.muted }}>Confirm the pin for your first branch. Customers nearby can find you after verification.</p>
       </div>
       <div className="px-5 pb-5 flex flex-col gap-4">
-        {connected&&<LocationPicker address={bizAddr} onPending={setPendingPin} value={point} onChange={setPoint} onAddress={setBizAddr} lookup={input=>platform('business/onboarding/location-search',input)}/>}
-        <Field label="City" value={city} onChange={setCity} placeholder="City or town" s={s} />
-        <Field label="LGA / Area"        value={lga}      onChange={setLga}      placeholder="e.g. Victoria Island, Lekki Phase 1" s={s} />
-        <Field label="Closest Landmark"  value={landmark} onChange={setLandmark} placeholder="e.g. Near Eko Hotel"                 s={s} />
+        {connected?<LocationPicker address={bizAddr} onPending={setPendingPin} value={point}
+          onConfirm={({latitude,longitude,address,city,area})=>{
+            setPoint({latitude,longitude});setBizAddr(address);setCity(city);setLga(area);setLandmark('');
+          }} lookup={input=>platform('business/onboarding/location-search',input)}/>:<>
+          <Field label="City" value={city} onChange={setCity} placeholder="City or town" s={s} />
+          <Field label="LGA / Area" value={lga} onChange={setLga} placeholder="e.g. Victoria Island, Lekki Phase 1" s={s} />
+          <Field label="Closest Landmark" value={landmark} onChange={setLandmark} placeholder="e.g. Near Eko Hotel" s={s} />
+        </>}
       </div>
       <Cta connected={connected} label="Continue" action={next} disabled={!canAdvance()} bg={s.bg} />
     </>
@@ -466,7 +470,7 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
           { title: 'Contact',       step: 4, content: [fullName, email, phone].filter(Boolean).join(' · ') || '—' },
           { title: 'Business',      step: 5, content: [bizName, bizAddr].filter(Boolean).join(' — ')    || '—' },
           { title: 'Verification',  step: 6, content: evidence.length ? `${ID_TYPES.find(type=>type.value===idType)?.label??'Document'} · ${photos.length} business photo(s) selected` : correction ? 'Existing evidence remains attached' : 'Documents not selected' },
-          { title: 'Location',      step: 7, content: [city, lga, landmark,point&&`${point.latitude}, ${point.longitude}`].filter(Boolean).join(' · ') || '—' },
+          { title: 'Location',      step: 7, content: [city, lga, landmark].filter(Boolean).join(' · ') || '—' },
         ].map(row => (
           <div key={row.title} className="rounded-[18px] p-4 flex items-start justify-between gap-3"
             style={{ background: s.surface, border: `1px solid ${s.border}` }}>

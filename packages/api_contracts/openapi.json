@@ -18433,6 +18433,12 @@
           "address": {
             "type": "string"
           },
+          "city": {
+            "type": "string"
+          },
+          "area": {
+            "type": "string"
+          },
           "latitude": {
             "type": "number"
           },
@@ -18442,6 +18448,8 @@
         },
         "required": [
           "address",
+          "city",
+          "area",
           "latitude",
           "longitude"
         ]

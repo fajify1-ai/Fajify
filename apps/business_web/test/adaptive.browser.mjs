@@ -141,6 +141,8 @@ const api = createServer(async (req, res) => {
         revision: 0,
       },
     };
+  if (path.endsWith('/location-search'))
+    body = [{address:'Lekki, Lagos',city:'Lagos',area:'Lekki',latitude:6.52,longitude:3.34}];
   if (path.endsWith('/kyc')) body = { data: { status: 'verified' } };
   if (path.endsWith('/unread-count')) body = { data: { unread: 1 } };
   if (path.endsWith('/notifications'))
@@ -482,16 +484,15 @@ try {
   await page.locator('.branch-list article').first().waitFor();
   await page.getByText('+ Add branch',{exact:true}).click();
   for (const [label,value] of Object.entries({
-    'Branch name':'Lekki','Address':'Lekki, Lagos','Contact email':'test@example.test',
-    'City':'Lagos','LGA / Area':'Lekki'
+    'Branch name':'Lekki','Contact email':'test@example.test'
   })) await page.getByLabel(label,{exact:true}).fill(value);
-  await page.getByText('Enter coordinates',{exact:true}).click();
-  await page.getByLabel('Latitude').fill('6.52');
-  await page.getByLabel('Longitude').fill('3.34');
-  await page.getByText('Use coordinates',{exact:true}).click();
+  const picker=page.getByRole('region',{name:'Select business location'});
+  await picker.getByLabel('Find my business').fill('Lekki');
+  await picker.getByRole('button',{name:'Search',exact:true}).click();
+  await picker.getByRole('button',{name:'Lekki, Lagos',exact:true}).click();
   const create=page.getByText('Create branch and submit location',{exact:true});
   assert.ok(await create.isDisabled());
-  await page.getByText('Confirm location',{exact:true}).click();
+  await picker.getByRole('button',{name:'Confirm business location',exact:true}).click();
   const email=page.getByLabel('Contact email',{exact:true});
   await email.fill('name@gmail');
   await create.click();
