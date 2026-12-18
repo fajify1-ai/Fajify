@@ -549,7 +549,7 @@ class DataGate extends StatelessWidget {
       case LoadState.loading:
         return const Center(
           child: CircularProgressIndicator(
-            semanticsLabel: 'Loading sample data',
+            semanticsLabel: 'Loading business data',
           ),
         );
       case LoadState.error:
@@ -562,7 +562,7 @@ class DataGate extends StatelessWidget {
                 const Icon(Icons.cloud_off_outlined, size: 36, color: muted),
                 const SizedBox(height: 12),
                 Text(
-                  controller.error ?? 'Could not load sample data.',
+                  controller.error ?? 'Could not load business data.',
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
@@ -639,8 +639,8 @@ void feedback(BuildContext context, bool ok) {
     SnackBar(
       content: Text(
         ok
-            ? 'Sample change saved for this demo session.'
-            : 'Sample change failed. Please retry.',
+            ? 'Changes saved.'
+            : 'Could not save changes. Please retry.',
       ),
     ),
   );

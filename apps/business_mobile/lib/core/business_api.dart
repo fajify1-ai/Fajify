@@ -320,6 +320,8 @@ class MerchantOrder {
     required this.currency,
     required this.createdAt,
     this.walkInName,
+    this.pickupRequired = false,
+    this.delivery = false,
     this.lines = const [],
   });
 
@@ -330,6 +332,8 @@ class MerchantOrder {
   final String currency;
   final DateTime createdAt;
   final String? walkInName;
+  final bool pickupRequired;
+  final bool delivery;
   final List<MerchantOrderLine> lines;
 
   factory MerchantOrder.fromJson(Map<String, dynamic> json) => MerchantOrder(
@@ -340,6 +344,8 @@ class MerchantOrder {
     currency: _string(json, 'currency'),
     createdAt: _dateTime(json, 'created_at'),
     walkInName: _optionalString(json, 'walk_in_name'),
+    pickupRequired: json['pickup_required'] == true,
+    delivery: json['delivery'] == true,
     lines: MerchantOrderLine.fromJsonList(
       json['items'] ?? json['order_lines'] ?? json['lines'],
     ),
@@ -606,7 +612,7 @@ class BusinessApiRepository implements services.BusinessRepository {
             (reservation) => ui.Reservation(
               reservation.id,
               'Customer',
-              lagosClock(starts[reservation.availabilityId] ?? reservation.createdAt),
+              ui.lagosClock(starts[reservation.availabilityId] ?? reservation.createdAt),
               _timeLabel(
                 starts[reservation.availabilityId] ?? reservation.createdAt,
               ),
@@ -631,6 +637,8 @@ class BusinessApiRepository implements services.BusinessRepository {
               _orderStage(order.status),
               _minutesAgo(order.createdAt),
               currency: order.currency,
+              pickupRequired: order.pickupRequired,
+              delivery: order.delivery,
               status: order.status,
               createdAt: order.createdAt,
               lines: order.lines
@@ -693,6 +701,9 @@ class BusinessApiRepository implements services.BusinessRepository {
     )).where((candidate) => candidate.id == orderId).firstOrNull;
     if (order == null) {
       throw const BusinessApiFailure(404, 'Order is no longer available.');
+    }
+    if (order.status == 'ready' && order.pickupRequired) {
+      throw const BusinessApiFailure(409, 'Verify the recipient code first.');
     }
     final next = switch (order.status) {
       'placed' => 'accepted',
@@ -831,7 +842,7 @@ class BusinessApiRepository implements services.BusinessRepository {
       .toInt();
 
   static String _timeLabel(DateTime value) {
-    final local = lagosClock(value);
+    final local = ui.lagosClock(value);
     final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
     final minute = local.minute.toString().padLeft(2, '0');
     return '$hour:$minute ${local.hour < 12 ? 'AM' : 'PM'}';
@@ -1032,6 +1043,17 @@ class BusinessApiRepository implements services.BusinessRepository {
   ) async => _list(
     await api.get(['businesses', businessId, 'branches', branchId, 'orders']),
   ).map(MerchantOrder.fromJson).toList(growable: false);
+
+  Future<void> verifyRecipient(String businessId, String orderId, String code) async {
+    final proof = code.trim().toUpperCase();
+    if (!RegExp(r'^[A-F0-9]{16}$').hasMatch(proof)) {
+      throw const BusinessApiFailure(400, 'Enter a valid recipient code.');
+    }
+    await api.post(
+      ['businesses', businessId, 'branches', _requireBranch(), 'orders', orderId, 'pickup'],
+      {'code': proof},
+    );
+  }
 
   Future<MerchantOrder> setOrderStatus(
     String businessId,

@@ -68,7 +68,7 @@ class _OrdersPageState extends State<OrdersPage> {
       children: [
         if (!controller.canTransact)
           const Text('Order actions require business approval.'),
-        _OrderQrBanner(isSample: controller.isSample),
+        if (controller.isSample) const _OrderQrBanner(isSample: true),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -250,6 +250,52 @@ class _OrderEmptyState extends StatelessWidget {
   }
 }
 
+String _proofLabel(MerchantOrder order) =>
+    order.delivery ? 'Verify delivery' : 'Verify pickup';
+
+Future<bool?> _advanceWithProof(
+  BuildContext context,
+  BusinessController controller,
+  MerchantOrder order,
+) async {
+  if (!order.needsProof) return controller.advance(order.id);
+  final branch = controller.selectedBranchId;
+  final business = controller.businessId;
+  var code = '';
+  final proof = await showDialog<String>(
+    context: context,
+    builder: (dialog) => StatefulBuilder(
+      builder: (context, update) => AlertDialog(
+        scrollable: true,
+        title: Text(_proofLabel(order)),
+        content: TextField(
+          autofocus: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(labelText: 'Recipient code'),
+          onChanged: (value) => update(() => code = value.trim().toUpperCase()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: RegExp(r'^[A-F0-9]{16}$').hasMatch(code)
+                ? () => Navigator.pop(dialog, code)
+                : null,
+            child: const Text('Verify'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (proof == null || !context.mounted || business != controller.businessId ||
+      branch != controller.selectedBranchId) return null;
+  return controller.verifyRecipient(order.id, proof);
+}
+
 class OrderCard extends StatelessWidget {
   const OrderCard({
     super.key,
@@ -348,10 +394,11 @@ class OrderCard extends StatelessWidget {
                     _OrderActionButton(
                       orderId: order.id,
                       stage: order.stage,
-                      label: nextAction(order.stage),
+                      label: order.needsProof ? _proofLabel(order) : nextAction(order.stage),
                       busy: controller.busy,
                       onPressed: () async {
-                        final saved = await controller.advance(order.id);
+                        final saved = await _advanceWithProof(context, controller, order);
+                        if (saved == null) return;
                         if (context.mounted) feedback(context, saved);
                       },
                     ),
@@ -969,7 +1016,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                     borderRadius: BorderRadius.circular(13),
                   ),
                 ),
-                child: Text(_sheetActionLabel(widget.order.stage)),
+                child: Text(widget.order.needsProof ? _proofLabel(widget.order) : _sheetActionLabel(widget.order.stage)),
               ),
             ),
           ],
@@ -1030,14 +1077,15 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             shape: const StadiumBorder(),
           ),
-          child: Text(nextAction(stage), style: const TextStyle(fontSize: 12)),
+          child: Text(widget.order.needsProof ? _proofLabel(widget.order) : nextAction(stage), style: const TextStyle(fontSize: 12)),
         ),
       ],
     );
   }
 
   Future<void> _advanceOrder() async {
-    final saved = await widget.controller.advance(widget.order.id);
+    final saved = await _advanceWithProof(context, widget.controller, widget.order);
+    if (saved == null) return;
     if (!mounted) return;
     feedback(context, saved);
     if (saved && widget.isSheet) Navigator.of(context).pop();

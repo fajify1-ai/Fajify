@@ -71,6 +71,8 @@ class MerchantOrder {
     this.status = 'placed',
     this.createdAt,
     this.lines = const [],
+    this.pickupRequired = false,
+    this.delivery = false,
   });
   final String id;
   final String title;
@@ -82,6 +84,9 @@ class MerchantOrder {
   final String status;
   final DateTime? createdAt;
   final List<MerchantOrderLine> lines;
+  final bool pickupRequired;
+  final bool delivery;
+  bool get needsProof => pickupRequired && stage == OrderStage.ready;
   MerchantOrder withStage(OrderStage value) => MerchantOrder(
     id,
     title,
@@ -100,6 +105,8 @@ class MerchantOrder {
     },
     createdAt: createdAt,
     lines: lines,
+    pickupRequired: pickupRequired,
+    delivery: delivery,
   );
 }
 

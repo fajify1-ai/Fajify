@@ -16,6 +16,32 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('recipient verification sends proof to the selected branch only', () async {
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      expect(request.method, 'POST');
+      expect(request.url.path, '/api/v1/businesses/b/branches/c/orders/o/pickup');
+      expect(jsonDecode(request.body), {'code': '0123456789ABCDEF'});
+      return http.Response('{}', 200);
+    });
+    addTearDown(client.close);
+    final repository = BusinessApiRepository(
+      BusinessApiClient(
+        const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+        accessToken: () async => 'test-token',
+        client: client,
+      ),
+    )..selectBranch('c');
+    await expectLater(
+      repository.verifyRecipient('b', 'o', 'invalid'),
+      throwsA(isA<BusinessApiFailure>()),
+    );
+    expect(calls, 0);
+    await repository.verifyRecipient('b', 'o', ' 0123456789abcdef ');
+    expect(calls, 1);
+  });
+
   test('Lagos calendar rolls over at 23:00 UTC and retains booking status', () {
     final date = lagosClock(DateTime.utc(2026, 12, 31, 23, 15));
     expect([date.year, date.month, date.day, date.hour], [2027, 1, 1, 0]);

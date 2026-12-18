@@ -87,9 +87,9 @@ class MenuPage extends StatelessWidget {
     return SingleChildScrollView(
       key: const PageStorageKey('Menu'),
       padding: EdgeInsets.fromLTRB(
-        tokens.pageHorizontalPadding,
+        MediaQuery.sizeOf(context).width < 360 ? 14 : 20,
         tokens.pageTopPadding,
-        tokens.pageHorizontalPadding,
+        MediaQuery.sizeOf(context).width < 360 ? 14 : 20,
         tokens.pageBottomPadding,
       ),
       child: Align(

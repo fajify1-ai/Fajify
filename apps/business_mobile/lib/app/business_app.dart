@@ -512,7 +512,7 @@ class BusinessShell extends StatelessWidget {
       final index = orderScanner
           ? destinations.indexOf('/orders')
           : destinations.indexWhere(
-              (path) => location == path || location.startsWith('$path/'),
+              (path) => location.split('?').first == path || location.startsWith('$path/'),
             );
       final selected = index < 0 ? 0 : index;
       return LayoutBuilder(

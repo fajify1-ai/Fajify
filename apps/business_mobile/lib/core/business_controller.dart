@@ -489,6 +489,16 @@ class BusinessController extends ChangeNotifier {
         })
       : Future.value(false);
 
+  Future<bool> verifyRecipient(String id, String code) {
+    final live = repository;
+    if (!canTransact || live is! BusinessApiRepository ||
+        selectedBranchId == null ||
+        !data.orders.any((order) => order.id == id && order.needsProof)) {
+      return Future.value(false);
+    }
+    return _write((business) => live.verifyRecipient(business, id, code));
+  }
+
   Future<bool> cancelOrder(String id) {
     if (!canTransact ||
         repository is! BusinessApiRepository ||
