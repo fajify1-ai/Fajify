@@ -15,6 +15,7 @@ export default function WalkIn({
   const products = items.filter(
     (i) => i.published && i.active && i.kind === 'product',
   );
+  const [customer,setCustomer]=useState('');
   const [open, setOpen] = useState(false),
     [counts, setCounts] = useState<Record<string, number>>({}),
     [busy, setBusy] = useState(false),
@@ -34,6 +35,7 @@ export default function WalkIn({
     key.current ||= requestKey();
     try {
       const result = await platform<{ id: string }>(branch + '/orders', {
+        ...(customer.trim()?{customerName:customer.trim()}:{}),
         customerSubject: 'walk-in:' + key.current,
         requestKey: key.current,
         items: lines.map((p) => ({
@@ -44,6 +46,7 @@ export default function WalkIn({
       done(result.id);
       setOpen(false);
       setCounts({});
+      setCustomer('');
       key.current = '';
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create order.');
@@ -55,12 +58,12 @@ export default function WalkIn({
   return (
     <div className="counter-sale">
       <button
-        className="menu-save"
+        className="manual-toggle"
         disabled={busy}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        {open ? 'Close' : '+ Add order'}
+        Add order manually <span aria-hidden="true">{open?'−':'+'}</span>
       </button>
       {open && (
         <form
@@ -70,12 +73,14 @@ export default function WalkIn({
             void save();
           }}
         >
-          <h2>Walk-in order</h2>
-          <p>
-            For customers at this branch. This creates an order without charging
-            a customer account.
-          </p>
-          {!products.length && <p>Publish a product in Menu first.</p>}
+          <p>Log a walk-in or phone order and track it here. This doesn’t collect payment.</p>
+          <label>Customer name (optional)
+            <input maxLength={100} value={customer} disabled={busy} onChange={e=>{key.current='';setCustomer(e.target.value);}}/>
+          </label>
+          <div>Items and quantities
+           <details className="manual-items">
+            <summary>{lines.length?lines.map(p=>counts[p.id]+' × '+p.name).join(', '):'e.g. 2 × Jollof Rice'}</summary>
+            {!products.length && <p>Publish a product in Menu first.</p>}
           {products.map((p) => (
             <label key={p.id}>
               <span>
@@ -96,10 +101,15 @@ export default function WalkIn({
               />
             </label>
           ))}
+           </details>
+          </div>
+          <label>Order total (₦)
+            <input readOnly value={lines.length?(total/100).toLocaleString('en-NG',{maximumFractionDigits:2}):''}/>
+          </label>
           {error && <p role="alert">{error}</p>}
           {products.length > 0 && (
             <button
-              className="menu-save"
+              className="manual-submit"
               disabled={
                 busy ||
                 !lines.length ||
@@ -110,7 +120,7 @@ export default function WalkIn({
             >
               {busy
                 ? 'Saving…'
-                : 'Create order · ' + money(total, lines[0]?.currency)}
+                : 'Add order'}
             </button>
           )}
         </form>
