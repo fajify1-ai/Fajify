@@ -190,6 +190,7 @@ test('Admin bridge exposes only reviewed admin workflows and preserves the stric
   ['admin/access/manager','GET'],
   ['admin/access/admins','GET'],
   ['admin/access/grants','POST'],
+  ['admin/access/admins/staff-id/status','POST'],
   ['admin/waitlist','GET'],
   ['admin/waitlist/business','GET'],
   ['admin/operations/audit','GET'],
@@ -232,6 +233,7 @@ test('Admin bridge exposes only reviewed admin workflows and preserves the stric
  ] as const)assert.equal(allowedRoute(path,method,'admin'),false,`${method} ${path}`);
  assert.equal(allowedRoute('admin/finance/simulations','GET','unified'),false);
  assert.equal(allowedRoute('admin/access/grants','POST','unified'),false);
+ assert.equal(allowedRoute('admin/access/admins/staff-id/status','POST','unified'),false);
  setup();let target='';
  globalThis.fetch=async(input)=>{target=String(input);return Response.json({items:[],nextOffset:null});};
  const response=await platformProxy(req('admin/finance/simulations?limit=20&offset=0'),'admin');

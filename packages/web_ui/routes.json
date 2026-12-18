@@ -1088,5 +1088,10 @@
     "path": "admin/governance/kyc/history",
     "method": "GET",
     "audience": "admin"
+  },
+  {
+    "path": "admin/access/admins/{subject}/status",
+    "method": "POST",
+    "audience": "admin"
   }
 ]

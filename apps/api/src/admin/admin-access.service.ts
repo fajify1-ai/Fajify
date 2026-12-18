@@ -4,7 +4,7 @@ import {DATABASE_POOL} from '../tokens';
 import type {VerifiedIdentity} from '../auth/identity.types';
 import {AdminCommandService} from './admin-command.service';
 import type {AdminScope} from './admin-scope.guard';
-import type {AdminAccessInput,AdminAccessManagerView,ManagedAdminView} from './admin-access.dto';
+import type {AdminAccessInput,AdminStaffStatusInput,AdminAccessManagerView,ManagedAdminView} from './admin-access.dto';
 
 function ownerEmail():string|null{
  const email=process.env.FAJI_PLATFORM_ADMIN_OWNER_EMAIL?.trim().toLowerCase();
@@ -67,7 +67,7 @@ export class AdminAccessService {
    subject:string;email:string;email_verified:boolean;suspended:boolean;scopes:AdminScope[]|null;
   }>(`
    SELECT u.id AS subject,u.email,u.email_verified,
-     (a.suspended OR p.suspended OR a.revoked_after IS NOT NULL) AS suspended,
+     (a.suspended OR p.suspended) AS suspended,
      coalesce(array_agg(g.scope ORDER BY g.scope) FILTER(WHERE g.active=true),ARRAY[]::varchar[]) AS scopes
    FROM application_roles r
    JOIN auth_user u ON u.id=r.identity_subject
@@ -82,6 +82,39 @@ export class AdminAccessService {
   }));
  }
 
+
+ async setStaffStatus(actor:string,subject:string,input:AdminStaffStatusInput){
+  const reason=input.reason.trim();
+  if(!actor||!subject||subject.length>255||actor===subject)
+   throw new ConflictException('Choose a different staff account');
+  if(reason.length<8)throw new ConflictException('Enter a reason of at least eight characters');
+  return this.commands.execute({
+   actor,requestKey:input.requestKey,operation:input.suspended?'admin.staff.suspend':'admin.staff.restore',
+   resourceType:'admin_identity',resourceId:subject,payload:{suspended:input.suspended,reason},reason
+  },async client=>{
+   const target=await client.query<{suspended:boolean;owner:boolean}>(`
+    SELECT (a.suspended OR p.suspended) AS suspended,
+      EXISTS(SELECT 1 FROM platform_admin_owner WHERE identity_subject=u.id) AS owner
+    FROM account_access a
+    JOIN auth_user u ON u.id=a.identity_subject
+    JOIN user_profiles p ON p.identity_subject=a.identity_subject
+    JOIN application_roles r ON r.identity_subject=a.identity_subject AND r.role='platform-admin'
+    WHERE a.identity_subject=$1 AND a.account_type='admin' AND u.account_type='admin'
+    FOR UPDATE OF a,u,p`,[subject]);
+   const current=target.rows[0];
+   if(!current)throw new NotFoundException('Staff administrator not found');
+   if(current.owner)throw new ConflictException('The Head Administrator account cannot be changed here');
+   const changed=current.suspended!==input.suspended;
+   if(changed){
+    await client.query(`UPDATE account_access SET suspended=$2,
+      revoked_after=CASE WHEN $2 THEN now() ELSE revoked_after END,updated_at=now()
+      WHERE identity_subject=$1`,[subject,input.suspended]);
+    await client.query('UPDATE user_profiles SET suspended=$2,updated_at=now() WHERE identity_subject=$1',[subject,input.suspended]);
+    if(input.suspended)await client.query('DELETE FROM auth_session WHERE user_id=$1',[subject]);
+   }
+   return {changed,previousSuspended:current.suspended,suspended:input.suspended};
+  });
+ }
  async setAccess(actor:VerifiedIdentity,input:AdminAccessInput):Promise<{changed:boolean}>{
   const email=input.email.trim().toLowerCase();
   const target=await this.pool.query<{id:string;email_verified:boolean;user_type:string|null;access_type:string|null}>(

@@ -15,6 +15,14 @@ export class AdminAccessInput {
  @IsString() @Matches(/^[A-Za-z0-9_-]{8,100}$/) requestKey!:string;
 }
 
+export class AdminStaffStatusInput {
+ @ApiProperty({type:Boolean}) @IsBoolean() suspended!:boolean;
+ @ApiProperty({type:String,minLength:8,maxLength:500})
+ @IsString() @Length(8,500) reason!:string;
+ @ApiProperty({type:String,pattern:'^[A-Za-z0-9_-]{8,100}$'})
+ @IsString() @Matches(/^[A-Za-z0-9_-]{8,100}$/) requestKey!:string;
+}
+
 export type AdminAccessManagerView={canManageAdmins:boolean;managerSubject:string|null};
 export type ManagedAdminView={
  subject:string;

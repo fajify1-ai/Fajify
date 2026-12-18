@@ -172,8 +172,8 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
    expiresAt:Math.floor(result.session.expiresAt.getTime()/1000),issuedAt:Math.floor(result.session.createdAt.getTime()/1000),
    authTime:proof.rows[0]?.step_up_at?Math.floor(proof.rows[0].step_up_at.getTime()/1000):undefined,sessionId:result.session.id,roles:roles.rows.map(r=>r.role),accountType:accountType.rows[0].account_type};
  }
- async requireStepUp(sessionId:string,userId:string){
-  const r=await this.pool.query(`SELECT 1 FROM auth_session s JOIN auth_user u ON u.id=s.user_id WHERE s.id=$1 AND s.user_id=$2 AND s.expires_at>now() AND s.step_up_at>now()-interval '5 minutes' AND (NOT u.two_factor_enabled OR s.mfa_verified_at>now()-interval '5 minutes')`,[sessionId,userId]);
+ async requireStepUp(sessionId:string,userId:string,requireMfa=false){
+  const r=await this.pool.query(`SELECT 1 FROM auth_session s JOIN auth_user u ON u.id=s.user_id WHERE s.id=$1 AND s.user_id=$2 AND s.expires_at>now() AND s.step_up_at>now()-interval '5 minutes' AND ((NOT u.two_factor_enabled AND NOT $3::boolean) OR (u.two_factor_enabled AND s.mfa_verified_at>now()-interval '5 minutes'))`,[sessionId,userId,requireMfa]);
   if(r.rowCount!==1)throw new ForbiddenException('Reauthenticate with password and your enrolled factor');
  }
  async stepUp(headers:Headers,password:string,code?:string,backupCode?:string){

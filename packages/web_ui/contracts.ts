@@ -3997,6 +3997,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/access/admins/{subject}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminAccessController_setStaffStatus_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4049,6 +4065,7 @@ export interface components {
             quantity: number;
         };
         OrderInput: {
+            customerName?: string;
             requestKey?: string;
             customerSubject: string;
             items: components["schemas"]["OrderLine"][];
@@ -5578,6 +5595,8 @@ export interface components {
         };
         PlaceResult: {
             address: string;
+            city: string;
+            area: string;
             latitude: number;
             longitude: number;
         };
@@ -5679,6 +5698,7 @@ export interface components {
             longitude: number;
             name: string;
             contactEmail: string;
+            timezone?: string;
         };
         ArchiveBranch: {
             confirmed: boolean;
@@ -5725,6 +5745,11 @@ export interface components {
         MoveSeating: {
             /** Format: uuid */
             availabilityId: string;
+        };
+        AdminStaffStatusInput: {
+            suspended: boolean;
+            reason: string;
+            requestKey: string;
         };
     };
     responses: never;
@@ -12814,6 +12839,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AdminAccessController_setStaffStatus_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subject: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminStaffStatusInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        changed?: boolean;
+                        previousSuspended?: boolean;
+                        suspended?: boolean;
+                    };
+                };
             };
         };
     };

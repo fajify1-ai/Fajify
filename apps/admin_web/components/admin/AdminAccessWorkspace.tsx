@@ -1,6 +1,7 @@
 'use client';
 
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useState,type FormEvent} from 'react';
+import {authPost} from '@faji/web-auth/client';
 import {Check,RefreshCw,ShieldCheck,UserCog,UserPlus} from 'lucide-react';
 import {toast} from 'sonner';
 import {adminRequest,useAdminCommand} from '../../lib/admin-api';
@@ -9,6 +10,7 @@ import {Button} from '../ui/button';
 import {Card,CardContent,CardDescription,CardHeader,CardTitle} from '../ui/card';
 import {Checkbox} from '../ui/checkbox';
 import {Input} from '../ui/input';
+import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '../ui/dialog';
 
 const scopes=[
  'operations.read','audit.read','governance.read','governance.write','identity.write',
@@ -27,6 +29,10 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
  const [platformAdmin,setPlatformAdmin]=useState(true);
  const [selectedScopes,setSelectedScopes]=useState<Scope[]>([]);
  const [reason,setReason]=useState('');
+ const [staffStatus,setStaffStatus]=useState<AdminRecord|null>(null);
+ const [statusBusy,setStatusBusy]=useState(false);
+ const [statusError,setStatusError]=useState('');
+ const [useRecoveryCode,setUseRecoveryCode]=useState(false);
  const run=useAdminCommand();
 
  const refresh=useCallback(async()=>{
@@ -61,6 +67,29 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
   finally{setBusy(false);}
  }
 
+ async function changeStatus(event:FormEvent<HTMLFormElement>){
+  event.preventDefault();
+  if(!staffStatus||statusBusy)return;
+  const form=event.currentTarget;
+  const values=new FormData(form);
+  const statusReason=String(values.get('reason')??'').trim();
+  if(statusReason.length<8){setStatusError('Enter a reason of at least eight characters.');return;}
+  const password=String(values.get('password')??'');
+  const code=String(values.get('code')??'').trim();
+  const suspended=!staffStatus.suspended;
+  setStatusBusy(true);setStatusError('');
+  try{
+   await authPost('faji/step-up',{password,...(useRecoveryCode?{backupCode:code}:{code})});
+   const result=await run<{changed:boolean}>('admin/access/admins/'+encodeURIComponent(staffStatus.subject)+'/status',{suspended,reason:statusReason});
+   toast.success(result.changed?suspended?'Staff access suspended.':'Staff access restored.':'Staff status is already up to date.');
+   setStaffStatus(null);
+   await refresh();
+  }catch(error){setStatusError(error instanceof Error?error.message:'Could not change staff status.');}
+  finally{
+   for(const input of form.querySelectorAll<HTMLInputElement>('input[name=password],input[name=code]'))input.value='';
+   setStatusBusy(false);
+  }
+ }
  const allSelected=selectedScopes.length===scopes.length;
  const ownerEntry=admins.find(admin=>admin.subject===managerSubject);
  return <div className="space-y-5">
@@ -88,11 +117,18 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
       <div className="flex flex-wrap items-start justify-between gap-3">
        <div className="min-w-0">
         <p className="break-all text-sm font-semibold">{admin.email}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{admin.suspended?'Suspended or revoked':admin.emailVerified?'Verified account':'Email not verified'} · {admin.scopes.length} of {scopes.length} scopes</p>
+        <p className="mt-1 text-xs text-muted-foreground">{admin.suspended?'Suspended':admin.emailVerified?'Verified account':'Email not verified'} · {admin.scopes.length} of {scopes.length} scopes</p>
        </div>
+       <div className="flex flex-wrap gap-2">
        <Button type="button" size="sm" variant="outline" disabled={admin.subject===managerSubject||admin.suspended||!admin.emailVerified} onClick={()=>edit(admin)}>
-        <UserCog className="size-3.5"/>{admin.subject===managerSubject?'Owner':'Edit access'}
+        <UserCog className="size-3.5"/>{admin.subject===managerSubject?'Head Administrator':'Edit access'}
        </Button>
+        {admin.subject!==managerSubject&&<Button type="button" variant="outline" size="sm"
+         aria-label={(admin.suspended?'Restore ':'Suspend ')+admin.email}
+         onClick={()=>{setStatusError('');setUseRecoveryCode(false);setStaffStatus(admin);}}>
+         {admin.suspended?'Restore access':'Suspend'}
+        </Button>}
+       </div>
       </div>
       <div className="mt-3 flex flex-wrap gap-1.5">
        {admin.scopes.map(scope=><Badge key={scope} variant="outline" className="max-w-full break-all">{scope}</Badge>)}
@@ -138,5 +174,34 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
     </CardContent>
    </Card>
   </div>
+  <Dialog open={staffStatus!==null} onOpenChange={open=>{if(!open&&!statusBusy)setStaffStatus(null);}}>
+   {staffStatus&&<DialogContent onEscapeKeyDown={event=>{if(statusBusy)event.preventDefault();}}>
+    <DialogHeader>
+     <DialogTitle>{staffStatus.suspended?'Restore staff access':'Suspend staff access'}</DialogTitle>
+     <DialogDescription>
+      {staffStatus.email} · {staffStatus.suspended?'The administrator can sign in again with their assigned permissions.':'Active sessions end immediately. Assigned permissions will be available again after restoration.'}
+     </DialogDescription>
+    </DialogHeader>
+    <form className="mt-5 space-y-4" onSubmit={changeStatus}>
+     <label className="block space-y-1.5 text-sm font-medium">Reason
+      <Input name="reason" required minLength={8} maxLength={500} disabled={statusBusy}/>
+     </label>
+     <label className="block space-y-1.5 text-sm font-medium">Your password
+      <Input name="password" type="password" autoComplete="current-password" required maxLength={128} disabled={statusBusy}/>
+     </label>
+     <label className="block space-y-1.5 text-sm font-medium">{useRecoveryCode?'Unused recovery code':'Fresh authenticator code'}
+      <Input key={String(useRecoveryCode)} name="code" autoComplete="one-time-code" inputMode={useRecoveryCode?'text':'numeric'} required minLength={6} maxLength={useRecoveryCode?128:6} disabled={statusBusy}/>
+     </label>
+     <Button type="button" variant="ghost" size="sm" disabled={statusBusy} onClick={()=>setUseRecoveryCode(value=>!value)}>
+      {useRecoveryCode?'Use an authenticator code':'Use a recovery code'}
+     </Button>
+     {statusError&&<p role="alert" className="text-sm text-destructive">{statusError}</p>}
+     <div className="flex flex-wrap justify-end gap-2">
+      <Button type="button" variant="outline" disabled={statusBusy} onClick={()=>setStaffStatus(null)}>Cancel</Button>
+      <Button type="submit" disabled={statusBusy}>{statusBusy?'Verifying…':staffStatus.suspended?'Restore staff access':'Suspend staff access'}</Button>
+     </div>
+    </form>
+   </DialogContent>}
+  </Dialog>
  </div>;
 }
