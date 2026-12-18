@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/business_controller.dart';
+import '../core/models.dart' show money;
 import '../shared/business_ui.dart';
 
 const serviceColors = [
@@ -206,7 +207,7 @@ class ServicesPage extends StatelessWidget {
                       Expanded(
                         child: _ServiceMetric(
                           service.amountLabel,
-                          '₦${_amount(service.amount)}',
+                          money(service.amount),
                           color,
                         ),
                       ),
@@ -277,11 +278,6 @@ class ServicesPage extends StatelessWidget {
     ],
   );
 }
-
-String _amount(int amount) => (amount ~/ 100).toString().replaceAllMapped(
-  RegExp(r'\B(?=(\d{3})+(?!\d))'),
-  (_) => ',',
-);
 
 class _ServiceMetric extends StatelessWidget {
   const _ServiceMetric(this.label, this.value, this.color);

@@ -64,7 +64,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
     final tokens = context.businessTokens;
     final month = c.calendarMonth;
     final selected = c.data.reservations
-        .where((r) => sameDay(r.date, c.selectedDate))
+        .where((r) => r.scheduleKnown && sameDay(r.date, c.selectedDate))
         .toList()..sort((a, b) => a.date.compareTo(b.date));
     final guests = selected.fold(0, (sum, r) => sum + r.party);
     final capacitySlots = c.availabilityRecords
@@ -81,7 +81,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
           (r) =>
               !widget.pendingOnly ||
               (c.isSample ? !r.confirmed :
-                  r.status == 'confirmed' && !r.date.isBefore(lagosClock(DateTime.now()))),
+                  r.scheduleKnown && r.status == 'confirmed' && !r.date.isBefore(lagosClock(DateTime.now()))),
         )
         .toList();
     final offset = DateTime(month.year, month.month).weekday % 7;
@@ -179,7 +179,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                     if (day < 1 || day > days) return const SizedBox.shrink();
                     final date = DateTime(month.year, month.month, day);
                     final dayBookings = c.data.reservations
-                        .where((r) => sameDay(r.date, date))
+                        .where((r) => r.scheduleKnown && sameDay(r.date, date))
                         .toList();
                     final bookings = dayBookings.length;
                     final chosen = sameDay(date, c.selectedDate);
@@ -624,7 +624,7 @@ class ReservationDetailPage extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 12),
-              Text('${dateLabel(r.date)} · ${r.time}'),
+              Text(r.scheduleKnown ? '${dateLabel(r.date)} · ${r.time}' : r.time),
               Text('${r.party} guests'),
               const SizedBox(height: 12),
               StatusPill(

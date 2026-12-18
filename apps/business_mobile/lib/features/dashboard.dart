@@ -26,7 +26,7 @@ class DashboardPage extends StatelessWidget {
     final seats = slots.fold<int>(0, (n, s) => n + s.capacity);
     final booked = slots.fold<int>(0, (n, s) => n + s.reserved);
     final upcoming = data.reservations.where((r) => live
-        ? r.status == 'confirmed' && !r.date.isBefore(today)
+        ? r.scheduleKnown && r.status == 'confirmed' && !r.date.isBefore(today)
         : !r.date.isBefore(DateTime(2026, 8, 30))).toList()
       ..sort((a, b) => a.date.compareTo(b.date));
     if (!controller.hasBusinessScope) {
@@ -544,7 +544,9 @@ class ReservationTile extends StatelessWidget {
     return Panel(
       padding: EdgeInsets.zero,
       child: ListTile(
-        leading: Container(
+        leading: !reservation.scheduleKnown
+            ? const SizedBox(width: 52, child: Icon(Icons.event_busy))
+            : Container(
           width: 52,
           height: 56,
           alignment: Alignment.center,

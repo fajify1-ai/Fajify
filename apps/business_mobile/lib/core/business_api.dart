@@ -613,10 +613,11 @@ class BusinessApiRepository implements services.BusinessRepository {
               reservation.id,
               'Customer',
               ui.lagosClock(starts[reservation.availabilityId] ?? reservation.createdAt),
-              _timeLabel(
-                starts[reservation.availabilityId] ?? reservation.createdAt,
-              ),
+              starts[reservation.availabilityId] == null
+                  ? 'Time unavailable'
+                  : _timeLabel(starts[reservation.availabilityId]!),
               reservation.guests,
+              scheduleKnown: starts.containsKey(reservation.availabilityId),
               confirmed: reservation.status == 'confirmed',
               status: reservation.status,
               guestName: reservation.guestName,

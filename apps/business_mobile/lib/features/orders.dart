@@ -292,7 +292,9 @@ Future<bool?> _advanceWithProof(
     ),
   );
   if (proof == null || !context.mounted || business != controller.businessId ||
-      branch != controller.selectedBranchId) return null;
+      branch != controller.selectedBranchId) {
+    return null;
+  }
   return controller.verifyRecipient(order.id, proof);
 }
 
