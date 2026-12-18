@@ -30,6 +30,22 @@
   text-align: left;
   color: inherit;
 }
+.workspace-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.workspace-switcher::after {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  color: var(--subtle);
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  border-radius: 0 0 1px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
 .workspace-location {
   flex: 1 0 100%;
   display: flex;

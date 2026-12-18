@@ -86,7 +86,7 @@ async function main(){
  const branch=(await api(owner,`businesses/${business}/branches`,{method:'POST',data:{name:'Victoria Island Test Branch',address:'12 Test Street, Lagos',contactEmail:ownerEmail,timezone:'Africa/Lagos'}})).id;
  const scope=`businesses/${business}/branches/${branch}`;
  await owner.reload();
- await owner.locator('.merchant-topbar').getByText('Active',{exact:true}).waitFor();
+ await owner.locator('.merchant-topbar').getByText('Open For Business',{exact:true}).waitFor();
  assert.equal((await api(customer,'discovery/venues?q='+encodeURIComponent(fixtureName))).items.length,0);
  pass('approved test business created an active branch; a branch with nothing published stayed out of discovery');
 

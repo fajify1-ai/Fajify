@@ -58,7 +58,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
   :verificationStatus==='rejected'?'Verification rejected'
   :verificationStatus!=='approved'?'Not verified'
   :branches.loading?'Checking status…'
-  :activeBranch?'Active'
+  :activeBranch?'Open For Business'
   :selectedBranchData?.active===false?'Inactive branch'
   :branches.error?'Branch status unavailable':'No branch selected';
  const root=`businesses/${businessId}`,branch=`${root}/branches/${selectedBranch}`;
@@ -162,7 +162,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
   <div className="merchant-identity">
    <button className="merchant-avatar" aria-label="My account" onClick={()=>chooseTab("My account")}>{business.data?.display_name?.trim().charAt(0).toUpperCase()||<Store/>}</button>
    <div className="merchant-identity-controls">
-    {memberships.length>1?<button className="workspace-name" aria-label="Switch business" onClick={()=>chooseTab('Switch business')}>{businessName} ﹀</button>:<strong className="workspace-name">{businessName}</strong>}
+    {memberships.length>1?<button className="workspace-name workspace-switcher" aria-label="Switch business" onClick={()=>chooseTab('Switch business')}>{businessName}</button>:<strong className="workspace-name">{businessName}</strong>}
     <span className={'merchant-branch-status'+(activeBranch?' is-active':'')}><span aria-hidden="true" className="merchant-status-dot"/>{headerStatus}</span>
    </div>
   </div>
