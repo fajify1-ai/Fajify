@@ -5,10 +5,23 @@ import 'package:faji_business/core/business_controller.dart';
 import 'package:faji_business/core/config.dart';
 import 'package:faji_business/core/services.dart';
 
+import 'package:faji_business/core/models.dart' show MerchantOrder, OrderStage;
 import 'package:faji_business/features/merchant_forms.dart';
 import 'package:faji_business/shared/business_ui.dart';
 
 void main() {
+  test('unconfirmed customer payments block fulfilment without blocking walk-ins', () {
+    MerchantOrder order(String? state, {bool proof = true}) => MerchantOrder(
+      'order', 'Rice', 'Ada', 12300, OrderStage.ready, 0,
+      pickupRequired: proof, paymentState: state,
+    );
+    for (final status in [null, 'pending', 'failed', 'refunded', 'cancelled']) {
+      expect(order(status).paymentBlocked, isTrue);
+    }
+    expect(order('simulated_paid').paymentBlocked, isFalse);
+    expect(order('paid').paymentBlocked, isFalse);
+    expect(order(null, proof: false).paymentBlocked, isFalse);
+  });
   testWidgets('reservation setup and manual orders fit narrow screens', (tester) async {
     tester.view.physicalSize = const Size(320, 740);
     tester.view.devicePixelRatio = 1;

@@ -483,7 +483,8 @@ class BusinessController extends ChangeNotifier {
     }
   }
 
-  Future<bool> advance(String id) => canTransact
+  Future<bool> advance(String id) => canTransact &&
+      !data.orders.any((order) => order.id == id && order.paymentBlocked)
       ? _write((business) async {
           await repository.advanceOrder(business, id);
         })
@@ -502,7 +503,7 @@ class BusinessController extends ChangeNotifier {
     final live = repository;
     if (!canTransact || live is! BusinessApiRepository ||
         selectedBranchId == null ||
-        !data.orders.any((order) => order.id == id && order.needsProof)) {
+        !data.orders.any((order) => order.id == id && order.needsProof && !order.paymentBlocked)) {
       return Future.value(false);
     }
     return _write((business) => live.verifyRecipient(business, id, code));

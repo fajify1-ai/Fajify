@@ -538,6 +538,9 @@ void main() {
                 'status': 'placed',
                 'total_minor': '3250',
                 'walk_in_name': 'Ada',
+                'delivery': true,
+                'delivery_address': 'Example Street',
+                'payment_state': 'simulated_paid',
                 'currency': 'NGN',
                 'created_at': '2026-08-30T17:15:00Z',
                 'items': [
@@ -639,6 +642,8 @@ void main() {
           home: OrderDetailPage(controller: controller, id: 'order-1'),
         ),
       );
+      expect(find.text('Paid · Simulated'), findsOneWidget);
+      expect(find.text('Example Street'), findsOneWidget);
       expect(find.text('2 × Jollof Rice'), findsOneWidget);
       expect(find.text('1 × drink-1'), findsOneWidget);
       expect(find.text('₦25'), findsOneWidget);

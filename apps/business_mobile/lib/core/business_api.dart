@@ -348,6 +348,8 @@ class MerchantOrder {
     this.walkInName,
     this.pickupRequired = false,
     this.delivery = false,
+    this.paymentState,
+    this.deliveryAddress,
     this.lines = const [],
   });
 
@@ -360,6 +362,8 @@ class MerchantOrder {
   final String? walkInName;
   final bool pickupRequired;
   final bool delivery;
+  final String? paymentState;
+  final String? deliveryAddress;
   final List<MerchantOrderLine> lines;
 
   factory MerchantOrder.fromJson(Map<String, dynamic> json) => MerchantOrder(
@@ -372,6 +376,8 @@ class MerchantOrder {
     walkInName: _optionalString(json, 'walk_in_name'),
     pickupRequired: json['pickup_required'] == true,
     delivery: json['delivery'] == true,
+    paymentState: _optionalString(json, 'payment_state'),
+    deliveryAddress: _optionalString(json, 'delivery_address'),
     lines: MerchantOrderLine.fromJsonList(
       json['items'] ?? json['order_lines'] ?? json['lines'],
     ),
@@ -671,6 +677,8 @@ class BusinessApiRepository implements services.BusinessRepository {
               currency: order.currency,
               pickupRequired: order.pickupRequired,
               delivery: order.delivery,
+              paymentState: order.paymentState,
+              deliveryAddress: order.deliveryAddress,
               status: order.status,
               createdAt: order.createdAt,
               lines: order.lines

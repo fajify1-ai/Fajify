@@ -363,6 +363,8 @@ class OrderCard extends StatelessWidget {
               fontWeight: FontWeight.w500,
             ),
           ),
+          if (order.paymentBlocked)
+            Text(order.paymentLabel, style: const TextStyle(color: amber, fontSize: 12)),
           const Divider(height: 13, thickness: .6),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -401,7 +403,7 @@ class OrderCard extends StatelessWidget {
                       style: TextStyle(fontSize: 11),
                     ),
                   ),
-                  if (controller.canTransact && _canAdvance(order.stage))
+                  if (controller.canTransact && !order.paymentBlocked && _canAdvance(order.stage))
                     _OrderActionButton(
                       orderId: order.id,
                       stage: order.stage,
@@ -685,8 +687,8 @@ class _SampleFinancialBreakdown extends StatelessWidget {
   }
 }
 
-class _UnavailableFinancialBreakdown extends StatelessWidget {
-  const _UnavailableFinancialBreakdown({required this.order});
+class _LiveOrderSummary extends StatelessWidget {
+  const _LiveOrderSummary({required this.order});
   final MerchantOrder order;
 
   @override
@@ -694,21 +696,14 @@ class _UnavailableFinancialBreakdown extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       _FinancialRow(
-        label: 'Customer paid',
+        label: 'Order total',
         value: money(order.amount, currency: order.currency),
-        valueColor: Colors.white,
         emphasized: true,
       ),
-      const Divider(height: 13, thickness: .6, color: Color(0xFF303030)),
-      const _FinancialRow(label: 'fajify commission', value: 'Unavailable'),
-      const Divider(height: 13, thickness: .6, color: Color(0xFF303030)),
-      const _FinancialRow(
-        label: 'Your net earnings',
-        value: 'Unavailable',
-        labelColor: muted,
-        valueColor: good,
-        emphasized: true,
-      ),
+      Text(order.paymentLabel, style: TextStyle(color: order.paymentState == null ||
+          order.paymentBlocked ? amber : good)),
+      if (order.delivery)
+        Text(order.deliveryAddress ?? 'Merchant delivery'),
     ],
   );
 }
@@ -905,14 +900,14 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
         if (widget.controller.isSample)
           _SampleFinancialBreakdown(order: order)
         else
-          _UnavailableFinancialBreakdown(order: order),
+          _LiveOrderSummary(order: order),
         if (order.lines.isNotEmpty) ...[
           const SizedBox(height: 8),
           _OrderLines(order: order),
         ],
         const SizedBox(height: 8),
         Text(
-          _financialDisclosure(order),
+          _financialDisclosure(),
           style: const TextStyle(color: muted, fontSize: 10, height: 1.3),
         ),
         if (order.stage != OrderStage.completed &&
@@ -925,13 +920,13 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
     );
   }
 
-  String _financialDisclosure(MerchantOrder order) {
+  String _financialDisclosure() {
     if (widget.controller.isSample) {
       return 'DEMO · Sample totals only; not a settlement balance. No live order or payment was changed.';
     }
-    return order.lines.isEmpty
-        ? 'Commission, net earnings and order items are not included in the merchant API response.'
-        : 'Commission and net earnings are not included in the merchant API response.';
+    return widget.controller.canManageBusiness
+        ? 'View payment shares in Earnings.'
+        : '';
   }
 
   Widget _sheetActionArea(bool liveApi) {
@@ -1019,7 +1014,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
             Expanded(
               flex: 3,
               child: FilledButton(
-                onPressed: busy ? null : _advanceOrder,
+                onPressed: busy || widget.order.paymentBlocked ? null : _advanceOrder,
                 style: FilledButton.styleFrom(
                   backgroundColor: _orderActionColor(widget.order.stage),
                   foregroundColor: Colors.white,
@@ -1081,7 +1076,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
             ),
           ),
         FilledButton(
-          onPressed: widget.controller.busy ? null : _advanceOrder,
+          onPressed: widget.controller.busy || widget.order.paymentBlocked ? null : _advanceOrder,
           style: FilledButton.styleFrom(
             backgroundColor: _orderActionColor(stage),
             foregroundColor: _orderActionTextColor(stage),

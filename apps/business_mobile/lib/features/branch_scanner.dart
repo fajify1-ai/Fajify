@@ -70,7 +70,7 @@ class _ScannerState extends State<_Scanner> {
       camera = false;
       if (widget.order) {
         final data = orderProof(value);
-        final match = widget.orders.where((o) => o.needsProof && o.id == data?.$1).firstOrNull;
+        final match = widget.orders.where((o) => o.needsProof && !o.paymentBlocked && o.id == data?.$1).firstOrNull;
         if (match == null) {
           error = 'No matching ready order at this branch.';
           return;

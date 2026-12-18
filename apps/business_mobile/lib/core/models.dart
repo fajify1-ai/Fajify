@@ -88,6 +88,8 @@ class MerchantOrder {
     this.lines = const [],
     this.pickupRequired = false,
     this.delivery = false,
+    this.paymentState,
+    this.deliveryAddress,
   });
   final String id;
   final String title;
@@ -101,6 +103,19 @@ class MerchantOrder {
   final List<MerchantOrderLine> lines;
   final bool pickupRequired;
   final bool delivery;
+  final String? paymentState;
+  final String? deliveryAddress;
+  bool get paymentBlocked => (paymentState != null || pickupRequired) &&
+      !const {'paid', 'simulated_paid', 'succeeded'}.contains(paymentState);
+  String get paymentLabel => switch (paymentState) {
+    'paid' || 'succeeded' => 'Paid',
+    'simulated_paid' => 'Paid · Simulated',
+    'pending' => 'Payment pending',
+    'failed' => 'Payment failed',
+    'cancelled' => 'Payment cancelled',
+    'refunded' => 'Refunded',
+    _ => 'Payment unconfirmed',
+  };
   bool get needsProof => pickupRequired && stage == OrderStage.ready;
   MerchantOrder withStage(OrderStage value) => MerchantOrder(
     id,
@@ -122,6 +137,8 @@ class MerchantOrder {
     lines: lines,
     pickupRequired: pickupRequired,
     delivery: delivery,
+    paymentState: paymentState,
+    deliveryAddress: deliveryAddress,
   );
 }
 
