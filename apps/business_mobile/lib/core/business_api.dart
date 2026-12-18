@@ -53,6 +53,9 @@ class BusinessApiClient {
 
   Future<Object?> get(List<String> segments) => _request('GET', segments);
 
+  Future<Object?> getPage(List<String> segments, Map<String, String> query) =>
+      _request('GET', segments, null, query);
+
   Future<Object?> post(List<String> segments, [Object? body]) =>
       _request('POST', segments, body);
 
@@ -66,8 +69,10 @@ class BusinessApiClient {
     String method,
     List<String> segments, [
     Object? body,
+    Map<String, String>? query,
   ]) async {
-    final path = segments.map(Uri.encodeComponent).join('/');
+    final suffix = query == null || query.isEmpty ? '' : '?${Uri(queryParameters: query).query}';
+    final path = segments.map(Uri.encodeComponent).join('/') + suffix;
     final authClient = _authClient;
     if (authClient != null) {
       try {

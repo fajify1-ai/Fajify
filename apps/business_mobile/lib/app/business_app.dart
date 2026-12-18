@@ -14,6 +14,7 @@ import '../features/account.dart';
 import '../features/business_onboarding.dart';
 import '../features/dashboard.dart';
 import '../features/menu.dart';
+import '../features/merchant_inbox.dart';
 import '../features/orders.dart';
 import '../features/operations.dart';
 import '../features/reservations.dart';
@@ -286,7 +287,9 @@ GoRouter businessRouter(
           ),
           page(
             '/notifications',
-            (_) => NotificationsPage(controller: controller),
+            (_) => controller.isSample
+              ? NotificationsPage(controller: controller)
+              : MerchantInbox(key: ValueKey(controller.account?.subject), controller: controller),
           ),
           page(
             '/scan',
@@ -662,30 +665,9 @@ class BusinessShell extends StatelessWidget {
                           ),
                           padding: EdgeInsets.zero,
                         ),
-                        icon: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            const Icon(Icons.notifications_none),
-                            Positioned(
-                              top: -1,
-                              right: -1,
-                              child: Container(
-                                width: tokens.unreadDotSize,
-                                height: tokens.unreadDotSize,
-                                decoration: BoxDecoration(
-                                  color: tokens.unreadDotColor,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.surface,
-                                    width: tokens.borderWidth,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                        icon: controller.isSample
+                            ? const Icon(Icons.notifications_none)
+                            : MerchantBell(key: ValueKey(controller.account?.subject), controller: controller),
                       ),
                       IconButton(
                         tooltip: 'Profile and settings',
@@ -766,7 +748,9 @@ class BusinessShell extends StatelessWidget {
                             ),
                           ),
                         Expanded(
-                          child: DataGate(
+                          child: const ['/profile', '/notifications'].contains(location.split('?').first)
+                              ? child
+                              : DataGate(
                             controller: controller,
                             child: !controller.isSample &&
                                     controller.hasBusinessScope &&

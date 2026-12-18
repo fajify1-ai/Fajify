@@ -65,6 +65,7 @@ class BusinessController extends ChangeNotifier {
   int? _accessCheckGeneration;
   final Set<String> checkedIn = {};
   final Set<String> verifiedOrders = {};
+  final inboxRevision = ValueNotifier<int>(0);
   String profileContact = 'merchant@example.test';
   int _menuSequence = 100;
   DateTime calendarMonth = DateTime(2026, 8);
@@ -866,6 +867,7 @@ class BusinessController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _generation++;
+    inboxRevision.dispose();
     super.dispose();
   }
 
