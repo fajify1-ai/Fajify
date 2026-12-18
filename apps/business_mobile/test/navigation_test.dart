@@ -292,18 +292,14 @@ void main() {
       expect(find.text('5 of 8 active'), findsOneWidget);
     },
   );
-  testWidgets('service bottom actions remain reachable and preserve behavior', (
+  testWidgets('standalone services keeps sign out in account settings', (
     tester,
   ) async {
     final c = await merchant(tester, route: '/services');
-    final customerAppButton = find.text('Switch to Customer App');
-    await tester.ensureVisible(customerAppButton);
-    await tester.tap(customerAppButton);
+    expect(find.text('Switch to Customer App'), findsNothing);
+    expect(find.text('Log Out'), findsNothing);
+    await tester.tap(find.byTooltip('Profile and settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Customer app handoff'), findsOneWidget);
-    await tester.tap(find.text('Got it'));
-    await tester.pumpAndSettle();
-
     final logout = find.text('Log Out');
     await tester.ensureVisible(logout);
     await tester.tap(logout);
@@ -404,9 +400,12 @@ void main() {
     }
   });
   testWidgets(
-    'service bottom actions remain reachable and logout clears merchant UI',
+    'account sign out clears merchant UI',
     (tester) async {
       await merchant(tester, route: '/services');
+      expect(find.text('Log Out'), findsNothing);
+      await tester.tap(find.byTooltip('Profile and settings'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Log Out'));
       await tester.tap(find.text('Log Out'));
       await tester.pumpAndSettle();

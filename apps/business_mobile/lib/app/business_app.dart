@@ -106,7 +106,12 @@ GoRouter businessRouter(
           if (controller.needsBusinessSetup && path != '/business-setup') {
             return '/business-setup';
           }
-          if (controller.hasBusinessScope && path == '/business-setup') {
+          if (path == '/scan') {
+          return state.uri.queryParameters['type'] == 'order'
+              ? '/orders'
+              : '/reservations';
+        }
+        if (controller.hasBusinessScope && path == '/business-setup') {
             return '/dashboard';
           }
         }
@@ -773,7 +778,17 @@ class BusinessShell extends StatelessWidget {
                             ),
                           ),
                         Expanded(
-                          child: DataGate(controller: controller, child: child),
+                          child: DataGate(
+                            controller: controller,
+                            child: !controller.isSample &&
+                                    controller.hasBusinessScope &&
+                                    destinations.contains(location.split('?').first)
+                                ? RefreshIndicator(
+                                    onRefresh: controller.reload,
+                                    child: child,
+                                  )
+                                : child,
+                          ),
                         ),
                       ],
                     ),

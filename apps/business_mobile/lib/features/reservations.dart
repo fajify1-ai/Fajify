@@ -315,7 +315,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
           Panel(
             padding: EdgeInsets.zero,
             child: ExpansionTile(
-              key: ValueKey(c.selectedDate),
+              key: PageStorageKey('agenda-${c.businessId}-${c.selectedBranchId}-${c.selectedDate}'),
               title: Text(
                 'View ${selected.length} reservations',
                 style: theme.textTheme.titleSmall,

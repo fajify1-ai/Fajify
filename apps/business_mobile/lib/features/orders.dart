@@ -68,7 +68,7 @@ class _OrdersPageState extends State<OrdersPage> {
       children: [
         if (!controller.canTransact)
           const Text('Order actions require business approval.'),
-        if (controller.isSample) const _OrderQrBanner(isSample: true),
+        if (controller.isSample) const _OrderQrBanner(),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -107,8 +107,7 @@ class _OrdersPageState extends State<OrdersPage> {
 }
 
 class _OrderQrBanner extends StatelessWidget {
-  const _OrderQrBanner({required this.isSample});
-  final bool isSample;
+  const _OrderQrBanner();
 
   @override
   Widget build(BuildContext context) {
@@ -142,11 +141,11 @@ class _OrderQrBanner extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              Expanded(
+              const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Scan QR to Verify Order Recipient',
                       style: TextStyle(
                         color: Color(0xFFFFC45C),
@@ -155,9 +154,7 @@ class _OrderQrBanner extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      isSample
-                          ? 'DEMO · simulation only'
-                          : 'Live verification is not available',
+                      'DEMO · simulation only',
                       style: TextStyle(color: Color(0xFFD9B66D), fontSize: 11),
                     ),
                   ],
@@ -425,11 +422,12 @@ class OrderCard extends StatelessWidget {
                   children: [amount, const SizedBox(height: 2), actions],
                 );
               }
-              return Row(
-                children: [
-                  Expanded(child: amount),
-                  actions,
-                ],
+              return Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [amount, actions],
               );
             },
           ),
@@ -1198,8 +1196,8 @@ class _OrderProgressPanel extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               final cellWidth = constraints.maxWidth / labels.length;
-              return SizedBox(
-                height: 52,
+              return ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 52),
                 child: Stack(
                   children: [
                     for (var index = 0; index < labels.length - 1; index++)
@@ -1214,7 +1212,7 @@ class _OrderProgressPanel extends StatelessWidget {
                               : const Color(0xFF414141),
                         ),
                       ),
-                    Positioned.fill(
+                    SizedBox(width: double.infinity,
                       child: Column(
                         children: [
                           Row(

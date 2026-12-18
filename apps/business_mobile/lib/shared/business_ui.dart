@@ -462,6 +462,7 @@ class PageBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.businessTokens;
     return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       key: PageStorageKey(storageKey ?? title),
       padding: EdgeInsets.fromLTRB(
         MediaQuery.sizeOf(context).width < 360 ? 14 : 20,

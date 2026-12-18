@@ -85,6 +85,7 @@ class MenuPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.businessTokens;
     return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       key: const PageStorageKey('Menu'),
       padding: EdgeInsets.fromLTRB(
         MediaQuery.sizeOf(context).width < 360 ? 14 : 20,
