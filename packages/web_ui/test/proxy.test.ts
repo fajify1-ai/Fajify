@@ -282,3 +282,12 @@ test('menu publication and branch cart checkout have separate audiences',()=>{
  assert.ok(!allowedRoute(menu,'POST','customer'));
  assert.ok(!allowedRoute(checkout,'POST','business'));
 });
+test('staff invitation management is only available through the Admin platform bridge',()=>{
+ for(const [path,method] of [
+  ['admin/access/staff-invitations','GET'],['admin/access/staff-invitations','POST'],
+  ['admin/access/staff-invitations/invite-one/revoke','POST']
+ ]){
+  assert.equal(allowedRoute(path,method,'admin'),true);
+  for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,method,audience),false);
+ }
+});

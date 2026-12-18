@@ -12365,6 +12365,161 @@
           "admin-access"
         ]
       }
+    },
+    "/api/v1/admin/access/staff-invitations": {
+      "get": {
+        "operationId": "AdminAccessController_staffInvitations_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminInvitationView"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-access"
+        ]
+      },
+      "post": {
+        "operationId": "AdminAccessController_inviteStaff_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminInvitationInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminInvitationIssuedView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-access"
+        ]
+      }
+    },
+    "/api/v1/admin/access/staff-invitations/{id}/revoke": {
+      "post": {
+        "operationId": "AdminAccessController_revokeStaffInvitation_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminInvitationCommandInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "changed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "changed"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-access"
+        ]
+      }
+    },
+    "/api/auth/faji/accept-staff-invitation": {
+      "post": {
+        "operationId": "AcceptAdminInvitationController_accept",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptAdminInvitationInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accepted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "accepted"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "admin-access"
+        ]
+      }
     }
   },
   "info": {
@@ -19088,6 +19243,156 @@
           "suspended",
           "reason",
           "requestKey"
+        ]
+      },
+      "AdminInvitationView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "name": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "revoked",
+              "expired"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "expiresAt",
+          "status"
+        ]
+      },
+      "AdminInvitationInput": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "scopes": {
+            "type": "array",
+            "maxItems": 15,
+            "items": {
+              "type": "string",
+              "enum": [
+                "operations.read",
+                "audit.read",
+                "governance.read",
+                "governance.write",
+                "identity.write",
+                "finance.read",
+                "finance.write",
+                "support.read",
+                "support.write",
+                "integrations.read",
+                "reports.read",
+                "monitoring.read",
+                "incidents.write",
+                "waitlist.read",
+                "business_waitlist.read"
+              ]
+            }
+          }
+        },
+        "required": [
+          "reason",
+          "requestKey",
+          "email",
+          "name",
+          "scopes"
+        ]
+      },
+      "AdminInvitationIssuedView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "unconfirmed",
+              "inactive"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "delivery"
+        ]
+      },
+      "AdminInvitationCommandInput": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$"
+          }
+        },
+        "required": [
+          "reason",
+          "requestKey"
+        ]
+      },
+      "AcceptAdminInvitationInput": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 80,
+            "maxLength": 80
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 12,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "token",
+          "password"
         ]
       }
     }

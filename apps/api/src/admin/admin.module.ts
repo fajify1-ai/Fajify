@@ -6,6 +6,8 @@ import {CustomerBookingRideController,BookingRideEmptyBodyGuard} from './custome
 import {CustomerBookingRideService} from './customer-booking-ride.service';
 import {CustomerSupportNotificationsService} from './customer-support-notifications.service';
 import {AdminOperationsController} from './admin.controller';
+import {AcceptAdminInvitationController} from './admin-invitations.controller';
+import {AdminInvitationsService} from './admin-invitations.service';
 import {AdminAccessController} from './admin-access.controller';
 import {AdminGovernanceController,AdminSupportController,AdminIncidentController,AdminKycController} from './admin-workflows.controller';
 import {AdminInsightsController} from './admin-insights.controller';
@@ -26,8 +28,8 @@ import {WebCompletionModule} from '../web-completion/module';
 
 @Module({
  imports:[IdentityModule,CustomerModule,WebCompletionModule],
- controllers:[CustomerSupportNotificationsController,CustomerBookingRideController,AdminOperationsController,AdminAccessController,AdminGovernanceController,AdminSupportController,AdminIncidentController,AdminKycController,AdminInsightsController,WaitlistController,AdminWaitlistController],
- providers:[CustomerBookingRideService,BookingRideEmptyBodyGuard,CustomerSupportNotificationsService,SupportNoticeEmptyBodyGuard,WaitlistService,AdminReadAuditGuard,AdminEmptyBodyGuard,AdminScopeGuard,AdminOperationsService,AdminAccessService,PlatformAdminOwnerGuard,AdminCommandService,AdminGovernanceService,AdminSupportService,
+ controllers:[CustomerSupportNotificationsController,CustomerBookingRideController,AdminOperationsController,AdminAccessController,AcceptAdminInvitationController,AdminGovernanceController,AdminSupportController,AdminIncidentController,AdminKycController,AdminInsightsController,WaitlistController,AdminWaitlistController],
+ providers:[CustomerBookingRideService,BookingRideEmptyBodyGuard,CustomerSupportNotificationsService,SupportNoticeEmptyBodyGuard,WaitlistService,AdminReadAuditGuard,AdminEmptyBodyGuard,AdminScopeGuard,AdminOperationsService,AdminAccessService,AdminInvitationsService,PlatformAdminOwnerGuard,AdminCommandService,AdminGovernanceService,AdminSupportService,
   AdminIncidentService,AdminInsightsService,AdminMonitorService]
 })
 export class AdminOperationsModule {}

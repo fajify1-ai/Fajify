@@ -1,4 +1,4 @@
-import {Body,Controller,Get,Header,HttpCode,Inject,Param,Post,Req,UseGuards,ForbiddenException} from '@nestjs/common';
+import {Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Req,UseGuards,ForbiddenException} from '@nestjs/common';
 import {ApiBearerAuth,ApiBody,ApiOkResponse,ApiParam,ApiTags} from '@nestjs/swagger';
 import type {Request} from 'express';
 import type {VerifiedIdentity} from '../auth/identity.types';
@@ -10,6 +10,8 @@ import {AdminRateGuard} from '../auth/admin-rate.guard';
 import {validated} from '../customer/customer-http';
 import {AdminReadAuditGuard} from './admin-read-audit.guard';
 import {AdminAccessInput,AdminStaffStatusInput,type AdminAccessManagerView,type ManagedAdminView} from './admin-access.dto';
+import {AdminInvitationsService} from './admin-invitations.service';
+import {AdminInvitationView,AdminInvitationInput,AdminInvitationCommandInput,AdminInvitationIssuedView} from './admin-invitations.dto';
 import {AdminAccessService,PlatformAdminOwnerGuard} from './admin-access.service';
 
 @ApiTags('admin-access')
@@ -19,7 +21,8 @@ import {AdminAccessService,PlatformAdminOwnerGuard} from './admin-access.service
 export class AdminAccessController {
  constructor(
   @Inject(AdminAccessService)private readonly access:AdminAccessService,
-  @Inject(BetterAuthService)private readonly auth:BetterAuthService
+  @Inject(BetterAuthService)private readonly auth:BetterAuthService,
+  @Inject(AdminInvitationsService)private readonly invitations:AdminInvitationsService
  ){}
 
  @Get('manager')
@@ -45,6 +48,37 @@ export class AdminAccessController {
   return this.access.setAccess(request.identity,input);
  }
 
+ @Get('staff-invitations')
+ @UseGuards(PlatformAdminOwnerGuard)
+ @Header('Cache-Control','no-store')
+ @ApiOkResponse({type:[AdminInvitationView]})
+ staffInvitations(){return this.invitations.list();}
+
+ @Post('staff-invitations')
+ @HttpCode(200)
+ @UseGuards(PlatformAdminOwnerGuard)
+ @ApiBody({type:AdminInvitationInput})
+ @ApiOkResponse({type:AdminInvitationIssuedView})
+ async inviteStaff(@Req() request:Request & {identity:VerifiedIdentity},@Body(validated(AdminInvitationInput)) input:AdminInvitationInput){
+  await this.confirmStaffChange(request.identity);
+  return this.invitations.issue(request.identity.subject,request.headers.origin,input);
+ }
+
+ @Post('staff-invitations/:id/revoke')
+ @HttpCode(200)
+ @UseGuards(PlatformAdminOwnerGuard)
+ @ApiParam({name:'id',format:'uuid'})
+ @ApiBody({type:AdminInvitationCommandInput})
+ @ApiOkResponse({schema:{type:'object',properties:{changed:{type:'boolean'}},required:['changed']}})
+ async revokeStaffInvitation(
+  @Req() request:Request & {identity:VerifiedIdentity},
+  @Param('id',new ParseUUIDPipe({version:'4'})) id:string,
+  @Body(validated(AdminInvitationCommandInput)) input:AdminInvitationCommandInput
+ ){
+  await this.confirmStaffChange(request.identity);
+  return this.invitations.revoke(request.identity.subject,id,input);
+ }
+
  @Post('admins/:subject/status')
  @HttpCode(200)
  @UseGuards(PlatformAdminOwnerGuard)
@@ -57,8 +91,11 @@ export class AdminAccessController {
   @Body(validated(AdminStaffStatusInput)) input:AdminStaffStatusInput
  ){
   const {identity}=request;
+  await this.confirmStaffChange(identity);
+  return this.access.setStaffStatus(identity.subject,subject,input);
+ }
+ private async confirmStaffChange(identity:VerifiedIdentity){
   if(!identity.sessionId)throw new ForbiddenException('Reauthenticate with password and your enrolled factor');
   await this.auth.requireStepUp(identity.sessionId,identity.subject,true);
-  return this.access.setStaffStatus(identity.subject,subject,input);
  }
 }

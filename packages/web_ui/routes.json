@@ -1093,5 +1093,20 @@
     "path": "admin/access/admins/{subject}/status",
     "method": "POST",
     "audience": "admin"
+  },
+  {
+    "path": "admin/access/staff-invitations",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/access/staff-invitations",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/access/staff-invitations/{id}/revoke",
+    "method": "POST",
+    "audience": "admin"
   }
 ]

@@ -5,6 +5,7 @@ import {authPost} from '@faji/web-auth/client';
 import {Check,RefreshCw,ShieldCheck,UserCog,UserPlus} from 'lucide-react';
 import {toast} from 'sonner';
 import {adminRequest,useAdminCommand} from '../../lib/admin-api';
+import AdminInvitations from './AdminInvitations';
 import {Badge} from '../ui/badge';
 import {Button} from '../ui/button';
 import {Card,CardContent,CardDescription,CardHeader,CardTitle} from '../ui/card';
@@ -103,6 +104,8 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
    {ownerEntry&&<CardContent className="pt-0"><Badge variant="success"><Check className="size-3"/>Owner account verified</Badge></CardContent>}
   </Card>
 
+  <AdminInvitations scopes={scopes}/>
+
   <div className="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(340px,.85fr)]">
    <Card>
     <CardHeader className="flex-row items-center justify-between">
@@ -141,7 +144,7 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
    <Card>
     <CardHeader>
      <CardTitle className="flex items-center gap-2"><UserPlus className="size-4 text-primary"/>Grant or update access</CardTitle>
-     <CardDescription>Enter the email of a verified, active staff account. Staff account setup is managed separately.</CardDescription>
+     <CardDescription>Enter the email of a verified, active staff account. Use staff invitations to create new accounts.</CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
      <label className="block space-y-1.5 text-sm font-medium">Staff email

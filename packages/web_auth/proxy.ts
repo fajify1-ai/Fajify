@@ -18,6 +18,9 @@ export async function proxyAuth(request:NextRequest,siteAudience?:'business'|'ad
   const upstreamOrigin=trustedUpstreamOrigin(requestOrigin,[origin],api,origin,request.nextUrl.origin);
   if(request.method==='POST'&&!upstreamOrigin)return Response.json({code:'UNTRUSTED_ORIGIN',message:'This site is not authorized to start authentication.'},{status:403,headers:outgoing});
   if(!request.nextUrl.pathname.startsWith('/api/auth/'))return new Response(null,{status:404,headers:outgoing});
+  const staffInvitation=request.nextUrl.pathname==='/api/auth/faji/accept-staff-invitation';
+  if(staffInvitation&&siteAudience!=='admin')
+   return new Response(null,{status:404,headers:outgoing});
   const target=new URL(request.nextUrl.pathname+request.nextUrl.search,api);
   if(target.origin!==api.origin)throw Error('Invalid upstream');
   const headers=new Headers();
@@ -44,6 +47,9 @@ export async function proxyAuth(request:NextRequest,siteAudience?:'business'|'ad
    if(origin.startsWith('https:')&&!/;\s*secure(?:;|$)/i.test(cookie))throw Error('Insecure auth cookie');
    outgoing.append('set-cookie',cookie);
   }
+  if(staffInvitation&&response.status===409)return Response.json({
+   message:'This invitation is no longer available. Ask the Head Administrator for a new link.'
+  },{status:409,headers:outgoing});
   if(response.status===204)return new Response(null,{status:204,headers:outgoing});
   return Response.json(publicResult(data),{status:response.status,headers:outgoing});
  }catch{

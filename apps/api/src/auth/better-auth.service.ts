@@ -1,4 +1,4 @@
-import {Inject, Injectable, OnModuleInit, UnauthorizedException, ForbiddenException, BadRequestException} from '@nestjs/common';
+import {Inject, Injectable, OnModuleInit, UnauthorizedException, ForbiddenException, BadRequestException, ServiceUnavailableException} from '@nestjs/common';
 import {Pool} from 'pg';
 import {drizzle} from 'drizzle-orm/node-postgres';
 import nodemailer from 'nodemailer';
@@ -15,6 +15,7 @@ const load = new Function('specifier','return import(specifier)') as <T>(specifi
 @Injectable()
 export class BetterAuthService implements IdentityVerifier, OnModuleInit {
  private proxies=trustedProxies();
+ private mail:ReturnType<typeof nodemailer.createTransport>|null=null;
  private baseURL!:string;
  private auth!: ReturnType<typeof import('better-auth')['betterAuth']>;
  private handler!: (req:IncomingMessage,res:ServerResponse)=>Promise<void>;
@@ -32,6 +33,7 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
   const emailEnabled=process.env.FAJI_EMAIL_DELIVERY_ENABLED!=='false';
   if(emailEnabled&&['production','staging'].includes(process.env.NODE_ENV??'')&&(!process.env.SMTP_URL||!process.env.AUTH_EMAIL_FROM))throw new Error('Configure authentication email delivery');
   const mail=emailEnabled?nodemailer.createTransport(process.env.SMTP_URL??'smtp://127.0.0.1:1025',{disableFileAccess:true,disableUrlAccess:true}):null;
+  this.mail=mail;
   const sendSms=async({phoneNumber,code}:{phoneNumber:string;code:string},purpose:string)=>{
      const budget=await this.pool.query<{attempts:number}>(`INSERT INTO auth_sms_budgets(phone_hash,attempts) VALUES($1,1) ON CONFLICT(phone_hash) DO UPDATE SET attempts=CASE WHEN auth_sms_budgets.window_started<now()-interval '1 hour' THEN 1 ELSE auth_sms_budgets.attempts+1 END,window_started=CASE WHEN auth_sms_budgets.window_started<now()-interval '1 hour' THEN now() ELSE auth_sms_budgets.window_started END RETURNING attempts`,[createHash('sha256').update(phoneNumber).digest('hex')]);
      if(budget.rows[0].attempts>3)throw new APIError('TOO_MANY_REQUESTS',{message:'Phone verification rate limited'});
@@ -155,6 +157,20 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
   if(origin&&!normalizeAuthenticationOrigins(process.env.FAJI_WEB_ORIGINS??'').includes(origin)){res.writeHead(403,{'content-type':'application/json'});res.end(JSON.stringify({message:'Untrusted authentication origin'}));return Promise.resolve();}
   req.headers['x-faji-client-ip']=requestIp(req,this.proxies);
   return this.handler(req,res);
+ }
+ canSendStaffInvitations(){return this.mail!==null;}
+ async sendStaffInvitation(email:string,url:string){
+  if(!this.mail)throw new ServiceUnavailableException('Staff invitation email is unavailable');
+  await this.mail.sendMail({
+   from:process.env.AUTH_EMAIL_FROM??'Faji <auth@localhost>',
+   to:email,
+   subject:'Your invitation to Fajify Admin',
+   text:['The Head Administrator has invited you to set up a Fajify staff account.','','Set your password using this single-use link within 24 hours:',url,'','If you were not expecting this invitation, you can ignore this message.'].join('\n')
+  });
+ }
+ async hashStaffPassword(password:string){
+  const {hashPassword}=await load<typeof import('better-auth/crypto')>('better-auth/crypto');
+  return hashPassword(password);
  }
  async verifyHeaders(headers:Headers):Promise<VerifiedIdentity>{
   const result=await this.auth.api.getSession({headers});

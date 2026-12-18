@@ -1,0 +1,160 @@
+import 'reflect-metadata';
+import {after,before,test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHmac,randomUUID} from 'node:crypto';
+import {Pool} from 'pg';
+import {Test} from '@nestjs/testing';
+import request from 'supertest';
+import type {NestExpressApplication} from '@nestjs/platform-express';
+import {AdminOperationsModule} from '../src/admin/admin.module';
+import {IdentityModule} from '../src/auth/identity.module';
+import {BetterAuthService} from '../src/auth/better-auth.service';
+import {DatabaseModule} from '../src/database.module';
+import {setupApi} from '../src/main';
+import {DATABASE_POOL} from '../src/tokens';
+import {assertDisposable} from '../../../packages/database/scripts/disposable-target';
+
+const database=new Pool({connectionString:process.env.FAJI_DATABASE_URL});
+const runtime=new Pool({connectionString:process.env.FAJI_RUNTIME_DATABASE_URL});
+const origin='http://127.0.0.1:3002',anotherOrigin='http://127.0.0.1:3003';
+const head='staff-invite-head-fixture',headEmail='head-staff@fixture.test';
+const password='disposable-invite-fixture-password';
+const invite='/api/v1/admin/access/staff-invitations';
+const accept='/api/auth/faji/accept-staff-invitation';
+let app:NestExpressApplication;
+let mail:URL;
+
+before(async()=>{
+ await assertDisposable(database);
+ await assertDisposable(runtime);
+ mail=new URL(process.env.FAJI_TEST_MAILPIT_URL??'');
+ assert.equal(mail.protocol,'http:');
+ assert.equal(mail.hostname,'127.0.0.1');
+ Object.assign(process.env,{
+  NODE_ENV:'test',BETTER_AUTH_SECRET:'disposable-admin-invitations-test-secret',BETTER_AUTH_URL:'http://127.0.0.1:3001',
+  FAJI_WEB_ORIGINS:origin+','+anotherOrigin,FAJI_PLATFORM_ADMIN_OWNER_EMAIL:headEmail,FAJI_EMAIL_DELIVERY_ENABLED:'true',FAJI_REGISTRATION_ENABLED:'true'
+ });
+ const module=await Test.createTestingModule({imports:[DatabaseModule,IdentityModule,AdminOperationsModule]})
+  .overrideProvider(DATABASE_POOL).useValue(runtime).compile();
+ app=module.createNestApplication<NestExpressApplication>({bodyParser:false});
+ app.use('/api/auth',(req:import('express').Request,res:import('express').Response,next:import('express').NextFunction)=>{
+  if(req.originalUrl.startsWith('/api/auth/faji/'))return next();
+  return module.get(BetterAuthService).handle(req,res).catch(next);
+ });
+ app.useBodyParser('json');
+ setupApi(app);
+ await app.init();
+ const hash=await module.get(BetterAuthService).hashStaffPassword(password);
+ await database.query("INSERT INTO auth_user(id,name,email,email_verified,account_type) VALUES($1,'Head Admin',$2,true,'admin')",[head,headEmail]);
+ await database.query("INSERT INTO auth_account(id,account_id,provider_id,user_id,password) VALUES($1,$2,'credential',$2,$3)",[randomUUID(),head,hash]);
+ await database.query("INSERT INTO application_roles(identity_subject,role) VALUES($1,'platform-admin')",[head]);
+ await database.query("INSERT INTO platform_admin_owner(identity_subject,configured_by) VALUES($1,'disposable-test')",[head]);
+});
+
+after(async()=>{if(app)await app.close();else await runtime.end();await database.end();});
+
+function authenticatorCode(uri:string){
+ const secret=new URL(uri).searchParams.get('secret')!;
+ const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+ const bits=[...secret.replace(/=+$/,'')].map(character=>alphabet.indexOf(character).toString(2).padStart(5,'0')).join('');
+ const key=Buffer.from(bits.match(/.{8}/g)!.map(byte=>parseInt(byte,2)));
+ const counter=Buffer.alloc(8);
+ counter.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));
+ const hmac=createHmac('sha1',key).update(counter).digest();
+ return String((hmac.readUInt32BE(hmac[19]&15)&0x7fffffff)%1_000_000).padStart(6,'0');
+}
+
+async function tokenFor(email:string){
+ const list=await fetch(new URL('/api/v1/messages',mail)).then(r=>r.json()) as {messages:{ID:string;To:{Address:string}[]}[]};
+ const message=list.messages.find(item=>item.To.some(to=>to.Address===email));
+ assert.ok(message,'The configured SMTP transport delivered an invitation to the work email');
+ const content=await fetch(new URL('/api/v1/message/'+message.ID,mail)).then(r=>r.json()) as {Text:string};
+ const link=content.Text.match(/http:\/\/127\.0\.0\.1:3002\/staff-invitation#[a-f0-9-]{36}\.[A-Za-z0-9_-]{43}/)?.[0];
+ assert.ok(link,'The email includes a signed invitation for the Admin origin');
+ return new URL(link).hash.slice(1);
+}
+
+test('staff invitations use Head Admin MFA, real SMTP, single-use acceptance, dedicated identities and audited scopes',async()=>{
+ const http=request(app.getHttpServer());
+ const signedIn=await http.post('/api/auth/sign-in/email').set('x-faji-auth-audience','admin').send({email:headEmail,password});
+ assert.equal(signedIn.status,200);
+ const ownerToken=signedIn.body.token as string;
+ let ownerAuth='Bearer '+ownerToken;
+ const draft={email:'new-staff@fixture.test',name:'Finance Staff',scopes:['finance.read'],reason:'Finance team staff access',requestKey:randomUUID()};
+ const issue=(payload:typeof draft,bearer=ownerAuth)=>http.post(invite).set('Origin',origin).set('Authorization',bearer).send(payload);
+ const acceptLink=(token:string,from=origin)=>http.post(accept).set('Origin',from).send({token,password});
+ assert.equal((await issue(draft,'')).status,401);
+ assert.equal((await http.post('/api/auth/faji/step-up').set('Authorization',ownerAuth).send({password})).status,201);
+ assert.equal((await issue(draft)).status,403,'Password-only step-up cannot issue a staff invite');
+ const factor=await http.post('/api/auth/two-factor/enable').set('Authorization',ownerAuth).send({password});
+ assert.equal(factor.status,200);
+ const verified=await http.post('/api/auth/two-factor/verify-totp').set('Authorization',ownerAuth).send({code:authenticatorCode(factor.body.totpURI)});
+ assert.equal(verified.status,200);
+ ownerAuth='Bearer '+(verified.headers['set-auth-token']??verified.body.token);
+ assert.equal((await http.post('/api/auth/faji/step-up').set('Authorization',ownerAuth)
+  .send({password,backupCode:factor.body.backupCodes[0]})).status,201);
+
+ const first=await issue(draft);
+ assert.equal(first.status,200,JSON.stringify(first.body));
+ assert.equal(first.body.delivery,'sent');
+ const same=await issue(draft);
+ assert.equal(same.body.id,first.body.id);
+ const link=await tokenFor(draft.email);
+ assert.equal((await database.query('SELECT 1 FROM auth_user WHERE email=$1',[draft.email])).rowCount,0);
+ assert.equal((await acceptLink(link,anotherOrigin)).status,409);
+ const tampered=link.slice(0,37)+(link[37]==='Z'?'X':'Z')+link.slice(38);
+ assert.equal((await acceptLink(tampered)).status,409);
+ assert.equal((await http.post(accept).set('Origin',origin).send({token:link,password:'short'})).status,400);
+ const accepted=await Promise.all([acceptLink(link),acceptLink(link)]);
+ assert.deepEqual(accepted.map(response=>response.status).sort(),[200,409]);
+ assert.deepEqual(accepted.find(response=>response.status===200)?.body,{accepted:true});
+
+ const staffLogin=await http.post('/api/auth/sign-in/email').set('x-faji-auth-audience','admin').send({email:draft.email,password});
+ assert.equal(staffLogin.status,200,JSON.stringify(staffLogin.body));
+ const staffAuth='Bearer '+staffLogin.body.token;
+ assert.equal((await http.post('/api/auth/faji/step-up').set('Authorization',staffAuth).send({password})).status,201);
+ assert.equal((await http.get('/api/v1/auth/admin-session').set('Authorization',staffAuth)).status,200);
+ assert.equal((await issue({...draft,requestKey:randomUUID(),email:'unauthorized@fixture.test'},staffAuth)).status,403);
+ const staff=await database.query(`SELECT u.id,u.account_type,u.email_verified,g.scope
+  FROM auth_user u JOIN admin_scope_grants g ON g.identity_subject=u.id AND g.active WHERE u.email=$1`,[draft.email]);
+ assert.equal(staff.rowCount,1);
+ assert.equal(staff.rows[0].scope,'finance.read');
+ assert.equal(staff.rows[0].account_type,'admin');
+ assert.equal(staff.rows[0].email_verified,true);
+
+ await database.query("INSERT INTO auth_user(id,name,email,account_type) VALUES($1,'Buyer',$2,'customer')",[randomUUID(),'buyer@fixture.test']);
+ assert.equal((await issue({...draft,requestKey:randomUUID(),email:'buyer@fixture.test'})).status,409);
+ assert.equal((await database.query("SELECT account_type FROM auth_user WHERE email='buyer@fixture.test'")).rows[0].account_type,'customer');
+ assert.equal((await http.post('/api/auth/sign-up/email').set('Origin',origin)
+  .send({name:'Public signup',email:'public-admin@fixture.test',password,accountType:'admin',termsAccepted:true})).status,400);
+
+ const second=await issue({...draft,requestKey:randomUUID(),email:'revoked-staff@fixture.test'});
+ assert.equal(second.status,200,JSON.stringify(second.body));
+ const supersededToken=await tokenFor('revoked-staff@fixture.test');
+ const replacement=await issue({...draft,requestKey:randomUUID(),email:'revoked-staff@fixture.test'});
+ assert.equal(replacement.status,200,JSON.stringify(replacement.body));
+ assert.notEqual(replacement.body.id,second.body.id);
+ assert.equal((await acceptLink(supersededToken)).status,409);
+ const revokedToken=await tokenFor('revoked-staff@fixture.test');
+ assert.ok(revokedToken.startsWith(replacement.body.id+'.'));
+ assert.equal((await http.post(invite+'/'+replacement.body.id+'/revoke').set('Origin',origin).set('Authorization',ownerAuth)
+  .send({reason:'Staff no longer joining',requestKey:randomUUID()})).body.changed,true);
+ assert.equal((await acceptLink(revokedToken)).status,409);
+
+ const expired=await issue({...draft,requestKey:randomUUID(),email:'expired-staff@fixture.test'});
+ assert.equal(expired.status,200,JSON.stringify(expired.body));
+ await database.query("UPDATE admin_staff_invitations SET expires_at=now()-interval '1 second' WHERE id=$1",[expired.body.id]);
+ assert.equal((await acceptLink(await tokenFor('expired-staff@fixture.test'))).status,409);
+
+ const firstHistory=await database.query("SELECT actor_subject,operation FROM admin_action_events WHERE resource_type='admin_invitation' AND resource_id IN ($1,$2)",[draft.email,first.body.id]);
+ assert.deepEqual(firstHistory.rows.sort((a,b)=>a.operation.localeCompare(b.operation)),[
+  {actor_subject:head,operation:'admin.staff.invite'},
+  {actor_subject:staff.rows[0].id,operation:'admin.staff.invite_accept'}
+ ]);
+ const revokedHistory=await database.query("SELECT reason FROM admin_action_events WHERE resource_id=$1 AND operation='admin.staff.invite_revoke'",[replacement.body.id]);
+ assert.deepEqual(revokedHistory.rows,[{reason:'Staff no longer joining'}]);
+ const listed=await http.get(invite).set('Authorization',ownerAuth);
+ assert.equal(listed.status,200);
+ assert.deepEqual(new Set(listed.body.map((item:{status:string})=>item.status)),new Set(['accepted','revoked','expired']));
+ assert.equal(JSON.stringify(listed.body).includes(link),false);
+});

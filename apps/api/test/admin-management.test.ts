@@ -169,7 +169,7 @@ test('staff status action requires recent password and MFA proof before it can w
   assert.deepEqual([session,subject,requireMfa],['owner-session',identity.subject,true]);
   throw new ForbiddenException('Fresh MFA required');
  }} as unknown as BetterAuthService;
- const controller=new AdminAccessController(access,auth);
+ const controller=new AdminAccessController(access,auth,{} as never);
  await assert.rejects(controller.setStaffStatus(
   {identity:{...identity,sessionId:'owner-session'}} as Parameters<AdminAccessController['setStaffStatus']>[0],
   'staff',staffAction

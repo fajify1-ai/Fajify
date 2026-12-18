@@ -39,6 +39,7 @@ export async function grantM5RuntimeGrants(pool:Pool,runtimeUrl:string){
  await pool.query('GRANT SELECT (reservation_id,status) ON customer_booking_ride_links TO '+quoted);
  await pool.query('GRANT SELECT,UPDATE (id) ON active_businesses TO '+quoted);
  await pool.query('GRANT SELECT ON customer_catalogue,finance_all_postings,finance_order_links TO '+quoted);
+ await pool.query('GRANT SELECT,INSERT,UPDATE (revoked_at,accepted_at) ON admin_staff_invitations TO '+quoted);
  await pool.query('GRANT SELECT ON admin_scope_grants,admin_scope_grant_events TO '+quoted);
  await pool.query('GRANT SELECT ON platform_admin_owner TO '+quoted);
  await pool.query('GRANT EXECUTE ON FUNCTION faji_admin_set_access(varchar,varchar,boolean,varchar[],varchar) TO '+quoted);
