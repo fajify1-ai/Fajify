@@ -580,7 +580,7 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<bool> setAvailabilityActive(String id, bool active) {
-    if ((active && !canTransact) || repository is! BusinessApiRepository) {
+    if (!canManageBusiness || (active && !canTransact) || repository is! BusinessApiRepository) {
       return Future.value(false);
     }
     final live = repository as BusinessApiRepository;
@@ -590,7 +590,7 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<bool> saveBranchHours(List<BranchHour> hours) {
-    if (repository is! BusinessApiRepository) return Future.value(false);
+    if (!canManageBusiness || repository is! BusinessApiRepository) return Future.value(false);
     final live = repository as BusinessApiRepository;
     return _write((business) async {
       await live.saveHours(business, hours);
@@ -598,7 +598,7 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<bool> createAvailability(Map<String, Object?> input) {
-    if (repository is! BusinessApiRepository) return Future.value(false);
+    if (!canManageBusiness || repository is! BusinessApiRepository) return Future.value(false);
     final live = repository as BusinessApiRepository;
     return _write((business) async {
       final branchId = selectedBranchId;
@@ -612,12 +612,13 @@ class BusinessController extends ChangeNotifier {
     });
   }
 
-  Future<bool> updateBranch(Map<String, Object?> input) async {
-    if (repository is! BusinessApiRepository || selectedBranchId == null) {
+  Future<bool> updateBranch(Map<String, Object?> input, {String? target}) async {
+    final branchId = target ?? selectedBranchId;
+    if (repository is! BusinessApiRepository || !canManageBusiness || branchId == null ||
+        !branches.any((branch) => branch.id == branchId && branch.businessId == businessId)) {
       return false;
     }
     final live = repository as BusinessApiRepository;
-    final branchId = selectedBranchId!;
     return _liveMutation(() async {
       await live.updateBranch(businessId, branchId, input);
       branches = await live.loadBranches(businessId);
@@ -627,7 +628,7 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<bool> createBranch(Map<String, Object?> input) async {
-    if (repository is! BusinessApiRepository) return false;
+    if (!canManageBusiness || repository is! BusinessApiRepository) return false;
     final live = repository as BusinessApiRepository;
     return _liveMutation(() async {
       final created = await live.createLocatedBranch(businessId, input);
@@ -639,7 +640,7 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<bool> submitBranchLocation(Map<String, Object?> input) async {
-    if (repository is! BusinessApiRepository || selectedBranchId == null) {
+    if (!canManageBusiness || repository is! BusinessApiRepository || selectedBranchId == null) {
       return false;
     }
     final live = repository as BusinessApiRepository;

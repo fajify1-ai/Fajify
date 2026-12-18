@@ -107,6 +107,14 @@ class _OperationsPageState extends State<OperationsPage> {
                   title: 'Request failed',
                   message: controller.error!,
                 ),
+              if (branch != null && controller.canManageBusiness)
+                OutlinedButton.icon(onPressed: controller.busy ? null : _createBranch,
+                  icon: const Icon(Icons.add_business_outlined), label: const Text('Add branch')),
+              if (controller.canManageBusiness)
+                for (final inactive in controller.branches.where((b) => !b.active))
+                  ListTile(title: Text(inactive.name), subtitle: const Text('Inactive'),
+                    trailing: const Icon(Icons.edit_outlined),
+                    onTap: controller.busy ? null : () => _editBranch(inactive)),
               if (branch == null) ...[
                 const _InfoNotice(
                   icon: Icons.storefront_outlined,
@@ -133,7 +141,7 @@ class _OperationsPageState extends State<OperationsPage> {
                     trailing: controller.canManageBusiness
                         ? IconButton(
                             tooltip: 'Edit branch settings',
-                            onPressed: controller.busy ? null : _editBranch,
+                            onPressed: controller.busy ? null : () => _editBranch(branch),
                             icon: const Icon(Icons.edit_outlined),
                           )
                         : null,
@@ -265,7 +273,7 @@ class _OperationsPageState extends State<OperationsPage> {
               ),
               IconButton(
                 tooltip: 'Add availability',
-                onPressed: controller.busy ? null : _createAvailability,
+                onPressed: controller.busy || !controller.canManageBusiness ? null : _createAvailability,
                 icon: const Icon(Icons.add_circle_outline),
               ),
             ],
@@ -278,7 +286,7 @@ class _OperationsPageState extends State<OperationsPage> {
                 contentPadding: EdgeInsets.zero,
                 value: slot.active,
                 onChanged:
-                    controller.busy || (!slot.active && !controller.canTransact)
+                    !controller.canManageBusiness || controller.busy || (!slot.active && !controller.canTransact)
                     ? null
                     : (active) async {
                         final saved = await controller.setAvailabilityActive(
@@ -316,8 +324,9 @@ class _OperationsPageState extends State<OperationsPage> {
   }
 
   Future<void> _createBranch() async {
+    final business = widget.controller.businessId;
     final form = await _branchDialog();
-    if (form == null || !mounted) return;
+    if (form == null || !mounted || widget.controller.businessId != business) return;
     final saved = await widget.controller.createBranch(form);
     if (mounted) {
       _showError(
@@ -328,12 +337,11 @@ class _OperationsPageState extends State<OperationsPage> {
     }
   }
 
-  Future<void> _editBranch() async {
-    final branch = widget.controller.selectedBranch;
-    if (branch == null) return;
+  Future<void> _editBranch(MerchantBranch branch) async {
     final form = await _branchDialog(branch: branch);
     if (form == null || !mounted) return;
-    final saved = await widget.controller.updateBranch(form);
+    if (branch.businessId != widget.controller.businessId) return;
+    final saved = await widget.controller.updateBranch(form, target: branch.id);
     if (mounted && !saved) _showError(widget.controller.error);
   }
 

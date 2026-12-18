@@ -1,0 +1,158 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:faji_business/core/business_api.dart';
+import 'package:faji_business/core/business_controller.dart';
+import 'package:faji_business/core/config.dart';
+import 'package:faji_business/core/services.dart';
+import 'package:faji_business/features/account_workspace.dart';
+import 'package:faji_business/features/merchant_inbox.dart';
+import 'package:faji_business/shared/business_ui.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+BusinessController merchant(MockClient client, {String role = 'owner'}) {
+  final repo = BusinessApiRepository(BusinessApiClient(
+    const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+    accessToken: () async => 'test',
+    client: client,
+  ))..selectBranch('branch');
+  final c = BusinessController(repository: repo)
+    ..businessId = 'business'
+    ..selectedBranchId = 'branch'
+    ..session = SessionStatus.merchant
+    ..account = BusinessIdentity(subject: 'user', roles: const {'merchant'},
+      businessMemberships: const {'business'}, membershipRoles: {'business': role});
+  addTearDown(c.dispose);
+  addTearDown(client.close);
+  return c;
+}
+
+Widget app(Widget child) => MaterialApp(theme: businessTheme(darkMode: true),
+  home: Scaffold(body: child));
+
+void main() {
+  testWidgets('inbox loads once, filters, paginates and confirms read receipts', (tester) async {
+    const path = '/api/v1/business/onboarding/account/notifications';
+    var reads = 0;
+    var all = false;
+    var requests = 0;
+    final c = merchant(MockClient((request) async {
+      final uri = request.url;
+      if (request.method == 'PUT') {
+        if (uri.path == '$path/read-all') {
+          all = true;
+        } else {
+          expect(uri.path, '$path/n1/read');
+          reads++;
+        }
+        return http.Response('{"data":{"read":true}}', 200);
+      }
+      expect(uri.path, path);
+      requests++;
+      final second = uri.queryParameters['offset'] == '20';
+      final unread = uri.queryParameters['state'] == 'unread';
+      return http.Response(jsonEncode({'data': {
+        'items': [
+          if (!unread || !all)
+            {'id': second ? 'n2' : 'n1', 'title': second ? 'Second' : 'First',
+             'read': all || (!second && reads > 0), 'kind': 'location'},
+        ],
+        'nextOffset': second || all ? null : 20,
+      }}), 200);
+    }));
+    await tester.pumpWidget(app(MerchantInbox(controller: c)));
+    await tester.pumpAndSettle();
+    expect(requests, 1);
+    await tester.tap(find.text('Load more'));
+    await tester.pumpAndSettle();
+    expect(find.text('Second'), findsOneWidget);
+    await tester.tap(find.byTooltip('Mark as read').first);
+    await tester.pumpAndSettle();
+    expect(reads, 1);
+    await tester.tap(find.text('Load more'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mark all as read'));
+    await tester.pumpAndSettle();
+    expect(all, isTrue);
+    expect(c.inboxRevision.value, 2);
+    await tester.tap(find.text('Unread'));
+    await tester.pumpAndSettle();
+    expect(find.text('No notifications in this view.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('inbox failures wait for a deliberate retry', (tester) async {
+    var calls = 0;
+    final c = merchant(MockClient((request) async {
+      calls++;
+      return http.Response('error', 500);
+    }));
+    await tester.pumpWidget(app(MerchantInbox(controller: c)));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(minutes: 1));
+    expect(calls, 1);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('badge refreshes after a receipt and hides zero', (tester) async {
+    var value = 101;
+    final c = merchant(MockClient((request) async {
+      expect(request.url.path.endsWith('/notifications/unread-count'), isTrue);
+      return http.Response(jsonEncode({'data': {'unread': value}}), 200);
+    }));
+    await tester.pumpWidget(app(MerchantBell(controller: c)));
+    await tester.pumpAndSettle();
+    expect(find.text('99+'), findsOneWidget);
+    value = 0;
+    c.inboxRevision.value++;
+    await tester.pumpAndSettle();
+    expect(find.text('99+'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('staff account fits 320px, centres sign out and hides privileged controls', (tester) async {
+    tester.view.physicalSize = const Size(320, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final c = merchant(MockClient((_) async => http.Response('{}', 403)), role: 'staff');
+    bool? dark;
+    await tester.pumpWidget(app(AccountWorkspace(controller: c, onThemeChanged: (v) => dark = v)));
+    await tester.pumpAndSettle();
+    expect(find.text('Help & Support'), findsNothing);
+    await tester.ensureVisible(find.text('Light mode'));
+    await tester.tap(find.text('Light mode'));
+    await tester.pumpAndSettle();
+    expect(dark, isFalse);
+    expect(tester.getCenter(find.text('Sign out')).dx, closeTo(160, 1));
+    await tester.pumpWidget(app(AccountWorkspace(controller: c, section: 'business')));
+    await tester.pumpAndSettle();
+    expect(find.text('Staff & permissions'), findsNothing);
+    expect(find.text('Profile, contact & gallery'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('venue settings persist only the selected branch profile', (tester) async {
+    var saved = false;
+    final c = merchant(MockClient((request) async {
+      expect(request.url.path, '/api/v1/businesses/business/branches/branch/presentation');
+      if (request.method == 'PATCH') {
+        expect(jsonDecode(request.body), {'section': 'profile', 'value': 'Dinner', 'year': 2020});
+        saved = true;
+      }
+      return http.Response('{"summary":"Lunch","established_year":2020}', 200);
+    }));
+    await tester.pumpWidget(app(AccountWorkspace(controller: c, section: 'venue')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Dinner');
+    await tester.ensureVisible(find.text('Save profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
+    expect(saved, isTrue);
+  });
+}

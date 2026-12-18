@@ -89,10 +89,12 @@ class _MerchantSupportState extends State<MerchantSupport> {
       rows = [];
       next = null;
     } catch (_) {
-      if (mounted) setState(() {
+      if (mounted) {
+        setState(() {
         error = 'Message unconfirmed. Refresh before sending again.';
         busy = false;
-      });
+        });
+      }
       return;
     }
     if (!mounted) return;
