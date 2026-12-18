@@ -5,6 +5,7 @@ import '../core/business_controller.dart';
 import '../core/models.dart';
 import '../shared/business_ui.dart';
 import 'dashboard.dart';
+import 'merchant_forms.dart';
 
 const monthNames = [
   'January',
@@ -90,6 +91,8 @@ class _ReservationsPageState extends State<ReservationsPage> {
       title: 'Reservations',
       subtitle: 'Review and manage guest bookings',
       children: [
+        if (!c.isSample && c.canManageBusiness && c.canTransact && c.selectedBranchId != null)
+          CalendarForm(key: ValueKey((c.businessId, c.selectedBranchId)), controller: c),
         if (c.isSample)
           _ScanGuestQrCard(onTap: () => context.go('/scan?type=reservation')),
         SegmentedButton<bool>(
@@ -631,7 +634,7 @@ class ReservationDetailPage extends StatelessWidget {
                 controller.isSample && checked
                     ? 'Demo checked in'
                      : r.statusLabel,
-                color: r.status == 'cancelled'
+                color: r.status == 'cancelled' || r.status == 'missed_order'
                     ? amber
                     : r.status == 'completed'
                     ? muted
@@ -647,7 +650,31 @@ class ReservationDetailPage extends StatelessWidget {
             label: const Text('Preview guest check-in'),
           )
         else ...[
-          if (r.status == 'confirmed')
+          if (r.status == 'confirmed' && r.endedAt(DateTime.now()))
+            FilledButton(
+              onPressed: controller.busy ? null : () async {
+                final scope = (controller.businessId, controller.selectedBranchId);
+                final yes = await showDialog<bool>(
+                  context: context,
+                  builder: (dialog) => AlertDialog(
+                    title: const Text('Record Missed Order?'),
+                    content: Text('Confirm that ${r.displayName} did not attend this seating.'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Back')),
+                      FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Confirm')),
+                    ],
+                  ),
+                );
+                if (yes != true || !context.mounted ||
+                    scope != (controller.businessId, controller.selectedBranchId)) {
+                  return;
+                }
+                final saved = await controller.setReservationStatus(id, 'missed_order');
+                if (context.mounted) feedback(context, saved);
+              },
+              child: const Text('Record Missed Order'),
+            ),
+          if (r.status == 'confirmed' && !r.endedAt(DateTime.now()))
             FilledButton(
               onPressed: controller.busy
                   ? null

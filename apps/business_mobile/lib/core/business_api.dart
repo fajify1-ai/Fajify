@@ -216,7 +216,9 @@ class MerchantBranch {
 }
 
 class MerchantCatalogueItem {
+  final Map<String, dynamic>? calendar;
   const MerchantCatalogueItem({
+    this.calendar,
     required this.id,
     required this.name,
     required this.kind,
@@ -238,6 +240,7 @@ class MerchantCatalogueItem {
 
   factory MerchantCatalogueItem.fromJson(Map<String, dynamic> json) =>
       MerchantCatalogueItem(
+        calendar: json['reservation_capacity'] == null ? null : json,
         id: _string(json, 'id'),
         name: _string(json, 'name'),
         kind: _string(json, 'kind'),
@@ -530,6 +533,7 @@ class BusinessApiRepository implements services.BusinessRepository {
   String? selectedBranchId;
   MerchantOverview? lastOverview;
   List<MerchantBranch> lastBranches = const [];
+  Map<String, dynamic>? calendar;
   List<MerchantAvailability> lastAvailability = const [];
   Map<String, MerchantOrder> _ordersById = const {};
 
@@ -540,6 +544,7 @@ class BusinessApiRepository implements services.BusinessRepository {
       _scopeGeneration++;
       lastOverview = null;
       lastAvailability = const [];
+      calendar = null;
       _ordersById = const {};
     }
     selectedBranchId = branchId;
@@ -600,9 +605,11 @@ class BusinessApiRepository implements services.BusinessRepository {
     final orderRows = values[3] as List<MerchantOrder>;
     if (generation == _scopeGeneration) {
       lastAvailability = availabilityRows;
+      calendar = items.where((i) => i.active && i.calendar != null).firstOrNull?.calendar;
       lastOverview = includeOverview ? values[4] as MerchantOverview : null;
       _ordersById = {for (final order in orderRows) order.id: order};
     }
+    final ends = {for (final slot in availabilityRows) slot.id: slot.endsAt};
     final starts = {
       for (final slot in availabilityRows) slot.id: slot.startsAt,
     };
@@ -617,6 +624,7 @@ class BusinessApiRepository implements services.BusinessRepository {
                   ? 'Time unavailable'
                   : _timeLabel(starts[reservation.availabilityId]!),
               reservation.guests,
+              endsAt: ends[reservation.availabilityId],
               scheduleKnown: starts.containsKey(reservation.availabilityId),
               confirmed: reservation.status == 'confirmed',
               status: reservation.status,
@@ -1044,6 +1052,29 @@ class BusinessApiRepository implements services.BusinessRepository {
   ) async => _list(
     await api.get(['businesses', businessId, 'branches', branchId, 'orders']),
   ).map(MerchantOrder.fromJson).toList(growable: false);
+
+  Future<void> saveCalendar(String business, Map<String, Object?> input) async {
+    await api.post(
+      ['businesses', business, 'branches', _requireBranch(), 'reservation-calendar'],
+      input,
+    );
+  }
+
+  Future<void> addWalkIn(String business, String key, String name,
+      Map<String, int> quantities) async {
+    await api.post(
+      ['businesses', business, 'branches', _requireBranch(), 'orders'],
+      {
+        'requestKey': key,
+        'customerSubject': 'walk-in:$key',
+        if (name.trim().isNotEmpty) 'customerName': name.trim(),
+        'items': [
+          for (final entry in quantities.entries)
+            {'catalogueId': entry.key, 'quantity': entry.value},
+        ],
+      },
+    );
+  }
 
   Future<void> verifyRecipient(String businessId, String orderId, String code) async {
     final proof = code.trim().toUpperCase();

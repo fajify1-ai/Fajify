@@ -527,6 +527,37 @@ class BusinessController extends ChangeNotifier {
       ? Future.value(false)
       : _write((business) => repository.setService(business, id, enabled));
 
+  Map<String, dynamic>? get calendarSettings {
+    final live = repository;
+    return live is BusinessApiRepository ? live.calendar : null;
+  }
+
+  Future<bool> saveCalendar(Map<String, Object?> input) {
+    final live = repository;
+    if (!canManageBusiness || !canTransact || live is! BusinessApiRepository ||
+        selectedBranchId == null || selectedBranchId != live.selectedBranchId) {
+      return Future.value(false);
+    }
+    return _write((business) => live.saveCalendar(business, input));
+  }
+
+  Future<bool> addWalkIn(String key, String name, Map<String, int> quantities) {
+    final live = repository;
+    if (!canTransact || live is! BusinessApiRepository ||
+        selectedBranchId == null || selectedBranchId != live.selectedBranchId ||
+        quantities.isEmpty || quantities.length > 100 || name.trim().length > 100 ||
+        quantities.values.any((q) => q < 1 || q > 10000)) {
+      return Future.value(false);
+    }
+    final products = data.menu.where((i) => i.kind == 'product' && i.active &&
+        i.available && quantities.containsKey(i.id));
+    if (products.length != quantities.length ||
+        products.map((i) => i.currency).toSet().length != 1) {
+      return Future.value(false);
+    }
+    return _write((business) => live.addWalkIn(business, key, name, quantities));
+  }
+
   Future<bool> setReservationStatus(String id, String status) {
     if (!canTransact || repository is! BusinessApiRepository) {
       return Future.value(false);

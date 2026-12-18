@@ -36,6 +36,7 @@ class Reservation {
     this.status = 'confirmed',
     this.guestName,
     this.scheduleKnown = true,
+    this.endsAt,
   });
   final String id;
   final String guest;
@@ -46,6 +47,9 @@ class Reservation {
   final String status;
   final String? guestName;
   final bool scheduleKnown;
+  final DateTime? endsAt;
+  bool endedAt(DateTime now) =>
+      endsAt != null && !now.isBefore(endsAt!);
 
   String get displayName =>
       guestName?.trim().isNotEmpty == true ? guestName!.trim() : guest;

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../core/business_api.dart' show BusinessApiRepository;
 import '../core/business_controller.dart';
 import '../core/models.dart';
+import 'merchant_forms.dart';
 import '../shared/business_ui.dart';
 
 const _orderFilters = [
@@ -68,6 +69,8 @@ class _OrdersPageState extends State<OrdersPage> {
       children: [
         if (!controller.canTransact)
           const Text('Order actions require business approval.'),
+        if (!controller.isSample && controller.canTransact && controller.selectedBranchId != null)
+          WalkInForm(key: ValueKey((controller.businessId, controller.selectedBranchId)), controller: controller),
         if (controller.isSample) const _OrderQrBanner(),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
