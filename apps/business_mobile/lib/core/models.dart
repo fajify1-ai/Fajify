@@ -125,6 +125,7 @@ class MenuItem {
     this.available = true,
     this.imageAsset,
     this.imageBytes,
+    this.photoRequest,
     this.kind = 'product',
     this.description,
     this.currency = 'NGN',
@@ -137,6 +138,7 @@ class MenuItem {
   final bool available;
   final String? imageAsset;
   final Uint8List? imageBytes;
+  final String? photoRequest;
   final String kind;
   final String? description;
   final String currency;

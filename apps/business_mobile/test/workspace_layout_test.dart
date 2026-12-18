@@ -5,7 +5,38 @@ import 'package:faji_business/core/business_controller.dart';
 import 'package:faji_business/core/config.dart';
 import 'package:faji_business/core/services.dart';
 
+import 'package:faji_business/features/merchant_forms.dart';
+import 'package:faji_business/shared/business_ui.dart';
+
 void main() {
+  testWidgets('reservation setup and manual orders fit narrow screens', (tester) async {
+    tester.view.physicalSize = const Size(320, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final c = BusinessController();
+    addTearDown(c.dispose);
+    await tester.pumpWidget(MaterialApp(
+      theme: businessTheme(darkMode: true),
+      home: Scaffold(body: ListView(padding: const EdgeInsets.all(14), children: [
+        WalkInForm(controller: c),
+        CalendarForm(controller: c),
+      ])),
+    ));
+    await tester.tap(find.text('Add order manually'));
+    await tester.pumpAndSettle();
+    expect(find.text('No published products available.'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Add order')).onPressed, isNull);
+    await tester.tap(find.text('Reservation setup'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Guest limits must'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final width in [320.0, 390.0]) {
     testWidgets('Business navigation and layouts at width $width', (tester) async {
       tester.view.physicalSize = Size(width, 740);

@@ -16,6 +16,56 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('Missed Order eligibility starts at the actual end of seating', () {
+    final end = DateTime.utc(2026, 12, 18, 15);
+    final r = Reservation('a', 'Ada', end, '3 PM', 2, endsAt: end);
+    expect(r.endedAt(end.subtract(const Duration(seconds: 1))), isFalse);
+    expect(r.endedAt(end), isTrue);
+    expect(Reservation('b', 'Ada', end, '3 PM', 2).endedAt(end), isFalse);
+  });
+
+  test('calendar, retried walk-in and menu photo use branch endpoints', () async {
+    final bodies = <Map<String, dynamic>>[];
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      expect(request.method, 'POST');
+      paths.add(request.url.path);
+      bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+      return http.Response('{"id":"saved","published":true}', 201);
+    });
+    addTearDown(client.close);
+    final repository = BusinessApiRepository(BusinessApiClient(
+      const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+      accessToken: () async => 'test-token',
+      client: client,
+    ))..selectBranch('c');
+    final settings = {
+      'name': 'Lunch', 'capacity': 40, 'maxParty': 4, 'minParty': 1,
+      'opensMinute': 720, 'closesMinute': 1440, 'duration': 90,
+      'advanceDays': 30, 'priceMinor': 250050, 'weekendMinor': 300000,
+      'specialDates': [{'date': '2026-12-25', 'closed': true}],
+    };
+    await repository.saveCalendar('b', settings);
+    for (var i = 0; i < 2; i++) {
+      await repository.addWalkIn('b', 'order-key', ' Ada ', {'rice': 2});
+    }
+    final saved = await repository.saveMenu('b', MenuItem(
+      'menu-local-1', 'Rice', 'product', 50000,
+      photoRequest: '091fb725-a600-4f08-8488-ed2537558580',
+      imageBytes: base64Decode('/9j/'),
+    ));
+    const prefix = '/api/v1/businesses/b/branches/c';
+    expect(paths, ['$prefix/reservation-calendar', '$prefix/orders', '$prefix/orders', '$prefix/menu']);
+    expect(bodies.first, settings);
+    expect(bodies[1], {
+      'requestKey': 'order-key', 'customerSubject': 'walk-in:order-key',
+      'customerName': 'Ada', 'items': [{'catalogueId': 'rice', 'quantity': 2}],
+    });
+    expect(bodies[2], bodies[1]);
+    expect(bodies.last['photo'], 'data:image/jpeg;base64,/9j/');
+    expect(saved.id, 'saved');
+  });
+
   test('recipient verification sends proof to the selected branch only', () async {
     var calls = 0;
     final client = MockClient((request) async {

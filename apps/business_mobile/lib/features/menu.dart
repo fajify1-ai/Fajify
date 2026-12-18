@@ -1,3 +1,5 @@
+import 'dart:math' show Random;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -304,6 +306,20 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
   late final List<String> _categories;
   String? _selectedCategory;
   Uint8List? _imageBytes;
+  String? _submissionKey;
+  (String, String, int, Uint8List?)? _previous;
+
+  String _photoRequest(String category) {
+    final draft = (_name.text.trim(), category, parsePrice(_price.text)!, _imageBytes);
+    if (_previous != draft) {
+      _previous = draft;
+      final random = Random.secure();
+      _submissionKey = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replaceAllMapped(
+        RegExp('[xy]'), (m) => (m[0] == 'y' ? 8 + random.nextInt(4) : random.nextInt(16)).toRadixString(16),
+      );
+    }
+    return _submissionKey!;
+  }
   String? _imageName;
   bool _saving = false;
 
@@ -611,7 +627,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
   Widget _photoUploadArea() {
     final hasPhoto = _imageBytes != null;
     return GestureDetector(
-      onTap: _isDemo ? _pickPhoto : null,
+      onTap: _saving ? null : _pickPhoto,
       child: CustomPaint(
         foregroundPainter: _DashedRoundedBorderPainter(
           color: Colors.white.withValues(alpha: .18),
@@ -669,7 +685,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
         const SizedBox(height: 5),
         Text(
           _imageName ??
-              (_isDemo ? 'Tap to upload photo' : 'Photo upload unavailable'),
+              'Tap to upload photo',
           style: const TextStyle(
             color: brand,
             fontSize: 13,
@@ -680,7 +696,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
         Text(
           _isDemo
               ? 'JPG, PNG — max 5MB'
-              : 'Production photo upload is not supported.',
+              : 'JPG',
           style: const TextStyle(color: muted, fontSize: 10),
         ),
       ],
@@ -689,7 +705,12 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
 
   Future<void> _pickPhoto() async {
     try {
-      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: _isDemo ? null : 320,
+        maxHeight: _isDemo ? null : 320,
+        imageQuality: _isDemo ? null : 68,
+      );
       if (file == null || !mounted) return;
       final bytes = await file.readAsBytes();
       if (!mounted) return;
@@ -697,7 +718,11 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
         _showMessage('Choose an image smaller than 5MB.');
         return;
       }
-      if (!isSupportedMenuImage(file.name, bytes)) {
+      if (!_isDemo && (!isSupportedMenuImage('photo.jpg', bytes) || bytes.length > 41982)) {
+        _showMessage('Choose a smaller JPG photo.');
+        return;
+      }
+      if (_isDemo && !isSupportedMenuImage(file.name, bytes)) {
         _showMessage('Choose a valid JPG or PNG image.');
         return;
       }
@@ -739,7 +764,8 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
       category,
       parsePrice(_price.text)!,
       available: true,
-      imageBytes: _isDemo ? _imageBytes : null,
+      imageBytes: _imageBytes,
+      photoRequest: !_isDemo && _imageBytes != null ? _photoRequest(category) : null,
       kind: _isDemo ? 'product' : category,
       currency: 'NGN',
       active: true,

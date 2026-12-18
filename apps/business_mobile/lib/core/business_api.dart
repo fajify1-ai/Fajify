@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:faji_flutter_core/better_auth.dart';
 import 'package:http/http.dart' as http;
@@ -216,9 +217,22 @@ class MerchantBranch {
 }
 
 class MerchantCatalogueItem {
+  final Uint8List? image;
   final Map<String, dynamic>? calendar;
+  static Uint8List? _photo(Object? value) {
+    const prefix = 'data:image/jpeg;base64,';
+    if (value is! String || !value.startsWith(prefix) || value.length > 56000) {
+      return null;
+    }
+    try {
+      return base64Decode(value.substring(prefix.length));
+    } on FormatException {
+      return null;
+    }
+  }
   const MerchantCatalogueItem({
     this.calendar,
+    this.image,
     required this.id,
     required this.name,
     required this.kind,
@@ -240,6 +254,7 @@ class MerchantCatalogueItem {
 
   factory MerchantCatalogueItem.fromJson(Map<String, dynamic> json) =>
       MerchantCatalogueItem(
+        image: _photo(json['menu_photo']),
         calendar: json['reservation_capacity'] == null ? null : json,
         id: _string(json, 'id'),
         name: _string(json, 'name'),
@@ -672,6 +687,7 @@ class BusinessApiRepository implements services.BusinessRepository {
               _kindLabel(item.kind),
               item.priceMinor,
               available: item.active && item.published,
+              imageBytes: item.image,
               kind: item.kind,
               description: item.description,
               currency: item.currency,
@@ -756,6 +772,24 @@ class BusinessApiRepository implements services.BusinessRepository {
     bool canPublish = true,
   }) async {
     final branchId = _requireBranch();
+    if (item.photoRequest != null && item.imageBytes != null && item.id.startsWith('menu-local-')) {
+      final saved = _map(await api.post(
+        ['businesses', businessId, 'branches', branchId, 'menu'],
+        {
+          'requestKey': item.photoRequest,
+          'name': item.name.trim(),
+          'kind': item.kind,
+          'description': item.description ?? '',
+          'category': item.category,
+          'priceMinor': item.amount,
+          'published': canPublish && item.available,
+          'photo': 'data:image/jpeg;base64,${base64Encode(item.imageBytes!)}',
+        },
+      ));
+      return ui.MenuItem(_string(saved, 'id'), item.name, item.category, item.amount,
+        available: _boolean(saved, 'published'), kind: item.kind,
+        description: item.description, imageBytes: item.imageBytes);
+    }
     final body = <String, Object?>{
       'name': item.name.trim(),
       'kind': item.kind,
