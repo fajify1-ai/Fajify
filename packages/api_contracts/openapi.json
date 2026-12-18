@@ -12503,6 +12503,9 @@
       "OrderInput": {
         "type": "object",
         "properties": {
+          "customerName": {
+            "type": "string"
+          },
           "requestKey": {
             "type": "string"
           },
