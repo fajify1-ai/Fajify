@@ -6,6 +6,7 @@ import '../core/models.dart';
 import '../shared/business_ui.dart';
 import 'dashboard.dart';
 import 'merchant_forms.dart';
+import 'branch_scanner.dart';
 
 const monthNames = [
   'January',
@@ -93,8 +94,14 @@ class _ReservationsPageState extends State<ReservationsPage> {
       children: [
         if (!c.isSample && c.canManageBusiness && c.canTransact && c.selectedBranchId != null)
           CalendarForm(key: ValueKey((c.businessId, c.selectedBranchId)), controller: c),
-        if (c.isSample)
-          _ScanGuestQrCard(onTap: () => context.go('/scan?type=reservation')),
+        if (c.isSample || (c.canTransact && c.selectedBranchId != null))
+          _ScanGuestQrCard(onTap: () {
+            if (c.isSample) {
+              context.go('/scan?type=reservation');
+            } else if (!c.busy) {
+              scanBranch(context, c, order: false);
+            }
+          }),
         SegmentedButton<bool>(
           segments: const [
             ButtonSegment(value: true, label: Text('Calendar')),

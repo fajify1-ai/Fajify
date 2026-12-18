@@ -11,11 +11,45 @@ import 'package:faji_business/core/models.dart' hide MerchantOrder, MerchantOrde
 import 'package:faji_business/core/services.dart';
 import 'package:faji_business/features/operations.dart';
 import 'package:faji_business/features/orders.dart';
+import 'package:faji_business/features/branch_scanner.dart';
 import 'package:faji_business/features/reservations.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('order, reservation and signed event QR formats stay separate', () {
+    const id = '091fb725-a600-4f08-8488-ed2537558580';
+    const pickup = 'FAJI-ORDER:1:$id:0123456789ABCDEF';
+    final ticket = "$id.${'a' * 48}.key.${'b' * 64}";
+    expect(guestProof('fajify:reservation:$id'), (id, null));
+    expect(guestProof(id), isNull);
+    expect(guestProof(id, manual: true), (id, null));
+    expect(guestProof(ticket), (id, ticket));
+    expect(guestProof('$ticket!'), isNull);
+    expect(guestProof(pickup), isNull);
+    expect(orderProof(ticket), isNull);
+    expect(orderProof(pickup), (id, '0123456789ABCDEF'));
+  });
+
+  test('guest verification rejects mismatched receipts', () async {
+    var count = 0;
+    final client = MockClient((request) async {
+      count++;
+      final redemption = count == 2;
+      expect(request.url.path, '/api/v1/businesses/b/branches/c/tickets/${redemption ? 'redemption' : 'check-in'}');
+      expect(jsonDecode(request.body), redemption ? {'token': 'signed'} : {'id': 'guest'});
+      return http.Response(redemption ? '{"id":"other","status":"redeemed"}'
+          : '{"id":"guest","status":"checked_in"}', 200);
+    });
+    addTearDown(client.close);
+    final repo = BusinessApiRepository(BusinessApiClient(
+      const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+      accessToken: () async => 'test-token', client: client,
+    ))..selectBranch('c');
+    await repo.admitGuest('b', 'guest', null);
+    await expectLater(repo.admitGuest('b', 'guest', 'signed'), throwsA(isA<BusinessApiFailure>()));
+  });
+
   test('Missed Order eligibility starts at the actual end of seating', () {
     final end = DateTime.utc(2026, 12, 18, 15);
     final r = Reservation('a', 'Ada', end, '3 PM', 2, endsAt: end);
@@ -73,7 +107,7 @@ void main() {
       expect(request.method, 'POST');
       expect(request.url.path, '/api/v1/businesses/b/branches/c/orders/o/pickup');
       expect(jsonDecode(request.body), {'code': '0123456789ABCDEF'});
-      return http.Response('{}', 200);
+      return http.Response('{"id":"o","status":"fulfilled"}', 200);
     });
     addTearDown(client.close);
     final repository = BusinessApiRepository(

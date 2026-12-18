@@ -489,6 +489,15 @@ class BusinessController extends ChangeNotifier {
         })
       : Future.value(false);
 
+  Future<bool> admitGuest(String id, String? token) {
+    final live = repository;
+    if (!canTransact || live is! BusinessApiRepository ||
+        selectedBranchId == null || selectedBranchId != live.selectedBranchId) {
+      return Future.value(false);
+    }
+    return _write((business) => live.admitGuest(business, id, token));
+  }
+
   Future<bool> verifyRecipient(String id, String code) {
     final live = repository;
     if (!canTransact || live is! BusinessApiRepository ||

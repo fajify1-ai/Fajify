@@ -5,6 +5,7 @@ import '../core/business_api.dart' show BusinessApiRepository;
 import '../core/business_controller.dart';
 import '../core/models.dart';
 import 'merchant_forms.dart';
+import 'branch_scanner.dart';
 import '../shared/business_ui.dart';
 
 const _orderFilters = [
@@ -71,7 +72,8 @@ class _OrdersPageState extends State<OrdersPage> {
           const Text('Order actions require business approval.'),
         if (!controller.isSample && controller.canTransact && controller.selectedBranchId != null)
           WalkInForm(key: ValueKey((controller.businessId, controller.selectedBranchId)), controller: controller),
-        if (controller.isSample) const _OrderQrBanner(),
+        if (controller.isSample || (controller.canTransact && controller.selectedBranchId != null))
+          _OrderQrBanner(controller),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -110,7 +112,8 @@ class _OrdersPageState extends State<OrdersPage> {
 }
 
 class _OrderQrBanner extends StatelessWidget {
-  const _OrderQrBanner();
+  const _OrderQrBanner(this.controller);
+  final BusinessController controller;
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +125,13 @@ class _OrderQrBanner extends StatelessWidget {
         side: const BorderSide(color: Color(0xFF594315)),
       ),
       child: InkWell(
-        onTap: () => context.go('/scan?type=order'),
+        onTap: () {
+          if (controller.isSample) {
+            context.go('/scan?type=order');
+          } else if (!controller.busy) {
+            scanBranch(context, controller, order: true);
+          }
+        },
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
           child: Row(
@@ -144,11 +153,11 @@ class _OrderQrBanner extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'Scan QR to Verify Order Recipient',
                       style: TextStyle(
                         color: Color(0xFFFFC45C),
@@ -156,7 +165,7 @@ class _OrderQrBanner extends StatelessWidget {
                         fontWeight: FontWeight.w500,
                       ),
                     ),
-                    Text(
+                    if (controller.isSample) const Text(
                       'DEMO · simulation only',
                       style: TextStyle(color: Color(0xFFD9B66D), fontSize: 11),
                     ),

@@ -1110,15 +1110,29 @@ class BusinessApiRepository implements services.BusinessRepository {
     );
   }
 
+  Future<void> admitGuest(String business, String id, String? token) async {
+    final result = _map(await api.post(
+      ['businesses', business, 'branches', _requireBranch(), 'tickets',
+        token == null ? 'check-in' : 'redemption'],
+      token == null ? {'id': id} : {'token': token},
+    ));
+    if (result['id'] != id || !{'checked_in', 'redeemed'}.contains(result['status'])) {
+      throw const BusinessApiFailure(502, 'Check the guest record before retrying.');
+    }
+  }
+
   Future<void> verifyRecipient(String businessId, String orderId, String code) async {
     final proof = code.trim().toUpperCase();
     if (!RegExp(r'^[A-F0-9]{16}$').hasMatch(proof)) {
       throw const BusinessApiFailure(400, 'Enter a valid recipient code.');
     }
-    await api.post(
+    final receipt = _map(await api.post(
       ['businesses', businessId, 'branches', _requireBranch(), 'orders', orderId, 'pickup'],
       {'code': proof},
-    );
+    ));
+    if (receipt['id'] != orderId || receipt['status'] != 'fulfilled') {
+      throw const BusinessApiFailure(502, 'Check the order before retrying.');
+    }
   }
 
   Future<MerchantOrder> setOrderStatus(
