@@ -368,15 +368,23 @@ class MerchantOrderLine {
             'unit_price_minor',
             fallbackKeys: const ['unitPriceMinor'],
           );
-          final total = _integer(
-            json,
+          // Branch orders supply quantity and unit price without a line total.
+          const totalKeys = [
             'total_minor',
-            fallbackKeys: const [
-              'totalMinor',
-              'line_total_minor',
-              'lineTotalMinor',
-            ],
-          );
+            'totalMinor',
+            'line_total_minor',
+            'lineTotalMinor',
+          ];
+          final int total;
+          if (totalKeys.any(json.containsKey)) {
+            total = _integer(json, 'total_minor', fallbackKeys: totalKeys);
+          } else {
+            final product = BigInt.from(quantity) * BigInt.from(unitPrice);
+            if (!product.isValidInt) {
+              throw const BusinessApiFailure(502, 'Invalid order line amount.');
+            }
+            total = product.toInt();
+          }
           final name =
               _optionalString(
                 json,
@@ -392,9 +400,7 @@ class MerchantOrderLine {
             name: name,
             quantity: quantity,
             unitPriceMinor: unitPrice,
-            totalMinor: total == 0 && unitPrice != 0
-                ? unitPrice * quantity
-                : total,
+            totalMinor: total,
           );
         })
         .toList(growable: false);
