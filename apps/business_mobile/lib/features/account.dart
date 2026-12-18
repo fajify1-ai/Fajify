@@ -9,6 +9,7 @@ import '../core/services.dart';
 import '../shared/business_ui.dart';
 import 'business_auth_screen.dart';
 import 'dashboard.dart';
+import 'merchant_earnings.dart';
 
 class WelcomePage extends StatelessWidget {
   const WelcomePage({super.key, this.onExit});
@@ -322,17 +323,7 @@ class EarningsPage extends StatelessWidget {
   final bool withdraw;
   @override
   Widget build(BuildContext context) => !controller.isSample
-      ? const PageBody(
-          title: 'Earnings unavailable',
-          subtitle: 'No live payout or settlement API is connected.',
-          children: [
-            Panel(
-              child: Text(
-                'The fulfilled-order total is not settlement or withdrawable revenue.',
-              ),
-            ),
-          ],
-        )
+      ? MerchantEarnings(key: ValueKey(controller.businessId), controller: controller)
       : controller.state == LoadState.empty
       ? PageBody(
           title: 'Earnings',

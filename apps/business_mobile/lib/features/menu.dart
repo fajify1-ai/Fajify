@@ -1,5 +1,3 @@
-import 'dart:math' show Random;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -313,10 +311,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
     final draft = (_name.text.trim(), category, parsePrice(_price.text)!, _imageBytes);
     if (_previous != draft) {
       _previous = draft;
-      final random = Random.secure();
-      _submissionKey = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replaceAllMapped(
-        RegExp('[xy]'), (m) => (m[0] == 'y' ? 8 + random.nextInt(4) : random.nextInt(16)).toRadixString(16),
-      );
+      _submissionKey = merchantRequestKey();
     }
     return _submissionKey!;
   }

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../core/business_controller.dart';
 import '../core/models.dart';
 import '../shared/business_ui.dart';
+import 'branch_scanner.dart';
 
 class DashboardPage extends StatelessWidget {
   const DashboardPage({
@@ -67,6 +68,7 @@ class DashboardPage extends StatelessWidget {
         children: live
             ? [
                 if (approvalNotice != null) approvalNotice,
+                if (controller.canManageBusiness) TextButton(onPressed: () => context.go('/earnings'), child: const Text('View balance')),
                 Panel(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -132,7 +134,7 @@ class DashboardPage extends StatelessWidget {
                       style: TextStyle(color: mutedColor, fontSize: 12),
                     ),
                   ),
-                  if (!live)
+                  if (controller.canManageBusiness)
                     TextButton(
                       onPressed: () => context.go('/earnings'),
                       style: TextButton.styleFrom(
@@ -427,15 +429,21 @@ class DashboardPage extends StatelessWidget {
           spacing: 10,
           runSpacing: 10,
           children: [
-            if (!live)
+            if (!live || (controller.canTransact && controller.selectedBranchId != null))
               _QuickAction(
                 Icons.qr_code_scanner,
                 'Scan QR',
-                () => context.go('/scan?type=reservation'),
+                 () {
+                  if (live) {
+                    scanBranch(context, controller, order: false);
+                  } else {
+                    context.go('/scan?type=reservation');
+                  }
+                },
               ),
             if (controller.canManageBusiness)
               _QuickAction(Icons.add, 'Add item', () => context.go('/menu/new')),
-            if (!live)
+            if (controller.isBusinessOwner)
               _QuickAction(
                 Icons.account_balance_wallet_outlined,
                 'Withdraw',

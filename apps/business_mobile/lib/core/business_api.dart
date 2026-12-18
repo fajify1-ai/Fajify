@@ -216,6 +216,14 @@ class MerchantBranch {
   );
 }
 
+class MerchantFunds {
+  const MerchantFunds(this.eligible, this.simulated, this.payments, this.payouts);
+  final int eligible;
+  final bool simulated;
+  final List<Map<String, dynamic>> payments;
+  final List<Map<String, dynamic>> payouts;
+}
+
 class MerchantCatalogueItem {
   final Uint8List? image;
   final Map<String, dynamic>? calendar;
@@ -1086,6 +1094,33 @@ class BusinessApiRepository implements services.BusinessRepository {
   ) async => _list(
     await api.get(['businesses', businessId, 'branches', branchId, 'orders']),
   ).map(MerchantOrder.fromJson).toList(growable: false);
+
+  Future<MerchantFunds> funds(String business) async {
+    final values = await Future.wait([
+      api.get(['businesses', business, 'settlement-summary']),
+      api.get(['businesses', business, 'finance']),
+    ]);
+    final summary = _map(values.first);
+    final finance = _map(values.last);
+    return MerchantFunds(
+      _integer(summary, 'eligibleMinor'),
+      summary['environment'] == 'simulated' && summary['recipient'] == true,
+      _list(finance['payments']),
+      _list(finance['batches']),
+    );
+  }
+
+  Future<void> simulatedPayout(String business, String key, int amount) async {
+    if (amount <= 0) throw const BusinessApiFailure(400, 'Invalid amount.');
+    final receipt = _map(await api.post(
+      ['businesses', business, 'simulated-payouts'],
+      {'requestKey': key, 'amountMinor': amount.toString()},
+    ));
+    if (receipt['businessId'] != business || receipt['status'] != 'succeeded' ||
+        _integer(receipt, 'amountMinor') != amount || _string(receipt, 'id').isEmpty) {
+      throw const BusinessApiFailure(502, 'Check withdrawal history before retrying.');
+    }
+  }
 
   Future<void> saveCalendar(String business, Map<String, Object?> input) async {
     await api.post(

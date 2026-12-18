@@ -1,4 +1,13 @@
+import 'dart:math' show Random;
 import 'dart:typed_data';
+
+String merchantRequestKey() {
+  final random = Random.secure();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replaceAllMapped(
+    RegExp('[xy]'),
+    (m) => (m[0] == 'y' ? 8 + random.nextInt(4) : random.nextInt(16)).toRadixString(16),
+  );
+}
 
 // Calendar fields for Nigeria, independent of the device time zone.
 DateTime lagosClock(DateTime instant) =>

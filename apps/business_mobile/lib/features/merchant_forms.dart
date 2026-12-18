@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import '../core/business_controller.dart';
 import '../core/models.dart';
@@ -49,8 +47,7 @@ class _WalkInFormState extends State<WalkInForm> {
 
   Future<void> submit() async {
     final c = widget.controller;
-    final random = Random.secure();
-    request ??= List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+    request ??= merchantRequestKey();
     final ok = await c.addWalkIn(request!, name.text, Map.of(quantities));
     if (!mounted) return;
     setState(() {

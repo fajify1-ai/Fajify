@@ -17,6 +17,35 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('earnings use eligible funds and require a matching simulated payout', () async {
+    final key = merchantRequestKey();
+    expect(key, matches(RegExp(r'^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$')));
+    final client = MockClient((request) async {
+      switch (request.url.pathSegments.last) {
+        case 'settlement-summary':
+          return http.Response('{"environment":"simulated","recipient":true,"eligibleMinor":"1035"}', 200);
+        case 'finance':
+          return http.Response('{"payments":[],"batches":[],"payableMinor":"9999"}', 200);
+        case 'simulated-payouts':
+          expect(request.method, 'POST');
+          expect(jsonDecode(request.body)['requestKey'], key);
+          return http.Response('{"businessId":"b","id":"receipt","amountMinor":"1035","status":"succeeded"}', 200);
+        default:
+          throw StateError('Unexpected request');
+      }
+    });
+    addTearDown(client.close);
+    final repo = BusinessApiRepository(BusinessApiClient(
+      const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+      accessToken: () async => 'test-token', client: client,
+    ));
+    final funds = await repo.funds('b');
+    expect(funds.eligible, 1035);
+    expect(funds.simulated, isTrue);
+    await repo.simulatedPayout('b', key, 1035);
+    await expectLater(repo.simulatedPayout('b', key, 2000), throwsA(isA<BusinessApiFailure>()));
+  });
+
   test('order, reservation and signed event QR formats stay separate', () {
     const id = '091fb725-a600-4f08-8488-ed2537558580';
     const pickup = 'FAJI-ORDER:1:$id:0123456789ABCDEF';

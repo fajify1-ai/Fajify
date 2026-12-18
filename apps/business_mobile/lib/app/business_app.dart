@@ -271,23 +271,11 @@ GoRouter businessRouter(
           ),
           page(
             '/earnings',
-            (state) => controller.isSample
-                ? EarningsPage(
-                    controller: controller,
-                    withdraw: state.uri.queryParameters['withdraw'] == 'true',
-                  )
-                : const PageBody(
-                    title: 'Earnings unavailable',
-                    subtitle: 'No live payout or settlement API is connected.',
-                    children: [
-                      Panel(
-                        child: Text(
-                          'The Business overview reports fulfilled order value only. '
-                          'It is not a payable balance or settlement amount.',
-                        ),
-                      ),
-                    ],
-                  ),
+          (state) => EarningsPage(
+            key: ValueKey(controller.businessId),
+            controller: controller,
+            withdraw: state.uri.queryParameters['withdraw'] == 'true',
+          ),
           ),
           page(
             '/profile',
