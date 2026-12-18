@@ -84,9 +84,9 @@ function StepHeader({ step, s, onPrev }: { step: number; s: S; onPrev: () => voi
 
 // ── Field — module-level so inputs keep focus across re-renders ───────────────
 
-function Field({ label, value, onChange, placeholder, type = 'text', descriptionId, s }: {
+function Field({ label, value, onChange, placeholder, type = 'text', descriptionId, maxLength, s }: {
   label: string; value: string; onChange: (v: string) => void
-  placeholder?: string; type?: string; descriptionId?: string; s: S
+  placeholder?: string; type?: string; descriptionId?: string; maxLength?: number; s: S
 }) {
   return (
     <div>
@@ -94,7 +94,7 @@ function Field({ label, value, onChange, placeholder, type = 'text', description
         {label}
       </p>
       <input
-        aria-label={label} aria-describedby={descriptionId} type={type} value={value} placeholder={placeholder}
+        aria-label={label} maxLength={maxLength} aria-describedby={descriptionId} type={type} value={value} placeholder={placeholder}
         onChange={e => onChange(e.target.value)}
         className="w-full rounded-[14px] px-4 py-3.5 text-[14px] font-medium outline-none border"
         style={{ background: s.inputBg, borderColor: s.border, color: s.ink }}
@@ -177,6 +177,7 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
     const initial={latitude:typeof fields.latitude==="number"?fields.latitude:NaN,longitude:typeof fields.longitude==="number"?fields.longitude:NaN};
     return isCoordinate(initial)?initial:null;
   })
+  const [manual,setManual]=useState(()=>!point&&Boolean(bizAddr||city||lga||landmark))
   useEffect(()=>{onDraftChange?.({step,businessName:bizName,fields:JSON.stringify({category,services,scale,fullName,email,phone,regNum,bizAddr,city,lga,landmark,idType,...point})});},[step,bizName,category,services,scale,fullName,email,phone,regNum,bizAddr,city,lga,landmark,idType,point,onDraftChange]);
 
 
@@ -204,8 +205,8 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
     if (current === 4) return fullName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && phoneValid && phone.trim().length <= 30
     if (current === 5) return bizName.trim().length >= 2 && bizName.trim().length <= 120 && (connected || !!bizAddr.trim())
     if (current === 6) return !reading && !fileError && (correction ? (!idFile || !!idType) : !!(idType && idFile && photos.length))
-    if (current === 7 && connected&&(!point||pendingPin)) return false
-    if (current === 7) return !!bizAddr.trim()&&!!city.trim()&&!!lga.trim()
+    if (current === 7 && connected&&!manual&&(!point||pendingPin)) return false
+    if (current === 7) return !!bizAddr.trim()&&!!city.trim()&&!!lga.trim()&&bizAddr.length<=1000&&city.length<=120&&lga.length<=120&&landmark.length<=300
     return true
   }
 
@@ -433,16 +434,25 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
         <h1 className="text-[26px] font-black leading-tight mb-1" style={{ color: s.ink }}>
           Where is your business?
         </h1>
-        <p className="text-[13px]" style={{ color: s.muted }}>Confirm the pin for your first branch. Customers nearby can find you after verification.</p>
+        <p className="text-[13px]" style={{ color: s.muted }}>Choose a map pin or enter the address of your first branch.</p>
       </div>
       <div className="px-5 pb-5 flex flex-col gap-4">
-        {connected?<LocationPicker address={bizAddr} onPending={setPendingPin} value={point}
+        {connected&&<button type="button" className="rounded-[14px] px-4 py-3.5 text-[14px] font-bold border"
+          style={{color:s.ink,background:s.inputBg,borderColor:s.border}}
+          onClick={()=>{setPendingPin(false);setPoint(null);setManual(!manual)}}>
+          {manual?'Use search or a map pin':'Enter address manually'}
+        </button>}
+        {connected&&!manual?<LocationPicker address={bizAddr} onPending={setPendingPin} value={point}
           onConfirm={({latitude,longitude,address,city,area})=>{
             setPoint({latitude,longitude});setBizAddr(address);setCity(city);setLga(area);setLandmark('');
           }} lookup={input=>platform('business/onboarding/location-search',input)}/>:<>
-          <Field label="City" value={city} onChange={setCity} placeholder="City or town" s={s} />
-          <Field label="LGA / Area" value={lga} onChange={setLga} placeholder="e.g. Victoria Island, Lekki Phase 1" s={s} />
-          <Field label="Closest Landmark" value={landmark} onChange={setLandmark} placeholder="e.g. Near Eko Hotel" s={s} />
+          {connected&&<>
+            <p style={{color:s.muted}}>You can submit without a map pin. Add a pin later in Location &amp; Contact to help customers find you nearby.</p>
+            <Field label="Business address" maxLength={1000} value={bizAddr} onChange={setBizAddr} placeholder="12 Admiralty Way, Lekki" s={s} />
+          </>}
+          <Field label="City" maxLength={120} value={city} onChange={setCity} placeholder="City or town" s={s} />
+          <Field label="LGA / Area" maxLength={120} value={lga} onChange={setLga} placeholder="e.g. Victoria Island, Lekki Phase 1" s={s} />
+          <Field label="Closest Landmark (optional)" maxLength={300} value={landmark} onChange={setLandmark} placeholder="e.g. Near Eko Hotel" s={s} />
         </>}
       </div>
       <Cta connected={connected} label="Continue" action={next} disabled={!canAdvance()} bg={s.bg} />

@@ -76,6 +76,7 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
   String _businessName = '';
   String _saved = '';
   bool _locationPending = false;
+  bool _manualAddress = false;
   String _kyc = '';
   String? _applicationId;
   String? _error;
@@ -136,6 +137,14 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       _fields
         ..clear()
         ..addAll(_map(jsonDecode(saved['fields'] as String? ?? '{}')));
+      _manualAddress =
+          !_fields.containsKey('latitude') &&
+          [
+            'bizAddr',
+            'city',
+            'lga',
+            'landmark',
+          ].any((key) => _field(key).isNotEmpty);
       _saved = jsonEncode(_draft(_step));
       _loaded = true;
     } catch (error) {
@@ -148,7 +157,7 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
   Map<String, Object> _draft(int step) => {
     'step': step,
     'businessName': _businessName,
-    'fields': jsonEncode(_fields),
+    'fields': jsonEncode({'regNum': '', 'landmark': '', ..._fields}),
   };
 
   Future<void> _save(int step) {
@@ -231,10 +240,12 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
     3 => _scales.containsKey(_field('scale')),
     4 =>
       _field('fullName').trim().length >= 2 &&
-          RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-              .hasMatch(_field('email').trim()) &&
-          RegExp(r'^(?:0[1-9]\d{9}|\+234[1-9]\d{9}|\+(?!234)[1-9]\d{7,14})$')
-              .hasMatch(_field('phone').replaceAll(RegExp(r'[\s()-]'), '')),
+          RegExp(
+            r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+          ).hasMatch(_field('email').trim()) &&
+          RegExp(
+            r'^(?:0[1-9]\d{9}|\+234[1-9]\d{9}|\+(?!234)[1-9]\d{7,14})$',
+          ).hasMatch(_field('phone').replaceAll(RegExp(r'[\s()-]'), '')),
     5 => _businessName.trim().length >= 2,
     6 =>
       _documents.containsKey(_field('idType')) &&
@@ -245,8 +256,9 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
           _field('bizAddr').trim().isNotEmpty &&
           _field('city').trim().isNotEmpty &&
           _field('lga').trim().isNotEmpty &&
-          _fields.containsKey('latitude') &&
-          _fields.containsKey('longitude'),
+          (_manualAddress ||
+              (_fields.containsKey('latitude') &&
+                  _fields.containsKey('longitude'))),
     _ => true,
   };
 
@@ -313,6 +325,7 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       );
 
   Widget _input(String key, String name, {int limit = 120}) => TextFormField(
+    key: ValueKey(key),
     initialValue: switch (key) {
       'businessName' => _businessName,
       _ => _field(key),
@@ -395,27 +408,52 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       ),
     ],
     7 => [
-      BusinessLocationPicker(
-        api: _api,
-        enabled: !_busy,
-        confirmedAddress: _fields.containsKey('latitude')
-            ? _field('bizAddr')
-            : null,
-        onPending: (pending) => setState(() => _locationPending = pending),
-        onConfirm: (place) {
-          setState(
-            () => _fields.addAll({
-              'bizAddr': place.address,
-              'city': place.city,
-              'lga': place.area,
-              'landmark': '',
-              'latitude': place.latitude,
-              'longitude': place.longitude,
-            }),
-          );
-          _changed();
-        },
+      OutlinedButton(
+        onPressed: _busy
+            ? null
+            : () {
+                setState(() {
+                  _manualAddress = !_manualAddress;
+                  _locationPending = false;
+                  _fields.remove('latitude');
+                  _fields.remove('longitude');
+                });
+                _changed();
+              },
+        child: Text(
+          _manualAddress ? 'Use location search' : 'Enter address manually',
+        ),
       ),
+      if (_manualAddress) ...[
+        const Text(
+          'You can submit without a map pin. Add a pin later to help customers find you nearby.',
+        ),
+        _input('bizAddr', 'Business address', limit: 1000),
+        _input('city', 'City'),
+        _input('lga', 'LGA / Area'),
+        _input('landmark', 'Closest landmark (optional)', limit: 300),
+      ] else
+        BusinessLocationPicker(
+          api: _api,
+          enabled: !_busy,
+          confirmedAddress: _fields.containsKey('latitude')
+              ? _field('bizAddr')
+              : null,
+          onPending: (pending) => setState(() => _locationPending = pending),
+          onConfirm: (place) {
+            setState(
+              () => _fields.addAll({
+                'bizAddr': place.address,
+                'city': place.city,
+                'lga': place.area,
+                'landmark': '',
+                'latitude': place.latitude,
+                'longitude': place.longitude,
+              }),
+            );
+            _changed();
+          },
+        ),
     ],
     _ => [
       for (final entry in {
