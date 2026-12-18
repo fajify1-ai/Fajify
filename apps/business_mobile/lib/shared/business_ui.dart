@@ -309,23 +309,24 @@ ThemeData businessTheme({String? fontPackage, bool darkMode = false}) {
     colorScheme: colorScheme,
     textTheme: TextTheme(
       headlineMedium: TextStyle(
-        fontSize: 26,
-        fontWeight: FontWeight.w700,
+        fontSize: 22,
+        fontWeight: FontWeight.w500,
+        letterSpacing: -.6,
         color: ink,
       ),
       titleLarge: TextStyle(
-        fontSize: 20,
-        fontWeight: FontWeight.w700,
+        fontSize: 18,
+        fontWeight: FontWeight.w500,
         color: ink,
       ),
       titleMedium: TextStyle(
         fontSize: 16,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w500,
         color: ink,
       ),
       titleSmall: TextStyle(
         fontSize: 14,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w500,
         color: ink,
       ),
       labelLarge: TextStyle(
@@ -431,14 +432,14 @@ class Panel extends StatelessWidget {
       color: color ?? Theme.of(context).colorScheme.surface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(tokens.radius22),
+        borderRadius: BorderRadius.circular(18),
         side: BorderSide(
           color: borderColor ?? Theme.of(context).colorScheme.outline,
           width: tokens.borderWidth,
         ),
       ),
       child: Padding(
-        padding: padding ?? EdgeInsets.all(tokens.spacing18),
+        padding: padding ?? EdgeInsets.all(tokens.spacing16),
         child: child,
       ),
     );
@@ -463,9 +464,9 @@ class PageBody extends StatelessWidget {
     return SingleChildScrollView(
       key: PageStorageKey(storageKey ?? title),
       padding: EdgeInsets.fromLTRB(
-        tokens.pageHorizontalPadding,
+        MediaQuery.sizeOf(context).width < 360 ? 14 : 20,
         tokens.pageTopPadding,
-        tokens.pageHorizontalPadding,
+        MediaQuery.sizeOf(context).width < 360 ? 14 : 20,
         tokens.pageBottomPadding,
       ),
       child: Align(

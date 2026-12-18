@@ -319,6 +319,7 @@ class MerchantOrder {
     required this.totalMinor,
     required this.currency,
     required this.createdAt,
+    this.walkInName,
     this.lines = const [],
   });
 
@@ -328,6 +329,7 @@ class MerchantOrder {
   final int totalMinor;
   final String currency;
   final DateTime createdAt;
+  final String? walkInName;
   final List<MerchantOrderLine> lines;
 
   factory MerchantOrder.fromJson(Map<String, dynamic> json) => MerchantOrder(
@@ -337,6 +339,7 @@ class MerchantOrder {
     totalMinor: _integer(json, 'total_minor'),
     currency: _string(json, 'currency'),
     createdAt: _dateTime(json, 'created_at'),
+    walkInName: _optionalString(json, 'walk_in_name'),
     lines: MerchantOrderLine.fromJsonList(
       json['items'] ?? json['order_lines'] ?? json['lines'],
     ),
@@ -603,7 +606,7 @@ class BusinessApiRepository implements services.BusinessRepository {
             (reservation) => ui.Reservation(
               reservation.id,
               'Customer',
-              starts[reservation.availabilityId] ?? reservation.createdAt,
+              lagosClock(starts[reservation.availabilityId] ?? reservation.createdAt),
               _timeLabel(
                 starts[reservation.availabilityId] ?? reservation.createdAt,
               ),
@@ -618,8 +621,12 @@ class BusinessApiRepository implements services.BusinessRepository {
           .map(
             (order) => ui.MerchantOrder(
               order.id,
-              'Order',
-              'Customer',
+              order.lines.isEmpty
+                  ? 'Order'
+                  : order.lines.map((line) => line.name).join(' + '),
+              order.walkInName?.trim().isNotEmpty == true
+                  ? order.walkInName!.trim()
+                  : 'Customer',
               order.totalMinor,
               _orderStage(order.status),
               _minutesAgo(order.createdAt),
@@ -824,7 +831,7 @@ class BusinessApiRepository implements services.BusinessRepository {
       .toInt();
 
   static String _timeLabel(DateTime value) {
-    final local = value.toLocal();
+    final local = lagosClock(value);
     final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
     final minute = local.minute.toString().padLeft(2, '0');
     return '$hour:$minute ${local.hour < 12 ? 'AM' : 'PM'}';

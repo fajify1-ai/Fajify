@@ -627,20 +627,24 @@ class BusinessShell extends StatelessWidget {
                                           : theme.colorScheme.onSurfaceVariant,
                                     ),
                                     SizedBox(width: tokens.spacing4),
-                                    Text(
-                                      controller.isSample
-                                          ? 'Open for business'
-                                          : switch (controller
-                                                .businessApproval) {
-                                              'approved' => 'Business approved',
-                                              'pending' => 'Under review',
-                                              'rejected' => 'Approval declined',
-                                              _ => 'Business setup incomplete',
-                                            },
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall
-                                          ?.copyWith(color: tokens.success),
+                                    Flexible(
+                                      child: Text(
+                                        controller.isSample
+                                            ? 'Open for business'
+                                            : switch (controller.businessApproval) {
+                                                'approved' => 'Business approved',
+                                                'pending' => 'Under review',
+                                                'rejected' => 'Approval declined',
+                                                _ => 'Business setup incomplete',
+                                              },
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.labelSmall?.copyWith(
+                                          color: controller.canTransact
+                                              ? tokens.success
+                                              : theme.colorScheme.onSurfaceVariant,
+                                        ),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -728,7 +732,7 @@ class BusinessShell extends StatelessWidget {
                   Expanded(
                     child: Column(
                       children: [
-                        if (!orderScanner)
+                        if (!orderScanner && controller.isSample)
                           Container(
                             color: brand.withValues(alpha: .06),
                             padding: const EdgeInsets.symmetric(
@@ -739,9 +743,7 @@ class BusinessShell extends StatelessWidget {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    controller.isSample
-                                        ? 'DEMO · Sample data'
-                                        : 'LIVE · Server-authoritative business data',
+                                    'DEMO · Sample data',
                                     style: TextStyle(
                                       color: Theme.of(
                                         context,
@@ -750,7 +752,6 @@ class BusinessShell extends StatelessWidget {
                                     ),
                                   ),
                                 ),
-                                if (controller.isSample)
                                   TextButton(
                                     onPressed: () =>
                                         demoControls(context, controller),

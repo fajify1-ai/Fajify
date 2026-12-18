@@ -191,7 +191,7 @@ class _OrderFilterPill extends StatelessWidget {
       selected: selected,
       label: '$label, $count orders',
       child: Material(
-        color: selected ? brand : const Color(0xFF242424),
+        color: selected ? brand : context.businessTokens.surface,
         borderRadius: BorderRadius.circular(24),
         child: InkWell(
           onTap: onTap,
@@ -266,7 +266,7 @@ class OrderCard extends StatelessWidget {
     final tokens = context.businessTokens;
     final newOrder = order.stage == OrderStage.fresh;
     return Panel(
-      padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+      padding: const EdgeInsets.all(16),
       borderColor: newOrder ? brand.withValues(alpha: .22) : tokens.border,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -279,9 +279,9 @@ class OrderCard extends StatelessWidget {
                   order.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 15,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -295,7 +295,7 @@ class OrderCard extends StatelessWidget {
             '${order.guest} · ${_relativeOrderTime(order.minutesAgo)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: muted, fontSize: 11),
+            style: TextStyle(color: tokens.mutedText, fontSize: 11),
           ),
           const SizedBox(height: 2),
           Text(
@@ -370,7 +370,7 @@ class OrderCard extends StatelessWidget {
                 ],
               );
 
-              if (constraints.maxWidth < 350) {
+              if (constraints.maxWidth < 306 || MediaQuery.textScalerOf(context).scale(14) > 16) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [amount, const SizedBox(height: 2), actions],

@@ -1,5 +1,10 @@
 import 'dart:typed_data';
 
+// Calendar fields for Nigeria, independent of the device time zone.
+DateTime lagosClock(DateTime instant) =>
+    instant.toUtc().add(const Duration(hours: 1));
+
+
 enum OrderStage { fresh, accepted, preparing, ready, completed, cancelled }
 
 enum LoadState { loading, data, empty, error }
@@ -39,6 +44,19 @@ class Reservation {
   final bool confirmed;
   final String status;
   final String? guestName;
+
+  String get displayName =>
+      guestName?.trim().isNotEmpty == true ? guestName!.trim() : guest;
+
+  String get statusLabel => switch (status) {
+    'confirmed' => confirmed ? 'Confirmed' : 'Pending',
+    'checked_in' => 'Checked in',
+    'completed' => 'Completed',
+    'cancelled' => 'Cancelled',
+    'missed_order' => 'Missed Order',
+    'pending' => 'Pending',
+    _ => 'Unknown',
+  };
 }
 
 class MerchantOrder {

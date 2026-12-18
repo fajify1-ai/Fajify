@@ -16,6 +16,17 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('Lagos calendar rolls over at 23:00 UTC and retains booking status', () {
+    final date = lagosClock(DateTime.utc(2026, 12, 31, 23, 15));
+    expect([date.year, date.month, date.day, date.hour], [2027, 1, 1, 0]);
+    final booking = Reservation(
+      'id', 'Customer', date, '12:15 AM', 2,
+      guestName: ' Ade ', status: 'missed_order', confirmed: false,
+    );
+    expect(booking.displayName, 'Ade');
+    expect(booking.statusLabel, 'Missed Order');
+  });
+
   test('branch order totals are derived only for missing line amounts', () {
     final line = {'name': 'Rice', 'quantity': 2, 'unit_price_minor': '1250'};
     final order = {
@@ -387,6 +398,7 @@ void main() {
                 'customer_subject': 'private-subject',
                 'status': 'placed',
                 'total_minor': '3250',
+                'walk_in_name': 'Ada',
                 'currency': 'NGN',
                 'created_at': '2026-08-30T17:15:00Z',
                 'items': [
@@ -452,6 +464,8 @@ void main() {
         controller.data.orders.single.createdAt,
         DateTime.utc(2026, 8, 30, 17, 15),
       );
+      expect(controller.data.orders.single.guest, 'Ada');
+      expect(controller.data.orders.single.title, 'Jollof Rice + drink-1');
       expect(controller.data.orders.single.lines, hasLength(2));
       expect(controller.data.orders.single.lines.first.name, 'Jollof Rice');
       expect(controller.data.orders.single.lines.first.quantity, 2);

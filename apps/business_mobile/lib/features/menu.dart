@@ -186,14 +186,14 @@ class _MenuCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: surface,
+    color: context.businessTokens.surface,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-      side: BorderSide(color: Colors.white.withValues(alpha: .07)),
+      borderRadius: BorderRadius.circular(18),
+      side: BorderSide(color: context.businessTokens.border),
     ),
     clipBehavior: Clip.antiAlias,
     child: Padding(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(12),
       child: Row(
         children: [
           MenuThumbnail(item: item),
@@ -211,10 +211,10 @@ class _MenuCard extends StatelessWidget {
                       item.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -222,7 +222,7 @@ class _MenuCard extends StatelessWidget {
                       item.category,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: muted, fontSize: 11),
+                      style: TextStyle(color: context.businessTokens.mutedText, fontSize: 11),
                     ),
                     const SizedBox(height: 2),
                     Text(

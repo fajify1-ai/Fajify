@@ -48,6 +48,15 @@ class ReservationsPage extends StatefulWidget {
 
 class _ReservationsPageState extends State<ReservationsPage> {
   bool expanded = false;
+
+  void moveMonth(int delta) {
+    final c = widget.controller;
+    setState(() {
+      c.calendarMonth = DateTime(c.calendarMonth.year, c.calendarMonth.month + delta);
+      c.selectedDate = c.calendarMonth;
+      expanded = false;
+    });
+  }
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -56,10 +65,10 @@ class _ReservationsPageState extends State<ReservationsPage> {
     final month = c.calendarMonth;
     final selected = c.data.reservations
         .where((r) => sameDay(r.date, c.selectedDate))
-        .toList();
+        .toList()..sort((a, b) => a.date.compareTo(b.date));
     final guests = selected.fold(0, (sum, r) => sum + r.party);
     final capacitySlots = c.availabilityRecords
-        .where((slot) => sameDay(slot.startsAt, c.selectedDate))
+        .where((slot) => slot.active && sameDay(lagosClock(slot.startsAt), c.selectedDate))
         .toList();
     final capacity = c.isSample
         ? 40
@@ -71,7 +80,8 @@ class _ReservationsPageState extends State<ReservationsPage> {
         .where(
           (r) =>
               !widget.pendingOnly ||
-              (c.isSample ? !r.confirmed : r.status == 'confirmed'),
+              (c.isSample ? !r.confirmed :
+                  r.status == 'confirmed' && !r.date.isBefore(lagosClock(DateTime.now()))),
         )
         .toList();
     final offset = DateTime(month.year, month.month).weekday % 7;
@@ -120,12 +130,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                   children: [
                     IconButton(
                       tooltip: 'Previous month',
-                      onPressed: () => setState(
-                        () => c.calendarMonth = DateTime(
-                          month.year,
-                          month.month - 1,
-                        ),
-                      ),
+                      onPressed: () => moveMonth(-1),
                       icon: const Icon(Icons.chevron_left),
                     ),
                     Expanded(
@@ -137,12 +142,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                     ),
                     IconButton(
                       tooltip: 'Next month',
-                      onPressed: () => setState(
-                        () => c.calendarMonth = DateTime(
-                          month.year,
-                          month.month + 1,
-                        ),
-                      ),
+                      onPressed: () => moveMonth(1),
                       icon: const Icon(Icons.chevron_right),
                     ),
                   ],
@@ -184,7 +184,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                     final bookings = dayBookings.length;
                     final chosen = sameDay(date, c.selectedDate);
                     final dayCapacitySlots = c.availabilityRecords
-                        .where((slot) => sameDay(slot.startsAt, date))
+                        .where((slot) => slot.active && sameDay(lagosClock(slot.startsAt), date))
                         .toList();
                     final dayCapacity = c.isSample
                         ? capacity
@@ -315,6 +315,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
           Panel(
             padding: EdgeInsets.zero,
             child: ExpansionTile(
+              key: ValueKey(c.selectedDate),
               title: Text(
                 'View ${selected.length} reservations',
                 style: theme.textTheme.titleSmall,
@@ -335,7 +336,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                   : selected
                         .map(
                           (r) => ListTile(
-                            title: Text(r.guest),
+                            title: Text(r.displayName),
                             subtitle: Text('${r.time} · ${r.party} guests'),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () => context.go('/reservations/${r.id}'),
@@ -619,7 +620,7 @@ class ReservationDetailPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                r.guestName?.trim().isNotEmpty == true ? r.guestName! : r.guest,
+                r.displayName,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 12),
@@ -629,7 +630,7 @@ class ReservationDetailPage extends StatelessWidget {
               StatusPill(
                 controller.isSample && checked
                     ? 'Demo checked in'
-                    : _reservationStatus(r.status),
+                     : r.statusLabel,
                 color: r.status == 'cancelled'
                     ? amber
                     : r.status == 'completed'
@@ -695,10 +696,3 @@ class ReservationDetailPage extends StatelessWidget {
   }
 }
 
-String _reservationStatus(String status) => switch (status) {
-  'confirmed' => 'Confirmed',
-  'checked_in' => 'Checked in',
-  'completed' => 'Completed',
-  'cancelled' => 'Cancelled',
-  _ => 'Unknown',
-};

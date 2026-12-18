@@ -18,6 +18,17 @@ class DashboardPage extends StatelessWidget {
     final mutedColor = Theme.of(context).colorScheme.onSurfaceVariant;
     final data = controller.data;
     final live = !controller.isSample;
+    final today = lagosClock(DateTime.now());
+    final date = MaterialLocalizations.of(context).formatFullDate(today);
+    final slots = controller.availabilityRecords.where(
+      (s) => s.active && sameDay(lagosClock(s.startsAt), today),
+    );
+    final seats = slots.fold<int>(0, (n, s) => n + s.capacity);
+    final booked = slots.fold<int>(0, (n, s) => n + s.reserved);
+    final upcoming = data.reservations.where((r) => live
+        ? r.status == 'confirmed' && !r.date.isBefore(today)
+        : !r.date.isBefore(DateTime(2026, 8, 30))).toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
     if (!controller.hasBusinessScope) {
       return PageBody(
         title: 'Dashboard',
@@ -52,9 +63,7 @@ class DashboardPage extends StatelessWidget {
     if (controller.state == LoadState.empty) {
       return PageBody(
         title: 'Dashboard',
-        subtitle: live
-            ? 'Server-confirmed business overview'
-            : 'Your business at a glance',
+        subtitle: live ? date : 'Your business at a glance',
         children: live
             ? [
                 if (approvalNotice != null) approvalNotice,
@@ -92,21 +101,24 @@ class DashboardPage extends StatelessWidget {
       );
     }
     final active = data.orders
-        .where((o) => o.stage != OrderStage.completed)
+        .where((o) => o.stage != OrderStage.completed &&
+            o.stage != OrderStage.cancelled)
         .length;
     final completed = data.orders
         .where((order) => order.stage == OrderStage.completed)
         .length;
-    final pending = data.reservations.where((r) => !r.confirmed).length;
-    final handled = data.reservations.length - pending;
+    final pending = live ? upcoming.length :
+        data.reservations.where((r) => !r.confirmed).length;
+    final handled = live ? data.reservations.length :
+        data.reservations.length - pending;
     return PageBody(
       title: 'Dashboard',
       subtitle: live
-          ? 'Branch operations · ${controller.businessName}'
+          ? date
           : 'Sunday, 30 August 2026 · Sample data',
       children: [
         if (approvalNotice != null) approvalNotice,
-        Panel(
+        if (!live || controller.overview != null) Panel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -115,7 +127,7 @@ class DashboardPage extends StatelessWidget {
                   Expanded(
                     child: Text(
                       live
-                          ? 'FULFILLED ORDER VALUE · NOT SETTLEMENT'
+                          ? 'FULFILLED ORDER VALUE'
                           : 'TODAY’S SAMPLE REVENUE',
                       style: TextStyle(color: mutedColor, fontSize: 12),
                     ),
@@ -191,7 +203,7 @@ class DashboardPage extends StatelessWidget {
             ],
           ),
         ),
-        Panel(
+        if (!live) Panel(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -288,12 +300,19 @@ class DashboardPage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Business operations'),
-                const SizedBox(height: 10),
-                Text('${controller.overview?.branches ?? 0} active branches'),
-                Text(
-                  '${controller.overview?.catalogueItems ?? 0} active catalogue items',
-                ),
+                if (seats > 0) ...[
+                  Row(
+                    children: [
+                      const Expanded(child: Text('Today’s capacity')),
+                      Text('$booked / $seats', style: const TextStyle(color: brand)),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  LinearProgressIndicator(value: (booked / seats).clamp(0, 1).toDouble()),
+                  const SizedBox(height: 8),
+                  Text('${(seats - booked).clamp(0, seats)} seats available'),
+                ] else
+                  const Text('No seatings scheduled today.'),
                 OutlinedButton(
                   onPressed: () => context.go('/operations'),
                   child: const Text('Manage branch operations'),
@@ -355,7 +374,7 @@ class DashboardPage extends StatelessWidget {
                   child: _Metric(
                     'RESERVATIONS',
                     '$handled',
-                    detail: 'handled · $pending pending',
+                    detail: live ? '$pending upcoming' : 'handled · $pending pending',
                   ),
                 ),
               ),
@@ -382,7 +401,8 @@ class DashboardPage extends StatelessWidget {
             children: [
               ListTile(
                 leading: const Icon(Icons.schedule, color: amber),
-                title: Text('$pending bookings awaiting confirmation'),
+                title: Text(live ? '$pending upcoming bookings' :
+                    '$pending bookings awaiting confirmation'),
                 subtitle: const Text('Review your upcoming guests'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.go('/reservations?pending=true'),
@@ -393,12 +413,16 @@ class DashboardPage extends StatelessWidget {
                 title: Text('$active active orders'),
                 subtitle: const Text('Keep your kitchen moving'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.go('/orders'),
+                onTap: () {
+                  controller.orderFilter = 'Active';
+                  context.go('/orders');
+                },
               ),
             ],
           ),
         ),
-        const SectionHeading('Quick actions'),
+        if (!live || controller.canManageBusiness)
+          const SectionHeading('Quick actions'),
         Wrap(
           spacing: 10,
           runSpacing: 10,
@@ -409,7 +433,8 @@ class DashboardPage extends StatelessWidget {
                 'Scan QR',
                 () => context.go('/scan?type=reservation'),
               ),
-            _QuickAction(Icons.add, 'Add item', () => context.go('/menu/new')),
+            if (controller.canManageBusiness)
+              _QuickAction(Icons.add, 'Add item', () => context.go('/menu/new')),
             if (!live)
               _QuickAction(
                 Icons.account_balance_wallet_outlined,
@@ -435,9 +460,8 @@ class DashboardPage extends StatelessWidget {
             ),
           ],
         ),
-        ...data.reservations
-            .where((r) => !r.date.isBefore(DateTime(2026, 8, 30)))
-            .take(2)
+        if (live && upcoming.isEmpty) emptyState('No upcoming bookings.'),
+        ...upcoming.take(3)
             .map((r) => ReservationTile(reservation: r)),
       ],
     );
@@ -546,11 +570,12 @@ class ReservationTile extends StatelessWidget {
             ],
           ),
         ),
-        title: Text(reservation.guest),
+        title: Text(reservation.displayName),
         subtitle: Text('${reservation.time} · ${reservation.party} guests'),
         trailing: StatusPill(
-          reservation.confirmed ? 'Confirmed' : 'Pending',
-          color: reservation.confirmed ? good : amber,
+          reservation.statusLabel,
+          color: reservation.status == 'cancelled' || reservation.status == 'missed_order'
+              ? amber : reservation.confirmed ? good : muted,
         ),
         onTap: () => context.go('/reservations/${reservation.id}'),
       ),

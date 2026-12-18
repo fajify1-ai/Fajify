@@ -109,7 +109,7 @@ class BusinessController extends ChangeNotifier {
         ? businessId
         : available.first;
     if (repository is BusinessApiRepository) {
-      final now = DateTime.now();
+      final now = lagosClock(DateTime.now());
       calendarMonth = DateTime(now.year, now.month);
       selectedDate = DateTime(now.year, now.month, now.day);
       await selectBusiness(selected);
@@ -329,6 +329,8 @@ class BusinessController extends ChangeNotifier {
     if (session != SessionStatus.merchant) return;
     if (repository is BusinessApiRepository) {
       if (account?.businessMemberships.contains(id) != true) return;
+      orderFilter = 'Active';
+      calendarView = true;
       final generation = ++_generation;
       businessId = id;
       selectedBranchId = null;
@@ -391,6 +393,9 @@ class BusinessController extends ChangeNotifier {
     final live = repository as BusinessApiRepository;
     live.selectBranch(branchId);
     selectedBranchId = branchId;
+    busy = false;
+    orderFilter = 'Active';
+    calendarView = true;
     data = BusinessSnapshot.empty;
     checkedIn.clear();
     verifiedOrders.clear();
@@ -407,7 +412,9 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<void> reload() async {
-    if (session != SessionStatus.merchant || !hasBusinessScope) return;
+    if (busy || session != SessionStatus.merchant || !hasBusinessScope) {
+      return;
+    }
     final generation = ++_generation;
     final id = businessId;
     state = LoadState.loading;
@@ -450,6 +457,9 @@ class BusinessController extends ChangeNotifier {
     _emit();
     try {
       await action(id);
+      if (_disposed || generation != _generation || id != businessId) {
+        return false;
+      }
       final snapshot = await _loadWorkspace(id);
       if (_disposed || generation != _generation || id != businessId) {
         return false;
@@ -718,6 +728,9 @@ class BusinessController extends ChangeNotifier {
     _emit();
     try {
       await action();
+      if (_disposed || generation != _generation || id != businessId) {
+        return false;
+      }
       final snapshot = await _loadWorkspace(id);
       if (_disposed || generation != _generation || id != businessId) {
         return false;

@@ -422,8 +422,8 @@ class _ProfilePageState extends State<ProfilePage> {
     final controller = widget.controller;
     if (!controller.isSample) {
       return PageBody(
-        title: 'Profile & settings',
-        subtitle: 'Authenticated business workspace',
+        title: 'My account',
+        subtitle: controller.businessName,
         children: [
           if (controller.identity is BetterAuthIdentityService)
             TextButton(
@@ -441,22 +441,12 @@ class _ProfilePageState extends State<ProfilePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(controller.businessName),
-                const SizedBox(height: 8),
-                Text(
-                  'Membership role: ${controller.membershipRole ?? 'unavailable'}',
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Profile editing is not part of the Business API contract.',
-                  style: TextStyle(color: muted),
-                ),
+                Text('Membership role: ${controller.membershipRole ?? 'unavailable'}'),
               ],
             ),
           ),
-          TextButton(
-            onPressed: controller.logout,
-            child: const Text('Log Out'),
+          Center(
+            child: TextButton(onPressed: controller.logout, child: const Text('Sign out')),
           ),
         ],
       );
@@ -508,7 +498,7 @@ class _ProfilePageState extends State<ProfilePage> {
           onPressed: () => context.go('/business-setup'),
           child: const Text('Business setup preview'),
         ),
-        TextButton(onPressed: controller.logout, child: const Text('Log Out')),
+        Center(child: TextButton(onPressed: controller.logout, child: const Text('Log Out'))),
       ],
     );
   }
