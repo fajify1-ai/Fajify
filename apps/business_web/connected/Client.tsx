@@ -10,6 +10,7 @@ import './workspace.css';
 import './reservations.css';
 import './orders.css';
 import './dashboard.css';
+import "./business-brand.css";
 import {VenueSettings} from './VenueSettings';
 import {OpeningHours} from './OpeningHours';
 import {Payouts,type Finance} from './Payouts';
@@ -220,7 +221,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
   </State>
  </details>:null}
  {tab==='Menu'?<MenuView initialDraftKind={draftKind} onDraftOpened={()=>setDraftKind(undefined)} canTransact={canTransact} resource={catalogue} key={`MenuView:${branch}`} branch={selectedBranch?branch:''} canManage={canManage}/>:null}
- {tab==='Services'?<ServicesView key={`ServicesView:${branch}`} branch={selectedBranch?branch:""} editable={canManage&&canTransact} businessName={businessName} onTab={chooseTab} onPrepareDraft={canManage&&business.data?.status==='pending'?kind=>{setDraftKind(kind);chooseTab('Menu');}:undefined} signInHref={signInHref}/>:null}
+ {tab==='Services'?<ServicesView key={`ServicesView:${branch}`} branch={selectedBranch?branch:""} editable={canManage&&canTransact} businessName={businessName} onTab={chooseTab} onPrepareDraft={canManage&&business.data?.status==='pending'?kind=>{setDraftKind(kind);chooseTab('Menu');}:undefined}/>:null}
 
  {tab==='Finance'&&canManage&&canTransact&&<Payouts key={`Payouts:${root}`} root={root} owner={isOwner} finance={finance}/>}
  {tab==='Finance'&&business.data?.status!=='approved'?<section className="faji-card"><h2>Financial activity</h2><p>Financial actions are unavailable until this business is verified and approved for listing. The dashboard and setup tools remain available.</p></section>:null}

@@ -64,9 +64,9 @@
 .dashboard-home .merchant-overview .overview-list-row .booking-date small {font-size:9px;color:inherit;text-transform:uppercase;margin:0}
 .dashboard-home .overview-order-status {text-transform:capitalize}
 @media(max-width:767px){
- .merchant-shell.merchant-home[data-theme] .dashboard-home .merchant-nav {width:100%;bottom:0;left:0;transform:none;border-radius:0;border-width:1px 0 0;padding:6px 10px calc(6px + env(safe-area-inset-bottom));background:var(--surface);box-shadow:none}
- .merchant-shell .dashboard-home .merchant-nav button {font-size:10px;min-height:54px;padding:4px 0;align-content:center}
- .dashboard-home .merchant-nav svg {width:21px;height:21px}
+ .merchant-shell.merchant-home[data-theme] .content .merchant-nav {width:100%;bottom:0;left:0;transform:none;border-radius:0;border-width:1px 0 0;padding:6px 10px calc(6px + env(safe-area-inset-bottom));background:var(--surface);box-shadow:none}
+ .merchant-shell .content .merchant-nav button {font-size:10px;min-height:54px;padding:4px 0;align-content:center}
+ .content .merchant-nav svg {width:21px;height:21px}
 }
 @media(max-width:360px){
  .merchant-shell .content.dashboard-home {padding-inline:14px}
@@ -75,6 +75,6 @@
  .dashboard-home .overview-health .overview-heading {flex-wrap:wrap}
  .dashboard-home .merchant-overview .overview-actions {gap:6px}
  .dashboard-home .merchant-overview .overview-link {padding-inline:9px}
- .merchant-shell .dashboard-home .merchant-nav button {font-size:9px}
+ .merchant-shell .content .merchant-nav button {font-size:9px}
 }
 .dashboard-home .overview-day .sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

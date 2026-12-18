@@ -584,7 +584,7 @@
   .overview-day:not(:last-child) .overview-bar-track span) {
   background: var(--line);
 }
-.merchant-shell[data-theme='light'] :is(.overview-accent, .menu-error, .service-signout,
+.merchant-shell[data-theme='light'] :is(.overview-accent, .menu-error,
   .order-card .order-footer > strong) {
   color: var(--action);
 }
@@ -739,7 +739,7 @@
   overflow-wrap: anywhere;
   padding-bottom: calc(100px + env(safe-area-inset-bottom));
 }
-.services-page > :is(.services-summary, .service-signout, p) {grid-column: 1 / -1}
+.services-page > :is(.services-summary, p) {grid-column: 1 / -1}
 .merchant-shell[data-theme] .services-summary {
   background: linear-gradient(115deg, #fa3f3810, transparent), color-mix(in srgb, var(--surface,#191919) 86%, transparent);
   backdrop-filter: blur(14px);

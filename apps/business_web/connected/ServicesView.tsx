@@ -1,6 +1,5 @@
 'use client';
 import { useState, type CSSProperties } from 'react';
-import { SignOut } from '@faji/web-auth/form';
 import { platform } from '@faji/web-ui/client';
 import { useScoped } from './workspace';
 import type { DraftKind } from './MenuView';
@@ -100,14 +99,12 @@ export default function ServicesView({
   businessName,
   onTab,
   onPrepareDraft,
-  signInHref,
 }: {
   branch: string;
   editable: boolean;
   businessName: string;
   onTab: (tab: Destination) => void;
   onPrepareDraft?: (kind: DraftKind) => void;
-  signInHref: '/login' | '/business/login';
 }) {
   const path = branch + '/services';
   const resource = useScoped<Settings>(branch ? path : null);
@@ -172,7 +169,7 @@ export default function ServicesView({
                         : 'Only owners and managers of approved businesses can change services.'}
                   </small>
                 </div>
-                <span aria-hidden="true">★</span>
+                <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="m12 2 3.1 6.4 7 .9-5.1 5 1.2 7L12 18l-6.2 3.3 1.2-7-5.1-5 7-.9Z"/></svg>
               </article>
               {tools.map((t) => {
                 const active = t.id==='merchant_delivery'?!!data.merchant_delivery:t.metric
@@ -276,9 +273,6 @@ export default function ServicesView({
           )}
         </BusinessState>
       )}
-      <div className="service-signout">
-        <SignOut signInHref={signInHref} />
-      </div>
     </section>
   );
 }
