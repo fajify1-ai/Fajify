@@ -29,5 +29,6 @@ export type ManagedAdminView={
  email:string;
  emailVerified:boolean;
  suspended:boolean;
+ passwordResetRequired:boolean;
  scopes:AdminScope[];
 };

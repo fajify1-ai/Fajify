@@ -1108,5 +1108,10 @@
     "path": "admin/access/staff-invitations/{id}/revoke",
     "method": "POST",
     "audience": "admin"
+  },
+  {
+    "path": "admin/access/admins/{subject}/password-reset",
+    "method": "POST",
+    "audience": "admin"
   }
 ]

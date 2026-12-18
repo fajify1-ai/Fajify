@@ -64,10 +64,12 @@ export class AdminAccessService {
 
  async admins():Promise<ManagedAdminView[]>{
   const result=await this.pool.query<{
-   subject:string;email:string;email_verified:boolean;suspended:boolean;scopes:AdminScope[]|null;
+   subject:string;email:string;email_verified:boolean;suspended:boolean;password_reset_required:boolean;scopes:AdminScope[]|null;
   }>(`
    SELECT u.id AS subject,u.email,u.email_verified,
      (a.suspended OR p.suspended) AS suspended,
+     EXISTS(SELECT 1 FROM admin_staff_password_resets pr
+      WHERE pr.staff_subject=u.id AND pr.completed_at IS NULL AND pr.superseded_at IS NULL) AS password_reset_required,
      coalesce(array_agg(g.scope ORDER BY g.scope) FILTER(WHERE g.active=true),ARRAY[]::varchar[]) AS scopes
    FROM application_roles r
    JOIN auth_user u ON u.id=r.identity_subject
@@ -78,7 +80,7 @@ export class AdminAccessService {
    GROUP BY u.id,u.email,u.email_verified,a.suspended,p.suspended,a.revoked_after
    ORDER BY lower(u.email),u.id`);
   return result.rows.map(row=>({
-   subject:row.subject,email:row.email,emailVerified:row.email_verified,suspended:row.suspended,scopes:row.scopes??[]
+   subject:row.subject,email:row.email,emailVerified:row.email_verified,suspended:row.suspended,passwordResetRequired:row.password_reset_required,scopes:row.scopes??[]
   }));
  }
 

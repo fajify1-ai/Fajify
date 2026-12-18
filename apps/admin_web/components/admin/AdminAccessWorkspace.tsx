@@ -19,7 +19,7 @@ const scopes=[
  'reports.read','monitoring.read','incidents.write','waitlist.read','business_waitlist.read'
 ] as const;
 type Scope=typeof scopes[number];
-type AdminRecord={subject:string;email:string;emailVerified:boolean;suspended:boolean;scopes:Scope[]};
+type AdminRecord={subject:string;email:string;emailVerified:boolean;suspended:boolean;passwordResetRequired?:boolean;scopes:Scope[]};
 
 export default function AdminAccessWorkspace({managerSubject}:{managerSubject:string|null}){
  const [admins,setAdmins]=useState<AdminRecord[]>([]);
@@ -30,7 +30,7 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
  const [platformAdmin,setPlatformAdmin]=useState(true);
  const [selectedScopes,setSelectedScopes]=useState<Scope[]>([]);
  const [reason,setReason]=useState('');
- const [staffStatus,setStaffStatus]=useState<AdminRecord|null>(null);
+ const [staffAction,setStaffAction]=useState<{admin:AdminRecord;kind:'status'|'password'}|null>(null);
  const [statusBusy,setStatusBusy]=useState(false);
  const [statusError,setStatusError]=useState('');
  const [useRecoveryCode,setUseRecoveryCode]=useState(false);
@@ -68,29 +68,48 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
   finally{setBusy(false);}
  }
 
- async function changeStatus(event:FormEvent<HTMLFormElement>){
+ function openStaffAction(admin:AdminRecord,kind:'status'|'password'){
+  setStatusError('');
+  setUseRecoveryCode(false);
+  setStaffAction({admin,kind});
+ }
+
+ async function changeStaffAccess(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
-  if(!staffStatus||statusBusy)return;
+  if(!staffAction||statusBusy)return;
   const form=event.currentTarget;
   const values=new FormData(form);
   const statusReason=String(values.get('reason')??'').trim();
   if(statusReason.length<8){setStatusError('Enter a reason of at least eight characters.');return;}
   const password=String(values.get('password')??'');
   const code=String(values.get('code')??'').trim();
-  const suspended=!staffStatus.suspended;
+  const path='admin/access/admins/'+encodeURIComponent(staffAction.admin.subject);
+  const suspended=!staffAction.admin.suspended;
   setStatusBusy(true);setStatusError('');
   try{
    await authPost('faji/step-up',{password,...(useRecoveryCode?{backupCode:code}:{code})});
-   const result=await run<{changed:boolean}>('admin/access/admins/'+encodeURIComponent(staffStatus.subject)+'/status',{suspended,reason:statusReason});
-   toast.success(result.changed?suspended?'Staff access suspended.':'Staff access restored.':'Staff status is already up to date.');
-   setStaffStatus(null);
+   if(staffAction.kind==='password'){
+    const result=await run<{delivery:'sent'|'unconfirmed'|'inactive'}>(path+'/password-reset',{reason:statusReason});
+    if(result.delivery==='sent')toast.success('Password reset required. Email sent to staff.');
+    else if(result.delivery==='unconfirmed')toast.error('Password reset required. Email delivery was unconfirmed. Send a new reset link to retry.');
+    else toast.error('This reset link is no longer active.');
+   }else{
+    const result=await run<{changed:boolean}>(path+'/status',{suspended,reason:statusReason});
+    toast.success(result.changed?suspended?'Staff access suspended.':'Staff access restored.':'Staff status is already up to date.');
+   }
+   setStaffAction(null);
    await refresh();
-  }catch(error){setStatusError(error instanceof Error?error.message:'Could not change staff status.');}
+  }catch(error){setStatusError(error instanceof Error?error.message:'Could not change staff access.');}
   finally{
    for(const input of form.querySelectorAll<HTMLInputElement>('input[name=password],input[name=code]'))input.value='';
    setStatusBusy(false);
   }
  }
+ const actionTitle=staffAction?.kind==='password'?'Require password reset':staffAction?.admin.suspended?'Restore staff access':'Suspend staff access';
+ const actionDescription=staffAction?.kind==='password'
+  ?'This ends all active sessions and emails a 24-hour link to the staff member. They must choose a new password before signing in again.'
+  :staffAction?.admin.suspended?'The administrator can sign in again with their assigned permissions if their password is up to date.'
+   :'Active sessions end immediately. Assigned permissions will be available again after restoration.';
  const allSelected=selectedScopes.length===scopes.length;
  const ownerEntry=admins.find(admin=>admin.subject===managerSubject);
  return <div className="space-y-5">
@@ -121,6 +140,7 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
        <div className="min-w-0">
         <p className="break-all text-sm font-semibold">{admin.email}</p>
         <p className="mt-1 text-xs text-muted-foreground">{admin.suspended?'Suspended':admin.emailVerified?'Verified account':'Email not verified'} · {admin.scopes.length} of {scopes.length} scopes</p>
+        {admin.passwordResetRequired&&<Badge variant="outline" className="mt-2">Password reset required</Badge>}
        </div>
        <div className="flex flex-wrap gap-2">
        <Button type="button" size="sm" variant="outline" disabled={admin.subject===managerSubject||admin.suspended||!admin.emailVerified} onClick={()=>edit(admin)}>
@@ -128,9 +148,13 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
        </Button>
         {admin.subject!==managerSubject&&<Button type="button" variant="outline" size="sm"
          aria-label={(admin.suspended?'Restore ':'Suspend ')+admin.email}
-         onClick={()=>{setStatusError('');setUseRecoveryCode(false);setStaffStatus(admin);}}>
+         onClick={()=>openStaffAction(admin,'status')}>
          {admin.suspended?'Restore access':'Suspend'}
         </Button>}
+        {admin.subject!==managerSubject&&!admin.suspended&&admin.emailVerified&&
+         <Button type="button" variant="outline" size="sm" onClick={()=>openStaffAction(admin,'password')}>
+          {admin.passwordResetRequired?'Send new reset link':'Require password reset'}
+         </Button>}
        </div>
       </div>
       <div className="mt-3 flex flex-wrap gap-1.5">
@@ -177,15 +201,15 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
     </CardContent>
    </Card>
   </div>
-  <Dialog open={staffStatus!==null} onOpenChange={open=>{if(!open&&!statusBusy)setStaffStatus(null);}}>
-   {staffStatus&&<DialogContent onEscapeKeyDown={event=>{if(statusBusy)event.preventDefault();}}>
+  <Dialog open={staffAction!==null} onOpenChange={open=>{if(!open&&!statusBusy)setStaffAction(null);}}>
+   {staffAction&&<DialogContent onEscapeKeyDown={event=>{if(statusBusy)event.preventDefault();}}>
     <DialogHeader>
-     <DialogTitle>{staffStatus.suspended?'Restore staff access':'Suspend staff access'}</DialogTitle>
+     <DialogTitle>{actionTitle}</DialogTitle>
      <DialogDescription>
-      {staffStatus.email} · {staffStatus.suspended?'The administrator can sign in again with their assigned permissions.':'Active sessions end immediately. Assigned permissions will be available again after restoration.'}
+      {staffAction.admin.email} · {actionDescription}
      </DialogDescription>
     </DialogHeader>
-    <form className="mt-5 space-y-4" onSubmit={changeStatus}>
+    <form className="mt-5 space-y-4" onSubmit={changeStaffAccess}>
      <label className="block space-y-1.5 text-sm font-medium">Reason
       <Input name="reason" required minLength={8} maxLength={500} disabled={statusBusy}/>
      </label>
@@ -200,8 +224,8 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
      </Button>
      {statusError&&<p role="alert" className="text-sm text-destructive">{statusError}</p>}
      <div className="flex flex-wrap justify-end gap-2">
-      <Button type="button" variant="outline" disabled={statusBusy} onClick={()=>setStaffStatus(null)}>Cancel</Button>
-      <Button type="submit" disabled={statusBusy}>{statusBusy?'Verifying…':staffStatus.suspended?'Restore staff access':'Suspend staff access'}</Button>
+      <Button type="button" variant="outline" disabled={statusBusy} onClick={()=>setStaffAction(null)}>Cancel</Button>
+      <Button type="submit" disabled={statusBusy}>{statusBusy?'Verifying…':actionTitle}</Button>
      </div>
     </form>
    </DialogContent>}

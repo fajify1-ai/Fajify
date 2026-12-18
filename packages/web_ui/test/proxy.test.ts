@@ -291,3 +291,8 @@ test('staff invitation management is only available through the Admin platform b
   for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,method,audience),false);
  }
 });
+test('staff password reset issuance is isolated to the Admin platform bridge',()=>{
+ const path='admin/access/admins/staff-fixture/password-reset';
+ assert.equal(allowedRoute(path,'POST','admin'),true);
+ for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,'POST',audience),false);
+});

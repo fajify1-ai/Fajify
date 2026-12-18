@@ -12520,6 +12520,91 @@
           "admin-access"
         ]
       }
+    },
+    "/api/v1/admin/access/admins/{subject}/password-reset": {
+      "post": {
+        "operationId": "AdminAccessController_requireStaffPasswordReset_v1",
+        "parameters": [
+          {
+            "name": "subject",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffPasswordResetInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPasswordResetIssuedView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-access"
+        ]
+      }
+    },
+    "/api/auth/faji/complete-staff-password-reset": {
+      "post": {
+        "operationId": "CompleteStaffPasswordResetController_complete",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteStaffPasswordResetInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "completed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "completed"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "admin-access"
+        ]
+      }
     }
   },
   "info": {
@@ -19376,6 +19461,60 @@
         ]
       },
       "AcceptAdminInvitationInput": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 80,
+            "maxLength": 80
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 12,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ]
+      },
+      "StaffPasswordResetInput": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$"
+          }
+        },
+        "required": [
+          "reason",
+          "requestKey"
+        ]
+      },
+      "StaffPasswordResetIssuedView": {
+        "type": "object",
+        "properties": {
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "unconfirmed",
+              "inactive"
+            ]
+          }
+        },
+        "required": [
+          "delivery"
+        ]
+      },
+      "CompleteStaffPasswordResetInput": {
         "type": "object",
         "properties": {
           "token": {

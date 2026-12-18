@@ -64,17 +64,19 @@ function authenticatorCode(uri:string){
  return String((hmac.readUInt32BE(hmac[19]&15)&0x7fffffff)%1_000_000).padStart(6,'0');
 }
 
-async function tokenFor(email:string){
+async function tokenFor(email:string,path='staff-invitation'){
  const list=await fetch(new URL('/api/v1/messages',mail)).then(r=>r.json()) as {messages:{ID:string;To:{Address:string}[]}[]};
  const message=list.messages.find(item=>item.To.some(to=>to.Address===email));
  assert.ok(message,'The configured SMTP transport delivered an invitation to the work email');
  const content=await fetch(new URL('/api/v1/message/'+message.ID,mail)).then(r=>r.json()) as {Text:string};
- const link=content.Text.match(/http:\/\/127\.0\.0\.1:3002\/staff-invitation#[a-f0-9-]{36}\.[A-Za-z0-9_-]{43}/)?.[0];
- assert.ok(link,'The email includes a signed invitation for the Admin origin');
- return new URL(link).hash.slice(1);
+ const link=content.Text.split(/\s+/).find(part=>part.startsWith(origin+'/'+path+'#'));
+ assert.ok(link,'The email includes a signed staff link for the Admin origin');
+ const token=new URL(link).hash.slice(1);
+ assert.match(token,/^[a-f0-9-]{36}\.[A-Za-z0-9_-]{43}$/);
+ return token;
 }
 
-test('staff invitations use Head Admin MFA, real SMTP, single-use acceptance, dedicated identities and audited scopes',async()=>{
+test('staff invitations use Head Admin MFA, real SMTP, single-use acceptance, dedicated identities and audited scopes',async t=>{
  const http=request(app.getHttpServer());
  const signedIn=await http.post('/api/auth/sign-in/email').set('x-faji-auth-audience','admin').send({email:headEmail,password});
  assert.equal(signedIn.status,200);
@@ -157,4 +159,93 @@ test('staff invitations use Head Admin MFA, real SMTP, single-use acceptance, de
  assert.equal(listed.status,200);
  assert.deepEqual(new Set(listed.body.map((item:{status:string})=>item.status)),new Set(['accepted','revoked','expired']));
  assert.equal(JSON.stringify(listed.body).includes(link),false);
+
+ await t.test('forced reset revokes access and replaces only the password after single-use email proof',async()=>{
+  const subject=staff.rows[0].id as string;
+  const login=(value:string)=>http.post('/api/auth/sign-in/email').set('x-faji-auth-audience','admin').send({email:draft.email,password:value});
+  const resetPath=(target=subject)=>'/api/v1/admin/access/admins/'+target+'/password-reset';
+  const resetRequest={reason:'Rotate staff credentials after disclosure',requestKey:randomUUID()};
+  const reset=(payload=resetRequest,bearer=ownerAuth,target=subject)=>http.post(resetPath(target)).set('Origin',origin).set('Authorization',bearer).send(payload);
+  const nextPassword='disposable-next-staff-password';
+  const complete=(token:string,value=nextPassword,from=origin)=>http.post('/api/auth/faji/complete-staff-password-reset').set('Origin',from).send({token,password:value});
+
+  assert.equal((await reset(resetRequest,staffAuth)).status,403);
+  assert.equal((await reset(resetRequest,ownerAuth,head)).status,409);
+  const buyer=await database.query("SELECT id FROM auth_user WHERE email='buyer@fixture.test'");
+  assert.equal((await reset(resetRequest,ownerAuth,buyer.rows[0].id)).status,404);
+  await database.query("UPDATE auth_session SET mfa_verified_at=now()-interval '6 minutes' WHERE user_id=$1",[head]);
+  assert.equal((await reset()).status,403);
+  assert.equal((await http.post('/api/auth/faji/step-up').set('Authorization',ownerAuth)
+   .send({password,backupCode:factor.body.backupCodes[1]})).status,201);
+
+  const staffFactor=await http.post('/api/auth/two-factor/enable').set('Authorization',staffAuth).send({password});
+  assert.equal(staffFactor.status,200);
+  const staffVerified=await http.post('/api/auth/two-factor/verify-totp').set('Authorization',staffAuth).send({code:authenticatorCode(staffFactor.body.totpURI)});
+  assert.equal(staffVerified.status,200);
+  const staffBearer='Bearer '+(staffVerified.headers['set-auth-token']??staffVerified.body.token);
+  assert.equal((await http.post('/api/auth/faji/step-up').set('Authorization',staffBearer)
+   .send({password,backupCode:staffFactor.body.backupCodes[0]})).status,201);
+  assert.equal((await http.get('/api/v1/auth/admin-session').set('Authorization',staffBearer)).status,200);
+  await database.query(`INSERT INTO auth_verification(id,identifier,value,expires_at)
+   SELECT key,key,$1,now()+interval '1 hour' FROM unnest($2::text[]) AS identifiers(key)`,
+   [subject,['reset-password:previous-fixture-token','trust-device-previous-fixture','2fa-previous-fixture']]);
+
+  const requested=await reset();
+  assert.deepEqual(requested.body,{delivery:'sent'});
+  assert.equal(requested.status,200);
+  const staleLink=await tokenFor(draft.email,'staff-password-reset');
+  assert.equal((await reset()).status,200,'The same request key can retry delivery');
+  assert.equal((await database.query('SELECT 1 FROM admin_staff_password_resets WHERE staff_subject=$1',[subject])).rowCount,1);
+  assert.equal((await http.get('/api/v1/auth/admin-session').set('Authorization',staffBearer)).status,401);
+  assert.equal((await database.query('SELECT 1 FROM auth_session WHERE user_id=$1',[subject])).rowCount,0);
+  assert.equal((await database.query('SELECT 1 FROM auth_verification WHERE value=$1',[subject])).rowCount,0);
+  assert.equal((await login(password)).status,401);
+  await assert.rejects(runtime.query("INSERT INTO auth_session(id,token,user_id,expires_at) VALUES($1,$2,$3,now()+interval '1 hour')",
+   [randomUUID(),randomUUID(),subject]),{message:'Staff password replacement is required'});
+  const ordinaryReset=await http.post('/api/auth/reset-password').send({newPassword:nextPassword,token:'previous-fixture-token'});
+  assert.equal(ordinaryReset.status,400);
+
+  const staffList='/api/v1/admin/access/admins';
+  const pending=await http.get(staffList).set('Authorization',ownerAuth);
+  assert.equal(pending.body.find((row:{subject:string})=>row.subject===subject).passwordResetRequired,true);
+  await database.query("UPDATE admin_staff_password_resets SET expires_at=now()-interval '1 minute' WHERE staff_subject=$1",[subject]);
+  assert.equal((await complete(staleLink)).status,409);
+  await database.query('DELETE FROM auth_rate_limit');
+  assert.equal((await login(password)).status,401,'Expiring the link does not permit the old password');
+  assert.equal((await reset({...resetRequest,requestKey:randomUUID()})).status,200);
+  const liveLink=await tokenFor(draft.email,'staff-password-reset');
+  assert.notEqual(liveLink,staleLink);
+  assert.equal((await complete(staleLink)).status,409);
+  assert.equal((await complete(liveLink,nextPassword,anotherOrigin)).status,409);
+  assert.equal((await complete(link)).status,409,'An invitation token cannot reset a credential');
+  assert.equal((await complete(liveLink,password)).status,400);
+  const completed=await Promise.all([complete(liveLink),complete(liveLink)]);
+  assert.deepEqual(completed.map(response=>response.status).sort(),[200,409]);
+  assert.deepEqual(completed.find(response=>response.status===200)?.body,{completed:true});
+  assert.equal((await login(password)).status,401);
+  await database.query('DELETE FROM auth_rate_limit');
+  const staffRelogin=await login(nextPassword);
+  assert.equal(staffRelogin.status,200);
+  assert.equal(staffRelogin.body.twoFactorRedirect,true);
+  assert.equal(staffRelogin.body.token,undefined);
+  const cookies=(staffRelogin.headers['set-cookie'] as unknown as string[]).map(cookie=>cookie.split(';')[0]).join('; ');
+  const approved=await http.post('/api/auth/two-factor/verify-backup-code').set('Cookie',cookies).send({code:staffFactor.body.backupCodes[1]});
+  assert.equal(approved.status,200);
+  const approvedBearer='Bearer '+(approved.headers['set-auth-token']??approved.body.token);
+  assert.equal((await http.post('/api/auth/faji/step-up').set('Authorization',approvedBearer)
+   .send({password:nextPassword,backupCode:staffFactor.body.backupCodes[2]})).status,201);
+  assert.equal((await http.get('/api/v1/auth/admin-session').set('Authorization',approvedBearer)).status,200);
+  const scope=await database.query('SELECT scope FROM admin_scope_grants WHERE identity_subject=$1 AND active',[subject]);
+  assert.deepEqual(scope.rows,[{scope:'finance.read'}]);
+  const updated=await http.get(staffList).set('Authorization',ownerAuth);
+  assert.equal(updated.body.find((row:{subject:string})=>row.subject===subject).passwordResetRequired,false);
+  const history=await database.query(`SELECT operation,actor_subject,reason FROM admin_action_events
+   WHERE resource_id=$1 AND operation LIKE 'admin.staff.password_reset_%' ORDER BY occurred_at`,[subject]);
+  assert.deepEqual(history.rows,[
+   {operation:'admin.staff.password_reset_required',actor_subject:head,reason:resetRequest.reason},
+   {operation:'admin.staff.password_reset_required',actor_subject:head,reason:resetRequest.reason},
+   {operation:'admin.staff.password_reset_completed',actor_subject:subject,reason:null}
+  ]);
+ });
+
 });

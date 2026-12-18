@@ -32,6 +32,7 @@ const adminRoutes=new Set([
  'GET /api/v1/admin/access/admins',
  'POST /api/v1/admin/access/grants',
  'POST /api/v1/admin/access/admins/{subject}/status',
+ 'POST /api/v1/admin/access/admins/{subject}/password-reset',
  'GET /api/v1/admin/access/staff-invitations',
  'POST /api/v1/admin/access/staff-invitations',
  'POST /api/v1/admin/access/staff-invitations/{id}/revoke',

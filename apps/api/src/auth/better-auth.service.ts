@@ -64,8 +64,20 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
     homeAddress:{type:'string',required:false,validator:{input:z.string().min(3).max(500)}},
     termsAccepted:{type:'boolean',required:false,defaultValue:false},
    }},
-   emailAndPassword:{enabled:true,minPasswordLength:12,revokeSessionsOnPasswordReset:true,
-    sendResetPassword:async({user,url,token})=>{if(!mail)throw new APIError('SERVICE_UNAVAILABLE',{message:'Password recovery email is temporarily unavailable'});await mail.sendMail({from:process.env.AUTH_EMAIL_FROM??'Faji <auth@localhost>',to:user.email,subject:'Reset your Faji password',text:`Your password recovery token is: ${token}\nPaste it into the recovery form in your Faji app. Or reset on the Faji website: ${url}`});}},
+   emailAndPassword:{
+    enabled:true,minPasswordLength:12,revokeSessionsOnPasswordReset:true,
+    sendResetPassword:async({user,url,token})=>{
+     const required=await this.pool.query(`SELECT 1 FROM admin_staff_password_resets
+      WHERE staff_subject=$1 AND superseded_at IS NULL AND completed_at IS NULL`,[user.id]);
+     if(required.rowCount)return;
+     if(!mail)throw new APIError('SERVICE_UNAVAILABLE',{message:'Password recovery email is temporarily unavailable'});
+     await mail.sendMail({
+      from:process.env.AUTH_EMAIL_FROM??'Faji <auth@localhost>',to:user.email,
+      subject:'Reset your Faji password',
+      text:`Your password recovery token is: ${token}\nPaste it into the recovery form in your Faji app. Or reset on the Faji website: ${url}`
+     });
+    }
+   },
    session:{expiresIn:60*60*24*7,updateAge:60*60*24,cookieCache:{enabled:false}},
    advanced:{ipAddress:{ipAddressHeaders:['x-faji-client-ip']},useSecureCookies:this.baseURL.startsWith('https://'),defaultCookieAttributes:{httpOnly:true,sameSite:'lax'}},
    rateLimit:{enabled:true,storage:'database',customRules:{'/phone-number/*':{window:60,max:3},'/two-factor/*':{window:60,max:5}}},
@@ -90,7 +102,9 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
      const account=await this.pool.query<{account_type:string|null}>(
       `SELECT a.account_type FROM auth_user u JOIN account_access a ON a.identity_subject=u.id
        JOIN user_profiles p ON p.identity_subject=u.id
-       WHERE lower(u.email)=lower($1) AND u.account_type=a.account_type AND NOT a.suspended AND NOT p.suspended`,
+       WHERE lower(u.email)=lower($1) AND u.account_type=a.account_type AND NOT a.suspended AND NOT p.suspended
+       AND NOT EXISTS(SELECT 1 FROM admin_staff_password_resets
+         WHERE staff_subject=u.id AND superseded_at IS NULL AND completed_at IS NULL)`,
       [email]);
      if(account.rowCount!==1||!['customer','business','admin'].includes(selectedType??'')||account.rows[0].account_type!==selectedType)
       throw new APIError('UNAUTHORIZED',{message:'Invalid email or password for this experience'});
@@ -158,7 +172,7 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
   req.headers['x-faji-client-ip']=requestIp(req,this.proxies);
   return this.handler(req,res);
  }
- canSendStaffInvitations(){return this.mail!==null;}
+ canSendStaffEmail(){return this.mail!==null;}
  async sendStaffInvitation(email:string,url:string){
   if(!this.mail)throw new ServiceUnavailableException('Staff invitation email is unavailable');
   await this.mail.sendMail({
@@ -167,6 +181,19 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
    subject:'Your invitation to Fajify Admin',
    text:['The Head Administrator has invited you to set up a Fajify staff account.','','Set your password using this single-use link within 24 hours:',url,'','If you were not expecting this invitation, you can ignore this message.'].join('\n')
   });
+ }
+ async sendStaffPasswordReset(email:string,url:string){
+  if(!this.mail)throw new ServiceUnavailableException('Staff password reset email is unavailable');
+  await this.mail.sendMail({
+   from:process.env.AUTH_EMAIL_FROM??'Faji <auth@localhost>',
+   to:email,
+   subject:'Password reset required for Fajify Admin',
+   text:['The Head Administrator has required a password reset for your Fajify staff account.','','Choose a new password using this single-use link within 24 hours:',url,'','Contact the Head Administrator if you were not expecting this message.'].join('\n')
+  });
+ }
+ async verifyStaffPassword(password:string,hash:string){
+  const {verifyPassword}=await load<typeof import('better-auth/crypto')>('better-auth/crypto');
+  return verifyPassword({hash,password});
  }
  async hashStaffPassword(password:string){
   const {hashPassword}=await load<typeof import('better-auth/crypto')>('better-auth/crypto');

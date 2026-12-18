@@ -1,21 +1,14 @@
-import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,ServiceUnavailableException} from '@nestjs/common';
-import {createHmac,randomUUID,timingSafeEqual} from 'node:crypto';
+import {BadRequestException,ConflictException,Inject,Injectable,ServiceUnavailableException} from '@nestjs/common';
+import {randomUUID} from 'node:crypto';
 import {Pool,type PoolClient} from 'pg';
 import {DATABASE_POOL} from '../tokens';
-import {normalizeAuthenticationOrigins} from '../auth/auth-origins';
+import {staffLinkOrigin,staffLinkToken,verifiedStaffLinkId} from './admin-staff-link';
 import {BetterAuthService} from '../auth/better-auth.service';
 import {AdminCommandService} from './admin-command.service';
 import type {AcceptAdminInvitationInput,AdminInvitationCommandInput,AdminInvitationInput,AdminInvitationIssuedView,AdminInvitationView} from './admin-invitations.dto';
 import type {AdminScope} from './admin-scope.guard';
 
-const uuidPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const unavailable='This invitation has expired, was revoked, or has already been used. Ask the Head Administrator for a fresh link.';
-
-function trustedOrigin(origin:string|undefined){
- if(!origin||origin.length>255||!normalizeAuthenticationOrigins(process.env.FAJI_WEB_ORIGINS??'').includes(origin))
-  throw new ForbiddenException('Use the Fajify Admin invitation page');
- return origin;
-}
 
 function commandReason(value:string){
  const reason=value.trim();
@@ -40,18 +33,12 @@ export class AdminInvitationsService {
   return result.rows;
  }
 
- private signature(id:string){
-  const secret=process.env.BETTER_AUTH_SECRET;
-  if(!secret||secret.length<32)throw new ServiceUnavailableException('Staff invitations are unavailable');
-  return createHmac('sha256',secret).update('fajify:admin-staff-invitation:v1:'+id).digest();
- }
-
  async issue(actor:string,requestOrigin:string|undefined,input:AdminInvitationInput):Promise<AdminInvitationIssuedView>{
-  const origin=trustedOrigin(requestOrigin);
+  const origin=staffLinkOrigin(requestOrigin);
   const reason=commandReason(input.reason);
   const email=input.email.trim().toLowerCase(),name=input.name.trim(),scopes=[...input.scopes].sort();
   if(name.length<2)throw new BadRequestException('Enter the staff member’s name');
-  if(!this.auth.canSendStaffInvitations())throw new ServiceUnavailableException('Staff invitation email is unavailable');
+  if(!this.auth.canSendStaffEmail())throw new ServiceUnavailableException('Staff invitation email is unavailable');
   const result=await this.commands.execute({
    actor,requestKey:input.requestKey,operation:'admin.staff.invite',resourceType:'admin_invitation',resourceId:email,
    payload:{email,name,scopes,origin,reason},reason
@@ -69,7 +56,7 @@ export class AdminInvitationsService {
    WHERE id=$1 AND revoked_at IS NULL AND accepted_at IS NULL AND expires_at>now()`,[result.id]);
   if(!active.rowCount)return {id:result.id,delivery:'inactive'};
   const url=new URL('/staff-invitation',origin);
-  url.hash=result.id+'.'+this.signature(result.id).toString('base64url');
+  url.hash=staffLinkToken('invitation',result.id);
   try{await this.auth.sendStaffInvitation(email,url.href);}
   catch{return {id:result.id,delivery:'unconfirmed'};}
   return {id:result.id,delivery:'sent'};
@@ -93,11 +80,9 @@ export class AdminInvitationsService {
  }
 
  async accept(requestOrigin:string|undefined,input:AcceptAdminInvitationInput){
-  const origin=trustedOrigin(requestOrigin);
-  const [id,proof]=input.token.split('.');
-  if(!uuidPattern.test(id)||!proof)throw new ConflictException(unavailable);
-  const supplied=Buffer.from(proof,'base64url'),expected=this.signature(id);
-  if(supplied.length!==expected.length||!timingSafeEqual(supplied,expected))throw new ConflictException(unavailable);
+  const origin=staffLinkOrigin(requestOrigin);
+  const id=verifiedStaffLinkId('invitation',input.token);
+  if(!id)throw new ConflictException(unavailable);
 
   const client=await this.pool.connect();
   try{

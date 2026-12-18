@@ -12,6 +12,8 @@ import {AdminReadAuditGuard} from './admin-read-audit.guard';
 import {AdminAccessInput,AdminStaffStatusInput,type AdminAccessManagerView,type ManagedAdminView} from './admin-access.dto';
 import {AdminInvitationsService} from './admin-invitations.service';
 import {AdminInvitationView,AdminInvitationInput,AdminInvitationCommandInput,AdminInvitationIssuedView} from './admin-invitations.dto';
+import {AdminStaffPasswordsService} from './admin-staff-passwords.service';
+import {StaffPasswordResetInput,StaffPasswordResetIssuedView} from './admin-staff-passwords.dto';
 import {AdminAccessService,PlatformAdminOwnerGuard} from './admin-access.service';
 
 @ApiTags('admin-access')
@@ -22,7 +24,8 @@ export class AdminAccessController {
  constructor(
   @Inject(AdminAccessService)private readonly access:AdminAccessService,
   @Inject(BetterAuthService)private readonly auth:BetterAuthService,
-  @Inject(AdminInvitationsService)private readonly invitations:AdminInvitationsService
+  @Inject(AdminInvitationsService)private readonly invitations:AdminInvitationsService,
+  @Inject(AdminStaffPasswordsService)private readonly passwords:AdminStaffPasswordsService
  ){}
 
  @Get('manager')
@@ -77,6 +80,21 @@ export class AdminAccessController {
  ){
   await this.confirmStaffChange(request.identity);
   return this.invitations.revoke(request.identity.subject,id,input);
+ }
+
+ @Post('admins/:subject/password-reset')
+ @HttpCode(200)
+ @UseGuards(PlatformAdminOwnerGuard)
+ @ApiParam({name:'subject',schema:{type:'string',maxLength:255}})
+ @ApiBody({type:StaffPasswordResetInput})
+ @ApiOkResponse({type:StaffPasswordResetIssuedView})
+ async requireStaffPasswordReset(
+  @Req() request:Request & {identity:VerifiedIdentity},
+  @Param('subject') subject:string,
+  @Body(validated(StaffPasswordResetInput)) input:StaffPasswordResetInput
+ ){
+  await this.confirmStaffChange(request.identity);
+  return this.passwords.issue(request.identity.subject,subject,request.headers.origin,input);
  }
 
  @Post('admins/:subject/status')
