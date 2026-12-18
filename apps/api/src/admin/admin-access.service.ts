@@ -27,7 +27,8 @@ export class PlatformAdminOwnerGuard {
     JOIN application_roles r ON r.identity_subject=u.id AND r.role='platform-admin'
     JOIN account_access a ON a.identity_subject=u.id AND a.suspended=false AND a.revoked_after IS NULL
     JOIN user_profiles p ON p.identity_subject=u.id AND p.suspended=false
-    WHERE u.id=$1 AND lower(u.email)=$2 AND u.email_verified=true`,
+    WHERE u.id=$1 AND lower(u.email)=$2 AND u.email_verified=true
+      AND u.account_type='admin' AND a.account_type='admin'`,
     [identity.subject,email]);
   }catch{throw new ServiceUnavailableException('Admin manager identity could not be verified');}
   if(result.rowCount!==1)throw new ForbiddenException('Platform admin manager access required');
@@ -53,7 +54,8 @@ export class AdminAccessService {
     JOIN application_roles r ON r.identity_subject=u.id AND r.role='platform-admin'
     JOIN account_access a ON a.identity_subject=u.id AND a.suspended=false AND a.revoked_after IS NULL
     JOIN user_profiles p ON p.identity_subject=u.id AND p.suspended=false
-    WHERE u.id=$1 AND lower(u.email)=$2 AND u.email_verified=true`,
+    WHERE u.id=$1 AND lower(u.email)=$2 AND u.email_verified=true
+      AND u.account_type='admin' AND a.account_type='admin'`,
     [identity.subject,email]);
   }catch{throw new ServiceUnavailableException('Admin manager identity could not be verified');}
   const canManageAdmins=result.rowCount===1;
@@ -82,11 +84,14 @@ export class AdminAccessService {
 
  async setAccess(actor:VerifiedIdentity,input:AdminAccessInput):Promise<{changed:boolean}>{
   const email=input.email.trim().toLowerCase();
-  const target=await this.pool.query<{id:string;email_verified:boolean}>(
-   'SELECT id,email_verified FROM auth_user WHERE lower(email)=$1',[email]);
+  const target=await this.pool.query<{id:string;email_verified:boolean;user_type:string|null;access_type:string|null}>(
+   `SELECT u.id,u.email_verified,u.account_type AS user_type,a.account_type AS access_type
+    FROM auth_user u LEFT JOIN account_access a ON a.identity_subject=u.id WHERE lower(u.email)=$1`,[email]);
   if(target.rowCount!==1)throw new NotFoundException('No account exists for that email');
   const subject=target.rows[0].id;
   if(subject===actor.subject)throw new ConflictException('The grant manager cannot change their own admin access');
+  if(input.platformAdmin&&(target.rows[0].user_type!=='admin'||target.rows[0].access_type!=='admin'))
+   throw new ConflictException('Admin access requires a dedicated staff account');
   if(input.platformAdmin&&!target.rows[0].email_verified)
    throw new ConflictException('The account email must be verified before admin access can be granted');
   if(!input.platformAdmin&&input.scopes.length)
@@ -109,7 +114,7 @@ export class AdminAccessService {
   }catch(error){
    if(error instanceof ConflictException||error instanceof NotFoundException||error instanceof ForbiddenException)throw error;
    const code=typeof error==='object'&&error!==null&&'code'in error?String(error.code):'';
-   if(code==='P0001')throw new ConflictException('Admin access cannot be granted to an unverified, inactive, or invalid account');
+   if(code==='P0001')throw new ConflictException('Admin access requires a verified, active staff account');
    throw error;
   }
  }

@@ -105,10 +105,10 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
    <Card>
     <CardHeader>
      <CardTitle className="flex items-center gap-2"><UserPlus className="size-4 text-primary"/>Grant or update access</CardTitle>
-     <CardDescription>Use the exact email of an existing, verified, active account. This does not create an account or bypass business approval.</CardDescription>
+     <CardDescription>Enter the email of a verified, active staff account. Staff account setup is managed separately.</CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
-     <label className="block space-y-1.5 text-sm font-medium">Account email
+     <label className="block space-y-1.5 text-sm font-medium">Staff email
       <Input type="email" autoComplete="off" maxLength={254} value={email} onChange={event=>setEmail(event.target.value)} placeholder="admin@example.com"/>
      </label>
      <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm">
