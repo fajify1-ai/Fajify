@@ -36,6 +36,9 @@ class BusinessController extends ChangeNotifier {
   bool get hasBusinessScope =>
       businessId.isNotEmpty &&
       (isSample || account?.businessMemberships.contains(businessId) == true);
+  bool get needsBusinessSetup =>
+      repository is BusinessApiRepository &&
+      account?.businessMemberships.isEmpty == true;
   String? get businessApproval => account?.membershipStatuses[businessId];
   bool get canTransact => isSample || businessApproval == 'approved';
   String? get membershipRole => account?.membershipRoles[businessId];
@@ -310,12 +313,16 @@ class BusinessController extends ChangeNotifier {
     }
   }
 
-  Future<void> refreshWorkspace() async {
+  Future<void> refreshWorkspace({String? preferredBusiness}) async {
     if (!await revalidateBusinessAccess(force: true)) return;
     final available = account?.businessMemberships.toList() ?? [];
     if (available.isEmpty) return;
     available.sort();
-    if (!hasBusinessScope) await selectBusiness(available.first);
+    if (preferredBusiness != null && available.contains(preferredBusiness)) {
+      await selectBusiness(preferredBusiness);
+    } else if (!hasBusinessScope) {
+      await selectBusiness(available.first);
+    }
   }
 
   Future<void> selectBusiness(String id) async {

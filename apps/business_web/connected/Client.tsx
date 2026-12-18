@@ -1,5 +1,6 @@
 "use client";
-import {useWorkspace,useScoped} from './workspace';
+import {save,useWorkspace,useScoped} from './workspace';
+import {SignOut} from '@faji/web-auth/form';
 import GuestScanner from './GuestScanner';
 import {Staff} from './Staff';
 import {Branches,BranchEditor} from './Branches';
@@ -16,7 +17,7 @@ import {BusinessPageLoading,BusinessState as State} from './BusinessLoading';
 import type {BusinessOverview,Identity,MerchantRow} from '@faji/web-ui/types';
 import Overview from './Overview';
 import OrdersView from './OrdersView';
-import MenuView,{MenuSheet} from './MenuView';
+import MenuView,{MenuSheet,type DraftKind} from './MenuView';
 import ServicesView from './ServicesView';
 import TableCalendar,{type TableItem} from './TableCalendar';
 import ReservationsView from './ReservationsView';
@@ -33,6 +34,7 @@ import {ExperienceSettings as ExperienceEditor,SlotControls,Reports,MerchantTool
 
 const tabs=['My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch','Home','Reservations','Orders','Menu','Services','Settings','Finance','Location','Branches','Profile','Gallery','Staff','Hours','Packages','Reports','Notifications','Support','QR','Verification'] as const;
 type Tab=(typeof tabs)[number];
+const accountTabs:readonly Tab[]=['My account','Identity verification','Personal profile','Business Management','Switch business','Notifications','Support','Settings'];
 
 function replaceDashboardLocation(tab:Tab,hash=''){
  const url=new URL(location.href);
@@ -55,6 +57,20 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  const canTransact=business.data?.status==='approved';
  const catalogue=useScoped<MerchantRow[]>(selectedBranch?`${branch}/catalogue`:null);
  const reservations=useScoped<MerchantRow[]>(selectedBranch&&canTransact?`${branch}/reservations`:null),orders=useScoped<MerchantRow[]>(selectedBranch?`${branch}/orders`:null),slots=useScoped<MerchantRow[]>(selectedBranch?`${branch}/availability`:null);
+ const signInHref=experienceHref?'/business/login':'/login';
+ const dashboardHref=experienceHref?'/business/dashboard':'/dashboard';
+ const [draftKind,setDraftKind]=useState<DraftKind>();
+ const [setupOverview,setSetupOverview]=useState(false);
+ const [routeReady,setRouteReady]=useState(false);
+ const startingSetup=!memberships.length&&!accountTabs.includes(tab);
+ useEffect(()=>{
+  if(!ready||!routeReady||location.hash)return;
+  const url=new URL(location.href);
+  const setupPath=experienceHref?'/business/onboarding':'/onboarding';
+  if(startingSetup&&(url.pathname!==setupPath||url.search))history.replaceState(history.state,'',setupPath);
+  if(!startingSetup&&url.pathname===setupPath)history.replaceState(history.state,'',dashboardHref+url.search);
+ },[dashboardHref,experienceHref,ready,routeReady,startingSetup]);
+ const canStartDraft=['pending','verified'].includes(kyc.data?.data.status??'');
  const [correction,setCorrection]=useState<string|null>(null);
  useEffect(()=>{
   const restore=()=>{
@@ -73,6 +89,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
   };
   window.addEventListener('hashchange',restore);
   restore();
+  setRouteReady(true);
   return()=>window.removeEventListener('hashchange',restore);
  },[initial.memberships,initialTab]);
  const editApplication=(id:string)=>{location.hash=`#onboarding/${id}`;};
@@ -98,14 +115,32 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
    for(const payload of evidence){
     await journey(`business/onboarding/${application}/verification-documents`,payload);
    }
-   if(correction)await platform(`business/onboarding/${correction}/resubmit`,{draftRevision:draft?.draftRevision});
-   // Replace the wizard entry so browser Back returns to the page that opened onboarding.
-   replaceDashboardLocation('Notifications',`#notifications/${application}`);
-   window.location.reload();
+   if(correction){
+    await platform(`business/onboarding/${correction}/resubmit`,{draftRevision:draft?.draftRevision});
+   }
+   if(!startingSetup||correction){
+    replaceDashboardLocation('Notifications',`#notifications/${application}`);
+    window.location.reload();
+    return;
+   }
+   save('fajify:business:'+identity.subject,application);
+   window.location.replace(dashboardHref);
   }catch(e){setRequestError(e instanceof Error?e.message:'Application or evidence upload unavailable. Retry submission or complete the evidence in Verification.');}finally{setSubmitting(false);}
  }
- if(!ready)return <BusinessPageLoading/>;
- if(register)return <div className="connected onboarding-shell" data-theme={light?"light":"dark"}><DraftOnboarding submissionError={requestError} light={light} application={correction??undefined} submitting={submitting} onComplete={apply} onBack={closeRegistration}/></div>;
+ if(!ready||!routeReady||(startingSetup&&!correction&&kyc.loading&&!kyc.data))return <BusinessPageLoading/>;
+ if(startingSetup&&!correction&&(setupOverview||!canStartDraft))return (
+  <main className="connected onboarding-shell" data-theme={light?'light':'dark'}>
+   <section className="first-business-setup">
+    <FajifyLogo suffix="Business"/>
+    <h1>Set up your business</h1>
+    <p>Verify your identity, tell us about your business, and submit it for review.</p>
+    <AccountVerification onSubmitted={()=>{setSetupOverview(false);kyc.reload();}}/>
+    {canStartDraft&&<button className="faji-primary" onClick={()=>setSetupOverview(false)}>Continue business setup</button>}
+    <SignOut signInHref={signInHref}/>
+   </section>
+  </main>
+ );
+ if(register||startingSetup)return <div className="connected onboarding-shell" data-theme={light?'light':'dark'}><DraftOnboarding submissionError={requestError} light={light} application={correction??undefined} submitting={submitting} onComplete={apply} signInHref={startingSetup?signInHref:undefined} onBack={()=>{closeRegistration();if(startingSetup)setSetupOverview(true);}}/></div>;
  const special=['Branches','Support','Settings','My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch','QR'].includes(tab);
  const detail=!!memberships.length&&['Staff','Profile','Gallery','Location','Hours','Finance','Verification'].includes(tab);
  const titles:Partial<Record<Tab,string>>={QR:'Verify guest ticket',Staff:'Staff & permissions',Profile:'Business Profile',Gallery:'Photos & Gallery',Location:'Location & Contact',Hours:'Opening Hours',Finance:'Payouts & Bank',Verification:'Business verification'};
@@ -149,7 +184,15 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  {tab==='Add branch'&&canManage&&<BranchEditor key={`BranchEditor:${root}`} root={root} refresh={()=>{branches.reload();chooseTab('Branches')}}/>}
  {tab==='Branches'&&!branches.loading&&!branches.error&&<Branches key={`Branches:${root}`} root={root} rows={(branches.data??[]).filter(b=>b.business_id===businessId)} owner={isOwner} manage={canManage} refresh={branches.reload} add={()=>chooseTab('Add branch')}/>}
  {tab==='QR'&&!branches.loading&&(selectedBranch&&canTransact?<GuestScanner key={`GuestScanner:${branch}`} branch={branch} onSuccess={reservations.reload} close={()=>chooseTab('Reservations')}/>:<p>Select an active branch of an approved business to verify a ticket.</p>)}
- {special?null:!memberships.length?(tab==='Notifications'?null:tab==='Verification'?<section className="business-workspace-setup"><AccountVerification onSubmitted={()=>{kyc.reload();void notificationCount.refresh();}}/><ApplicationRecovery onEdit={editApplication} onSubmitted={id=>{setBusinessId(id);setBranchId('');business.reload();kyc.reload();chooseTab('Notifications');}}/><button className="faji-primary" disabled={!['pending','verified'].includes(kyc.data?.data.status??'')} onClick={()=>{location.hash='#onboarding';setRegister(true);}}>Register your business</button></section>:tab==='Home'?<section className="business-workspace-setup"><h2>Welcome to your Business workspace</h2><p>Your Business dashboard is ready. Complete account verification and add your business details to activate business-specific tools. Publishing and transactions remain restricted until the required checks pass.</p><button className="faji-primary" onClick={()=>chooseTab('Verification')}>Continue business setup</button></section>:<section className="business-workspace-setup"><h2>Finish business setup to use {tab.toLowerCase()}</h2><p>This section becomes available after you add a business to your workspace. Your account and Business dashboard remain accessible while you complete verification.</p><button className="faji-primary" onClick={()=>chooseTab('Verification')}>Continue business setup</button></section>):<>
+ {special?null:!memberships.length?(tab==='Notifications'?null:tab==='Verification'?<section className="business-workspace-setup"><AccountVerification onSubmitted={()=>{kyc.reload();void notificationCount.refresh();}}/><ApplicationRecovery onEdit={editApplication} onSubmitted={id=>{setBusinessId(id);setBranchId('');business.reload();kyc.reload();chooseTab('Notifications');}}/><button className="faji-primary" disabled={!['pending','verified'].includes(kyc.data?.data.status??'')} onClick={()=>{location.hash='#onboarding';setRegister(true);}}>Register your business</button></section>:<section className="business-workspace-setup"><h2>Finish business setup to use {tab.toLowerCase()}</h2><p>This section becomes available after you add a business to your workspace. Your account and Business dashboard remain accessible while you complete verification.</p><button className="faji-primary" onClick={()=>chooseTab('Verification')}>Continue business setup</button></section>):<>
+ {tab==='Home'&&business.data?.status==='pending'&&<section className="business-workspace-setup">
+  <h2>Business under review</h2>
+  <p>You can prepare your menu and services now. Publishing and transactions are available after approval.</p>
+  <div className="review-draft-actions">
+   <button className="faji-primary" onClick={()=>chooseTab('Menu')}>Prepare menu</button>
+   <button className="faji-outline" onClick={()=>chooseTab('Services')}>Prepare services</button>
+  </div>
+ </section>}
  {tab==='Home'?<Overview overview={overview} finance={finance} businessStatus={business.data?.status} businessStatusLoading={business.loading} workspaceLoading={business.loading||branches.loading} slots={slots} reservations={reservations} orders={orders} onTab={chooseTab}/>:null}
  {tab==='Reservations'&&canManage&&canTransact&&selectedBranch&&catalogue.data&&<TableCalendar key={`TableCalendar:${branch}`} branch={branch} item={(catalogue.data as TableItem[]).find(i=>i.reservation_capacity)} refresh={()=>{catalogue.reload();slots.reload();}} hours={()=>chooseTab('Hours')}/>}
  {tab==='Reservations'?(canTransact?<ReservationsView canManage={canManage} key={`ReservationsView:${branch}`} reservations={reservations} slots={slots} catalogue={catalogue.data??[]} branch={selectedBranch?branch:''} onCheckIn={()=>chooseTab('QR')}/>:<p role="status">Reservations are available after business approval.</p>):null}
@@ -163,8 +206,8 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
    <SlotControls canTransact={canTransact} branch={branch} slots={(slots.data??[]).filter(s=>!(s as MerchantRow & {generated?:boolean}).generated)} items={catalogue.data??[]} reload={slots.reload}/>
   </State>
  </details>:null}
- {tab==='Menu'?<MenuView canTransact={canTransact} resource={catalogue} key={`MenuView:${branch}`} branch={selectedBranch?branch:''} canManage={canManage}/>:null}
- {tab==='Services'?<ServicesView key={`ServicesView:${branch}`} branch={selectedBranch?branch:""} editable={canManage&&canTransact} businessName={businessName} onTab={chooseTab} signInHref={experienceHref?'/business/login':'/login'}/>:null}
+ {tab==='Menu'?<MenuView initialDraftKind={draftKind} onDraftOpened={()=>setDraftKind(undefined)} canTransact={canTransact} resource={catalogue} key={`MenuView:${branch}`} branch={selectedBranch?branch:''} canManage={canManage}/>:null}
+ {tab==='Services'?<ServicesView key={`ServicesView:${branch}`} branch={selectedBranch?branch:""} editable={canManage&&canTransact} businessName={businessName} onTab={chooseTab} onPrepareDraft={canManage&&business.data?.status==='pending'?kind=>{setDraftKind(kind);chooseTab('Menu');}:undefined} signInHref={signInHref}/>:null}
 
  {tab==='Finance'&&canManage&&canTransact&&<Payouts key={`Payouts:${root}`} root={root} owner={isOwner} finance={finance}/>}
  {tab==='Finance'&&business.data?.status!=='approved'?<section className="faji-card"><h2>Financial activity</h2><p>Financial actions are unavailable until this business is verified and approved for listing. The dashboard and setup tools remain available.</p></section>:null}

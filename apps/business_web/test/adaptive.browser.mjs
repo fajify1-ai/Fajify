@@ -201,7 +201,7 @@ async function capture(name) {
 }
 async function load() {
   await page.goto(origin + '/dashboard');
-  if (!count) await wait('Continue business setup');
+  if (!count) await wait('Set up your business');
   if (count) await wait('Active branch');
 }
 async function state(business, branch) {

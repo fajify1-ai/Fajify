@@ -12,14 +12,13 @@ async function main(){
  const browser=await chromium.launch({executablePath:process.env.FAJI_CHROMIUM_PATH??'/usr/bin/chromium',args:['--no-sandbox']});
  const page=await browser.newPage();
  try{
-  const dashboard=()=>page.waitForURL('**/business/dashboard');
-  const workspace=()=>page.getByRole('heading',{name:'Welcome to your Business workspace'}).waitFor();
+  const workspace=()=>page.getByRole('heading',{name:'Set up your business'}).waitFor();
   async function login({email,password}){
    await page.goto(new URL('/business/login',web).href);
    await page.getByLabel('Email address').fill(email);
    await page.getByLabel('Password',{exact:true}).fill(password);
    await page.getByRole('button',{name:'Sign in to Business',exact:true}).click();
-   await dashboard();
+   await page.waitForURL(/\/business\/(dashboard|onboarding)$/);
   }
   async function identity(){
    const me=await page.request.get(new URL('/api/platform/auth/me',web).href);
@@ -48,7 +47,7 @@ async function main(){
    await page.getByLabel('Confirm password').fill(webAccount.password);
    await page.getByLabel(/I agree to the Fajify Terms/).check();
    await page.getByRole('button',{name:'Create account',exact:true}).click();
-   await dashboard();
+   await page.waitForURL('**/business/onboarding');
    await workspace();
    const registered=await identity();
    assert.deepEqual(registered.memberships,[]);

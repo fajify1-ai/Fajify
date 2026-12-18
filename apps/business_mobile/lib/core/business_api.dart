@@ -55,6 +55,9 @@ class BusinessApiClient {
   Future<Object?> post(List<String> segments, [Object? body]) =>
       _request('POST', segments, body);
 
+  Future<Object?> put(List<String> segments, Object body) =>
+      _request('PUT', segments, body);
+
   Future<Object?> patch(List<String> segments, [Object? body]) =>
       _request('PATCH', segments, body);
 
@@ -144,7 +147,8 @@ class BusinessApiClient {
   }
 
   int _authFailureStatus(FajiAuthFailureKind kind) => switch (kind) {
-    FajiAuthFailureKind.invalidSession => 401,
+    FajiAuthFailureKind.invalidSession ||
+    FajiAuthFailureKind.invalidCredentials => 401,
     FajiAuthFailureKind.forbidden => 403,
     FajiAuthFailureKind.rateLimited => 429,
     FajiAuthFailureKind.validation => 400,

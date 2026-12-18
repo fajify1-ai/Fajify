@@ -100,65 +100,86 @@ void main() {
     client.client.close();
   });
 
-  testWidgets(
-    'restored Business session without membership opens the dashboard',
-    (tester) async {
-      final storage = _MemorySessionTokenStorage()
-        ..values[_sessionKey] = 'business-session';
-      final client = MockClient((request) async {
-        if (request.url.path == '/api/auth/get-session') {
-          return http.Response(
-            '{"session":{"id":"session-1"},"user":{"id":"business-user","emailVerified":false}}',
-            200,
-          );
-        }
-        if (request.url.path == '/api/v1/auth/me') {
-          return http.Response(
-            jsonEncode({..._identity('business'), 'memberships': []}),
-            200,
-          );
-        }
-        throw StateError('Unexpected scoped request: ${request.url.path}');
-      });
-      const config = BusinessConfig(
-        useMocks: false,
-        apiBaseUrl: _baseUrl,
-        allowedLiveAuthApiOrigin: 'https://api.example.test',
-      );
-      final auth = FajiAuthClient(
-        baseUrl: _baseUrl,
-        accountType: 'business',
-        tokenStorage: storage,
-        client: client,
-      );
-      final controller = BusinessController(
-        identity: BetterAuthIdentityService(config, client: auth),
-        repository: BusinessApiRepository(
-          BusinessApiClient(
-            config,
-            accessToken: () async => 'business-session',
-            client: client,
-          ),
+  testWidgets('restored Business session opens the saved onboarding step', (
+    tester,
+  ) async {
+    final storage = _MemorySessionTokenStorage()
+      ..values[_sessionKey] = 'business-session';
+    final client = MockClient((request) async {
+      if (request.url.path == '/api/auth/get-session') {
+        return http.Response(
+          '{"session":{"id":"session-1"},"user":{"id":"business-user","emailVerified":false}}',
+          200,
+        );
+      }
+      if (request.url.path == '/api/v1/auth/me') {
+        return http.Response(
+          jsonEncode({..._identity('business'), 'memberships': []}),
+          200,
+        );
+      }
+      if (request.url.path.endsWith('/account/kyc')) {
+        return http.Response('{"data":{"status":"pending"}}', 200);
+      }
+      if (request.url.path.endsWith('/draft/current')) {
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'revision': 4,
+              'data': {
+                'step': 5,
+                'businessName': 'Draft Kitchen',
+                'fields': jsonEncode({'bizAddr': '12 Test Street'}),
+              },
+            },
+          }),
+          200,
+        );
+      }
+      throw StateError('Unexpected scoped request: ${request.url.path}');
+    });
+    const config = BusinessConfig(
+      useMocks: false,
+      apiBaseUrl: _baseUrl,
+      allowedLiveAuthApiOrigin: 'https://api.example.test',
+    );
+    final auth = FajiAuthClient(
+      baseUrl: _baseUrl,
+      accountType: 'business',
+      tokenStorage: storage,
+      client: client,
+    );
+    final controller = BusinessController(
+      identity: BetterAuthIdentityService(config, client: auth),
+      repository: BusinessApiRepository(
+        BusinessApiClient(
+          config,
+          accessToken: () async => 'business-session',
+          client: client,
         ),
-      );
-      await controller.restoreSession();
-      await tester.pumpWidget(
-        BusinessApp(
-          controller: controller,
-          config: config,
-          initialLocation: '/orders',
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Welcome to your Business workspace'), findsOneWidget);
-      expect(controller.account?.subject, 'business-user');
-      expect(controller.hasBusinessScope, isFalse);
-      expect(await controller.advance('foreign-order'), isFalse);
-      await tester.pumpWidget(const SizedBox());
-      controller.dispose();
-      client.close();
-    },
-  );
+      ),
+    );
+    await controller.restoreSession();
+    await tester.pumpWidget(
+      BusinessApp(
+        controller: controller,
+        config: config,
+        initialLocation: '/orders',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Set up your business'), findsOneWidget);
+    expect(find.text('Step 5 of 8 · Business details'), findsOneWidget);
+    expect(find.text('Draft Kitchen'), findsOneWidget);
+    expect(find.text('12 Test Street'), findsOneWidget);
+    expect(find.text('Dashboard'), findsNothing);
+    expect(controller.account?.subject, 'business-user');
+    expect(controller.hasBusinessScope, isFalse);
+    expect(await controller.advance('foreign-order'), isFalse);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+    client.close();
+  });
 
   testWidgets('login refuses an identity returned for another account type', (
     tester,

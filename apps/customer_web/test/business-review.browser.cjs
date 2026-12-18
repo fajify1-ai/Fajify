@@ -98,11 +98,11 @@ async function main(){
   for(const field of ['Password','Confirm password'])await businessPage.getByLabel(field,{exact:true}).fill('Disposable-only-browser-54!');
   await businessPage.getByLabel(/I agree to the Fajify Terms/).check();
   await businessPage.getByRole('button',{name:'Create account',exact:true}).click();
-  await businessPage.waitForURL('**/business/dashboard');
+  await businessPage.waitForURL('**/business/onboarding');
   assert.equal(await businessPage.getByRole('heading',{name:'Account created'}).count(),0);
   await businessPage.reload();
-  await businessPage.getByRole('heading',{name:'Welcome to your Business workspace'}).waitFor();
-  await businessPage.screenshot({path:path.join(out,'business-registration-dashboard.png'),fullPage:true});
+  await businessPage.getByRole('heading',{name:'Set up your business'}).waitFor();
+  await businessPage.screenshot({path:path.join(out,'business-registration-onboarding.png'),fullPage:true});
 
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=','base64');
   await platform(businessPage,web,'business/onboarding/account/kyc/documents',200,'POST',{name:'synthetic-id.png',mime:'image/png',base64:png.toString('base64')});

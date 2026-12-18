@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../core/business_controller.dart';
 import '../shared/business_ui.dart';
@@ -79,6 +80,14 @@ class ServicesPage extends StatelessWidget {
           ],
         ),
       ),
+      if (!controller.isSample &&
+          !controller.canTransact &&
+          controller.canManageBusiness &&
+          controller.selectedBranch != null)
+        OutlinedButton(
+          onPressed: () => context.go('/menu/new'),
+          child: const Text('Prepare a draft service, event or package'),
+        ),
       if (controller.data.services.isEmpty)
         emptyState(
           controller.isSample

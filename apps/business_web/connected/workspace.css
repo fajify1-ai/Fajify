@@ -1016,3 +1016,16 @@
  .onboarding-shell .business-onboarding[data-step="1"] .grid button{padding:12px}
  .onboarding-shell .business-onboarding[data-step="1"] .grid button p:first-child{font-size:23px;margin-bottom:4px}
 }
+
+.first-business-setup {
+  width: min(100%, 720px);
+  margin: auto;
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  padding: clamp(20px, 4vw, 36px);
+}
+.first-business-setup .verification-panel { width: 100%; }
+.first-business-setup h1 { margin: 0; }
+.review-draft-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.onboarding-sign-out { padding: 16px; text-align: center; }

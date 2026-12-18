@@ -11,6 +11,7 @@ import '../core/better_auth_identity_service.dart';
 import '../core/models.dart';
 import '../core/services.dart';
 import '../features/account.dart';
+import '../features/business_onboarding.dart';
 import '../features/dashboard.dart';
 import '../features/menu.dart';
 import '../features/orders.dart';
@@ -93,12 +94,21 @@ GoRouter businessRouter(
           return safeDestination(state.uri.queryParameters['from']);
         }
         if (public || path == '/') {
+          if (controller.needsBusinessSetup) return '/business-setup';
           return safeDestination(state.uri.queryParameters['from']);
         }
         if (!await controller.revalidateBusinessAccess(destination: path)) {
           return controller.session == SessionStatus.signedOut
               ? '/login'
               : '/access-denied';
+        }
+        if (!controller.isSample) {
+          if (controller.needsBusinessSetup && path != '/business-setup') {
+            return '/business-setup';
+          }
+          if (controller.hasBusinessScope && path == '/business-setup') {
+            return '/dashboard';
+          }
         }
         if (!controller.canTransact && path.startsWith('/reservations/')) {
           return '/reservations';
@@ -173,6 +183,19 @@ GoRouter businessRouter(
             ),
           ),
         ),
+      ),
+      page(
+        '/business-setup',
+        (state) => controller.isSample
+            ? BusinessShell(
+                controller: controller,
+                location: state.uri.toString(),
+                child: const BusinessSetupPage(),
+              )
+            : BusinessOnboardingPage(
+                key: ValueKey(controller.account?.subject),
+                controller: controller,
+              ),
       ),
       ShellRoute(
         builder: (context, state, child) => BusinessShell(
@@ -267,23 +290,6 @@ GoRouter businessRouter(
               key: ValueKey(controller.businessId),
               controller: controller,
             ),
-          ),
-          page(
-            '/business-setup',
-            (_) => controller.isSample
-                ? const BusinessSetupPage()
-                : const PageBody(
-                    title: 'Business setup',
-                    subtitle:
-                        'Complete setup on Business Web with this account.',
-                    children: [
-                      Panel(
-                        child: Text(
-                          'Once your business is linked, return to the dashboard and refresh access.',
-                        ),
-                      ),
-                    ],
-                  ),
           ),
           page(
             '/notifications',
@@ -627,7 +633,7 @@ class BusinessShell extends StatelessWidget {
                                           : switch (controller
                                                 .businessApproval) {
                                               'approved' => 'Business approved',
-                                              'pending' => 'Approval pending',
+                                              'pending' => 'Under review',
                                               'rejected' => 'Approval declined',
                                               _ => 'Business setup incomplete',
                                             },

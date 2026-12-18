@@ -49,7 +49,7 @@ async function signup(p,kind,email,name){
  await p.getByLabel('Confirm password',{exact:true}).fill(password);
  await p.locator('[type=checkbox]').check();
  await click(p,'Create account');
- await p.waitForURL(kind==='business'?'**/business/dashboard':'**/customer#home');
+ await p.waitForURL(kind==='business'?'**/business/onboarding':'**/customer#home');
  const identity=await api(p,'auth/me');
  assert.equal(identity.accountType,kind);
  return identity.subject;

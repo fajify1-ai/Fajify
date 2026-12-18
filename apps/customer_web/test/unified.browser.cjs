@@ -82,23 +82,22 @@ const out=process.env.FAJI_BROWSER_EVIDENCE_DIR??path.resolve(__dirname,'../../.
  await page.getByLabel('Confirm password').fill(password);
  await page.getByLabel(/I agree to the Fajify Terms/).check();
  await page.getByRole('button',{name:'Create account',exact:true}).click();
- await page.waitForURL('**/business/dashboard');
+ await page.waitForURL('**/business/onboarding');
  assert.equal(await page.getByRole('heading',{name:'Account created'}).count(),0);
  await page.reload();
- await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();
- await page.getByRole('heading',{name:'Welcome to your Business workspace'}).waitFor();
- await page.getByRole('button',{name:'Continue business setup'}).waitFor();
+ await page.getByRole('heading',{name:'Set up your business',exact:true}).waitFor();
+ assert.equal(await page.getByRole('heading',{name:'Dashboard',exact:true}).count(),0);
  console.log('PASS Business registration keeps approval and membership as separate requirements');
 
  await page.goto(base+'/customer');
- await page.waitForURL('**/business/dashboard');
+ await page.waitForURL('**/business/onboarding');
  await page.goto(base+'/business/dashboard');
  await signOut();
  await page.goto(base+'/business/login');
  await page.getByLabel('Email address').fill(businessEmail);
  await page.getByLabel('Password',{exact:true}).fill(password);
  await page.getByRole('button',{name:'Sign in to Business'}).click();
- await page.waitForURL('**/business/dashboard');
+ await page.waitForURL('**/business/onboarding');
  console.log('PASS Business credentials authenticate in Business and restore its session');
 
  await signOut();
