@@ -204,32 +204,13 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
     }
   }
 
-  Future<Map<String, String>> _file(XFile file, {String? type}) async {
-    if (await file.length() > 5242880) {
-      throw const FormatException('Choose an image up to 5 MB.');
-    }
-    final bytes = await file.readAsBytes();
-    final isPng =
-        bytes.length >= 8 &&
-        bytes.take(8).join(',') == '137,80,78,71,13,10,26,10';
-    final isJpeg =
-        bytes.length >= 8 && bytes.take(3).join(',') == '255,216,255';
-    if (!isPng && !isJpeg) {
-      throw const FormatException('Choose a JPEG or PNG image.');
-    }
-    return {
-      'name': file.name,
-      'mime': isPng ? 'image/png' : 'image/jpeg',
-      'base64': base64Encode(bytes),
-      if (type != null) 'documentType': type,
-    };
-  }
+
 
   Future<void> _verifyAccount() => _run(() async {
     final file = await _picker.pickImage(source: ImageSource.gallery);
     if (file == null || !mounted) return;
     final result = _data(
-      await _api.post([..._kycPath, 'documents'], await _file(file)),
+      await _api.post([..._kycPath, 'documents'], await verificationImage(file)),
     );
     if (mounted) setState(() => _kyc = result['status'] as String);
   });
@@ -275,8 +256,8 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       }
     }
     final payloads = await Future.wait([
-      _file(_document!, type: _field('idType')),
-      for (final photo in _photos) _file(photo, type: 'business_photo'),
+      verificationImage(_document!, type: _field('idType')),
+      for (final photo in _photos) verificationImage(photo, type: 'business_photo'),
     ]);
     if (payloads
         .skip(1)
@@ -549,4 +530,25 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       ),
     ),
   );
+}
+
+Future<Map<String, String>> verificationImage(XFile file, {String? type}) async {
+  if (await file.length() > 5242880) {
+    throw const FormatException('Choose an image up to 5 MB.');
+  }
+  final bytes = await file.readAsBytes();
+  final isPng =
+      bytes.length >= 8 &&
+      bytes.take(8).join(',') == '137,80,78,71,13,10,26,10';
+  final isJpeg =
+      bytes.length >= 8 && bytes.take(3).join(',') == '255,216,255';
+  if (!isPng && !isJpeg) {
+    throw const FormatException('Choose a JPEG or PNG image.');
+  }
+  return {
+    'name': file.name,
+    'mime': isPng ? 'image/png' : 'image/jpeg',
+    'base64': base64Encode(bytes),
+    if (type != null) 'documentType': type,
+  };
 }

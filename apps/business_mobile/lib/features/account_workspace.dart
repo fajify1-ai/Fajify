@@ -1,0 +1,321 @@
+import 'dart:convert';
+
+import 'package:faji_flutter_core/security_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../core/better_auth_identity_service.dart';
+import '../core/business_controller.dart';
+import '../shared/business_ui.dart';
+import 'business_onboarding.dart' show verificationImage;
+import 'merchant_inbox.dart';
+import 'merchant_support.dart';
+
+const _identityPath = ['business', 'onboarding', 'account', 'kyc'];
+
+class AccountWorkspace extends StatelessWidget {
+  const AccountWorkspace({super.key, required this.controller, this.section, this.onThemeChanged});
+  final BusinessController controller;
+  final String? section;
+  final ValueChanged<bool>? onThemeChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final identity = c.identity;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    Widget link(IconData icon, String label, String route) => ListTile(
+      leading: Icon(icon, size: 20), title: Text(label),
+      trailing: const Icon(Icons.chevron_right, size: 18),
+      onTap: () => context.push(route),
+    );
+    Widget group(List<Widget> items) => Panel(
+      padding: const EdgeInsets.symmetric(vertical: 6), child: Column(children: items));
+    Widget back() => Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+      onPressed: () => context.canPop() ? context.pop() : context.go('/profile'),
+      icon: const Icon(Icons.arrow_back, size: 18), label: const Text('My account')));
+
+    if (section == 'support' && c.canManageBusiness) {
+      return MerchantSupport(controller: c, back: back());
+    }
+    if (section == 'personal' || section == 'identity' ||
+        (section == 'venue' && c.canManageBusiness && c.selectedBranchId != null)) {
+      return _Editor(controller: c, section: section!, back: back());
+    }
+    if (section == 'business') {
+      return PageBody(title: 'Business settings', subtitle: c.businessName, children: [
+        back(),
+        group([
+          ListTile(leading: const Icon(Icons.verified_outlined), title: const Text('Business verification'),
+            subtitle: Text(c.businessApproval ?? 'Under review'),
+            trailing: IconButton(tooltip: 'Refresh status', icon: const Icon(Icons.refresh),
+              onPressed: c.busy ? null : () => c.revalidateBusinessAccess(force: true))),
+          if (c.canManageBusiness && c.selectedBranchId != null)
+            link(Icons.storefront_outlined, 'Profile, contact & gallery', '/profile?section=venue'),
+          link(Icons.tune, 'Branch operations', '/operations'),
+          if (c.isBusinessOwner) link(Icons.people_outline, 'Staff & permissions', '/staff'),
+          if (c.canManageBusiness) link(Icons.account_balance_wallet_outlined, 'Earnings', '/earnings'),
+          link(Icons.star_border, 'Services', '/services'),
+        ]),
+        if (c.branches.isNotEmpty) ...[
+          const Text('Branches'),
+          group([for (final branch in c.branches)
+            ListTile(title: Text(branch.name), subtitle: branch.active ? null : const Text('Inactive'),
+              trailing: branch.id == c.selectedBranchId ? const Icon(Icons.check, color: brand) : null,
+              enabled: !c.busy && branch.active,
+              onTap: () => c.selectBranch(branch.id))]),
+        ],
+      ]);
+    }
+    return PageBody(title: 'My account', subtitle: c.businessName, children: [
+      const Text('PERSONAL SETTINGS'),
+      group([
+        link(Icons.person_outline, 'Personal profile', '/profile?section=personal'),
+        link(Icons.verified_user_outlined, 'Identity verification', '/profile?section=identity'),
+        if (identity is BetterAuthIdentityService)
+          ListTile(leading: const Icon(Icons.lock_outline, size: 20),
+            title: const Text('Account security'), trailing: const Icon(Icons.chevron_right, size: 18),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => FajiSecurityScreen(client: identity.client)))),
+        if (c.canManageBusiness) link(Icons.headset_mic_outlined, 'Help & Support', '/profile?section=support'),
+      ]),
+      group([link(Icons.settings_outlined, 'Business settings', '/profile?section=business'),
+        link(Icons.notifications_none, 'Notifications', '/notifications')]),
+      const Text('APPEARANCE'),
+      Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('App appearance'),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, children: [
+          for (final mode in [true, false])
+            ChoiceChip(showCheckmark: false,
+              avatar: Icon(mode ? Icons.dark_mode_outlined : Icons.light_mode_outlined, size: 16),
+              label: Text(mode ? 'Dark mode' : 'Light mode'), selected: mode == dark,
+              onSelected: onThemeChanged == null ? null : (_) => onThemeChanged!(mode)),
+        ]),
+      ])),
+      group([const ListTile(leading: Icon(Icons.language), title: Text('Language'), trailing: Text('English'))]),
+      Center(child: TextButton(onPressed: c.logout, child: const Text('Sign out'))),
+    ]);
+  }
+}
+
+class _Editor extends StatefulWidget {
+  const _Editor({required this.controller, required this.section, required this.back});
+  final BusinessController controller;
+  final String section;
+  final Widget back;
+  @override
+  State<_Editor> createState() => _EditorState();
+}
+
+class _EditorState extends State<_Editor> {
+  final fields = <String, TextEditingController>{};
+  DataRowMap? data;
+  String? error;
+  bool busy = false;
+  BusinessController get c => widget.controller;
+  late final scope = (c.account?.subject, c.businessId, c.selectedBranchId);
+  bool get current => mounted && scope == (c.account?.subject, c.businessId, c.selectedBranchId);
+  List<String> get path => ['businesses', scope.$2, 'branches', scope.$3!, 'presentation'];
+
+  @override
+  void initState() {
+    super.initState();
+    run(load);
+  }
+
+  @override
+  void dispose() {
+    for (final field in fields.values) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> run(Future<void> Function() action, {bool save = false}) async {
+    if (busy || !current) return;
+    setState(() { busy = true; error = null; });
+    try {
+      await action();
+      if (save && current && mounted) feedback(context, true);
+    } on FormatException catch (e) {
+      error = e.message;
+    } catch (_) {
+      error = save ? 'Could not save changes. Check the details and retry.' : 'Could not load details.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> load() async {
+    switch (widget.section) {
+      case 'personal':
+        final client = (c.identity as BetterAuthIdentityService).client;
+        final session = await client.session();
+        if (session?['user'] is! DataRowMap) throw const FormatException('Sign in again to view your profile.');
+        data = session!['user'] as DataRowMap;
+      case 'identity':
+        data = journeyData(await merchantApi(c).get(_identityPath));
+      default:
+        data = await merchantApi(c).get(path) as DataRowMap;
+    }
+  }
+
+  String read(String key) => fields[key]?.text.trim() ?? '';
+  Widget field(String key, String label, int max, {int lines = 1}) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: TextField(
+      controller: fields.putIfAbsent(key, () => TextEditingController(text: data?[key]?.toString() ?? '')),
+      enabled: !busy, maxLength: max, maxLines: lines,
+      decoration: InputDecoration(labelText: label, counterText: '', filled: true,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+    ),
+  );
+
+  Future<void> saveName() async {
+    final name = read('name');
+    if (name.length < 2) throw const FormatException('Enter your full name.');
+    final result = await (c.identity as BetterAuthIdentityService).client.request(
+      '/api/auth/update-user', method: 'POST', body: {'name': name}, requireCurrentSession: true);
+    if (result?['status'] != true) throw const FormatException('Name change was not confirmed.');
+    data = {...?data, 'name': name};
+  }
+
+  Future<void> uploadId() async {
+    final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (file == null || !current || !mounted) return;
+    final yes = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+      title: const Text('Submit government ID?'), content: Text(file.name),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Submit')),
+      ]));
+    if (!current || yes != true) return;
+    final body = await verificationImage(file);
+    if (!current) return;
+    data = journeyData(await merchantApi(c).post([..._identityPath, 'documents'], body));
+    await load();
+  }
+
+  Future<void> patch(DataRowMap input) async {
+    if (!current || !c.canManageBusiness) return;
+    data = await merchantApi(c).patch(path, input) as DataRowMap;
+  }
+
+  Future<void> profile() async {
+    final year = int.tryParse(read('established_year'));
+    if (read('established_year').isNotEmpty &&
+        (year == null || year < 1000 || year > DateTime.now().year)) {
+      throw const FormatException('Enter a valid year.');
+    }
+    await patch({'section': 'profile', 'value': read('summary'), if (year != null) 'year': year});
+  }
+
+  Future<void> contact() async {
+    final phone = read('public_phone');
+    final email = read('public_email');
+    final handle = read('instagram').replaceFirst(RegExp('^@'), '');
+    if (phone.isNotEmpty && !RegExp(r'^[+()0-9 -]{7,40}$').hasMatch(phone)) {
+      throw const FormatException('Check the public phone number.');
+    }
+    if (email.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      throw const FormatException('Check the public email.');
+    }
+    if (!RegExp(r'^[a-zA-Z0-9_.]{0,30}$').hasMatch(handle)) {
+      throw const FormatException('Check the Instagram username.');
+    }
+    await patch({'section': 'contact', 'value': phone, 'email': email, 'instagram': handle});
+  }
+
+  Future<void> photo(String slot, bool remove) async {
+    var value = '';
+    if (remove) {
+      final yes = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+        title: const Text('Remove this photo?'), actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Remove')),
+        ]));
+      if (yes != true) return;
+    } else {
+      final file = await ImagePicker().pickImage(source: ImageSource.gallery,
+        maxWidth: 360, maxHeight: 320, imageQuality: 60);
+      if (file == null || !current) return;
+      if (await file.length() > 32982) throw const FormatException('Choose a smaller JPEG photo.');
+      value = 'data:image/jpeg;base64,${base64Encode(await file.readAsBytes())}';
+      if (!value.startsWith('data:image/jpeg;base64,/9j/')) {
+        throw const FormatException('Choose a JPEG photo.');
+      }
+    }
+    await patch({'section': slot, 'value': value});
+  }
+
+  Widget button(String title, Future<void> Function() action) => FilledButton(
+    onPressed: busy ? null : () => run(action, save: true), child: Text(title));
+
+  Widget gallery(String slot, String title) {
+    final value = data?['brand_images']?[slot];
+    Image? image;
+    if (value is String && value.startsWith('data:image/jpeg;base64,')) {
+      try {
+        image = Image.memory(base64Decode(value.split(',').last), width: 44, height: 44, fit: BoxFit.cover,
+          errorBuilder: (_, error, stack) => const Icon(Icons.broken_image_outlined));
+      } on FormatException {
+        image = null;
+      }
+    }
+    return ListTile(contentPadding: EdgeInsets.zero, leading: image ?? const Icon(Icons.image_outlined),
+      title: Text(title), onTap: busy ? null : () => run(() => photo(slot, false)),
+      trailing: value == null ? const Icon(Icons.add) : IconButton(tooltip: 'Remove $title',
+        onPressed: busy ? null : () => run(() => photo(slot, true)), icon: const Icon(Icons.delete_outline)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final info = data;
+    final section = widget.section;
+    return PageBody(title: switch (section) {
+      'identity' => 'Identity verification', 'personal' => 'Personal profile', _ => 'Business profile',
+    }, subtitle: section == 'venue' ? c.businessName : '', children: [
+      widget.back,
+      if (busy) const LinearProgressIndicator(),
+      if (error != null) Text(error!, style: const TextStyle(color: amber)),
+      if (info == null && !busy)
+        OutlinedButton(onPressed: () => run(load), child: const Text('Retry')),
+      if (info != null && section == 'personal') ...[
+        Text(info['email']?.toString() ?? ''),
+        field('name', 'Full name', 100),
+        button('Save changes', saveName),
+      ],
+      if (info != null && section == 'identity') ...[
+        Panel(child: Text('Status · ${info['status']}')),
+        if (info['rejection_reason'] != null) Text(info['rejection_reason'].toString()),
+        if (info['documents'] is List)
+          for (final document in info['documents'] as List)
+            ListTile(leading: const Icon(Icons.description_outlined), title: Text('${document['name']}')),
+        if (['unverified', 'rejected'].contains(info['status']))
+          FilledButton(onPressed: busy ? null : () => run(uploadId), child: const Text('Upload government ID')),
+        OutlinedButton(onPressed: busy ? null : () => run(load), child: const Text('Refresh')),
+      ],
+      if (info != null && section == 'venue') ...[
+        Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${info['display_name'] ?? c.businessName}'),
+          Text('${info['address'] ?? ''}'),
+          Text(info['verified'] == true ? 'Verified location' : 'Location verification pending'),
+        ])),
+        field('summary', 'Business description', 2000, lines: 4),
+        field('established_year', 'Year established', 4),
+        button('Save profile', profile),
+        const Divider(),
+        field('public_phone', 'Public phone', 40),
+        field('public_email', 'Public email', 254),
+        field('instagram', 'Instagram', 31),
+        button('Save contact', contact),
+        Panel(child: Column(children: [
+          gallery('logo', 'Logo'), gallery('cover', 'Cover'),
+          for (var i = 1; i <= 6; i++) gallery('photo$i', 'Photo $i'),
+        ])),
+      ],
+    ]);
+  }
+}

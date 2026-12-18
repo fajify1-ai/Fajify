@@ -1,5 +1,6 @@
 import 'package:faji_flutter_core/security_screen.dart';
 import 'dart:async';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -280,10 +281,13 @@ GoRouter businessRouter(
           ),
           page(
             '/profile',
-            (_) => ProfilePage(
-              key: ValueKey(controller.businessId),
-              controller: controller,
-            ),
+          (state) => ProfilePage(
+            key: ValueKey((controller.account?.subject, controller.businessId,
+                controller.selectedBranchId, controller.membershipRole, state.uri.query)),
+            controller: controller,
+            section: state.uri.queryParameters['section'],
+            onThemeChanged: onThemeChanged,
+          ),
           ),
           page(
             '/notifications',
@@ -334,9 +338,39 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
     initialLocation: widget.initialLocation,
     embedded: widget.embedded,
     onExit: widget.onExit == null ? null : _exit,
+    onThemeChanged: _setTheme,
   );
   final _heroes = MaterialApp.createMaterialHeroController();
   bool _leaving = false;
+  ThemeMode _theme = businessThemeMode;
+  bool _chosen = false;
+  static const _storage = FlutterSecureStorage();
+  static const _themeKey = 'fajify_business_theme';
+  Future<void> _pending = Future.value();
+
+  Future<void> _restoreTheme() async {
+    try {
+      final saved = await _storage.read(key: _themeKey);
+      if (mounted && !_chosen && saved == 'light') {
+        setState(() => _theme = ThemeMode.light);
+      }
+    } on Exception {
+      // Retain the app default when device storage is unavailable.
+    }
+  }
+
+  void _setTheme(bool dark) {
+    _chosen = true;
+    final mode = dark ? ThemeMode.dark : ThemeMode.light;
+    setState(() => _theme = mode);
+    _pending = _pending.then((_) async {
+      try {
+        await _storage.write(key: _themeKey, value: mode.name);
+      } on Exception {
+        // The selection still applies to this session.
+      }
+    });
+  }
 
   BusinessController _createController() {
     if (widget.config.useMocks) {
@@ -361,6 +395,7 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (widget.config.problem == null) {
+      if (!controller.isSample) unawaited(_restoreTheme());
       unawaited(controller.restoreSession());
     }
   }
@@ -451,10 +486,11 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
         onPopInvokedWithResult: (didPop, result) {
           if (!didPop) _back();
         },
-        child: Theme(
+        child: AnimatedTheme(
+          duration: const Duration(milliseconds: 450),
           data: businessTheme(
             fontPackage: 'faji_business',
-            darkMode: businessThemeMode == ThemeMode.dark,
+            darkMode: _theme == ThemeMode.dark,
           ),
           child: ScaffoldMessenger(
             child: HeroControllerScope(
@@ -475,7 +511,7 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
       return MaterialApp(
         theme: businessTheme(),
         darkTheme: businessTheme(darkMode: true),
-        themeMode: businessThemeMode,
+        themeMode: _theme,
         home: errorPage,
       );
     }
@@ -484,7 +520,8 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
       debugShowCheckedModeBanner: false,
       theme: businessTheme(),
       darkTheme: businessTheme(darkMode: true),
-      themeMode: businessThemeMode,
+      themeMode: _theme,
+      themeAnimationDuration: const Duration(milliseconds: 450),
       routerConfig: router,
     );
   }

@@ -1,4 +1,4 @@
-import 'package:faji_flutter_core/security_screen.dart';
+import 'account_workspace.dart';
 import '../core/better_auth_identity_service.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -387,7 +387,9 @@ class EarningsPage extends StatelessWidget {
 }
 
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key, required this.controller});
+  const ProfilePage({super.key, required this.controller, this.section, this.onThemeChanged});
+  final String? section;
+  final ValueChanged<bool>? onThemeChanged;
   final BusinessController controller;
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -412,35 +414,8 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     final controller = widget.controller;
     if (!controller.isSample) {
-      return PageBody(
-        title: 'My account',
-        subtitle: controller.businessName,
-        children: [
-          if (controller.identity is BetterAuthIdentityService)
-            TextButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => FajiSecurityScreen(
-                    client: (controller.identity as BetterAuthIdentityService)
-                        .client,
-                  ),
-                ),
-              ),
-              child: const Text('Account security'),
-            ),
-          Panel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Membership role: ${controller.membershipRole ?? 'unavailable'}'),
-              ],
-            ),
-          ),
-          Center(
-            child: TextButton(onPressed: controller.logout, child: const Text('Sign out')),
-          ),
-        ],
-      );
+      return AccountWorkspace(controller: controller, section: widget.section,
+        onThemeChanged: widget.onThemeChanged);
     }
     return PageBody(
       title: 'Profile & settings',
