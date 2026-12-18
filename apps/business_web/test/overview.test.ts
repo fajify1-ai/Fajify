@@ -12,20 +12,20 @@ test('business dashboard shows real operational values without invented trends o
   overview:resource({branches:1,catalogue_items:3,reservations:4,orders:5,fulfilled_order_total_minor:'14500000'}),
   finance:resource({payableMinor:'320000',recoveryDebtMinor:'0'}),
   businessStatus:'approved',businessStatusLoading:false,
-  slots:resource([{id:'slot-1',active:true,capacity:12,reserved:8,ends_at:new Date(Date.now()+3600000).toISOString()}]),
+  slots:resource([{id:'slot-1',active:true,starts_at:new Date().toISOString(),capacity:12,reserved:8,ends_at:new Date(Date.now()+3600000).toISOString()}]),
   reservations:resource([{id:'reservation-1',status:'confirmed',guests:4,created_at:'2026-11-22T09:00:00.000Z'}]),
   orders:resource([{id:'order-1',status:'preparing',total_minor:'25000',currency:'NGN'}]),
   onTab(){},
  }));
- assert.match(html,/Fulfilled order value/);
- assert.match(html,/₦145,000/);
+ assert.match(html,/Today’s revenue/);
+ assert.doesNotMatch(html,/₦145,000/);
  assert.match(html,/₦3,200/);
- assert.match(html,/Scheduled capacity/);
+ assert.match(html,/Today’s capacity/);
  assert.match(html,/8 \/ 12/);
  assert.match(html,/67% booked/);
  assert.match(html,/1 confirmed reservation/);
  assert.match(html,/1 active order/);
- assert.match(html,/Recent reservations/);
+ assert.match(html,/Upcoming/);
  assert.match(html,/Orders in progress/);
  assert.match(html,/Customer rating<\/p><strong>—<\/strong>/);
  assert.match(html,/Requires at least five recent reviews/);
@@ -44,9 +44,9 @@ test('business dashboard empty states do not present unavailable data as zeroed 
   orders:resource([]),
   onTab(){},
  }));
- assert.match(html,/No active capacity is scheduled for this branch/);
+ assert.match(html,/No seatings scheduled today/);
  assert.match(html,/You’re all caught up/);
- assert.match(html,/No confirmed reservations for this branch yet/);
+ assert.match(html,/No upcoming bookings for this branch/);
  assert.match(html,/No active orders for this branch right now/);
 });
 
@@ -56,7 +56,7 @@ test('recent reservations and orders are sorted newest-first and capacity stays 
   overview:resource({branches:1,catalogue_items:0,reservations:2,orders:2,fulfilled_order_total_minor:'0'}),
   finance:resource({payableMinor:'0',recoveryDebtMinor:'0'}),
   businessStatus:'approved',businessStatusLoading:false,
-  slots:resource([{id:'slot-1',active:true,capacity:4,reserved:6,ends_at:new Date(Date.now()+3600000).toISOString()}]),
+  slots:resource([{id:'slot-1',active:true,starts_at:new Date().toISOString(),capacity:4,reserved:6,ends_at:new Date(Date.now()+3600000).toISOString()}]),
   reservations:resource([
    {id:'older-reservation',status:'confirmed',created_at:'2026-11-20T09:00:00.000Z'},
    {id:'newer-reservation',status:'confirmed',created_at:'2026-11-27T09:00:00.000Z'},
@@ -82,4 +82,22 @@ test('unapproved businesses see one clear finance restriction instead of generic
  }));
  assert.equal((html.match(/Financial balances become available after your business is approved/g)??[]).length,1);
  assert.doesNotMatch(html,/Your account does not have permission|Try again/);
+});
+
+test('dashboard uses Lagos collections and orders bookings by arrival, excluding future capacity',()=>{
+ const resource=<T,>(data:T)=>({data,loading:false,error:'',reload(){}});
+ const now=Date.now();
+ const date=new Date(now+3600000).toISOString().slice(0,10);
+ const slots=[26,25].map(hours=>({id:String(hours),active:true,capacity:12,reserved:2,starts_at:new Date(now+hours*3600000).toISOString(),ends_at:new Date(now+(hours+1)*3600000).toISOString()}));
+ const html=renderToStaticMarkup(React.createElement(Overview,{
+  owner:true,overview:resource({branches:1,catalogue_items:0,reservations:2,orders:0,fulfilled_order_total_minor:'0',collections_available:true,daily_collections:[{date,amount_minor:'1234500'}]}),
+  finance:resource({payableMinor:'0',recoveryDebtMinor:'0'}),
+  businessStatus:'approved',businessStatusLoading:false,slots:resource(slots),
+  reservations:resource(slots.map(slot=>({id:slot.id,availability_id:slot.id,guest_name:'Guest '+slot.id,status:'confirmed'}))),
+  orders:resource([]),onTab(){},
+ }));
+ assert.match(html,/₦12,345/);
+ assert.match(html,/Withdraw/);
+ assert.match(html,/No seatings scheduled today/);
+ assert.match(html,/Guest 25[\s\S]*Guest 26/);
 });

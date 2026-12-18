@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { platform, useResource } from '@faji/web-ui/client';
-import { LocationPicker, type Coordinates } from '@faji/web-ui/location';
+import { LocationPicker, type BusinessPlace } from '@faji/web-ui/location';
 import type { MerchantRow } from '@faji/web-ui/types';
 import { BranchLocation } from './BranchLocation';
 
@@ -30,11 +30,10 @@ function ContactEmailField({label,initial}:{label:string;initial?:string}) {
   {error&&<p id={description} role="alert">{error}</p>}</>;
 }
 export function BranchEditor({ root, refresh }: Props) {
-  const [point, setPoint] = useState<Coordinates | null>(null),
+  const [point, setPoint] = useState<BusinessPlace | null>(null),
     [pending, setPending] = useState(false);
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [address, setAddress] = useState('');
+    [error, setError] = useState('');
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !point || pending) return;
@@ -42,7 +41,7 @@ export function BranchEditor({ root, refresh }: Props) {
     setError('');
     const values = Object.fromEntries(new FormData(event.currentTarget));
     try {
-      await platform(root + '/branches/located', { ...values, ...point });
+      await platform(root + '/branches/located', { ...values, ...point, landmark: '' });
       refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Branch could not be saved.');
@@ -61,36 +60,11 @@ export function BranchEditor({ root, refresh }: Props) {
         <input name="name" required minLength={2} maxLength={120} />
       </label>
       <ContactEmailField label="Contact email" />
-      <label>
-        Address
-        <input
-          name="address"
-          required
-          maxLength={1000}
-          value={address}
-          onChange={(e) => setAddress(e.target.value)}
-        />
-      </label>
-      <div className="branch-fields">
-        <label>
-          City
-          <input required name="city" maxLength={120} />
-        </label>
-        <label>
-          LGA / Area
-          <input required name="area" maxLength={120} />
-        </label>
-      </div>
-      <label>
-        Closest landmark
-        <input name="landmark" maxLength={300} />
-      </label>
       <LocationPicker
-        address={address}
+        address={point?.address}
         value={point}
         onPending={setPending}
-        onChange={setPoint}
-        onAddress={setAddress}
+        onConfirm={setPoint}
         lookup={(input) =>
           platform('business/onboarding/location-search', input)
         }

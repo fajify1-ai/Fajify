@@ -28,6 +28,7 @@ const next: Record<string, [string, string]> = {
   ready: ['fulfilled', 'Complete'],
 };
 type Order = MerchantRow & {
+  walk_in_name?:string|null;
   delivery?:boolean;delivery_address?:string;
   payment_state?:string|null;
   pickup_required?: boolean;
@@ -54,6 +55,7 @@ function OrderCard({
     status = order.status ?? '',
     action = canTransact ? next[status] : undefined;
   const title = order.items?.map((i) => i.name).join(' + ') || 'Order';
+  const minutes = Math.max(0, Math.floor((Date.now()-Date.parse(order.created_at??''))/60000));
   const date = order.created_at
     ? new Intl.DateTimeFormat('en-NG', {
         timeZone: 'Africa/Lagos',
@@ -85,17 +87,17 @@ function OrderCard({
       <div className="order-heading">
         <div>
           <h2>{title}</h2>
-          <p>{date}</p>
-          <small>ORD #{order.id}</small>
+          <p>{order.walk_in_name && order.walk_in_name+' · '}<time dateTime={order.created_at} title={date}>{minutes<1?'Just now':minutes<60?minutes+' min ago':minutes<1440?Math.floor(minutes/60)+' hr ago':date}</time></p>
+          <small>ORD#{order.id.slice(0,12)}</small>
         </div>
         <span className="order-status">{labels[status] ?? 'Unknown'}</span>
       </div>
       {order.delivery&&<p><strong>Branch delivery</strong> {order.delivery_address}</p>}
-      <p>{paymentLabel(order)}</p>
+      {['failed','pending','cancelled'].includes(order.payment_state??'')&&<p>{paymentLabel(order)}</p>}
       <div className="order-footer">
         <strong>
           {order.total_minor != null
-            ? money(order.total_minor, order.currency)
+            ? money(order.total_minor, order.currency).replace(/\.00$/, '')
             : 'Amount unavailable'}
         </strong>
         <div className="order-actions">
@@ -128,6 +130,7 @@ function OrderCard({
       </div>
       {open && (
         <div className="order-details">
+          <p>{paymentLabel(order)}</p>
           <p>Order reference: {order.id}</p>
           <p>Placed: {date}</p>
           {order.items?.length ? (
@@ -233,8 +236,8 @@ export default function OrdersView({
       >
         <svg
           viewBox="0 0 24 24"
-          width="24"
-          height="24"
+          width="14"
+          height="14"
           fill="none"
           stroke="currentColor"
           strokeWidth="2"
@@ -243,9 +246,9 @@ export default function OrdersView({
           <rect x="3" y="3" width="6" height="6" />
           <rect x="15" y="3" width="6" height="6" />
           <rect x="3" y="15" width="6" height="6" />
-          <path d="M15 15h3v3h3v3m-6 0v-3" />
+          <path d="M15 21v-6h6v6" />
         </svg>
-        Verify order recipient
+        Scan QR to Verify Order Recipient
       </button>
       <div ref={panel} hidden={verify === null && !receipt}>
         {receipt && (
@@ -287,7 +290,7 @@ export default function OrdersView({
               <button
                 key={name}
                 aria-pressed={filter === name}
-                onClick={() => setFilter(name)}
+                onClick={event => {setFilter(name);event.currentTarget.scrollIntoView({block:'nearest',inline:'nearest'});}}
               >
                 {name} {rows.filter((row) => matches(row, states)).length}
               </button>

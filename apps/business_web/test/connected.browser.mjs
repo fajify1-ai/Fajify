@@ -4,6 +4,9 @@ import {mkdir,writeFile} from 'node:fs/promises';
 const base=process.env.BUSINESS_WEB_TEST_URL??'https://localhost:3443';
 const output=process.env.WEB_EVIDENCE_DIR??'../../docs/engineering/evidence/customer-business-web';await mkdir(output,{recursive:true});
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'/usr/bin/chromium',args:['--no-sandbox']});const context=await browser.newContext({ignoreHTTPSErrors:true});const page=await context.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));
+await page.route('**/api/platform/business/onboarding/location-search', route=>route.fulfill({json:[
+ {address:'Lekki, Lagos',city:'Lagos',area:'Lekki',latitude:6.52,longitude:3.34},
+]}));
 try{
  const email=process.env.BUSINESS_TEST_EMAIL??`business-web-${Date.now()}@example.test`,password=process.env.BUSINESS_TEST_PASSWORD??'Disposable-test-browser-2026!';
  await page.goto(base+(process.env.BUSINESS_TEST_EMAIL?'/login':'/register'));
@@ -15,8 +18,14 @@ try{
    if(step===2)await page.getByRole('button',{name:'Table / Seat Reservations',exact:true}).click();
    if(step===3)await page.getByRole('button',{name:/Small/}).click();
    if(step===4){await page.getByLabel('Full Name',{exact:true}).fill('Verification Merchant');await page.getByLabel('Email Address',{exact:true}).fill(email);await page.getByLabel('Phone Number',{exact:true}).fill('+2348012345678');}
-   if(step===5){await page.getByLabel('Business Name',{exact:true}).fill('Disposable Browser Bistro');await page.getByLabel('Business Address',{exact:true}).fill('Local test address');}
-   if(step===7)await page.getByLabel('LGA / Area',{exact:true}).fill('Lagos');
+   if(step===5){await page.getByLabel('Business Name',{exact:true}).fill('Disposable Browser Bistro');}
+   if(step===7){
+    const picker=page.getByRole('region',{name:'Select business location'});
+    await picker.getByLabel('Find my business').fill('Lekki');
+    await picker.getByRole('button',{name:'Search',exact:true}).click();
+    await picker.getByRole('button',{name:'Lekki, Lagos',exact:true}).click();
+    await picker.getByRole('button',{name:'Confirm business location',exact:true}).click();
+   }
    if([1,6,8].includes(step))await page.screenshot({path:`${output}/business-onboarding-step-${step}.png`,fullPage:true});
    if(step<8)await page.getByRole('button',{name:/Continue/}).click();
   }
@@ -29,16 +38,15 @@ try{
   await page.getByRole('button',{name:'Business Management',exact:true}).click();await page.getByRole('button',{name:/^Options for /}).first().click();await page.getByRole('button',{name:'Manage branches',exact:true}).click();
   await page.getByText('+ Add branch',{exact:true}).click();
   for (const [label,value] of Object.entries({
-    'Branch name':'Lekki','Address':'Lekki, Lagos','Contact email':email,
-    'City':'Lagos','LGA / Area':'Lekki'
+    'Branch name':'Lekki','Contact email':email
   })) await page.getByLabel(label,{exact:true}).fill(value);
-  await page.getByText('Enter coordinates',{exact:true}).click();
-  await page.getByLabel('Latitude').fill('6.52');
-  await page.getByLabel('Longitude').fill('3.34');
-  await page.getByText('Use coordinates',{exact:true}).click();
+  const picker=page.getByRole('region',{name:'Select business location'});
+  await picker.getByLabel('Find my business').fill('Lekki');
+  await picker.getByRole('button',{name:'Search',exact:true}).click();
+  await picker.getByRole('button',{name:'Lekki, Lagos',exact:true}).click();
   const create=page.getByText('Create branch and submit location',{exact:true});
   assert.ok(await create.isDisabled());
-  await page.getByText('Confirm location',{exact:true}).click();
+  await picker.getByRole('button',{name:'Confirm business location',exact:true}).click();
   await create.click();
   await page.getByRole('heading',{name:'Lekki',exact:true}).first().waitFor();
   await page.getByRole('button',{name:'Menu',exact:true}).click();

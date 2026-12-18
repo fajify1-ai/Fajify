@@ -45,7 +45,7 @@ class DashboardPage extends StatelessWidget {
             child: Text(
               controller.businessApproval == 'rejected'
                   ? 'Business approval was declined. Review your setup on Business Web. Transactions remain restricted.'
-                  : 'Business approval is pending. Setup tools are available. Transactions remain restricted.',
+                  : 'Business under review. You can prepare your menu and services. Publishing and transactions are available after approval.',
             ),
           )
         : null;

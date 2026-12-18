@@ -15,6 +15,9 @@ type Reservation = MerchantRow & {
   guest_name?: string | null;
   paid?: boolean;
 };
+function Chevron({direction='right'}:{direction?:'left'|'right'|'down'}) {
+  return <svg aria-hidden="true" className={'booking-chevron '+direction} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m9 5 7 7-7 7"/></svg>;
+}
 const zone = 'Africa/Lagos';
 const dateKey = (date: string | Date) => {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -33,6 +36,7 @@ const format = (date: string, options: Intl.DateTimeFormatOptions) =>
   );
 const statuses = [
   'All',
+  'pending',
   'confirmed',
   'checked_in',
   'missed_order',
@@ -91,7 +95,7 @@ export default function ReservationsView({
   const dayRows = (day: string) => days.get(day) ?? [];
   const capacity = (day: string) =>
     totals.get(day) ?? { total: 0, reserved: 0, known: false };
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const { reload: reloadRows } = reservations,
     { reload: reloadSlots } = slots;
   useEffect(() => {
@@ -119,7 +123,7 @@ export default function ReservationsView({
       .slice(0, 7);
     setMonth(next);
     setSelected(next === today.slice(0, 7) ? today : next + '-01');
-    setExpanded(true);
+    setExpanded(false);
   };
   const refresh = () => {
     reservations.reload();
@@ -167,7 +171,7 @@ export default function ReservationsView({
             <small>Time</small>
             <strong>
               {slot?.starts_at
-                ? format(slot.starts_at, { hour: '2-digit', minute: '2-digit' })
+                ? format(slot.starts_at, { hour: '2-digit', minute: '2-digit', hour12:true })
                 : '—'}
             </strong>
           </div>
@@ -177,6 +181,7 @@ export default function ReservationsView({
           </div>
         </div>
         <div className="reservation-actions">
+          {row.total_minor && /^\d+$/.test(row.total_minor) && <strong>{new Intl.NumberFormat('en-NG',{style:'currency',currency:row.currency||'NGN',minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(row.total_minor)/100)}</strong>}
           {(status === 'confirmed'
             ? ended ? ['missed_order'] : (row.paid ? ['checked_in'] : ['cancelled', 'checked_in'])
             : status === 'checked_in'
@@ -231,7 +236,7 @@ export default function ReservationsView({
               {dayRows(day).length === 1 ? 'booking' : 'bookings'}
             </p>
           </div>
-          <span>Seats across all times</span>
+          <span>Guest capacity</span>
         </div>
         {c.known ? (
           <>
@@ -252,18 +257,18 @@ export default function ReservationsView({
             <div className="reservation-details">
               {[
                 [c.total, 'Capacity'],
-                [c.reserved, 'Booked or held'],
+                [c.reserved, 'Reserved'],
                 [Math.max(0, c.total - c.reserved), 'Remaining'],
               ].map(([value, label]) => (
                 <div key={label}>
                   <strong>{value}</strong>
-                  <small>{label}</small>
+                  <small title={label==='Reserved'?'Includes temporary holds':undefined}>{label}</small>
                 </div>
               ))}
             </div>
           </>
         ) : (
-          <p>No active capacity scheduled for this day.</p>
+          <p>No seatings scheduled for this date.</p>
         )}
       </section>
     );
@@ -284,14 +289,14 @@ export default function ReservationsView({
             stroke="currentColor"
             strokeWidth="2"
           >
-            <path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 14v4h3v3m3-7v3m-7 4h1" />
+            <path strokeLinejoin="round" d="M3 3h5v5H3zM16 3h5v5h-5zM3 16h5v5H3zM16 21v-5h5v5" />
           </svg>
         </span>
         <span>
-          <strong>Verify guest ticket</strong>
-          <small>Scan a QR code or enter a ticket ID · Check-in opens 30 minutes before the visit</small>
+          <strong>Scan Guest QR — Check-in</strong>
+          <small>Verify ticket before entry</small>
         </span>
-        <span aria-hidden="true">›</span>
+        <span aria-hidden="true"><Chevron/></span>
       </button>
       <div
         className="reservation-tabs"
@@ -326,7 +331,7 @@ export default function ReservationsView({
                         aria-label="Previous month"
                         onClick={() => move(-1)}
                       >
-                        ‹
+                        <Chevron direction="left"/>
                       </button>
                       <div>
                         <h2 aria-live="polite">
@@ -335,10 +340,10 @@ export default function ReservationsView({
                             year: 'numeric',
                           })}
                         </h2>
-                        <p>Select a date · Lagos time</p>
+                        <p>Tap a day to see reservations</p>
                       </div>
                       <button aria-label="Next month" onClick={() => move(1)}>
-                        ›
+                        <Chevron/>
                       </button>
                     </div>
                     <div className="reservation-calendar">
@@ -385,7 +390,7 @@ export default function ReservationsView({
                             className={count ? 'has-bookings' : ''}
                             onClick={() => {
                               setSelected(day);
-                              setExpanded(true);
+                              setExpanded(false);
                             }}
                           >
                             <strong>{i + 1}</strong>
@@ -413,7 +418,7 @@ export default function ReservationsView({
                         const clock={hour:'2-digit',minute:'2-digit'} as const;
                         return <div className="seating" key={s.id}>
                           <div><strong>{format(s.starts_at!,clock)}{s.ends_at?' – '+format(s.ends_at,clock):''}</strong>
-                           <p>{item?.name} · {s.active?Number(s.capacity)-Number(s.reserved)+' of '+s.capacity+' left':'Closed'}</p>
+                           <p>{item?.name} · {s.active?Math.max(0,Number(s.capacity)-Number(s.reserved))+' of '+s.capacity+' left':'Closed'}</p>
                           </div>
                           {canManage&&(s as MerchantRow & {in_schedule?:boolean}).in_schedule!==false&&
                            <Action label={s.active?'Close':'Reopen'} run={()=>platform(branch+'/availability/'+s.id,{active:!s.active},'PATCH')} onSuccess={reloadSlots}/>}
@@ -428,6 +433,7 @@ export default function ReservationsView({
                           aria-controls="day-bookings"
                           onClick={() => setExpanded(!expanded)}
                         >
+                          <Chevron direction="down"/>
                           {expanded ? 'Hide' : 'View'}{' '}
                           {dayRows(selected).length}{' '}
                           {dayRows(selected).length === 1
@@ -436,7 +442,7 @@ export default function ReservationsView({
                           <small>Guest details and actions</small>
                         </button>
                         <div id="day-bookings" hidden={!expanded}>
-                          {expanded && dayRows(selected).map(card)}
+                          {dayRows(selected).map(card)}
                         </div>
                       </>
                     ) : (
@@ -464,7 +470,7 @@ export default function ReservationsView({
                     role="group"
                     aria-label="Filter reservations"
                   >
-                    {statuses.map((status) => (
+                    {statuses.filter(status=>status!=='pending'||filter==='pending'||rows.some(row=>row.status==='pending')).map((status) => (
                       <button
                         key={status}
                         aria-pressed={filter === status}

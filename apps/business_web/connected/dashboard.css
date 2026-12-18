@@ -1,0 +1,80 @@
+/* Business home only. The workspace header and other tabs share their original styles. */
+.merchant-shell .content.dashboard-home {
+  padding: 20px clamp(20px, 5.7vw, 42px) calc(100px + env(safe-area-inset-bottom));
+  --dashboard-edge: color-mix(in srgb, var(--ink) 8%, var(--surface));
+  --dashboard-tint: color-mix(in srgb, var(--action) 8%, var(--surface));
+}
+.dashboard-home .merchant-page-heading {margin:0 0 21px}
+.dashboard-home .merchant-page-heading h1 {font-size:24px;font-weight:500;line-height:1.25;letter-spacing:-.04em}
+.dashboard-home .merchant-page-heading p {font-size:12px;font-weight:400;color:var(--subtle);line-height:1.5;margin:4px 0 0}
+.dashboard-home .merchant-overview {gap:18px;grid-template-columns:minmax(0,1fr)}
+.dashboard-home .merchant-overview h2 {font-size:16px;font-weight:500;line-height:1.4;letter-spacing:-.035em}
+.dashboard-home .merchant-overview :is(.overview-card,.overview-task,.overview-empty) {
+  background:var(--surface);color:var(--ink);border:1px solid var(--dashboard-edge);
+  border-radius:20px;padding:16px;min-width:0;overflow-wrap:anywhere;
+}
+.dashboard-home .merchant-overview .overview-revenue,
+.dashboard-home .merchant-overview .overview-health {padding:20px}
+.dashboard-home .overview-heading {gap:8px;align-items:center}
+.dashboard-home .overview-heading>div,.dashboard-home .overview-pair>div {min-width:0}
+.dashboard-home .overview-revenue .overview-heading {align-items:flex-start}
+.dashboard-home .merchant-overview .overview-value {font-size:clamp(26px,8vw,32px);font-weight:500;letter-spacing:-.05em;color:var(--ink);margin:6px 0 0;font-variant-numeric:lining-nums}
+.dashboard-home .merchant-overview .overview-caption,
+.dashboard-home .merchant-overview .overview-task small,
+.dashboard-home .merchant-overview .overview-empty {font-size:11.5px;line-height:1.5;font-weight:400;color:var(--subtle);margin:3px 0 0}
+.dashboard-home .merchant-overview .overview-eyebrow {font-size:11.5px;line-height:1.45;letter-spacing:.025em;font-weight:500;color:var(--subtle)}
+.dashboard-home .merchant-overview .overview-link {padding:0 14px;min-height:40px;border-radius:12px;background:var(--dashboard-tint);color:var(--action);font-size:12px;font-weight:500}
+.dashboard-home .merchant-overview .overview-balances {margin-top:16px!important;padding-top:14px!important;border-color:var(--dashboard-edge)!important;gap:10px}
+.dashboard-home .overview-balances strong {display:block;font-size:16px;font-weight:500;margin-top:4px;letter-spacing:-.025em}
+.dashboard-home .overview-balances svg {vertical-align:-1px;width:14px;height:14px}
+.dashboard-home .overview-health {gap:20px}
+.dashboard-home .merchant-overview .overview-health-ring {width:60px;height:60px;position:relative;border:0;color:var(--ink);font-size:18px;font-weight:600;text-align:center}
+.dashboard-home .overview-health-ring svg {position:absolute;inset:0;transform:rotate(-90deg);fill:none;stroke-width:6;stroke-linecap:round}
+.dashboard-home .overview-health-ring circle:first-child {stroke:var(--line)}
+.dashboard-home .overview-health-ring small {display:block;font-size:9px;font-weight:400;color:var(--subtle)}
+.dashboard-home .merchant-overview .overview-status {font-size:10.5px;font-weight:500;padding:6px 10px;border-radius:20px;text-align:center}
+.dashboard-home .merchant-overview .overview-accent {font-size:15px;font-weight:500;color:var(--action)}
+.dashboard-home .overview-capacity {margin:13px 0 9px}
+.dashboard-home .overview-caption strong {font-weight:500;color:var(--ink)}
+.dashboard-home .overview-metrics {gap:12px}
+.dashboard-home .merchant-overview .overview-metric {min-height:106px;border-radius:18px}
+.dashboard-home .merchant-overview :is(.overview-metric,.overview-week) .overview-value {font-size:23px}
+.dashboard-home .overview-panel:not(.overview-metrics) {margin-top:4px}
+.dashboard-home .merchant-overview .overview-count {display:grid;place-items:center;min-width:24px;height:24px;background:var(--dashboard-tint);color:var(--action);font-size:11px;font-weight:500;border-radius:50%}
+.dashboard-home .merchant-overview .overview-empty {margin-top:12px;border-radius:16px}
+.dashboard-home .merchant-overview .overview-task {gap:12px;margin-top:10px;border-radius:16px}
+.dashboard-home .merchant-overview .overview-task strong {font-size:14px;font-weight:500;letter-spacing:-.02em;line-height:1.45}
+.dashboard-home .merchant-overview .overview-task-mark {height:42px;width:42px;border-radius:12px;color:var(--action);background:var(--dashboard-tint)}
+.dashboard-home .merchant-overview .overview-tasks .overview-task:has(+.overview-task) {border-radius:18px 18px 0 0}
+.dashboard-home .merchant-overview .overview-tasks .overview-task+.overview-task {margin-top:0;border-radius:0 0 18px 18px;border-top:0}
+.dashboard-home .overview-tasks .overview-task>span:last-child {color:var(--subtle)}
+.dashboard-home .overview-tasks .overview-task>span:last-child svg {width:15px}
+.dashboard-home .overview-tasks .overview-task .overview-task-mark.arrival {background:#ee9e1815;color:#ec9e21}
+.dashboard-home .merchant-overview .overview-actions {gap:10px;margin-top:12px}
+.dashboard-home .merchant-overview .overview-actions button {min-height:94px;padding:12px 3px;gap:9px;align-content:center;border-radius:16px;font-size:11.5px;font-weight:500;letter-spacing:-.02em}
+.dashboard-home .merchant-overview .overview-actions button>span {width:38px;height:38px;padding:0;display:grid;place-items:center;background:var(--dashboard-tint);color:var(--action)}
+.dashboard-home .overview-actions svg {width:17px;height:17px}
+.dashboard-home .overview-week-days {border:0;padding:0;margin-top:20px;gap:7px}
+.dashboard-home .overview-week-days .overview-day .overview-bar-track {height:64px}
+.dashboard-home .overview-week-days .overview-day .overview-bar-track span {background:var(--line)}
+.dashboard-home .overview-week-days .overview-day[aria-current] .overview-bar-track span {background:#fa3f38}
+.dashboard-home .overview-day[aria-current] {color:var(--action)}
+.dashboard-home .merchant-overview .overview-list-panel .overview-link {background:transparent;padding:0 0 0 8px}
+.dashboard-home .merchant-overview .overview-list-row .booking-date {align-content:center;font-size:15px;font-weight:500}
+.dashboard-home .merchant-overview .overview-list-row .booking-date small {font-size:9px;color:inherit;text-transform:uppercase;margin:0}
+.dashboard-home .overview-order-status {text-transform:capitalize}
+@media(max-width:767px){
+ .merchant-shell.merchant-home[data-theme] .content .merchant-nav {width:100%;bottom:0;left:0;transform:none;border-radius:0;border-width:1px 0 0;padding:6px 10px calc(6px + env(safe-area-inset-bottom));background:var(--surface);box-shadow:none}
+ .merchant-shell .content .merchant-nav button {font-size:10px;min-height:54px;padding:4px 0;align-content:center}
+ .content .merchant-nav svg {width:21px;height:21px}
+}
+@media(max-width:360px){
+ .merchant-shell .content.dashboard-home {padding-inline:14px}
+ .dashboard-home .merchant-overview :is(.overview-revenue,.overview-health,.overview-task,.overview-metric) {padding:12px}
+ .dashboard-home .merchant-overview .overview-health {gap:10px}
+ .dashboard-home .overview-health .overview-heading {flex-wrap:wrap}
+ .dashboard-home .merchant-overview .overview-actions {gap:6px}
+ .dashboard-home .merchant-overview .overview-link {padding-inline:9px}
+ .merchant-shell .content .merchant-nav button {font-size:9px}
+}
+.dashboard-home .overview-day .sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

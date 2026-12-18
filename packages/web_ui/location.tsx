@@ -1,5 +1,5 @@
 'use client';
-import {useState,type ComponentType} from 'react';
+import {useEffect,useRef,useState,type ComponentType} from 'react';
 import {platform} from './client';
 
 export type Coordinates={latitude:number;longitude:number};
@@ -36,77 +36,100 @@ export function LocationMap(props:MapProps){
   </p>}
  </div>;
 }
-export function LocationPicker({value,onChange,lookup,onPending,address,onAddress}:{address?:string;onAddress?:(address:string)=>void;onPending?:(pending:boolean)=>void;value:Coordinates|null;onChange:(value:Coordinates)=>void;lookup:(input:{query?:string}&Partial<Coordinates>)=>Promise<(Coordinates&{address:string})[]>}){
- const [typed,setQuery]=useState<string|null>(null);
- const query=typed??address??'';
- const [manual,setManual]=useState({latitude:'',longitude:''});
- const [suggestions,setSuggestions]=useState<(Coordinates&{address:string})[]>([]);
+
+export type BusinessPlace=Coordinates&{address:string;city:string;area:string};
+type Lookup=(input:{query:string}|Coordinates)=>Promise<BusinessPlace[]>;
+const validPlace=(place:BusinessPlace)=>isCoordinate(place)&&Boolean(place.address?.trim()&&place.city?.trim()&&place.area?.trim());
+
+export function LocationPicker({value,address,onConfirm,lookup,onPending}:{value:Coordinates|null;address?:string;onConfirm:(place:BusinessPlace)=>void;lookup:Lookup;onPending?:(pending:boolean)=>void}){
+ const [query,setQuery]=useState('');
+ const [suggestions,setSuggestions]=useState<BusinessPlace[]>([]);
  const [message,setMessage]=useState('');
  const [busy,setBusy]=useState(false);
  const [focus,setFocus]=useState<Coordinates|null>(null);
- const [pending,setPending]=useState<(Coordinates&{address?:string})|null>(null);
- function pick(point:Coordinates&{address?:string}){
-  if(!isCoordinate(point))return;
-  setPending(point);
-  onPending?.(true);
-  setMessage('Confirm the pin if it marks your business entrance.');
+ const [picked,setPicked]=useState<Coordinates|null>(null);
+ const [resolved,setResolved]=useState<BusinessPlace|null>(null);
+ const request=useRef(0);
+ useEffect(()=>()=>{request.current++;},[]);
+
+ function select(place:BusinessPlace){
+  if(!validPlace(place))return;
+  setSuggestions([]);setPicked(place);setResolved(place);setFocus(place);
+  onPending?.(true);setMessage('');
  }
- async function search(reverse=false){
+ async function resolve(point:Coordinates,generation:number,approximate=false){
+  if(!isCoordinate(point)||generation!==request.current)return;
+  setBusy(true);setPicked(point);setResolved(null);setSuggestions([]);setMessage('Finding the address for this pin…');
+  onPending?.(true);
+  try{
+   const matches=await lookup(point);
+   if(generation!==request.current)return;
+   const found=matches.find(validPlace);
+   if(!found){setMessage('No complete address found at this pin. Move it or search for a nearby landmark.');return;}
+   setResolved({...found,...point});
+   setMessage(approximate?'Your device location is approximate. Check the address and adjust the pin if needed.':'');
+  }catch{
+   if(generation===request.current)setMessage('Address lookup is unavailable. Try again or search for the business.');
+  }finally{if(generation===request.current)setBusy(false);}
+ }
+ async function search(){
+  const generation=++request.current;
   setBusy(true);setMessage('');setSuggestions([]);
   try{
-   const point=pending??value;
-   const points=await lookup(reverse&&point?{latitude:point.latitude,longitude:point.longitude}:{query:query.trim()});
-   setSuggestions(points);
-   if(!points.length)setMessage('No matching address found. You can use GPS or enter coordinates.');
-  }catch(error){setMessage(error instanceof Error?error.message:'Location search failed. Try again.');}finally{setBusy(false);}
+   const matches=await lookup({query:query.trim()});
+   if(generation!==request.current)return;
+   const results=matches.filter(validPlace);
+   setSuggestions(results);
+   if(!results.length)setMessage('No matching address found. Try the business name, street, or a nearby landmark.');
+  }catch{
+   if(generation===request.current)setMessage('Location search is unavailable. Try again.');
+  }finally{if(generation===request.current)setBusy(false);}
  }
  function locate(){
-  if(!navigator.geolocation){setMessage('Location access is unavailable. Enter coordinates or select a point on the map.');return;}
+  const generation=++request.current;
+  const unavailable=()=>{
+   if(generation!==request.current)return;
+   setBusy(false);setMessage('Location access was denied or unavailable. Search for your business or choose a point on the map.');
+  };
+  if(!navigator.geolocation){unavailable();return;}
   setBusy(true);setMessage('Requesting device location…');
   navigator.geolocation.getCurrentPosition(({coords})=>{
+   if(generation!==request.current)return;
    const point={latitude:coords.latitude,longitude:coords.longitude};
-   pick(point);setFocus(point);setBusy(false);
-  },()=>{setMessage('Location access was denied or unavailable. Enter coordinates or select a point on the map.');setBusy(false);},{enableHighAccuracy:true,timeout:10000,maximumAge:0});
+   setFocus(point);void resolve(point,generation,coords.accuracy>100);
+  },unavailable,{enableHighAccuracy:true,timeout:10000,maximumAge:0});
  }
- const pin=pending??value;
- return <section className="premises-picker" aria-label="Select business location" style={{display:'grid',gap:12}}>
-  <div className="address-lookup">
-   <label>Search address<input type="search" placeholder="Street, area and city" disabled={busy} value={query} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();if(query.trim().length>=3)void search();}}} onChange={event=>{setQuery(event.target.value);setSuggestions([]);setMessage("");}} maxLength={160}/></label>
-   <button type="button" className="faji-outline" disabled={busy||query.trim().length<3} onClick={()=>void search()}>Search</button>
-   {query.trim()&&<a className="pin-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(query.trim())} target="_blank" rel="noopener noreferrer">Search in Google Maps ↗</a>}
-   {pin&&<button type="button" className="faji-outline" disabled={busy} onClick={()=>void search(true)}>Look up pin address</button>}
-   {suggestions.length>0&&<ul aria-label="Address results">{suggestions.map((item,index)=><li key={index}>
-    <button type="button" className="faji-outline" onClick={()=>{setFocus(item);pick(item);setQuery(item.address);setSuggestions([]);}}>{item.address}</button>
-   </li>)}</ul>}
+
+ const pin=picked??value;
+ return <section className="premises-picker premises-card" aria-label="Select business location">
+  <div className="premises-intro">
+   <h3>Are you at your business location?</h3>
+   <p>Use your device location if you’re there. Otherwise, search for the venue or place a pin on the map.</p>
   </div>
   <div className="pin-tools">
-  <button type="button" className="faji-outline" disabled={busy} onClick={locate}>Use my location</button>
-  <LocationMap pins={pin?[{...pin,id:'premises',name:'Business premises'}]:[]} center={pin} focus={focus} onPick={pick} fallbackText="Use device location or enter coordinates to place the pin."/>
+   <button type="button" className="faji-primary" disabled={busy} onClick={locate}>Use my current location</button>
+   <LocationMap pins={pin?[{...pin,id:'premises',name:'Business entrance'}]:[]} center={pin} focus={focus} onPick={point=>void resolve(point,++request.current)} fallbackText="Search for a business or use your current location."/>
   </div>
-  <details>
-   <summary>Enter coordinates</summary>
-   <div className="pin-coordinates">
-   <label>Latitude<input placeholder="6.5244" value={manual.latitude} inputMode="decimal" onChange={event=>setManual({...manual,latitude:event.target.value})}/></label>
-   <label>Longitude<input placeholder="3.3792" value={manual.longitude} inputMode="decimal" onChange={event=>setManual({...manual,longitude:event.target.value})}/></label>
-   </div>
-   <button type="button" className="faji-outline" onClick={()=>{
-    const point={latitude:Number(manual.latitude),longitude:Number(manual.longitude)};
-    if(!manual.latitude.trim()||!manual.longitude.trim()||!isCoordinate(point)){
-     setMessage('Enter a latitude from −90 to 90 and a longitude from −180 to 180.');return;
-    }
-    pick(point);setFocus(point);
-   }}>Use coordinates</button>
-  </details>
-  {pin&&<a className="pin-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(pin.latitude+','+pin.longitude)} target="_blank" rel="noopener noreferrer">View pin in Google Maps ↗</a>}
+  <div className="address-lookup">
+   <label>Find my business<input type="search" placeholder="Business name, address or landmark" disabled={busy} value={query} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();if(!busy&&query.trim().length>=3)void search();}}} onChange={event=>{setQuery(event.target.value);setSuggestions([]);setMessage('');}} maxLength={160}/></label>
+   <button type="button" className="faji-outline" disabled={busy||query.trim().length<3} onClick={()=>void search()}>Search</button>
+   {suggestions.length>0&&<ul aria-label="Address results">{suggestions.map(item=><li key={item.address+item.latitude+item.longitude}>
+    <button type="button" className="faji-outline" onClick={()=>select(item)}>{item.address}</button>
+   </li>)}</ul>}
+  </div>
+  {(resolved||(!picked&&value&&address))&&<div className="premises-address">
+   <strong>{resolved?'Selected address':'Confirmed address'}</strong>
+   <p>{resolved?.address??address}</p>
+  </div>}
   {message&&<p role="status">{message}</p>}
-  {pin&&<p>{pending?'Selected':'Confirmed'}: {pin.latitude.toFixed(6)}, {pin.longitude.toFixed(6)}</p>}
-  {pending&&<button type="button" className="faji-primary" onClick={()=>{
-   const {latitude,longitude,address}=pending;
-   onChange({latitude,longitude});
-   if(address)onAddress?.(address);
-   setPending(null);
-   onPending?.(false);
+  {picked&&!resolved&&!busy&&<button type="button" className="faji-outline" onClick={()=>void resolve(picked,++request.current)}>Retry address lookup</button>}
+  {picked&&value&&<button type="button" className="faji-outline" onClick={()=>{
+   request.current++;setBusy(false);setPicked(null);setResolved(null);
+   setSuggestions([]);setFocus(value);setMessage('');onPending?.(false);
+  }}>Keep confirmed location</button>}
+  {resolved&&<button type="button" className="faji-primary" disabled={busy} onClick={()=>{
+   onConfirm(resolved);setPicked(null);setResolved(null);onPending?.(false);
    setMessage('Business location confirmed.');
-  }}>Confirm location</button>}
+  }}>Confirm business location</button>}
  </section>;
 }

@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>FajiMapsAPIKey</key>
+	<string>$(FAJI_IOS_MAPS_KEY)</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Fajify uses your location when you ask to locate your business.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

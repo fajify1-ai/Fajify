@@ -12503,6 +12503,9 @@
       "OrderInput": {
         "type": "object",
         "properties": {
+          "customerName": {
+            "type": "string"
+          },
           "requestKey": {
             "type": "string"
           },
@@ -18433,6 +18436,12 @@
           "address": {
             "type": "string"
           },
+          "city": {
+            "type": "string"
+          },
+          "area": {
+            "type": "string"
+          },
           "latitude": {
             "type": "number"
           },
@@ -18442,6 +18451,8 @@
         },
         "required": [
           "address",
+          "city",
+          "area",
           "latitude",
           "longitude"
         ]
@@ -18822,6 +18833,9 @@
             "type": "string"
           },
           "contactEmail": {
+            "type": "string"
+          },
+          "timezone": {
             "type": "string"
           }
         },

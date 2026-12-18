@@ -36,6 +36,9 @@ class BusinessController extends ChangeNotifier {
   bool get hasBusinessScope =>
       businessId.isNotEmpty &&
       (isSample || account?.businessMemberships.contains(businessId) == true);
+  bool get needsBusinessSetup =>
+      repository is BusinessApiRepository &&
+      account?.businessMemberships.isEmpty == true;
   String? get businessApproval => account?.membershipStatuses[businessId];
   bool get canTransact => isSample || businessApproval == 'approved';
   String? get membershipRole => account?.membershipRoles[businessId];
@@ -310,12 +313,16 @@ class BusinessController extends ChangeNotifier {
     }
   }
 
-  Future<void> refreshWorkspace() async {
+  Future<void> refreshWorkspace({String? preferredBusiness}) async {
     if (!await revalidateBusinessAccess(force: true)) return;
     final available = account?.businessMemberships.toList() ?? [];
     if (available.isEmpty) return;
     available.sort();
-    if (!hasBusinessScope) await selectBusiness(available.first);
+    if (preferredBusiness != null && available.contains(preferredBusiness)) {
+      await selectBusiness(preferredBusiness);
+    } else if (!hasBusinessScope) {
+      await selectBusiness(available.first);
+    }
   }
 
   Future<void> selectBusiness(String id) async {
@@ -561,10 +568,22 @@ class BusinessController extends ChangeNotifier {
     if (repository is! BusinessApiRepository) return false;
     final live = repository as BusinessApiRepository;
     return _liveMutation(() async {
-      final created = await live.createBranch(businessId, input);
+      final created = await live.createLocatedBranch(businessId, input);
       branches = await live.loadBranches(businessId);
-      live.selectBranch(created.id);
-      selectedBranchId = created.id;
+      if (created.active) live.selectBranch(created.id);
+      selectedBranchId = live.selectedBranchId;
+      return null;
+    });
+  }
+
+  Future<bool> submitBranchLocation(Map<String, Object?> input) async {
+    if (repository is! BusinessApiRepository || selectedBranchId == null) {
+      return false;
+    }
+    final live = repository as BusinessApiRepository;
+    final branchId = selectedBranchId!;
+    return _liveMutation(() async {
+      await live.submitBranchLocation(businessId, branchId, input);
       return null;
     });
   }

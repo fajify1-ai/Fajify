@@ -23,6 +23,9 @@ test('ready customer orders show their contents and require pickup verification'
       canTransact,
     }),
   );
+  assert.match(render(true), /Add order manually/);
+  assert.match(render(true), /Scan QR to Verify Order Recipient/);
+  assert.match(render(true), /Active 1.*New 0.*Preparing 0.*Ready 1.*Completed 0.*Cancelled 0/);
   assert.match(render(true), /Lunch/);
   assert.match(render(true), />Verify pickup</);
   assert.doesNotMatch(render(true), />Complete</);

@@ -7,7 +7,7 @@ import 'package:faji_flutter_core/better_auth.dart';
 import 'package:faji_business/core/business_api.dart';
 import 'package:faji_business/core/business_controller.dart';
 import 'package:faji_business/core/config.dart';
-import 'package:faji_business/core/models.dart';
+import 'package:faji_business/core/models.dart' hide MerchantOrder, MerchantOrderLine;
 import 'package:faji_business/core/services.dart';
 import 'package:faji_business/features/operations.dart';
 import 'package:faji_business/features/orders.dart';
@@ -16,6 +16,39 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('branch order totals are derived only for missing line amounts', () {
+    final line = {'name': 'Rice', 'quantity': 2, 'unit_price_minor': '1250'};
+    final order = {
+      'id': 'sample',
+      'customer_subject': 'customer',
+      'status': 'placed',
+      'total_minor': '2500',
+      'currency': 'NGN',
+      'created_at': '2026-08-30T17:15:00Z',
+      'items': [line],
+    };
+    expect(MerchantOrder.fromJson(order).lines.single.totalMinor, 2500);
+    expect(
+      MerchantOrderLine.fromJsonList([
+        {...line, 'lineTotalMinor': 0},
+      ]).single.totalMinor,
+      0,
+    );
+    for (final invalid in [null, -1, 'bad']) {
+      expect(
+        () => MerchantOrderLine.fromJsonList([
+          {...line, 'total_minor': invalid},
+        ]),
+        throwsA(isA<BusinessApiFailure>()),
+      );
+    }
+    expect(
+      () => MerchantOrder.fromJson({...order}..remove('total_minor')),
+      throwsA(isA<BusinessApiFailure>()),
+    );
+  });
+
+
   test(
     'staff loads authorized branch records without requesting owner overview',
     () async {
@@ -361,7 +394,6 @@ void main() {
                     'name': 'Jollof Rice',
                     'quantity': 2,
                     'unit_price_minor': '1250',
-                    'total_minor': '2500',
                   },
                   {
                     'catalogue_id': 'drink-1',
@@ -423,6 +455,7 @@ void main() {
       expect(controller.data.orders.single.lines, hasLength(2));
       expect(controller.data.orders.single.lines.first.name, 'Jollof Rice');
       expect(controller.data.orders.single.lines.first.quantity, 2);
+      expect(controller.data.orders.single.lines.first.totalMinor, 2500);
       expect(controller.data.orders.single.lines.last.totalMinor, 750);
 
       await tester.pumpWidget(

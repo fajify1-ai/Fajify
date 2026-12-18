@@ -1,0 +1,95 @@
+/* Shared business workspace typography and surfaces */
+.merchant-shell[data-theme] {
+  --business-card:var(--surface);
+  --business-edge:var(--line);
+  --business-field:var(--inset,var(--canvas));
+}
+.merchant-shell.merchant-home[data-theme=dark] {
+  --business-card:#1b1b1b;
+  --business-field:#141414;
+  --business-edge:#292929;
+}
+.merchant-shell.merchant-dashboard .content:not(.dashboard-home,.bookings-page,.orders-workspace) {
+  padding-inline:clamp(16px,4.65vw,42px);
+  padding-top:20px;
+  min-width:0;
+}
+.merchant-shell .content>.merchant-page-heading h1 {
+  font-size:22px;line-height:1.28;letter-spacing:-.04em;font-weight:500;
+}
+.merchant-shell .content>.merchant-page-heading p {
+  font-size:11px;line-height:1.5;margin:4px 0 0;color:var(--subtle);font-weight:400;
+}
+.merchant-shell .content:has(>.services-page,>.menu-page)>.merchant-page-heading {margin-bottom:30px}
+.merchant-shell[data-theme] .content :is(.services-summary,.service-card,.menu-row,.workspace-list article,.account-group,.account-theme,.workspace-row,.branch-list article,.branch-form,.brand-panel,.verification-panel,.verification-business-card,.merchant-notice,.business-workspace-setup,.faji-card) {
+  border-radius:18px;border:1px solid var(--business-edge);background:var(--business-card);
+  color:var(--ink);min-width:0;overflow-wrap:anywhere;
+}
+.merchant-shell .content :is(.workspace-list article,.account-theme,.brand-panel,.verification-panel,.branch-list article,.faji-card,.services-summary,.service-body,.service-card header) {padding:16px}
+.merchant-shell .content :is(.service-card,.menu-row,.workspace-list article,.branch-list,.brand-panel,.verification-panel,.faji-card,.merchant-notice) :is(h2,h3,.menu-item-name) {
+  font-size:15px;line-height:1.4;font-weight:500;letter-spacing:-.025em;color:var(--ink);
+}
+.merchant-shell .content :is(.menu-row,.service-card header,.services-summary,.branch-list article,.verification-panel,.workspace-list article,.merchant-notice) p:not([role]) {
+  font-size:12px;line-height:1.5;color:var(--subtle);
+}
+.merchant-shell .content :is(.menu-sheet,.branch-form,.branch-list,.venue-settings,.workspace-list,.faji-card) :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden]),textarea) {
+  background:var(--business-field);color:var(--ink);border:1px solid var(--business-edge);
+  border-radius:11px;font-size:14px;min-height:44px;max-width:100%;box-sizing:border-box;
+}
+.merchant-shell .content :is(.venue-save,.branch-primary,.menu-save,.faji-primary) {border-radius:14px;font-weight:500;min-height:44px}
+.merchant-shell .menu-page .menu-row {gap:12px;padding:12px}
+.merchant-shell .menu-page .menu-item-info strong {font-size:14px;font-weight:500;color:var(--action)}
+.merchant-shell .menu-page .menu-thumbnail {border-radius:12px}
+.merchant-shell .account-settings {gap:14px;font-size:14px}
+.merchant-shell .account-settings>h2 {font-size:12px;font-weight:400;letter-spacing:.02em;color:var(--subtle)}
+.merchant-shell .account-settings .account-group {padding:4px 16px}
+.merchant-shell .account-settings .account-group>* {min-height:48px;font-size:14px;font-weight:400;gap:12px}
+.merchant-shell .account-settings .account-group>*+* {border-top:1px solid var(--business-edge)}
+.account-settings .account-theme button {display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:13px}
+.account-settings .account-theme button svg {width:16px;height:16px;flex:none}
+.merchant-shell .account-settings .account-exit {
+  grid-column:1/-1;display:flex;align-items:center;justify-content:center;text-align:center;width:100%;
+}
+.merchant-shell .account-settings .account-exit button {
+  display:flex;justify-content:center;align-items:center;margin-inline:auto;
+  color:var(--action);font-size:14px;font-weight:500;min-height:44px;
+}
+.merchant-shell[data-theme] .services-page {gap:16px}
+.merchant-shell .services-page .services-summary svg {color:var(--action);flex:none}
+.merchant-shell .services-page .services-summary h2 {font-size:20px;font-weight:500;letter-spacing:-.035em;margin:4px 0}
+.merchant-shell .content .services-summary p:not([role]) {color:var(--action);margin:0;font-size:10px}
+.merchant-shell .services-page .services-summary small {color:var(--subtle);font-size:12px;line-height:1.5}
+.merchant-shell[data-theme] .content .services-page .service-card header {
+  background:transparent;border-color:var(--business-edge);gap:10px;
+}
+.merchant-shell[data-theme] .content .service-card header h2 {color:var(--ink);margin-bottom:3px}
+.merchant-shell .service-card header>div:first-child {min-width:0}
+.merchant-shell .service-card .service-status {font-size:10px;padding:4px 9px;border:0;background:var(--business-field);color:var(--subtle)}
+.merchant-shell .service-card.has-tool .service-status {color:var(--service-color);background:var(--wash)}
+.merchant-shell .services-page .service-toggle {gap:0;justify-items:center}
+.merchant-shell[data-theme] .services-page .service-switch {width:52px;min-height:44px}
+.merchant-shell .service-card .service-switch[aria-checked=true]:before {background:#fa3f38}
+.merchant-shell[data-theme] .content .services-page .service-metrics>div {
+  padding:12px;border:0;border-radius:12px;gap:5px;background:var(--business-field);
+}
+.merchant-shell[data-theme] .content .services-page .service-metrics small {text-transform:none;color:var(--subtle);font-size:11px}
+.merchant-shell[data-theme] .content .services-page .service-metrics strong {font-size:16px;font-weight:500;color:var(--ink)}
+.merchant-shell[data-theme] .content .services-page .service-body button {
+  border:none;border-radius:14px;font-size:13px;font-weight:500;background:var(--wash);color:var(--service-color);
+}
+.service-body:empty {display:none}
+@media(max-width:360px) {
+  .merchant-shell .content :is(.service-card header,.service-body,.services-summary) {padding:12px}
+  .merchant-shell .account-settings .account-theme button {font-size:12px;padding-inline:8px}
+  .merchant-shell .account-settings .account-theme div {gap:2px}
+}
+.merchant-shell .content .business-options>div>button:not(.danger) {
+  min-height:48px;padding:13px 16px;font-size:14px;font-weight:400;
+  background:var(--business-card);border-bottom:1px solid var(--business-edge);
+}
+.merchant-shell .content .business-options>div>button:hover {background:var(--business-field)}
+.merchant-shell .content .business-options svg {width:18px;height:18px}
+.merchant-shell .content .account-settings .workspace-row {font-size:14px;font-weight:500}
+.merchant-shell .content :is(.business-options dialog,.menu-sheet,.verification-next-step) {
+  background:var(--business-card);color:var(--ink);border-color:var(--business-edge);
+}

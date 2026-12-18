@@ -1,8 +1,8 @@
 'use client';
 import { useState, type CSSProperties } from 'react';
-import { SignOut } from '@faji/web-auth/form';
 import { platform } from '@faji/web-ui/client';
 import { useScoped } from './workspace';
+import type { DraftKind } from './MenuView';
 import { BusinessState } from './BusinessLoading';
 type Destination = 'Reservations' | 'Orders' | 'Packages' | 'QR';
 type Stats = {
@@ -98,13 +98,13 @@ export default function ServicesView({
   editable,
   businessName,
   onTab,
-  signInHref,
+  onPrepareDraft,
 }: {
   branch: string;
   editable: boolean;
   businessName: string;
   onTab: (tab: Destination) => void;
-  signInHref: '/login' | '/business/login';
+  onPrepareDraft?: (kind: DraftKind) => void;
 }) {
   const path = branch + '/services';
   const resource = useScoped<Settings>(branch ? path : null);
@@ -156,27 +156,27 @@ export default function ServicesView({
                 <div>
                   <p>FAJIFY BUSINESS SUITE</p>
                   <h2>
-                    {
-                      tools.filter(
-                        (t) => t.id==='merchant_delivery'?data.merchant_delivery:t.metric && !data.paused.includes(t.id),
-                      ).length
-                    }{' '}
-                    of {tools.length} enabled
+                    {onPrepareDraft
+                      ? 'Prepare services'
+                      : `${tools.filter((t) => t.id==='merchant_delivery'?data.merchant_delivery:t.metric && !data.paused.includes(t.id)).length} of ${tools.length} enabled`}
                   </h2>
                   <small>
                     {data.name || businessName} ·{' '}
                     {editable
                       ? 'Pausing affects new customer activity. Existing orders and bookings remain available.'
-                      : 'Only owners and managers of approved businesses can change services.'}
+                      : onPrepareDraft
+                        ? 'Prepare drafts while your business is under review. Customer availability starts after approval.'
+                        : 'Only owners and managers of approved businesses can change services.'}
                   </small>
                 </div>
-                <span aria-hidden="true">★</span>
+                <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="m12 2 3.1 6.4 7 .9-5.1 5 1.2 7L12 18l-6.2 3.3 1.2-7-5.1-5 7-.9Z"/></svg>
               </article>
               {tools.map((t) => {
                 const active = t.id==='merchant_delivery'?!!data.merchant_delivery:t.metric
                   ? !data.paused.includes(t.id)
                   : data.requested.includes(t.id);
                 const pending = busy === t.id;
+                const draftKind = t.id === 'product' || t.id === 'service' || t.id === 'event' || t.id === 'package' ? t.id : null;
                 return (
                   <article
                     key={t.id}
@@ -190,7 +190,9 @@ export default function ServicesView({
                         <h2>{t.name}</h2>
                         <p>{t.description}</p>
                       </div>
-                      {t.metric ? (
+                      {onPrepareDraft ? (
+                        <span className="service-status">{draftKind ? 'Draft available' : 'After approval'}</span>
+                      ) : t.metric ? (
                         <div className="service-toggle">
                           <span className="service-status">
                             {active ? 'Enabled' : t.id === 'merchant_delivery' ? 'Disabled' : 'Paused'}
@@ -216,7 +218,7 @@ export default function ServicesView({
                         <p role="status">{notice}</p>
                       )}
                       {changed === t.id && error && <p role="alert">{error}</p>}
-                      {t.metric && active ? (
+                      {onPrepareDraft ? null : t.metric && active ? (
                         <div className="service-metrics">
                           <div>
                             <small>{t.label}</small>
@@ -247,7 +249,10 @@ export default function ServicesView({
                           {t.metric ? 'Paused' : 'Contact a business manager'}
                         </small>
                       )}
-                      {t.tab && (editable || t.tab !== 'Packages') && (
+                      {onPrepareDraft && draftKind && (
+                        <button onClick={() => onPrepareDraft(draftKind)}>Create draft</button>
+                      )}
+                      {t.tab && (editable || (onPrepareDraft ? t.tab === 'Packages' : t.tab !== 'Packages')) && (
                         <button onClick={() => onTab(t.tab!)}>
                           {t.tab === 'Packages'
                             ? 'Configure ' + t.name
@@ -268,9 +273,6 @@ export default function ServicesView({
           )}
         </BusinessState>
       )}
-      <div className="service-signout">
-        <SignOut signInHref={signInHref} />
-      </div>
     </section>
   );
 }

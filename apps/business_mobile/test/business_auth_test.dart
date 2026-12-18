@@ -100,9 +100,11 @@ void main() {
     client.client.close();
   });
 
-  testWidgets(
-    'restored Business session without membership opens the dashboard',
-    (tester) async {
+  for (final step in [5, 7]) {
+    testWidgets('restored Business session opens saved step $step', (
+      tester,
+    ) async {
+      Map<String, dynamic>? saved;
       final storage = _MemorySessionTokenStorage()
         ..values[_sessionKey] = 'business-session';
       final client = MockClient((request) async {
@@ -115,6 +117,36 @@ void main() {
         if (request.url.path == '/api/v1/auth/me') {
           return http.Response(
             jsonEncode({..._identity('business'), 'memberships': []}),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/account/kyc')) {
+          return http.Response('{"data":{"status":"pending"}}', 200);
+        }
+        if (request.url.path.endsWith('/draft/current')) {
+          if (request.method == 'PUT') {
+            saved = jsonDecode(request.body) as Map<String, dynamic>;
+            return http.Response('{"data":{"revision":5}}', 200);
+          }
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'revision': 4,
+                'data': {
+                  'step': step,
+                  'businessName': 'Draft Kitchen',
+                  'fields': jsonEncode({
+                    'bizAddr': '12 Test Street',
+                    if (step == 7) ...{
+                      'latitude': 6.5,
+                      'longitude': 3.4,
+                      'lga': 'Ikeja',
+                      'city': 'Lagos',
+                    },
+                  }),
+                },
+              },
+            }),
             200,
           );
         }
@@ -150,16 +182,40 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Welcome to your Business workspace'), findsOneWidget);
+      expect(find.text('Set up your business'), findsOneWidget);
+      if (step == 7) {
+        await tester.ensureVisible(find.text('Enter address manually'));
+        await tester.tap(find.text('Enter address manually'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('bizAddr')),
+          '24 Manual Street',
+        );
+        await tester.ensureVisible(find.text('Continue'));
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(saved?['step'], 8);
+        final fields =
+            jsonDecode(saved!['fields'] as String) as Map<String, dynamic>;
+        expect(fields['bizAddr'], '24 Manual Street');
+        expect(fields.containsKey('latitude'), isFalse);
+        expect(fields.containsKey('longitude'), isFalse);
+        expect(fields['landmark'], '');
+        expect(fields['regNum'], '');
+      } else {
+        expect(find.text('Step 5 of 8 · Business details'), findsOneWidget);
+        expect(find.text('Draft Kitchen'), findsOneWidget);
+        expect(find.text('Business address'), findsNothing);
+      }
+      expect(find.text('Dashboard'), findsNothing);
       expect(controller.account?.subject, 'business-user');
       expect(controller.hasBusinessScope, isFalse);
       expect(await controller.advance('foreign-order'), isFalse);
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
       client.close();
-    },
-  );
-
+    });
+  }
   testWidgets('login refuses an identity returned for another account type', (
     tester,
   ) async {

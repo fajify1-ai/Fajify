@@ -14,7 +14,7 @@ function fixture(options:{approved?:boolean;member?:boolean;capacity?:boolean;st
   if(q.includes('FROM active_businesses'))return {rowCount:options.approved===false?0:1,rows:[{id:business,status:'approved'}]};
   if(q.includes('FROM paid_holds h JOIN payment_intents p'))return {rowCount:0,rows:[]};
   if(q.includes('FROM resource_memberships'))return {rowCount:options.member===false?0:1,rows:[{role:options.role??'owner'}]};
-  if(q.startsWith('SELECT id,availability_id,guests FROM business_reservations')||q.startsWith('SELECT id FROM business_orders WHERE'))return {rowCount:0,rows:[]};
+  if(q.startsWith('SELECT id,availability_id,guests FROM business_reservations')||q.includes('FROM business_orders WHERE business_id=')&&q.includes('request_key='))return {rowCount:0,rows:[]};
   if(q.startsWith('UPDATE business_availability a SET reserved='))return {rowCount:options.capacity===false?0:1,rows:[{id:branch}]};
   if(q.startsWith('SELECT status FROM business_orders'))return {rowCount:1,rows:[{status:options.state??'placed'}]};
   if(q.startsWith('SELECT status,guests'))return {rowCount:1,rows:[{status:options.state??'confirmed',guests:2,availability_id:branch}]};

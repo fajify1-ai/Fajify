@@ -1,5 +1,8 @@
 import Flutter
 import UIKit
+#if canImport(GoogleMaps)
+import GoogleMaps
+#endif
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -11,6 +14,12 @@ import UIKit
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    #if canImport(GoogleMaps)
+    if let key = Bundle.main.object(forInfoDictionaryKey: "FajiMapsAPIKey") as? String,
+       !key.isEmpty, !key.hasPrefix("$(") {
+      GMSServices.provideAPIKey(key)
+    }
+    #endif
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
   }
 }

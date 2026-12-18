@@ -30,6 +30,22 @@
   text-align: left;
   color: inherit;
 }
+.workspace-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.workspace-switcher::after {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  color: var(--subtle);
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  border-radius: 0 0 1px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
 .workspace-location {
   flex: 1 0 100%;
   display: flex;
@@ -568,7 +584,7 @@
   .overview-day:not(:last-child) .overview-bar-track span) {
   background: var(--line);
 }
-.merchant-shell[data-theme='light'] :is(.overview-accent, .menu-error, .service-signout,
+.merchant-shell[data-theme='light'] :is(.overview-accent, .menu-error,
   .order-card .order-footer > strong) {
   color: var(--action);
 }
@@ -723,7 +739,7 @@
   overflow-wrap: anywhere;
   padding-bottom: calc(100px + env(safe-area-inset-bottom));
 }
-.services-page > :is(.services-summary, .service-signout, p) {grid-column: 1 / -1}
+.services-page > :is(.services-summary, p) {grid-column: 1 / -1}
 .merchant-shell[data-theme] .services-summary {
   background: linear-gradient(115deg, #fa3f3810, transparent), color-mix(in srgb, var(--surface,#191919) 86%, transparent);
   backdrop-filter: blur(14px);
@@ -993,7 +1009,7 @@
 .onboarding-shell .business-onboarding[data-step="1"] .grid{padding-bottom:16px}
 .onboarding-shell .premises-picker .address-lookup{display:grid;gap:10px;min-width:0}
 .onboarding-shell .premises-picker .address-lookup label{margin:0;font-weight:600;color:var(--pin-ink)}
-.onboarding-shell .premises-picker :is(.pin-tools,.pin-coordinates){
+.onboarding-shell .premises-picker .pin-tools{
  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr));gap:10px;align-items:stretch;
 }
 .onboarding-shell .premises-picker .pin-tools{align-items:start}
@@ -1006,7 +1022,6 @@
 .onboarding-shell .premises-picker .address-lookup>button:first-of-type{background:#c72c27;color:#fff;border-color:transparent}
 .onboarding-shell .premises-picker label input{min-height:48px;border-radius:12px;font-weight:400}
 .onboarding-shell .premises-picker input:focus-visible{outline:2px solid var(--pin-link);outline-offset:1px}
-.onboarding-shell .premises-picker details summary{font-size:14px;cursor:pointer}
 .onboarding-shell .premises-picker .pin-link{font-size:13px}
 .onboarding-shell .premises-picker ul{display:grid;gap:8px;padding:0;list-style:none}
 .onboarding-shell .premises-picker li button{text-align:left;white-space:normal}
@@ -1015,4 +1030,39 @@
  .onboarding-shell .business-onboarding[data-step="1"] .grid{gap:9px}
  .onboarding-shell .business-onboarding[data-step="1"] .grid button{padding:12px}
  .onboarding-shell .business-onboarding[data-step="1"] .grid button p:first-child{font-size:23px;margin-bottom:4px}
+}
+
+.first-business-setup {
+  width: min(100%, 720px);
+  margin: auto;
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  padding: clamp(20px, 4vw, 36px);
+}
+.first-business-setup .verification-panel { width: 100%; }
+.first-business-setup h1 { margin: 0; }
+.review-draft-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.onboarding-sign-out { padding: 16px; text-align: center; }
+
+.premises-card {
+  display: grid;
+  gap: 14px;
+  padding: clamp(14px, 3vw, 22px);
+  border: 1px solid var(--pin-edge);
+  border-radius: 18px;
+  background: var(--pin-card);
+  color: var(--pin-ink);
+}
+.premises-card h3,
+.premises-card p { margin: 0; }
+.premises-intro p { margin-top: 4px; color: var(--pin-muted); }
+.premises-card :is(.pin-tools, .address-lookup) { display: grid; gap: 10px; }
+.premises-card .location-map-controls button { width: 100%; }
+.premises-card button { min-height: 44px; }
+.premises-address {
+  padding: 12px;
+  border-inline-start: 3px solid var(--action, #ce2823);
+  background: #ce282314;
+  border-radius: 8px;
 }

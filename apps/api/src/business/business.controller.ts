@@ -12,6 +12,7 @@ import type {VerifiedIdentity} from '../auth/identity.types';
 class LocatedBranch extends BranchLocationInput {
  @ApiProperty({type:String}) @IsString() @Length(2,120) name!:string;
  @ApiProperty({type:String}) @IsEmail() @Length(3,254) contactEmail!:string;
+ @ApiPropertyOptional({type:String}) @IsOptional() @Matches(/^[A-Za-z_]+\/[A-Za-z_]+(?:\/[A-Za-z_]+)?$/) timezone?:string;
 }
 class ArchiveBranch {
  @ApiProperty({type:Boolean}) @Equals(true) confirmed!:boolean;
@@ -90,6 +91,7 @@ class OrderLine{
  @ApiProperty({type:Number}) @IsInt() @Min(1) @Max(10000) quantity!:number;
 }
 class OrderInput{
+ @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Length(1,100) customerName?:string;
  @ApiPropertyOptional({type:String}) @IsOptional() @Matches(/^[A-Za-z0-9_-]{8,100}$/) requestKey?:string;
  @ApiProperty({type:String}) @IsString() @Length(1,255) customerSubject!:string;
  @ApiProperty({type:()=>[OrderLine]}) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>OrderLine) items!:OrderLine[];

@@ -55,6 +55,9 @@ class BusinessApiClient {
   Future<Object?> post(List<String> segments, [Object? body]) =>
       _request('POST', segments, body);
 
+  Future<Object?> put(List<String> segments, Object body) =>
+      _request('PUT', segments, body);
+
   Future<Object?> patch(List<String> segments, [Object? body]) =>
       _request('PATCH', segments, body);
 
@@ -144,7 +147,8 @@ class BusinessApiClient {
   }
 
   int _authFailureStatus(FajiAuthFailureKind kind) => switch (kind) {
-    FajiAuthFailureKind.invalidSession => 401,
+    FajiAuthFailureKind.invalidSession ||
+    FajiAuthFailureKind.invalidCredentials => 401,
     FajiAuthFailureKind.forbidden => 403,
     FajiAuthFailureKind.rateLimited => 429,
     FajiAuthFailureKind.validation => 400,
@@ -364,15 +368,23 @@ class MerchantOrderLine {
             'unit_price_minor',
             fallbackKeys: const ['unitPriceMinor'],
           );
-          final total = _integer(
-            json,
+          // Branch orders supply quantity and unit price without a line total.
+          const totalKeys = [
             'total_minor',
-            fallbackKeys: const [
-              'totalMinor',
-              'line_total_minor',
-              'lineTotalMinor',
-            ],
-          );
+            'totalMinor',
+            'line_total_minor',
+            'lineTotalMinor',
+          ];
+          final int total;
+          if (totalKeys.any(json.containsKey)) {
+            total = _integer(json, 'total_minor', fallbackKeys: totalKeys);
+          } else {
+            final product = BigInt.from(quantity) * BigInt.from(unitPrice);
+            if (!product.isValidInt) {
+              throw const BusinessApiFailure(502, 'Invalid order line amount.');
+            }
+            total = product.toInt();
+          }
           final name =
               _optionalString(
                 json,
@@ -388,9 +400,7 @@ class MerchantOrderLine {
             name: name,
             quantity: quantity,
             unitPriceMinor: unitPrice,
-            totalMinor: total == 0 && unitPrice != 0
-                ? unitPrice * quantity
-                : total,
+            totalMinor: total,
           );
         })
         .toList(growable: false);
@@ -820,9 +830,10 @@ class BusinessApiRepository implements services.BusinessRepository {
     return '$hour:$minute ${local.hour < 12 ? 'AM' : 'PM'}';
   }
 
-  Future<List<MerchantBranch>> branches(String businessId) async => _list(
-    await api.get(['businesses', businessId, 'branches']),
-  ).map(MerchantBranch.fromJson).toList(growable: false);
+  Future<List<MerchantBranch>> branches(String businessId) async =>
+      _list(await api.get(['businesses', businessId, 'branches']))
+          .map(MerchantBranch.fromJson)
+          .toList(growable: false);
 
   Future<MerchantBranch> createBranch(
     String businessId,
@@ -830,6 +841,41 @@ class BusinessApiRepository implements services.BusinessRepository {
   ) async => MerchantBranch.fromJson(
     _map(await api.post(['businesses', businessId, 'branches'], input)),
   );
+
+  Future<MerchantBranch> createLocatedBranch(
+    String businessId,
+    Map<String, Object?> input,
+  ) async => MerchantBranch.fromJson(
+    _map(
+      await api.post(['businesses', businessId, 'branches', 'located'], input),
+    ),
+  );
+
+  Future<void> submitBranchLocation(
+    String businessId,
+    String branchId,
+    Map<String, Object?> input,
+  ) async {
+    final path = ['businesses', businessId, 'branches', branchId, 'location'];
+    final current = _map(await api.get(path));
+    final proposal = current['proposal'];
+    if (proposal is Map && proposal['status'] == 'pending') {
+      throw const BusinessApiFailure(
+        409,
+        'A location change is already under review.',
+      );
+    }
+    final draft = _map(
+      await api.put(
+        [...path, 'draft'],
+        {...input, 'revision': proposal is Map ? proposal['revision'] : 0},
+      ),
+    );
+    await api.post(
+      [...path, _string(draft, 'id'), 'submit'],
+      {'revision': _integer(draft, 'revision')},
+    );
+  }
 
   Future<MerchantBranch> updateBranch(
     String businessId,
@@ -1087,9 +1133,10 @@ class BusinessApiRepository implements services.BusinessRepository {
         _map(await api.get(['businesses', businessId, 'overview'])),
       );
 
-  Future<List<MerchantStaffGrant>> staff(String businessId) async => _list(
-    await api.get(['businesses', businessId, 'staff']),
-  ).map(MerchantStaffGrant.fromJson).toList(growable: false);
+  Future<List<MerchantStaffGrant>> staff(String businessId) async =>
+      _list(await api.get(['businesses', businessId, 'staff']))
+          .map(MerchantStaffGrant.fromJson)
+          .toList(growable: false);
 
   Future<Object?> grantStaff(
     String businessId, {

@@ -5,6 +5,8 @@ import { money, platform, useResource, requestKey } from '@faji/web-ui/client';
 import type { MerchantRow } from '@faji/web-ui/types';
 import { BusinessState } from './BusinessLoading';
 import { MediaEditor } from './Features';
+export type DraftKind = 'product' | 'service' | 'event' | 'package';
+
 type Item = MerchantRow & {
   service_paused?: boolean;
   description?: string;
@@ -138,6 +140,7 @@ export function MenuSheet({
   items,
   canTransact,
   availabilityName,
+  initialKind,
   onClose,
   reload,
 }: {
@@ -147,6 +150,7 @@ export function MenuSheet({
   canTransact: boolean;
   onClose: () => void;
   availabilityName?: string;
+  initialKind?: DraftKind;
   reload: (message: string, id: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null),
@@ -392,7 +396,7 @@ export function MenuSheet({
         {!item && (
           <label>
             Type
-            <select name="kind" defaultValue={forAvailability ? 'service' : 'product'}>
+            <select name="kind" defaultValue={initialKind ?? (forAvailability ? 'service' : 'product')}>
               {!forAvailability && <option value="product">Product · customer orders</option>}
               <option value="service">Service</option>
               <option value="package">Package</option>
@@ -434,14 +438,21 @@ export default function MenuView({
   canManage,
   canTransact,
   resource,
+  initialDraftKind,
+  onDraftOpened,
 }: {
   branch: string;
   canManage: boolean;
   canTransact: boolean;
+  initialDraftKind?: DraftKind;
+  onDraftOpened: () => void;
   resource: ReturnType<typeof useResource<Item[]>>;
 }) {
   const [notice, setNotice] = useState('');
-  const [sheet, setSheet] = useState<{ item: Item | null } | null>(null);
+  const [sheet, setSheet] = useState<{ item: Item | null; kind?: DraftKind } | null>(
+    initialDraftKind ? { item: null, kind: initialDraftKind } : null,
+  );
+  useEffect(() => { if (initialDraftKind) onDraftOpened(); }, [initialDraftKind, onDraftOpened]);
   return (
     <section className="menu-page">
       {!canTransact && (
@@ -504,6 +515,7 @@ export default function MenuView({
         <MenuSheet
           branch={branch}
           item={sheet.item}
+          initialKind={sheet.kind}
           items={resource.data ?? []}
           canTransact={canTransact}
           reload={(msg) => {
