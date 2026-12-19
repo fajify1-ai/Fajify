@@ -512,9 +512,9 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
     ],
     _ => [
       for (final entry in {
-        1: _categories[_field('category')] ?? '',
-        2: _selectedServices.map((id) => _services[id] ?? id).join(', '),
-        3: _scales[_field('scale')] ?? '',
+            1: context.businessText(_categories[_field('category')] ?? ''),
+            2: _selectedServices.map((id) => context.businessText(_services[id] ?? id)).join(', '),
+            3: context.businessText(_scales[_field('scale')] ?? ''),
         4: [_field('fullName'), _field('email'), _field('phone')].join(' · '),
         5: [_businessName, _field('bizAddr')].join(' · '),
         6:
@@ -523,7 +523,7 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
         7: [_field('city'), _field('lga')].join(' · '),
       }.entries)
         ListTile(
-          title: Text(_steps[entry.key - 1]),
+            title: Text(context.businessText(_steps[entry.key - 1])),
           subtitle: Text(entry.value),
           trailing: TextButton(
             onPressed: _busy ? null : () => _run(() => _goToStep(entry.key)),

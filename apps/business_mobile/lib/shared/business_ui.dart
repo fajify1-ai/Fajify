@@ -444,6 +444,7 @@ ThemeData businessTheme({String? fontPackage, bool darkMode = false}) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18),
           side: BorderSide(color: line)),
     ),
+    dialogTheme: DialogThemeData(
       backgroundColor: surfaceColor,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
