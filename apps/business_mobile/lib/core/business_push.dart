@@ -28,18 +28,35 @@ class BusinessPush extends ChangeNotifier {
     final generation = ++_generation;
     _subject = subject;
     try {
-      final ready = await _channel.invokeMethod<bool>('available') == true;
-      if (_generation != generation || !ready) return;
-      available = true;
-      _emit();
-      final id = await _channel.invokeMethod<String>('current');
-      final owner = await _storage.read(key: _key);
-      if (_generation != generation || id == null) return;
-      if (subject != owner) {
-        await _channel.invokeMethod<String>('disable');
+      var id = await _channel.invokeMethod<String>('current');
+      if (_generation != generation) return;
+      if (id != null) {
+        final owner = await _storage.read(key: _key);
+        if (_generation != generation) return;
+        if (subject != owner) {
+          await _channel.invokeMethod<String>('disable');
+          id = null;
+        }
+      }
+      final response = await api.get(_path);
+      if (_generation != generation || response is! Map) return;
+      final data = response['data'];
+      if (data is! Map || data['enabled'] != true) {
+        available = false;
+        _emit();
         return;
       }
-      enabled = true;
+      final config = data['android'];
+      final ready = config is Map
+          ? await _channel.invokeMethod<bool>('configure', {
+              for (final field in ['appId','projectId','senderId','apiKey']) field: config[field],
+            })
+          : await _channel.invokeMethod<bool>('available');
+      if (_generation != generation) return;
+      available = ready == true;
+      enabled = available && id != null;
+      _emit();
+      if (!enabled) return;
       await change(true, refresh: true);
     } on Exception {
       // The inbox works independently of the Android notification service.
@@ -93,6 +110,7 @@ class BusinessPush extends ChangeNotifier {
     _generation++;
     _subject = null;
     enabled = false;
+    available = false;
     busy = false;
     failed = false;
     _emit();

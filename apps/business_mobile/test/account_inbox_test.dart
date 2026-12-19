@@ -43,6 +43,10 @@ void main() {
     String? current;
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
+        case 'configure':
+          expect(call.arguments['projectId'], 'test-app');
+          expect((call.arguments as Map).containsKey('private_key'), isFalse);
+          return true;
         case 'available': return true;
         case 'current': return current;
         case 'enable': return {'installation':'device','token':'token'};
@@ -57,8 +61,13 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final calls = <bool>[];
     final c = merchant(MockClient((req) async {
-      expect(req.method, 'PUT');
       expect(req.url.path, endsWith('/account/notifications/device'));
+      if (req.method == 'GET') {
+        return http.Response(jsonEncode({'data':{'enabled':true,'android':{
+          'projectId':'test-app','appId':'app','senderId':'123','apiKey':'key',
+        }}}), 200);
+      }
+      expect(req.method, 'PUT');
       final enabled = jsonDecode(req.body)['enabled'] as bool;
       calls.add(enabled);
       expect(current, isNull);
@@ -67,6 +76,7 @@ void main() {
     final push = BusinessPush((c.repository as BusinessApiRepository).api);
     addTearDown(push.dispose);
     await push.resume('merchant');
+    expect(push.available, isTrue);
     expect(calls, isEmpty);
     await push.change(true);
     expect(push.enabled, isTrue);

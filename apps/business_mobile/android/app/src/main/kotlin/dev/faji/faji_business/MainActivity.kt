@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -24,6 +25,36 @@ private const val REQUEST = 841
 private fun Context.settings() = getSharedPreferences(CHANNEL, Context.MODE_PRIVATE)
 private fun Context.notifications() = getSystemService(NotificationManager::class.java)
 
+private val clientFields = listOf("appId", "projectId", "senderId", "apiKey")
+
+// Restore the public Android configuration even when FCM starts a cold process.
+private fun Context.initializeMessaging(config: Map<String, String>): Boolean {
+    if (clientFields.any { config[it].isNullOrBlank() }) return false
+    return runCatching {
+        val options = FirebaseOptions.Builder()
+            .setApplicationId(config.getValue("appId"))
+            .setProjectId(config.getValue("projectId"))
+            .setGcmSenderId(config.getValue("senderId"))
+            .setApiKey(config.getValue("apiKey"))
+            .build()
+        val app = FirebaseApp.getApps(this).firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
+            ?: FirebaseApp.initializeApp(applicationContext, options)
+        app.options.applicationId == options.applicationId &&
+            app.options.projectId == options.projectId &&
+            app.options.gcmSenderId == options.gcmSenderId
+    }.getOrDefault(false)
+}
+
+class BusinessApplication : android.app.Application() {
+    override fun onCreate() {
+        super.onCreate()
+        val prefs = settings()
+        if (prefs.contains("installation")) {
+            initializeMessaging(clientFields.associateWith { prefs.getString(it, null).orEmpty() })
+        }
+    }
+}
+
 class MainActivity : FlutterActivity() {
     private var waiting: MethodChannel.Result? = null
 
@@ -33,6 +64,16 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 val prefs = settings()
                 when (call.method) {
+                    "configure" -> {
+                        val config = clientFields.associateWith { call.argument<String>(it).orEmpty() }
+                        val ok = initializeMessaging(config)
+                        if (ok) {
+                            val editor = prefs.edit()
+                            config.forEach { (key, value) -> editor.putString(key, value) }
+                            editor.apply()
+                        }
+                        result.success(ok)
+                    }
                     "available" -> result.success(FirebaseApp.getApps(this).isNotEmpty())
                     "current" -> result.success(prefs.getString("installation", null))
                     "refresh" -> token(result)
