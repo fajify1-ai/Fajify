@@ -1,4 +1,5 @@
 'use client';
+import { useBusinessLanguage } from './businessLanguage';
 import { useState, useEffect } from 'react';
 import { Action, platform } from '@faji/web-ui/client';
 import type { MerchantRow } from '@faji/web-ui/types';
@@ -62,6 +63,7 @@ export default function ReservationsView({
   onCheckIn: () => void;
   canManage?:boolean;
 }) {
+  const { tr } = useBusinessLanguage();
   const today = dateKey(new Date());
   const [selected, setSelected] = useState(today),
     [month, setMonth] = useState(today.slice(0, 7)),
@@ -151,7 +153,7 @@ export default function ReservationsView({
             {row.paid&&<p>{status==='missed_order'?'Payment held · Awaiting customer decision':status==='cancelled'?'Cancelled · Check refund status':'Payment confirmed'}</p>}
           </div>
           <span className={'reservation-status is-' + status}>
-            {statusLabel(status)}
+            {tr(statusLabel(status))}
           </span>
         </div>
         <div className="reservation-details">
@@ -307,10 +309,10 @@ export default function ReservationsView({
           aria-pressed={view === 'calendar'}
           onClick={() => setView('calendar')}
         >
-          Calendar
+          {tr('Calendar')}
         </button>
         <button aria-pressed={view === 'all'} onClick={() => setView('all')}>
-          All Reservations
+          {tr('All Reservations')}
         </button>
       </div>
       {!branch ? (
@@ -476,7 +478,7 @@ export default function ReservationsView({
                         aria-pressed={filter === status}
                         onClick={() => setFilter(status)}
                       >
-                        {statusLabel(status)}{' '}
+                        {tr(statusLabel(status))}{' '}
                         {status === 'All'
                           ? rows.length
                           : rows.filter((r) => r.status === status).length}

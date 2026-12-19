@@ -1,4 +1,5 @@
 "use client";
+import { useBusinessLanguage } from './businessLanguage';
 import {save,useWorkspace,useScoped} from './workspace';
 import {SignOut} from '@faji/web-auth/form';
 import GuestScanner from './GuestScanner';
@@ -46,7 +47,8 @@ function replaceDashboardLocation(tab:Tab,hash=''){
  history.replaceState(history.state,'',url);
 }
 export default function BusinessClient({identity:initial,experienceHref,initialTab='Home'}:{identity:Identity;experienceHref?:string;initialTab?:Tab}){
- const {ready,identity,memberships,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
+const { tr } = useBusinessLanguage();
+   const {ready,identity,memberships,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
  const notificationCount=useUnreadNotifications(identity.subject);
  const kyc=useResource<{data:{status:'unverified'|'pending'|'verified'|'rejected';rejection_reason:string|null}}>('business/onboarding/account/kyc');
  const [tab,setTab]=useState<Tab>(initialTab),[register,setRegister]=useState(false),[submitting,setSubmitting]=useState(false);
@@ -163,7 +165,7 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  return <div data-theme={light?'light':'dark'} className={`connected merchant-shell${home?' merchant-home':''}${dashboard&&memberships.length?' merchant-dashboard':''}`}><header className="merchant-topbar">
  {memberships.length?<>
   <div className="merchant-identity">
-   <button className="merchant-avatar" aria-label="My account" onClick={()=>chooseTab("My account")}>{business.data?.display_name?.trim().charAt(0).toUpperCase()||<Store/>}</button>
+   <button className="merchant-avatar" aria-label={tr('My account')} onClick={()=>chooseTab("My account")}>{business.data?.display_name?.trim().charAt(0).toUpperCase()||<Store/>}</button>
    <div className="merchant-identity-controls">
     {memberships.length>1?<button className="workspace-name workspace-switcher" aria-label="Switch business" onClick={()=>chooseTab('Switch business')}>{businessName}</button>:<strong className="workspace-name">{businessName}</strong>}
     <span className={'merchant-branch-status'+(activeBranch?' is-active':'')}><span aria-hidden="true" className="merchant-status-dot"/>{headerStatus}</span>
@@ -177,8 +179,8 @@ export default function BusinessClient({identity:initial,experienceHref,initialT
  </>:<><FajifyLogo suffix="Business"/><button className="merchant-icon-button" aria-label="Business Management" onClick={()=>chooseTab("Business Management")}><Store/></button>{experienceHref&&<a className="faji-outline" href={experienceHref}>All experiences</a>}<div className="merchant-topbar-actions"><NotificationBell unread={notificationCount.unread} onOpen={()=>chooseTab('Notifications')}/><button className="workspace-name" onClick={()=>chooseTab('My account')}>My account</button></div></>}
  </header>
  <div className={detail?"content venue-settings":tab==="Home"?"content dashboard-home":tab==="Reservations"?"content bookings-page":tab==="Orders"?"content orders-workspace":"content"} key={special&&tab!=='Settings'?tab:businessId+':'+selectedBranch+':'+member?.role}><State error={memberships.length?business.error||branches.error:''} loading={Boolean(tab!=='Home'&&memberships.length&&(business.loading||branches.loading))} retry={()=>{business.reload();branches.reload();}}/>
- <nav className="merchant-nav" aria-label="Merchant navigation">{(['Home','Reservations','Orders','Menu','Services'] as Tab[]).map(value=><button key={value} aria-current={tab===value?'page':undefined} onClick={()=>chooseTab(value)}><NavIcon id={value==='Home'?'overview':value==='Reservations'?'tab2':value==='Orders'?'tab3':value==='Menu'?'tab4':'services'} active={tab===value} color={tab===value?'#D92D27':'#777'}/>{value}</button>)}</nav>
- <div className="merchant-page-heading"><div>{detail&&<small className="venue-title">{businessName}</small>}<h1>{(special||detail)&&<button className="workspace-back" aria-label="Back" onClick={()=>chooseTab(tab==='QR'?'Reservations':tab==='Add branch'?'Branches':detail||tab==='Branches'?'Settings':tab==='Settings'?'Business Management':['Identity verification','Personal profile','Support'].includes(tab)?'My account':'Home')}>←</button>}{tab==='Support'?'Help & Support':tab==='Settings'?'Business settings':tab==='Home'?'Dashboard':titles[tab]??tab}</h1>{tab==='Services'&&<p>Choose which fajify tools your business uses</p>}{tab==='Menu'&&<p>Manage menu items and pricing</p>}{tab==='Orders'&&<p>Track every order from new to completed</p>}{tab==='Reservations'&&<p>Review and manage guest bookings</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat('en-NG',{weekday:'long',day:'numeric',month:'long',timeZone:'Africa/Lagos'}).format(new Date())}</p>}</div></div>
+ <nav className="merchant-nav" aria-label="Merchant navigation">{(['Home','Reservations','Orders','Menu','Services'] as Tab[]).map(value=><button key={value} aria-current={tab===value?'page':undefined} onClick={()=>chooseTab(value)}><NavIcon id={value==='Home'?'overview':value==='Reservations'?'tab2':value==='Orders'?'tab3':value==='Menu'?'tab4':'services'} active={tab===value} color={tab===value?'#D92D27':'#777'}/>{tr(value)}</button>)}</nav>
+ <div className="merchant-page-heading"><div>{detail&&<small className="venue-title">{businessName}</small>}<h1>{(special||detail)&&<button className="workspace-back" aria-label="Back" onClick={()=>chooseTab(tab==='QR'?'Reservations':tab==='Add branch'?'Branches':detail||tab==='Branches'?'Settings':tab==='Settings'?'Business Management':['Identity verification','Personal profile','Support'].includes(tab)?'My account':'Home')}>←</button>}{tr(tab==='Support'?'Help & Support':tab==='Settings'?'Business settings':tab==='Home'?'Dashboard':titles[tab]??tab)}</h1>{tab==='Services'&&<p>{tr('Choose which fajify tools your business uses')}</p>}{tab==='Menu'&&<p>{tr('Manage menu items and pricing')}</p>}{tab==='Orders'&&<p>{tr('Track every order from new to completed')}</p>}{tab==='Reservations'&&<p>{tr('Review and manage guest bookings')}</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat('en-NG',{weekday:'long',day:'numeric',month:'long',timeZone:'Africa/Lagos'}).format(new Date())}</p>}</div></div>
 
  {tab==='Notifications'&&<BusinessNotifications key={identity.subject} onRead={()=>void notificationCount.refresh()} onReview={reviewNotification}/>}
  {tab==='Settings'&&business.data&&member&&<BusinessOptions key={businessId} id={businessId} name={businessName} owner={isOwner} manage={canManage} branch={!!selectedBranch} open={chooseTab}/>}

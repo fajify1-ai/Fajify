@@ -1,4 +1,5 @@
 'use client';
+import { useBusinessLanguage } from './businessLanguage';
 import WalkIn from './WalkIn';
 import PickupVerifier, { paymentLabel } from './PickupVerifier';
 import { useRef, useState, useEffect } from 'react';
@@ -48,6 +49,7 @@ function OrderCard({
   reload: () => void;
   canTransact: boolean;
 }) {
+  const { tr } = useBusinessLanguage();
   const [open, setOpen] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -90,7 +92,7 @@ function OrderCard({
           <p>{order.walk_in_name && order.walk_in_name+' · '}<time dateTime={order.created_at} title={date}>{minutes<1?'Just now':minutes<60?minutes+' min ago':minutes<1440?Math.floor(minutes/60)+' hr ago':date}</time></p>
           <small>ORD#{order.id.slice(0,12)}</small>
         </div>
-        <span className="order-status">{labels[status] ?? 'Unknown'}</span>
+        <span className="order-status">{tr(labels[status] ?? 'Unknown')}</span>
       </div>
       {order.delivery&&<p><strong>Branch delivery</strong> {order.delivery_address}</p>}
       {['failed','pending','cancelled'].includes(order.payment_state??'')&&<p>{paymentLabel(order)}</p>}
@@ -102,7 +104,7 @@ function OrderCard({
         </strong>
         <div className="order-actions">
           <button aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? 'Hide details' : 'View details'}
+            {tr(open ? 'Hide details' : 'View details')}
           </button>
           {action && (
             <button
@@ -118,7 +120,7 @@ function OrderCard({
                 ? 'Updating…'
                 : status === 'ready' && order.pickup_required
                   ? order.delivery?'Verify delivery':'Verify pickup'
-                  : action[1]}
+                  : tr(action[1])}
             </button>
           )}
           {status === 'fulfilled' && (
@@ -173,6 +175,7 @@ export default function OrdersView({
   catalogue?: MerchantRow[];
   resource: ReturnType<typeof useResource<Order[]>>;
 }) {
+  const { tr } = useBusinessLanguage();
   const [filter, setFilter] = useState('Active');
   const [verify, setVerify] = useState<string | null>(null);
   const [receipt, setReceipt] = useState('');
@@ -292,7 +295,7 @@ export default function OrdersView({
                 aria-pressed={filter === name}
                 onClick={event => {setFilter(name);event.currentTarget.scrollIntoView({block:'nearest',inline:'nearest'});}}
               >
-                {name} {rows.filter((row) => matches(row, states)).length}
+                {tr(name)} {rows.filter((row) => matches(row, states)).length}
               </button>
             ))}
           </div>

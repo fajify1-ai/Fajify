@@ -1,3 +1,4 @@
+import { languages, useBusinessLanguage } from './businessLanguage';
 import { authClient } from '@faji/web-auth/client';
 import { SignOut } from '@faji/web-auth/form';
 
@@ -54,20 +55,21 @@ export function MyAccount({
   verify: () => void;
   support: () => void;
 }) {
+  const { code, choose, tr } = useBusinessLanguage();
   return (
     <section className="workspace-list account-settings">
-      <h2>PERSONAL SETTINGS</h2>
+      <h2>{tr('PERSONAL SETTINGS')}</h2>
       <div className="account-group">
-        <button aria-label="Personal profile" onClick={profile}>
+        <button aria-label={tr('Personal profile')} onClick={profile}>
           <Icon path="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0" />
-          Personal profile
+          {tr('Personal profile')}
         </button>
-        <button aria-label="Identity verification" onClick={verify}>
+        <button aria-label={tr('Identity verification')} onClick={verify}>
           <Icon path="M12 2l9 4v6q0 6-9 10-9-4-9-10V6zM8 12l3 3 5-6" />
-          Identity verification
+          {tr('Identity verification')}
         </button>
         <a
-          aria-label="Account security"
+          aria-label={tr('Account security')}
           href={
             unified
               ? '/account-security?experience=business'
@@ -75,30 +77,30 @@ export function MyAccount({
           }
         >
           <Icon path="M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 5v2" />
-          Account security
+          {tr('Account security')}
         </a>
-        <button aria-label="Help &amp; Support" onClick={support}>
+        <button aria-label={tr('Help & Support')} onClick={support}>
           <Icon path="M3 13v-2a9 9 0 0 1 18 0v5a5 5 0 0 1-5 5h-4M3 11h4v7H5a2 2 0 0 1-2-2zm18 0h-4v7h2a2 2 0 0 0 2-2z"/>
-          Help &amp; Support
+          {tr('Help & Support')}
         </button>
       </div>
-      <h2 className="appearance-heading">APPEARANCE</h2>
+      <h2 className="appearance-heading">{tr('APPEARANCE')}</h2>
       <div className="account-theme">
-        App appearance
+        {tr('App appearance')}
         <div>
           <button aria-pressed={!light} onClick={() => theme(false)}>
-            <Icon path="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z" /> Dark mode
+            <Icon path="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z" /> {tr('Dark mode')}
           </button>
           <button aria-pressed={light} onClick={() => theme(true)}>
-            <Icon path="M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /> Light mode
+            <Icon path="M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /> {tr('Light mode')}
           </button>
         </div>
       </div>
       <label className="workspace-row">
         <Icon path="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-8 10 0 20 8-10 0-20" />
-        Language
-        <select aria-label="Language">
-          <option>English</option>
+        {tr('Language')}
+        <select aria-label={tr('Language')} value={code} onChange={event => choose(event.target.value)}>
+          {Object.entries(languages).map(([value, name]) => <option key={value} value={value} lang={value}>{name}</option>)}
         </select>
       </label>
       <div className="account-exit">
