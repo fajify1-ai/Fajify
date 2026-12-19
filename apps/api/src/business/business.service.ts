@@ -247,12 +247,22 @@ export class BusinessService {
    const r=await c.query("INSERT INTO business_reservations(business_id,branch_id,availability_id,customer_subject,guests,request_key) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",[businessId,branchId,input.availabilityId,input.customerSubject,input.guests,input.requestKey??null]);await this.emit(c,'business.reservation.confirmed',businessId,r.rows[0].id);return r.rows[0];});
  }
  async reservations(subject:string,businessId:string,branchId:string){
-  return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId);
+  return this.tx(async c=>{const role=await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId);
    return (await c.query(`SELECT r.*,
       (SELECT json_agg(m ORDER BY m.changed_at DESC) FROM (SELECT previous_start,next_start,changed_at FROM business_seating_moves WHERE reservation_id=r.id ORDER BY changed_at DESC LIMIT 30) m) AS seating_moves,
-      EXISTS(SELECT FROM paid_holds h JOIN payment_intents p ON p.id=h.intent_id
-     WHERE h.reservation_id=r.id AND p.status='succeeded') AS paid
-     FROM business_reservations r WHERE r.business_id=$1 AND r.branch_id=$2 ORDER BY r.created_at DESC`,[businessId,branchId])).rows;});
+      p.id IS NOT NULL AS paid,
+      CASE WHEN $3::boolean AND p.id IS NOT NULL THEN json_build_object(
+       'amount_minor',p.amount_minor::text,
+       'platform_penalty_minor',t.penalty_platform::text,
+       'business_penalty_minor',t.penalty_business::text,
+       'cancellation_refund_minor',t.returned_minor::text,
+       'refunded_minor',(SELECT coalesce(sum(amount_minor),0)::text FROM finance_refunds WHERE intent_id=p.id AND state='processed')
+      ) END AS payment_breakdown
+     FROM business_reservations r
+     LEFT JOIN paid_holds h ON h.reservation_id=r.id AND h.business_id=r.business_id AND h.branch_id=r.branch_id
+     LEFT JOIN payment_intents p ON p.id=h.intent_id AND p.business_id=r.business_id AND p.status='succeeded'
+     LEFT JOIN payment_terms t ON t.intent_id=p.id
+     WHERE r.business_id=$1 AND r.branch_id=$2 ORDER BY r.created_at DESC`,[businessId,branchId,role==='owner'||role==='manager'])).rows;});
  }
  async reservationStatus(subject:string,businessId:string,branchId:string,id:string,to:ReservationState){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId);

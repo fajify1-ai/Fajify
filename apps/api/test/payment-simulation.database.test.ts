@@ -3,6 +3,14 @@ import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
+import {VersioningType,type INestApplication} from '@nestjs/common';
+import {Test} from '@nestjs/testing';
+import request from 'supertest';
+import {IdentityGuard} from '../src/auth/identity.guard';
+import {AccountGuard} from '../src/auth/account.guard';
+import {CustomerWriteGuard} from '../src/customer/customer-write.guard';
+import {IDENTITY_VERIFIER} from '../src/auth/identity.types';
+import {DATABASE_POOL} from '../src/tokens';
 import {assertDisposable} from '../../../packages/database/scripts/disposable-target';
 import {applyMigrations} from '../../../packages/database/scripts/migrate';
 import {grantM5Runtime} from '../../../packages/database/scripts/grant-m5-runtime';
@@ -18,7 +26,7 @@ import {PaymentReadsService} from '../src/payments/payment-reads.service';
 import {PaymentsService} from '../src/payments/payments.service';
 import {PaystackGateway} from '../src/payments/paystack.gateway';
 
-import {SimulatedCheckoutProvider} from '../src/payments/checkout-provider';
+import {CheckoutProvider,SimulatedCheckoutProvider} from '../src/payments/checkout-provider';
 import {M5CustomerController} from '../src/payments/m5-lifecycle.controller';
 import {ManagementService} from '../src/business/management.service';
 import {MarketplaceService} from '../src/customer/marketplace.service';
@@ -45,6 +53,7 @@ const identity=(subject:string):VerifiedIdentity=>({subject,issuer:'https://fixt
 const policy={commissionBps:137,gatewayFeeBearer:'merchant' as const,payoutFeeBearer:'merchant' as const,
  settlementDelayHours:0,refundWindowHours:48,cancellationCutoffMinutes:30,holdMinutes:5};
 let business:string,branch:string,product:string;
+let app:INestApplication|undefined;
 const priorMode=process.env.FAJI_PAYMENT_MODE,priorSecret=process.env.PAYSTACK_SECRET_KEY,priorFetch=globalThis.fetch;
 const forbiddenFetch:typeof fetch=async()=>{throw new Error('Simulated payment attempted network access');};
 
@@ -65,9 +74,25 @@ before(async()=>{
  branch=(await merchant.createBranch(owner,business,{name:'Simulation branch'})).id as string;
  product=(await merchant.createItem(owner,business,branch,{name:'Simulation item',kind:'product',priceMinor:12345,published:true})).id as string;
 
+ const nest=await Test.createTestingModule({controllers:[M5CustomerController],providers:[
+  IdentityGuard,AccountGuard,CustomerWriteGuard,
+  {provide:IDENTITY_VERIFIER,useValue:{verifyAccessToken:async (subject:string)=>
+   [customer,other].includes(subject)?{...identity(subject),accountType:'customer'}:null}},
+  {provide:DATABASE_POOL,useValue:runtime},
+  {provide:AccessService,useValue:new AccessService(runtime)},
+  {provide:CommerceLifecycle,useValue:commerce},
+  {provide:FinancialOperations,useValue:operations},
+  {provide:CheckoutProvider,useValue:new SimulatedCheckoutProvider(runtime,payments)},
+ ]}).compile();
+ app=nest.createNestApplication();
+ app.setGlobalPrefix('api');
+ app.enableVersioning({type:VersioningType.URI});
+ await app.init();
+
 });
 
 after(async()=>{
+ await app?.close();
  globalThis.fetch=priorFetch;
  if(priorMode===undefined)delete process.env.FAJI_PAYMENT_MODE;else process.env.FAJI_PAYMENT_MODE=priorMode;
  if(priorSecret===undefined)delete process.env.PAYSTACK_SECRET_KEY;else process.env.PAYSTACK_SECRET_KEY=priorSecret;
@@ -144,10 +169,21 @@ async function pay(id:string,subject=customer){
  const request={identity:identity(subject)} as Parameters<typeof controller.checkout>[0];
  return controller.checkout(request,id);
 }
-async function verifyCheckout(id:string){
- await assert.rejects(()=>pay(id,other),{status:404});
- const results=await Promise.all([pay(id),pay(id)]);
- assert.deepEqual(results.map(r=>r.status),['succeeded','succeeded']);
+async function verifyCheckout(id:string,viaHttp=false){
+ if(viaHttp){
+  const checkout=(subject:string)=>request(app!.getHttpServer()).post('/api/v1/customer/payments/'+id+'/checkout')
+   .set('Authorization','Bearer '+subject).send({});
+  assert.equal((await checkout(other)).status,404);
+  const results=await Promise.all([checkout(customer),checkout(customer)]);
+  for(const response of results){
+   assert.equal(response.status,200,JSON.stringify(response.body));
+   assert.equal(response.body.status,'succeeded');
+  }
+ }else{
+  await assert.rejects(()=>pay(id,other),{status:404});
+  const results=await Promise.all([pay(id),pay(id)]);
+  assert.deepEqual(results.map(result=>result.status),['succeeded','succeeded']);
+ }
  assert.equal((await reads.customerPayment(customer,id)).status,'succeeded');
  const receipt=await admin.query('SELECT verification_actor FROM payment_receipts WHERE intent_id=$1',[id]);
  assert.equal(receipt.rows[0].verification_actor,'system:checkout-simulator');
@@ -165,7 +201,7 @@ test('customer checkout settles pickup and merchant delivery without admin actio
    items:[{catalogueId:product,quantity:1,expectedPriceMinor:'12345'}]});
   const intent=await preparations.prepare(identity(customer),order.id,randomUUID());
   await assert.rejects(()=>merchant.orderStatus(owner,business,branch,order.id,'accepted'));
-  await verifyCheckout(intent.paymentIntentId);
+  await verifyCheckout(intent.paymentIntentId,true);
   await merchant.orderStatus(owner,business,branch,order.id,'accepted');
   const state=await customers.orderPayment(customer,order.id);
   assert.equal(state.delivery,delivery);
@@ -188,7 +224,7 @@ test('customer checkout confirms reservations and group packages and issues tick
  await commerce.inventory(identity(owner),business,branch,event,4);
  for(const sourceId of [await slot(service),await slot(pack),event]){
   const hold=await commerce.hold(identity(customer),{kind:sourceId===event?'ticket':'reservation',sourceId,quantity:2,guestName:'Guest',requestKey:randomUUID()});
-  await verifyCheckout(hold.paymentIntentId);
+  await verifyCheckout(hold.paymentIntentId,true);
   const row=(await admin.query('SELECT status,reservation_id FROM paid_holds WHERE id=$1',[hold.id])).rows[0];
   assert.equal(row.status,'confirmed');
   if(sourceId===event)assert.equal((await admin.query('SELECT 1 FROM issued_tickets WHERE hold_id=$1',[hold.id])).rowCount,2);
@@ -394,6 +430,12 @@ test('Missed Order holds payment for a free move or a single split refund',async
   await admin.query('UPDATE business_reservations SET availability_id=$1 WHERE id=$2',[old,rid]);
   await merchant.reservationStatus(owner,business,branch,rid,'missed_order');
   assert.equal((await current()).refundMinor,'1800000');
+  const merchantReservation=async()=> (await merchant.reservations(owner,business,branch)).find(row=>row.id===rid);
+  assert.deepEqual((await merchantReservation())?.payment_breakdown,{
+   amount_minor:'2000000',platform_penalty_minor:null,business_penalty_minor:null,
+   cancellation_refund_minor:null,refunded_minor:'0'
+  });
+
   const heldBalance=async()=> (await admin.query(`SELECT sum(CASE WHEN a.code='customer_funds' THEN j.amount_minor ELSE -j.amount_minor END)::text AS value
    FROM finance_all_postings j JOIN ledger_accounts a ON a.id=j.credit_account_id JOIN ledger_accounts b ON b.id=j.debit_account_id
    WHERE j.intent_id=$1 AND (a.code='customer_funds' OR b.code='customer_funds')`,[h.paymentIntentId])).rows[0].value;
@@ -410,6 +452,15 @@ test('Missed Order holds payment for a free move or a single split refund',async
    const split=await admin.query('SELECT penalty_platform,penalty_business,returned_minor FROM payment_terms WHERE intent_id=$1',[h.paymentIntentId]);
    assert.deepEqual(split.rows[0],{penalty_platform:'100000',penalty_business:'100000',returned_minor:'1800000'});
    assert.deepEqual((await admin.query('SELECT amount_minor,state FROM finance_refunds WHERE intent_id=$1',[h.paymentIntentId])).rows,[{amount_minor:'1800000',state:'processed'}]);
+   assert.deepEqual((await merchantReservation())?.payment_breakdown,{
+    amount_minor:'2000000',platform_penalty_minor:'100000',business_penalty_minor:'100000',
+    cancellation_refund_minor:'1800000',refunded_minor:'1800000'
+   });
+   await admin.query(`INSERT INTO resource_memberships(identity_subject,resource_type,resource_id,role,active)
+    VALUES($1,'business',$2,'staff',true),($1,'branch',$3,'staff',true)`,[other,business,branch]);
+   const staffReservation=(await merchant.reservations(other,business,branch)).find(row=>row.id===rid);
+   assert.equal(staffReservation?.paid,true);
+   assert.equal(staffReservation?.payment_breakdown,null);
    const net=await ledger.tx(business,async c=>(await operations.candidates(c,business,100,true)).find(r=>r.id===h.paymentIntentId)?.net);
    assert.equal(net,100000n);
   }

@@ -330,6 +330,7 @@ class MerchantReservation {
     this.checkedInAt,
     this.moves = const [],
     this.paid = false,
+    this.payment,
   });
 
   final String id;
@@ -342,6 +343,7 @@ class MerchantReservation {
   final DateTime? checkedInAt;
   final List<ui.SeatingMove> moves;
   final bool paid;
+  final ui.ReservationPayment? payment;
 
   factory MerchantReservation.fromJson(Map<String, dynamic> json) =>
       MerchantReservation(
@@ -354,6 +356,16 @@ class MerchantReservation {
         guestName: _optionalString(json, 'guest_name'),
         checkedInAt: DateTime.tryParse('${json['checked_in_at']}'),
         paid: json['paid'] == true,
+        payment: switch (json['payment_breakdown']) {
+          final Map<String, dynamic> payment => (
+            paid: _integer(payment, 'amount_minor'),
+            platformPenalty: int.tryParse('${payment['platform_penalty_minor']}'),
+            businessPenalty: int.tryParse('${payment['business_penalty_minor']}'),
+            cancellationRefund: int.tryParse('${payment['cancellation_refund_minor']}'),
+            refunded: _integer(payment, 'refunded_minor'),
+          ),
+          _ => null,
+        },
         moves: [
           for (final move in _list(json['seating_moves'] ?? []))
             (previous: _dateTime(move, 'previous_start'),
@@ -813,6 +825,7 @@ class BusinessApiRepository implements services.BusinessRepository {
               startsAt: starts[reservation.availabilityId],
               checkedInAt: reservation.checkedInAt,
               paid: reservation.paid,
+              payment: reservation.payment,
             rescheduled: reservation.moves.isNotEmpty || moved.contains(reservation.id),
             moves: reservation.moves,
               scheduleKnown: starts.containsKey(reservation.availabilityId),

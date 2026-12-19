@@ -657,9 +657,20 @@ class ReservationDetailPage extends StatelessWidget {
                     Text('Checked in at ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(lagosClock(checkedAt)))}'),
                   if (r.paid) Text(switch (r.status) {
                     'missed_order' => 'Payment held pending rescheduling or cancellation',
-                    'cancelled' => 'Cancelled · Check refund status in Earnings',
+                    'cancelled' => r.payment == null ? 'Cancelled · Check refund status in Earnings' : 'Cancelled',
                     _ => 'Payment confirmed',
                   }),
+                  if (r.payment case final payment?) ...[
+                    Text('${context.businessText('Amount paid')}  ${money(payment.paid)}'),
+                    if (payment.platformPenalty case final amount?)
+                      Text('${context.businessText('Platform penalty')}  ${money(amount)}'),
+                    if (payment.businessPenalty case final amount?)
+                      Text('${context.businessText('Business penalty')}  ${money(amount)}'),
+                    if (payment.cancellationRefund case final expected? when expected != payment.refunded)
+                      Text('${context.businessText('Cancellation refund')}  ${money(expected)}'),
+                    if (payment.cancellationRefund != null || payment.refunded > 0)
+                      Text('${context.businessText('Refunded')}  ${money(payment.refunded)}'),
+                  ],
                 ],
               const SizedBox(height: 12),
               StatusPill(

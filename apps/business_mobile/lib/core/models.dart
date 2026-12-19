@@ -37,6 +37,14 @@ class MerchantOrderLine {
 typedef SeatingMove = ({DateTime previous, DateTime next, DateTime changed});
 typedef OrderPayment = ({String id, int gross, int? platform, int? business, int refunded, bool cancelled});
 
+typedef ReservationPayment = ({
+  int paid,
+  int? platformPenalty,
+  int? businessPenalty,
+  int? cancellationRefund,
+  int refunded,
+});
+
 class Reservation {
   const Reservation(
     this.id,
@@ -52,6 +60,7 @@ class Reservation {
     this.startsAt,
     this.checkedInAt,
     this.paid = false,
+    this.payment,
     this.rescheduled = false,
     this.moves = const [],
   });
@@ -68,6 +77,7 @@ class Reservation {
   final DateTime? startsAt;
   final DateTime? checkedInAt;
   final bool paid;
+  final ReservationPayment? payment;
   final bool rescheduled;
   final List<SeatingMove> moves;
 
