@@ -76,7 +76,7 @@ class _ScannerState extends State<_Scanner> {
           return;
         }
         proof = data;
-        label = '${match.id} · ${money(match.amount, currency: match.currency)}';
+        label = '${match.id} · ${orderAmount(match)}';
       } else {
         proof = guestProof(value);
         if (proof == null) error = 'Invalid guest ticket.';

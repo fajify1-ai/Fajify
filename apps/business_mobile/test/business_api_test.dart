@@ -329,27 +329,32 @@ void main() {
       ]).single.totalMinor,
       0,
     );
-    for (final invalid in [null, -1, 'bad']) {
-      expect(
-        () => MerchantOrderLine.fromJsonList([
-          {...line, 'total_minor': invalid},
-        ]),
-        throwsA(isA<BusinessApiFailure>()),
-      );
+    for (final invalid in [null, -1, 'bad', '12.5']) {
+      expect(MerchantOrderLine.fromJsonList([
+        {...line, 'total_minor': invalid},
+      ]).single.totalMinor, isNull);
+      expect(MerchantOrder.fromJson({...order, 'total_minor': invalid}).totalMinor, isNull);
     }
-    expect(
-      () => MerchantOrder.fromJson({...order}..remove('total_minor')),
-      throwsA(isA<BusinessApiFailure>()),
-    );
+    expect(MerchantOrder.fromJson({...order}..remove('total_minor')).totalMinor, isNull);
+    expect(MerchantOrder.fromJson({...order, 'total_minor': '2500.00'}).totalMinor, 2500);
   });
 
 
   test(
-    'staff loads authorized branch records without requesting owner overview',
+    'staff loads a branch with an unavailable order amount without requesting owner overview',
     () async {
       final requests = <String>[];
       final client = MockClient((request) async {
         requests.add(request.url.path);
+        if (request.url.path.endsWith('/orders')) {
+          return http.Response(jsonEncode([{
+            'id': 'order-without-total',
+            'customer_subject': 'customer',
+            'status': 'placed',
+            'currency': 'NGN',
+            'created_at': '2026-08-30T17:15:00Z',
+          }]), 200);
+        }
         return request.url.path.endsWith('/overview')
             ? http.Response('{}', 403)
             : http.Response('[]', 200);
@@ -373,7 +378,9 @@ void main() {
           membershipStatuses: {'business-1': 'approved'},
         );
       await controller.reload();
-      expect(controller.state, LoadState.empty);
+      expect(controller.state, LoadState.data);
+      expect(controller.data.orders.single.id, 'order-without-total');
+      expect(controller.data.orders.single.amount, isNull);
       for (final path in [
         'catalogue',
         'availability',

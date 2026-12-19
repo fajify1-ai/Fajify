@@ -621,7 +621,7 @@ class _OrderQrScannerPageState extends State<_OrderQrScannerPage>
                 result: 'Demo recipient verified locally.',
                 customer: 'DEMO · ${order.guest}',
                 detail:
-                    '${order.title} · ${money(order.amount, currency: order.currency)}',
+                    '${order.title} · ${orderAmount(order)}',
                 time: '${order.minutesAgo}m ago',
                 successful: true,
               ),

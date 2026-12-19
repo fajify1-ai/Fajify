@@ -31,7 +31,7 @@ class MerchantOrderLine {
   final String name;
   final int quantity;
   final int unitPriceMinor;
-  final int totalMinor;
+  final int? totalMinor;
 }
 
 typedef SeatingMove = ({DateTime previous, DateTime next, DateTime changed});
@@ -139,7 +139,7 @@ class MerchantOrder {
   final String id;
   final String title;
   final String guest;
-  final int amount;
+  final int? amount;
   final OrderStage stage;
   final int minutesAgo;
   final String currency;

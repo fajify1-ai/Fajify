@@ -647,3 +647,10 @@ void feedback(BuildContext context, bool ok) {
     ),
   );
 }
+
+String orderAmount(MerchantOrder order) {
+  final amount = order.amount;
+  return amount == null
+      ? 'Amount unavailable'
+      : money(amount, currency: order.currency);
+}

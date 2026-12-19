@@ -371,7 +371,7 @@ class OrderCard extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               final amount = Text(
-                money(order.amount, currency: order.currency),
+                orderAmount(order),
                 style: const TextStyle(
                   color: brand,
                   fontSize: 15,
@@ -657,16 +657,18 @@ class _SampleFinancialBreakdown extends StatelessWidget {
     // This fixture is UI-only demo data. Production data is intentionally not
     // derived or exposed here when it is unavailable from the backend.
     const demoCommissionRatePercent = 12;
-    final commissionMinor = (order.amount * demoCommissionRatePercent / 100)
+    final amount = order.amount;
+    if (amount == null) return const Text('Amount unavailable');
+    final commissionMinor = (amount * demoCommissionRatePercent / 100)
         .round();
-    final netMinor = order.amount - commissionMinor;
+    final netMinor = amount - commissionMinor;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _FinancialRow(
           label: 'Customer paid',
-          value: money(order.amount, currency: order.currency),
+          value: orderAmount(order),
           valueColor: Colors.white,
           emphasized: true,
         ),
@@ -699,7 +701,7 @@ class _LiveOrderSummary extends StatelessWidget {
     children: [
       _FinancialRow(
         label: 'Order total',
-        value: money(order.amount, currency: order.currency),
+        value: orderAmount(order),
         emphasized: true,
       ),
       Text(order.paymentLabel, style: TextStyle(color: order.paymentState == null ||
@@ -1362,7 +1364,9 @@ class _OrderLines extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    money(line.totalMinor, currency: order.currency),
+                    line.totalMinor == null
+                        ? 'Amount unavailable'
+                        : money(line.totalMinor!, currency: order.currency),
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,

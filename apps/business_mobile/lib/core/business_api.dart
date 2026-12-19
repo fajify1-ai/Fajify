@@ -401,7 +401,7 @@ class MerchantOrder {
   final String id;
   final String customerSubject;
   final String status;
-  final int totalMinor;
+  final int? totalMinor;
   final String currency;
   final DateTime createdAt;
   final String? walkInName;
@@ -416,7 +416,7 @@ class MerchantOrder {
     id: _string(json, 'id'),
     customerSubject: _string(json, 'customer_subject'),
     status: _string(json, 'status'),
-    totalMinor: _integer(json, 'total_minor'),
+    totalMinor: _orderMinor(json['total_minor'] ?? json['totalMinor']),
     currency: _string(json, 'currency'),
     createdAt: _dateTime(json, 'created_at'),
     walkInName: _optionalString(json, 'walk_in_name'),
@@ -452,7 +452,7 @@ class MerchantOrderLine {
   final String name;
   final int quantity;
   final int unitPriceMinor;
-  final int totalMinor;
+  final int? totalMinor;
 
   static List<MerchantOrderLine> fromJsonList(Object? value) {
     if (value is! List) return const [];
@@ -473,9 +473,9 @@ class MerchantOrderLine {
             'line_total_minor',
             'lineTotalMinor',
           ];
-          final int total;
+          final int? total;
           if (totalKeys.any(json.containsKey)) {
-            total = _integer(json, 'total_minor', fallbackKeys: totalKeys);
+            total = _orderMinor(_firstValue(json, totalKeys));
           } else {
             final product = BigInt.from(quantity) * BigInt.from(unitPrice);
             if (!product.isValidInt) {
@@ -1548,6 +1548,14 @@ String? _optionalString(
     throw BusinessApiFailure(502, 'The Business API returned invalid "$key".');
   }
   return value;
+}
+
+// Omitted or invalid order amounts are unavailable. Never infer an order
+// total from its items or display an unavailable amount as zero.
+int? _orderMinor(Object? value) {
+  final text = value is String ? value.trim() : '$value';
+  final digits = RegExp(r'^([0-9]+)(?:\.0+)?$').firstMatch(text)?.group(1);
+  return digits == null ? null : int.tryParse(digits);
 }
 
 int _integer(
