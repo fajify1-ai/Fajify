@@ -79,82 +79,82 @@ class LoginPage extends StatelessWidget {
       return BusinessAuthScreen(
         client: identity.client,
         onAuthenticated: controller.signIn,
+        onClose: onExit ?? () => context.go('/onboarding'),
       );
     }
     final demoMode = identity is MockIdentityService;
-    return Scaffold(
-      body: SafeArea(
-        child: PageBody(
-          title: 'Welcome to Faji Business',
-          subtitle: 'Merchant workspace',
-          children: [
-            Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.storefront_outlined, color: brand, size: 40),
-                  const SizedBox(height: 18),
-                  const Text(
-                    'Your business, in one place',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    demoMode
-                        ? 'Explore sample business workflows. No live merchant data or account access is used.'
-                        : 'Sign in or create a Faji identity with Better Auth. Only backend-confirmed merchant accounts can continue.',
-                    style: const TextStyle(color: muted),
-                  ),
-                ],
+    return BusinessAuthPanel(
+      title: 'Welcome to Faji Business',
+      onClose: onExit ?? () => context.go('/onboarding'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.storefront_outlined, color: brand, size: 40),
+                const SizedBox(height: 18),
+                const Text(
+                  'Your business, in one place',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  demoMode
+                      ? 'Explore sample business workflows. No live merchant data or account access is used.'
+                      : 'Sign in or create a Faji identity with Better Auth. Only backend-confirmed merchant accounts can continue.',
+                  style: const TextStyle(color: muted),
+                ),
+              ],
+            ),
+          ),
+          if (controller.error != null)
+            Text(controller.error!, style: const TextStyle(color: amber)),
+          if (demoMode) ...[
+            FilledButton(
+              key: const ValueKey('enter-demo'),
+              onPressed: controller.signingIn ? null : controller.enterDemo,
+              child: Text(
+                controller.signingIn
+                    ? 'Opening sample…'
+                    : 'Enter sample merchant session',
               ),
             ),
-            if (controller.error != null)
-              Text(controller.error!, style: const TextStyle(color: amber)),
-            if (demoMode) ...[
-              FilledButton(
-                key: const ValueKey('enter-demo'),
-                onPressed: controller.signingIn ? null : controller.enterDemo,
-                child: Text(
-                  controller.signingIn
-                      ? 'Opening sample…'
-                      : 'Enter sample merchant session',
-                ),
+            OutlinedButton(
+              onPressed: controller.signingIn
+                  ? null
+                  : () => controller.enterDemo(merchant: false),
+              child: const Text('Test account without merchant access'),
+            ),
+          ] else ...[
+            FilledButton(
+              onPressed: controller.signingIn ? null : controller.signIn,
+              child: Text(
+                controller.signingIn ? 'Connecting…' : 'Sign In with Faji',
               ),
-              OutlinedButton(
-                onPressed: controller.signingIn
-                    ? null
-                    : () => controller.enterDemo(merchant: false),
-                child: const Text('Test account without merchant access'),
-              ),
-            ] else ...[
-              FilledButton(
-                onPressed: controller.signingIn ? null : controller.signIn,
-                child: Text(
-                  controller.signingIn ? 'Connecting…' : 'Sign In with Faji',
-                ),
-              ),
-              OutlinedButton(
-                onPressed: controller.signingIn
-                    ? null
-                    : () => context.go('/register'),
-                child: const Text('Register Your Business'),
-              ),
-              TextButton(
-                onPressed: controller.signingIn ? null : controller.signIn,
-                child: const Text('Forgot password? Continue to Better Auth'),
-              ),
-            ],
+            ),
+            OutlinedButton(
+              onPressed: controller.signingIn
+                  ? null
+                  : () => context.go('/register'),
+              child: const Text('Register Your Business'),
+            ),
             TextButton(
-              onPressed: () => context.go('/onboarding'),
-              child: const Text('Back to introduction'),
+              onPressed: controller.signingIn ? null : controller.signIn,
+              child: const Text('Forgot password? Continue to Better Auth'),
             ),
-            if (onExit != null)
-              TextButton(
-                onPressed: onExit,
-                child: const Text('Back to role selection'),
-              ),
           ],
-        ),
+          TextButton(
+            onPressed: () => context.go('/onboarding'),
+            child: const Text('Back to introduction'),
+          ),
+          if (onExit != null)
+            TextButton(
+              onPressed: onExit,
+              child: const Text('Back to role selection'),
+            ),
+        ],
       ),
     );
   }
@@ -173,48 +173,48 @@ class IdentityHandoffPage extends StatelessWidget {
       return BusinessAuthScreen(
         client: identity.client,
         onAuthenticated: controller.signIn,
+        onClose: onExit ?? () => context.go('/onboarding'),
         initialMode: 'register',
       );
     }
     final demoMode = identity is MockIdentityService;
-    return Scaffold(
-      body: SafeArea(
-        child: PageBody(
-          title: 'Register Your Business',
-          subtitle: 'Create or reuse a Faji identity',
-          children: [
-            const Panel(
+    return BusinessAuthPanel(
+      title: 'Register Your Business',
+      onClose: onExit ?? () => context.go('/login'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Panel(
+            child: Text(
+              'Continue to Better Auth to create or sign in to a Faji identity. '
+              'Identity registration does not register, approve, or grant access '
+              'to a business. Merchant onboarding and approval are handled separately.',
+            ),
+          ),
+          if (demoMode)
+            const Text(
+              'Identity registration is unavailable in sample mode. Use a configured Better Auth build.',
+              style: TextStyle(color: muted),
+            )
+          else
+            FilledButton(
+              onPressed: controller.signingIn ? null : controller.signIn,
               child: Text(
-                'Continue to Better Auth to create or sign in to a Faji identity. '
-                'Identity registration does not register, approve, or grant access '
-                'to a business. Merchant onboarding and approval are handled separately.',
+                controller.signingIn
+                    ? 'Connecting…'
+                    : 'Continue to secure identity',
               ),
             ),
-            if (demoMode)
-              const Text(
-                'Identity registration is unavailable in sample mode. Use a configured Better Auth build.',
-                style: TextStyle(color: muted),
-              )
-            else
-              FilledButton(
-                onPressed: controller.signingIn ? null : controller.signIn,
-                child: Text(
-                  controller.signingIn
-                      ? 'Connecting…'
-                      : 'Continue to secure identity',
-                ),
-              ),
+          TextButton(
+            onPressed: () => context.go('/login'),
+            child: const Text('Back to Sign In'),
+          ),
+          if (onExit != null)
             TextButton(
-              onPressed: () => context.go('/login'),
-              child: const Text('Back to Sign In'),
+              onPressed: onExit,
+              child: const Text('Back to role selection'),
             ),
-            if (onExit != null)
-              TextButton(
-                onPressed: onExit,
-                child: const Text('Back to role selection'),
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }
