@@ -225,7 +225,8 @@ class MerchantBranch {
 }
 
 class MerchantFunds {
-  const MerchantFunds(this.eligible, this.simulated, this.payments, this.payouts);
+  const MerchantFunds(this.eligible, this.simulated, this.payments, this.payouts, {this.policy});
+  final Map<String, dynamic>? policy;
   final int eligible;
   final bool simulated;
   final List<Map<String, dynamic>> payments;
@@ -1147,10 +1148,10 @@ class BusinessApiRepository implements services.BusinessRepository {
     await api.get(['businesses', businessId, 'branches', branchId, 'orders']),
   ).map(MerchantOrder.fromJson).toList(growable: false);
 
-  Future<MerchantFunds> funds(String business) async {
+  Future<MerchantFunds> funds(String business, {int offset = 0}) async {
     final values = await Future.wait([
       api.get(['businesses', business, 'settlement-summary']),
-      api.get(['businesses', business, 'finance']),
+      api.getPage(['businesses', business, 'finance'], {'limit': '20', 'offset': '$offset'}),
     ]);
     final summary = _map(values.first);
     final finance = _map(values.last);
@@ -1159,6 +1160,7 @@ class BusinessApiRepository implements services.BusinessRepository {
       summary['environment'] == 'simulated' && summary['recipient'] == true,
       _list(finance['payments']),
       _list(finance['batches']),
+      policy: finance['policy'] is Map<String, dynamic> ? _map(finance['policy']) : null,
     );
   }
 

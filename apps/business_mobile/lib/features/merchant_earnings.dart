@@ -17,6 +17,50 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
   late final business = widget.controller.businessId;
   Future<MerchantFunds>? loading;
   bool busy = false;
+  int offset = 0;
+  String filter = 'All';
+  String query = '';
+
+  void page(BusinessApiRepository repo, int value) {
+    setState(() {
+      offset = value;
+      loading = repo.funds(business, offset: value);
+    });
+  }
+
+  String rate(Object? bps) {
+    final value = int.tryParse('$bps');
+    return value == null ? '—' : '${value / 100}%';
+  }
+
+  bool matches(Map<String, dynamic> row, bool payout) {
+    if ((filter == 'Payments' && payout) || (filter == 'Withdrawals' && !payout)) return false;
+    return [row['id'], row['status'], row['resolution'], amount(row[payout ? 'amountMinor' : 'amount_minor'])]
+        .whereType<String>().any((s) => s.toLowerCase().contains(query));
+  }
+
+  Widget transaction(Map<String, dynamic> row, bool payout) {
+    final date = DateTime.tryParse('${row[payout ? 'createdAt' : 'eligible_at']}');
+    final resolution = row['resolution']?.toString();
+    return Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(payout ? 'Withdrawal' : 'Payment', style: Theme.of(context).textTheme.labelMedium),
+      Text("${amount(row[payout ? 'amountMinor' : 'amount_minor'])} · ${row['status']}"),
+      SelectableText("${row['id']}", style: Theme.of(context).textTheme.bodySmall),
+      if (date != null)
+        Text("${payout ? 'Submitted' : 'Eligible'} · ${lagosClock(date).toString().substring(0, 16)}"),
+      if (payout && row['recoveredMinor'] != null)
+        Text("Recovered  ${amount(row['recoveredMinor'])}"),
+      if (!payout && resolution == 'missed_order')
+        const Text('Missed Order · funds held')
+      else if (!payout) ...[
+        if (resolution != null) Text(resolution.replaceAll('_', ' ')),
+        Text("Platform share  ${amount(row['commission_minor'])}"),
+        Text("Business share  ${amount(row['merchant_minor'])}"),
+        if (row['gateway_fee_minor'] != null)
+          Text("Gateway fee  ${amount(row['gateway_fee_minor'])}"),
+      ],
+    ]));
+  }
   String? message;
   (int, String)? attempt;
 
@@ -59,7 +103,7 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
       message = 'Withdrawal unconfirmed. Check recent withdrawals before retrying.';
     } finally {
       if (mounted) {
-        setState(() { busy = false; loading = repo.funds(business); });
+        setState(() { busy = false; offset = 0; loading = repo.funds(business); });
       }
     }
   }
@@ -101,27 +145,45 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
             ])),
           ],
           if (ready) OutlinedButton(
-            onPressed: busy ? null : () => setState(() => loading = repo.funds(business)),
+            onPressed: busy ? null : () => page(repo, offset),
             child: const Text('Refresh')),
+          if (funds?.policy case final policy?)
+            Panel(child: ExpansionTile(
+              key: const PageStorageKey('financial-policy'),
+              title: const Text('Current financial policy'),
+              tilePadding: EdgeInsets.zero,
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text("Commission  ${policy['fixedCommissionMinor'] == null ? rate(policy['commissionBps']) : amount(policy['fixedCommissionMinor'])}"),
+                Text("Cancellation  ${rate(policy['cancellationBps'])}"),
+                Text("Missed Order · platform  ${rate(policy['missedPlatformBps'])}"),
+                Text("Missed Order · business  ${rate(policy['missedBusinessBps'])}"),
+                if (policy['settlementDelayHours'] != null)
+                  Text("Settlement delay  ${policy['settlementDelayHours']} h"),
+              ],
+            )),
+          const Text('Transaction history'),
+          Wrap(spacing: 6, children: [
+            for (final type in ['All', 'Payments', 'Withdrawals'])
+              ChoiceChip(label: Text(type), selected: type == filter, showCheckmark: false,
+                onSelected: busy ? null : (_) => setState(() => filter = type)),
+          ]),
+          TextField(decoration: const InputDecoration(labelText: 'Search this page', prefixIcon: Icon(Icons.search)),
+            onChanged: (value) => setState(() => query = value.trim().toLowerCase())),
           if (funds != null) ...[
-            const Text('Recent withdrawals'),
-            if (funds.payouts.isEmpty) const Text('No withdrawals yet.'),
-            for (final row in funds.payouts)
-              Panel(child: Text("${amount(row['amountMinor'])} · ${row['status']}\n${row['id']}")),
-            const Text('Recent payments'),
-            if (funds.payments.isEmpty) const Text('No payments yet.'),
-            for (final row in funds.payments)
-              Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text("${amount(row['amount_minor'])} · ${row['status']}"),
-                Text("${row['id']}", style: Theme.of(context).textTheme.bodySmall),
-                if (row['resolution'] == 'missed_order')
-                  const Text('Missed Order · funds held')
-                else ...[
-                  Text("Platform share  ${amount(row['commission_minor'])}"),
-                  Text("Business share  ${amount(row['merchant_minor'])}"),
-                ],
-              ])),
+            for (final row in funds.payouts.where((r) => matches(r, true))) transaction(row, true),
+            for (final row in funds.payments.where((r) => matches(r, false))) transaction(row, false),
+            if (!funds.payments.any((r) => matches(r, false)) && !funds.payouts.any((r) => matches(r, true)))
+              const Text('No matching transactions on this page.'),
           ],
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            IconButton(tooltip: 'Previous page', icon: const Icon(Icons.chevron_left),
+              onPressed: busy || !ready || offset == 0 ? null : () => page(repo, offset - 20)),
+            Text('Page ${offset ~/ 20 + 1}'),
+            IconButton(tooltip: 'Next page', icon: const Icon(Icons.chevron_right),
+              onPressed: busy || funds == null || (funds.payments.length < 20 && funds.payouts.length < 20)
+                  ? null : () => page(repo, offset + 20)),
+          ]),
         ]);
       },
     );

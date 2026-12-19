@@ -17,6 +17,76 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('overview respects Lagos week boundaries and missing data', () {
+    final record = {
+      'branches': 1, 'catalogue_items': 2, 'reservations': 0, 'orders': 1,
+      'fulfilled_order_total_minor': '9000', 'customer_rating': 4.6,
+      'review_count': 8, 'health_score': 87, 'collections_available': true,
+      'daily_collections': [
+        {'date': '2026-12-13', 'amount_minor': '9900'},
+        {'date': '2026-12-14', 'amount_minor': '250050'},
+        {'date': '2026-12-15', 'amount_minor': '0'},
+      ],
+    };
+    final overview = MerchantOverview.fromJson(record);
+    expect(overview.rating, 4.6);
+    expect(overview.health, 87);
+    final day = lagosClock(DateTime.utc(2026, 12, 14, 23));
+    expect(overview.week(day), [250050, 0, null, null, null, null, null]);
+    expect(MerchantOverview.fromJson({...record, 'collections_available': false}).revenue(day), isNull);
+  });
+
+  test('arrival uses scheduled time, check-in and end of seating', () {
+    final start = DateTime.utc(2026, 12, 18, 18);
+    final end = start.add(const Duration(hours: 1));
+    Reservation booking(DateTime? check) => Reservation('id', 'Ada', lagosClock(start), '7 PM', 2,
+        startsAt: start, endsAt: end, checkedInAt: check);
+    expect(booking(null).arrival(start), isNull);
+    expect(booking(null).arrival(end), contains('ended'));
+    expect(booking(start).arrival(end), 'Arrived on time');
+    expect(booking(start.add(const Duration(minutes: 7))).arrival(end), 'Arrived 7 min late');
+  });
+
+  test('photo edits keep item identity, description and category', () async {
+    final bodies = <Map<String, dynamic>>[];
+    final client = MockClient((request) async {
+      bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+      return http.Response('{"id":"item","published":true}', 200);
+    });
+    addTearDown(client.close);
+    final repo = BusinessApiRepository(BusinessApiClient(
+      const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+      accessToken: () async => 'test-token', client: client,
+    ))..selectBranch('c');
+    for (final image in [base64Decode('/9j/'), null]) {
+      await repo.saveMenu('b', MenuItem('item', 'Rice', 'Mains', 25000,
+        description: 'Spicy', imageBytes: image, photoRequest: merchantRequestKey()));
+    }
+    expect(bodies.first['photo'], 'data:image/jpeg;base64,/9j/');
+    expect(bodies.last['photo'], '');
+    expect(bodies.last['id'], 'item');
+    expect(bodies.last['description'], 'Spicy');
+    expect(bodies.last['category'], 'Mains');
+  });
+
+  test('finance page requests use an explicit offset', () async {
+    final requests = <Uri>[];
+    final client = MockClient((request) async {
+      requests.add(request.url);
+      return http.Response(request.url.path.endsWith('/finance')
+          ? '{"payments":[],"batches":[],"policy":{"commissionBps":1000}}'
+          : '{"eligibleMinor":"0"}', 200);
+    });
+    addTearDown(client.close);
+    final repo = BusinessApiRepository(BusinessApiClient(
+      const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+      accessToken: () async => 'test-token', client: client,
+    ));
+    expect((await repo.funds('b', offset: 20)).policy?['commissionBps'], 1000);
+    expect(requests.singleWhere((u) => u.path.endsWith('/finance')).queryParameters,
+        {'offset':'20', 'limit':'20'});
+  });
+
   test('earnings use eligible funds and require a matching simulated payout', () async {
     final key = merchantRequestKey();
     expect(key, matches(RegExp(r'^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$')));
