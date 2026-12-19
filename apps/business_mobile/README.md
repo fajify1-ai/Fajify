@@ -92,7 +92,7 @@ compiled app and must never contain credentials.
 
 | Define | Setting |
 | --- | --- |
-| `APP_ENV` | `development` |
+| `APP_ENV` | `development` or `production` |
 | `USE_MOCK_SERVICES` | `true` for offline sample mode; `false` for Better Auth |
 | `API_BASE_URL` | HTTPS API endpoint, including `/api/v1` |
 | `ALLOW_LIVE_AUTH_API_ORIGIN` | Exact approved HTTPS API origin; loopback HTTP is allowed only for local development |
@@ -104,6 +104,25 @@ sessions are validated through `/api/v1/auth/me`. A Business account can open
 the dashboard without a membership or completed verification. The server checks
 active membership, approval state and role for business-scoped operations. Access is revalidated by the API, and an API `401`
 clears the local session.
+
+## Production builds
+
+Use the checked-in `config/production.json` from `apps/business_mobile`.
+It disables sample services and pins both the REST endpoint
+(`https://api.fajify.com/api/v1`) and the Better Auth origin
+(`https://api.fajify.com`). A production build rejects mismatched values.
+
+```bash
+flutter build appbundle --release --dart-define-from-file=config/production.json
+flutter build ipa --release --dart-define-from-file=config/production.json
+```
+
+Android requires the Business upload keystore for `dev.faji.faji_business`.
+Configure `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in the
+ignored `android/key.properties` through the approved signing environment.
+iOS requires macOS with Xcode, an authorized Apple Developer team and
+distribution signing for `dev.faji.fajiBusiness`. Keep credentials and
+private signing material outside the repository.
 
 ## Live Business operations (M3-P3)
 
