@@ -40,6 +40,7 @@ String noticeRoute(String kind) {
   if (kind == 'business_verification') return '/profile?section=verification';
   if (kind == 'support') return '/profile?section=support';
   if (kind == 'location') return '/operations';
+  if (kind == 'ticket_purchase') return '/services';
   if (kind.contains('reservation') || kind.contains('booking')) return '/reservations';
   if (kind.contains('order')) return '/orders';
   if (kind.contains('payment') || kind.contains('payout')) return '/earnings';

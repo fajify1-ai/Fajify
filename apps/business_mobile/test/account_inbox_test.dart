@@ -45,6 +45,10 @@ Widget app(Widget child) => MaterialApp(theme: businessTheme(darkMode: true),
   home: Scaffold(body: child));
 
 void main() {
+  test('ticket purchase notifications open Services', () {
+    expect(noticeRoute('ticket_purchase'), '/services');
+  });
+
   testWidgets('sign-in panel follows the selected business theme', (tester) async {
     for (final dark in [true, false]) {
       await tester.pumpWidget(MaterialApp(

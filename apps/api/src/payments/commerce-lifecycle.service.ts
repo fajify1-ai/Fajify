@@ -259,6 +259,11 @@ export class CommerceLifecycle {
    ticketKey(h.key_id);await c.query('UPDATE ticket_inventory SET held=held-$2,issued=issued+$2 WHERE catalogue_id=$1',[h.catalogue_id,h.quantity]);
    for(let n=1;n<=h.quantity;n++)await c.query('INSERT INTO issued_tickets(hold_id,ordinal,nonce,key_id) VALUES($1,$2,$3,$4) ON CONFLICT(hold_id,ordinal) DO NOTHING',[h.id,n,ticketNonce(),h.key_id]);
    await c.query("UPDATE paid_holds SET status='confirmed' WHERE id=$1",[h.id]);
+   await c.query(`INSERT INTO merchant_notification_events(id,business_id,kind,title,description,created_at)
+    SELECT 'ticket-'||$1::uuid||'-purchased',$2,'ticket_purchase','Event ticket purchase confirmed',
+     concat($3::int, CASE WHEN $3::int=1 THEN ' ticket · ' ELSE ' tickets · ' END, name),now()
+    FROM business_catalogue WHERE id=$4 AND business_id=$2
+    ON CONFLICT(id) DO NOTHING`,[h.id,h.business_id,h.quantity,h.catalogue_id]);
    await c.query("INSERT INTO outbox_events(event_type,payload) VALUES('tickets.issued',$1)",[JSON.stringify({holdId:h.id,paymentIntentId:p.id})]);
   }else if(rideLink){
    const changed=await c.query("UPDATE ride_fares SET payment_state='verified',settlement_state='eligible',verified_at=now() WHERE ride_id=$1 AND payment_intent_id=$2 AND payment_state='unpaid' RETURNING ride_id",[rideLink.ride_id,p.id]);

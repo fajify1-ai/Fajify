@@ -168,6 +168,10 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
   });
   await t.test('ticket inventory, owned QR, wrong-branch denial and concurrent one-time redemption',async()=>{
    const f=await fixture(),hold=await commerce.hold(identity(a),{kind:'ticket',sourceId:f.event,quantity:2,guestName:'Fixture',requestKey:randomUUID()});await checkout(hold.paymentIntentId);await capture(hold.paymentIntentId);
+   const notices=(await runtime.query(`SELECT business_id,kind,title,description
+     FROM merchant_notification_events WHERE id=$1`,['ticket-'+hold.id+'-purchased'])).rows;
+   assert.deepEqual(notices,[{business_id:f.business,kind:'ticket_purchase',
+    title:'Event ticket purchase confirmed',description:'2 tickets · Synthetic ticket event'}]);
    await assert.rejects(()=>commerce.hold(identity(b),{kind:'ticket',sourceId:f.event,quantity:1,guestName:'Other',requestKey:randomUUID()}),{status:409});
    const tickets=(await commerce.tickets(a,100,0)).filter(v=>v.holdId===hold.id);assert.equal(tickets.length,2);assert.ok(!(await commerce.tickets(b,100,0)).some(v=>v.holdId===hold.id));
    await assert.rejects(()=>commerce.redeem(identity(owner),f.business,randomUUID(),tickets[0].qrToken!),{status:404});
