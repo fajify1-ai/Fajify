@@ -18,6 +18,27 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('server seating history preserves previous and new slots', () {
+    final booking = MerchantReservation.fromJson({
+      'id':'r', 'customer_subject':'c', 'availability_id':'b', 'guests':2,
+      'created_at':'2026-12-17T10:00:00Z', 'status':'confirmed',
+      'seating_moves':[{'previous_start':'2026-12-19T10:00:00Z',
+        'next_start':'2026-12-20T10:00:00Z', 'changed_at':'2026-12-18T09:00:00Z'}],
+    });
+    expect(booking.moves.single.previous.day, 19);
+    expect(booking.moves.single.next.day, 20);
+  });
+  test('payment breakdown is optional and uses the linked intent', () {
+    final row = <String,dynamic>{'id':'o','customer_subject':'c','status':'fulfilled',
+      'created_at':'2026-12-18T10:00:00Z','currency':'NGN','total_minor':'10000'};
+    expect(MerchantOrder.fromJson(row).payment, isNull);
+    row['payment_breakdown'] = {'id':'intent','amount_minor':'10000','platform_minor':'1000',
+      'business_minor':'9000','refunded_minor':'250'};
+    final paid = MerchantOrder.fromJson(row).payment!;
+    expect(paid.id, 'intent');
+    expect(paid.business, 9000);
+    expect(paid.refunded, 250);
+  });
   test('device snapshot detects changes across launches and ignores damaged data', () {
     final first = SeatingChanges()..observe({'a':'old', 'b':'same'});
     final second = SeatingChanges()..restore(first.encode());

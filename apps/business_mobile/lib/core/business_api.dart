@@ -328,6 +328,7 @@ class MerchantReservation {
     required this.createdAt,
     this.guestName,
     this.checkedInAt,
+    this.moves = const [],
     this.paid = false,
   });
 
@@ -339,6 +340,7 @@ class MerchantReservation {
   final DateTime createdAt;
   final String? guestName;
   final DateTime? checkedInAt;
+  final List<ui.SeatingMove> moves;
   final bool paid;
 
   factory MerchantReservation.fromJson(Map<String, dynamic> json) =>
@@ -352,6 +354,12 @@ class MerchantReservation {
         guestName: _optionalString(json, 'guest_name'),
         checkedInAt: DateTime.tryParse('${json['checked_in_at']}'),
         paid: json['paid'] == true,
+        moves: [
+          for (final move in _list(json['seating_moves'] ?? []))
+            (previous: _dateTime(move, 'previous_start'),
+             next: _dateTime(move, 'next_start'),
+             changed: _dateTime(move, 'changed_at')),
+        ],
       );
 }
 
@@ -367,6 +375,7 @@ class MerchantOrder {
     this.pickupRequired = false,
     this.delivery = false,
     this.paymentState,
+    this.payment,
     this.deliveryAddress,
     this.lines = const [],
   });
@@ -381,6 +390,7 @@ class MerchantOrder {
   final bool pickupRequired;
   final bool delivery;
   final String? paymentState;
+  final ui.OrderPayment? payment;
   final String? deliveryAddress;
   final List<MerchantOrderLine> lines;
 
@@ -395,6 +405,17 @@ class MerchantOrder {
     pickupRequired: json['pickup_required'] == true,
     delivery: json['delivery'] == true,
     paymentState: _optionalString(json, 'payment_state'),
+        payment: switch (json['payment_breakdown']) {
+          final Map<String, dynamic> p => (
+            id: _string(p, 'id'),
+            gross: _integer(p, 'amount_minor'),
+            platform: p['platform_minor'] == null ? null : _integer(p, 'platform_minor'),
+            business: p['business_minor'] == null ? null : _integer(p, 'business_minor'),
+            refunded: _integer(p, 'refunded_minor'),
+            cancelled: p['resolution'] == 'cancelled',
+          ),
+          _ => null,
+        },
     deliveryAddress: _optionalString(json, 'delivery_address'),
     lines: MerchantOrderLine.fromJsonList(
       json['items'] ?? json['order_lines'] ?? json['lines'],
@@ -792,7 +813,8 @@ class BusinessApiRepository implements services.BusinessRepository {
               startsAt: starts[reservation.availabilityId],
               checkedInAt: reservation.checkedInAt,
               paid: reservation.paid,
-            rescheduled: moved.contains(reservation.id),
+            rescheduled: reservation.moves.isNotEmpty || moved.contains(reservation.id),
+            moves: reservation.moves,
               scheduleKnown: starts.containsKey(reservation.availabilityId),
               confirmed: reservation.status == 'confirmed',
               status: reservation.status,
@@ -817,6 +839,7 @@ class BusinessApiRepository implements services.BusinessRepository {
               pickupRequired: order.pickupRequired,
               delivery: order.delivery,
               paymentState: order.paymentState,
+            payment: order.payment,
               deliveryAddress: order.deliveryAddress,
               status: order.status,
               createdAt: order.createdAt,

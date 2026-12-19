@@ -638,7 +638,20 @@ class ReservationDetailPage extends StatelessWidget {
               Text(r.scheduleKnown ? '${dateLabel(r.date)} · ${r.time}' : r.time),
               Text('${r.party} guests'),
                 if (!controller.isSample) ...[
-                  if (r.rescheduled) Text(context.businessText('Rescheduled')),
+                  if (r.moves.isNotEmpty)
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(context.businessText('Rescheduled')),
+                  children: [
+                    for (final move in r.moves)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('${lagosClock(move.previous).toString().substring(0, 16)} → ${lagosClock(move.next).toString().substring(0, 16)}'),
+                        subtitle: Text('${context.businessText('Changed')} · ${lagosClock(move.changed).toString().substring(0, 16)}'),
+                      ),
+                  ],
+                )
+              else if (r.rescheduled) Text(context.businessText('Rescheduled')),
               if (r.arrival(DateTime.now()) case final arrival?) Text(arrival),
                   if (r.checkedInAt case final checkedAt?)
                     Text('Checked in at ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(lagosClock(checkedAt)))}'),

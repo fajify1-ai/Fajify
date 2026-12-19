@@ -168,6 +168,13 @@ class BusinessLanguage extends InheritedWidget {
     'Withdrawal amount (₦)': ['Money to collect (₦)', 'Iye owó láti yọ (₦)', 'Ego ị ga-ewepụ (₦)', 'Adadin kuɗin cirewa (₦)'],
     'Unable to load earnings.': ['We no fit show your earnings.', 'A kò lè fi owó tó wọlé hàn.', 'Enweghị ike igosi ego e nwetara.', 'Ba a iya nuna kuɗin shiga ba.'],
     'Cancel Order': ['Cancel order', 'Fagilé ọ́dà', 'Kagbuo ọdà', 'Soke oda'],
+    'Changed': ['Time wey e change', 'Àkókò àyípadà', 'Oge mgbanwe', 'Lokacin canji'],
+    'Payment': ['Payment', 'Ìsanwó', 'Ịkwụ ụgwọ', 'Biya'],
+    'Commission': ['Commission', 'Owó iṣẹ́', 'Ụgwọ ọrụ', 'Ladan aiki'],
+    'Business share': ['Business own', 'Ìpín ìṣòwò', 'Oke azụmahịa', 'Rabon kasuwanci'],
+    'Business penalty': ['Penalty wey business get', 'Ìpín ìtanràn fún ìṣòwò', 'Oke ntaramahụhụ azụmahịa', 'Rabon tarar kasuwanci'],
+    'Platform penalty': ['Penalty wey Fajify get', 'Ìpín ìtanràn fún Fajify', 'Oke ntaramahụhụ Fajify', 'Rabon tarar Fajify'],
+    'Refunded': ['Money wey dem return', 'Owó tí a dá padà', 'Ego e weghachiri', 'Kuɗin da aka mayar'],
   };
 
   static String translate(String code, String source) {

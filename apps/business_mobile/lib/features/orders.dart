@@ -702,6 +702,18 @@ class _LiveOrderSummary extends StatelessWidget {
       ),
       Text(order.paymentLabel, style: TextStyle(color: order.paymentState == null ||
           order.paymentBlocked ? amber : good)),
+      if (order.payment case final payment?) ...[
+        SelectableText(payment.id, style: Theme.of(context).textTheme.bodySmall),
+        _FinancialRow(label: context.businessText('Payment'), value: money(payment.gross, currency: order.currency)),
+        if (payment.platform case final share?)
+          _FinancialRow(label: context.businessText(payment.cancelled ? 'Platform penalty' : 'Commission'),
+            value: money(share, currency: order.currency)),
+        if (payment.business case final share?)
+          _FinancialRow(label: context.businessText(payment.cancelled ? 'Business penalty' : 'Business share'),
+            value: money(share, currency: order.currency)),
+        if (payment.refunded > 0)
+          _FinancialRow(label: context.businessText('Refunded'), value: money(payment.refunded, currency: order.currency)),
+      ],
       if (order.delivery)
         Text(order.deliveryAddress ?? 'Merchant delivery'),
     ],

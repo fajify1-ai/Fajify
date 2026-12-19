@@ -34,6 +34,9 @@ class MerchantOrderLine {
   final int totalMinor;
 }
 
+typedef SeatingMove = ({DateTime previous, DateTime next, DateTime changed});
+typedef OrderPayment = ({String id, int gross, int? platform, int? business, int refunded, bool cancelled});
+
 class Reservation {
   const Reservation(
     this.id,
@@ -50,6 +53,7 @@ class Reservation {
     this.checkedInAt,
     this.paid = false,
     this.rescheduled = false,
+    this.moves = const [],
   });
   final String id;
   final String guest;
@@ -65,6 +69,7 @@ class Reservation {
   final DateTime? checkedInAt;
   final bool paid;
   final bool rescheduled;
+  final List<SeatingMove> moves;
 
   String summary(DateTime now) => [
     '$time · $party guests',
@@ -118,6 +123,7 @@ class MerchantOrder {
     this.pickupRequired = false,
     this.delivery = false,
     this.paymentState,
+    this.payment,
     this.deliveryAddress,
   });
   final String id;
@@ -133,6 +139,7 @@ class MerchantOrder {
   final bool pickupRequired;
   final bool delivery;
   final String? paymentState;
+  final OrderPayment? payment;
   final String? deliveryAddress;
   bool get paymentBlocked => (paymentState != null || pickupRequired) &&
       !const {'paid', 'simulated_paid', 'succeeded'}.contains(paymentState);

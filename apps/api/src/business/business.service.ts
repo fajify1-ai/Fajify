@@ -33,6 +33,7 @@ export class BusinessService {
   const role=membership.rows[0]?.role as string|undefined;
   const canUseUnverified=allowOwnerSetup&&role==='owner'&&['pending','rejected'].includes(approval.rows[0].status);
   if(membership.rowCount!==1 || (approval.rows[0].status!=='approved'&&!canUseUnverified) || (branchId&&!['owner','manager'].includes(role??'')&&branch?.rowCount!==1))throw new ForbiddenException('Business verification required for this operation');
+  return role;
  }
  async presentation(subject:string,business:string,branch:string,input?:{section:string;value:string;email?:string;instagram?:string;year?:number}){
   return this.tx(async c=>{
@@ -247,7 +248,9 @@ export class BusinessService {
  }
  async reservations(subject:string,businessId:string,branchId:string){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId);
-   return (await c.query(`SELECT r.*,EXISTS(SELECT FROM paid_holds h JOIN payment_intents p ON p.id=h.intent_id
+   return (await c.query(`SELECT r.*,
+      (SELECT json_agg(m ORDER BY m.changed_at DESC) FROM (SELECT previous_start,next_start,changed_at FROM business_seating_moves WHERE reservation_id=r.id ORDER BY changed_at DESC LIMIT 30) m) AS seating_moves,
+      EXISTS(SELECT FROM paid_holds h JOIN payment_intents p ON p.id=h.intent_id
      WHERE h.reservation_id=r.id AND p.status='succeeded') AS paid
      FROM business_reservations r WHERE r.business_id=$1 AND r.branch_id=$2 ORDER BY r.created_at DESC`,[businessId,branchId])).rows;});
  }
@@ -309,7 +312,7 @@ export class BusinessService {
    await this.emit(c,'business.order.placed',businessId,order.rows[0].id);return order.rows[0];});
  }
  async orders(subject:string,businessId:string,branchId:string){
-  return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
+  return this.tx(async c=>{const role=await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
    return (await c.query(`SELECT o.id,o.business_id,o.branch_id,o.customer_subject,o.walk_in_name,o.status,o.total_minor,o.currency,
      o.created_at,o.updated_at,o.pickup_verified_at,o.delivery_address IS NOT NULL AS delivery,
      CASE WHEN o.status NOT IN ('fulfilled','cancelled') THEN o.delivery_address END AS delivery_address,
@@ -317,12 +320,23 @@ export class BusinessService {
        WHEN p.status='succeeded' THEN 'paid' ELSE p.status::text END
       FROM payment_order_links l LEFT JOIN payment_order_current n ON n.order_id=l.order_id
       JOIN payment_intents p ON p.id=coalesce(n.intent_id,l.intent_id) WHERE l.order_id=o.id) AS payment_state,
+      CASE WHEN $3::boolean THEN (
+       SELECT json_build_object('id',p.id,'amount_minor',p.amount_minor::text,
+        'platform_minor',coalesce(t.penalty_platform,t.commission_minor)::text,
+        'business_minor',coalesce(t.penalty_business,t.merchant_minor)::text,
+        'resolution',t.resolution,
+        'refunded_minor',(SELECT coalesce(sum(amount_minor),0)::text FROM finance_refunds WHERE intent_id=p.id AND state='processed'))
+       FROM payment_order_links l LEFT JOIN payment_order_current n ON n.order_id=l.order_id
+       JOIN payment_intents p ON p.id=coalesce(n.intent_id,l.intent_id) AND p.business_id=o.business_id
+       LEFT JOIN payment_terms t ON t.intent_id=p.id
+       WHERE l.order_id=o.id AND p.status='succeeded'
+      ) END AS payment_breakdown,
      EXISTS(SELECT 1 FROM customer_request_keys k WHERE k.resource_id=o.id AND k.operation='order') AS pickup_required,
      (SELECT json_agg(json_build_object('name',p.name,'quantity',i.quantity,'unit_price_minor',i.unit_price_minor::text)
        ORDER BY i.catalogue_id) FROM business_order_items i
        JOIN business_catalogue p ON p.id=i.catalogue_id AND p.branch_id=i.branch_id AND p.business_id=i.business_id
        WHERE i.order_id=o.id AND i.branch_id=o.branch_id AND i.business_id=o.business_id) AS items
-     FROM business_orders o WHERE o.business_id=$1 AND o.branch_id=$2 ORDER BY o.created_at DESC`,[businessId,branchId])).rows;});
+     FROM business_orders o WHERE o.business_id=$1 AND o.branch_id=$2 ORDER BY o.created_at DESC`,[businessId,branchId,role==='owner'||role==='manager'])).rows;});
  }
  async orderStatus(subject:string,businessId:string,branchId:string,id:string,to:OrderState,code?:string){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId);
