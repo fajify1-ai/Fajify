@@ -10,6 +10,7 @@ import 'package:faji_business/core/business_controller.dart';
 import 'package:faji_business/core/config.dart';
 import 'package:faji_business/core/services.dart';
 import 'package:faji_business/features/account_workspace.dart';
+import 'package:faji_business/features/business_onboarding.dart';
 import 'package:faji_business/features/merchant_inbox.dart';
 import 'package:faji_business/shared/business_ui.dart';
 import 'package:http/http.dart' as http;
@@ -36,6 +37,29 @@ Widget app(Widget child) => MaterialApp(theme: businessTheme(darkMode: true),
   home: Scaffold(body: child));
 
 void main() {
+  testWidgets('onboarding sign-out succeeds when saving the draft fails', (tester) async {
+    var failedSaves = 0;
+    final controller = merchant(MockClient((request) async {
+      if (request.method == 'PUT') {
+        failedSaves++;
+        return http.Response('{}', 503);
+      }
+      if (request.url.path.endsWith('/account/kyc')) {
+        return http.Response('{"data":{"status":"verified"}}', 200);
+      }
+      return http.Response('{"data":{"revision":1,"data":{"step":5,"businessName":"Original"}}}', 200);
+    }));
+    await tester.pumpWidget(app(BusinessOnboardingPage(controller: controller)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('businessName')), 'Updated');
+    await tester.ensureVisible(find.text('Sign out'));
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    expect(failedSaves, greaterThan(0));
+    expect(controller.session, SessionStatus.signedOut);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('push is opt-in, confirmed by the API and cleared locally before logout', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     const channel = MethodChannel('fajify/business_push');

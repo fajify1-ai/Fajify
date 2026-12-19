@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, kReleaseMode;
 import '../core/business_push.dart';
 import '../shared/business_language.dart';
 import 'package:faji_flutter_core/security_screen.dart';
@@ -509,12 +509,17 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
     final errorPage = Scaffold(
       body: SafeArea(
         child: Center(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(problem ?? ''),
+                Text(
+                  kReleaseMode
+                      ? 'The Business app is unavailable. Contact support if this continues.'
+                      : problem ?? '',
+                  textAlign: TextAlign.center,
+                ),
                 if (widget.onExit != null)
                   TextButton(
                     onPressed: _exit,

@@ -120,6 +120,7 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
   Future<void> _load() async {
     setState(() {
       _loading = true;
+      _loaded = false;
       _error = null;
     });
     try {
@@ -133,7 +134,11 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       _kyc = _data(values[0])['status'] as String;
       _revision = draft['revision'] as int;
       _businessName = saved['businessName'] as String;
-      _step = draft['revision'] == 0 ? 1 : saved['step'] as int;
+      final step = _revision == 0 ? 1 : saved['step'];
+      if (step is! int || step < 1 || step > _steps.length) {
+        throw const FormatException('Invalid onboarding step.');
+      }
+      _step = step;
       _fields
         ..clear()
         ..addAll(_map(jsonDecode(saved['fields'] as String? ?? '{}')));
@@ -148,7 +153,11 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       _saved = jsonEncode(_draft(_step));
       _loaded = true;
     } catch (error) {
-      if (mounted) _error = error.toString();
+      if (mounted) {
+        _error = error is BusinessApiFailure
+            ? error.message
+            : 'Unable to open your business application. Try again.';
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -180,7 +189,11 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
     try {
       await _save(_step);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() => _error = error is BusinessApiFailure
+            ? error.message
+            : 'Unable to save your business application. Try again.');
+      }
     }
   }
 
@@ -198,7 +211,13 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
     try {
       await action();
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() => _error = switch (error) {
+          BusinessApiFailure(:final message) => message,
+          FormatException(:final message, source: null) => message,
+          _ => 'Unable to complete this step. Try again.',
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -521,8 +540,11 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
             onPressed: _busy
                 ? null
                 : () => _run(() async {
-                    if (_loaded && _hasKyc) await _save(_step);
-                    await widget.controller.logout();
+                    try {
+                      if (_loaded && _hasKyc) await _save(_step);
+                    } finally {
+                      await widget.controller.logout();
+                    }
                   }),
             child: const Text('Sign out'),
           ),

@@ -545,6 +545,29 @@ void main() {
     client.close();
   });
 
+  test('authenticated fallback requests reject redirects and hide server errors', () async {
+    var status = 307;
+    final client = MockClient((request) async {
+      expect(request.followRedirects, isFalse);
+      return http.Response('{"message":"internal diagnostic"}', status);
+    });
+    addTearDown(client.close);
+    final api = BusinessApiClient(
+      const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+      accessToken: () async => 'test-access-token',
+      client: client,
+    );
+    for (final response in {307: 'unexpected redirect', 500: 'temporarily unavailable'}.entries) {
+      status = response.key;
+      await expectLater(
+        api.get(['businesses', 'business-id', 'branches']),
+        throwsA(isA<BusinessApiFailure>()
+            .having((failure) => failure.statusCode, 'status', response.key)
+            .having((failure) => failure.message, 'message', contains(response.value))),
+      );
+    }
+  });
+
   test('API failures preserve server status and message', () async {
     final client = MockClient(
       (_) async => http.Response(

@@ -220,7 +220,15 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               labelText: context.businessText('Search transactions'),
-              prefixIcon: const Icon(Icons.search),
+              prefixIcon: IconButton(
+                tooltip: context.businessText('Search transactions'),
+                onPressed: busy ? null : () {
+                  FocusScope.of(context).unfocus();
+                  query = search.text.trim();
+                  page(repo, 0);
+                },
+                icon: const Icon(Icons.search),
+              ),
               counterText: '',
               suffixIcon: query.isEmpty ? null : IconButton(
                 tooltip: context.businessText('Clear search'),

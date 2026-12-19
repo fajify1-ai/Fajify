@@ -105,11 +105,11 @@ class BusinessApiClient {
     try {
       final request = http.Request(method, uri)
         ..headers.addAll(headers)
+        ..followRedirects = false
         ..body = body == null ? '' : jsonEncode(body);
-      final streamed = await client
-          .send(request)
+      final response = await (() async =>
+          http.Response.fromStream(await client.send(request)))()
           .timeout(const Duration(seconds: 15));
-      final response = await http.Response.fromStream(streamed);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw BusinessApiFailure(response.statusCode, _errorMessage(response));
       }
@@ -167,6 +167,12 @@ class BusinessApiClient {
   };
 
   String _errorMessage(http.Response response) {
+    if (response.statusCode >= 500) {
+      return 'The Business API is temporarily unavailable. Retry later.';
+    }
+    if (response.statusCode >= 300 && response.statusCode < 400) {
+      return 'The Business API returned an unexpected redirect.';
+    }
     try {
       final payload = jsonDecode(response.body);
       if (payload is Map<String, dynamic>) {
@@ -185,7 +191,6 @@ class BusinessApiClient {
       403 => 'You do not have permission for this business action.',
       404 => 'This business record is no longer available.',
       409 => 'The record changed or the requested transition is not allowed.',
-      >= 500 => 'The Business API is temporarily unavailable. Retry later.',
       _ => 'The Business API request failed (${response.statusCode}).',
     };
   }
