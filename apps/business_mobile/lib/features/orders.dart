@@ -118,12 +118,14 @@ class _OrderQrBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? const Color(0xFFFBB033) : const Color(0xFF754700);
     return Material(
-      color: const Color(0xFF1C150B),
+      color: dark ? const Color(0xFF1C150B) : const Color(0xFFFFF6E2),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(context.businessTokens.radius16),
-        side: const BorderSide(color: Color(0xFF594315)),
+        side: BorderSide(color: dark ? const Color(0xFF594315) : const Color(0xFFEBCE96)),
       ),
       child: InkWell(
         onTap: () {
@@ -160,15 +162,15 @@ class _OrderQrBanner extends StatelessWidget {
                   children: [
                     Text(
                       context.businessText('Scan QR to Verify Order Recipient'),
-                      style: const TextStyle(
-                        color: Color(0xFFFBB033),
+                      style: TextStyle(
+                        color: ink,
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
-                    if (controller.isSample) const Text(
+                    if (controller.isSample) Text(
                       'DEMO · simulation only',
-                      style: TextStyle(color: Color(0xFFD9B66D), fontSize: 11),
+                      style: TextStyle(color: ink, fontSize: 11),
                     ),
                   ],
                 ),
@@ -391,8 +393,8 @@ class OrderCard extends StatelessWidget {
                       order: order,
                     ),
                     style: TextButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      backgroundColor: const Color(0xFF111111),
+                      foregroundColor: Theme.of(context).colorScheme.onSurface,
+                      backgroundColor: tokens.background,
                       minimumSize: const Size(0, 44),
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       shape: const StadiumBorder(),
@@ -436,12 +438,12 @@ class OrderCard extends StatelessWidget {
                   children: [amount, const SizedBox(height: 2), actions],
                 );
               }
-              return Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
-                children: [amount, actions],
+              return Row(
+                children: [
+                  Expanded(child: amount),
+                  const SizedBox(width: 8),
+                  Expanded(flex: 2, child: actions),
+                ],
               );
             },
           ),
