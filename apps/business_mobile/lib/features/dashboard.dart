@@ -591,8 +591,8 @@ class ReservationTile extends StatelessWidget {
           ),
         ),
         title: Text(reservation.displayName),
-        subtitle: Text('${reservation.time} · ${reservation.party} guests'),
-        trailing: StatusPill(
+        subtitle: Text(reservation.summary(DateTime.now())),
+          trailing: StatusPill(
           reservation.statusLabel,
           color: reservation.status == 'cancelled' || reservation.status == 'missed_order'
               ? amber : reservation.confirmed ? good : muted,

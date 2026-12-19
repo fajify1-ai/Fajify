@@ -596,6 +596,27 @@ class MerchantOverview {
       );
 }
 
+/// Tracks only changes observed in this branch during this session.
+class SeatingChanges {
+  Map<String, String> _slots = {};
+  final _moved = <String>{};
+
+  Set<String> observe(Map<String, String> next) {
+    _moved.removeWhere((id) => !next.containsKey(id));
+    for (final entry in next.entries) {
+      final old = _slots[entry.key];
+      if (old != null && old != entry.value) _moved.add(entry.key);
+    }
+    _slots = Map.of(next);
+    return Set.unmodifiable(_moved);
+  }
+
+  void clear() {
+    _slots.clear();
+    _moved.clear();
+  }
+}
+
 class BusinessApiRepository implements services.BusinessRepository {
   BusinessApiRepository(this.api);
 
@@ -607,11 +628,13 @@ class BusinessApiRepository implements services.BusinessRepository {
   List<MerchantAvailability> lastAvailability = const [];
   Map<String, MerchantOrder> _ordersById = const {};
 
+  final _changes = SeatingChanges();
   int _scopeGeneration = 0;
 
   void selectBranch(String? branchId) {
     if (branchId == null || selectedBranchId != branchId) {
       _scopeGeneration++;
+      _changes.clear();
       lastOverview = null;
       lastAvailability = const [];
       calendar = null;
@@ -673,7 +696,9 @@ class BusinessApiRepository implements services.BusinessRepository {
     final availabilityRows = values[1] as List<MerchantAvailability>;
     final reservationRows = values[2] as List<MerchantReservation>;
     final orderRows = values[3] as List<MerchantOrder>;
+    Set<String> moved = const {};
     if (generation == _scopeGeneration) {
+      moved = _changes.observe({for (final row in reservationRows) row.id: row.availabilityId});
       lastAvailability = availabilityRows;
       calendar = items.where((i) => i.active && i.calendar != null).firstOrNull?.calendar;
       lastOverview = includeOverview ? values[4] as MerchantOverview : null;
@@ -698,6 +723,7 @@ class BusinessApiRepository implements services.BusinessRepository {
               startsAt: starts[reservation.availabilityId],
               checkedInAt: reservation.checkedInAt,
               paid: reservation.paid,
+            rescheduled: moved.contains(reservation.id),
               scheduleKnown: starts.containsKey(reservation.availabilityId),
               confirmed: reservation.status == 'confirmed',
               status: reservation.status,

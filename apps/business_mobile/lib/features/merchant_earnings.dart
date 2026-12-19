@@ -46,7 +46,7 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
       Text(payout ? 'Withdrawal' : 'Payment', style: Theme.of(context).textTheme.labelMedium),
       Text("${amount(row[payout ? 'amountMinor' : 'amount_minor'])} · ${row['status']}"),
       SelectableText("${row['id']}", style: Theme.of(context).textTheme.bodySmall),
-      if (date != null)
+      if (date != null && resolution != 'missed_order')
         Text("${payout ? 'Submitted' : 'Eligible'} · ${lagosClock(date).toString().substring(0, 16)}"),
       if (payout && row['recoveredMinor'] != null)
         Text("Recovered  ${amount(row['recoveredMinor'])}"),
@@ -54,8 +54,8 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
         const Text('Missed Order · funds held')
       else if (!payout) ...[
         if (resolution != null) Text(resolution.replaceAll('_', ' ')),
-        Text("Platform share  ${amount(row['commission_minor'])}"),
-        Text("Business share  ${amount(row['merchant_minor'])}"),
+        Text("${resolution == 'cancelled' ? 'Platform penalty' : 'Platform share'}  ${amount(row['commission_minor'])}"),
+        Text("${resolution == 'cancelled' ? 'Business penalty' : 'Business share'}  ${amount(row['merchant_minor'])}"),
         if (row['gateway_fee_minor'] != null)
           Text("Gateway fee  ${amount(row['gateway_fee_minor'])}"),
       ],

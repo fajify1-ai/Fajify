@@ -347,7 +347,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                         .map(
                           (r) => ListTile(
                             title: Text(r.displayName),
-                            subtitle: Text('${r.time} · ${r.party} guests'),
+                            subtitle: Text(r.summary(DateTime.now())),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () => context.go('/reservations/${r.id}'),
                           ),
@@ -637,7 +637,8 @@ class ReservationDetailPage extends StatelessWidget {
               Text(r.scheduleKnown ? '${dateLabel(r.date)} · ${r.time}' : r.time),
               Text('${r.party} guests'),
                 if (!controller.isSample) ...[
-                  if (r.arrival(DateTime.now()) case final arrival?) Text(arrival),
+                  if (r.rescheduled) const Text('Rescheduled'),
+              if (r.arrival(DateTime.now()) case final arrival?) Text(arrival),
                   if (r.checkedInAt case final checkedAt?)
                     Text('Checked in at ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(lagosClock(checkedAt)))}'),
                   if (r.paid) Text(switch (r.status) {

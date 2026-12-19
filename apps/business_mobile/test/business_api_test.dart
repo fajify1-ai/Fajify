@@ -17,6 +17,16 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('seating changes persist across refreshes and reset with branch scope', () {
+    final changes = SeatingChanges();
+    expect(changes.observe({'a': '1'}), isEmpty);
+    expect(changes.observe({'a': '2', 'b': '3'}), {'a'});
+    expect(changes.observe({'a': '2'}), {'a'});
+    changes.clear();
+    expect(changes.observe({'a': '1'}), isEmpty);
+    expect(changes.observe({}), isEmpty);
+    expect(changes.observe({'a': '2'}), isEmpty);
+  });
   test('overview respects Lagos week boundaries and missing data', () {
     final record = {
       'branches': 1, 'catalogue_items': 2, 'reservations': 0, 'orders': 1,
@@ -41,8 +51,13 @@ void main() {
     final end = start.add(const Duration(hours: 1));
     Reservation booking(DateTime? check) => Reservation('id', 'Ada', lagosClock(start), '7 PM', 2,
         startsAt: start, endsAt: end, checkedInAt: check);
+    final moved = Reservation('id', 'Ada', lagosClock(start), '7 PM', 2,
+        rescheduled: true, startsAt: start, endsAt: end);
+    expect(moved.summary(start), '7 PM · 2 guests\nRescheduled');
+    expect(moved.summary(end), contains('Seating ended'));
     expect(booking(null).arrival(start), isNull);
     expect(booking(null).arrival(end), contains('ended'));
+    expect(booking(start.add(const Duration(milliseconds: 1))).arrival(end), 'Arrived 1 min late');
     expect(booking(start).arrival(end), 'Arrived on time');
     expect(booking(start.add(const Duration(minutes: 7))).arrival(end), 'Arrived 7 min late');
   });

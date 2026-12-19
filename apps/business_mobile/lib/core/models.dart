@@ -49,6 +49,7 @@ class Reservation {
     this.startsAt,
     this.checkedInAt,
     this.paid = false,
+    this.rescheduled = false,
   });
   final String id;
   final String guest;
@@ -63,6 +64,13 @@ class Reservation {
   final DateTime? startsAt;
   final DateTime? checkedInAt;
   final bool paid;
+  final bool rescheduled;
+
+  String summary(DateTime now) => [
+    '$time · $party guests',
+    if (rescheduled) 'Rescheduled',
+    if (arrival(now) case final message?) message,
+  ].join('\n');
 
   String? arrival(DateTime now) {
     final start = startsAt;
@@ -71,11 +79,12 @@ class Reservation {
     if (check != null) {
       final delay = check.difference(start);
       return delay.isNegative || delay == Duration.zero
-          ? 'Arrived on time' : 'Arrived ${delay.inMinutes + (delay.inSeconds % 60 == 0 ? 0 : 1)} min late';
+          ? 'Arrived on time' : 'Arrived ${(delay.inMicroseconds / 60000000).ceil()} min late';
     }
     if (status != 'confirmed') return null;
     if (endedAt(now)) return 'Seating ended · Verify attendance';
-    return now.isAfter(start) ? 'Late arrival · Check-in still open' : null;
+    if (!now.isAfter(start)) return null;
+    return endsAt == null ? 'Late arrival' : 'Late arrival · Check-in still open';
   }
   bool endedAt(DateTime now) =>
       endsAt != null && !now.isBefore(endsAt!);
