@@ -657,6 +657,12 @@ class BusinessShell extends StatelessWidget {
           final wide = constraints.maxWidth >= 760;
           final uri = Uri.parse(location);
           final path = uri.path;
+          Future<void> accountPage(String destination) async {
+            if (path == '/profile' && !await controller.checkDraft(() => confirmDiscard(context))) {
+              return;
+            }
+            if (context.mounted) context.go(destination);
+          }
           final nested = path.startsWith('/orders/') || path.startsWith('/menu/') ||
               path.startsWith('/reservations/');
           final handleBack = !controller.isSample && path != '/dashboard';
@@ -669,7 +675,7 @@ class BusinessShell extends StatelessWidget {
               } else if (nested) {
                 context.go('/${uri.pathSegments.first}');
               } else if (path == '/profile' && uri.queryParameters.containsKey('section')) {
-                context.go('/profile');
+                accountPage('/profile');
               } else {
                 context.go('/dashboard');
               }
@@ -683,9 +689,9 @@ class BusinessShell extends StatelessWidget {
                     title: Row(
                       children: [
                   IconButton(
-                    tooltip: 'My account',
+                    tooltip: context.businessText('My account'),
                     padding: EdgeInsets.zero,
-                    onPressed: () => context.go('/profile'),
+                    onPressed: () => accountPage('/profile'),
                     icon: Container(
                           width: tokens.avatarSize,
                           height: tokens.avatarSize,
@@ -804,9 +810,9 @@ class BusinessShell extends StatelessWidget {
                                             : switch (controller.businessApproval) {
                                       'approved' => controller.selectedBranch?.active == true
                                           ? context.businessText('Active branch') : context.businessText('No branch selected'),
-                                                'pending' => 'Under review',
-                                                'rejected' => 'Approval declined',
-                                                _ => 'Business setup incomplete',
+                                                'pending' => context.businessText('Under review'),
+                                                'rejected' => context.businessText('Approval declined'),
+                                                _ => context.businessText('Business setup incomplete'),
                                               },
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
@@ -833,7 +839,7 @@ class BusinessShell extends StatelessWidget {
                       child: DropdownButtonHideUnderline(child: DropdownButton<String>(
                         isExpanded: true,
                         value: controller.selectedBranchId,
-                        hint: const Text('Select branch'),
+                    hint: Text(context.businessText('Select branch')),
                         items: [
                           for (final branch in controller.branches)
                             DropdownMenuItem(value: branch.id, enabled: branch.active,
@@ -870,7 +876,7 @@ class BusinessShell extends StatelessWidget {
                       ),
                       IconButton(
                 tooltip: controller.isSample ? 'Profile and settings' : 'Business Management',
-                onPressed: () => context.go(controller.isSample ? '/profile' : '/profile?section=business'),
+                    onPressed: () => accountPage(controller.isSample ? '/profile' : '/profile?section=business'),
                         style: IconButton.styleFrom(
                           backgroundColor: Theme.of(
                             context,

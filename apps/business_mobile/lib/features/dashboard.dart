@@ -341,8 +341,8 @@ class DashboardPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
               SizedBox(width: double.infinity, child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 12, children: [
-                  Text('${(booked * 100 / seats).round()}% booked', style: Theme.of(context).textTheme.bodySmall),
-                  Text('${(seats - booked).clamp(0, seats)} seats available', style: Theme.of(context).textTheme.labelMedium),
+                Text('${(booked * 100 / seats).round()}% ${context.businessText('booked')}', style: Theme.of(context).textTheme.bodySmall),
+                Text('${(seats - booked).clamp(0, seats)} ${context.businessText('seats available')}', style: Theme.of(context).textTheme.labelMedium),
               ])),
                 ] else
               Text(context.businessText('No seatings scheduled today.')),
@@ -407,7 +407,7 @@ class DashboardPage extends StatelessWidget {
                   child: _Metric(
                     'RESERVATIONS',
                     '$handled',
-                    detail: live ? '$pending upcoming' : 'handled · $pending pending',
+                      detail: live ? '$pending ${context.businessText('upcoming')}' : 'handled · $pending pending',
                   ),
                 ),
               ),
@@ -417,7 +417,7 @@ class DashboardPage extends StatelessWidget {
                   child: _Metric(
                     'ORDERS',
                     '$completed',
-                    detail: 'completed · $active active',
+                      detail: '${context.businessText('completed')} · $active ${context.businessText('active')}',
                   ),
                 ),
               ),

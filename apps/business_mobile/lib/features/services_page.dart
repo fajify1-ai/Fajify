@@ -59,7 +59,7 @@ class ServicesPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '${controller.data.services.where((s) => s.enabled).length} of ${controller.data.services.length} active',
+                  '${controller.data.services.where((s) => s.enabled).length} of ${controller.data.services.length} ${context.businessText('active')}',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -88,7 +88,7 @@ class ServicesPage extends StatelessWidget {
           controller.selectedBranch != null)
         OutlinedButton(
           onPressed: () => context.go('/menu/new'),
-          child: const Text('Prepare a draft service, event or package'),
+            child: Text(context.businessText('Prepare a draft service, event or package')),
         ),
       if (controller.data.services.isEmpty)
         emptyState(
@@ -239,7 +239,7 @@ class ServicesPage extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 18),
                             child: Text(
-                              'Enable ${service.name}',
+                                context.businessText('Enable {name}').replaceAll('{name}', service.name),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(

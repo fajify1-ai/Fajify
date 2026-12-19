@@ -1,3 +1,4 @@
+import 'package:faji_business/features/merchant_forms.dart';
 import 'package:faji_business/core/models.dart' show LoadState;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -43,6 +44,49 @@ Widget app(Widget child) => MaterialApp(theme: businessTheme(darkMode: true),
   home: Scaffold(body: child));
 
 void main() {
+  testWidgets('reservation setup stays usable at narrow widths across themes and languages', (tester) async {
+    final c = merchant(MockClient((_) async => fail('Unexpected request')));
+    tester.view.physicalSize = const Size(320, 660);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final dark in [true, false]) {
+      for (final code in BusinessLanguage.names.keys) {
+        await tester.pumpWidget(MaterialApp(
+          theme: businessTheme(darkMode: dark),
+          home: BusinessLanguage(code: code, choose: (_) {}, child: Scaffold(
+            body: SingleChildScrollView(child: CalendarForm(controller: c)),
+          )),
+        ));
+        await tester.pumpAndSettle();
+        final tile = find.text(BusinessLanguage.translate(code, 'Reservation setup'));
+        expect(tile, findsOneWidget);
+        if (find.byType(TextField).evaluate().isEmpty) {
+          await tester.tap(tile);
+          await tester.pumpAndSettle();
+        }
+        expect(find.text(BusinessLanguage.translate(code, 'Save changes')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
+  test('each translated label covers all four alternate languages', () {
+    for (final entry in BusinessLanguage.labels.entries) {
+      expect(entry.value, hasLength(4), reason: entry.key);
+      for (final text in entry.value) {
+        expect(text.trim(), isNotEmpty, reason: entry.key);
+        expect(text.contains('{name}'), entry.key.contains('{name}'), reason: entry.key);
+      }
+    }
+    for (final code in ['pcm', 'yo', 'ig', 'ha']) {
+      for (final message in ['Order cancelled', 'Discard changes?', 'Today’s capacity',
+          'Select a category', 'No active orders', 'No upcoming bookings.']) {
+        expect(BusinessLanguage.translate(code, message), isNot(message));
+      }
+    }
+  });
+
   test('draft guard keeps edits when dismissed and skips clean forms', () async {
     final c = merchant(MockClient((_) async => fail('Unexpected request')));
     var dirty = true;

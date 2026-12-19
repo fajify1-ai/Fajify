@@ -492,7 +492,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
                             .map(
                               (category) => DropdownMenuItem(
                                 value: category,
-                                child: Text(category),
+                                child: Text(_isDemo ? category : context.businessText(category)),
                               ),
                             )
                             .toList(),
@@ -1022,12 +1022,12 @@ class _MenuFormPageState extends State<MenuFormPage> {
                   TextButton.icon(
                     onPressed: picking || widget.controller.busy ? null : selectPhoto,
                     icon: const Icon(Icons.photo_outlined),
-                    label: Text(editedPhoto == null ? 'Add photo' : 'Replace photo')),
+                    label: Text(context.businessText(editedPhoto == null ? 'Add photo' : 'Replace photo'))),
                   if (editedPhoto != null)
                     TextButton(onPressed: picking || widget.controller.busy ? null : () => setState(() {
                       editedPhoto = null;
                       photoChanged = true;
-                    }), child: const Text('Remove photo')),
+                    }), child: Text(context.businessText('Remove photo'))),
                 ]),
               ],
               TextFormField(
@@ -1042,7 +1042,7 @@ class _MenuFormPageState extends State<MenuFormPage> {
               TextFormField(
                 controller: price,
                 decoration: InputDecoration(
-                  labelText: 'Price in ${original?.currency ?? 'NGN'}',
+                  labelText: context.businessText('Price in {currency}').replaceAll('{currency}', original?.currency ?? 'NGN'),
                   hintText: '7000.00',
                 ),
                 keyboardType: const TextInputType.numberWithOptions(
@@ -1054,17 +1054,18 @@ class _MenuFormPageState extends State<MenuFormPage> {
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
-                initialValue: widget.controller.isSample ? category : original?.category ?? kind,
+                initialValue: widget.controller.isSample ? category : kind,
+                isExpanded: true,
                 decoration: InputDecoration(
                   labelText: widget.controller.isSample
                       ? 'Category'
-                      : 'Catalogue type',
+                      : context.businessText('Catalogue type'),
                 ),
                 items:
                     (widget.controller.isSample
                             ? ['Mains', 'Starters', 'Drinks', 'Desserts']
                             : ['product', 'service', 'package', 'event'])
-                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                    .map((s) => DropdownMenuItem(value: s, child: Text(widget.controller.isSample ? s : context.businessText(s))))
                         .toList(),
                 onChanged: widget.id != null && !widget.controller.isSample
                     ? null
@@ -1118,11 +1119,11 @@ class _MenuFormPageState extends State<MenuFormPage> {
                         }
                       },
                 child: Text(
-                  widget.controller.busy
+                  context.businessText(widget.controller.busy
                       ? 'Saving…'
                       : widget.controller.isSample
                       ? 'Save sample item'
-                      : 'Save catalogue item',
+                      : 'Save catalogue item'),
                 ),
               ),
               TextButton(

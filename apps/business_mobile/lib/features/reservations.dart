@@ -331,11 +331,11 @@ class _ReservationsPageState extends State<ReservationsPage> {
             child: ExpansionTile(
               key: PageStorageKey('agenda-${c.businessId}-${c.selectedBranchId}-${c.selectedDate}'),
               title: Text(
-                'View ${selected.length} reservations',
+                context.businessText('View {count} reservations').replaceAll('{count}', '${selected.length}'),
                 style: theme.textTheme.titleSmall,
               ),
               subtitle: Text(
-                'Guest details, food orders and actions',
+                context.businessText('Guest details, food orders and actions'),
                 style: theme.textTheme.bodySmall,
               ),
               initiallyExpanded: expanded,
@@ -475,7 +475,7 @@ class _CalendarLegendItem extends StatelessWidget {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         SizedBox(width: tokens.spacing4),
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
+      Text(context.businessText(label), style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }
@@ -514,18 +514,18 @@ class _SelectedDayCapacity extends StatelessWidget {
                     style: theme.textTheme.titleSmall,
                   ),
                   Text(
-                    '$bookingCount bookings',
+                  '$bookingCount ${context.businessText('bookings')}',
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
               ),
             ),
-            Text(
-              'Guest capacity',
+            Flexible(child: Text(
+              context.businessText('Guest capacity'),
               style: theme.textTheme.labelMedium?.copyWith(
                 color: theme.colorScheme.primary,
               ),
-            ),
+            )),
           ],
         ),
         SizedBox(height: tokens.spacing12),
@@ -566,7 +566,7 @@ class _SelectedDayCapacity extends StatelessWidget {
         if (showNoAvailability) ...[
           SizedBox(height: tokens.spacing10),
           Text(
-            'No availability slots are configured for this date.',
+            context.businessText('No availability slots are configured for this date.'),
             style: theme.textTheme.bodySmall,
           ),
         ],
@@ -657,7 +657,7 @@ class ReservationDetailPage extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(r.scheduleKnown ? '${dateLabel(r.date)} · ${r.time}' : r.time),
-              Text('${r.party} guests'),
+              Text('${r.party} ${context.businessText('guests')}'),
                 if (!controller.isSample) ...[
                   if (r.moves.isNotEmpty)
                 ExpansionTile(
@@ -721,8 +721,8 @@ class ReservationDetailPage extends StatelessWidget {
                 final yes = await showDialog<bool>(
                   context: context,
                   builder: (dialog) => AlertDialog(
-                    title: const Text('Record Missed Order?'),
-                    content: Text('Confirm that ${r.displayName} did not attend this seating.'),
+                      title: Text(context.businessText('Record Missed Order?')),
+                      content: Text(context.businessText('Confirm that {name} did not attend this seating.').replaceAll('{name}', r.displayName)),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.businessText('Back'))),
                       FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.businessText('Confirm'))),
@@ -736,7 +736,7 @@ class ReservationDetailPage extends StatelessWidget {
                 final saved = await controller.setReservationStatus(id, 'missed_order');
                 if (context.mounted) feedback(context, saved);
               },
-              child: const Text('Record Missed Order'),
+                child: Text(context.businessText('Record Missed Order')),
             ),
           if (r.status == 'confirmed' && !r.endedAt(DateTime.now()))
             FilledButton(
@@ -774,7 +774,7 @@ class ReservationDetailPage extends StatelessWidget {
                               context: context,
                               builder: (dialog) => AlertDialog(
                                 title: Text(context.businessText('Cancel reservation')),
-                                content: Text('Cancel the reservation for ${r.displayName}?'),
+                      content: Text(context.businessText('Cancel the reservation for {name}?').replaceAll('{name}', r.displayName)),
                                 actions: [
                                   TextButton(onPressed: () => Navigator.pop(dialog, false),
                                     child: Text(context.businessText('Back'))),

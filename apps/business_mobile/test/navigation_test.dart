@@ -47,6 +47,24 @@ Future<BusinessController> merchant(
 }
 
 void main() {
+  testWidgets('menu editor retains typed content when leaving is cancelled', (tester) async {
+    final c = await merchant(tester, route: '/menu/new');
+    await tester.enterText(find.byType(TextFormField).first, 'Pepper soup');
+    expect(c.hasDraft, isTrue);
+    await tester.ensureVisible(find.text('Cancel'));
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pepper soup'), findsOneWidget);
+    await tester.ensureVisible(find.text('Cancel'));
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(c.hasDraft, isFalse);
+    expect(find.byKey(const ValueKey('add-menu')), findsOneWidget);
+  });
   testWidgets('mock configuration starts an offline sample session', (
     tester,
   ) async {
