@@ -490,3 +490,16 @@ test('merchant cancellation refunds the full simulated payment once without a ga
  assert.deepEqual(rows[0],{id:rows[0].id,state:'processed',amount_minor:'12345',provider_id:null});
  assert.equal(await operations.submitRefund(rows[0].id),true);
 });
+
+test('merchant history filters before applying the page limit',async()=>{
+ const target=await prepare();
+ await prepare();
+ const who={...identity(owner),accountType:'business' as const};
+ const payments=await operations.merchantFinance(who,business,1,0,{kind:'payments',search:target.id.toUpperCase()});
+ assert.deepEqual(payments.payments.map(row=>row.id),[target.id]);
+ assert.deepEqual(payments.batches,[]);
+ const excluded=await operations.merchantFinance(who,business,1,0,{kind:'payments',search:target.id,from:'2200-01-01T00:00:00Z'});
+ assert.deepEqual(excluded.payments,[]);
+ const withdrawals=await operations.merchantFinance(who,business,1,0,{kind:'withdrawals',search:target.id});
+ assert.deepEqual(withdrawals.payments,[]);
+});

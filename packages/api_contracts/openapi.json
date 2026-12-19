@@ -4534,6 +4534,48 @@
         "operationId": "M5MerchantController_financeView_v1",
         "parameters": [
           {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Exclusive transaction creation time"
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Inclusive transaction creation time"
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "payments",
+                "withdrawals"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "name": "businessId",
             "required": true,
             "in": "path",

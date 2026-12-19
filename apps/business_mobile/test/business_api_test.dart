@@ -130,7 +130,7 @@ void main() {
     expect(bodies.last['category'], 'Mains');
   });
 
-  test('finance page requests use an explicit offset', () async {
+  test('finance page requests include filters and look ahead for the next page', () async {
     final requests = <Uri>[];
     final client = MockClient((request) async {
       requests.add(request.url);
@@ -143,9 +143,23 @@ void main() {
       const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
       accessToken: () async => 'test-token', client: client,
     ));
-    expect((await repo.funds('b', offset: 20)).policy?['commissionBps'], 1000);
+    final funds = await repo.funds('b', offset: 20, filters: {
+      'kind': 'payments',
+      'search': 'succeeded',
+      'from': '2026-12-01T23:00:00.000Z',
+      'before': '2026-12-11T23:00:00.000Z',
+    });
+    expect(funds.policy?['commissionBps'], 1000);
+    expect(funds.hasMore, isFalse);
     expect(requests.singleWhere((u) => u.path.endsWith('/finance')).queryParameters,
-        {'offset':'20', 'limit':'20'});
+                {
+          'offset': '20',
+          'limit': '21',
+          'kind': 'payments',
+          'search': 'succeeded',
+          'from': '2026-12-01T23:00:00.000Z',
+          'before': '2026-12-11T23:00:00.000Z',
+        });
   });
 
   test('earnings use eligible funds and require a matching simulated payout', () async {

@@ -2,7 +2,7 @@ import {CheckoutProvider} from './checkout-provider';
 import {AdminScopeGuard,RequireAdminScope} from '../admin/admin-scope.guard';
 import {applyDecorators,BadRequestException,Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Query,Req,UseGuards,ValidationPipe,type Type,type CanActivate,type ExecutionContext} from '@nestjs/common';
 import {ApiBearerAuth,ApiBody,ApiOkResponse,ApiParam,ApiQuery,ApiResponse,ApiProperty,ApiPropertyOptional,ApiTags} from '@nestjs/swagger';
-import {IsBoolean,IsIn,IsInt,IsOptional,IsString,IsUUID,Length,Matches,Max,Min} from 'class-validator';
+import {IsBoolean,IsIn,IsInt,IsISO8601,IsOptional,IsString,IsUUID,Length,Matches,Max,Min} from 'class-validator';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {RequireAccountType} from '../auth/account-type.policy';
@@ -26,6 +26,12 @@ export class FinanceEmptyBodyGuard implements CanActivate {
 export class SimulationPayoutInput {
  @ApiProperty({type:String,format:'uuid'}) @IsUUID() requestKey!:string;
  @ApiProperty({type:String}) @IsString() @Matches(/^[1-9][0-9]{0,15}$/) amountMinor!:string;
+}
+class MerchantFinanceQuery extends PageQuery {
+ @ApiPropertyOptional({enum:['payments','withdrawals']}) @IsOptional() @IsIn(['payments','withdrawals']) kind?:'payments'|'withdrawals';
+ @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Length(1,100) search?:string;
+ @ApiPropertyOptional({type:String,format:'date-time'}) @IsOptional() @IsISO8601({strict:true}) @Matches(/T.*(?:Z|[+-]\d{2}:\d{2})$/) from?:string;
+ @ApiPropertyOptional({type:String,format:'date-time'}) @IsOptional() @IsISO8601({strict:true}) @Matches(/T.*(?:Z|[+-]\d{2}:\d{2})$/) before?:string;
 }
 class MoveSeating {
  @ApiProperty({type:String,format:'uuid'}) @IsUUID() availabilityId!:string;
@@ -201,7 +207,14 @@ export class M5MerchantController {
  @Get('settlement-summary') @Header('Cache-Control','no-store') @ApiParam({name:'businessId',format:'uuid'})
  settlementSummary(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())business:string){return this.finance.settlementSummary(r.identity,business);}
  @paginated() @Get('finance') @Header('Cache-Control','no-store') @ApiParam({name:'businessId',format:'uuid'}) @ApiOkResponse({schema:M5_MERCHANT_SCHEMA})
- financeView(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())business:string,@Query(strict(PageQuery))q:PageQuery){return this.finance.merchantFinance(r.identity,business,q.limit,q.offset);}
+ @ApiQuery({name:'kind',required:false,enum:['payments','withdrawals']})
+ @ApiQuery({name:'search',required:false,schema:{type:'string',minLength:1,maxLength:100}})
+ @ApiQuery({name:'from',required:false,schema:{type:'string',format:'date-time'},description:'Inclusive transaction creation time'})
+ @ApiQuery({name:'before',required:false,schema:{type:'string',format:'date-time'},description:'Exclusive transaction creation time'})
+ financeView(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())business:string,@Query(strict(MerchantFinanceQuery))q:MerchantFinanceQuery){
+  if(q.from&&q.before&&Date.parse(q.from)>=Date.parse(q.before))throw new BadRequestException('Invalid date range');
+  return this.finance.merchantFinance(r.identity,business,q.limit,q.offset,q);
+ }
  @Post('branches/:branchId/events/:eventId/inventory') @HttpCode(200) @ApiBody({type:M5InventoryInput}) @ApiOkResponse({schema:schemas.inventory})
  @ApiParam({name:'businessId',format:'uuid'}) @ApiParam({name:'branchId',format:'uuid'}) @ApiParam({name:'eventId',format:'uuid'})
  inventory(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())b:string,@Param('branchId',new ParseUUIDPipe())branch:string,@Param('eventId',new ParseUUIDPipe())event:string,@Body(strict(M5InventoryInput))i:M5InventoryInput){return this.commerce.inventory(r.identity,b,branch,event,i.capacity);}

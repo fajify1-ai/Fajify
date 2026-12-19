@@ -225,8 +225,9 @@ class MerchantBranch {
 }
 
 class MerchantFunds {
-  const MerchantFunds(this.eligible, this.simulated, this.payments, this.payouts, {this.policy});
+  const MerchantFunds(this.eligible, this.simulated, this.payments, this.payouts, {this.policy, this.hasMore = false});
   final Map<String, dynamic>? policy;
+  final bool hasMore;
   final int eligible;
   final bool simulated;
   final List<Map<String, dynamic>> payments;
@@ -1279,18 +1280,21 @@ class BusinessApiRepository implements services.BusinessRepository {
     await api.get(['businesses', businessId, 'branches', branchId, 'orders']),
   ).map(MerchantOrder.fromJson).toList(growable: false);
 
-  Future<MerchantFunds> funds(String business, {int offset = 0}) async {
+  Future<MerchantFunds> funds(String business, {int offset = 0, Map<String, String> filters = const {}}) async {
     final values = await Future.wait([
       api.get(['businesses', business, 'settlement-summary']),
-      api.getPage(['businesses', business, 'finance'], {'limit': '20', 'offset': '$offset'}),
+      api.getPage(['businesses', business, 'finance'], {'limit': '21', 'offset': '$offset', ...filters}),
     ]);
     final summary = _map(values.first);
     final finance = _map(values.last);
+    final payments = _list(finance['payments']);
+    final payouts = _list(finance['batches']);
     return MerchantFunds(
       _integer(summary, 'eligibleMinor'),
       summary['environment'] == 'simulated' && summary['recipient'] == true,
-      _list(finance['payments']),
-      _list(finance['batches']),
+      payments.take(20).toList(),
+      payouts.take(20).toList(),
+      hasMore: payments.length > 20 || payouts.length > 20,
       policy: finance['policy'] is Map<String, dynamic> ? _map(finance['policy']) : null,
     );
   }
