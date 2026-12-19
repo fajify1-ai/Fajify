@@ -40,10 +40,13 @@ class DashboardPage extends StatelessWidget {
         children: [
           const Panel(
             child: Text(
-              'Link a business through Business Web using this account. '
-              'Publishing and transactions remain restricted until approval.',
+                'Register your business to get started.',
             ),
+          FilledButton(
+            onPressed: () => context.go('/business-setup'),
+            child: const Text('Register business'),
           ),
+          OutlinedButton(
           FilledButton(
             onPressed: controller.refreshWorkspace,
             child: const Text('Refresh business access'),
@@ -59,12 +62,13 @@ class DashboardPage extends StatelessWidget {
         ? Panel(
             child: Text(
               controller.businessApproval == 'rejected'
-                  ? 'Business approval was declined. Review your setup on Business Web. Transactions remain restricted.'
+                  ? 'Business approval was declined. Review your business verification.'
                   : 'Business under review. You can prepare your menu and services. Publishing and transactions are available after approval.',
             ),
           )
         : null;
-    if (controller.state == LoadState.empty) {
+    if (controller.state == LoadState.empty &&
+        (!live || !controller.canTransact || controller.selectedBranchId == null)) {
       return PageBody(
         title: 'Dashboard',
         subtitle: live ? date : 'Your business at a glance',
@@ -437,7 +441,8 @@ class DashboardPage extends StatelessWidget {
             ],
           ),
         ),
-        if (!live || controller.canManageBusiness)
+        if (!live || controller.canManageBusiness ||
+            (controller.canTransact && controller.selectedBranchId != null))
           const SectionHeading('Quick actions'),
         Wrap(
           spacing: 10,
@@ -708,12 +713,19 @@ class _Performance extends StatelessWidget {
           color: context.businessTokens.success, strokeCap: StrokeCap.round, strokeWidth: 5,
           backgroundColor: context.businessTokens.capacityTrack,
         )),
-        Text(score == null ? '—' : '$score', style: Theme.of(context).textTheme.titleMedium),
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(score == null ? '—' : '$score', style: Theme.of(context).textTheme.titleMedium),
+            if (score != null) Text('/100', style: Theme.of(context).textTheme.labelSmall),
+          ]),
       ])),
       const SizedBox(width: 14),
-      Expanded(child: _Metric('Business health', score == null ? '—' : '$score/100',
-        detail: score == null ? 'Insufficient activity' :
-          score >= 85 ? 'Excellent' : score >= 70 ? 'Good' : 'Needs attention')),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(context.businessText('Business health'), style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 6),
+        Text(context.businessText(score == null ? 'Insufficient activity' :
+            score >= 85 ? 'Excellent' : score >= 70 ? 'Good' : 'Needs attention'),
+          style: Theme.of(context).textTheme.bodySmall),
+      ])),
       const SizedBox(width: 12),
       Expanded(child: _Metric('Customer rating', rating == null ? '—' : '${rating.toStringAsFixed(1)} ★',
         detail: '${metrics.reviews} reviews')),

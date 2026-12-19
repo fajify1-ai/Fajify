@@ -677,8 +677,8 @@ void main() {
               {
                 'id': 'slot-1',
                 'catalogue_id': 'catalogue-1',
-                'starts_at': '2026-08-30T19:00:00+01:00',
-                'ends_at': '2026-08-30T20:00:00+01:00',
+                  'starts_at': '2099-08-30T19:00:00+01:00',
+                  'ends_at': '2099-08-30T20:00:00+01:00',
                 'capacity': 8,
                 'reserved': 3,
                 'active': true,
@@ -761,7 +761,8 @@ void main() {
         ..session = SessionStatus.merchant
         ..businessId = 'business-1'
         ..selectedBranchId = 'branch-1'
-        ..selectedDate = DateTime(2026, 8, 30)
+        ..calendarMonth = DateTime(2099, 8)
+        ..selectedDate = DateTime(2099, 8, 30)
         ..account = const BusinessIdentity(
           subject: 'owner',
           roles: {'merchant'},
@@ -799,6 +800,14 @@ void main() {
       );
       expect(find.text('Avery Guest'), findsOneWidget);
       expect(find.text('private-subject'), findsNothing);
+      final cancelBooking = find.text('Cancel reservation');
+      await tester.ensureVisible(cancelBooking);
+      await tester.tap(cancelBooking);
+      await tester.pumpAndSettle();
+      expect(find.text('Cancel the reservation for Avery Guest?'), findsOneWidget);
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Back')));
+      await tester.pumpAndSettle();
+      expect(controller.data.reservations.single.status, 'confirmed');
 
       await tester.pumpWidget(
         MaterialApp(home: ReservationsPage(controller: controller)),
@@ -824,6 +833,16 @@ void main() {
       expect(find.text('₦25'), findsOneWidget);
       expect(find.text('₦7.50'), findsOneWidget);
       expect(find.text('private-subject'), findsNothing);
+      final cancelOrder = find.text('Cancel order');
+      await tester.ensureVisible(cancelOrder);
+      await tester.tap(cancelOrder);
+      await tester.pumpAndSettle();
+      expect(find.text('Cancel this order?'), findsOneWidget);
+      await tester.ensureVisible(find.text('Keep Order'));
+      await tester.tap(find.text('Keep Order'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cancel this order?'), findsNothing);
+      expect(controller.data.orders.single.id, 'order-1');
 
       includeOrders = false;
       await controller.reload();
