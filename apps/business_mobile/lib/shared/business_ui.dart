@@ -1,3 +1,4 @@
+import 'business_language.dart';
 import 'package:flutter/material.dart';
 
 import '../core/business_controller.dart';
@@ -480,7 +481,7 @@ class PageBody extends StatelessWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  title,
+                  context.businessText(title),
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
@@ -515,7 +516,7 @@ class StatusPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(tokens.statusPillRadius),
       ),
       child: Text(
-        label,
+        context.businessText(label),
         style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
       ),
     );
@@ -532,7 +533,7 @@ class SectionHeading extends StatelessWidget {
       Expanded(
         child: Semantics(
           header: true,
-          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          child: Text(context.businessText(title), style: Theme.of(context).textTheme.titleMedium),
         ),
       ),
       if (action != null) action!,

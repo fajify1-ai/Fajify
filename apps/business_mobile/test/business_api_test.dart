@@ -1,3 +1,4 @@
+import 'package:faji_business/shared/business_language.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -17,6 +18,19 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  testWidgets('business language changes update mounted labels', (tester) async {
+    final label = Builder(builder: (context) => Text(context.businessText('Home')));
+    for (final entry in const {'en':'Home','pcm':'Home','yo':'Ilé','ig':'Ụlọ','ha':'Gida'}.entries) {
+      await tester.pumpWidget(BusinessLanguage(code: entry.key, choose: (_) {},
+        child: Directionality(textDirection: TextDirection.ltr, child: label)));
+      expect(find.text(entry.value), findsOneWidget);
+      expect(BusinessLanguage.translate(entry.key, 'ORD-123'), 'ORD-123');
+    }
+    for (final translations in BusinessLanguage.labels.values) {
+      expect(translations.length, BusinessLanguage.names.length - 1);
+      expect(translations, everyElement(isNotEmpty));
+    }
+  });
   test('seating changes persist across refreshes and reset with branch scope', () {
     final changes = SeatingChanges();
     expect(changes.observe({'a': '1'}), isEmpty);

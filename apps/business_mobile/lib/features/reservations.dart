@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -90,7 +91,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
     final days = DateTime(month.year, month.month + 1, 0).day;
     return PageBody(
       title: 'Reservations',
-      subtitle: 'Review and manage guest bookings',
+      subtitle: context.businessText('Review and manage guest bookings'),
       children: [
         if (!c.isSample && c.canManageBusiness && c.canTransact && c.selectedBranchId != null)
           CalendarForm(key: ValueKey((c.businessId, c.selectedBranchId)), controller: c),
@@ -103,9 +104,9 @@ class _ReservationsPageState extends State<ReservationsPage> {
             }
           }),
         SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment(value: true, label: Text('Calendar')),
-            ButtonSegment(value: false, label: Text('All Reservations')),
+          segments: [
+            ButtonSegment(value: true, label: Text(context.businessText('Calendar'))),
+            ButtonSegment(value: false, label: Text(context.businessText('All Reservations'))),
           ],
           showSelectedIcon: false,
           selected: {c.calendarView && !widget.pendingOnly},

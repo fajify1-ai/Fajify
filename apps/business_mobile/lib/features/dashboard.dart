@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -74,7 +75,7 @@ class DashboardPage extends StatelessWidget {
                   _Performance(metrics),
                   _Week(metrics, today),
                 ],
-                if (controller.canManageBusiness) TextButton(onPressed: () => context.go('/earnings'), child: const Text('View balance')),
+                if (controller.canManageBusiness) TextButton(onPressed: () => context.go('/earnings'), child: Text(context.businessText('View balance'))),
                 Panel(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -134,9 +135,9 @@ class DashboardPage extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      live
+                      context.businessText(live
                           ? (metrics?.revenue(today) == null ? 'FULFILLED ORDER VALUE' : 'TODAY’S REVENUE')
-                          : 'TODAY’S SAMPLE REVENUE',
+                          : 'TODAY’S SAMPLE REVENUE'),
                       style: TextStyle(color: mutedColor, fontSize: 12),
                     ),
                   ),
@@ -154,7 +155,7 @@ class DashboardPage extends StatelessWidget {
                           borderRadius: BorderRadius.circular(20),
                         ),
                       ),
-                      child: const Text('View balance'),
+                      child: Text(context.businessText('View balance')),
                     ),
                 ],
               ),
@@ -496,7 +497,7 @@ class _Metric extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        label,
+        context.businessText(context.businessText(label)),
         style: TextStyle(
           color: Theme.of(context).colorScheme.onSurfaceVariant,
           fontSize: 12,

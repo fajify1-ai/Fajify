@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -103,7 +104,7 @@ class MenuPage extends StatelessWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  'Menu',
+                  context.businessText('Menu'),
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),

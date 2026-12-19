@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'dart:convert';
 
 import 'package:faji_flutter_core/security_screen.dart';
@@ -22,11 +23,13 @@ class AccountWorkspace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final language = BusinessLanguage.of(context);
+    final tr = context.businessText;
     final c = controller;
     final identity = c.identity;
     final dark = Theme.of(context).brightness == Brightness.dark;
     Widget link(IconData icon, String label, String route) => ListTile(
-      leading: Icon(icon, size: 20), title: Text(label),
+      leading: Icon(icon, size: 20), title: Text(tr(label)),
       trailing: const Icon(Icons.chevron_right, size: 18),
       onTap: () => context.push(route),
     );
@@ -34,7 +37,7 @@ class AccountWorkspace extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6), child: Column(children: items));
     Widget back() => Align(alignment: Alignment.centerLeft, child: TextButton.icon(
       onPressed: () => context.canPop() ? context.pop() : context.go('/profile'),
-      icon: const Icon(Icons.arrow_back, size: 18), label: const Text('My account')));
+      icon: const Icon(Icons.arrow_back, size: 18), label: Text(tr('My account'))));
 
     if (section == 'support' && c.canManageBusiness) {
       return MerchantSupport(controller: c, back: back());
@@ -47,10 +50,10 @@ class AccountWorkspace extends StatelessWidget {
       return _Recovery(controller: c, back: back());
     }
     if (section == 'business') {
-      return PageBody(title: 'Business settings', subtitle: c.businessName, children: [
+      return PageBody(title: tr('Business settings'), subtitle: c.businessName, children: [
         back(),
         group([
-          ListTile(leading: const Icon(Icons.verified_outlined), title: const Text('Business verification'),
+          ListTile(leading: const Icon(Icons.verified_outlined), title: Text(tr('Business verification')),
             subtitle: Text(c.businessApproval ?? 'Under review'),
             trailing: IconButton(tooltip: 'Refresh status', icon: const Icon(Icons.refresh),
               onPressed: c.busy ? null : () => c.revalidateBusinessAccess(force: true))),
@@ -63,7 +66,7 @@ class AccountWorkspace extends StatelessWidget {
           link(Icons.star_border, 'Services', '/services'),
         ]),
         if (c.branches.isNotEmpty) ...[
-          const Text('Branches'),
+          Text(tr('Branches')),
           group([for (final branch in c.branches)
             ListTile(title: Text(branch.name), subtitle: branch.active ? null : const Text('Inactive'),
               trailing: branch.id == c.selectedBranchId ? const Icon(Icons.check, color: brand) : null,
@@ -72,34 +75,48 @@ class AccountWorkspace extends StatelessWidget {
         ],
       ]);
     }
-    return PageBody(title: 'My account', subtitle: c.businessName, children: [
-      const Text('PERSONAL SETTINGS'),
+    return PageBody(title: tr('My account'), subtitle: c.businessName, children: [
+      Text(tr('PERSONAL SETTINGS')),
       group([
         link(Icons.person_outline, 'Personal profile', '/profile?section=personal'),
         link(Icons.verified_user_outlined, 'Identity verification', '/profile?section=identity'),
         if (identity is BetterAuthIdentityService)
           ListTile(leading: const Icon(Icons.lock_outline, size: 20),
-            title: const Text('Account security'), trailing: const Icon(Icons.chevron_right, size: 18),
+            title: Text(tr('Account security')), trailing: const Icon(Icons.chevron_right, size: 18),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
               builder: (_) => FajiSecurityScreen(client: identity.client)))),
         if (c.canManageBusiness) link(Icons.headset_mic_outlined, 'Help & Support', '/profile?section=support'),
       ]),
       group([link(Icons.settings_outlined, 'Business settings', '/profile?section=business'),
         link(Icons.notifications_none, 'Notifications', '/notifications')]),
-      const Text('APPEARANCE'),
+      Text(tr('APPEARANCE')),
       Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('App appearance'),
+        Text(tr('App appearance')),
         const SizedBox(height: 8),
         Wrap(spacing: 8, children: [
           for (final mode in [true, false])
             ChoiceChip(showCheckmark: false,
               avatar: Icon(mode ? Icons.dark_mode_outlined : Icons.light_mode_outlined, size: 16),
-              label: Text(mode ? 'Dark mode' : 'Light mode'), selected: mode == dark,
+              label: Text(tr(mode ? 'Dark mode' : 'Light mode')), selected: mode == dark,
               onSelected: onThemeChanged == null ? null : (_) => onThemeChanged!(mode)),
         ]),
       ])),
-      group([const ListTile(leading: Icon(Icons.language), title: Text('Language'), trailing: Text('English'))]),
-      Center(child: TextButton(onPressed: c.logout, child: const Text('Sign out'))),
+      group([ListTile(
+        leading: const Icon(Icons.language),
+        title: Text(tr('Language')),
+        subtitle: DropdownButtonHideUnderline(child: DropdownButton<String>(
+          isExpanded: true,
+          value: language?.code ?? 'en',
+          items: [
+            for (final entry in BusinessLanguage.names.entries)
+              DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+          ],
+          onChanged: language == null ? null : (code) {
+            if (code != null) language.choose(code);
+          },
+        )),
+      )]),
+      Center(child: TextButton(onPressed: c.logout, child: Text(tr('Sign out')))),
     ]);
   }
 }

@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'package:faji_flutter_core/security_screen.dart';
 import 'dart:async';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -348,6 +349,34 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
   static const _themeKey = 'fajify_business_theme';
   Future<void> _pending = Future.value();
 
+  static const _languageKey = 'fajify_business_language';
+  String _language = 'en';
+  bool _languageChosen = false;
+
+  Future<void> _restoreLanguage() async {
+    try {
+      final code = await _storage.read(key: _languageKey);
+      if (mounted && !_languageChosen && code != null && BusinessLanguage.names.containsKey(code)) {
+        setState(() => _language = code);
+      }
+    } on Exception {
+      // English remains available without device storage.
+    }
+  }
+
+  void _chooseLanguage(String code) {
+    _languageChosen = true;
+    setState(() => _language = code);
+    if (controller.isSample) return;
+    _pending = _pending.then((_) async {
+      try {
+        await _storage.write(key: _languageKey, value: code);
+      } on Exception {
+        // Keep the selection for this session.
+      }
+    });
+  }
+
   Future<void> _restoreTheme() async {
     try {
       final saved = await _storage.read(key: _themeKey);
@@ -395,7 +424,10 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (widget.config.problem == null) {
-      if (!controller.isSample) unawaited(_restoreTheme());
+      if (!controller.isSample) {
+      unawaited(_restoreTheme());
+      unawaited(_restoreLanguage());
+    }
       unawaited(controller.restoreSession());
     }
   }
@@ -458,7 +490,11 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => BusinessLanguage(
+    code: _language, choose: _chooseLanguage, child: _application(context),
+  );
+
+  Widget _application(BuildContext context) {
     final problem = widget.config.problem;
     final errorPage = Scaffold(
       body: SafeArea(
@@ -737,7 +773,7 @@ class BusinessShell extends StatelessWidget {
                         5,
                         (i) => NavigationRailDestination(
                           icon: Icon(icons[i]),
-                          label: Text(labels[i]),
+                          label: Text(context.businessText(labels[i])),
                         ),
                       ),
                     ),
@@ -817,7 +853,7 @@ class BusinessShell extends StatelessWidget {
                           icons[i],
                           color: i == selected ? brand : muted,
                         ),
-                        label: labels[i],
+                        label: context.businessText(labels[i]),
                       ),
                     ),
                   ),

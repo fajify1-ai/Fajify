@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -66,7 +67,7 @@ class _OrdersPageState extends State<OrdersPage> {
 
     return PageBody(
       title: 'Orders',
-      subtitle: 'Track every order from new to completed',
+      subtitle: context.businessText('Track every order from new to completed'),
       children: [
         if (!controller.canTransact)
           const Text('Order actions require business approval.'),
@@ -82,7 +83,7 @@ class _OrdersPageState extends State<OrdersPage> {
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: _OrderFilterPill(
-                    label: filter,
+                    label: context.businessText(filter),
                     count: controller.data.orders
                         .where((order) => _matchesOrderFilter(order, filter))
                         .length,
