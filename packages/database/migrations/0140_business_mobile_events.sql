@@ -36,7 +36,8 @@ CREATE TABLE merchant_push_devices (
  registered_at timestamptz NOT NULL DEFAULT now(),
  expires_at timestamptz NOT NULL DEFAULT now()+interval '30 days',
  poll_after timestamptz NOT NULL DEFAULT now(),
- last_event text
+ last_event text,
+ last_event_at timestamptz
 );
 CREATE INDEX merchant_push_due ON merchant_push_devices(poll_after);
 CREATE INDEX merchant_push_subject ON merchant_push_devices(subject);
