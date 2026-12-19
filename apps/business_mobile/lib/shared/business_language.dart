@@ -175,6 +175,8 @@ class BusinessLanguage extends InheritedWidget {
     'Business penalty': ['Penalty wey business get', 'Ìpín ìtanràn fún ìṣòwò', 'Oke ntaramahụhụ azụmahịa', 'Rabon tarar kasuwanci'],
     'Platform penalty': ['Penalty wey Fajify get', 'Ìpín ìtanràn fún Fajify', 'Oke ntaramahụhụ Fajify', 'Rabon tarar Fajify'],
     'Refunded': ['Money wey dem return', 'Owó tí a dá padà', 'Ego e weghachiri', 'Kuɗin da aka mayar'],
+    'Push notifications': ['Phone alerts', 'Ìfitónilétí lórí fóònù', 'Ọkwa ekwentị', 'Sanarwar waya'],
+    'Check permissions and retry.': ['Check permission and try again.', 'Ṣàyẹ̀wò àṣẹ kí o sì gbìyànjú lẹ́ẹ̀kan sí i.', 'Lelee ikike ma nwaa ọzọ.', 'Duba izini ka sake gwadawa.'],
   };
 
   static String translate(String code, String source) {

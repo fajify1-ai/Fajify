@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'business_push.dart';
 import 'package:flutter/foundation.dart';
 
 import 'business_api.dart';
@@ -11,10 +13,12 @@ class BusinessController extends ChangeNotifier {
   BusinessController({
     BusinessRepository? repository,
     IdentityService? identity,
+    this.push,
   }) : repository = repository ?? MockBusinessRepository(),
        identity = identity ?? MockIdentityService();
   final BusinessRepository repository;
   final IdentityService identity;
+  final BusinessPush? push;
   SessionStatus session = SessionStatus.signedOut;
   String businessId = '';
   String? selectedBranchId;
@@ -103,6 +107,7 @@ class BusinessController extends ChangeNotifier {
       return;
     }
     session = SessionStatus.merchant;
+    unawaited(push?.resume(identity.subject));
     final available = identity.businessMemberships.toList()..sort();
     if (available.isEmpty) {
       _clearBusinessScope();
@@ -225,6 +230,7 @@ class BusinessController extends ChangeNotifier {
     }
     _emit();
     try {
+      await push?.signOut();
       await identity.signOut();
     } on Exception catch (exception) {
       error = _identityError(exception);
@@ -279,6 +285,7 @@ class BusinessController extends ChangeNotifier {
         _clearBusinessScope();
         account = null;
         session = SessionStatus.denied;
+        unawaited(push?.signOut());
         error = 'Your Business session is no longer available.';
         _emit();
         return false;
@@ -899,6 +906,7 @@ class BusinessController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _generation++;
+    push?.dispose();
     inboxRevision.dispose();
     super.dispose();
   }

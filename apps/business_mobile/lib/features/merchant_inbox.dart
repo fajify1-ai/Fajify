@@ -213,6 +213,14 @@ class _MerchantInboxState extends State<MerchantInbox> with WidgetsBindingObserv
         }
       },
       child: PageBody(title: 'Notifications', subtitle: context.businessText('All businesses'), children: [
+        if (c.push case final push?)
+          ListenableBuilder(listenable: push, builder: (context, _) =>
+            !push.available ? const SizedBox.shrink() : SwitchListTile(
+              title: Text(context.businessText('Push notifications')),
+              subtitle: push.failed ? Text(context.businessText('Check permissions and retry.')) : null,
+              value: push.enabled,
+              onChanged: push.busy ? null : (value) => push.change(value),
+            )),
         Wrap(spacing: 8, children: [
           for (final state in ['all', 'unread', 'read'])
             ChoiceChip(label: Text(context.businessText(state[0].toUpperCase() + state.substring(1))),

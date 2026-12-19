@@ -1,3 +1,6 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:faji_business/core/business_push.dart';
 import 'package:faji_business/shared/business_language.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -33,6 +36,46 @@ Widget app(Widget child) => MaterialApp(theme: businessTheme(darkMode: true),
   home: Scaffold(body: child));
 
 void main() {
+  testWidgets('push is opt-in, confirmed by the API and cleared locally before logout', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const channel = MethodChannel('fajify/business_push');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    String? current;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'available': return true;
+        case 'current': return current;
+        case 'enable': return {'installation':'device','token':'token'};
+        case 'commit': current = 'device'; return true;
+        case 'disable':
+          final was = current;
+          current = null;
+          return was;
+        default: throw MissingPluginException();
+      }
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final calls = <bool>[];
+    final c = merchant(MockClient((req) async {
+      expect(req.method, 'PUT');
+      expect(req.url.path, endsWith('/account/notifications/device'));
+      final enabled = jsonDecode(req.body)['enabled'] as bool;
+      calls.add(enabled);
+      expect(current, isNull);
+      return http.Response(jsonEncode({'data':{'enabled':enabled}}),200);
+    }));
+    final push = BusinessPush((c.repository as BusinessApiRepository).api);
+    addTearDown(push.dispose);
+    await push.resume('merchant');
+    expect(calls, isEmpty);
+    await push.change(true);
+    expect(push.enabled, isTrue);
+    expect(current, 'device');
+    await push.signOut();
+    expect(current, isNull);
+    expect(calls, [true,false]);
+  });
+
   testWidgets('changing account language keeps the session and updates labels', (tester) async {
     final c = merchant(MockClient((_) async => fail('Unexpected network request')));
     var code = 'en';

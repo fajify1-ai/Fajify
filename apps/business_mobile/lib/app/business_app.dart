@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import '../core/business_push.dart';
 import '../shared/business_language.dart';
 import 'package:faji_flutter_core/security_screen.dart';
 import 'dart:async';
@@ -415,6 +417,8 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
     );
     return BusinessController(
       identity: identity,
+      push: !widget.embedded && !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+          ? BusinessPush(api) : null,
       repository: BusinessApiRepository(api,
         readSeatings: (key) => _storage.read(key: key),
         writeSeatings: (key, value) => _storage.write(key: key, value: value),
@@ -438,7 +442,10 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && widget.config.problem == null) {
-      unawaited(controller.revalidateBusinessAccess(force: true));
+      unawaited(controller.revalidateBusinessAccess(force: true).then((valid) async {
+        final subject = controller.account?.subject;
+        if (mounted && valid && subject != null) await controller.push?.resume(subject);
+      }));
     }
   }
 
