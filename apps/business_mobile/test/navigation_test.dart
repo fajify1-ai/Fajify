@@ -313,7 +313,8 @@ void main() {
     final c = await merchant(tester);
     final loading = c.scenario(DemoScenario.error);
     await tester.pump();
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(BusinessLoading), findsOneWidget);
+    expect(find.text('Dashboard'), findsNothing);
     await tester.pump(const Duration(milliseconds: 1));
     await loading;
     await tester.pumpAndSettle();

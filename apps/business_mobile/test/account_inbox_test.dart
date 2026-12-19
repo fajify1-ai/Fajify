@@ -43,6 +43,37 @@ Widget app(Widget child) => MaterialApp(theme: businessTheme(darkMode: true),
   home: Scaffold(body: child));
 
 void main() {
+  test('draft guard keeps edits when dismissed and skips clean forms', () async {
+    final c = merchant(MockClient((_) async => fail('Unexpected request')));
+    var dirty = true;
+    c.draftChecks.add(() => dirty);
+    var calls = 0;
+    Future<bool> cancel() async {
+      calls++;
+      return false;
+    }
+    expect(await c.checkDraft(cancel), isFalse);
+    expect(c.hasDraft, isTrue);
+    dirty = false;
+    expect(await c.checkDraft(cancel), isTrue);
+    expect(calls, 1);
+  });
+
+  testWidgets('draft dialog supports keeping and discarding edits', (tester) async {
+    bool? discard;
+    await tester.pumpWidget(app(Builder(builder: (context) => TextButton(
+      onPressed: () async { discard = await confirmDiscard(context); },
+      child: const Text('Leave'),
+    ))));
+    for (final choice in ['Keep editing', 'Discard']) {
+      await tester.tap(find.text('Leave'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(choice));
+      await tester.pumpAndSettle();
+      expect(discard, choice == 'Discard');
+    }
+  });
+
   test('foreground refresh picks up customer orders without clearing active content', () async {
     var received = false;
     var offline = false;

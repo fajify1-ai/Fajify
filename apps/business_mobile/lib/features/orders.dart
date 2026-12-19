@@ -1299,7 +1299,10 @@ class _OrderProgressPanel extends StatelessWidget {
               style: TextStyle(color: context.businessTokens.mutedText, fontSize: 10),
             ),
           ],
-
+          if (stage == OrderStage.cancelled)
+            Padding(padding: const EdgeInsets.only(top: 6),
+              child: Text(context.businessText('Order cancelled'),
+                style: Theme.of(context).textTheme.bodySmall)),
         ],
       ),
     );

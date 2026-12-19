@@ -94,7 +94,7 @@ class AccountWorkspace extends StatelessWidget {
         if (c.branches.isNotEmpty) ...[
           Text(tr('Branches')),
           group([for (final branch in c.branches)
-            ListTile(title: Text(branch.name), subtitle: branch.active ? null : const Text('Inactive'),
+            ListTile(title: Text(branch.name), subtitle: branch.active ? null : Text(tr('Inactive')),
               trailing: branch.id == c.selectedBranchId ? const Icon(Icons.check, color: brand) : null,
               enabled: !c.busy && branch.active,
               onTap: () => c.selectBranch(branch.id))]),
@@ -168,14 +168,19 @@ class _EditorState extends State<_Editor> {
   bool get current => mounted && scope == (c.account?.subject, c.businessId, c.selectedBranchId);
   List<String> get path => ['businesses', scope.$2, 'branches', scope.$3!, 'presentation'];
 
+  bool hasDraft() => current && fields.entries.any((entry) =>
+      entry.value.text.trim() != (data?[entry.key]?.toString() ?? '').trim());
+
   @override
   void initState() {
     super.initState();
+    c.draftChecks.add(hasDraft);
     run(load);
   }
 
   @override
   void dispose() {
+    c.draftChecks.remove(hasDraft);
     for (final field in fields.values) {
       field.dispose();
     }
@@ -184,6 +189,7 @@ class _EditorState extends State<_Editor> {
 
   Future<void> run(Future<void> Function() action, {bool save = false}) async {
     if (busy || !current) return;
+    if (save) FocusScope.of(context).unfocus();
     setState(() { busy = true; error = null; });
     try {
       await action();
@@ -217,6 +223,13 @@ class _EditorState extends State<_Editor> {
     child: TextField(
       controller: fields.putIfAbsent(key, () => TextEditingController(text: data?[key]?.toString() ?? '')),
       enabled: !busy, maxLength: max, maxLines: lines,
+      keyboardType: switch (key) {
+        'public_phone' => TextInputType.phone,
+        'public_email' => TextInputType.emailAddress,
+        'established_year' => TextInputType.number,
+        _ => lines > 1 ? TextInputType.multiline : TextInputType.text,
+      },
+      scrollPadding: const EdgeInsets.only(bottom: 96),
       decoration: InputDecoration(labelText: context.businessText(label), counterText: '', filled: true,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
     ),
@@ -331,7 +344,8 @@ class _EditorState extends State<_Editor> {
     }, subtitle: section == 'venue' ? c.businessName : '', children: [
       widget.back,
       if (busy) const LinearProgressIndicator(),
-      if (error != null) Text(error!, style: const TextStyle(color: amber)),
+      if (error != null) Semantics(liveRegion: true, child: Text(context.businessText(error!),
+          style: TextStyle(color: Theme.of(context).colorScheme.error))),
       if (info == null && !busy)
         OutlinedButton(onPressed: () => run(load), child: Text(context.businessText('Retry'))),
       if (info != null && section == 'personal') ...[

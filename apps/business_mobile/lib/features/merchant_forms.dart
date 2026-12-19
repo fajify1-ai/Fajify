@@ -40,13 +40,23 @@ class _WalkInFormState extends State<WalkInForm> {
   String? request;
   String? error;
 
+  bool hasDraft() => mounted && (name.text.trim().isNotEmpty || quantities.isNotEmpty);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.draftChecks.add(hasDraft);
+  }
+
   @override
   void dispose() {
+    widget.controller.draftChecks.remove(hasDraft);
     name.dispose();
     super.dispose();
   }
 
   Future<void> submit() async {
+    FocusScope.of(context).unfocus();
     final c = widget.controller;
     request ??= merchantRequestKey();
     final ok = await c.addWalkIn(request!, name.text, Map.of(quantities));
@@ -77,7 +87,7 @@ class _WalkInFormState extends State<WalkInForm> {
         onChanged: (_) => request = null,
         decoration: InputDecoration(labelText: context.businessText('Customer name (optional)'), counterText: ''),
       ),
-      if (products.isEmpty) const Text('No published products available.'),
+      if (products.isEmpty) Text(context.businessText('No published products available.')),
       for (final id in quantities.keys)
         Row(children: [
           Expanded(child: Text(products[id]?.name ?? 'Unavailable item')),
@@ -115,7 +125,7 @@ class _WalkInFormState extends State<WalkInForm> {
           },
         ),
       Text('${context.businessText('Order total')}  ${money(total, currency: currency ?? 'NGN')}'),
-      if (error != null) Text(error!, style: const TextStyle(color: amber)),
+      if (error != null) Text(context.businessText(error!), style: TextStyle(color: Theme.of(context).colorScheme.error)),
       FilledButton(
         onPressed: c.busy || selected.isEmpty || selected.length != quantities.length ? null : submit,
         child: Text(context.businessText('Add order')),
@@ -142,6 +152,10 @@ class _CalendarFormState extends State<CalendarForm> {
   late int start, end;
   String? error;
 
+  late String initial;
+  String snapshot() => [start, end, dates, ...fields.values.map((e) => e.text)].toString();
+  bool hasDraft() => mounted && snapshot() != initial;
+
   @override
   void initState() {
     super.initState();
@@ -165,10 +179,13 @@ class _CalendarFormState extends State<CalendarForm> {
       'advanceDays': item['advance_days'] ?? 30,
     };
     values.forEach((key, value) => fields[key] = TextEditingController(text: '$value'));
+    initial = snapshot();
+    widget.controller.draftChecks.add(hasDraft);
   }
 
   @override
   void dispose() {
+    widget.controller.draftChecks.remove(hasDraft);
     for (final field in fields.values) {
       field.dispose();
     }
@@ -178,6 +195,11 @@ class _CalendarFormState extends State<CalendarForm> {
   Widget field(String key, String label) => TextField(
     controller: fields[key],
     enabled: !widget.controller.busy,
+    textInputAction: key == 'advanceDays' ? TextInputAction.done : TextInputAction.next,
+    scrollPadding: const EdgeInsets.only(bottom: 96),
+    onChanged: (_) {
+      if (error != null) setState(() => error = null);
+    },
     keyboardType: key == 'name' ? TextInputType.text :
         TextInputType.numberWithOptions(decimal: key.endsWith('Minor')),
     decoration: InputDecoration(labelText: context.businessText(label), filled: true,
@@ -185,7 +207,9 @@ class _CalendarFormState extends State<CalendarForm> {
   );
 
   Widget pair(Widget left, Widget right) => LayoutBuilder(builder: (_, box) =>
-    box.maxWidth < 295 || (BusinessLanguage.of(context)?.code ?? 'en') != 'en' ? Column(children: [left, const SizedBox(height: 12), right]) :
+    box.maxWidth < 335 || MediaQuery.textScalerOf(context).scale(14) > 16 ||
+        (BusinessLanguage.of(context)?.code ?? 'en') != 'en'
+        ? Column(children: [left, const SizedBox(height: 12), right]) :
       Row(children: [Expanded(child: left), const SizedBox(width: 12), Expanded(child: right)]));
 
   Widget time(bool opening) {
@@ -244,6 +268,7 @@ class _CalendarFormState extends State<CalendarForm> {
   }
 
   Future<void> save() async {
+    FocusScope.of(context).unfocus();
     final c = widget.controller;
     String read(String key) => fields[key]!.text.trim();
     int number(String key) => int.tryParse(read(key)) ?? 0;
@@ -285,7 +310,10 @@ class _CalendarFormState extends State<CalendarForm> {
     });
     if (!mounted) return;
     setState(() => error = ok ? null : c.error ?? 'Could not save changes.');
-    if (ok) feedback(context, true);
+    if (ok) {
+      initial = snapshot();
+      feedback(context, true);
+    }
   }
 
   @override
@@ -313,7 +341,8 @@ class _CalendarFormState extends State<CalendarForm> {
             onPressed: busy ? null : () => setState(() => dates.remove(date)))),
       TextButton.icon(onPressed: busy ? null : special, icon: const Icon(Icons.add),
         label: Text(context.businessText('Special dates & closures'))),
-      if (error != null) Text(error!, style: const TextStyle(color: amber)),
+      if (error != null) Semantics(liveRegion: true, child: Text(context.businessText(error!),
+          style: TextStyle(color: Theme.of(context).colorScheme.error))),
       FilledButton(onPressed: busy ? null : save, child: Text(context.businessText('Save changes'))),
     ], subtitle: 'Manage seating, pricing and booking times');
   }

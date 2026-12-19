@@ -20,6 +20,15 @@ class BusinessController extends ChangeNotifier {
   final IdentityService identity;
   final BusinessPush? push;
   SessionStatus session = SessionStatus.signedOut;
+
+  final draftChecks = <bool Function()>{};
+  bool get hasDraft => draftChecks.any((check) => check());
+  Future<bool>? _leavePrompt;
+
+  Future<bool> checkDraft(Future<bool> Function() prompt) {
+    if (session != SessionStatus.merchant || !hasDraft) return Future.value(true);
+    return _leavePrompt ??= prompt().whenComplete(() => _leavePrompt = null);
+  }
   String businessId = '';
   String? selectedBranchId;
   MerchantBranch? get selectedBranch {

@@ -72,6 +72,9 @@ GoRouter businessRouter(
       AnimatedBuilder(animation: controller, builder: (_, child) => build());
   GoRoute page(String path, Widget Function(GoRouterState) build) => GoRoute(
     path: path,
+    onExit: const {'/menu/new', '/menu/:id', '/orders', '/reservations', '/profile'}.contains(path)
+        ? (context, state) => controller.checkDraft(() => confirmDiscard(context))
+        : null,
     pageBuilder: (_, state) =>
         NoTransitionPage(key: state.pageKey, child: watch(() => build(state))),
   );
@@ -517,6 +520,10 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
         return;
       }
     }
+    if (!controller.isSample && destinations.contains(path) && path != '/dashboard') {
+      router.go('/dashboard');
+      return;
+    }
     if (!destinations.contains(path) &&
         ![
           '/login',
@@ -648,7 +655,26 @@ class BusinessShell extends StatelessWidget {
           final theme = Theme.of(context);
           final tokens = context.businessTokens;
           final wide = constraints.maxWidth >= 760;
-          return Scaffold(
+          final uri = Uri.parse(location);
+          final path = uri.path;
+          final nested = path.startsWith('/orders/') || path.startsWith('/menu/') ||
+              path.startsWith('/reservations/');
+          final handleBack = !controller.isSample && path != '/dashboard';
+          return PopScope(
+            canPop: !handleBack,
+            onPopInvokedWithResult: (didPop, result) {
+              if (didPop || !handleBack) return;
+              if (context.canPop()) {
+                context.pop();
+              } else if (nested) {
+                context.go('/${uri.pathSegments.first}');
+              } else if (path == '/profile' && uri.queryParameters.containsKey('section')) {
+                context.go('/profile');
+              } else {
+                context.go('/dashboard');
+              }
+            },
+            child: Scaffold(
             appBar: orderScanner
                 ? null
                 : AppBar(
@@ -698,7 +724,9 @@ class BusinessShell extends StatelessWidget {
                           return;
                         }
                         if (controller.busy) return;
-                        if (value.startsWith('business:')) {
+                          if (!await controller.checkDraft(() => confirmDiscard(context)) ||
+                              !context.mounted || controller.busy) return;
+                          if (value.startsWith('business:')) {
                           final id = value.substring(9);
                           if (id == controller.businessId) return;
                           await controller.selectBusiness(id);
@@ -775,7 +803,7 @@ class BusinessShell extends StatelessWidget {
                                             ? 'Open for business'
                                             : switch (controller.businessApproval) {
                                       'approved' => controller.selectedBranch?.active == true
-                                          ? 'Open For Business' : 'No branch selected',
+                                          ? context.businessText('Active branch') : context.businessText('No branch selected'),
                                                 'pending' => 'Under review',
                                                 'rejected' => 'Approval declined',
                                                 _ => 'Business setup incomplete',
@@ -812,7 +840,9 @@ class BusinessShell extends StatelessWidget {
                               child: Text(branch.name, overflow: TextOverflow.ellipsis)),
                         ],
                         onChanged: controller.busy ? null : (id) async {
-                          if (id == null || id == controller.selectedBranchId) return;
+                        if (!await controller.checkDraft(() => confirmDiscard(context)) ||
+                            !context.mounted || controller.busy) return;
+                        await controller.selectBranch(id);
                           await controller.selectBranch(id);
                           if (context.mounted) context.go('/dashboard');
                         },
@@ -913,7 +943,7 @@ class BusinessShell extends StatelessWidget {
                             padding: const EdgeInsets.all(8),
                             child: Text(
                               controller.error!,
-                              style: const TextStyle(color: amber),
+                          style: TextStyle(color: theme.colorScheme.error),
                             ),
                           ),
                         Expanded(
@@ -925,7 +955,13 @@ class BusinessShell extends StatelessWidget {
                                     controller.hasBusinessScope &&
                                     destinations.contains(location.split('?').first)
                                 ? RefreshIndicator(
-                                    onRefresh: controller.reload,
+                                  onRefresh: () async {
+                                    if (controller.hasDraft) {
+                                      await controller.refreshCommerce();
+                                    } else {
+                                      await controller.reload();
+                                    }
+                                  },
                                     child: child,
                                   )
                                 : child,
@@ -937,7 +973,7 @@ class BusinessShell extends StatelessWidget {
                 ],
               ),
             ),
-            bottomNavigationBar: wide || orderScanner
+            bottomNavigationBar: wide || orderScanner || MediaQuery.viewInsetsOf(context).bottom > 0
                 ? null
                 : NavigationBar(
                     selectedIndex: selected,
@@ -953,6 +989,7 @@ class BusinessShell extends StatelessWidget {
                       ),
                     ),
                   ),
+            ),
           );
         },
       );

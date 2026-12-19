@@ -951,6 +951,11 @@ class _MenuFormPageState extends State<MenuFormPage> {
       if (mounted) setState(() => picking = false);
     }
   }
+  late final (String, String, String, String, bool) initial;
+  bool saved = false;
+  bool hasDraft() => mounted && !saved && (photoChanged ||
+      initial != (name.text, price.text, category, kind, available));
+
   @override
   void initState() {
     super.initState();
@@ -965,10 +970,13 @@ class _MenuFormPageState extends State<MenuFormPage> {
       kind = original!.kind;
       available = original!.available;
     }
+    initial = (name.text, price.text, category, kind, available);
+    widget.controller.draftChecks.add(hasDraft);
   }
 
   @override
   void dispose() {
+    widget.controller.draftChecks.remove(hasDraft);
     name.dispose();
     price.dispose();
     super.dispose();
@@ -1103,7 +1111,10 @@ class _MenuFormPageState extends State<MenuFormPage> {
                         final ok = await c.saveMenu(item);
                         if (context.mounted) {
                           feedback(context, ok);
-                          if (ok) context.go('/menu');
+                        if (ok) {
+                          saved = true;
+                          context.go('/menu');
+                        }
                         }
                       },
                 child: Text(
