@@ -1098,5 +1098,10 @@
     "path": "admin/settings/firebase",
     "method": "POST",
     "audience": "admin"
+  },
+  {
+    "path": "admin/settings/firebase/test",
+    "method": "POST",
+    "audience": "admin"
   }
 ]

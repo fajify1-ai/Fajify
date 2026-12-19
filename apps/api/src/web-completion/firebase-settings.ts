@@ -1,6 +1,6 @@
 import {BadRequestException,Body,ConflictException,Controller,Get,Header,Inject,Post,Req,ServiceUnavailableException,UseGuards} from '@nestjs/common';
 import {ApiBody,ApiProperty,ApiPropertyOptional,ApiTags,ApiBearerAuth} from '@nestjs/swagger';
-import {IsBoolean,IsOptional,IsString,MaxLength} from 'class-validator';
+import {IsBoolean,IsOptional,IsString,IsUUID,MaxLength} from 'class-validator';
 import {createCipheriv,createDecipheriv,createPrivateKey,hkdfSync,randomBytes} from 'node:crypto';
 import type {Pool} from 'pg';
 import {DATABASE_POOL} from '../tokens';
@@ -11,7 +11,7 @@ import {PrivilegedGuard} from '../auth/privileged.guard';
 import {AdminRateGuard} from '../auth/admin-rate.guard';
 import {AdminScopeGuard,RequireAdminScope,RequireAdminScopes} from '../admin/admin-scope.guard';
 import {validated} from '../customer/customer-http';
-import {configuredAccount,verifyProvider,type Account} from './fcm';
+import {configuredAccount,sendNotice,verifyProvider,type Account} from './fcm';
 
 const packageName='dev.faji.faji_business';
 type Android={projectId:string;appId:string;senderId:string;apiKey:string};
@@ -21,6 +21,10 @@ class FirebaseInput {
  @ApiProperty({type:String}) @IsString() @MaxLength(64) revision!:string;
  @ApiPropertyOptional({type:String,writeOnly:true}) @IsOptional() @IsString() @MaxLength(16384) service?:string;
  @ApiPropertyOptional({type:String,writeOnly:true}) @IsOptional() @IsString() @MaxLength(65536) android?:string;
+}
+
+class FirebaseTestInput {
+ @ApiProperty({type:String,format:'uuid'}) @IsUUID('4') installation!:string;
 }
 
 export function parseService(raw:string):Account {
@@ -84,6 +88,25 @@ export class FirebaseSettingsController {
  constructor(@Inject(DATABASE_POOL)private readonly pool:Pool){}
  @Get() @Header('Cache-Control','no-store') @RequireAdminScope('integrations.read')
  async read(){return status(await firebaseSettings(this.pool));}
+
+ @Post('test') @Header('Cache-Control','no-store') @ApiBody({type:FirebaseTestInput})
+ @RequireAdminScopes('integrations.read','governance.write')
+ async test(@Req()req:{identity:{subject:string}},@Body(validated(FirebaseTestInput))input:FirebaseTestInput){
+  const config=await firebaseSettings(this.pool);
+  if(!config?.enabled)throw new BadRequestException('Enable Business app push notifications first.');
+  const device=(await this.pool.query<{token:string}>(`SELECT d.token FROM merchant_push_devices d
+   JOIN account_access a ON a.identity_subject=d.subject AND NOT a.suspended
+   JOIN user_profiles u ON u.identity_subject=d.subject AND NOT u.suspended
+   WHERE d.installation=$1 AND d.expires_at>now()`,[input.installation])).rows[0];
+  if(!device)throw new BadRequestException('No active Business app device matches this ID.');
+  await this.pool.query("INSERT INTO admin_action_events(actor_subject,operation,resource_type,resource_id,outcome) VALUES($1,'firebase.test_requested','integration','business_firebase','applied')",
+   [req.identity.subject]);
+  let result:'sent'|'expired';
+  try{result=await sendNotice(config.account,device.token,input.installation,true);}
+  catch{throw new ServiceUnavailableException('Firebase could not accept the test notification. Check the sender settings and try again.');}
+  if(result==='expired')throw new BadRequestException('Device registration expired. Re-enable push in the Business app and copy its device ID again.');
+  return {accepted:true};
+ }
 
  @Post() @Header('Cache-Control','no-store') @ApiBody({type:FirebaseInput})
  @RequireAdminScopes('integrations.read','governance.write')

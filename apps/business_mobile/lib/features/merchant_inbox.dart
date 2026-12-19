@@ -1,6 +1,7 @@
 import '../shared/business_language.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/business_api.dart';
@@ -221,6 +222,31 @@ class _MerchantInboxState extends State<MerchantInbox> with WidgetsBindingObserv
               value: push.enabled,
               onChanged: push.busy ? null : (value) => push.change(value),
             )),
+        if (c.push case final push?)
+          ListenableBuilder(
+            listenable: push,
+            builder: (context, _) => push.available && push.enabled && !push.busy
+                ? TextButton(
+                    onPressed: () async {
+                      try {
+                        final id = await push.testDeviceId();
+                        if (id == null || !context.mounted) return;
+                        await Clipboard.setData(ClipboardData(text: id));
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Push test device ID copied.')),
+                        );
+                      } on PlatformException {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Could not copy the push test device ID.')),
+                        );
+                      }
+                    },
+                    child: const Text('Copy push test device ID'),
+                  )
+                : const SizedBox.shrink(),
+          ),
         Wrap(spacing: 8, children: [
           for (final state in ['all', 'unread', 'read'])
             ChoiceChip(label: Text(context.businessText(state[0].toUpperCase() + state.substring(1))),

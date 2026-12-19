@@ -20,6 +20,9 @@ test('settings encrypt uploaded secrets, dry-run before enabling and retain old 
  t.after(()=>{if(prior===undefined)delete process.env.FAJI_VERIFICATION_ENCRYPTION_KEY;else process.env.FAJI_VERIFICATION_ENCRYPTION_KEY=prior;});
  let row:{encrypted_config:Buffer;enabled:boolean;revision:string}|undefined;
  const query=async(sql:string,values:unknown[])=>{
+  if(sql.includes('FROM merchant_push_devices d')){
+   return {rows:values[0]==='0d50524d-442c-48f6-9ea1-ecbb0dbfa2c9'?[{token:'business-device-token'}]:[]};
+  }
   if(sql.startsWith('SELECT encrypted_config'))return {rows:row?[row]:[]};
   if(sql.startsWith('INSERT INTO business_firebase_settings')){
    row={encrypted_config:values[0] as Buffer,enabled:Boolean(values[1]),revision:'saved'};
@@ -32,11 +35,20 @@ test('settings encrypt uploaded secrets, dry-run before enabling and retain old 
  const actor={identity:{subject:'admin'}};
  const initial=await controller.read();
  await assert.rejects(controller.save(actor,{enabled:true,revision:initial.revision,service,android:android.replace('faji-test','wrong-app')}),/same Firebase/);
+ const installation='0d50524d-442c-48f6-9ea1-ecbb0dbfa2c9';
+ await assert.rejects(controller.test(actor,{installation}),/Enable Business app push/);
  let checks=0;
+ let sends=0;
  t.mock.method(globalThis,'fetch',async(url:string,init:RequestInit)=>{
   if(url.includes('oauth2.googleapis.com'))return Response.json({access_token:'temporary',expires_in:3600});
-  assert.equal(JSON.parse(String(init.body)).validate_only,true);
-  checks++;
+  const body=JSON.parse(String(init.body));
+  if(body.validate_only){
+   checks++;
+  }else{
+   assert.deepEqual(body.message.data,{kind:'merchant_push_test',installation});
+   assert.equal(body.message.token,'business-device-token');
+   sends++;
+  }
   return Response.json({});
  });
  const saved=await controller.save(actor,{enabled:true,revision:initial.revision,service,android});
@@ -44,6 +56,9 @@ test('settings encrypt uploaded secrets, dry-run before enabling and retain old 
  assert.equal(saved.enabled,true);
  assert.deepEqual(await controller.read(),{enabled:true,configured:true,androidConfigured:true,projectId:'faji-test',revision:'saved'});
  await assert.rejects(controller.save(actor,{enabled:false,revision:'stale'}),/Settings changed/);
+ await assert.rejects(controller.test(actor,{installation:'2d50524d-442c-48f6-9ea1-ecbb0dbfa2c9'}),/No active Business app device/);
+ assert.deepEqual(await controller.test(actor,{installation}),{accepted:true});
+ assert.equal(sends,1);
  const disabled=await controller.save(actor,{enabled:false,revision:'saved'});
  assert.equal(disabled.enabled,false);
  assert.equal(disabled.configured,true);

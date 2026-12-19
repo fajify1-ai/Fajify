@@ -42,6 +42,17 @@ export default function FirebaseSettings(){
    setError(err instanceof Error?err.message:'Could not save Firebase settings.');
   }finally{setBusy(false);}
  }
+ async function sendTest(event:FormEvent<HTMLFormElement>){
+  event.preventDefault();
+  if(busy||!status?.enabled)return;
+  const installation=String(new FormData(event.currentTarget).get('installation')??'').trim();
+  setBusy(true);setError('');setMessage('');
+  try{
+   await adminRequest<{accepted:true}>(path+'/test',{installation});
+   setMessage('Firebase accepted the test. Check the Business app device for the notification.');
+  }catch(err){setError(err instanceof Error?err.message:'Could not send the test notification.');}
+  finally{setBusy(false);}
+ }
  return <section className="mx-auto grid w-full max-w-xl gap-4 rounded-2xl border bg-card p-5 sm:p-7">
   <h2 className="text-xl font-semibold">Firebase Cloud Messaging</h2>
   <p className="text-sm text-muted-foreground">Business app · Android{status?.projectId?' · '+status.projectId:''}</p>
@@ -58,6 +69,14 @@ export default function FirebaseSettings(){
    <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" disabled={busy} defaultChecked={status.enabled}/>Enable push notifications</label>
    <Button disabled={busy}>{busy?'Checking settings…':'Save push settings'}</Button>
   </form>:!error?<p>Checking settings…</p>:null}
+  {status?.enabled&&<form onSubmit={sendTest} className="grid gap-3 border-t pt-4">
+   <h3 className="font-semibold">Send a test notification</h3>
+   <label className="grid gap-2 text-sm font-medium">Business app device ID
+    <Input name="installation" required maxLength={36} disabled={busy} autoComplete="off"/>
+    <span className="text-xs text-muted-foreground">Enable push in the Android Business app, then use Copy push test device ID on its Notifications screen.</span>
+   </label>
+   <Button disabled={busy}>Send test notification</Button>
+  </form>}
   {message&&<p role="status">{message}</p>}
   {error&&<><p role="alert" className="text-destructive">{error}</p><Button type="button" onClick={()=>{setError('');setStatus(null);setReload(n=>n+1);}}>Reload settings</Button></>}
  </section>;

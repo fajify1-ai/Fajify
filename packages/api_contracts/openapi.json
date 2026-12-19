@@ -12376,6 +12376,16 @@
       "put": {
         "operationId": "WebOnboardingController_device_v1",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceInput"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": ""
@@ -12388,17 +12398,36 @@
         ],
         "tags": [
           "web-onboarding"
-        ],
+        ]
+      }
+    },
+    "/api/v1/admin/settings/firebase/test": {
+      "post": {
+        "operationId": "FirebaseSettingsController_test_v1",
+        "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DeviceInput"
+                "$ref": "#/components/schemas/FirebaseTestInput"
               }
             }
           }
-        }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "firebase-settings"
+        ]
       }
     }
   },
@@ -19144,6 +19173,18 @@
         "required": [
           "installation",
           "enabled"
+        ]
+      },
+      "FirebaseTestInput": {
+        "type": "object",
+        "properties": {
+          "installation": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "installation"
         ]
       }
     }

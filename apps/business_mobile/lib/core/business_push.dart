@@ -63,6 +63,11 @@ class BusinessPush extends ChangeNotifier {
     }
   }
 
+  Future<String?> testDeviceId() async {
+    if (!enabled || busy) return null;
+    return _channel.invokeMethod<String>('current');
+  }
+
   Future<void> change(bool value, {bool refresh = false}) async {
     final subject = _subject;
     if (subject == null || busy || _disposed) return;

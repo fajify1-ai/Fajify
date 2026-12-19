@@ -21,6 +21,7 @@ import java.util.UUID
 
 private const val CHANNEL = "merchant_updates"
 private const val ALERT = 301
+private const val TEST_ALERT = 302
 private const val REQUEST = 841
 private fun Context.settings() = getSharedPreferences(CHANNEL, Context.MODE_PRIVATE)
 private fun Context.notifications() = getSystemService(NotificationManager::class.java)
@@ -99,6 +100,7 @@ class MainActivity : FlutterActivity() {
                         val prior = prefs.getString("installation", null)
                         prefs.edit().remove("installation").apply()
                         notifications().cancel(ALERT)
+                        notifications().cancel(TEST_ALERT)
                         if (FirebaseApp.getApps(this).isNotEmpty()) {
                             FirebaseMessaging.getInstance().isAutoInitEnabled = false
                         }
@@ -145,7 +147,10 @@ class MerchantMessaging : FirebaseMessagingService() {
     @Suppress("DEPRECATION")
     override fun onMessageReceived(message: RemoteMessage) {
         val id = settings().getString("installation", null) ?: return
-        if (message.data["installation"] != id || message.data["kind"] != "merchant_inbox") return
+        val kind = message.data["kind"]
+        if (message.data["installation"] != id ||
+            (kind != "merchant_inbox" && kind != "merchant_push_test")) return
+        val isTest = kind == "merchant_push_test"
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val open = PendingIntent.getActivity(this, 0,
@@ -153,8 +158,8 @@ class MerchantMessaging : FirebaseMessagingService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL)
             else Notification.Builder(this)
-        notifications().notify(ALERT, builder.setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Fajify Business").setContentText("You have new business notifications.")
+        notifications().notify(if (isTest) TEST_ALERT else ALERT, builder.setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Fajify Business").setContentText(if (isTest) "Test push from Fajify Admin." else "You have new business notifications.")
             .setContentIntent(open).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build())
     }
 }

@@ -21,6 +21,7 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
   int offset = 0;
   String filter = 'All';
   String query = '';
+  DateTimeRange? dates;
 
   void page(BusinessApiRepository repo, int value) {
     setState(() {
@@ -34,21 +35,45 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
     return value == null ? '—' : '${value / 100}%';
   }
 
+  DateTime? transactionDate(Map<String, dynamic> row, bool payout) {
+    final value = DateTime.tryParse('${row[payout ? 'createdAt' : 'eligible_at']}');
+    return value == null ? null : lagosClock(value);
+  }
+
+  Future<void> chooseDates() async {
+    final today = DateUtils.dateOnly(lagosClock(DateTime.now()));
+    final selected = await showDateRangePicker(
+      context: context,
+      initialDateRange: dates,
+      currentDate: today,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(today.year + 2),
+    );
+    if (!mounted || selected == null) return;
+    setState(() => dates = selected);
+  }
+
   bool matches(Map<String, dynamic> row, bool payout) {
     if ((filter == 'Payments' && payout) || (filter == 'Withdrawals' && !payout)) return false;
+    if (dates case final range?) {
+      final date = transactionDate(row, payout);
+      if (date == null) return false;
+      final day = DateTime(date.year, date.month, date.day);
+      if (day.isBefore(range.start) || day.isAfter(range.end)) return false;
+    }
     return [row['id'], row['status'], row['resolution'], amount(row[payout ? 'amountMinor' : 'amount_minor'])]
         .whereType<String>().any((s) => s.toLowerCase().contains(query));
   }
 
   Widget transaction(Map<String, dynamic> row, bool payout) {
-    final date = DateTime.tryParse('${row[payout ? 'createdAt' : 'eligible_at']}');
+    final date = transactionDate(row, payout);
     final resolution = row['resolution']?.toString();
     return Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(payout ? 'Withdrawal' : 'Payment', style: Theme.of(context).textTheme.labelMedium),
       Text("${amount(row[payout ? 'amountMinor' : 'amount_minor'])} · ${row['status']}"),
       SelectableText("${row['id']}", style: Theme.of(context).textTheme.bodySmall),
       if (date != null && resolution != 'missed_order')
-        Text("${payout ? 'Submitted' : 'Eligible'} · ${lagosClock(date).toString().substring(0, 16)}"),
+        Text("${payout ? 'Submitted' : 'Eligible'} · ${date.toString().substring(0, 16)}"),
       if (payout && row['recoveredMinor'] != null)
         Text("Recovered  ${amount(row['recoveredMinor'])}"),
       if (!payout && resolution == 'missed_order')
@@ -168,6 +193,20 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
             for (final type in ['All', 'Payments', 'Withdrawals'])
               ChoiceChip(label: Text(context.businessText(type)), selected: type == filter, showCheckmark: false,
                 onSelected: busy ? null : (_) => setState(() => filter = type)),
+          ]),
+          Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            OutlinedButton.icon(
+              onPressed: busy ? null : chooseDates,
+              icon: const Icon(Icons.date_range),
+              label: Text(dates != null
+                ? '${MaterialLocalizations.of(context).formatShortDate(dates!.start)} – ${MaterialLocalizations.of(context).formatShortDate(dates!.end)}'
+                : 'Filter this page by date'),
+            ),
+            if (dates != null)
+              TextButton(
+                onPressed: busy ? null : () => setState(() => dates = null),
+                child: const Text('Clear dates'),
+              ),
           ]),
           TextField(decoration: InputDecoration(labelText: context.businessText('Search this page'), prefixIcon: const Icon(Icons.search)),
             onChanged: (value) => setState(() => query = value.trim().toLowerCase())),

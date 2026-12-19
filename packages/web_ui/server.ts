@@ -39,10 +39,11 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
    const clientIp=request.headers.get('x-faji-client-ip');
    if(clientIp&&isIP(clientIp))headers['x-faji-client-ip']=clientIp;
   }
-  const upstream=await fetch(target,{method:request.method,headers,body,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(10000)});
+  const upstream=await fetch(target,{method:request.method,headers,body,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(path==='admin/settings/firebase/test'?18000:10000)});
   if(upstream.status>=300&&upstream.status<400)throw Error('Redirect refused');
   if(upstream.status===503&&path==='mapping/web-load')return Response.json({message:'The interactive map is unavailable. You can still use the location details on this page.'},{status:503,headers:responseHeaders});
   if(upstream.status===503&&path==='business/onboarding/location-search')return Response.json({message:'Address lookup is unavailable. You can still use GPS or enter coordinates.'},{status:503,headers:responseHeaders});
+  if(upstream.status===503&&path==='admin/settings/firebase/test')return Response.json({message:'Firebase could not accept the test notification. Check the sender settings and try again.'},{status:503,headers:responseHeaders});
   if(upstream.status>=500)throw Error('Service unavailable');
   if(upstream.status===204)return new Response(null,{status:204,headers:responseHeaders});
   const raw=await upstream.text();
@@ -50,8 +51,11 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
   if(raw.length>(privateDocument?7_200_000:2_000_000))throw Error('Response too large');
   if(!upstream.ok){
    let message=upstream.status===401?'Sign in to continue.':upstream.status===403?'Your account does not have permission for this operation.':upstream.status===409?'This item changed or is no longer available. Refresh and try again.':upstream.status===429?'Too many requests. Please try again later.':'The request could not be completed. Check your details and try again.';
-   if(path==='admin/settings/firebase'&&upstream.status===400){
+   if((path==='admin/settings/firebase'||path==='admin/settings/firebase/test')&&upstream.status===400){
     const safe=[
+     'Enable Business app push notifications first.',
+     'No active Business app device matches this ID.',
+     'Device registration expired. Re-enable push in the Business app and copy its device ID again.',
      'Select a valid Firebase service account JSON file.',
      'Select google-services.json for dev.faji.faji_business.',
      'Select both Firebase JSON files.',

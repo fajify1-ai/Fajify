@@ -40,13 +40,13 @@ async function authorize(account:Account,fingerprint:string,verify=false) {
  return data.access_token;
 }
 
-export async function sendNotice(account:Account,token:string,installation:string) {
+export async function sendNotice(account:Account,token:string,installation:string,test=false) {
  const access=await bearer(account);
  const response=await fetch('https://fcm.googleapis.com/v1/projects/'+account.project_id+'/messages:send',{
   method:'POST',signal:AbortSignal.timeout(8000),
   headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},
-  body:JSON.stringify({message:{token,data:{installation,kind:'merchant_inbox'},
-    android:{priority:'high',ttl:'3600s',collapse_key:'merchant_inbox'}}}),
+  body:JSON.stringify({message:{token,data:{installation,kind:test?'merchant_push_test':'merchant_inbox'},
+    android:{priority:'high',ttl:test?'60s':'3600s',collapse_key:test?'merchant_push_test':'merchant_inbox'}}}),
  });
  if(response.ok)return 'sent';
  if(response.status===401)cached=undefined;
