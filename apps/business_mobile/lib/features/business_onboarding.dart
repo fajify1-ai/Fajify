@@ -542,7 +542,7 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
             : 'Correct business application',
         subtitle: !_loaded || !_hasKyc
             ? 'Verify your identity to start your business application.'
-                : '$_step / 8 · ${context.businessText(_steps[_step - 1])}',
+                : "${context.businessText('Step {step} of 8').replaceAll('{step}', '$_step')} · ${context.businessText(_steps[_step - 1])}",
         children: [
           if (_loading) const LinearProgressIndicator(),
           if (!_loading && !_loaded)

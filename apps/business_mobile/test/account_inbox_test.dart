@@ -92,7 +92,10 @@ void main() {
       expect(entry.value, hasLength(4), reason: entry.key);
       for (final text in entry.value) {
         expect(text.trim(), isNotEmpty, reason: entry.key);
-        expect(text.contains('{name}'), entry.key.contains('{name}'), reason: entry.key);
+        final placeholders = RegExp(r'\{\w+\}');
+        expect(placeholders.allMatches(text).map((m) => m[0]),
+            unorderedEquals(placeholders.allMatches(entry.key).map((m) => m[0])),
+            reason: entry.key);
       }
     }
     for (final code in ['pcm', 'yo', 'ig', 'ha']) {
