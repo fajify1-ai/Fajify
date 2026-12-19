@@ -140,7 +140,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                 Row(
                   children: [
                     IconButton(
-                      tooltip: 'Previous month',
+                      tooltip: context.businessText('Previous month'),
                       onPressed: () => moveMonth(-1),
                       icon: const Icon(Icons.chevron_left),
                     ),
@@ -152,7 +152,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Next month',
+                      tooltip: context.businessText('Next month'),
                       onPressed: () => moveMonth(1),
                       icon: const Icon(Icons.chevron_right),
                     ),
@@ -341,7 +341,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                   ? [
                       Padding(
                         padding: EdgeInsets.all(tokens.spacing18),
-                        child: Text('No reservations on this date.'),
+                        child: Text(context.businessText('No reservations on this date.')),
                       ),
                     ]
                   : selected
@@ -365,7 +365,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                 : (c.isSample ? 'All sample reservations' : 'All reservations'),
             style: theme.textTheme.titleSmall,
           ),
-          if (filtered.isEmpty) emptyState('No reservations match this view.'),
+          if (filtered.isEmpty) emptyState(context.businessText('No reservations match this view.')),
           ...filtered.map((r) => ReservationTile(reservation: r)),
         ],
       ],
@@ -391,7 +391,7 @@ class _ScanGuestQrCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: EdgeInsets.all(tokens.spacing12),
+          padding: EdgeInsets.symmetric(horizontal: tokens.spacing16, vertical: tokens.spacing12),
           child: Row(
             children: [
               Container(
@@ -613,7 +613,7 @@ class ReservationDetailPage extends StatelessWidget {
         children: [
           TextButton(
             onPressed: () => context.go('/reservations'),
-            child: const Text('Back to reservations'),
+            child: Text(context.businessText('Back to reservations')),
           ),
         ],
       );
@@ -679,8 +679,8 @@ class ReservationDetailPage extends StatelessWidget {
                     title: const Text('Record Missed Order?'),
                     content: Text('Confirm that ${r.displayName} did not attend this seating.'),
                     actions: [
-                      TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Back')),
-                      FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Confirm')),
+                      TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.businessText('Back'))),
+                      FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.businessText('Confirm'))),
                     ],
                   ),
                 );
@@ -704,7 +704,7 @@ class ReservationDetailPage extends StatelessWidget {
                       );
                       if (context.mounted) feedback(context, ok);
                     },
-              child: const Text('Check in guest'),
+              child: Text(context.businessText('Check in guest')),
             ),
           if (r.status == 'checked_in')
             FilledButton(
@@ -717,7 +717,7 @@ class ReservationDetailPage extends StatelessWidget {
                       );
                       if (context.mounted) feedback(context, ok);
                     },
-              child: const Text('Complete reservation'),
+              child: Text(context.businessText('Complete reservation')),
             ),
           if (r.status == 'confirmed' && !r.paid)
             OutlinedButton(
@@ -730,12 +730,12 @@ class ReservationDetailPage extends StatelessWidget {
                       );
                       if (context.mounted) feedback(context, ok);
                     },
-              child: const Text('Cancel reservation'),
+              child: Text(context.businessText('Cancel reservation')),
             ),
         ],
         OutlinedButton(
           onPressed: () => context.go('/reservations'),
-          child: const Text('Back to reservations'),
+          child: Text(context.businessText('Back to reservations')),
         ),
       ],
     );

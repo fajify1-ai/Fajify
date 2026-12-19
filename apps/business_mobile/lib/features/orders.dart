@@ -119,7 +119,7 @@ class _OrderQrBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFF211A0D),
+      color: const Color(0xFF1C150B),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(context.businessTokens.radius16),
@@ -134,15 +134,15 @@ class _OrderQrBanner extends StatelessWidget {
           }
         },
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
               Container(
-                width: 34,
-                height: 34,
+                width: 32,
+                height: 32,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF8A5A0A),
+                  color: const Color(0xFFF59E0B),
                   borderRadius: BorderRadius.circular(
                     context.businessTokens.radius10,
                   ),
@@ -158,10 +158,10 @@ class _OrderQrBanner extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Scan QR to Verify Order Recipient',
-                      style: TextStyle(
-                        color: Color(0xFFFFC45C),
+                    Text(
+                      context.businessText('Scan QR to Verify Order Recipient'),
+                      style: const TextStyle(
+                        color: Color(0xFFFBB033),
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
@@ -173,7 +173,6 @@ class _OrderQrBanner extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: Color(0xFFFFC45C)),
             ],
           ),
         ),
@@ -283,19 +282,19 @@ Future<bool?> _advanceWithProof(
           autocorrect: false,
           enableSuggestions: false,
           textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(labelText: 'Recipient code'),
+          decoration: InputDecoration(labelText: context.businessText('Recipient code')),
           onChanged: (value) => update(() => code = value.trim().toUpperCase()),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog),
-            child: const Text('Cancel'),
+            child: Text(context.businessText('Cancel')),
           ),
           FilledButton(
             onPressed: RegExp(r'^[A-F0-9]{16}$').hasMatch(code)
                 ? () => Navigator.pop(dialog, code)
                 : null,
-            child: const Text('Verify'),
+            child: Text(context.businessText('Verify')),
           ),
         ],
       ),
@@ -582,7 +581,7 @@ class OrderDetailPage extends StatelessWidget {
         children: [
           TextButton(
             onPressed: () => context.go('/orders'),
-            child: const Text('Back to orders'),
+            child: Text(context.businessText('Back to orders')),
           ),
         ],
       );
@@ -599,7 +598,7 @@ class OrderDetailPage extends StatelessWidget {
         ),
         TextButton(
           onPressed: () => context.go('/orders'),
-          child: const Text('Back to orders'),
+          child: Text(context.businessText('Back to orders')),
         ),
       ],
     );
@@ -960,7 +959,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                       borderRadius: BorderRadius.circular(13),
                     ),
                   ),
-                  child: const Text('Keep Order'),
+                  child: Text(context.businessText('Keep Order')),
                 ),
               ),
               const SizedBox(width: 8),
@@ -976,7 +975,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                       borderRadius: BorderRadius.circular(13),
                     ),
                   ),
-                  child: const Text('Confirm Cancel'),
+                  child: Text(context.businessText('Confirm Cancel')),
                 ),
               ),
             ],
@@ -1008,7 +1007,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                     borderRadius: BorderRadius.circular(13),
                   ),
                 ),
-                child: const Text('Cancel Order'),
+                child: Text(context.businessText('Cancel Order')),
               ),
             ),
             const SizedBox(width: 8),
@@ -1061,7 +1060,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               shape: const StadiumBorder(),
             ),
-            child: const Text('Cancel order', style: TextStyle(fontSize: 12)),
+            child: Text(context.businessText('Cancel order'), style: const TextStyle(fontSize: 12)),
           )
         else
           Tooltip(
@@ -1073,7 +1072,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 shape: const StadiumBorder(),
               ),
-              child: const Text('Cancel order', style: TextStyle(fontSize: 12)),
+              child: Text(context.businessText('Cancel order'), style: const TextStyle(fontSize: 12)),
             ),
           ),
         FilledButton(

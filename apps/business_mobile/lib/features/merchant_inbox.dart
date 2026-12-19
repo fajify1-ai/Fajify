@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -211,10 +212,10 @@ class _MerchantInboxState extends State<MerchantInbox> with WidgetsBindingObserv
           await load();
         }
       },
-      child: PageBody(title: 'Notifications', subtitle: 'All businesses', children: [
+      child: PageBody(title: 'Notifications', subtitle: context.businessText('All businesses'), children: [
         Wrap(spacing: 8, children: [
           for (final state in ['all', 'unread', 'read'])
-            ChoiceChip(label: Text(state[0].toUpperCase() + state.substring(1)),
+            ChoiceChip(label: Text(context.businessText(state[0].toUpperCase() + state.substring(1))),
               selected: state == filter,
               onSelected: busy ? null : (_) {
                 if (filter == state) return;
@@ -227,13 +228,13 @@ class _MerchantInboxState extends State<MerchantInbox> with WidgetsBindingObserv
         if (rows.any((r) => r['read'] != true))
           Align(alignment: Alignment.centerRight, child: TextButton(
             onPressed: busy ? null : () => review(null),
-            child: const Text('Mark all as read'))),
+            child: Text(context.businessText('Mark all as read')))),
         if (busy) const LinearProgressIndicator(),
         if (error != null) ...[
-          Text(error!),
-          OutlinedButton(onPressed: busy ? null : () => load(), child: const Text('Retry')),
+          Text(context.businessText(error!)),
+          OutlinedButton(onPressed: busy ? null : () => load(), child: Text(context.businessText('Retry'))),
         ] else if (!busy && rows.isEmpty)
-          const Panel(child: Text('No notifications in this view.')),
+          Panel(child: Text(context.businessText('No notifications in this view.'))),
         for (final row in rows)
           Panel(padding: EdgeInsets.zero, child: ListTile(
             onTap: busy ? null : () => review(row, open: true),
@@ -245,11 +246,11 @@ class _MerchantInboxState extends State<MerchantInbox> with WidgetsBindingObserv
                 stamp.toLocal().toString().substring(0, 16),
             ].whereType<String>().where((s) => s.isNotEmpty).join('\n')),
             trailing: row['read'] == true ? const Icon(Icons.chevron_right) :
-              IconButton(tooltip: 'Mark as read', onPressed: busy ? null : () => review(row),
+              IconButton(tooltip: context.businessText('Mark as read'), onPressed: busy ? null : () => review(row),
                 icon: const Icon(Icons.mark_email_unread_outlined, color: brand)),
           )),
         if (next != null)
-          OutlinedButton(onPressed: busy ? null : () => load(offset: next!), child: const Text('Load more')),
+          OutlinedButton(onPressed: busy ? null : () => load(offset: next!), child: Text(context.businessText('Load more'))),
       ]),
     );
   }

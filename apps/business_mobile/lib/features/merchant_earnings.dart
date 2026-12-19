@@ -83,8 +83,8 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
         title: const Text('Confirm simulated withdrawal'),
         content: Text('Withdraw ${money(amount)} from the simulated balance?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Confirm')),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.businessText('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.businessText('Confirm'))),
         ],
       ),
     );
@@ -129,7 +129,7 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
         return PageBody(title: 'Earnings', subtitle: context.businessText('All branches'), children: [
           if (message != null) Text(message!),
           if (!ready) const LinearProgressIndicator(),
-          if (snapshot.hasError) const Text('Unable to load earnings.'),
+          if (snapshot.hasError) Text(context.businessText('Unable to load earnings.')),
           if (funds != null) ...[
             Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text(context.businessText(funds.simulated ? 'Available balance · Simulated' : 'Available balance')),
@@ -138,7 +138,7 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
                 const SizedBox(height: 12),
                 TextField(controller: input, enabled: !busy,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Withdrawal amount (₦)')),
+                  decoration: InputDecoration(labelText: context.businessText('Withdrawal amount (₦)'))),
                 const SizedBox(height: 12),
                 FilledButton(onPressed: busy ? null : () => withdraw(repo, funds.eligible),
                   child: Text(context.businessText('Simulate withdrawal'))),
@@ -178,10 +178,10 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
               Text(context.businessText('No matching transactions on this page.')),
           ],
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            IconButton(tooltip: 'Previous page', icon: const Icon(Icons.chevron_left),
+            IconButton(tooltip: context.businessText('Previous page'), icon: const Icon(Icons.chevron_left),
               onPressed: busy || !ready || offset == 0 ? null : () => page(repo, offset - 20)),
             Text('Page ${offset ~/ 20 + 1}'),
-            IconButton(tooltip: 'Next page', icon: const Icon(Icons.chevron_right),
+            IconButton(tooltip: context.businessText('Next page'), icon: const Icon(Icons.chevron_right),
               onPressed: busy || funds == null || (funds.payments.length < 20 && funds.payouts.length < 20)
                   ? null : () => page(repo, offset + 20)),
           ]),
