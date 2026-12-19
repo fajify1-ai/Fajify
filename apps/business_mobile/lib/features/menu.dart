@@ -269,7 +269,7 @@ class _MenuCard extends StatelessWidget {
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       activeTrackColor: brand,
                       activeThumbColor: Colors.white,
-                      inactiveTrackColor: const Color(0xFF383838),
+                      inactiveTrackColor: context.businessTokens.statTileSurface,
                       inactiveThumbColor: Colors.white,
                       trackOutlineColor: WidgetStateProperty.all(
                         Colors.transparent,
@@ -374,7 +374,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxHeight),
         child: Material(
-          color: const Color(0xFF1B1B1B),
+          color: context.businessTokens.surface,
           clipBehavior: Clip.antiAlias,
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -395,7 +395,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
                 Text(
                   'Add Menu',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: Colors.white,
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -424,7 +424,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
                         decoration: _inputDecoration(
                           hint: 'e.g. Grilled Snapper',
                         ).copyWith(counterText: ''),
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                         textCapitalization: TextCapitalization.words,
                         validator: (value) =>
                             value == null || value.trim().isEmpty
@@ -455,14 +455,14 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
                       DropdownButtonFormField<String>(
                         initialValue: _selectedCategory,
                         isExpanded: true,
-                        dropdownColor: const Color(0xFF292929),
+                        dropdownColor: context.businessTokens.surface,
                         icon: const Icon(
                           Icons.keyboard_arrow_down,
                           color: muted,
                           size: 20,
                         ),
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
                           fontSize: 14,
                         ),
                         decoration: _inputDecoration(),
@@ -495,14 +495,14 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                         ],
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                         decoration: _inputDecoration(hint: '0').copyWith(
-                          prefixIcon: const Padding(
-                            padding: EdgeInsets.only(left: 14, right: 8),
+                          prefixIcon: Padding(
+                            padding: const EdgeInsets.only(left: 14, right: 8),
                             child: Text(
                               '₦',
                               style: TextStyle(
-                                color: Colors.white,
+                                color: Theme.of(context).colorScheme.onSurface,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -529,9 +529,9 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
                           onPressed: _canSave ? _save : null,
                           style: FilledButton.styleFrom(
                             backgroundColor: brand,
-                            disabledBackgroundColor: const Color(0xFF512321),
+                            disabledBackgroundColor: brand.withValues(alpha: .12),
                             foregroundColor: Colors.white,
-                            disabledForegroundColor: const Color(0xFF9A7775),
+                            disabledForegroundColor: context.businessTokens.mutedText,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -566,7 +566,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
           width: 36,
           height: 4,
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: .3),
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .3),
             borderRadius: BorderRadius.circular(4),
           ),
         ),
@@ -587,8 +587,8 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
 
   Widget _fieldLabel(String text) => Text(
     text,
-    style: const TextStyle(
-      color: Colors.white,
+    style: TextStyle(
+      color: Theme.of(context).colorScheme.onSurface,
       fontSize: 11,
       fontWeight: FontWeight.w700,
       letterSpacing: .7,
@@ -597,9 +597,9 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
 
   InputDecoration _inputDecoration({String? hint}) => InputDecoration(
     hintText: hint,
-    hintStyle: const TextStyle(color: muted, fontSize: 14),
+    hintStyle: TextStyle(color: context.businessTokens.mutedText, fontSize: 14),
     filled: true,
-    fillColor: const Color(0xFF242424),
+    fillColor: context.businessTokens.statTileSurface,
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
@@ -629,7 +629,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
       onTap: _saving ? null : _pickPhoto,
       child: CustomPaint(
         foregroundPainter: _DashedRoundedBorderPainter(
-          color: Colors.white.withValues(alpha: .18),
+          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .18),
         ),
         child: SizedBox(
           height: 132,
@@ -675,7 +675,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
   }
 
   Widget _photoPlaceholder() => Container(
-    color: const Color(0xFF202020),
+    color: context.businessTokens.statTileSurface,
     alignment: Alignment.center,
     child: Column(
       mainAxisSize: MainAxisSize.min,
@@ -807,20 +807,20 @@ class _CreateCategoryDialogState extends State<_CreateCategoryDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    backgroundColor: const Color(0xFF242424),
+    backgroundColor: context.businessTokens.surface,
     title: const Text('Create category'),
     content: TextField(
       key: const ValueKey('new-menu-category'),
       controller: _name,
       autofocus: true,
       textCapitalization: TextCapitalization.words,
-      style: const TextStyle(color: Colors.white),
+      style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
       decoration: InputDecoration(
         hintText: 'Category name',
-        hintStyle: const TextStyle(color: muted),
+        hintStyle: TextStyle(color: context.businessTokens.mutedText),
         errorText: _error,
         filled: true,
-        fillColor: const Color(0xFF202020),
+        fillColor: context.businessTokens.statTileSurface,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,

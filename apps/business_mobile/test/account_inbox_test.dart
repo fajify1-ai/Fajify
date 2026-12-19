@@ -42,6 +42,14 @@ Widget app(Widget child) => MaterialApp(theme: businessTheme(darkMode: true),
   home: Scaffold(body: child));
 
 void main() {
+  test('business cards and secondary text interpolate between themes', () {
+    final dark = businessTheme(darkMode:true);
+    final light = businessTheme();
+    final middle = ThemeData.lerp(dark,light,.5).extension<BusinessUiTokens>()!;
+    expect(middle.surface, Color.lerp(darkBusinessUiTokens.surface,lightBusinessUiTokens.surface,.5));
+    expect(middle.statTileSurface, Color.lerp(darkBusinessUiTokens.statTileSurface,lightBusinessUiTokens.statTileSurface,.5));
+    expect(middle.mutedText, Color.lerp(darkBusinessUiTokens.mutedText,lightBusinessUiTokens.mutedText,.5));
+  });
   test('business names come from authorized workspaces and inactive branches cannot be selected', () async {
     final c = merchant(MockClient((request) async {
       final id = request.url.pathSegments.reversed.elementAt(1);

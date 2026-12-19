@@ -537,7 +537,7 @@ void _showOrderDetails(
     builder: (_) => LayoutBuilder(
       builder: (context, constraints) => Material(
         key: const ValueKey('order-details-modal'),
-        color: const Color(0xFF171717),
+        color: context.businessTokens.surface,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
@@ -629,7 +629,7 @@ class _FinancialRow extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            color: labelColor,
+            color: labelColor == muted ? context.businessTokens.mutedText : labelColor,
             fontSize: emphasized ? 12 : 11,
             fontWeight: emphasized ? FontWeight.w500 : FontWeight.w400,
           ),
@@ -639,7 +639,7 @@ class _FinancialRow extends StatelessWidget {
         value,
         textAlign: TextAlign.end,
         style: TextStyle(
-          color: valueColor,
+          color: valueColor == muted ? Theme.of(context).colorScheme.onSurface : valueColor,
           fontSize: emphasized ? 14 : 11,
           fontWeight: emphasized ? FontWeight.w600 : FontWeight.w400,
         ),
@@ -669,16 +669,16 @@ class _SampleFinancialBreakdown extends StatelessWidget {
         _FinancialRow(
           label: 'Customer paid',
           value: orderAmount(order),
-          valueColor: Colors.white,
+          valueColor: Theme.of(context).colorScheme.onSurface,
           emphasized: true,
         ),
-        const Divider(height: 13, thickness: .6, color: Color(0xFF303030)),
+        const Divider(height: 13, thickness: .6),
         _FinancialRow(
           label: 'Sample commission ($demoCommissionRatePercent%)',
           value: '-${money(commissionMinor, currency: order.currency)}',
-          valueColor: Colors.white,
+          valueColor: Theme.of(context).colorScheme.onSurface,
         ),
-        const Divider(height: 13, thickness: .6, color: Color(0xFF303030)),
+        const Divider(height: 13, thickness: .6),
         _FinancialRow(
           label: 'Sample net earnings',
           value: money(netMinor, currency: order.currency),
@@ -782,7 +782,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
               width: 38,
               height: 4,
               decoration: BoxDecoration(
-                color: const Color(0xFF555555),
+                color: context.businessTokens.mutedText,
                 borderRadius: BorderRadius.circular(8),
               ),
             ),
@@ -818,7 +818,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                           width: 32,
                           height: 32,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF242424),
+                            color: context.businessTokens.statTileSurface,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: const Icon(Icons.close, size: 15),
@@ -832,14 +832,14 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
         ),
         Text(
           order.id.toUpperCase(),
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
         ),
         if (widget.isSheet)
-          const Divider(height: 11, thickness: .6, color: Color(0xFF363636)),
+          const Divider(height: 11, thickness: .6),
         LayoutBuilder(
           builder: (context, constraints) {
             final customerAndTime = Row(
@@ -871,8 +871,8 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                   order.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
                   ),
@@ -968,8 +968,8 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                       ? null
                       : () => setState(() => _confirmingCancellation = false),
                   style: TextButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    backgroundColor: const Color(0xFF101010),
+                    foregroundColor: Theme.of(context).colorScheme.onSurface,
+                    backgroundColor: context.businessTokens.statTileSurface,
                     minimumSize: const Size.fromHeight(44),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(13),
@@ -1014,10 +1014,10 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                     ? () => setState(() => _confirmingCancellation = true)
                     : null,
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF101010),
+                  backgroundColor: context.businessTokens.statTileSurface,
                   foregroundColor: brand,
-                  disabledBackgroundColor: const Color(0xFF101010),
-                  disabledForegroundColor: const Color(0xFF666666),
+                  disabledBackgroundColor: context.businessTokens.statTileSurface,
+                  disabledForegroundColor: context.businessTokens.mutedText,
                   minimumSize: const Size.fromHeight(44),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(13),
@@ -1033,7 +1033,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                 onPressed: busy || widget.order.paymentBlocked ? null : _advanceOrder,
                 style: FilledButton.styleFrom(
                   backgroundColor: _orderActionColor(widget.order.stage),
-                  foregroundColor: Colors.white,
+                  foregroundColor: _orderActionTextColor(widget.order.stage),
                   minimumSize: const Size.fromHeight(44),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(13),
@@ -1131,7 +1131,7 @@ class _CancellationConfirmation extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF281617),
+        color: context.businessTokens.scanSurface,
         borderRadius: BorderRadius.circular(context.businessTokens.radius16),
         border: Border.all(color: brand.withValues(alpha: .28)),
       ),
@@ -1147,35 +1147,9 @@ class _CancellationConfirmation extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 5),
-          const Text(
-            'The server will validate whether this order can be cancelled. This action does not initiate a refund; refund eligibility and processing follow the approved backend policy.',
-            style: TextStyle(color: muted, fontSize: 11, height: 1.35),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1A1A1A),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFF353535)),
-            ),
-            child: DropdownButton<String>(
-              value: null,
-              isExpanded: true,
-              underline: const SizedBox.shrink(),
-              hint: const Text(
-                'No approved reasons supplied by the backend',
-                style: TextStyle(color: muted, fontSize: 12),
-              ),
-              iconEnabledColor: muted,
-              items: const [],
-              onChanged: null,
-            ),
-          ),
-          const SizedBox(height: 3),
-          const Text(
-            'Reason selection is unavailable; the current API accepts a status change only.',
-            style: TextStyle(color: muted, fontSize: 10),
+          Text(
+            'Cancelling stops preparation. Refunds follow the payment policy.',
+            style: TextStyle(color: context.businessTokens.mutedText, fontSize: 13, height: 1.4),
           ),
         ],
       ),
@@ -1201,16 +1175,16 @@ class _OrderProgressPanel extends StatelessWidget {
       key: const ValueKey('order-progress-panel'),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: BoxDecoration(
-        color: const Color(0xFF141414),
+        color: context.businessTokens.statTileSurface,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Order progress',
             style: TextStyle(
-              color: Colors.white,
+              color: Theme.of(context).colorScheme.onSurface,
               fontSize: 11,
               fontWeight: FontWeight.w600,
             ),
@@ -1232,7 +1206,7 @@ class _OrderProgressPanel extends StatelessWidget {
                           height: 2,
                           color: index + 1 < completedCount
                               ? good
-                              : const Color(0xFF414141),
+                              : context.businessTokens.border,
                         ),
                       ),
                     SizedBox(width: double.infinity,
@@ -1254,7 +1228,7 @@ class _OrderProgressPanel extends StatelessWidget {
                                         shape: BoxShape.circle,
                                         color: index < completedCount
                                             ? good
-                                            : const Color(0xFF303030),
+                                            : context.businessTokens.capacityTrack,
                                       ),
                                       alignment: Alignment.center,
                                       child: index < completedCount
@@ -1265,8 +1239,8 @@ class _OrderProgressPanel extends StatelessWidget {
                                             )
                                           : Text(
                                               '${index + 1}',
-                                              style: const TextStyle(
-                                                color: Colors.white,
+                                              style: TextStyle(
+                                                color: Theme.of(context).colorScheme.onSurface,
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.w500,
                                               ),
@@ -1290,8 +1264,8 @@ class _OrderProgressPanel extends StatelessWidget {
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: index < completedCount
-                                          ? Colors.white
-                                          : muted,
+                                          ? Theme.of(context).colorScheme.onSurface
+                                          : context.businessTokens.mutedText,
                                       fontSize: 9,
                                     ),
                                   ),

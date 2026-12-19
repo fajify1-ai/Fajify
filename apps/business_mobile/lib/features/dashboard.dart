@@ -163,10 +163,7 @@ class DashboardPage extends StatelessWidget {
                 live
                     ? money(metrics?.revenue(today) ?? metrics?.fulfilledOrderTotalMinor ?? 0)
                     : money(14000000),
-                style: const TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w600,
-                ),
+                  style: const TextStyle(fontSize: 29, fontWeight: FontWeight.w500, letterSpacing: -.8),
               ),
               if (live && metrics?.revenue(today) != null)
                   const Text('Before refunds and fees · all branches'),
@@ -320,9 +317,16 @@ class DashboardPage extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  LinearProgressIndicator(value: (booked / seats).clamp(0, 1).toDouble()),
-                  const SizedBox(height: 8),
-                  Text('${(seats - booked).clamp(0, seats)} seats available'),
+                LinearProgressIndicator(
+                  value: (booked / seats).clamp(0, 1).toDouble(),
+                  minHeight: 8, borderRadius: BorderRadius.circular(8),
+                  backgroundColor: context.businessTokens.capacityTrack,
+                ),
+                const SizedBox(height: 8),
+                Wrap(alignment: WrapAlignment.spaceBetween, spacing: 12, children: [
+                  Text('${(booked * 100 / seats).round()}% booked', style: Theme.of(context).textTheme.bodySmall),
+                  Text('${(seats - booked).clamp(0, seats)} seats available', style: Theme.of(context).textTheme.labelMedium),
+                ]),
                 ] else
                   const Text('No seatings scheduled today.'),
                 OutlinedButton(
@@ -530,6 +534,11 @@ class _QuickAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OutlinedButton(
     onPressed: onTap,
+    style: OutlinedButton.styleFrom(
+      backgroundColor: context.businessTokens.surface,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Column(
@@ -693,6 +702,15 @@ class _Performance extends StatelessWidget {
     final score = metrics.health;
     final rating = metrics.rating;
     return Panel(child: Row(children: [
+      SizedBox.square(dimension: 56, child: Stack(alignment: Alignment.center, children: [
+        Positioned.fill(child: CircularProgressIndicator(
+          value: score == null ? 0.0 : (score / 100).clamp(0.0,1.0).toDouble(),
+          color: context.businessTokens.success, strokeCap: StrokeCap.round, strokeWidth: 5,
+          backgroundColor: context.businessTokens.capacityTrack,
+        )),
+        Text(score == null ? '—' : '$score', style: Theme.of(context).textTheme.titleMedium),
+      ])),
+      const SizedBox(width: 14),
       Expanded(child: _Metric('Business health', score == null ? '—' : '$score/100',
         detail: score == null ? 'Insufficient activity' :
           score >= 85 ? 'Excellent' : score >= 70 ? 'Good' : 'Needs attention')),

@@ -16,7 +16,7 @@ const availableLegendColor = brand;
 const businessThemeMode = ThemeMode.dark;
 
 @immutable
-class BusinessUiTokens {
+class BusinessUiTokens extends ThemeExtension<BusinessUiTokens> {
   const BusinessUiTokens({
     required this.background,
     required this.surface,
@@ -136,13 +136,101 @@ class BusinessUiTokens {
   final double scanIconSize;
   final double progressHeight;
   final double statTileVerticalPadding;
+
+  @override
+  BusinessUiTokens copyWith({Color? background, Color? surface, Color? border, Color? mutedText, Color? success, Color? warning, Color? bookedDaySurface, Color? bookedDayBorder, Color? available, Color? fillingUp, Color? nearFull, Color? capacityTrack, Color? statTileSurface, Color? scanSurface, Color? scanBorder, Color? selectedSegmentSurface, Color? unselectedSegmentSurface, Color? navigationIndicator, Color? unreadDotColor}) => BusinessUiTokens(
+    background: background ?? this.background,
+    surface: surface ?? this.surface,
+    border: border ?? this.border,
+    mutedText: mutedText ?? this.mutedText,
+    success: success ?? this.success,
+    warning: warning ?? this.warning,
+    bookedDaySurface: bookedDaySurface ?? this.bookedDaySurface,
+    bookedDayBorder: bookedDayBorder ?? this.bookedDayBorder,
+    available: available ?? this.available,
+    fillingUp: fillingUp ?? this.fillingUp,
+    nearFull: nearFull ?? this.nearFull,
+    capacityTrack: capacityTrack ?? this.capacityTrack,
+    statTileSurface: statTileSurface ?? this.statTileSurface,
+    scanSurface: scanSurface ?? this.scanSurface,
+    scanBorder: scanBorder ?? this.scanBorder,
+    selectedSegmentSurface: selectedSegmentSurface ?? this.selectedSegmentSurface,
+    unselectedSegmentSurface: unselectedSegmentSurface ?? this.unselectedSegmentSurface,
+    navigationIndicator: navigationIndicator ?? this.navigationIndicator,
+    unreadDotColor: unreadDotColor ?? this.unreadDotColor,
+    spacing2: spacing2,
+    spacing4: spacing4,
+    spacing6: spacing6,
+    spacing8: spacing8,
+    spacing10: spacing10,
+    spacing12: spacing12,
+    spacing14: spacing14,
+    spacing16: spacing16,
+    spacing18: spacing18,
+    spacing20: spacing20,
+    spacing22: spacing22,
+    spacing24: spacing24,
+    spacing32: spacing32,
+    radius10: radius10,
+    radius12: radius12,
+    radius14: radius14,
+    radius16: radius16,
+    radius20: radius20,
+    radius22: radius22,
+    statusPillRadius: statusPillRadius,
+    statusPillOpacity: statusPillOpacity,
+    borderWidth: borderWidth,
+    pageHorizontalPadding: pageHorizontalPadding,
+    pageTopPadding: pageTopPadding,
+    pageBottomPadding: pageBottomPadding,
+    pageMaxWidth: pageMaxWidth,
+    toolbarHeight: toolbarHeight,
+    toolbarTitleSpacing: toolbarTitleSpacing,
+    avatarSize: avatarSize,
+    actionButtonSize: actionButtonSize,
+    unreadDotSize: unreadDotSize,
+    businessStatusDotSize: businessStatusDotSize,
+    calendarAspectRatio: calendarAspectRatio,
+    calendarCellBorderWidth: calendarCellBorderWidth,
+    legendDotSize: legendDotSize,
+    scanIconTileSize: scanIconTileSize,
+    scanIconSize: scanIconSize,
+    progressHeight: progressHeight,
+    statTileVerticalPadding: statTileVerticalPadding,
+  );
+
+  @override
+  BusinessUiTokens lerp(covariant BusinessUiTokens? other, double t) {
+    if (other == null) return this;
+    return copyWith(
+      background: Color.lerp(background, other.background, t),
+      surface: Color.lerp(surface, other.surface, t),
+      border: Color.lerp(border, other.border, t),
+      mutedText: Color.lerp(mutedText, other.mutedText, t),
+      success: Color.lerp(success, other.success, t),
+      warning: Color.lerp(warning, other.warning, t),
+      bookedDaySurface: Color.lerp(bookedDaySurface, other.bookedDaySurface, t),
+      bookedDayBorder: Color.lerp(bookedDayBorder, other.bookedDayBorder, t),
+      available: Color.lerp(available, other.available, t),
+      fillingUp: Color.lerp(fillingUp, other.fillingUp, t),
+      nearFull: Color.lerp(nearFull, other.nearFull, t),
+      capacityTrack: Color.lerp(capacityTrack, other.capacityTrack, t),
+      statTileSurface: Color.lerp(statTileSurface, other.statTileSurface, t),
+      scanSurface: Color.lerp(scanSurface, other.scanSurface, t),
+      scanBorder: Color.lerp(scanBorder, other.scanBorder, t),
+      selectedSegmentSurface: Color.lerp(selectedSegmentSurface, other.selectedSegmentSurface, t),
+      unselectedSegmentSurface: Color.lerp(unselectedSegmentSurface, other.unselectedSegmentSurface, t),
+      navigationIndicator: Color.lerp(navigationIndicator, other.navigationIndicator, t),
+      unreadDotColor: Color.lerp(unreadDotColor, other.unreadDotColor, t),
+    );
+  }
 }
 
 const lightBusinessUiTokens = BusinessUiTokens(
   background: Color(0xFFF8F8F8),
   surface: Colors.white,
   border: Color(0xFFE8E8E8),
-  mutedText: Color(0xFF777477),
+  mutedText: Color(0xFF69666A),
   success: good,
   warning: amber,
   bookedDaySurface: Color(0xFFFFF0EF),
@@ -203,7 +291,7 @@ const darkBusinessUiTokens = BusinessUiTokens(
   background: Color(0xFF0B0B0B),
   surface: Color(0xFF1A1A1A),
   border: Color(0xFF262626),
-  mutedText: Color(0xFF8A8A8A),
+  mutedText: Color(0xFFA4A4A4),
   success: Color(0xFF22C55E),
   warning: Color(0xFFF59E0B),
   bookedDaySurface: Color(0xFF2A1C1B),
@@ -217,7 +305,7 @@ const darkBusinessUiTokens = BusinessUiTokens(
   scanBorder: Color(0xFF4A2523),
   selectedSegmentSurface: Color(0xFF262626),
   unselectedSegmentSurface: Color(0xFF1A1A1A),
-  navigationIndicator: Colors.transparent,
+  navigationIndicator: Color(0x1FFA3F38),
   unreadDotColor: Color(0xFFE5484D),
   spacing2: 2,
   spacing4: 4,
@@ -262,9 +350,10 @@ const darkBusinessUiTokens = BusinessUiTokens(
 
 extension BusinessUiTokenContext on BuildContext {
   BusinessUiTokens get businessTokens =>
-      Theme.of(this).brightness == Brightness.dark
+      Theme.of(this).extension<BusinessUiTokens>() ??
+      (Theme.of(this).brightness == Brightness.dark
       ? darkBusinessUiTokens
-      : lightBusinessUiTokens;
+      : lightBusinessUiTokens);
 }
 
 ThemeData businessTheme({String? fontPackage, bool darkMode = false}) {
@@ -300,7 +389,9 @@ ThemeData businessTheme({String? fontPackage, bool darkMode = false}) {
 
   return ThemeData(
     useMaterial3: true,
-    fontFamily: fontPackage == null ? 'Roboto' : 'packages/$fontPackage/Roboto',
+    extensions: [tokens],
+    fontFamily: fontPackage == null ? 'Montserrat' : 'packages/$fontPackage/Montserrat',
+    fontFamilyFallback: [fontPackage == null ? 'Roboto' : 'packages/$fontPackage/Roboto'],
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: brand,
       linearTrackColor: line,
@@ -355,7 +446,7 @@ ThemeData businessTheme({String? fontPackage, bool darkMode = false}) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: surfaceColor,
+      fillColor: tokens.statTileSurface,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(tokens.radius14),
         borderSide: BorderSide(color: line),

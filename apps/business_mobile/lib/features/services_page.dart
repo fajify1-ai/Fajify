@@ -34,13 +34,13 @@ class ServicesPage extends StatelessWidget {
         ),
         child: Stack(
           children: [
-            const Positioned(
+            Positioned(
               right: 12,
               top: 10,
               child: Icon(
                 Icons.star_rounded,
                 size: 52,
-                color: Color(0xFF24100F),
+                color: brand.withValues(alpha: .12),
               ),
             ),
             Padding(
@@ -183,7 +183,7 @@ class ServicesPage extends StatelessWidget {
                             activeThumbColor: Colors.white,
                             activeTrackColor: color,
                             inactiveThumbColor: Colors.white,
-                            inactiveTrackColor: const Color(0xFF383838),
+                            inactiveTrackColor: context.businessTokens.capacityTrack,
                             onChanged: editable ? change : null,
                           ),
                         ),
@@ -266,8 +266,8 @@ class ServicesPage extends StatelessWidget {
         icon: const Icon(Icons.swap_horiz),
         label: const Text('Switch to Customer App'),
         style: FilledButton.styleFrom(
-          foregroundColor: Colors.white,
-          backgroundColor: const Color(0xFF1B1B1B),
+          foregroundColor: Theme.of(context).colorScheme.onSurface,
+          backgroundColor: context.businessTokens.surface,
           minimumSize: const Size.fromHeight(40),
           padding: const EdgeInsets.symmetric(horizontal: 12),
           shape: RoundedRectangleBorder(

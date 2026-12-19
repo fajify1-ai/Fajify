@@ -763,10 +763,10 @@ class ReservationDetailPage extends StatelessWidget {
                               ),
                             );
                             if (!context.mounted || confirmed != true || controller.busy ||
-                                scope != (controller.businessId, controller.selectedBranchId)) return;
+                                scope != (controller.businessId, controller.selectedBranchId)) { return; }
                             final current = controller.data.reservations.where((row) => row.id == id).firstOrNull;
                             if (current == null || current.paid || current.status != 'confirmed' ||
-                                current.endedAt(DateTime.now()) || current.startsAt != r.startsAt) return;
+                                current.endedAt(DateTime.now()) || current.startsAt != r.startsAt) { return; }
                       final ok = await controller.setReservationStatus(
                         id,
                         'cancelled',
