@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'business_push.dart';
 import 'package:flutter/foundation.dart';
 
 import 'business_api.dart';
@@ -11,21 +13,77 @@ class BusinessController extends ChangeNotifier {
   BusinessController({
     BusinessRepository? repository,
     IdentityService? identity,
+    this.push,
   }) : repository = repository ?? MockBusinessRepository(),
        identity = identity ?? MockIdentityService();
   final BusinessRepository repository;
   final IdentityService identity;
+  final BusinessPush? push;
   SessionStatus session = SessionStatus.signedOut;
+
+  final draftChecks = <bool Function()>{};
+  bool get hasDraft => draftChecks.any((check) => check());
+  Future<bool>? _leavePrompt;
+
+  Future<bool> checkDraft(Future<bool> Function() prompt) {
+    if (session != SessionStatus.merchant || !hasDraft) return Future.value(true);
+    return _leavePrompt ??= prompt().whenComplete(() => _leavePrompt = null);
+  }
   String businessId = '';
   String? selectedBranchId;
+  bool refreshFailed = false;
+  bool? get openNow {
+    final live = repository;
+    if (isSample) return true;
+    if (refreshFailed || !canTransact || selectedBranch?.active != true ||
+        live is! BusinessApiRepository || live.selectedBranchId != selectedBranchId) {
+      return null;
+    }
+    return live.openNow;
+  }
+
   MerchantBranch? get selectedBranch {
     for (final branch in branches) {
-      if (branch.id == selectedBranchId) return branch;
+      if (branch.id == selectedBranchId && branch.businessId == businessId) return branch;
     }
     return null;
   }
 
+  final _names = <String,String>{};
+  int _nameRequest = 0;
+
+  String businessLabel(String id) {
+    final ids = account?.businessMemberships.toList() ?? <String>[];
+    ids.sort();
+    return _names[id] ?? 'Business ${ids.indexOf(id) + 1}';
+  }
+
+  Future<void> loadBusinessNames() async {
+    final live = repository;
+    final owner = account?.subject;
+    if (live is! BusinessApiRepository || owner == null) return;
+    final request = ++_nameRequest;
+    final memberships = account!.businessMemberships.toList();
+    _names.removeWhere((id, _) => !memberships.contains(id));
+    for (final id in memberships) {
+      if (request != _nameRequest || _disposed || account?.subject != owner) return;
+      if (_names.containsKey(id)) continue;
+      try {
+        final row = await live.api.get(['business','onboarding',id,'workspace']);
+        if (request != _nameRequest || _disposed || account?.subject != owner) return;
+        final name = row is Map ? row['display_name'] : null;
+        if (name is String && name.trim().isNotEmpty && account!.businessMemberships.contains(id)) {
+          _names[id] = name.trim();
+          _emit();
+        }
+      } on Exception {
+        // Keep branch access available when a workspace name is unavailable.
+      }
+    }
+  }
+
   String get businessName {
+    if (hasBusinessScope && _names.containsKey(businessId)) return _names[businessId]!;
     final selected = branches.where((branch) => branch.id == selectedBranchId);
     if (selected.isNotEmpty) return selected.first.name;
     if (repository is BusinessApiRepository) return 'Business workspace';
@@ -65,6 +123,7 @@ class BusinessController extends ChangeNotifier {
   int? _accessCheckGeneration;
   final Set<String> checkedIn = {};
   final Set<String> verifiedOrders = {};
+  final inboxRevision = ValueNotifier<int>(0);
   String profileContact = 'merchant@example.test';
   int _menuSequence = 100;
   DateTime calendarMonth = DateTime(2026, 8);
@@ -77,6 +136,7 @@ class BusinessController extends ChangeNotifier {
   }
 
   void _clearBusinessScope() {
+    refreshFailed = false;
     businessId = '';
     selectedBranchId = null;
     branches = const [];
@@ -87,10 +147,15 @@ class BusinessController extends ChangeNotifier {
     checkedIn.clear();
     verifiedOrders.clear();
     final live = repository;
-    if (live is BusinessApiRepository) live.selectBranch(null);
+    if (live is BusinessApiRepository) {
+      live.seatingAccount = null;
+      live.selectBranch(null);
+    }
   }
 
   Future<void> _activateBusiness(BusinessIdentity identity) async {
+    _names.clear();
+    _nameRequest++;
     account = identity;
     if (!identity.canAccessBusiness) {
       _clearBusinessScope();
@@ -99,6 +164,8 @@ class BusinessController extends ChangeNotifier {
       return;
     }
     session = SessionStatus.merchant;
+    unawaited(push?.resume(identity.subject));
+    unawaited(loadBusinessNames());
     final available = identity.businessMemberships.toList()..sort();
     if (available.isEmpty) {
       _clearBusinessScope();
@@ -109,7 +176,7 @@ class BusinessController extends ChangeNotifier {
         ? businessId
         : available.first;
     if (repository is BusinessApiRepository) {
-      final now = DateTime.now();
+      final now = lagosClock(DateTime.now());
       calendarMonth = DateTime(now.year, now.month);
       selectedDate = DateTime(now.year, now.month, now.day);
       await selectBusiness(selected);
@@ -192,8 +259,11 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _names.clear();
+    _nameRequest++;
     _generation++;
     _authGeneration++;
+    refreshFailed = false;
     session = SessionStatus.signedOut;
     data = BusinessSnapshot.empty;
     state = LoadState.loading;
@@ -221,6 +291,7 @@ class BusinessController extends ChangeNotifier {
     }
     _emit();
     try {
+      await push?.signOut();
       await identity.signOut();
     } on Exception catch (exception) {
       error = _identityError(exception);
@@ -275,13 +346,16 @@ class BusinessController extends ChangeNotifier {
         _clearBusinessScope();
         account = null;
         session = SessionStatus.denied;
+        unawaited(push?.signOut());
         error = 'Your Business session is no longer available.';
         _emit();
         return false;
       }
+      final changed = !setEquals(account?.businessMemberships.toSet(), validated.businessMemberships.toSet());
       final previousApproval = businessApproval;
       final previousRole = membershipRole;
       account = validated;
+      if (changed) unawaited(loadBusinessNames());
       if (businessId.isNotEmpty && !hasBusinessScope) {
         _generation++;
         _clearBusinessScope();
@@ -329,7 +403,10 @@ class BusinessController extends ChangeNotifier {
     if (session != SessionStatus.merchant) return;
     if (repository is BusinessApiRepository) {
       if (account?.businessMemberships.contains(id) != true) return;
+      orderFilter = 'Active';
+      calendarView = true;
       final generation = ++_generation;
+      refreshFailed = false;
       businessId = id;
       selectedBranchId = null;
       branches = const [];
@@ -341,6 +418,7 @@ class BusinessController extends ChangeNotifier {
       checkedIn.clear();
       verifiedOrders.clear();
       final live = repository as BusinessApiRepository;
+      live.seatingAccount = account?.subject;
       live.selectBranch(null);
       _emit();
       try {
@@ -383,14 +461,21 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<void> selectBranch(String branchId) async {
+    if (busy || branchId == selectedBranchId) return;
     if (session != SessionStatus.merchant ||
         repository is! BusinessApiRepository ||
-        !branches.any((branch) => branch.id == branchId && branch.active)) {
+        !branches.any((branch) => branch.businessId == businessId &&
+            branch.id == branchId && branch.active)) {
       return;
     }
     final live = repository as BusinessApiRepository;
+    refreshFailed = false;
     live.selectBranch(branchId);
     selectedBranchId = branchId;
+    overview = null;
+    busy = false;
+    orderFilter = 'Active';
+    calendarView = true;
     data = BusinessSnapshot.empty;
     checkedIn.clear();
     verifiedOrders.clear();
@@ -406,16 +491,39 @@ class BusinessController extends ChangeNotifier {
     return repository.load(id);
   }
 
-  Future<void> reload() async {
-    if (session != SessionStatus.merchant || !hasBusinessScope) return;
+  bool _refreshing = false;
+
+  Future<void> refreshCommerce() async {
+    if (_disposed || _refreshing || busy || isSample || !canTransact ||
+        selectedBranchId == null || session != SessionStatus.merchant ||
+        !hasBusinessScope || (state != LoadState.data && state != LoadState.empty)) {
+      return;
+    }
+    _refreshing = true;
+    try {
+      await _reload(background: true);
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  Future<void> reload() => _reload(background: false);
+
+  Future<void> _reload({required bool background}) async {
+    if (busy || session != SessionStatus.merchant || !hasBusinessScope) {
+      return;
+    }
     final generation = ++_generation;
     final id = businessId;
-    state = LoadState.loading;
-    error = null;
-    _emit();
+    if (!background) {
+      state = LoadState.loading;
+      error = null;
+      _emit();
+    }
     try {
       final snapshot = await _loadWorkspace(id);
       if (_disposed || generation != _generation || id != businessId) return;
+      refreshFailed = false;
       data = snapshot;
       if (repository is BusinessApiRepository) {
         overview = (repository as BusinessApiRepository).lastOverview;
@@ -429,6 +537,14 @@ class BusinessController extends ChangeNotifier {
           : LoadState.data;
     } on Exception catch (exception) {
       if (_disposed || generation != _generation) return;
+      if (background && !(exception is BusinessApiFailure &&
+          (exception.statusCode == 401 || exception.statusCode == 403))) {
+        refreshFailed = true;
+        _emit();
+        return;
+      }
+      refreshFailed = false;
+      overview = null;
       data = BusinessSnapshot.empty;
       state = LoadState.error;
       await _handleRepositoryFailure(exception);
@@ -443,17 +559,21 @@ class BusinessController extends ChangeNotifier {
         state == LoadState.loading) {
       return false;
     }
-    final generation = _generation;
+    final generation = ++_generation;
     final id = businessId;
     busy = true;
     error = null;
     _emit();
     try {
       await action(id);
+      if (_disposed || generation != _generation || id != businessId) {
+        return false;
+      }
       final snapshot = await _loadWorkspace(id);
       if (_disposed || generation != _generation || id != businessId) {
         return false;
       }
+      refreshFailed = false;
       data = snapshot;
       if (repository is BusinessApiRepository) {
         overview = (repository as BusinessApiRepository).lastOverview;
@@ -473,13 +593,33 @@ class BusinessController extends ChangeNotifier {
     }
   }
 
-  Future<bool> advance(String id) => canTransact
+  Future<bool> advance(String id) => canTransact &&
+      !data.orders.any((order) => order.id == id && order.paymentBlocked)
       ? _write((business) async {
           await repository.advanceOrder(business, id);
         })
       : Future.value(false);
 
-  Future<bool> cancelOrder(String id) {
+  Future<bool> admitGuest(String id, String? token) {
+    final live = repository;
+    if (!canTransact || live is! BusinessApiRepository ||
+        selectedBranchId == null || selectedBranchId != live.selectedBranchId) {
+      return Future.value(false);
+    }
+    return _write((business) => live.admitGuest(business, id, token));
+  }
+
+  Future<bool> verifyRecipient(String id, String code) {
+    final live = repository;
+    if (!canTransact || live is! BusinessApiRepository ||
+        selectedBranchId == null ||
+        !data.orders.any((order) => order.id == id && order.needsProof && !order.paymentBlocked)) {
+      return Future.value(false);
+    }
+    return _write((business) => live.verifyRecipient(business, id, code));
+  }
+
+  Future<bool> cancelOrder(String id, {String? reason}) {
     if (!canTransact ||
         repository is! BusinessApiRepository ||
         selectedBranchId == null) {
@@ -491,6 +631,7 @@ class BusinessController extends ChangeNotifier {
         selectedBranchId!,
         id,
         'cancelled',
+        cancellationReason: reason,
       ),
     );
   }
@@ -507,18 +648,49 @@ class BusinessController extends ChangeNotifier {
       ? Future.value(false)
       : _write((business) => repository.setService(business, id, enabled));
 
-  Future<bool> setReservationStatus(String id, String status) {
-    if (!canTransact || repository is! BusinessApiRepository) {
+  Map<String, dynamic>? get calendarSettings {
+    final live = repository;
+    return live is BusinessApiRepository ? live.calendar : null;
+  }
+
+  Future<bool> saveCalendar(Map<String, Object?> input) {
+    final live = repository;
+    if (!canManageBusiness || !canTransact || live is! BusinessApiRepository ||
+        selectedBranchId == null || selectedBranchId != live.selectedBranchId) {
+      return Future.value(false);
+    }
+    return _write((business) => live.saveCalendar(business, input));
+  }
+
+  Future<bool> addWalkIn(String key, String name, Map<String, int> quantities) {
+    final live = repository;
+    if (!canTransact || live is! BusinessApiRepository ||
+        selectedBranchId == null || selectedBranchId != live.selectedBranchId ||
+        quantities.isEmpty || quantities.length > 100 || name.trim().length > 100 ||
+        quantities.values.any((q) => q < 1 || q > 10000)) {
+      return Future.value(false);
+    }
+    final products = data.menu.where((i) => i.kind == 'product' && i.active &&
+        i.available && quantities.containsKey(i.id));
+    if (products.length != quantities.length ||
+        products.map((i) => i.currency).toSet().length != 1) {
+      return Future.value(false);
+    }
+    return _write((business) => live.addWalkIn(business, key, name, quantities));
+  }
+
+  Future<bool> setReservationStatus(String id, String status, {bool fullSimulatedRefund = false}) {
+    if ((fullSimulatedRefund && !canManageBusiness) || !canTransact || repository is! BusinessApiRepository) {
       return Future.value(false);
     }
     final live = repository as BusinessApiRepository;
     return _write((business) async {
-      await live.setReservation(business, id, status);
+      await live.setReservation(business, id, status, fullSimulatedRefund: fullSimulatedRefund);
     });
   }
 
   Future<bool> setAvailabilityActive(String id, bool active) {
-    if ((active && !canTransact) || repository is! BusinessApiRepository) {
+    if (!canManageBusiness || (active && !canTransact) || repository is! BusinessApiRepository) {
       return Future.value(false);
     }
     final live = repository as BusinessApiRepository;
@@ -528,7 +700,7 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<bool> saveBranchHours(List<BranchHour> hours) {
-    if (repository is! BusinessApiRepository) return Future.value(false);
+    if (!canManageBusiness || repository is! BusinessApiRepository) return Future.value(false);
     final live = repository as BusinessApiRepository;
     return _write((business) async {
       await live.saveHours(business, hours);
@@ -536,7 +708,7 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<bool> createAvailability(Map<String, Object?> input) {
-    if (repository is! BusinessApiRepository) return Future.value(false);
+    if (!canManageBusiness || repository is! BusinessApiRepository) return Future.value(false);
     final live = repository as BusinessApiRepository;
     return _write((business) async {
       final branchId = selectedBranchId;
@@ -550,12 +722,40 @@ class BusinessController extends ChangeNotifier {
     });
   }
 
-  Future<bool> updateBranch(Map<String, Object?> input) async {
-    if (repository is! BusinessApiRepository || selectedBranchId == null) {
+  Future<bool> changeBranchArchive(String branch, {required bool restore}) {
+    final live = repository;
+    if (!isBusinessOwner || live is! BusinessApiRepository || busy ||
+        (!restore && (branches.length < 2 || !branches.any((b) =>
+            b.businessId == businessId && b.id == branch && !b.isDefault)))) {
+      return Future.value(false);
+    }
+    final scope = businessId;
+    final epoch = _generation;
+    return _liveMutation(() async {
+      final result = await live.api.post(
+        ['businesses', scope, 'branches', branch, restore ? 'restore' : 'archive'],
+        restore ? <String, Object?>{} : {'confirmed': true},
+      );
+      if (result is! Map || (restore ? result['id'] != branch : result['archived'] != true)) {
+        throw const BusinessApiFailure(502, 'Could not confirm the branch change.');
+      }
+      if (_disposed || epoch != _generation || scope != businessId) return null;
+      final updated = await live.loadBranches(scope);
+      if (_disposed || epoch != _generation || scope != businessId) return null;
+      branches = updated;
+      selectedBranchId = live.selectedBranchId;
+      if (!restore) data = BusinessSnapshot.empty;
+      return null;
+    });
+  }
+
+  Future<bool> updateBranch(Map<String, Object?> input, {String? target}) async {
+    final branchId = target ?? selectedBranchId;
+    if (repository is! BusinessApiRepository || !canManageBusiness || branchId == null ||
+        !branches.any((branch) => branch.id == branchId && branch.businessId == businessId)) {
       return false;
     }
     final live = repository as BusinessApiRepository;
-    final branchId = selectedBranchId!;
     return _liveMutation(() async {
       await live.updateBranch(businessId, branchId, input);
       branches = await live.loadBranches(businessId);
@@ -565,7 +765,7 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<bool> createBranch(Map<String, Object?> input) async {
-    if (repository is! BusinessApiRepository) return false;
+    if (!canManageBusiness || repository is! BusinessApiRepository) return false;
     final live = repository as BusinessApiRepository;
     return _liveMutation(() async {
       final created = await live.createLocatedBranch(businessId, input);
@@ -577,7 +777,7 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<bool> submitBranchLocation(Map<String, Object?> input) async {
-    if (repository is! BusinessApiRepository || selectedBranchId == null) {
+    if (!canManageBusiness || repository is! BusinessApiRepository || selectedBranchId == null) {
       return false;
     }
     final live = repository as BusinessApiRepository;
@@ -589,7 +789,7 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<List<MerchantStaffGrant>> loadStaff() async {
-    if (repository is! BusinessApiRepository) return const [];
+    if (!canManageBusiness || repository is! BusinessApiRepository) return const [];
     try {
       return await (repository as BusinessApiRepository).staff(businessId);
     } on Exception catch (exception) {
@@ -597,6 +797,19 @@ class BusinessController extends ChangeNotifier {
       _emit();
       rethrow;
     }
+  }
+
+  Future<bool> setTicketCapacity(String itemId, int capacity) {
+    final repo = repository;
+    final business = businessId;
+    final branch = selectedBranchId;
+    if (repo is! BusinessApiRepository || branch == null ||
+        !canManageBusiness || !canTransact || capacity < 1 || capacity > 1000000) {
+      return Future.value(false);
+    }
+    return _liveMutation(() => repo.api.post([
+      'businesses', business, 'branches', branch, 'events', itemId, 'inventory',
+    ], {'capacity': capacity}));
   }
 
   Future<MerchantEventConfig> loadEventConfig(String itemId) async {
@@ -673,15 +886,17 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<bool> grantStaff({
-    required String subject,
+    required String email,
     required String role,
     String? branchId,
   }) {
-    if (repository is! BusinessApiRepository) return Future.value(false);
+    if (!isBusinessOwner || !canTransact || repository is! BusinessApiRepository) {
+      return Future.value(false);
+    }
     return _liveMutation(
       () => (repository as BusinessApiRepository).grantStaff(
         businessId,
-        subject: subject,
+        email: email,
         role: role,
         branchId: branchId,
       ),
@@ -693,7 +908,9 @@ class BusinessController extends ChangeNotifier {
     required String role,
     String? branchId,
   }) {
-    if (repository is! BusinessApiRepository) return Future.value(false);
+    if (!isBusinessOwner || repository is! BusinessApiRepository) {
+      return Future.value(false);
+    }
     return _liveMutation(
       () => (repository as BusinessApiRepository).revokeStaff(
         businessId,
@@ -711,17 +928,21 @@ class BusinessController extends ChangeNotifier {
         !hasBusinessScope) {
       return false;
     }
-    final generation = _generation;
+    final generation = ++_generation;
     final id = businessId;
     busy = true;
     error = null;
     _emit();
     try {
       await action();
+      if (_disposed || generation != _generation || id != businessId) {
+        return false;
+      }
       final snapshot = await _loadWorkspace(id);
       if (_disposed || generation != _generation || id != businessId) {
         return false;
       }
+      refreshFailed = false;
       data = snapshot;
       final live = repository as BusinessApiRepository;
       overview = live.lastOverview;
@@ -802,6 +1023,8 @@ class BusinessController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _generation++;
+    push?.dispose();
+    inboxRevision.dispose();
     super.dispose();
   }
 

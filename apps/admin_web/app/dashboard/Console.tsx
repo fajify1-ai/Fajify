@@ -38,6 +38,7 @@ import {Badge} from '../../components/ui/badge';
 import {Button} from '../../components/ui/button';
 import {Card,CardContent,CardDescription,CardHeader,CardTitle} from '../../components/ui/card';
 import {Checkbox} from '../../components/ui/checkbox';
+import FirebaseSettings from '../../components/admin/FirebaseSettings';
 import MapSettings from '../../components/admin/MapSettings';
 import LocationReviews from '../../components/admin/LocationReviews';
 import {BusinessReviewDetails,approvalRequirements} from '../../components/admin/BusinessReviewDetails';
@@ -390,7 +391,7 @@ export default function Console(){
 
   {isBackendView(activeView)&&<AdminBackendViews view={activeView}/>}
   {activeView==='access'&&canManageAdmins&&<AdminAccessWorkspace managerSubject={managerSubject}/>}
-  {activeView==='settings'&&<MapSettings/>}
+  {activeView==='settings'&&<div className="grid gap-6"><MapSettings/><FirebaseSettings/></div>}
 
   <Dialog open={selectedApplication!==null} onOpenChange={open=>{if(!open)setSelectedApplication(null);}}>
    <DialogContent className="flex flex-col gap-4 overflow-hidden sm:max-w-4xl">

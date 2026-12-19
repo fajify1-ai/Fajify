@@ -1,3 +1,4 @@
+import 'business_language.dart';
 import 'package:flutter/material.dart';
 
 import '../core/business_controller.dart';
@@ -15,7 +16,7 @@ const availableLegendColor = brand;
 const businessThemeMode = ThemeMode.dark;
 
 @immutable
-class BusinessUiTokens {
+class BusinessUiTokens extends ThemeExtension<BusinessUiTokens> {
   const BusinessUiTokens({
     required this.background,
     required this.surface,
@@ -135,15 +136,103 @@ class BusinessUiTokens {
   final double scanIconSize;
   final double progressHeight;
   final double statTileVerticalPadding;
+
+  @override
+  BusinessUiTokens copyWith({Color? background, Color? surface, Color? border, Color? mutedText, Color? success, Color? warning, Color? bookedDaySurface, Color? bookedDayBorder, Color? available, Color? fillingUp, Color? nearFull, Color? capacityTrack, Color? statTileSurface, Color? scanSurface, Color? scanBorder, Color? selectedSegmentSurface, Color? unselectedSegmentSurface, Color? navigationIndicator, Color? unreadDotColor}) => BusinessUiTokens(
+    background: background ?? this.background,
+    surface: surface ?? this.surface,
+    border: border ?? this.border,
+    mutedText: mutedText ?? this.mutedText,
+    success: success ?? this.success,
+    warning: warning ?? this.warning,
+    bookedDaySurface: bookedDaySurface ?? this.bookedDaySurface,
+    bookedDayBorder: bookedDayBorder ?? this.bookedDayBorder,
+    available: available ?? this.available,
+    fillingUp: fillingUp ?? this.fillingUp,
+    nearFull: nearFull ?? this.nearFull,
+    capacityTrack: capacityTrack ?? this.capacityTrack,
+    statTileSurface: statTileSurface ?? this.statTileSurface,
+    scanSurface: scanSurface ?? this.scanSurface,
+    scanBorder: scanBorder ?? this.scanBorder,
+    selectedSegmentSurface: selectedSegmentSurface ?? this.selectedSegmentSurface,
+    unselectedSegmentSurface: unselectedSegmentSurface ?? this.unselectedSegmentSurface,
+    navigationIndicator: navigationIndicator ?? this.navigationIndicator,
+    unreadDotColor: unreadDotColor ?? this.unreadDotColor,
+    spacing2: spacing2,
+    spacing4: spacing4,
+    spacing6: spacing6,
+    spacing8: spacing8,
+    spacing10: spacing10,
+    spacing12: spacing12,
+    spacing14: spacing14,
+    spacing16: spacing16,
+    spacing18: spacing18,
+    spacing20: spacing20,
+    spacing22: spacing22,
+    spacing24: spacing24,
+    spacing32: spacing32,
+    radius10: radius10,
+    radius12: radius12,
+    radius14: radius14,
+    radius16: radius16,
+    radius20: radius20,
+    radius22: radius22,
+    statusPillRadius: statusPillRadius,
+    statusPillOpacity: statusPillOpacity,
+    borderWidth: borderWidth,
+    pageHorizontalPadding: pageHorizontalPadding,
+    pageTopPadding: pageTopPadding,
+    pageBottomPadding: pageBottomPadding,
+    pageMaxWidth: pageMaxWidth,
+    toolbarHeight: toolbarHeight,
+    toolbarTitleSpacing: toolbarTitleSpacing,
+    avatarSize: avatarSize,
+    actionButtonSize: actionButtonSize,
+    unreadDotSize: unreadDotSize,
+    businessStatusDotSize: businessStatusDotSize,
+    calendarAspectRatio: calendarAspectRatio,
+    calendarCellBorderWidth: calendarCellBorderWidth,
+    legendDotSize: legendDotSize,
+    scanIconTileSize: scanIconTileSize,
+    scanIconSize: scanIconSize,
+    progressHeight: progressHeight,
+    statTileVerticalPadding: statTileVerticalPadding,
+  );
+
+  @override
+  BusinessUiTokens lerp(covariant BusinessUiTokens? other, double t) {
+    if (other == null) return this;
+    return copyWith(
+      background: Color.lerp(background, other.background, t),
+      surface: Color.lerp(surface, other.surface, t),
+      border: Color.lerp(border, other.border, t),
+      mutedText: Color.lerp(mutedText, other.mutedText, t),
+      success: Color.lerp(success, other.success, t),
+      warning: Color.lerp(warning, other.warning, t),
+      bookedDaySurface: Color.lerp(bookedDaySurface, other.bookedDaySurface, t),
+      bookedDayBorder: Color.lerp(bookedDayBorder, other.bookedDayBorder, t),
+      available: Color.lerp(available, other.available, t),
+      fillingUp: Color.lerp(fillingUp, other.fillingUp, t),
+      nearFull: Color.lerp(nearFull, other.nearFull, t),
+      capacityTrack: Color.lerp(capacityTrack, other.capacityTrack, t),
+      statTileSurface: Color.lerp(statTileSurface, other.statTileSurface, t),
+      scanSurface: Color.lerp(scanSurface, other.scanSurface, t),
+      scanBorder: Color.lerp(scanBorder, other.scanBorder, t),
+      selectedSegmentSurface: Color.lerp(selectedSegmentSurface, other.selectedSegmentSurface, t),
+      unselectedSegmentSurface: Color.lerp(unselectedSegmentSurface, other.unselectedSegmentSurface, t),
+      navigationIndicator: Color.lerp(navigationIndicator, other.navigationIndicator, t),
+      unreadDotColor: Color.lerp(unreadDotColor, other.unreadDotColor, t),
+    );
+  }
 }
 
 const lightBusinessUiTokens = BusinessUiTokens(
   background: Color(0xFFF8F8F8),
   surface: Colors.white,
   border: Color(0xFFE8E8E8),
-  mutedText: Color(0xFF777477),
-  success: good,
-  warning: amber,
+  mutedText: Color(0xFF69666A),
+  success: Color(0xFF10743C),
+  warning: Color(0xFF895000),
   bookedDaySurface: Color(0xFFFFF0EF),
   bookedDayBorder: Color(0xFFF4D1CF),
   available: availableLegendColor,
@@ -202,7 +291,7 @@ const darkBusinessUiTokens = BusinessUiTokens(
   background: Color(0xFF0B0B0B),
   surface: Color(0xFF1A1A1A),
   border: Color(0xFF262626),
-  mutedText: Color(0xFF8A8A8A),
+  mutedText: Color(0xFFA4A4A4),
   success: Color(0xFF22C55E),
   warning: Color(0xFFF59E0B),
   bookedDaySurface: Color(0xFF2A1C1B),
@@ -216,7 +305,7 @@ const darkBusinessUiTokens = BusinessUiTokens(
   scanBorder: Color(0xFF4A2523),
   selectedSegmentSurface: Color(0xFF262626),
   unselectedSegmentSurface: Color(0xFF1A1A1A),
-  navigationIndicator: Colors.transparent,
+  navigationIndicator: Color(0x1FFA3F38),
   unreadDotColor: Color(0xFFE5484D),
   spacing2: 2,
   spacing4: 4,
@@ -261,9 +350,10 @@ const darkBusinessUiTokens = BusinessUiTokens(
 
 extension BusinessUiTokenContext on BuildContext {
   BusinessUiTokens get businessTokens =>
-      Theme.of(this).brightness == Brightness.dark
+      Theme.of(this).extension<BusinessUiTokens>() ??
+      (Theme.of(this).brightness == Brightness.dark
       ? darkBusinessUiTokens
-      : lightBusinessUiTokens;
+      : lightBusinessUiTokens);
 }
 
 ThemeData businessTheme({String? fontPackage, bool darkMode = false}) {
@@ -299,7 +389,9 @@ ThemeData businessTheme({String? fontPackage, bool darkMode = false}) {
 
   return ThemeData(
     useMaterial3: true,
-    fontFamily: fontPackage == null ? 'Roboto' : 'packages/$fontPackage/Roboto',
+    extensions: [tokens],
+    fontFamily: fontPackage == null ? 'Montserrat' : 'packages/$fontPackage/Montserrat',
+    fontFamilyFallback: [fontPackage == null ? 'Roboto' : 'packages/$fontPackage/Roboto'],
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: brand,
       linearTrackColor: line,
@@ -309,23 +401,24 @@ ThemeData businessTheme({String? fontPackage, bool darkMode = false}) {
     colorScheme: colorScheme,
     textTheme: TextTheme(
       headlineMedium: TextStyle(
-        fontSize: 26,
-        fontWeight: FontWeight.w700,
+        fontSize: 22,
+        fontWeight: FontWeight.w500,
+        letterSpacing: -.6,
         color: ink,
       ),
       titleLarge: TextStyle(
-        fontSize: 20,
-        fontWeight: FontWeight.w700,
+        fontSize: 18,
+        fontWeight: FontWeight.w500,
         color: ink,
       ),
       titleMedium: TextStyle(
         fontSize: 16,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w500,
         color: ink,
       ),
       titleSmall: TextStyle(
         fontSize: 14,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w500,
         color: ink,
       ),
       labelLarge: TextStyle(
@@ -346,6 +439,21 @@ ThemeData businessTheme({String? fontPackage, bool darkMode = false}) {
       bodyMedium: TextStyle(fontSize: 14, height: 1.4, color: ink),
       bodySmall: TextStyle(fontSize: 12, color: mutedColor, height: 1.4),
     ),
+    cardTheme: CardThemeData(
+      color: surfaceColor, elevation: 0, margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: line)),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: surfaceColor,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: surfaceColor, modalBackgroundColor: surfaceColor,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: surfaceColor,
       scrolledUnderElevation: 0,
@@ -353,7 +461,8 @@ ThemeData businessTheme({String? fontPackage, bool darkMode = false}) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: surfaceColor,
+      errorMaxLines: 4,
+      fillColor: tokens.statTileSurface,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(tokens.radius14),
         borderSide: BorderSide(color: line),
@@ -431,14 +540,14 @@ class Panel extends StatelessWidget {
       color: color ?? Theme.of(context).colorScheme.surface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(tokens.radius22),
+        borderRadius: BorderRadius.circular(18),
         side: BorderSide(
           color: borderColor ?? Theme.of(context).colorScheme.outline,
           width: tokens.borderWidth,
         ),
       ),
       child: Padding(
-        padding: padding ?? EdgeInsets.all(tokens.spacing18),
+        padding: padding ?? EdgeInsets.all(tokens.spacing16),
         child: child,
       ),
     );
@@ -461,11 +570,13 @@ class PageBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.businessTokens;
     return SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      physics: const AlwaysScrollableScrollPhysics(),
       key: PageStorageKey(storageKey ?? title),
       padding: EdgeInsets.fromLTRB(
-        tokens.pageHorizontalPadding,
+        MediaQuery.sizeOf(context).width < 360 ? 14 : 20,
         tokens.pageTopPadding,
-        tokens.pageHorizontalPadding,
+        MediaQuery.sizeOf(context).width < 360 ? 14 : 20,
         tokens.pageBottomPadding,
       ),
       child: Align(
@@ -478,12 +589,12 @@ class PageBody extends StatelessWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  title,
+                  context.businessText(title),
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
               SizedBox(height: tokens.spacing4),
-              Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+                Text(context.businessText(subtitle), style: Theme.of(context).textTheme.bodySmall),
               SizedBox(height: tokens.spacing22),
               ...children.expand(
                 (child) => [child, SizedBox(height: tokens.spacing14)],
@@ -503,18 +614,19 @@ class StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.businessTokens;
+    final ink = tokens.statusInk(color);
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: tokens.spacing10,
         vertical: tokens.spacing6,
       ),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: tokens.statusPillOpacity),
+        color: ink.withValues(alpha: tokens.statusPillOpacity),
         borderRadius: BorderRadius.circular(tokens.statusPillRadius),
       ),
       child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
+        context.businessText(label),
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(color: ink),
       ),
     );
   }
@@ -530,7 +642,7 @@ class SectionHeading extends StatelessWidget {
       Expanded(
         child: Semantics(
           header: true,
-          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          child: Text(context.businessText(title), style: Theme.of(context).textTheme.titleMedium),
         ),
       ),
       if (action != null) action!,
@@ -546,22 +658,18 @@ class DataGate extends StatelessWidget {
   Widget build(BuildContext context) {
     switch (controller.state) {
       case LoadState.loading:
-        return const Center(
-          child: CircularProgressIndicator(
-            semanticsLabel: 'Loading sample data',
-          ),
-        );
+        return const BusinessLoading();
       case LoadState.error:
         return Center(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.cloud_off_outlined, size: 36, color: muted),
+                Icon(Icons.cloud_off_outlined, size: 36, color: context.businessTokens.mutedText),
                 const SizedBox(height: 12),
                 Text(
-                  controller.error ?? 'Could not load sample data.',
+                  controller.error ?? context.businessText('Could not load business data.'),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
@@ -570,7 +678,7 @@ class DataGate extends StatelessWidget {
                       ? () => controller.scenario(DemoScenario.populated)
                       : controller.reload,
                   child: Text(
-                    controller.isSample ? 'Retry sample data' : 'Retry',
+                    controller.isSample ? 'Retry sample data' : context.businessText('Retry'),
                   ),
                 ),
               ],
@@ -584,15 +692,64 @@ class DataGate extends StatelessWidget {
   }
 }
 
-Widget emptyState(String message) => Panel(
-  child: Column(
-    children: [
-      const Icon(Icons.inbox_outlined, color: muted, size: 32),
-      const SizedBox(height: 12),
-      Text(message, textAlign: TextAlign.center),
-    ],
-  ),
-);
+class BusinessLoading extends StatelessWidget {
+  const BusinessLoading({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.businessTokens;
+    return Semantics(
+      label: context.businessText('Loading business data'),
+      liveRegion: true,
+      child: ExcludeSemantics(child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(children: [
+          LinearProgressIndicator(value: MediaQuery.disableAnimationsOf(context) ? 0 : null),
+          for (final height in [126.0, 74.0, 90.0])
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Panel(child: SizedBox(height: height, child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final width in [.38, .84, .58])
+                    FractionallySizedBox(widthFactor: width, child: Container(
+                      height: 12, decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(6), color: tokens.border),
+                    )),
+                ],
+              ))),
+            ),
+        ]),
+      )),
+    );
+  }
+}
+
+Widget emptyState(String message) => Builder(builder: (context) => Panel(
+  child: Column(children: [
+    Icon(Icons.inbox_outlined, color: context.businessTokens.mutedText, size: 32),
+    const SizedBox(height: 12),
+    Text(context.businessText(message), textAlign: TextAlign.center,
+      style: Theme.of(context).textTheme.bodyMedium),
+  ]),
+));
+
+Future<bool> confirmDiscard(BuildContext context) async {
+  FocusScope.of(context).unfocus();
+  return await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text(context.businessText('Discard changes?')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog, false),
+          child: Text(context.businessText('Keep editing'))),
+        FilledButton(onPressed: () => Navigator.pop(dialog, true),
+          child: Text(context.businessText('Discard'))),
+      ],
+    ),
+  ) ?? false;
+}
 
 Future<void> preview(BuildContext context, String title, String message) =>
     showDialog<void>(
@@ -637,10 +794,30 @@ void feedback(BuildContext context, bool ok) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(
-        ok
-            ? 'Sample change saved for this demo session.'
-            : 'Sample change failed. Please retry.',
+        context.businessText(ok
+            ? 'Changes saved.'
+            : 'Could not save changes. Please retry.'),
       ),
     ),
   );
+}
+
+String orderAmount(MerchantOrder order) {
+  final amount = order.amount;
+  return amount == null
+      ? 'Amount unavailable'
+      : money(amount, currency: order.currency);
+}
+
+extension MerchantStatusInk on BusinessUiTokens {
+  Color statusInk(Color source) {
+    if (source == good) return success;
+    if (source == amber) return warning;
+    if (source == muted) return mutedText;
+    if (source == brand) {
+      return ThemeData.estimateBrightnessForColor(surface) == Brightness.dark
+          ? const Color(0xFFFF7973) : const Color(0xFFAA241F);
+    }
+    return source;
+  }
 }

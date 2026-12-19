@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -5,6 +6,8 @@ import '../core/business_controller.dart';
 import '../core/models.dart';
 import '../shared/business_ui.dart';
 import 'dashboard.dart';
+import 'merchant_forms.dart';
+import 'branch_scanner.dart';
 
 const monthNames = [
   'January',
@@ -48,6 +51,16 @@ class ReservationsPage extends StatefulWidget {
 
 class _ReservationsPageState extends State<ReservationsPage> {
   bool expanded = false;
+  String statusFilter = 'All';
+
+  void moveMonth(int delta) {
+    final c = widget.controller;
+    setState(() {
+      c.calendarMonth = DateTime(c.calendarMonth.year, c.calendarMonth.month + delta);
+      c.selectedDate = c.calendarMonth;
+      expanded = false;
+    });
+  }
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -55,11 +68,11 @@ class _ReservationsPageState extends State<ReservationsPage> {
     final tokens = context.businessTokens;
     final month = c.calendarMonth;
     final selected = c.data.reservations
-        .where((r) => sameDay(r.date, c.selectedDate))
-        .toList();
+        .where((r) => r.scheduleKnown && sameDay(r.date, c.selectedDate))
+        .toList()..sort((a, b) => a.date.compareTo(b.date));
     final guests = selected.fold(0, (sum, r) => sum + r.party);
     final capacitySlots = c.availabilityRecords
-        .where((slot) => sameDay(slot.startsAt, c.selectedDate))
+        .where((slot) => slot.active && sameDay(lagosClock(slot.startsAt), c.selectedDate))
         .toList();
     final capacity = c.isSample
         ? 40
@@ -67,25 +80,36 @@ class _ReservationsPageState extends State<ReservationsPage> {
     final reserved = c.isSample
         ? guests
         : capacitySlots.fold(0, (sum, slot) => sum + slot.reserved);
+    final visibleStatus = widget.pendingOnly || c.isSample ? 'All' : statusFilter;
     final filtered = c.data.reservations
+        .where((r) => visibleStatus == 'All' || r.statusLabel == visibleStatus)
         .where(
           (r) =>
               !widget.pendingOnly ||
-              (c.isSample ? !r.confirmed : r.status == 'confirmed'),
+              (c.isSample ? !r.confirmed :
+                  r.scheduleKnown && r.status == 'confirmed' && !r.date.isBefore(lagosClock(DateTime.now()))),
         )
         .toList();
     final offset = DateTime(month.year, month.month).weekday % 7;
     final days = DateTime(month.year, month.month + 1, 0).day;
     return PageBody(
       title: 'Reservations',
-      subtitle: 'Review and manage guest bookings',
+      subtitle: context.businessText('Review and manage guest bookings'),
       children: [
-        if (c.isSample)
-          _ScanGuestQrCard(onTap: () => context.go('/scan?type=reservation')),
+        if (!c.isSample && c.canManageBusiness && c.canTransact && c.selectedBranchId != null)
+          CalendarForm(key: ValueKey((c.businessId, c.selectedBranchId)), controller: c),
+        if (c.isSample || (c.canTransact && c.selectedBranchId != null))
+          _ScanGuestQrCard(onTap: () {
+            if (c.isSample) {
+              context.go('/scan?type=reservation');
+            } else if (!c.busy) {
+              scanBranch(context, c, order: false);
+            }
+          }),
         SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment(value: true, label: Text('Calendar')),
-            ButtonSegment(value: false, label: Text('All Reservations')),
+          segments: [
+            ButtonSegment(value: true, label: Text(context.businessText('Calendar'))),
+            ButtonSegment(value: false, label: Text(context.businessText('All Reservations'))),
           ],
           showSelectedIcon: false,
           selected: {c.calendarView && !widget.pendingOnly},
@@ -119,13 +143,8 @@ class _ReservationsPageState extends State<ReservationsPage> {
                 Row(
                   children: [
                     IconButton(
-                      tooltip: 'Previous month',
-                      onPressed: () => setState(
-                        () => c.calendarMonth = DateTime(
-                          month.year,
-                          month.month - 1,
-                        ),
-                      ),
+                      tooltip: context.businessText('Previous month'),
+                      onPressed: () => moveMonth(-1),
                       icon: const Icon(Icons.chevron_left),
                     ),
                     Expanded(
@@ -136,19 +155,14 @@ class _ReservationsPageState extends State<ReservationsPage> {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Next month',
-                      onPressed: () => setState(
-                        () => c.calendarMonth = DateTime(
-                          month.year,
-                          month.month + 1,
-                        ),
-                      ),
+                      tooltip: context.businessText('Next month'),
+                      onPressed: () => moveMonth(1),
                       icon: const Icon(Icons.chevron_right),
                     ),
                   ],
                 ),
                 Text(
-                  'Tap a day to see reservations',
+                  context.businessText('Tap a day to see reservations'),
                   style: theme.textTheme.bodySmall,
                 ),
                 SizedBox(height: tokens.spacing12),
@@ -179,12 +193,12 @@ class _ReservationsPageState extends State<ReservationsPage> {
                     if (day < 1 || day > days) return const SizedBox.shrink();
                     final date = DateTime(month.year, month.month, day);
                     final dayBookings = c.data.reservations
-                        .where((r) => sameDay(r.date, date))
+                        .where((r) => r.scheduleKnown && sameDay(r.date, date))
                         .toList();
                     final bookings = dayBookings.length;
                     final chosen = sameDay(date, c.selectedDate);
                     final dayCapacitySlots = c.availabilityRecords
-                        .where((slot) => sameDay(slot.startsAt, date))
+                        .where((slot) => slot.active && sameDay(lagosClock(slot.startsAt), date))
                         .toList();
                     final dayCapacity = c.isSample
                         ? capacity
@@ -315,12 +329,13 @@ class _ReservationsPageState extends State<ReservationsPage> {
           Panel(
             padding: EdgeInsets.zero,
             child: ExpansionTile(
+              key: PageStorageKey('agenda-${c.businessId}-${c.selectedBranchId}-${c.selectedDate}'),
               title: Text(
-                'View ${selected.length} reservations',
+                context.businessText('View {count} reservations').replaceAll('{count}', '${selected.length}'),
                 style: theme.textTheme.titleSmall,
               ),
               subtitle: Text(
-                'Guest details, food orders and actions',
+                context.businessText('Guest details, food orders and actions'),
                 style: theme.textTheme.bodySmall,
               ),
               initiallyExpanded: expanded,
@@ -329,14 +344,14 @@ class _ReservationsPageState extends State<ReservationsPage> {
                   ? [
                       Padding(
                         padding: EdgeInsets.all(tokens.spacing18),
-                        child: Text('No reservations on this date.'),
+                        child: Text(context.businessText('No reservations on this date.')),
                       ),
                     ]
                   : selected
                         .map(
                           (r) => ListTile(
-                            title: Text(r.guest),
-                            subtitle: Text('${r.time} · ${r.party} guests'),
+                            title: Text(r.displayName),
+                            subtitle: Text(r.summary(DateTime.now())),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () => context.go('/reservations/${r.id}'),
                           ),
@@ -345,6 +360,24 @@ class _ReservationsPageState extends State<ReservationsPage> {
             ),
           ),
         ] else ...[
+          if (!widget.pendingOnly && !c.isSample)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                for (final label in {'All', 'Confirmed', 'Checked in', 'Missed Order',
+                    'Completed', 'Cancelled', ...c.data.reservations.map((r) => r.statusLabel)})
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      showCheckmark: false,
+                      label: Text('${context.businessText(label)} ${label == 'All' ? c.data.reservations.length : c.data.reservations.where((r) => r.statusLabel == label).length}'),
+                      selected: statusFilter == label,
+                      onSelected: (_) => setState(() => statusFilter = label),
+                    ),
+                  ),
+              ]),
+            )
+          else
           Text(
             widget.pendingOnly
                 ? (c.isSample
@@ -353,7 +386,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                 : (c.isSample ? 'All sample reservations' : 'All reservations'),
             style: theme.textTheme.titleSmall,
           ),
-          if (filtered.isEmpty) emptyState('No reservations match this view.'),
+          if (filtered.isEmpty) emptyState(context.businessText('No reservations match this view.')),
           ...filtered.map((r) => ReservationTile(reservation: r)),
         ],
       ],
@@ -379,7 +412,7 @@ class _ScanGuestQrCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: EdgeInsets.all(tokens.spacing12),
+          padding: EdgeInsets.symmetric(horizontal: tokens.spacing16, vertical: tokens.spacing12),
           child: Row(
             children: [
               Container(
@@ -402,13 +435,13 @@ class _ScanGuestQrCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Scan Guest QR — Check-in',
+                      context.businessText('Scan Guest QR — Check-in'),
                       style: theme.textTheme.titleSmall?.copyWith(
                         color: theme.colorScheme.primary,
                       ),
                     ),
                     Text(
-                      'Verify ticket before entry',
+                      context.businessText('Verify ticket before entry'),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.primary,
                       ),
@@ -442,7 +475,7 @@ class _CalendarLegendItem extends StatelessWidget {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         SizedBox(width: tokens.spacing4),
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
+      Text(context.businessText(label), style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }
@@ -481,18 +514,18 @@ class _SelectedDayCapacity extends StatelessWidget {
                     style: theme.textTheme.titleSmall,
                   ),
                   Text(
-                    '$bookingCount bookings',
+                  '$bookingCount ${context.businessText('bookings')}',
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
               ),
             ),
-            Text(
-              'Guest capacity',
+            Flexible(child: Text(
+              context.businessText('Guest capacity'),
               style: theme.textTheme.labelMedium?.copyWith(
                 color: theme.colorScheme.primary,
               ),
-            ),
+            )),
           ],
         ),
         SizedBox(height: tokens.spacing12),
@@ -533,7 +566,7 @@ class _SelectedDayCapacity extends StatelessWidget {
         if (showNoAvailability) ...[
           SizedBox(height: tokens.spacing10),
           Text(
-            'No availability slots are configured for this date.',
+            context.businessText('No availability slots are configured for this date.'),
             style: theme.textTheme.bodySmall,
           ),
         ],
@@ -574,7 +607,7 @@ class _CapacityStatTile extends StatelessWidget {
             ),
           ),
           SizedBox(height: tokens.spacing2),
-          Text(label, style: theme.textTheme.bodySmall),
+          Text(context.businessText(label), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
         ],
       ),
     );
@@ -601,7 +634,7 @@ class ReservationDetailPage extends StatelessWidget {
         children: [
           TextButton(
             onPressed: () => context.go('/reservations'),
-            child: const Text('Back to reservations'),
+            child: Text(context.businessText('Back to reservations')),
           ),
         ],
       );
@@ -619,18 +652,53 @@ class ReservationDetailPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                r.guestName?.trim().isNotEmpty == true ? r.guestName! : r.guest,
+                r.displayName,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 12),
-              Text('${dateLabel(r.date)} · ${r.time}'),
-              Text('${r.party} guests'),
+              Text(r.scheduleKnown ? '${dateLabel(r.date)} · ${r.time}' : r.time),
+              Text('${r.party} ${context.businessText('guests')}'),
+                if (!controller.isSample) ...[
+                  if (r.moves.isNotEmpty)
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(context.businessText('Rescheduled')),
+                  children: [
+                    for (final move in r.moves)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('${lagosClock(move.previous).toString().substring(0, 16)} → ${lagosClock(move.next).toString().substring(0, 16)}'),
+                        subtitle: Text('${context.businessText('Changed')} · ${lagosClock(move.changed).toString().substring(0, 16)}'),
+                      ),
+                  ],
+                )
+              else if (r.rescheduled) Text(context.businessText('Rescheduled')),
+              if (r.arrival(DateTime.now()) case final arrival?) Text(context.businessText(arrival)),
+                  if (r.checkedInAt case final checkedAt?)
+                    Text('Checked in at ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(lagosClock(checkedAt)))}'),
+              if (r.paid) Text(context.businessText(switch (r.status) {
+                    'missed_order' => 'Payment held pending rescheduling or cancellation',
+                    'cancelled' => r.payment == null ? 'Cancelled · Check refund status in Earnings' : 'Cancelled',
+                    _ => 'Payment confirmed',
+              })),
+                  if (r.payment case final payment?) ...[
+                    Text('${context.businessText('Amount paid')}  ${money(payment.paid)}'),
+                    if (payment.platformPenalty case final amount?)
+                      Text('${context.businessText('Platform penalty')}  ${money(amount)}'),
+                    if (payment.businessPenalty case final amount?)
+                      Text('${context.businessText('Business penalty')}  ${money(amount)}'),
+                    if (payment.cancellationRefund case final expected? when expected != payment.refunded)
+                      Text('${context.businessText('Cancellation refund')}  ${money(expected)}'),
+                    if (payment.cancellationRefund != null || payment.refunded > 0)
+                      Text('${context.businessText('Refunded')}  ${money(payment.refunded)}'),
+                  ],
+                ],
               const SizedBox(height: 12),
               StatusPill(
                 controller.isSample && checked
                     ? 'Demo checked in'
-                    : _reservationStatus(r.status),
-                color: r.status == 'cancelled'
+                     : r.statusLabel,
+                color: r.status == 'cancelled' || r.status == 'missed_order'
                     ? amber
                     : r.status == 'completed'
                     ? muted
@@ -646,7 +714,31 @@ class ReservationDetailPage extends StatelessWidget {
             label: const Text('Preview guest check-in'),
           )
         else ...[
-          if (r.status == 'confirmed')
+          if (r.status == 'confirmed' && r.endedAt(DateTime.now()))
+            FilledButton(
+              onPressed: controller.busy ? null : () async {
+                final scope = (controller.businessId, controller.selectedBranchId);
+                final yes = await showDialog<bool>(
+                  context: context,
+                  builder: (dialog) => AlertDialog(
+                      title: Text(context.businessText('Record Missed Order?')),
+                      content: Text(context.businessText('Confirm that {name} did not attend this seating.').replaceAll('{name}', r.displayName)),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.businessText('Back'))),
+                      FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.businessText('Confirm'))),
+                    ],
+                  ),
+                );
+                if (yes != true || !context.mounted ||
+                    scope != (controller.businessId, controller.selectedBranchId)) {
+                  return;
+                }
+                final saved = await controller.setReservationStatus(id, 'missed_order');
+                if (context.mounted) feedback(context, saved);
+              },
+                child: Text(context.businessText('Record Missed Order')),
+            ),
+          if (r.status == 'confirmed' && !r.endedAt(DateTime.now()))
             FilledButton(
               onPressed: controller.busy
                   ? null
@@ -657,7 +749,7 @@ class ReservationDetailPage extends StatelessWidget {
                       );
                       if (context.mounted) feedback(context, ok);
                     },
-              child: const Text('Check in guest'),
+              child: Text(context.businessText('Check in guest')),
             ),
           if (r.status == 'checked_in')
             FilledButton(
@@ -670,35 +762,50 @@ class ReservationDetailPage extends StatelessWidget {
                       );
                       if (context.mounted) feedback(context, ok);
                     },
-              child: const Text('Complete reservation'),
+              child: Text(context.businessText('Complete reservation')),
             ),
-          if (r.status == 'confirmed')
+              if (r.status == 'confirmed' && (!r.paid || r.canCancelWithSimulatedRefund) && !r.endedAt(DateTime.now()))
             OutlinedButton(
               onPressed: controller.busy
                   ? null
-                  : () async {
+                        : () async {
+                            final scope = (controller.businessId, controller.selectedBranchId);
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (dialog) => AlertDialog(
+                                title: Text(context.businessText('Cancel reservation')),
+                      content: Text(r.paid
+                          ? 'Cancel this reservation and return the full simulated payment to the customer?'
+                          : context.businessText('Cancel the reservation for {name}?').replaceAll('{name}', r.displayName)),
+                                actions: [
+                                  TextButton(onPressed: () => Navigator.pop(dialog, false),
+                                    child: Text(context.businessText('Back'))),
+                                  FilledButton(onPressed: () => Navigator.pop(dialog, true),
+                                    child: Text(context.businessText('Confirm'))),
+                                ],
+                              ),
+                            );
+                            if (!context.mounted || confirmed != true || controller.busy ||
+                                scope != (controller.businessId, controller.selectedBranchId)) { return; }
+                            final current = controller.data.reservations.where((row) => row.id == id).firstOrNull;
+                            if (current == null || current.paid != r.paid || (current.paid && !current.canCancelWithSimulatedRefund) || current.status != 'confirmed' ||
+                                current.endedAt(DateTime.now()) || current.startsAt != r.startsAt) { return; }
                       final ok = await controller.setReservationStatus(
                         id,
                         'cancelled',
+                        fullSimulatedRefund: current.paid,
                       );
                       if (context.mounted) feedback(context, ok);
                     },
-              child: const Text('Cancel reservation'),
+              child: Text(context.businessText('Cancel reservation')),
             ),
         ],
         OutlinedButton(
           onPressed: () => context.go('/reservations'),
-          child: const Text('Back to reservations'),
+          child: Text(context.businessText('Back to reservations')),
         ),
       ],
     );
   }
 }
 
-String _reservationStatus(String status) => switch (status) {
-  'confirmed' => 'Confirmed',
-  'checked_in' => 'Checked in',
-  'completed' => 'Completed',
-  'cancelled' => 'Cancelled',
-  _ => 'Unknown',
-};

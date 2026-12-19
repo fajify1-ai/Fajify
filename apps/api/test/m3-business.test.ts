@@ -16,8 +16,8 @@ function fixture(options:{approved?:boolean;member?:boolean;capacity?:boolean;st
   if(q.includes('FROM resource_memberships'))return {rowCount:options.member===false?0:1,rows:[{role:options.role??'owner'}]};
   if(q.startsWith('SELECT id,availability_id,guests FROM business_reservations')||q.includes('FROM business_orders WHERE business_id=')&&q.includes('request_key='))return {rowCount:0,rows:[]};
   if(q.startsWith('UPDATE business_availability a SET reserved='))return {rowCount:options.capacity===false?0:1,rows:[{id:branch}]};
-  if(q.startsWith('SELECT status FROM business_orders'))return {rowCount:1,rows:[{status:options.state??'placed'}]};
-  if(q.startsWith('SELECT status,guests'))return {rowCount:1,rows:[{status:options.state??'confirmed',guests:2,availability_id:branch}]};
+  if(q.startsWith('SELECT * FROM business_orders WHERE id='))return {rowCount:1,rows:[{status:options.state??'placed'}]};
+  if(q.startsWith('SELECT * FROM business_reservations WHERE id='))return {rowCount:1,rows:[{status:options.state??'confirmed',guests:2,availability_id:branch}]};
   if(q.startsWith('SELECT id,price_minor'))return {rowCount:1,rows:[{id:branch,price_minor:'2500',currency:'NGN'}]};
   if(q.startsWith('INSERT INTO business_orders'))return {rowCount:1,rows:[{id:branch,total_minor:'5000'}]};
   if(q.startsWith('INSERT INTO business_reservations'))return {rowCount:1,rows:[{id:branch}]};

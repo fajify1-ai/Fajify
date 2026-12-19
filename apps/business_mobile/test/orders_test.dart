@@ -173,12 +173,8 @@ void main() {
           );
         }
         if (stage == OrderStage.cancelled) {
-          expect(
-            find.text(
-              'Cancelled · reason unavailable in the backend response.',
-            ),
-            findsOneWidget,
-          );
+          expect(find.text('Order cancelled'), findsOneWidget);
+          expect(find.textContaining('backend response'), findsNothing);
         }
 
         await tester.tap(find.byTooltip('Close order details'));

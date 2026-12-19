@@ -1,9 +1,12 @@
+import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/business_api.dart' show BusinessApiRepository;
 import '../core/business_controller.dart';
 import '../core/models.dart';
+import 'merchant_forms.dart';
+import 'branch_scanner.dart';
 import '../shared/business_ui.dart';
 
 const _orderFilters = [
@@ -64,11 +67,14 @@ class _OrdersPageState extends State<OrdersPage> {
 
     return PageBody(
       title: 'Orders',
-      subtitle: 'Track every order from new to completed',
+      subtitle: context.businessText('Track every order from new to completed'),
       children: [
         if (!controller.canTransact)
           const Text('Order actions require business approval.'),
-        _OrderQrBanner(isSample: controller.isSample),
+        if (!controller.isSample && controller.canTransact && controller.selectedBranchId != null)
+          WalkInForm(key: ValueKey((controller.businessId, controller.selectedBranchId)), controller: controller),
+        if (controller.isSample || (controller.canTransact && controller.selectedBranchId != null))
+          _OrderQrBanner(controller),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -77,7 +83,7 @@ class _OrdersPageState extends State<OrdersPage> {
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: _OrderFilterPill(
-                    label: filter,
+                    label: context.businessText(filter),
                     count: controller.data.orders
                         .where((order) => _matchesOrderFilter(order, filter))
                         .length,
@@ -107,30 +113,38 @@ class _OrdersPageState extends State<OrdersPage> {
 }
 
 class _OrderQrBanner extends StatelessWidget {
-  const _OrderQrBanner({required this.isSample});
-  final bool isSample;
+  const _OrderQrBanner(this.controller);
+  final BusinessController controller;
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? const Color(0xFFFBB033) : const Color(0xFF754700);
     return Material(
-      color: const Color(0xFF211A0D),
+      color: dark ? const Color(0xFF1C150B) : const Color(0xFFFFF6E2),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(context.businessTokens.radius16),
-        side: const BorderSide(color: Color(0xFF594315)),
+        side: BorderSide(color: dark ? const Color(0xFF594315) : const Color(0xFFEBCE96)),
       ),
       child: InkWell(
-        onTap: () => context.go('/scan?type=order'),
+        onTap: () {
+          if (controller.isSample) {
+            context.go('/scan?type=order');
+          } else if (!controller.busy) {
+            scanBranch(context, controller, order: true);
+          }
+        },
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
               Container(
-                width: 34,
-                height: 34,
+                width: 32,
+                height: 32,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF8A5A0A),
+                  color: const Color(0xFFF59E0B),
                   borderRadius: BorderRadius.circular(
                     context.businessTokens.radius10,
                   ),
@@ -146,24 +160,21 @@ class _OrderQrBanner extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Scan QR to Verify Order Recipient',
+                    Text(
+                      context.businessText('Scan QR to Verify Order Recipient'),
                       style: TextStyle(
-                        color: Color(0xFFFFC45C),
+                        color: ink,
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
-                    Text(
-                      isSample
-                          ? 'DEMO · simulation only'
-                          : 'Live verification is not available',
-                      style: TextStyle(color: Color(0xFFD9B66D), fontSize: 11),
+                    if (controller.isSample) Text(
+                      'DEMO · simulation only',
+                      style: TextStyle(color: ink, fontSize: 11),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: Color(0xFFFFC45C)),
             ],
           ),
         ),
@@ -191,7 +202,7 @@ class _OrderFilterPill extends StatelessWidget {
       selected: selected,
       label: '$label, $count orders',
       child: Material(
-        color: selected ? brand : const Color(0xFF242424),
+        color: selected ? brand : context.businessTokens.surface,
         borderRadius: BorderRadius.circular(24),
         child: InkWell(
           onTap: onTap,
@@ -231,23 +242,71 @@ class _OrderEmptyState extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
       child: Column(
         children: [
-          const Icon(Icons.receipt_long_outlined, color: muted, size: 28),
+          Icon(Icons.receipt_long_outlined, color: context.businessTokens.mutedText, size: 28),
           const SizedBox(height: 8),
           Text(
-            'No $normalized orders',
+            context.businessText('No $normalized orders'),
             textAlign: TextAlign.center,
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Orders matching this status will appear here.',
+          Text(
+            context.businessText('Orders matching this status will appear here.'),
             textAlign: TextAlign.center,
-            style: TextStyle(color: muted, fontSize: 12),
+            style: TextStyle(color: context.businessTokens.mutedText, fontSize: 12),
           ),
         ],
       ),
     );
   }
+}
+
+String _proofLabel(MerchantOrder order) =>
+    order.delivery ? 'Verify delivery' : 'Verify pickup';
+
+Future<bool?> _advanceWithProof(
+  BuildContext context,
+  BusinessController controller,
+  MerchantOrder order,
+) async {
+  if (!order.needsProof) return controller.advance(order.id);
+  final branch = controller.selectedBranchId;
+  final business = controller.businessId;
+  var code = '';
+  final proof = await showDialog<String>(
+    context: context,
+    builder: (dialog) => StatefulBuilder(
+      builder: (context, update) => AlertDialog(
+        scrollable: true,
+      title: Text(context.businessText(_proofLabel(order))),
+        content: TextField(
+          autofocus: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          textCapitalization: TextCapitalization.characters,
+          decoration: InputDecoration(labelText: context.businessText('Recipient code')),
+          onChanged: (value) => update(() => code = value.trim().toUpperCase()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(context.businessText('Cancel')),
+          ),
+          FilledButton(
+            onPressed: RegExp(r'^[A-F0-9]{16}$').hasMatch(code)
+                ? () => Navigator.pop(dialog, code)
+                : null,
+            child: Text(context.businessText('Verify')),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (proof == null || !context.mounted || business != controller.businessId ||
+      branch != controller.selectedBranchId) {
+    return null;
+  }
+  return controller.verifyRecipient(order.id, proof);
 }
 
 class OrderCard extends StatelessWidget {
@@ -266,7 +325,7 @@ class OrderCard extends StatelessWidget {
     final tokens = context.businessTokens;
     final newOrder = order.stage == OrderStage.fresh;
     return Panel(
-      padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+      padding: const EdgeInsets.all(16),
       borderColor: newOrder ? brand.withValues(alpha: .22) : tokens.border,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -279,9 +338,9 @@ class OrderCard extends StatelessWidget {
                   order.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 15,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -295,7 +354,7 @@ class OrderCard extends StatelessWidget {
             '${order.guest} · ${_relativeOrderTime(order.minutesAgo)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: muted, fontSize: 11),
+            style: TextStyle(color: tokens.mutedText, fontSize: 11),
           ),
           const SizedBox(height: 2),
           Text(
@@ -306,11 +365,13 @@ class OrderCard extends StatelessWidget {
               fontWeight: FontWeight.w500,
             ),
           ),
+          if (order.paymentBlocked)
+                Text(context.businessText(order.paymentLabel), style: TextStyle(color: context.businessTokens.warning, fontSize: 12)),
           const Divider(height: 13, thickness: .6),
           LayoutBuilder(
             builder: (context, constraints) {
               final amount = Text(
-                money(order.amount, currency: order.currency),
+                orderAmount(order),
                 style: const TextStyle(
                   color: brand,
                   fontSize: 15,
@@ -332,36 +393,37 @@ class OrderCard extends StatelessWidget {
                       order: order,
                     ),
                     style: TextButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      backgroundColor: const Color(0xFF111111),
+                      foregroundColor: Theme.of(context).colorScheme.onSurface,
+                      backgroundColor: tokens.background,
                       minimumSize: const Size(0, 44),
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       shape: const StadiumBorder(),
                       tapTargetSize: MaterialTapTargetSize.padded,
                     ),
-                    child: const Text(
-                      'View details',
-                      style: TextStyle(fontSize: 11),
+                    child: Text(
+                context.businessText('View details'),
+                style: const TextStyle(fontSize: 11),
                     ),
                   ),
-                  if (controller.canTransact && _canAdvance(order.stage))
+                  if (controller.canTransact && !order.paymentBlocked && _canAdvance(order.stage))
                     _OrderActionButton(
                       orderId: order.id,
                       stage: order.stage,
-                      label: nextAction(order.stage),
+                    label: context.businessText(order.needsProof ? _proofLabel(order) : nextAction(order.stage)),
                       busy: controller.busy,
                       onPressed: () async {
-                        final saved = await controller.advance(order.id);
+                        final saved = await _advanceWithProof(context, controller, order);
+                        if (saved == null) return;
                         if (context.mounted) feedback(context, saved);
                       },
                     ),
                   if (order.stage == OrderStage.completed)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 5),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
                       child: Text(
-                        'Completed ✓',
+                      '${context.businessText('Completed')} ✓',
                         style: TextStyle(
-                          color: good,
+                        color: context.businessTokens.success,
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
                         ),
@@ -370,7 +432,7 @@ class OrderCard extends StatelessWidget {
                 ],
               );
 
-              if (constraints.maxWidth < 350) {
+              if (constraints.maxWidth < 306 || MediaQuery.textScalerOf(context).scale(14) > 16) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [amount, const SizedBox(height: 2), actions],
@@ -379,7 +441,8 @@ class OrderCard extends StatelessWidget {
               return Row(
                 children: [
                   Expanded(child: amount),
-                  actions,
+                  const SizedBox(width: 8),
+                  Expanded(flex: 2, child: actions),
                 ],
               );
             },
@@ -402,7 +465,7 @@ class _OrderStatusBadge extends StatelessWidget {
     final label = stage == OrderStage.completed ? 'Done' : stageLabel(stage);
     final color = stage == OrderStage.completed
         ? const Color(0xFF626262)
-        : orderColor(stage);
+        : context.businessTokens.statusInk(orderColor(stage));
     final tokens = context.businessTokens;
     return Container(
       constraints: const BoxConstraints(minHeight: 26),
@@ -415,7 +478,7 @@ class _OrderStatusBadge extends StatelessWidget {
       ),
       child: Center(
         child: Text(
-          label,
+          context.businessText(label),
           style: TextStyle(
             color: stage == OrderStage.completed ? tokens.mutedText : color,
             fontSize: 10,
@@ -465,6 +528,7 @@ void _showOrderDetails(
   required BusinessController controller,
   required MerchantOrder order,
 }) {
+  final scope = (controller.account?.subject, controller.businessId, controller.selectedBranchId);
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -474,7 +538,7 @@ void _showOrderDetails(
     builder: (_) => LayoutBuilder(
       builder: (context, constraints) => Material(
         key: const ValueKey('order-details-modal'),
-        color: const Color(0xFF171717),
+        color: context.businessTokens.surface,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
@@ -485,15 +549,22 @@ void _showOrderDetails(
           constraints: BoxConstraints(maxHeight: constraints.maxHeight),
           child: AnimatedBuilder(
             animation: controller,
-            builder: (context, _) => _OrderDetailsPanel(
+          builder: (context, _) {
+            final current = controller.data.orders
+                .where((candidate) => candidate.id == order.id).firstOrNull;
+            if (!controller.isSample && (current == null ||
+                scope != (controller.account?.subject, controller.businessId, controller.selectedBranchId))) {
+              return const SafeArea(child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Order unavailable'),
+              ));
+            }
+            return _OrderDetailsPanel(
               controller: controller,
-              order:
-                  controller.data.orders
-                      .where((candidate) => candidate.id == order.id)
-                      .firstOrNull ??
-                  order,
+              order: current ?? order,
               isSheet: true,
-            ),
+            );
+          },
           ),
         ),
       ),
@@ -520,7 +591,7 @@ class OrderDetailPage extends StatelessWidget {
         children: [
           TextButton(
             onPressed: () => context.go('/orders'),
-            child: const Text('Back to orders'),
+            child: Text(context.businessText('Back to orders')),
           ),
         ],
       );
@@ -537,7 +608,7 @@ class OrderDetailPage extends StatelessWidget {
         ),
         TextButton(
           onPressed: () => context.go('/orders'),
-          child: const Text('Back to orders'),
+          child: Text(context.businessText('Back to orders')),
         ),
       ],
     );
@@ -566,7 +637,7 @@ class _FinancialRow extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            color: labelColor,
+            color: labelColor == muted ? context.businessTokens.mutedText : labelColor,
             fontSize: emphasized ? 12 : 11,
             fontWeight: emphasized ? FontWeight.w500 : FontWeight.w400,
           ),
@@ -576,7 +647,7 @@ class _FinancialRow extends StatelessWidget {
         value,
         textAlign: TextAlign.end,
         style: TextStyle(
-          color: valueColor,
+          color: valueColor == muted ? Theme.of(context).colorScheme.onSurface : valueColor,
           fontSize: emphasized ? 14 : 11,
           fontWeight: emphasized ? FontWeight.w600 : FontWeight.w400,
         ),
@@ -594,26 +665,28 @@ class _SampleFinancialBreakdown extends StatelessWidget {
     // This fixture is UI-only demo data. Production data is intentionally not
     // derived or exposed here when it is unavailable from the backend.
     const demoCommissionRatePercent = 12;
-    final commissionMinor = (order.amount * demoCommissionRatePercent / 100)
+    final amount = order.amount;
+    if (amount == null) return const Text('Amount unavailable');
+    final commissionMinor = (amount * demoCommissionRatePercent / 100)
         .round();
-    final netMinor = order.amount - commissionMinor;
+    final netMinor = amount - commissionMinor;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _FinancialRow(
           label: 'Customer paid',
-          value: money(order.amount, currency: order.currency),
-          valueColor: Colors.white,
+          value: orderAmount(order),
+          valueColor: Theme.of(context).colorScheme.onSurface,
           emphasized: true,
         ),
-        const Divider(height: 13, thickness: .6, color: Color(0xFF303030)),
+        const Divider(height: 13, thickness: .6),
         _FinancialRow(
           label: 'Sample commission ($demoCommissionRatePercent%)',
           value: '-${money(commissionMinor, currency: order.currency)}',
-          valueColor: Colors.white,
+          valueColor: Theme.of(context).colorScheme.onSurface,
         ),
-        const Divider(height: 13, thickness: .6, color: Color(0xFF303030)),
+        const Divider(height: 13, thickness: .6),
         _FinancialRow(
           label: 'Sample net earnings',
           value: money(netMinor, currency: order.currency),
@@ -626,8 +699,8 @@ class _SampleFinancialBreakdown extends StatelessWidget {
   }
 }
 
-class _UnavailableFinancialBreakdown extends StatelessWidget {
-  const _UnavailableFinancialBreakdown({required this.order});
+class _LiveOrderSummary extends StatelessWidget {
+  const _LiveOrderSummary({required this.order});
   final MerchantOrder order;
 
   @override
@@ -635,21 +708,26 @@ class _UnavailableFinancialBreakdown extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       _FinancialRow(
-        label: 'Customer paid',
-        value: money(order.amount, currency: order.currency),
-        valueColor: Colors.white,
+        label: context.businessText('Order total'),
+        value: orderAmount(order),
         emphasized: true,
       ),
-      const Divider(height: 13, thickness: .6, color: Color(0xFF303030)),
-      const _FinancialRow(label: 'fajify commission', value: 'Unavailable'),
-      const Divider(height: 13, thickness: .6, color: Color(0xFF303030)),
-      const _FinancialRow(
-        label: 'Your net earnings',
-        value: 'Unavailable',
-        labelColor: muted,
-        valueColor: good,
-        emphasized: true,
-      ),
+      Text(context.businessText(order.paymentLabel), style: TextStyle(color: order.paymentState == null ||
+          order.paymentBlocked ? context.businessTokens.warning : context.businessTokens.success)),
+      if (order.payment case final payment?) ...[
+        SelectableText(payment.id, style: Theme.of(context).textTheme.bodySmall),
+        _FinancialRow(label: context.businessText('Payment'), value: money(payment.gross, currency: order.currency)),
+        if (payment.platform case final share?)
+          _FinancialRow(label: context.businessText(payment.cancelled ? 'Platform penalty' : 'Commission'),
+            value: money(share, currency: order.currency)),
+        if (payment.business case final share?)
+          _FinancialRow(label: context.businessText(payment.cancelled ? 'Business penalty' : 'Business share'),
+            value: money(share, currency: order.currency)),
+        if (payment.refunded > 0)
+          _FinancialRow(label: context.businessText('Refunded'), value: money(payment.refunded, currency: order.currency)),
+      ],
+      if (order.delivery)
+        Text(order.deliveryAddress ?? 'Merchant delivery'),
     ],
   );
 }
@@ -670,6 +748,7 @@ class _OrderDetailsPanel extends StatefulWidget {
 
 class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
   bool _confirmingCancellation = false;
+  String? _cancellationReason;
 
   @override
   Widget build(BuildContext context) {
@@ -681,7 +760,11 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
     if (!widget.isSheet) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [details, if (!terminal) _orderActions(liveApi)],
+        children: [
+          details,
+          if (!terminal)
+            _confirmingCancellation ? _sheetActionArea(liveApi) : _orderActions(liveApi),
+        ],
       );
     }
 
@@ -712,7 +795,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
               width: 38,
               height: 4,
               decoration: BoxDecoration(
-                color: const Color(0xFF555555),
+                color: context.businessTokens.mutedText,
                 borderRadius: BorderRadius.circular(8),
               ),
             ),
@@ -748,7 +831,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                           width: 32,
                           height: 32,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF242424),
+                            color: context.businessTokens.statTileSurface,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: const Icon(Icons.close, size: 15),
@@ -762,14 +845,14 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
         ),
         Text(
           order.id.toUpperCase(),
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
         ),
         if (widget.isSheet)
-          const Divider(height: 11, thickness: .6, color: Color(0xFF363636)),
+          const Divider(height: 11, thickness: .6),
         LayoutBuilder(
           builder: (context, constraints) {
             final customerAndTime = Row(
@@ -779,7 +862,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                     order.guest,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: muted, fontSize: 12),
+                    style: TextStyle(color: context.businessTokens.mutedText, fontSize: 12),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -789,7 +872,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.end,
-                    style: const TextStyle(color: muted, fontSize: 11),
+                    style: TextStyle(color: context.businessTokens.mutedText, fontSize: 11),
                   ),
                 ),
               ],
@@ -801,8 +884,8 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                   order.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
                   ),
@@ -818,13 +901,13 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                         order.guest,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: muted, fontSize: 12),
+                        style: TextStyle(color: context.businessTokens.mutedText, fontSize: 12),
                       ),
                       Text(
                         'Received ${_receivedTime(order)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: muted, fontSize: 11),
+                        style: TextStyle(color: context.businessTokens.mutedText, fontSize: 11),
                       ),
                     ],
                   ),
@@ -842,37 +925,47 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
         ),
         const SizedBox(height: 10),
         _OrderProgressPanel(stage: order.stage),
+        if (order.stage == OrderStage.cancelled) ...[
+          if (_cancellationReasons[order.cancellationReason] case final reason?)
+            Text('Cancellation reason: $reason'),
+          if (order.cancelledAt case final timestamp?)
+            Text('Cancelled on ${MaterialLocalizations.of(context).formatMediumDate(timestamp.toLocal())} at '
+                '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(timestamp.toLocal()))}'),
+        ],
         const SizedBox(height: 9),
         if (widget.controller.isSample)
           _SampleFinancialBreakdown(order: order)
         else
-          _UnavailableFinancialBreakdown(order: order),
+          _LiveOrderSummary(order: order),
         if (order.lines.isNotEmpty) ...[
           const SizedBox(height: 8),
           _OrderLines(order: order),
         ],
         const SizedBox(height: 8),
         Text(
-          _financialDisclosure(order),
-          style: const TextStyle(color: muted, fontSize: 10, height: 1.3),
+          _financialDisclosure(),
+          style: TextStyle(color: context.businessTokens.mutedText, fontSize: 10, height: 1.3),
         ),
         if (order.stage != OrderStage.completed &&
             order.stage != OrderStage.cancelled &&
             _confirmingCancellation) ...[
           const SizedBox(height: 8),
-          const _CancellationConfirmation(),
+          _CancellationConfirmation(
+            reason: _cancellationReason,
+            onChanged: widget.controller.busy ? null : (value) => setState(() => _cancellationReason = value),
+          ),
         ],
       ],
     );
   }
 
-  String _financialDisclosure(MerchantOrder order) {
+  String _financialDisclosure() {
     if (widget.controller.isSample) {
       return 'DEMO · Sample totals only; not a settlement balance. No live order or payment was changed.';
     }
-    return order.lines.isEmpty
-        ? 'Commission, net earnings and order items are not included in the merchant API response.'
-        : 'Commission and net earnings are not included in the merchant API response.';
+    return widget.controller.canManageBusiness
+        ? 'View payment shares in Earnings.'
+        : '';
   }
 
   Widget _sheetActionArea(bool liveApi) {
@@ -898,21 +991,21 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                       ? null
                       : () => setState(() => _confirmingCancellation = false),
                   style: TextButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    backgroundColor: const Color(0xFF101010),
+                    foregroundColor: Theme.of(context).colorScheme.onSurface,
+                    backgroundColor: context.businessTokens.statTileSurface,
                     minimumSize: const Size.fromHeight(44),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(13),
                     ),
                   ),
-                  child: const Text('Keep Order'),
+                  child: Text(context.businessText('Keep Order')),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 flex: 3,
                 child: FilledButton(
-                  onPressed: busy ? null : _cancelOrder,
+                  onPressed: busy || _cancellationReason == null ? null : _cancelOrder,
                   style: FilledButton.styleFrom(
                     backgroundColor: brand,
                     foregroundColor: Colors.white,
@@ -921,7 +1014,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                       borderRadius: BorderRadius.circular(13),
                     ),
                   ),
-                  child: const Text('Confirm Cancel'),
+                  child: Text(context.businessText('Confirm Cancel')),
                 ),
               ),
             ],
@@ -944,32 +1037,32 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                     ? () => setState(() => _confirmingCancellation = true)
                     : null,
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF101010),
+                  backgroundColor: context.businessTokens.statTileSurface,
                   foregroundColor: brand,
-                  disabledBackgroundColor: const Color(0xFF101010),
-                  disabledForegroundColor: const Color(0xFF666666),
+                  disabledBackgroundColor: context.businessTokens.statTileSurface,
+                  disabledForegroundColor: context.businessTokens.mutedText,
                   minimumSize: const Size.fromHeight(44),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(13),
                   ),
                 ),
-                child: const Text('Cancel Order'),
+                child: Text(context.businessText('Cancel Order')),
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
               flex: 3,
               child: FilledButton(
-                onPressed: busy ? null : _advanceOrder,
+                onPressed: busy || widget.order.paymentBlocked ? null : _advanceOrder,
                 style: FilledButton.styleFrom(
                   backgroundColor: _orderActionColor(widget.order.stage),
-                  foregroundColor: Colors.white,
+                  foregroundColor: _orderActionTextColor(widget.order.stage),
                   minimumSize: const Size.fromHeight(44),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(13),
                   ),
                 ),
-                child: Text(_sheetActionLabel(widget.order.stage)),
+              child: Text(context.businessText(widget.order.needsProof ? _proofLabel(widget.order) : _sheetActionLabel(widget.order.stage))),
               ),
             ),
           ],
@@ -1006,7 +1099,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               shape: const StadiumBorder(),
             ),
-            child: const Text('Cancel order', style: TextStyle(fontSize: 12)),
+            child: Text(context.businessText('Cancel order'), style: const TextStyle(fontSize: 12)),
           )
         else
           Tooltip(
@@ -1018,11 +1111,11 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 shape: const StadiumBorder(),
               ),
-              child: const Text('Cancel order', style: TextStyle(fontSize: 12)),
+              child: Text(context.businessText('Cancel order'), style: const TextStyle(fontSize: 12)),
             ),
           ),
         FilledButton(
-          onPressed: widget.controller.busy ? null : _advanceOrder,
+          onPressed: widget.controller.busy || widget.order.paymentBlocked ? null : _advanceOrder,
           style: FilledButton.styleFrom(
             backgroundColor: _orderActionColor(stage),
             foregroundColor: _orderActionTextColor(stage),
@@ -1030,21 +1123,22 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             shape: const StadiumBorder(),
           ),
-          child: Text(nextAction(stage), style: const TextStyle(fontSize: 12)),
+            child: Text(context.businessText(widget.order.needsProof ? _proofLabel(widget.order) : nextAction(stage)), style: const TextStyle(fontSize: 12)),
         ),
       ],
     );
   }
 
   Future<void> _advanceOrder() async {
-    final saved = await widget.controller.advance(widget.order.id);
+    final saved = await _advanceWithProof(context, widget.controller, widget.order);
+    if (saved == null) return;
     if (!mounted) return;
     feedback(context, saved);
     if (saved && widget.isSheet) Navigator.of(context).pop();
   }
 
   Future<void> _cancelOrder() async {
-    final saved = await widget.controller.cancelOrder(widget.order.id);
+    final saved = await widget.controller.cancelOrder(widget.order.id, reason: _cancellationReason);
     if (!mounted) return;
     feedback(context, saved);
     if (saved && widget.isSheet) Navigator.of(context).pop();
@@ -1052,59 +1146,48 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
   }
 }
 
+const _cancellationReasons = {
+  'item_unavailable': 'Item unavailable',
+  'unable_to_fulfil': 'Unable to fulfil the order',
+  'other': 'Other reason',
+};
+
 class _CancellationConfirmation extends StatelessWidget {
-  const _CancellationConfirmation();
+  const _CancellationConfirmation({required this.reason, required this.onChanged});
+  final String? reason;
+  final ValueChanged<String?>? onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return Panel(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF281617),
-        borderRadius: BorderRadius.circular(context.businessTokens.radius16),
-        border: Border.all(color: brand.withValues(alpha: .28)),
-      ),
+      color: context.businessTokens.scanSurface,
+      borderColor: context.businessTokens.scanBorder,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Cancel this order?',
-            style: TextStyle(
+          Text(
+            context.businessText('Cancel this order?'),
+            style: const TextStyle(
               color: brand,
               fontSize: 15,
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 5),
-          const Text(
-            'The server will validate whether this order can be cancelled. This action does not initiate a refund; refund eligibility and processing follow the approved backend policy.',
-            style: TextStyle(color: muted, fontSize: 11, height: 1.35),
+          Text(
+            context.businessText('Cancelling stops preparation. Refunds follow the payment policy.'),
+            style: TextStyle(color: context.businessTokens.mutedText, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1A1A1A),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFF353535)),
-            ),
-            child: DropdownButton<String>(
-              value: null,
-              isExpanded: true,
-              underline: const SizedBox.shrink(),
-              hint: const Text(
-                'No approved reasons supplied by the backend',
-                style: TextStyle(color: muted, fontSize: 12),
-              ),
-              iconEnabledColor: muted,
-              items: const [],
-              onChanged: null,
-            ),
-          ),
-          const SizedBox(height: 3),
-          const Text(
-            'Reason selection is unavailable; the current API accepts a status change only.',
-            style: TextStyle(color: muted, fontSize: 10),
+          DropdownButtonFormField<String>(
+            initialValue: reason,
+            decoration: const InputDecoration(labelText: 'Cancellation reason'),
+            items: [
+              for (final entry in _cancellationReasons.entries)
+                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+            ],
+            onChanged: onChanged,
           ),
         ],
       ),
@@ -1130,16 +1213,16 @@ class _OrderProgressPanel extends StatelessWidget {
       key: const ValueKey('order-progress-panel'),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: BoxDecoration(
-        color: const Color(0xFF141414),
+        color: context.businessTokens.statTileSurface,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Order progress',
             style: TextStyle(
-              color: Colors.white,
+              color: Theme.of(context).colorScheme.onSurface,
               fontSize: 11,
               fontWeight: FontWeight.w600,
             ),
@@ -1148,8 +1231,8 @@ class _OrderProgressPanel extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               final cellWidth = constraints.maxWidth / labels.length;
-              return SizedBox(
-                height: 52,
+              return ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 52),
                 child: Stack(
                   children: [
                     for (var index = 0; index < labels.length - 1; index++)
@@ -1161,10 +1244,10 @@ class _OrderProgressPanel extends StatelessWidget {
                           height: 2,
                           color: index + 1 < completedCount
                               ? good
-                              : const Color(0xFF414141),
+                              : context.businessTokens.border,
                         ),
                       ),
-                    Positioned.fill(
+                    SizedBox(width: double.infinity,
                       child: Column(
                         children: [
                           Row(
@@ -1183,7 +1266,7 @@ class _OrderProgressPanel extends StatelessWidget {
                                         shape: BoxShape.circle,
                                         color: index < completedCount
                                             ? good
-                                            : const Color(0xFF303030),
+                                            : context.businessTokens.capacityTrack,
                                       ),
                                       alignment: Alignment.center,
                                       child: index < completedCount
@@ -1194,8 +1277,8 @@ class _OrderProgressPanel extends StatelessWidget {
                                             )
                                           : Text(
                                               '${index + 1}',
-                                              style: const TextStyle(
-                                                color: Colors.white,
+                                              style: TextStyle(
+                                                color: Theme.of(context).colorScheme.onSurface,
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.w500,
                                               ),
@@ -1219,8 +1302,8 @@ class _OrderProgressPanel extends StatelessWidget {
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: index < completedCount
-                                          ? Colors.white
-                                          : muted,
+                                          ? Theme.of(context).colorScheme.onSurface
+                                          : context.businessTokens.mutedText,
                                       fontSize: 9,
                                     ),
                                   ),
@@ -1237,18 +1320,15 @@ class _OrderProgressPanel extends StatelessWidget {
           ),
           if (stage == OrderStage.accepted) ...[
             const SizedBox(height: 5),
-            const Text(
-              'Accepted · waiting to start preparation',
-              style: TextStyle(color: muted, fontSize: 10),
+            Text(
+              context.businessText('Accepted · waiting to start preparation'),
+              style: TextStyle(color: context.businessTokens.mutedText, fontSize: 10),
             ),
           ],
-          if (stage == OrderStage.cancelled) ...[
-            const SizedBox(height: 5),
-            const Text(
-              'Cancelled · reason unavailable in the backend response.',
-              style: TextStyle(color: muted, fontSize: 10),
-            ),
-          ],
+          if (stage == OrderStage.cancelled)
+            Padding(padding: const EdgeInsets.only(top: 6),
+              child: Text(context.businessText('Order cancelled'),
+                style: Theme.of(context).textTheme.bodySmall)),
         ],
       ),
     );
@@ -1262,11 +1342,11 @@ class _OrderLines extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (order.lines.isEmpty) {
-      return const Panel(
-        padding: EdgeInsets.all(14),
+      return Panel(
+        padding: const EdgeInsets.all(14),
         child: Text(
-          'Detailed order lines are not included in the current merchant contract.',
-          style: TextStyle(color: muted, fontSize: 11),
+          context.businessText('Item details unavailable.'),
+          style: TextStyle(color: context.businessTokens.mutedText, fontSize: 11),
         ),
       );
     }
@@ -1293,7 +1373,9 @@ class _OrderLines extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    money(line.totalMinor, currency: order.currency),
+                    line.totalMinor == null
+                        ? 'Amount unavailable'
+                        : money(line.totalMinor!, currency: order.currency),
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,

@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -19,6 +20,9 @@ class OperationsPage extends StatefulWidget {
 class _OperationsPageState extends State<OperationsPage> {
   List<BranchHour> _hours = const [];
   bool _loadingHours = false;
+  bool _edited = false;
+  bool hasDraft() => mounted && _loadedBranch == widget.controller.selectedBranchId &&
+      (_edited || _invalidWeekdays.isNotEmpty);
   final _invalidWeekdays = <int>{};
   String? _loadedBranch;
   String? _requestedBranch;
@@ -26,12 +30,14 @@ class _OperationsPageState extends State<OperationsPage> {
   @override
   void initState() {
     super.initState();
+    widget.controller.draftChecks.add(hasDraft);
     widget.controller.addListener(_controllerChanged);
     _loadHours();
   }
 
   @override
   void dispose() {
+    widget.controller.draftChecks.remove(hasDraft);
     widget.controller.removeListener(_controllerChanged);
     super.dispose();
   }
@@ -47,6 +53,7 @@ class _OperationsPageState extends State<OperationsPage> {
     setState(() {
       _requestedBranch = branchId;
       _loadedBranch = null;
+      _edited = false;
       _hours = const [];
       _invalidWeekdays.clear();
       _loadingHours = branchId != null;
@@ -107,6 +114,14 @@ class _OperationsPageState extends State<OperationsPage> {
                   title: 'Request failed',
                   message: controller.error!,
                 ),
+              if (branch != null && controller.canManageBusiness)
+                OutlinedButton.icon(onPressed: controller.busy ? null : _createBranch,
+                  icon: const Icon(Icons.add_business_outlined), label: Text(context.businessText('Add branch'))),
+              if (controller.canManageBusiness)
+                for (final inactive in controller.branches.where((b) => !b.active))
+                  ListTile(title: Text(inactive.name), subtitle: Text(context.businessText('Inactive')),
+                    trailing: const Icon(Icons.edit_outlined),
+                    onTap: controller.busy ? null : () => _editBranch(inactive)),
               if (branch == null) ...[
                 const _InfoNotice(
                   icon: Icons.storefront_outlined,
@@ -120,7 +135,7 @@ class _OperationsPageState extends State<OperationsPage> {
                         ? null
                         : _createBranch,
                     icon: const Icon(Icons.add_business_outlined),
-                    label: const Text('Create branch'),
+                    label: Text(context.businessText('Create branch')),
                   ),
               ] else ...[
                 Card(
@@ -133,7 +148,7 @@ class _OperationsPageState extends State<OperationsPage> {
                     trailing: controller.canManageBusiness
                         ? IconButton(
                             tooltip: 'Edit branch settings',
-                            onPressed: controller.busy ? null : _editBranch,
+                            onPressed: controller.busy ? null : () => _editBranch(branch),
                             icon: const Icon(Icons.edit_outlined),
                           )
                         : null,
@@ -144,7 +159,7 @@ class _OperationsPageState extends State<OperationsPage> {
                   OutlinedButton.icon(
                     onPressed: controller.busy ? null : _changeBranchLocation,
                     icon: const Icon(Icons.edit_location_alt_outlined),
-                    label: const Text('Change branch location'),
+                    label: Text(context.businessText('Change branch location')),
                   ),
                 _hoursSection(controller),
                 const SizedBox(height: 12),
@@ -154,7 +169,7 @@ class _OperationsPageState extends State<OperationsPage> {
                   OutlinedButton.icon(
                     onPressed: () => context.go('/staff'),
                     icon: const Icon(Icons.people_outline),
-                    label: const Text('Manage staff access'),
+                    label: Text(context.businessText('Manage staff access')),
                   ),
                 ],
               ],
@@ -175,7 +190,7 @@ class _OperationsPageState extends State<OperationsPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Operating hours',
+              context.businessText('Operating hours'),
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
@@ -184,7 +199,7 @@ class _OperationsPageState extends State<OperationsPage> {
             else if (!current)
               TextButton(
                 onPressed: _loadHours,
-                child: const Text('Retry loading hours'),
+                child: Text(context.businessText('Retry loading hours')),
               )
             else
               for (var weekday = 0; weekday <= 6; weekday++)
@@ -207,7 +222,7 @@ class _OperationsPageState extends State<OperationsPage> {
                       _invalidWeekdays.isNotEmpty
                   ? null
                   : _saveHours,
-              child: const Text('Save operating hours'),
+              child: Text(context.businessText('Save operating hours')),
             ),
           ],
         ),
@@ -234,6 +249,7 @@ class _OperationsPageState extends State<OperationsPage> {
             }
           }),
           onChanged: (hour) => setState(() {
+            _edited = true;
             _hours = [
               for (final value in _hours)
                 if (!identical(value, first)) value else if (hour != null) hour,
@@ -265,20 +281,20 @@ class _OperationsPageState extends State<OperationsPage> {
               ),
               IconButton(
                 tooltip: 'Add availability',
-                onPressed: controller.busy ? null : _createAvailability,
+                onPressed: controller.busy || !controller.canManageBusiness ? null : _createAvailability,
                 icon: const Icon(Icons.add_circle_outline),
               ),
             ],
           ),
           if (controller.availabilityRecords.isEmpty)
-            const Text('No availability slots are configured for this branch.')
+            Text(context.businessText('No availability slots are configured for this branch.'))
           else
             for (final slot in controller.availabilityRecords)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: slot.active,
                 onChanged:
-                    controller.busy || (!slot.active && !controller.canTransact)
+                    !controller.canManageBusiness || controller.busy || (!slot.active && !controller.canTransact)
                     ? null
                     : (active) async {
                         final saved = await controller.setAvailabilityActive(
@@ -306,18 +322,21 @@ class _OperationsPageState extends State<OperationsPage> {
         !widget.controller.canManageBusiness) {
       return;
     }
+    FocusScope.of(context).unfocus();
     final saved = await widget.controller.saveBranchHours(_hours);
     if (mounted && !saved) _showError(widget.controller.error);
     if (mounted && saved) {
+      _edited = false;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Operating hours saved.')));
+      ).showSnackBar(SnackBar(content: Text(context.businessText('Operating hours saved.'))));
     }
   }
 
   Future<void> _createBranch() async {
+    final business = widget.controller.businessId;
     final form = await _branchDialog();
-    if (form == null || !mounted) return;
+    if (form == null || !mounted || widget.controller.businessId != business) return;
     final saved = await widget.controller.createBranch(form);
     if (mounted) {
       _showError(
@@ -328,12 +347,11 @@ class _OperationsPageState extends State<OperationsPage> {
     }
   }
 
-  Future<void> _editBranch() async {
-    final branch = widget.controller.selectedBranch;
-    if (branch == null) return;
+  Future<void> _editBranch(MerchantBranch branch) async {
     final form = await _branchDialog(branch: branch);
     if (form == null || !mounted) return;
-    final saved = await widget.controller.updateBranch(form);
+    if (branch.businessId != widget.controller.businessId) return;
+    final saved = await widget.controller.updateBranch(form, target: branch.id);
     if (mounted && !saved) _showError(widget.controller.error);
   }
 
@@ -353,7 +371,7 @@ class _OperationsPageState extends State<OperationsPage> {
     final place = await showDialog<BusinessPlace>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Change branch location'),
+        title: Text(context.businessText('Change branch location')),
         content: SingleChildScrollView(
           child: BusinessLocationPicker(
             api: repository.api,
@@ -364,7 +382,7 @@ class _OperationsPageState extends State<OperationsPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(context.businessText('Cancel')),
           ),
         ],
       ),
@@ -491,7 +509,7 @@ class _BranchDialogState extends State<_BranchDialog> {
               if (branch != null)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Branch active'),
+                  title: Text(context.businessText('Branch active')),
                   value: _active,
                   onChanged: (value) => setState(() => _active = value),
                 ),
@@ -502,7 +520,7 @@ class _BranchDialogState extends State<_BranchDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(context.businessText('Cancel')),
         ),
         FilledButton(
           onPressed: branch == null && (_place == null || _locationPending)
@@ -583,9 +601,10 @@ class _HourRowState extends State<_HourRow> {
   }
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      SizedBox(width: 92, child: Text(_weekdayLabel(widget.weekday))),
+  Widget build(BuildContext context) => Column(children: [
+    Row(children: [
+
+      Expanded(child: Text(context.businessText(_weekdayLabel(widget.weekday)))),
       Checkbox(
         value: !_closed,
         onChanged: !widget.editable
@@ -595,15 +614,17 @@ class _HourRowState extends State<_HourRow> {
                 _notify();
               },
       ),
-      if (_closed)
-        const Expanded(child: Text('Closed'))
-      else ...[
+      if (_closed) Text(context.businessText('Closed')),
+    ]),
+    if (!_closed) Row(children: [
         Expanded(
           child: TextField(
             controller: _opens,
+            textInputAction: TextInputAction.next,
+            scrollPadding: const EdgeInsets.only(bottom: 96),
             readOnly: !widget.editable,
             decoration: InputDecoration(
-              labelText: 'Opens',
+            labelText: context.businessText('Opens'),
               hintText: '09:00',
               errorText: _minute(_opens.text) == null ? 'Use HH:mm' : null,
             ),
@@ -614,9 +635,10 @@ class _HourRowState extends State<_HourRow> {
         Expanded(
           child: TextField(
             controller: _closes,
+            scrollPadding: const EdgeInsets.only(bottom: 96),
             readOnly: !widget.editable,
             decoration: InputDecoration(
-              labelText: 'Closes',
+            labelText: context.businessText('Closes'),
               hintText: '17:00',
               errorText: _minute(_closes.text, allowEndOfDay: true) == null
                   ? 'Use HH:mm'
@@ -625,9 +647,8 @@ class _HourRowState extends State<_HourRow> {
             onChanged: (_) => _notify(),
           ),
         ),
-      ],
-    ],
-  );
+    ]),
+  ]);
 
   void _notify() {
     final opens = _minute(_opens.text);
@@ -668,7 +689,7 @@ class _AvailabilityDialogState extends State<_AvailabilityDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Add availability'),
+    title: Text(context.businessText('Add availability')),
     content: Form(
       key: _formKey,
       child: Column(
@@ -701,13 +722,13 @@ class _AvailabilityDialogState extends State<_AvailabilityDialog> {
           ),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Starts'),
+            title: Text(context.businessText('Starts')),
             subtitle: Text(_dateLabel(_startsAt)),
             onTap: () => _pick(true),
           ),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Ends'),
+            title: Text(context.businessText('Ends')),
             subtitle: Text(_dateLabel(_endsAt)),
             onTap: () => _pick(false),
           ),
@@ -717,7 +738,7 @@ class _AvailabilityDialogState extends State<_AvailabilityDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: Text(context.businessText('Cancel')),
       ),
       FilledButton(
         onPressed: () {
@@ -732,7 +753,7 @@ class _AvailabilityDialogState extends State<_AvailabilityDialog> {
             'capacity': int.parse(_capacity.text),
           });
         },
-        child: const Text('Create'),
+        child: Text(context.businessText('Create')),
       ),
     ],
   );

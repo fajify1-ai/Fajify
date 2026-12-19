@@ -1,5 +1,9 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, kReleaseMode;
+import '../core/business_push.dart';
+import '../shared/business_language.dart';
 import 'package:faji_flutter_core/security_screen.dart';
 import 'dart:async';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +18,8 @@ import '../features/account.dart';
 import '../features/business_onboarding.dart';
 import '../features/dashboard.dart';
 import '../features/menu.dart';
+import '../features/merchant_inbox.dart';
+import '../features/merchant_reports.dart';
 import '../features/orders.dart';
 import '../features/operations.dart';
 import '../features/reservations.dart';
@@ -50,7 +56,7 @@ String safeDestination(String? candidate) {
     return '/dashboard';
   }
   final valid = RegExp(
-    r'^/(dashboard|reservations(?:/[a-zA-Z0-9-]+)?|orders(?:/[a-zA-Z0-9-]+)?|menu(?:/[a-zA-Z0-9-]+)?|services|operations|staff|earnings|profile|scan|notifications|business-setup)$',
+    r'^/(dashboard|reservations(?:/[a-zA-Z0-9-]+)?|orders(?:/[a-zA-Z0-9-]+)?|menu(?:/[a-zA-Z0-9-]+)?|services|operations|staff|earnings|reports|profile|scan|notifications|business-setup)$',
   ).hasMatch(uri.path);
   return valid ? uri.toString() : '/dashboard';
 }
@@ -66,6 +72,9 @@ GoRouter businessRouter(
       AnimatedBuilder(animation: controller, builder: (_, child) => build());
   GoRoute page(String path, Widget Function(GoRouterState) build) => GoRoute(
     path: path,
+    onExit: const {'/menu/new', '/menu/:id', '/operations', '/orders', '/reservations', '/profile'}.contains(path)
+        ? (context, state) => controller.checkDraft(() => confirmDiscard(context))
+        : null,
     pageBuilder: (_, state) =>
         NoTransitionPage(key: state.pageKey, child: watch(() => build(state))),
   );
@@ -94,8 +103,12 @@ GoRouter businessRouter(
           return safeDestination(state.uri.queryParameters['from']);
         }
         if (public || path == '/') {
-          if (controller.needsBusinessSetup) return '/business-setup';
-          return safeDestination(state.uri.queryParameters['from']);
+          final destination = safeDestination(state.uri.queryParameters['from']);
+          if (controller.needsBusinessSetup &&
+              !const {'/notifications', '/profile'}.contains(Uri.parse(destination).path)) {
+            return '/business-setup';
+          }
+          return destination;
         }
         if (!await controller.revalidateBusinessAccess(destination: path)) {
           return controller.session == SessionStatus.signedOut
@@ -103,11 +116,21 @@ GoRouter businessRouter(
               : '/access-denied';
         }
         if (!controller.isSample) {
-          if (controller.needsBusinessSetup && path != '/business-setup') {
-            return '/business-setup';
-          }
-          if (controller.hasBusinessScope && path == '/business-setup') {
-            return '/dashboard';
+          final setupAllowed = const {'/business-setup', '/notifications', '/profile'}.contains(path);
+          if (controller.needsBusinessSetup && !setupAllowed) return '/business-setup';
+
+          if (path == '/scan') {
+          return state.uri.queryParameters['type'] == 'order'
+              ? '/orders'
+              : '/reservations';
+        }
+        if (controller.hasBusinessScope && path == '/business-setup') {
+            final correction = state.uri.queryParameters['correction'];
+            final canCorrect = correction == controller.businessId &&
+                controller.isBusinessOwner && controller.businessApproval == 'rejected';
+            if (correction != null ? !canCorrect : state.uri.queryParameters['new'] != 'true') {
+              return '/dashboard';
+            }
           }
         }
         if (!controller.canTransact && path.startsWith('/reservations/')) {
@@ -118,6 +141,7 @@ GoRouter businessRouter(
               '/dashboard',
               '/profile',
               '/business-setup',
+              '/notifications',
             }.contains(path)) {
           return '/dashboard';
         }
@@ -193,8 +217,14 @@ GoRouter businessRouter(
                 child: const BusinessSetupPage(),
               )
             : BusinessOnboardingPage(
-                key: ValueKey(controller.account?.subject),
+                key: ValueKey((controller.account?.subject, state.uri.query)),
                 controller: controller,
+                additionalBusiness: state.uri.queryParameters['new'] == 'true',
+                correctionId: controller.isBusinessOwner &&
+                    controller.businessApproval == 'rejected' &&
+                    state.uri.queryParameters['correction'] == controller.businessId
+                    ? controller.businessId
+                    : null,
               ),
       ),
       ShellRoute(
@@ -212,6 +242,10 @@ GoRouter businessRouter(
             ),
           ),
           page('/operations', (_) => OperationsPage(controller: controller)),
+          page('/reports', (_) => MerchantReports(
+            key: ValueKey((controller.account?.subject, controller.businessId)),
+            controller: controller,
+          )),
           page('/staff', (_) => StaffPage(controller: controller)),
           page(
             '/reservations',
@@ -246,7 +280,7 @@ GoRouter businessRouter(
           page(
             '/menu/new',
             (_) => MenuFormPage(
-              key: ValueKey('new-${controller.businessId}'),
+              key: ValueKey(('new', controller.businessId, controller.selectedBranchId)),
               controller: controller,
             ),
           ),
@@ -254,7 +288,7 @@ GoRouter businessRouter(
             '/menu/:id',
             (state) => MenuFormPage(
               key: ValueKey(
-                '${controller.businessId}-${state.pathParameters['id']}',
+                (controller.businessId, controller.selectedBranchId, state.pathParameters['id']),
               ),
               controller: controller,
               id: state.pathParameters['id']!,
@@ -266,34 +300,27 @@ GoRouter businessRouter(
           ),
           page(
             '/earnings',
-            (state) => controller.isSample
-                ? EarningsPage(
-                    controller: controller,
-                    withdraw: state.uri.queryParameters['withdraw'] == 'true',
-                  )
-                : const PageBody(
-                    title: 'Earnings unavailable',
-                    subtitle: 'No live payout or settlement API is connected.',
-                    children: [
-                      Panel(
-                        child: Text(
-                          'The Business overview reports fulfilled order value only. '
-                          'It is not a payable balance or settlement amount.',
-                        ),
-                      ),
-                    ],
-                  ),
+          (state) => EarningsPage(
+            key: ValueKey(controller.businessId),
+            controller: controller,
+            withdraw: state.uri.queryParameters['withdraw'] == 'true',
+          ),
           ),
           page(
             '/profile',
-            (_) => ProfilePage(
-              key: ValueKey(controller.businessId),
-              controller: controller,
-            ),
+          (state) => ProfilePage(
+            key: ValueKey((controller.account?.subject, controller.businessId,
+                controller.selectedBranchId, controller.membershipRole, state.uri.query)),
+            controller: controller,
+            section: state.uri.queryParameters['section'],
+            onThemeChanged: onThemeChanged,
+          ),
           ),
           page(
             '/notifications',
-            (_) => NotificationsPage(controller: controller),
+            (_) => controller.isSample
+              ? NotificationsPage(controller: controller)
+              : MerchantInbox(key: ValueKey(controller.account?.subject), controller: controller),
           ),
           page(
             '/scan',
@@ -338,9 +365,67 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
     initialLocation: widget.initialLocation,
     embedded: widget.embedded,
     onExit: widget.onExit == null ? null : _exit,
+    onThemeChanged: _setTheme,
   );
   final _heroes = MaterialApp.createMaterialHeroController();
   bool _leaving = false;
+  ThemeMode _theme = businessThemeMode;
+  bool _chosen = false;
+  static const _storage = FlutterSecureStorage();
+  static const _themeKey = 'fajify_business_theme';
+  Future<void> _pending = Future.value();
+
+  static const _languageKey = 'fajify_business_language';
+  String _language = 'en';
+  bool _languageChosen = false;
+
+  Future<void> _restoreLanguage() async {
+    try {
+      final code = await _storage.read(key: _languageKey);
+      if (mounted && !_languageChosen && code != null && BusinessLanguage.names.containsKey(code)) {
+        setState(() => _language = code);
+      }
+    } on Exception {
+      // English remains available without device storage.
+    }
+  }
+
+  void _chooseLanguage(String code) {
+    _languageChosen = true;
+    setState(() => _language = code);
+    if (controller.isSample) return;
+    _pending = _pending.then((_) async {
+      try {
+        await _storage.write(key: _languageKey, value: code);
+      } on Exception {
+        // Keep the selection for this session.
+      }
+    });
+  }
+
+  Future<void> _restoreTheme() async {
+    try {
+      final saved = await _storage.read(key: _themeKey);
+      if (mounted && !_chosen && saved == 'light') {
+        setState(() => _theme = ThemeMode.light);
+      }
+    } on Exception {
+      // Retain the app default when device storage is unavailable.
+    }
+  }
+
+  void _setTheme(bool dark) {
+    _chosen = true;
+    final mode = dark ? ThemeMode.dark : ThemeMode.light;
+    setState(() => _theme = mode);
+    _pending = _pending.then((_) async {
+      try {
+        await _storage.write(key: _themeKey, value: mode.name);
+      } on Exception {
+        // The selection still applies to this session.
+      }
+    });
+  }
 
   BusinessController _createController() {
     if (widget.config.useMocks) {
@@ -356,7 +441,12 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
     );
     return BusinessController(
       identity: identity,
-      repository: BusinessApiRepository(api),
+      push: !widget.embedded && !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+          ? BusinessPush(api) : null,
+      repository: BusinessApiRepository(api,
+        readSeatings: (key) => _storage.read(key: key),
+        writeSeatings: (key, value) => _storage.write(key: key, value: value),
+      ),
     );
   }
 
@@ -365,14 +455,42 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (widget.config.problem == null) {
+      if (!controller.isSample) {
+      unawaited(_restoreTheme());
+      unawaited(_restoreLanguage());
+    }
       unawaited(controller.restoreSession());
+      _watchCommerce();
+    }
+  }
+
+  Timer? _commerceTimer;
+
+  void _refreshCommerce() {
+    final path = router.routeInformationProvider.value.uri.path;
+    if (destinations.contains(path) || path.startsWith('/orders/') ||
+        path.startsWith('/reservations/')) {
+      unawaited(controller.refreshCommerce());
+    }
+  }
+
+  void _watchCommerce() {
+    _commerceTimer?.cancel();
+    if (!controller.isSample) {
+      _commerceTimer = Timer.periodic(const Duration(seconds: 30), (_) => _refreshCommerce());
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _commerceTimer?.cancel();
     if (state == AppLifecycleState.resumed && widget.config.problem == null) {
-      unawaited(controller.revalidateBusinessAccess(force: true));
+      _watchCommerce();
+      unawaited(controller.revalidateBusinessAccess(force: true).then((valid) async {
+        if (mounted && valid) _refreshCommerce();
+        final subject = controller.account?.subject;
+        if (mounted && valid && subject != null) await controller.push?.resume(subject);
+      }));
     }
   }
 
@@ -403,6 +521,10 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
         return;
       }
     }
+    if (!controller.isSample && destinations.contains(path) && path != '/dashboard') {
+      router.go('/dashboard');
+      return;
+    }
     if (!destinations.contains(path) &&
         ![
           '/login',
@@ -418,6 +540,7 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _commerceTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     if (widget.config.problem == null) {
       router.dispose();
@@ -427,17 +550,26 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => BusinessLanguage(
+    code: _language, choose: _chooseLanguage, child: _application(context),
+  );
+
+  Widget _application(BuildContext context) {
     final problem = widget.config.problem;
     final errorPage = Scaffold(
       body: SafeArea(
         child: Center(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(problem ?? ''),
+                Text(
+                  kReleaseMode
+                      ? 'The Business app is unavailable. Contact support if this continues.'
+                      : problem ?? '',
+                  textAlign: TextAlign.center,
+                ),
                 if (widget.onExit != null)
                   TextButton(
                     onPressed: _exit,
@@ -455,10 +587,12 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
         onPopInvokedWithResult: (didPop, result) {
           if (!didPop) _back();
         },
-        child: Theme(
+        child: AnimatedTheme(
+          curve: Curves.easeInOutCubic,
+          duration: const Duration(milliseconds: 650),
           data: businessTheme(
             fontPackage: 'faji_business',
-            darkMode: businessThemeMode == ThemeMode.dark,
+            darkMode: _theme == ThemeMode.dark,
           ),
           child: ScaffoldMessenger(
             child: HeroControllerScope(
@@ -479,7 +613,7 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
       return MaterialApp(
         theme: businessTheme(),
         darkTheme: businessTheme(darkMode: true),
-        themeMode: businessThemeMode,
+        themeMode: _theme,
         home: errorPage,
       );
     }
@@ -488,7 +622,9 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
       debugShowCheckedModeBanner: false,
       theme: businessTheme(),
       darkTheme: businessTheme(darkMode: true),
-      themeMode: businessThemeMode,
+      themeMode: _theme,
+      themeAnimationCurve: Curves.easeInOutCubic,
+      themeAnimationDuration: const Duration(milliseconds: 650),
       routerConfig: router,
     );
   }
@@ -512,7 +648,7 @@ class BusinessShell extends StatelessWidget {
       final index = orderScanner
           ? destinations.indexOf('/orders')
           : destinations.indexWhere(
-              (path) => location == path || location.startsWith('$path/'),
+              (path) => location.split('?').first == path || location.startsWith('$path/'),
             );
       final selected = index < 0 ? 0 : index;
       return LayoutBuilder(
@@ -520,7 +656,33 @@ class BusinessShell extends StatelessWidget {
           final theme = Theme.of(context);
           final tokens = context.businessTokens;
           final wide = constraints.maxWidth >= 760;
-          return Scaffold(
+          final uri = Uri.parse(location);
+          final path = uri.path;
+          final open = controller.openNow;
+          Future<void> accountPage(String destination) async {
+            if (path == '/profile' && !await controller.checkDraft(() => confirmDiscard(context))) {
+              return;
+            }
+            if (context.mounted) context.go(destination);
+          }
+          final nested = path.startsWith('/orders/') || path.startsWith('/menu/') ||
+              path.startsWith('/reservations/');
+          final handleBack = !controller.isSample && path != '/dashboard';
+          return PopScope(
+            canPop: !handleBack,
+            onPopInvokedWithResult: (didPop, result) {
+              if (didPop || !handleBack) return;
+              if (context.canPop()) {
+                context.pop();
+              } else if (nested) {
+                context.go('/${uri.pathSegments.first}');
+              } else if (path == '/profile' && uri.queryParameters.containsKey('section')) {
+                accountPage('/profile');
+              } else {
+                context.go('/dashboard');
+              }
+            },
+            child: Scaffold(
             appBar: orderScanner
                 ? null
                 : AppBar(
@@ -528,7 +690,11 @@ class BusinessShell extends StatelessWidget {
                     titleSpacing: tokens.toolbarTitleSpacing,
                     title: Row(
                       children: [
-                        Container(
+                  IconButton(
+                    tooltip: context.businessText('My account'),
+                    padding: EdgeInsets.zero,
+                    onPressed: () => accountPage('/profile'),
+                    icon: Container(
                           width: tokens.avatarSize,
                           height: tokens.avatarSize,
                           alignment: Alignment.center,
@@ -539,12 +705,13 @@ class BusinessShell extends StatelessWidget {
                             ),
                           ),
                           child: Text(
-                            'D',
+                      controller.businessName.characters.first.toUpperCase(),
                             style: theme.textTheme.titleSmall?.copyWith(
                               color: theme.colorScheme.onPrimary,
                             ),
                           ),
-                        ),
+                    ),
+                  ),
                         SizedBox(width: tokens.spacing10),
                         Expanded(
                           child: PopupMenuButton<String>(
@@ -559,15 +726,24 @@ class BusinessShell extends StatelessWidget {
                                             ?.businessMemberships
                                             .isNotEmpty ==
                                         true),
-                            onSelected: (value) {
-                              if (controller.isSample) {
-                                controller.selectBusiness(value);
-                              } else if (value.startsWith('business:')) {
-                                controller.selectBusiness(value.substring(9));
-                              } else {
-                                controller.selectBranch(value);
-                              }
-                            },
+                      onSelected: (value) async {
+                        if (controller.isSample) {
+                          await controller.selectBusiness(value);
+                          return;
+                        }
+                        if (controller.busy) return;
+                          if (!await controller.checkDraft(() => confirmDiscard(context)) ||
+                              !context.mounted || controller.busy) { return; }
+                          if (value.startsWith('business:')) {
+                          final id = value.substring(9);
+                          if (id == controller.businessId) return;
+                          await controller.selectBusiness(id);
+                        } else {
+                          if (value == controller.selectedBranchId) return;
+                          await controller.selectBranch(value);
+                        }
+                        if (context.mounted) context.go('/dashboard');
+                      },
                             itemBuilder: (_) => controller.isSample
                                 ? const [
                                     PopupMenuItem(
@@ -587,17 +763,19 @@ class BusinessShell extends StatelessWidget {
                                                 {})
                                             .toList()
                                           ..sort())
-                                      PopupMenuItem(
-                                        value: 'business:$business',
-                                        child: Text(
-                                          'Business · ${business.substring(0, business.length < 8 ? business.length : 8)}',
-                                        ),
-                                      ),
-                                    for (final branch in controller.branches)
-                                      PopupMenuItem(
-                                        value: branch.id,
-                                        child: Text('Branch · ${branch.name}'),
-                                      ),
+                              CheckedPopupMenuItem(
+                                value: 'business:$business',
+                                checked: controller.businessId == business,
+                                child: Text(controller.businessLabel(business)),
+                              ),
+                            if (controller.branches.isNotEmpty) const PopupMenuDivider(),
+                            for (final branch in controller.branches)
+                              CheckedPopupMenuItem(
+                                value: branch.id,
+                                enabled: branch.active,
+                                checked: controller.selectedBranchId == branch.id,
+                                child: Text('Branch · ${branch.name}'),
+                              ),
                                   ],
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -622,25 +800,34 @@ class BusinessShell extends StatelessWidget {
                                     Icon(
                                       Icons.circle,
                                       size: tokens.businessStatusDotSize,
-                                      color: controller.canTransact
+                                  color: controller.canTransact && open == true
                                           ? tokens.success
                                           : theme.colorScheme.onSurfaceVariant,
                                     ),
                                     SizedBox(width: tokens.spacing4),
-                                    Text(
-                                      controller.isSample
-                                          ? 'Open for business'
-                                          : switch (controller
-                                                .businessApproval) {
-                                              'approved' => 'Business approved',
-                                              'pending' => 'Under review',
-                                              'rejected' => 'Approval declined',
-                                              _ => 'Business setup incomplete',
-                                            },
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall
-                                          ?.copyWith(color: tokens.success),
+                                    Flexible(
+                                      child: Text(
+                                        controller.isSample
+                                            ? 'Open for business'
+                                            : switch (controller.businessApproval) {
+                                      'approved' => controller.selectedBranch?.active == true
+                                      ? context.businessText(switch (open) {
+                                          true => 'Open for business',
+                                          false => 'Closed',
+                                          null => 'Hours unavailable',
+                                        }) : context.businessText('No branch selected'),
+                                                'pending' => context.businessText('Under review'),
+                                                'rejected' => context.businessText('Approval declined'),
+                                                _ => context.businessText('Business setup incomplete'),
+                                              },
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.labelSmall?.copyWith(
+                                    color: controller.canTransact && open == true
+                                              ? tokens.success
+                                              : theme.colorScheme.onSurfaceVariant,
+                                        ),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -650,7 +837,31 @@ class BusinessShell extends StatelessWidget {
                         ),
                       ],
                     ),
-                    actions: [
+            bottom: !controller.isSample && controller.branches.where((b) => b.active).length > 1
+                ? PreferredSize(
+                    preferredSize: const Size.fromHeight(46),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: DropdownButtonHideUnderline(child: DropdownButton<String>(
+                        isExpanded: true,
+                        value: controller.selectedBranchId,
+                    hint: Text(context.businessText('Select branch')),
+                        items: [
+                          for (final branch in controller.branches)
+                            DropdownMenuItem(value: branch.id, enabled: branch.active,
+                              child: Text(branch.name, overflow: TextOverflow.ellipsis)),
+                        ],
+                        onChanged: controller.busy ? null : (id) async {
+                        if (id == null || id == controller.selectedBranchId) return;
+                        if (!await controller.checkDraft(() => confirmDiscard(context)) ||
+                            !context.mounted || controller.busy) { return; }
+                        await controller.selectBranch(id);
+                          if (context.mounted) context.go('/dashboard');
+                        },
+                      )),
+                    ),
+                  ) : null,
+            actions: [
                       IconButton(
                         tooltip: 'Notifications',
                         onPressed: () => context.go('/notifications'),
@@ -665,34 +876,13 @@ class BusinessShell extends StatelessWidget {
                           ),
                           padding: EdgeInsets.zero,
                         ),
-                        icon: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            const Icon(Icons.notifications_none),
-                            Positioned(
-                              top: -1,
-                              right: -1,
-                              child: Container(
-                                width: tokens.unreadDotSize,
-                                height: tokens.unreadDotSize,
-                                decoration: BoxDecoration(
-                                  color: tokens.unreadDotColor,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.surface,
-                                    width: tokens.borderWidth,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                        icon: controller.isSample
+                            ? const Icon(Icons.notifications_none)
+                            : MerchantBell(key: ValueKey(controller.account?.subject), controller: controller),
                       ),
                       IconButton(
-                        tooltip: 'Profile and settings',
-                        onPressed: () => context.go('/profile'),
+                tooltip: controller.isSample ? 'Profile and settings' : 'Business Management',
+                    onPressed: () => accountPage(controller.isSample ? '/profile' : '/profile?section=business'),
                         style: IconButton.styleFrom(
                           backgroundColor: Theme.of(
                             context,
@@ -704,7 +894,7 @@ class BusinessShell extends StatelessWidget {
                           ),
                           padding: EdgeInsets.zero,
                         ),
-                        icon: const Icon(Icons.settings_outlined),
+                icon: const Icon(Icons.storefront_outlined),
                       ),
                     ],
                   ),
@@ -721,14 +911,14 @@ class BusinessShell extends StatelessWidget {
                         5,
                         (i) => NavigationRailDestination(
                           icon: Icon(icons[i]),
-                          label: Text(labels[i]),
+                          label: Text(context.businessText(labels[i])),
                         ),
                       ),
                     ),
                   Expanded(
                     child: Column(
                       children: [
-                        if (!orderScanner)
+                        if (!orderScanner && controller.isSample)
                           Container(
                             color: brand.withValues(alpha: .06),
                             padding: const EdgeInsets.symmetric(
@@ -739,9 +929,7 @@ class BusinessShell extends StatelessWidget {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    controller.isSample
-                                        ? 'DEMO · Sample data'
-                                        : 'LIVE · Server-authoritative business data',
+                                    'DEMO · Sample data',
                                     style: TextStyle(
                                       color: Theme.of(
                                         context,
@@ -750,7 +938,6 @@ class BusinessShell extends StatelessWidget {
                                     ),
                                   ),
                                 ),
-                                if (controller.isSample)
                                   TextButton(
                                     onPressed: () =>
                                         demoControls(context, controller),
@@ -762,17 +949,46 @@ class BusinessShell extends StatelessWidget {
                               ],
                             ),
                           ),
-                        if (controller.error != null &&
+                      if (controller.refreshFailed)
+                        Material(color: theme.colorScheme.errorContainer,
+                          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Row(children: [
+                              Expanded(child: Semantics(liveRegion: true, child: Text(
+                                context.businessText('Updates paused. Showing saved data.'),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onErrorContainer)))),
+                              TextButton(onPressed: controller.busy ? null : controller.refreshCommerce,
+                                  child: Text(context.businessText('Retry'))),
+                            ]))),
+                      if (controller.error != null &&
                             controller.state != LoadState.error)
                           Padding(
                             padding: const EdgeInsets.all(8),
                             child: Text(
                               controller.error!,
-                              style: const TextStyle(color: amber),
+                          style: TextStyle(color: theme.colorScheme.error),
                             ),
                           ),
                         Expanded(
-                          child: DataGate(controller: controller, child: child),
+                          child: const ['/profile', '/notifications', '/reports', '/staff', '/earnings'].contains(location.split('?').first)
+                              ? child
+                              : DataGate(
+                            controller: controller,
+                            child: !controller.isSample &&
+                                    controller.hasBusinessScope &&
+                                    destinations.contains(location.split('?').first)
+                                ? RefreshIndicator(
+                                  onRefresh: () async {
+                                    if (controller.hasDraft) {
+                                      await controller.refreshCommerce();
+                                    } else {
+                                      await controller.reload();
+                                    }
+                                  },
+                                    child: child,
+                                  )
+                                : child,
+                          ),
                         ),
                       ],
                     ),
@@ -780,7 +996,7 @@ class BusinessShell extends StatelessWidget {
                 ],
               ),
             ),
-            bottomNavigationBar: wide || orderScanner
+            bottomNavigationBar: wide || orderScanner || MediaQuery.viewInsetsOf(context).bottom > 0
                 ? null
                 : NavigationBar(
                     selectedIndex: selected,
@@ -790,12 +1006,13 @@ class BusinessShell extends StatelessWidget {
                       (i) => NavigationDestination(
                         icon: Icon(
                           icons[i],
-                          color: i == selected ? brand : muted,
+                    color: i == selected ? brand : tokens.mutedText,
                         ),
-                        label: labels[i],
+                        label: context.businessText(labels[i]),
                       ),
                     ),
                   ),
+            ),
           );
         },
       );
