@@ -43,6 +43,9 @@ class AccountWorkspace extends StatelessWidget {
         (section == 'venue' && c.canManageBusiness && c.selectedBranchId != null)) {
       return _Editor(controller: c, section: section!, back: back());
     }
+    if (section == 'recovery' && c.isBusinessOwner) {
+      return _Recovery(controller: c, back: back());
+    }
     if (section == 'business') {
       return PageBody(title: 'Business settings', subtitle: c.businessName, children: [
         back(),
@@ -54,6 +57,7 @@ class AccountWorkspace extends StatelessWidget {
           if (c.canManageBusiness && c.selectedBranchId != null)
             link(Icons.storefront_outlined, 'Profile, contact & gallery', '/profile?section=venue'),
           link(Icons.tune, 'Branch operations', '/operations'),
+          if (c.isBusinessOwner) link(Icons.restore, 'Delete or restore branches', '/profile?section=recovery'),
           if (c.isBusinessOwner) link(Icons.people_outline, 'Staff & permissions', '/staff'),
           if (c.canManageBusiness) link(Icons.account_balance_wallet_outlined, 'Earnings', '/earnings'),
           link(Icons.star_border, 'Services', '/services'),
@@ -318,4 +322,76 @@ class _EditorState extends State<_Editor> {
       ],
     ]);
   }
+}
+
+class _Recovery extends StatefulWidget {
+  const _Recovery({required this.controller, required this.back});
+  final BusinessController controller;
+  final Widget back;
+  @override
+  State<_Recovery> createState() => _RecoveryState();
+}
+
+class _RecoveryState extends State<_Recovery> {
+  BusinessController get c => widget.controller;
+  late final business = c.businessId;
+  late Future<List<DataRowMap>> deleted = fetch();
+
+  Future<List<DataRowMap>> fetch() async {
+    final data = await merchantApi(c).get(['businesses', business, 'deleted-branches']);
+    if (data is! List || data.any((item) => item is! DataRowMap)) {
+      throw const FormatException();
+    }
+    return data.cast<DataRowMap>();
+  }
+
+  Future<void> confirm(String id, String name, bool restore) async {
+    final action = restore ? 'Restore' : 'Delete';
+    final yes = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+      title: Text('$action $name?'),
+      content: Text(restore
+        ? 'Staff access must be granted again. The branch may need location approval.'
+        : 'Customers and staff will lose access immediately. You can restore this branch for 30 days.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(action)),
+      ],
+    ));
+    if (!mounted || yes != true || business != c.businessId || !c.isBusinessOwner) return;
+    final ok = await c.changeBranchArchive(id, restore: restore);
+    if (!mounted || business != c.businessId) return;
+    setState(() => deleted = fetch());
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok
+      ? (restore ? 'Branch restored' : 'Branch deleted')
+      : c.error ?? 'Could not confirm the branch change.')));
+  }
+
+  @override
+  Widget build(BuildContext context) => PageBody(
+    title: 'Branch management', subtitle: c.businessName, children: [
+      widget.back,
+      for (final branch in c.branches)
+        Panel(padding: EdgeInsets.zero, child: ListTile(
+          title: Text(branch.name),
+          subtitle: branch.isDefault ? const Text('Default branch') : null,
+          trailing: branch.isDefault || c.branches.length == 1 ? null :
+            IconButton(tooltip: 'Delete branch', icon: const Icon(Icons.delete_outline),
+              onPressed: c.busy ? null : () => confirm(branch.id, branch.name, false)),
+        )),
+      const Text('Recently deleted'),
+      FutureBuilder<List<DataRowMap>>(future: deleted, builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return OutlinedButton(onPressed: () => setState(() => deleted = fetch()),
+            child: const Text('Retry'));
+        }
+        if (!snapshot.hasData) return const LinearProgressIndicator();
+        if (snapshot.data!.isEmpty) return const Text('No branches to restore.');
+        return Column(children: [for (final row in snapshot.data!)
+          ListTile(title: Text('${row['name']}'),
+            subtitle: Text("Restore by ${DateTime.tryParse('${row['restore_until']}')?.toLocal().toString().substring(0, 16) ?? '—'}"),
+            trailing: IconButton(tooltip: 'Restore branch', icon: const Icon(Icons.restore),
+              onPressed: c.busy ? null : () => confirm(row['id'], row['name'], true))),
+        ]);
+      }),
+    ]);
 }

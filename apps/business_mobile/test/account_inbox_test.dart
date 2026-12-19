@@ -32,6 +32,35 @@ Widget app(Widget child) => MaterialApp(theme: businessTheme(darkMode: true),
   home: Scaffold(body: child));
 
 void main() {
+  test('staff cannot restore and owners cannot delete the default branch', () async {
+    final c = merchant(MockClient((request) async => fail('Unexpected network request')));
+    c.branches = const [
+      MerchantBranch(id: 'main', businessId: 'business', name: 'Default',
+        timezone: 'Africa/Lagos', active: true, isDefault: true),
+      MerchantBranch(id: 'other', businessId: 'business', name: 'Other',
+        timezone: 'Africa/Lagos', active: true),
+    ];
+    expect(await c.changeBranchArchive('main', restore: false), isFalse);
+    final staff = merchant(MockClient((request) async => fail('Unexpected network request')), role: 'staff');
+    expect(await staff.changeBranchArchive('other', restore: true), isFalse);
+  });
+
+  testWidgets('owner can review deleted branches and cancel recovery', (tester) async {
+    final paths = <String>[];
+    final c = merchant(MockClient((request) async {
+      paths.add(request.url.path);
+      return http.Response('[{"id":"old","name":"Ikeja","restore_until":"2027-01-14T12:00:00Z"}]', 200);
+    }));
+    await tester.pumpWidget(app(AccountWorkspace(controller: c, section: 'recovery')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Restore branch'));
+    await tester.pumpAndSettle();
+    expect(find.text('Restore Ikeja?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(paths, ['/api/v1/businesses/business/deleted-branches']);
+  });
+
   testWidgets('inbox loads once, filters, paginates and confirms read receipts', (tester) async {
     const path = '/api/v1/business/onboarding/account/notifications';
     var reads = 0;
@@ -100,8 +129,9 @@ void main() {
 
   testWidgets('badge refreshes after a receipt and hides zero', (tester) async {
     var value = 101;
+    final paths = <String>[];
     final c = merchant(MockClient((request) async {
-      expect(request.url.path.endsWith('/notifications/unread-count'), isTrue);
+      paths.add(request.url.path);
       return http.Response(jsonEncode({'data': {'unread': value}}), 200);
     }));
     await tester.pumpWidget(app(MerchantBell(controller: c)));
@@ -110,7 +140,9 @@ void main() {
     value = 0;
     c.inboxRevision.value++;
     await tester.pumpAndSettle();
+    expect(paths, List.filled(2, '/api/v1/business/onboarding/account/notifications/unread-count'));
     expect(find.text('99+'), findsNothing);
+    expect(find.text('0'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

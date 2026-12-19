@@ -193,6 +193,7 @@ class BusinessApiClient {
 
 class MerchantBranch {
   const MerchantBranch({
+    this.isDefault = false,
     required this.id,
     required this.businessId,
     required this.name,
@@ -208,6 +209,7 @@ class MerchantBranch {
   final bool active;
   final String timezone;
   final String? address;
+  final bool isDefault;
   final String? contactEmail;
 
   factory MerchantBranch.fromJson(Map<String, dynamic> json) => MerchantBranch(
@@ -218,6 +220,7 @@ class MerchantBranch {
     timezone: _string(json, 'timezone'),
     address: _optionalString(json, 'address'),
     contactEmail: _optionalString(json, 'contact_email'),
+    isDefault: json['is_default'] == true,
   );
 }
 

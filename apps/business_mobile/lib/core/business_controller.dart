@@ -612,6 +612,33 @@ class BusinessController extends ChangeNotifier {
     });
   }
 
+  Future<bool> changeBranchArchive(String branch, {required bool restore}) {
+    final live = repository;
+    if (!isBusinessOwner || live is! BusinessApiRepository || busy ||
+        (!restore && (branches.length < 2 || !branches.any((b) =>
+            b.businessId == businessId && b.id == branch && !b.isDefault)))) {
+      return Future.value(false);
+    }
+    final scope = businessId;
+    final epoch = _generation;
+    return _liveMutation(() async {
+      final result = await live.api.post(
+        ['businesses', scope, 'branches', branch, restore ? 'restore' : 'archive'],
+        restore ? <String, Object?>{} : {'confirmed': true},
+      );
+      if (result is! Map || (restore ? result['id'] != branch : result['archived'] != true)) {
+        throw const BusinessApiFailure(502, 'Could not confirm the branch change.');
+      }
+      if (_disposed || epoch != _generation || scope != businessId) return null;
+      final updated = await live.loadBranches(scope);
+      if (_disposed || epoch != _generation || scope != businessId) return null;
+      branches = updated;
+      selectedBranchId = live.selectedBranchId;
+      if (!restore) data = BusinessSnapshot.empty;
+      return null;
+    });
+  }
+
   Future<bool> updateBranch(Map<String, Object?> input, {String? target}) async {
     final branchId = target ?? selectedBranchId;
     if (repository is! BusinessApiRepository || !canManageBusiness || branchId == null ||
