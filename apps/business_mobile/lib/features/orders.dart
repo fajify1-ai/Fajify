@@ -528,6 +528,7 @@ void _showOrderDetails(
   required BusinessController controller,
   required MerchantOrder order,
 }) {
+  final scope = (controller.account?.subject, controller.businessId, controller.selectedBranchId);
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -548,15 +549,22 @@ void _showOrderDetails(
           constraints: BoxConstraints(maxHeight: constraints.maxHeight),
           child: AnimatedBuilder(
             animation: controller,
-            builder: (context, _) => _OrderDetailsPanel(
+          builder: (context, _) {
+            final current = controller.data.orders
+                .where((candidate) => candidate.id == order.id).firstOrNull;
+            if (!controller.isSample && (current == null ||
+                scope != (controller.account?.subject, controller.businessId, controller.selectedBranchId))) {
+              return const SafeArea(child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Order unavailable'),
+              ));
+            }
+            return _OrderDetailsPanel(
               controller: controller,
-              order:
-                  controller.data.orders
-                      .where((candidate) => candidate.id == order.id)
-                      .firstOrNull ??
-                  order,
+              order: current ?? order,
               isSheet: true,
-            ),
+            );
+          },
           ),
         ),
       ),
@@ -751,7 +759,11 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
     if (!widget.isSheet) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [details, if (!terminal) _orderActions(liveApi)],
+        children: [
+          details,
+          if (!terminal)
+            _confirmingCancellation ? _sheetActionArea(liveApi) : _orderActions(liveApi),
+        ],
       );
     }
 

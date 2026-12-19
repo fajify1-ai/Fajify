@@ -51,6 +51,7 @@ class ReservationsPage extends StatefulWidget {
 
 class _ReservationsPageState extends State<ReservationsPage> {
   bool expanded = false;
+  String statusFilter = 'All';
 
   void moveMonth(int delta) {
     final c = widget.controller;
@@ -79,7 +80,9 @@ class _ReservationsPageState extends State<ReservationsPage> {
     final reserved = c.isSample
         ? guests
         : capacitySlots.fold(0, (sum, slot) => sum + slot.reserved);
+    final visibleStatus = widget.pendingOnly || c.isSample ? 'All' : statusFilter;
     final filtered = c.data.reservations
+        .where((r) => visibleStatus == 'All' || r.statusLabel == visibleStatus)
         .where(
           (r) =>
               !widget.pendingOnly ||
@@ -357,6 +360,24 @@ class _ReservationsPageState extends State<ReservationsPage> {
             ),
           ),
         ] else ...[
+          if (!widget.pendingOnly && !c.isSample)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                for (final label in {'All', 'Confirmed', 'Checked in', 'Missed Order',
+                    'Completed', 'Cancelled', ...c.data.reservations.map((r) => r.statusLabel)})
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      showCheckmark: false,
+                      label: Text('${context.businessText(label)} ${label == 'All' ? c.data.reservations.length : c.data.reservations.where((r) => r.statusLabel == label).length}'),
+                      selected: statusFilter == label,
+                      onSelected: (_) => setState(() => statusFilter = label),
+                    ),
+                  ),
+              ]),
+            )
+          else
           Text(
             widget.pendingOnly
                 ? (c.isSample

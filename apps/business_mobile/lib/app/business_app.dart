@@ -457,13 +457,32 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
       unawaited(_restoreLanguage());
     }
       unawaited(controller.restoreSession());
+      _watchCommerce();
     }
   }
 
-  @override
+  Timer? _commerceTimer;
+
+  void _refreshCommerce() {
+    final path = router.routeInformationProvider.value.uri.path;
+    if (const {'/dashboard', '/orders', '/reservations', '/menu'}.contains(path)) {
+      unawaited(controller.refreshCommerce());
+    }
+  }
+
+  void _watchCommerce() {
+    _commerceTimer?.cancel();
+    if (!controller.isSample) {
+      _commerceTimer = Timer.periodic(const Duration(seconds: 30), (_) => _refreshCommerce());
+    }
+  }
+
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _commerceTimer?.cancel();
     if (state == AppLifecycleState.resumed && widget.config.problem == null) {
+      _watchCommerce();
       unawaited(controller.revalidateBusinessAccess(force: true).then((valid) async {
+        if (mounted && valid) _refreshCommerce();
         final subject = controller.account?.subject;
         if (mounted && valid && subject != null) await controller.push?.resume(subject);
       }));
@@ -512,6 +531,7 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _commerceTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     if (widget.config.problem == null) {
       router.dispose();

@@ -466,15 +466,35 @@ class BusinessController extends ChangeNotifier {
     return repository.load(id);
   }
 
-  Future<void> reload() async {
+  bool _refreshing = false;
+
+  Future<void> refreshCommerce() async {
+    if (_disposed || _refreshing || busy || isSample || !canTransact ||
+        selectedBranchId == null || session != SessionStatus.merchant ||
+        !hasBusinessScope || (state != LoadState.data && state != LoadState.empty)) {
+      return;
+    }
+    _refreshing = true;
+    try {
+      await _reload(background: true);
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  Future<void> reload() => _reload(background: false);
+
+  Future<void> _reload({required bool background}) async {
     if (busy || session != SessionStatus.merchant || !hasBusinessScope) {
       return;
     }
     final generation = ++_generation;
     final id = businessId;
-    state = LoadState.loading;
-    error = null;
-    _emit();
+    if (!background) {
+      state = LoadState.loading;
+      error = null;
+      _emit();
+    }
     try {
       final snapshot = await _loadWorkspace(id);
       if (_disposed || generation != _generation || id != businessId) return;
@@ -491,6 +511,10 @@ class BusinessController extends ChangeNotifier {
           : LoadState.data;
     } on Exception catch (exception) {
       if (_disposed || generation != _generation) return;
+      if (background && !(exception is BusinessApiFailure &&
+          (exception.statusCode == 401 || exception.statusCode == 403))) {
+        return;
+      }
       data = BusinessSnapshot.empty;
       state = LoadState.error;
       await _handleRepositoryFailure(exception);
@@ -505,7 +529,7 @@ class BusinessController extends ChangeNotifier {
         state == LoadState.loading) {
       return false;
     }
-    final generation = _generation;
+    final generation = ++_generation;
     final id = businessId;
     busy = true;
     error = null;
@@ -872,7 +896,7 @@ class BusinessController extends ChangeNotifier {
         !hasBusinessScope) {
       return false;
     }
-    final generation = _generation;
+    final generation = ++_generation;
     final id = businessId;
     busy = true;
     error = null;

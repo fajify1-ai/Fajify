@@ -1,3 +1,4 @@
+import 'package:faji_business/core/models.dart' show LoadState;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:faji_business/core/business_push.dart';
@@ -42,6 +43,40 @@ Widget app(Widget child) => MaterialApp(theme: businessTheme(darkMode: true),
   home: Scaffold(body: child));
 
 void main() {
+  test('foreground refresh picks up customer orders without clearing active content', () async {
+    var received = false;
+    var offline = false;
+    final c = merchant(MockClient((request) async {
+      expect(request.method, 'GET');
+      if (offline) return http.Response('{}', 503);
+      if (received && request.url.path.endsWith('/orders')) {
+        return http.Response(jsonEncode([{
+          'id': 'incoming',
+          'customer_subject': 'customer',
+          'status': 'placed',
+          'currency': 'NGN',
+          'total_minor': 150000,
+          'created_at': '2026-08-30T17:15:00Z',
+        }]), 200);
+      }
+      return http.Response('[]', 200);
+    }), role: 'staff')
+      ..account = const BusinessIdentity(
+        subject: 'user', roles: {'merchant'}, businessMemberships: {'business'},
+        membershipRoles: {'business': 'staff'}, membershipStatuses: {'business': 'approved'},
+      );
+    await c.reload();
+    expect(c.state, LoadState.empty);
+    final states = <LoadState>[];
+    c.addListener(() => states.add(c.state));
+    received = true;
+    await c.refreshCommerce();
+    expect(c.data.orders.single.id, 'incoming');
+    offline = true;
+    await c.refreshCommerce();
+    expect(c.data.orders.single.id, 'incoming');
+    expect(states, [LoadState.data]);
+  });
   test('business cards and secondary text interpolate between themes', () {
     final dark = businessTheme(darkMode:true);
     final light = businessTheme();
