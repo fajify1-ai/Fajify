@@ -1,3 +1,4 @@
+import 'package:faji_business/shared/business_language.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +33,25 @@ Widget app(Widget child) => MaterialApp(theme: businessTheme(darkMode: true),
   home: Scaffold(body: child));
 
 void main() {
+  testWidgets('changing account language keeps the session and updates labels', (tester) async {
+    final c = merchant(MockClient((_) async => fail('Unexpected network request')));
+    var code = 'en';
+    await tester.pumpWidget(app(StatefulBuilder(builder: (_, update) =>
+        BusinessLanguage(code: code, choose: (value) => update(() => code = value),
+            child: AccountWorkspace(controller: c)))));
+    final selector = find.byType(DropdownButton<String>);
+    await tester.ensureVisible(selector);
+    await tester.pumpAndSettle();
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hausa').last);
+    await tester.pumpAndSettle();
+    expect(code, 'ha');
+    expect(find.text('Harshe'), findsOneWidget);
+    expect(find.text('Fita'), findsOneWidget);
+    expect(c.selectedBranchId, 'branch');
+  });
+
   test('staff cannot restore and owners cannot delete the default branch', () async {
     final c = merchant(MockClient((request) async => fail('Unexpected network request')));
     c.branches = const [

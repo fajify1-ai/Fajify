@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 import '../core/business_controller.dart';
 import '../core/models.dart';
@@ -15,8 +16,8 @@ class _FormCard extends StatelessWidget {
     child: ExpansionTile(
       key: PageStorageKey(title),
       maintainState: true,
-      title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
-      subtitle: subtitle == null ? null : Text(subtitle!, style: const TextStyle(fontSize: 14)),
+      title: Text(context.businessText(title), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+      subtitle: subtitle == null ? null : Text(context.businessText(subtitle!), style: const TextStyle(fontSize: 14)),
       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
       children: [for (final child in children) Padding(
@@ -74,7 +75,7 @@ class _WalkInFormState extends State<WalkInForm> {
       TextField(
         controller: name, enabled: !c.busy, maxLength: 100,
         onChanged: (_) => request = null,
-        decoration: const InputDecoration(labelText: 'Customer name (optional)', counterText: ''),
+        decoration: InputDecoration(labelText: context.businessText('Customer name (optional)'), counterText: ''),
       ),
       if (products.isEmpty) const Text('No published products available.'),
       for (final id in quantities.keys)
@@ -103,7 +104,7 @@ class _WalkInFormState extends State<WalkInForm> {
       if (products.isNotEmpty)
         DropdownButton<String>(
           isExpanded: true,
-          hint: const Text('Add item'),
+          hint: Text(context.businessText('Add item')),
           items: [for (final p in products.values)
             if (!quantities.containsKey(p.id) && (currency == null || p.currency == currency))
               DropdownMenuItem(value: p.id, child: Text('${p.name} · ${money(p.amount, currency: p.currency)}',
@@ -113,11 +114,11 @@ class _WalkInFormState extends State<WalkInForm> {
             if (id != null) setState(() { request = null; quantities[id] = 1; });
           },
         ),
-      Text('Order total  ${money(total, currency: currency ?? 'NGN')}'),
+      Text('${context.businessText('Order total')}  ${money(total, currency: currency ?? 'NGN')}'),
       if (error != null) Text(error!, style: const TextStyle(color: amber)),
       FilledButton(
         onPressed: c.busy || selected.isEmpty || selected.length != quantities.length ? null : submit,
-        child: const Text('Add order'),
+        child: Text(context.businessText('Add order')),
       ),
     ]);
   }
@@ -179,12 +180,12 @@ class _CalendarFormState extends State<CalendarForm> {
     enabled: !widget.controller.busy,
     keyboardType: key == 'name' ? TextInputType.text :
         TextInputType.numberWithOptions(decimal: key.endsWith('Minor')),
-    decoration: InputDecoration(labelText: label, filled: true,
+    decoration: InputDecoration(labelText: context.businessText(label), filled: true,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
   );
 
   Widget pair(Widget left, Widget right) => LayoutBuilder(builder: (_, box) =>
-    box.maxWidth < 295 ? Column(children: [left, const SizedBox(height: 12), right]) :
+    box.maxWidth < 295 || (BusinessLanguage.of(context)?.code ?? 'en') != 'en' ? Column(children: [left, const SizedBox(height: 12), right]) :
       Row(children: [Expanded(child: left), const SizedBox(width: 12), Expanded(child: right)]));
 
   Widget time(bool opening) {
@@ -204,7 +205,7 @@ class _CalendarFormState extends State<CalendarForm> {
         });
       },
       child: InputDecorator(
-        decoration: InputDecoration(labelText: opening ? 'First seating' : 'Closing time',
+        decoration: InputDecoration(labelText: context.businessText(opening ? 'First seating' : 'Closing time'),
           suffixIcon: const Icon(Icons.expand_more)),
         child: Text(value.format(context)),
       ),
@@ -226,17 +227,17 @@ class _CalendarFormState extends State<CalendarForm> {
         title: Text(date),
         content: TextFormField(initialValue: price,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: 'Fee per guest (₦)'),
+          decoration: InputDecoration(labelText: context.businessText('Fee per guest (₦)')),
           onChanged: (value) => update(() => price = value)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.businessText('Cancel'))),
           TextButton(onPressed: () => Navigator.pop(dialog, <String, dynamic>{
             'date': date, 'closed': true,
-          }), child: const Text('Close all day')),
+          }), child: Text(context.businessText('Close all day'))),
           FilledButton(onPressed: parsePrice(price) == null ? null :
             () => Navigator.pop(dialog, <String, dynamic>{
               ...?prior, 'date': date, 'closed': false, 'priceMinor': parsePrice(price),
-            }), child: const Text('Set fee')),
+            }), child: Text(context.businessText('Set fee'))),
         ],
       )));
     if (mounted && result != null) setState(() => dates[date] = result);
@@ -292,15 +293,15 @@ class _CalendarFormState extends State<CalendarForm> {
     final busy = widget.controller.busy;
     return _FormCard('Reservation setup', [
       const Divider(),
-      const Text('Seating & capacity'),
+      Text(context.businessText('Seating & capacity')),
       field('name', 'Reservation name'),
       pair(field('maxParty', 'Guests per seating'), field('minParty', 'Min. guests per booking')),
       field('capacity', 'Venue capacity (guests)'),
       const Divider(),
-      const Text('Fees per guest'),
+      Text(context.businessText('Fees per guest')),
       pair(field('priceMinor', 'Weekday (₦)'), field('weekendMinor', 'Weekend (₦)')),
       const Divider(),
-      const Text('Booking schedule'),
+      Text(context.businessText('Booking schedule')),
       pair(time(true), time(false)),
       pair(field('duration', 'Minutes per seat'), field('advanceDays', 'Book ahead (days)')),
       for (final date in (dates.keys.toList()..sort()))
@@ -311,9 +312,9 @@ class _CalendarFormState extends State<CalendarForm> {
           trailing: IconButton(tooltip: 'Remove date', icon: const Icon(Icons.close),
             onPressed: busy ? null : () => setState(() => dates.remove(date)))),
       TextButton.icon(onPressed: busy ? null : special, icon: const Icon(Icons.add),
-        label: const Text('Special dates & closures')),
+        label: Text(context.businessText('Special dates & closures'))),
       if (error != null) Text(error!, style: const TextStyle(color: amber)),
-      FilledButton(onPressed: busy ? null : save, child: const Text('Save changes')),
+      FilledButton(onPressed: busy ? null : save, child: Text(context.businessText('Save changes'))),
     ], subtitle: 'Manage seating, pricing and booking times');
   }
 }

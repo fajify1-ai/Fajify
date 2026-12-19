@@ -159,7 +159,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                   ],
                 ),
                 Text(
-                  'Tap a day to see reservations',
+                  context.businessText('Tap a day to see reservations'),
                   style: theme.textTheme.bodySmall,
                 ),
                 SizedBox(height: tokens.spacing12),
@@ -414,13 +414,13 @@ class _ScanGuestQrCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Scan Guest QR — Check-in',
+                      context.businessText('Scan Guest QR — Check-in'),
                       style: theme.textTheme.titleSmall?.copyWith(
                         color: theme.colorScheme.primary,
                       ),
                     ),
                     Text(
-                      'Verify ticket before entry',
+                      context.businessText('Verify ticket before entry'),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.primary,
                       ),
@@ -586,7 +586,7 @@ class _CapacityStatTile extends StatelessWidget {
             ),
           ),
           SizedBox(height: tokens.spacing2),
-          Text(label, style: theme.textTheme.bodySmall),
+          Text(context.businessText(label), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
         ],
       ),
     );
@@ -638,7 +638,7 @@ class ReservationDetailPage extends StatelessWidget {
               Text(r.scheduleKnown ? '${dateLabel(r.date)} · ${r.time}' : r.time),
               Text('${r.party} guests'),
                 if (!controller.isSample) ...[
-                  if (r.rescheduled) const Text('Rescheduled'),
+                  if (r.rescheduled) Text(context.businessText('Rescheduled')),
               if (r.arrival(DateTime.now()) case final arrival?) Text(arrival),
                   if (r.checkedInAt case final checkedAt?)
                     Text('Checked in at ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(lagosClock(checkedAt)))}'),

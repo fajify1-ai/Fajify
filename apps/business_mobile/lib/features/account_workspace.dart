@@ -189,7 +189,7 @@ class _EditorState extends State<_Editor> {
     child: TextField(
       controller: fields.putIfAbsent(key, () => TextEditingController(text: data?[key]?.toString() ?? '')),
       enabled: !busy, maxLength: max, maxLines: lines,
-      decoration: InputDecoration(labelText: label, counterText: '', filled: true,
+      decoration: InputDecoration(labelText: context.businessText(label), counterText: '', filled: true,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
     ),
   );
@@ -207,10 +207,10 @@ class _EditorState extends State<_Editor> {
     final file = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (file == null || !current || !mounted) return;
     final yes = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
-      title: const Text('Submit government ID?'), content: Text(file.name),
+      title: Text(context.businessText('Submit government ID?')), content: Text(file.name),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Submit')),
+        TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.businessText('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.businessText('Submit'))),
       ]));
     if (!current || yes != true) return;
     final body = await verificationImage(file);
@@ -253,9 +253,9 @@ class _EditorState extends State<_Editor> {
     var value = '';
     if (remove) {
       final yes = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
-        title: const Text('Remove this photo?'), actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Remove')),
+        title: Text(context.businessText('Remove this photo?')), actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.businessText('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.businessText('Remove'))),
         ]));
       if (yes != true) return;
     } else {
@@ -272,7 +272,7 @@ class _EditorState extends State<_Editor> {
   }
 
   Widget button(String title, Future<void> Function() action) => FilledButton(
-    onPressed: busy ? null : () => run(action, save: true), child: Text(title));
+    onPressed: busy ? null : () => run(action, save: true), child: Text(context.businessText(title)));
 
   Widget gallery(String slot, String title) {
     final value = data?['brand_images']?[slot];
@@ -302,7 +302,7 @@ class _EditorState extends State<_Editor> {
       if (busy) const LinearProgressIndicator(),
       if (error != null) Text(error!, style: const TextStyle(color: amber)),
       if (info == null && !busy)
-        OutlinedButton(onPressed: () => run(load), child: const Text('Retry')),
+        OutlinedButton(onPressed: () => run(load), child: Text(context.businessText('Retry'))),
       if (info != null && section == 'personal') ...[
         Text(info['email']?.toString() ?? ''),
         field('name', 'Full name', 100),
@@ -315,8 +315,8 @@ class _EditorState extends State<_Editor> {
           for (final document in info['documents'] as List)
             ListTile(leading: const Icon(Icons.description_outlined), title: Text('${document['name']}')),
         if (['unverified', 'rejected'].contains(info['status']))
-          FilledButton(onPressed: busy ? null : () => run(uploadId), child: const Text('Upload government ID')),
-        OutlinedButton(onPressed: busy ? null : () => run(load), child: const Text('Refresh')),
+          FilledButton(onPressed: busy ? null : () => run(uploadId), child: Text(context.businessText('Upload government ID'))),
+        OutlinedButton(onPressed: busy ? null : () => run(load), child: Text(context.businessText('Refresh'))),
       ],
       if (info != null && section == 'venue') ...[
         Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -370,7 +370,7 @@ class _RecoveryState extends State<_Recovery> {
         ? 'Staff access must be granted again. The branch may need location approval.'
         : 'Customers and staff will lose access immediately. You can restore this branch for 30 days.'),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.businessText('Cancel'))),
         FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(action)),
       ],
     ));
@@ -390,16 +390,16 @@ class _RecoveryState extends State<_Recovery> {
       for (final branch in c.branches)
         Panel(padding: EdgeInsets.zero, child: ListTile(
           title: Text(branch.name),
-          subtitle: branch.isDefault ? const Text('Default branch') : null,
+          subtitle: branch.isDefault ? Text(context.businessText('Default branch')) : null,
           trailing: branch.isDefault || c.branches.length == 1 ? null :
             IconButton(tooltip: 'Delete branch', icon: const Icon(Icons.delete_outline),
               onPressed: c.busy ? null : () => confirm(branch.id, branch.name, false)),
         )),
-      const Text('Recently deleted'),
+      Text(context.businessText('Recently deleted')),
       FutureBuilder<List<DataRowMap>>(future: deleted, builder: (context, snapshot) {
         if (snapshot.hasError) {
           return OutlinedButton(onPressed: () => setState(() => deleted = fetch()),
-            child: const Text('Retry'));
+            child: Text(context.businessText('Retry')));
         }
         if (!snapshot.hasData) return const LinearProgressIndicator();
         if (snapshot.data!.isEmpty) return const Text('No branches to restore.');
