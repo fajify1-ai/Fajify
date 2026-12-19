@@ -31,7 +31,7 @@ async function authorize(account:Account,fingerprint:string,verify=false) {
   aud:url,iat:now,exp:now+3600,
  });
  const assertion=body+'.'+createSign('RSA-SHA256').update(body).sign(account.private_key,'base64url');
- const response=await fetch(url,{method:'POST',signal:AbortSignal.timeout(8000),
+ const response=await fetch(url,{method:'POST',signal:AbortSignal.timeout(verify?3800:8000),
   body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion})});
  if(!response.ok)throw Error('FCM authorization failed');
  const data=await response.json() as {access_token:string;expires_in:number};
@@ -60,7 +60,7 @@ export async function sendNotice(account:Account,token:string,installation:strin
 export async function verifyProvider(account:Account){
  const token=await authorize(account,'',true);
  const response=await fetch('https://fcm.googleapis.com/v1/projects/'+account.project_id+'/messages:send',{
-  method:'POST',signal:AbortSignal.timeout(6000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+  method:'POST',signal:AbortSignal.timeout(3800),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
   body:JSON.stringify({validate_only:true,message:{topic:'fajify-config-check',data:{kind:'configuration'}}}),
  });
  if(!response.ok)throw Error('Firebase permission check failed');

@@ -50,6 +50,21 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
   if(raw.length>(privateDocument?7_200_000:2_000_000))throw Error('Response too large');
   if(!upstream.ok){
    let message=upstream.status===401?'Sign in to continue.':upstream.status===403?'Your account does not have permission for this operation.':upstream.status===409?'This item changed or is no longer available. Refresh and try again.':upstream.status===429?'Too many requests. Please try again later.':'The request could not be completed. Check your details and try again.';
+   if(path==='admin/settings/firebase'&&upstream.status===400){
+    const safe=[
+     'Select a valid Firebase service account JSON file.',
+     'Select google-services.json for dev.faji.faji_business.',
+     'Select both Firebase JSON files.',
+     'Both files must belong to the same Firebase project.',
+     'Project changes require migrating registered devices.',
+     'Firebase check failed. Check the service account, Cloud Messaging API and sender permissions.',
+    ];
+    try{
+     const result=JSON.parse(raw);
+     const detail=result?.error?.message??result?.message;
+     if(safe.includes(detail))message=detail;
+    }catch{/* Never reflect uploaded data. */}
+   }
    if(upstream.status===409&&path.endsWith('/pickup'))message='Invalid or expired code, or this order is no longer ready. Refresh and check the customer’s latest code.';
    if(upstream.status===404&&path.endsWith('/pickup-code'))message='This order is no longer ready for pickup. Refresh your orders.';
    if(upstream.status===429&&(path==='mapping/web-load'||path==='business/onboarding/location-search'))message='The monthly mapping allowance has been reached.';

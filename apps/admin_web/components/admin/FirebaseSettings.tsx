@@ -33,7 +33,9 @@ export default function FirebaseSettings(){
   try{
    const android=await file(data,'android',65536);
    const service=await file(data,'service',16384);
-   const next=await adminRequest<Status>(path,{revision:status.revision,enabled:data.has('enabled'),android,service});
+   const payload={revision:status.revision,enabled:data.has('enabled'),android,service};
+   if(new TextEncoder().encode(JSON.stringify(payload)).length>65536)throw new Error('The combined configuration exceeds the 64 KB upload limit.');
+   const next=await adminRequest<Status>(path,payload);
    form.reset();setStatus(next);
    setMessage(next.enabled?'Firebase sender verified. Push notifications are enabled.':'Saved. Push notifications are off.');
   }catch(err){

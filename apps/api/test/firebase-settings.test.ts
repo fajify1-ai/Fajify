@@ -48,4 +48,7 @@ test('settings encrypt uploaded secrets, dry-run before enabling and retain old 
  assert.equal(disabled.enabled,false);
  assert.equal(disabled.configured,true);
  assert.equal(checks,1);
+ const bytes=row!.encrypted_config;
+ bytes[bytes.length-1]^=1;
+ await assert.rejects(controller.read());
 });
