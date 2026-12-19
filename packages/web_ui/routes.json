@@ -1128,5 +1128,10 @@
     "path": "admin/directory/businesses/{id}/activity",
     "method": "GET",
     "audience": "admin"
+  },
+  {
+    "path": "admin/operations/attention",
+    "method": "GET",
+    "audience": "admin"
   }
 ]

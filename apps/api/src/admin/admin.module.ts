@@ -5,6 +5,7 @@ import {CustomerSupportNotificationsController,SupportNoticeEmptyBodyGuard} from
 import {CustomerBookingRideController,BookingRideEmptyBodyGuard} from './customer-booking-ride.controller';
 import {CustomerBookingRideService} from './customer-booking-ride.service';
 import {CustomerSupportNotificationsService} from './customer-support-notifications.service';
+import {AdminAttentionController} from './admin-attention.controller';
 import {AdminOperationsController} from './admin.controller';
 import {AcceptAdminInvitationController} from './admin-invitations.controller';
 import {AdminInvitationsService} from './admin-invitations.service';
@@ -32,7 +33,7 @@ import {WebCompletionModule} from '../web-completion/module';
 
 @Module({
  imports:[IdentityModule,CustomerModule,WebCompletionModule],
- controllers:[CustomerSupportNotificationsController,CustomerBookingRideController,AdminOperationsController,AdminAccessController,AcceptAdminInvitationController,CompleteStaffPasswordResetController,AdminGovernanceController,AdminSupportController,AdminIncidentController,AdminKycController,AdminInsightsController,AdminDirectoryController,WaitlistController,AdminWaitlistController],
+ controllers:[CustomerSupportNotificationsController,CustomerBookingRideController,AdminOperationsController,AdminAttentionController,AdminAccessController,AcceptAdminInvitationController,CompleteStaffPasswordResetController,AdminGovernanceController,AdminSupportController,AdminIncidentController,AdminKycController,AdminInsightsController,AdminDirectoryController,WaitlistController,AdminWaitlistController],
  providers:[CustomerBookingRideService,BookingRideEmptyBodyGuard,CustomerSupportNotificationsService,SupportNoticeEmptyBodyGuard,WaitlistService,AdminReadAuditGuard,AdminEmptyBodyGuard,AdminScopeGuard,AdminOperationsService,AdminAccessService,AdminInvitationsService,AdminStaffPasswordsService,PlatformAdminOwnerGuard,AdminCommandService,AdminGovernanceService,AdminSupportService,
   AdminIncidentService,AdminInsightsService,AdminDirectoryService,AdminMonitorService]
 })

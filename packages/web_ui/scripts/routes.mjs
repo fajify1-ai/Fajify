@@ -27,6 +27,7 @@ const adminRoutes=new Set([
  'GET /api/v1/admin/finance/simulations',
  'POST /api/v1/admin/finance/payments/{id}/simulation',
  'GET /api/v1/admin/operations/overview',
+ 'GET /api/v1/admin/operations/attention',
  'GET /api/v1/admin/operations/audit',
  'GET /api/v1/admin/access/manager',
  'GET /api/v1/admin/access/admins',

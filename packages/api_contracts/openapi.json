@@ -12802,6 +12802,35 @@
           "admin-directory"
         ]
       }
+    },
+    "/api/v1/admin/operations/attention": {
+      "get": {
+        "operationId": "AdminAttentionController_attention_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminAttentionQueueView"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-operations"
+        ]
+      }
     }
   },
   "info": {
@@ -19954,6 +19983,38 @@
         "required": [
           "items",
           "nextOffset"
+        ]
+      },
+      "AdminAttentionQueueView": {
+        "type": "object",
+        "properties": {
+          "queue": {
+            "type": "string",
+            "enum": [
+              "business_approvals",
+              "account_kyc",
+              "location_reviews",
+              "support_cases",
+              "incidents"
+            ]
+          },
+          "count": {
+            "type": "number"
+          },
+          "oldestAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "urgentCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "queue",
+          "count",
+          "oldestAt",
+          "urgentCount"
         ]
       }
     }

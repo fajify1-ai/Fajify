@@ -1,4 +1,13 @@
-export type AdminView='overview'|'applications'|'account-kyc'|'payments'|'waitlist'|'business-waitlist'|'reviews'|'restrictions'|'support'|'incidents'|'monitoring'|'customers'|'businesses'|'rides'|'reports'|'audit'|'integrations'|'access'|'settings';
+export const adminViews=[
+ 'overview','applications','account-kyc','locations','payments','waitlist','business-waitlist','reviews','restrictions',
+ 'support','incidents','monitoring','customers','businesses','rides','reports','audit','integrations','access','settings'
+] as const;
+
+export type AdminView=typeof adminViews[number];
+
+export function adminView(value:unknown):AdminView{
+ return adminViews.find(view=>view===value)??'overview';
+}
 
 export type Application={
  id:string;

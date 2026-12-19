@@ -1,11 +1,8 @@
 'use client';
 import BusinessPolicies from './BusinessPolicies';
-import {useCallback,useEffect,useMemo,useState} from 'react';
-import Link from 'next/link';
-import {ExternalLink} from 'lucide-react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {
- Activity,
  ArrowDownRight,
  ArrowUpRight,
  Building2,
@@ -14,26 +11,17 @@ import {
  Clock3,
  CreditCard,
  RefreshCw,
- ShieldCheck,
  TriangleAlert
 } from 'lucide-react';
 import {useForm,type UseFormRegisterReturn} from 'react-hook-form';
-import {
- Bar,
- BarChart,
- CartesianGrid,
- ResponsiveContainer,
- Tooltip,
- XAxis,
- YAxis
-} from 'recharts';
 import {toast} from 'sonner';
 import {z} from 'zod';
 import {AdminShell} from '../../components/admin/AdminShell';
-import AdminBackendViews,{AdminOverviewData} from '../../components/admin/AdminBackendViews';
+import AdminBackendViews from '../../components/admin/AdminBackendViews';
+import {AdminAttention,useAttentionQueues} from '../../components/admin/AdminAttention';
 import AdminAccessWorkspace from '../../components/admin/AdminAccessWorkspace';
 import {DataTable,StatusBadge,type TableColumn} from '../../components/admin/DataTable';
-import type {AdminView,Application,ApplicationDetails,Payment} from '../../components/admin/types';
+import {adminView,type AdminView,type Application,type ApplicationDetails,type Payment} from '../../components/admin/types';
 import {Badge} from '../../components/ui/badge';
 import {Button} from '../../components/ui/button';
 import {Card,CardContent,CardDescription,CardHeader,CardTitle} from '../../components/ui/card';
@@ -49,6 +37,7 @@ import {adminRequest} from '../../lib/admin-api';
 
 type Page<T>={items:T[];nextOffset:number|null};
 type QueueState<T>={items:T[];nextOffset:number|null;loading:boolean;loadingMore:boolean;error:string|null};
+type SelectedApplication={row:Application;detail:ApplicationDetails|null;loading:boolean;error:string|null;following:Application[]};
 type Decision='approved'|'rejected';
 type SimulationOutcome='succeeded'|'failed'|'cancelled';
 type Acknowledgement={acknowledged:boolean};
@@ -70,10 +59,6 @@ function formatDate(value:string|null|undefined,options:Intl.DateTimeFormatOptio
  return Number.isNaN(date.valueOf())?'Date unavailable':new Intl.DateTimeFormat('en-GB',options).format(date);
 }
 
-function queueValue(count:number,hasMore:boolean){
- return hasMore?`${count}+`:String(count);
-}
-
 function LoadingRows(){
  return <div aria-label="Loading queue" className="space-y-3">
   {Array.from({length:5},(_,index)=><div key={index} className="flex items-center gap-4 rounded-lg border bg-card p-4">
@@ -93,76 +78,47 @@ function QueueError({message,onRetry}:{message:string;onRetry:()=>void}){
  </div>;
 }
 
-function MetricCard({label,value,description,icon:Icon,loading,accent=false}:{label:string;value:string;description:string;icon:typeof Building2;loading:boolean;accent?:boolean}){
- return <Card className="min-w-0">
-  <CardContent className="p-5">
-   <div className="flex items-start justify-between gap-3">
-    <div className="min-w-0">
-     <p className="truncate text-sm font-medium text-muted-foreground">{label}</p>
-     {loading?<Skeleton className="mt-3 h-8 w-20"/>:<p className="mt-2 text-[30px] font-semibold leading-9 tracking-tight">{value}</p>}
-    </div>
-    <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl',accent?'bg-accent text-primary':'bg-muted text-foreground')}><Icon className="size-[18px]"/></span>
-   </div>
-   <p className="mt-3 text-xs leading-5 text-muted-foreground">{description}</p>
-  </CardContent>
- </Card>;
-}
-
-function QueueChart({applications}:{applications:Application[]}){
- const data=useMemo(()=>{
-  const today=new Date();
-  const keyOf=(date:Date)=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
-  const days=Array.from({length:7},(_,index)=>{
-   const day=new Date(today);
-   day.setDate(today.getDate()-6+index);
-   const key=keyOf(day);
-   return {key,label:new Intl.DateTimeFormat('en-GB',{weekday:'short'}).format(day),count:0};
-  });
-  const counts=new Map(days.map(day=>[day.key,day]));
-  for(const application of applications){
-   const createdAt=new Date(application.createdAt);
-   if(Number.isNaN(createdAt.valueOf()))continue;
-   const key=keyOf(createdAt);
-   const day=counts.get(key);
-   if(day)day.count+=1;
+export default function Console({initialView}:{initialView:AdminView}){
+ const [activeView,setActiveView]=useState<AdminView>(initialView);
+ const attention=useAttentionQueues(activeView==='overview');
+ const [wideReview,setWideReview]=useState(false);
+ useEffect(()=>{
+  const media=window.matchMedia('(min-width: 1280px)');
+  const update=()=>setWideReview(media.matches);
+  update();
+  media.addEventListener('change',update);
+  return ()=>media.removeEventListener('change',update);
+ },[]);
+ useEffect(()=>{
+  function restoreView(){
+   setSelectedApplication(null);
+   setActiveView(adminView(new URLSearchParams(window.location.search).get('view')));
   }
-  return days;
- },[applications]);
- const hasRecentSubmissions=data.some(day=>day.count>0);
+  window.addEventListener('popstate',restoreView);
+  return ()=>window.removeEventListener('popstate',restoreView);
+ },[]);
 
- return <Card className="h-full">
-  <CardHeader className="flex-row items-start justify-between gap-4">
-   <div><CardTitle>Review queue activity</CardTitle><CardDescription className="mt-1">Business applications in the loaded review queue, by creation date.</CardDescription></div>
-   <Badge variant="outline"><Activity className="size-3.5"/>Last 7 days</Badge>
-  </CardHeader>
-  <CardContent className="pt-1">
-   {hasRecentSubmissions?   <div role="img" aria-label="Bar chart showing business applications in the loaded review queue by creation date for the last seven days" className="h-[235px] w-full">
-    <ResponsiveContainer width="100%" height="100%">
-     <BarChart data={data} margin={{top:8,right:8,left:-24,bottom:0}}>
-      <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3"/>
-      <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{fill:'var(--muted-foreground)',fontSize:12}} tickMargin={10}/>
-      <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{fill:'var(--muted-foreground)',fontSize:11}}/>
-      <Tooltip cursor={{fill:'var(--muted)'}} contentStyle={{background:'var(--popover)',borderColor:'var(--border)',borderRadius:12,color:'var(--popover-foreground)'}} labelStyle={{color:'var(--popover-foreground)',fontWeight:600}}/>
-      <Bar dataKey="count" name="Applications" fill="var(--brand)" radius={[5,5,0,0]} maxBarSize={34}/>
-     </BarChart>
-    </ResponsiveContainer>
-   </div>:<div className="grid h-[235px] place-items-center rounded-lg border border-dashed bg-muted/30 px-5 text-center">
-    <div><span className="mx-auto mb-2 grid size-9 place-items-center rounded-lg bg-muted text-muted-foreground"><Activity className="size-4"/></span><p className="text-sm font-medium">No recent applications created in this queue</p><p className="mt-1 max-w-xs text-xs leading-5 text-muted-foreground">The chart reflects only the business applications returned by the current review queue.</p></div>
-   </div>}
-  </CardContent>
- </Card>;
-}
+ function navigate(view:AdminView){
+  const url=new URL(window.location.href);
+  if(view==='overview')url.searchParams.delete('view');
+  else url.searchParams.set('view',view);
+  if(url.href!==window.location.href)window.history.pushState(null,'',url);
+  if(view==='applications'&&view!==activeView)setApplicationMode('pending');
+  if(view!==activeView)setSelectedApplication(null);
+  setActiveView(view);
+  if(view!==activeView)window.scrollTo({top:0,behavior:'instant'});
+ }
 
-export default function Console(){
- const [activeView,setActiveView]=useState<AdminView>('overview');
  const [canManageAdmins,setCanManageAdmins]=useState(false);
  const [managerSubject,setManagerSubject]=useState<string|null>(null);
  const [accessManagerError,setAccessManagerError]=useState<string|null>(null);
  const [applications,setApplications]=useState<QueueState<Application>>({items:[],nextOffset:null,loading:true,loadingMore:false,error:null});
+ const applicationReadVersion=useRef(0);
  const [applicationMode,setApplicationMode]=useState<'pending'|'history'>('pending');
  const [applicationHistory,setApplicationHistory]=useState<QueueState<Application>>({items:[],nextOffset:null,loading:false,loadingMore:false,error:null});
  const [payments,setPayments]=useState<QueueState<Payment>>({items:[],nextOffset:null,loading:true,loadingMore:false,error:null});
- const [selectedApplication,setSelectedApplication]=useState<{row:Application;detail:ApplicationDetails|null;loading:boolean;error:string|null}|null>(null);
+ const [selectedApplication,setSelectedApplication]=useState<SelectedApplication|null>(null);
+ const [nextApplications,setNextApplications]=useState<Application[]>([]);
  const selectedCanApprove=!!selectedApplication?.detail&&approvalRequirements(selectedApplication.detail).every(item=>item.met);
  const [reviewAction,setReviewAction]=useState<{application:Application;decision:Decision;reviewRevision:number}|null>(null);
  const [reviewReason,setReviewReason]=useState('');
@@ -182,11 +138,14 @@ export default function Console(){
  },[]);
 
  const refreshApplications=useCallback(async()=>{
+  const version=++applicationReadVersion.current;
   setApplications(current=>({...current,loading:true,error:null}));
   try{
    const result=await adminRequest<Page<Application>>('admin/governance/approvals?limit=50&offset=0');
+   if(version!==applicationReadVersion.current)return;
    setApplications({items:result.items,nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null});
   }catch(error){
+   if(version!==applicationReadVersion.current)return;
    const message=error instanceof Error?error.message:'Unable to load business applications.';
    setApplications(current=>({...current,loading:false,error:message}));
   }
@@ -233,11 +192,14 @@ export default function Console(){
  async function loadMoreApplications(){
   const offset=applications.nextOffset;
   if(offset===null||applications.loadingMore)return;
+  const version=applicationReadVersion.current;
   setApplications(current=>({...current,loadingMore:true,error:null}));
   try{
    const result=await adminRequest<Page<Application>>(`admin/governance/approvals?limit=50&offset=${offset}`);
+   if(version!==applicationReadVersion.current)return;
    setApplications(current=>({items:appendUnique(current.items,result.items),nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null}));
   }catch(error){
+   if(version!==applicationReadVersion.current)return;
    setApplications(current=>({...current,loadingMore:false,error:error instanceof Error?error.message:'Unable to load more applications.'}));
   }
  }
@@ -254,13 +216,15 @@ export default function Console(){
   }
  }
 
- async function inspect(application:Application){
-  setSelectedApplication({row:application,detail:null,loading:true,error:null});
+ async function inspect(application:Application,following:Application[]=[]){
+  setNextApplications([]);
+  const selection:SelectedApplication={row:application,detail:null,loading:true,error:null,following};
+  setSelectedApplication(selection);
   try{
    const detail=await adminRequest<ApplicationDetails>(`admin/governance/approvals/${application.id}`);
-   setSelectedApplication(current=>current?.row.id===application.id?{row:application,detail,loading:false,error:null}:current);
+   setSelectedApplication(current=>current===selection?{...current,detail,loading:false,error:null}:current);
   }catch(error){
-   setSelectedApplication(current=>current?.row.id===application.id?{...current,loading:false,error:error instanceof Error?error.message:'Unable to inspect this application.'}:current);
+   setSelectedApplication(current=>current===selection?{...current,loading:false,error:error instanceof Error?error.message:'Unable to inspect this application.'}:current);
   }
  }
 
@@ -280,8 +244,15 @@ export default function Console(){
    await adminRequest(`business/onboarding/${application.id}/review`,{decision,reviewRevision:reviewAction.reviewRevision,...(reviewReason.trim()?{reason:reviewReason.trim()}: {})});
    toast.success(decision==='approved'?'Business application approved.':'Business application rejected.');
    setReviewAction(null);
+   setNextApplications(selectedApplication?.following??[]);
    setSelectedApplication(null);
-   await refreshApplications();
+   applicationReadVersion.current++;
+   setApplications(current=>{
+    const items=current.items.filter(row=>row.id!==application.id);
+    const removed=items.length!==current.items.length;
+    return {...current,items,loading:false,loadingMore:false,nextOffset:current.nextOffset!==null&&removed?Math.max(0,current.nextOffset-1):current.nextOffset};
+   });
+   attention.refresh();
   }catch(error){
    toast.error(error instanceof Error?error.message:'Unable to record the application decision.');
   }finally{
@@ -328,55 +299,58 @@ export default function Console(){
  ],[]);
 
  const searchApplications=useMemo(()=>applications.items.slice(0,50),[applications.items]);
- const activitySummary=applications.items.length+payments.items.length;
 
- return <AdminShell activeView={activeView} onNavigate={setActiveView} applications={searchApplications} applicationsMore={applications.nextOffset!==null} payments={payments.items} paymentsMore={payments.nextOffset!==null} canManageAdmins={canManageAdmins} onInspectApplication={inspect}>
-  {activeView==='overview'&&<div className="space-y-5">
-   {accessManagerError&&<p role="status" className="rounded-lg border border-warning-foreground/15 bg-warning p-3 text-sm text-warning-foreground">Admin access management could not be verified: {accessManagerError}</p>}
-   <section aria-label="Operational metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-    <MetricCard label="Business approvals" value={applications.error?'—':queueValue(applications.items.length,applications.nextOffset!==null)} description={applications.error?'The review queue is unavailable. Retry to load current records.':applications.nextOffset!==null?'Pending items loaded from the review queue.':'Applications currently returned by the review queue.'} icon={Building2} loading={applications.loading}/>
-    <MetricCard label="Payment simulations" value={payments.error?'—':queueValue(payments.items.length,payments.nextOffset!==null)} description={payments.error?'The simulation queue is unavailable. Retry to load current records.':'Pending test outcomes only. This queue never represents live money movement.'} icon={CreditCard} loading={payments.loading} accent/>
-    <Card className="sm:col-span-2 2xl:col-span-1">
-     <CardContent className="flex h-full min-h-[140px] items-center gap-4 p-5">
-      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-success text-success-foreground"><ShieldCheck className="size-5"/></span>
-      <div className="min-w-0"><p className="text-sm font-semibold">Protected admin session</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Platform access is verified on the server. Privileged API actions retain their authorization checks.</p><Link href="/account-security" className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">Review account security<ExternalLink className="size-3"/></Link></div>
-     </CardContent>
-    </Card>
-   </section>
+ const inlineReview=activeView==='applications'&&wideReview;
+ const nextApplication=nextApplications[0];
+ const detailsTitle=selectedApplication?.detail?.displayName??selectedApplication?.row.displayName??'Application details';
+ const reviewContent=selectedApplication?.loading?<div role="status" aria-label="Loading application" className="space-y-3"><Skeleton className="h-5 w-48"/><Skeleton className="h-24 w-full"/><Skeleton className="h-24 w-full"/></div>
+  :selectedApplication?.error?<QueueError message={selectedApplication.error} onRetry={()=>void inspect(selectedApplication.row,selectedApplication.following)}/>
+  :selectedApplication?.detail&&<>
+   <BusinessReviewDetails key={selectedApplication.detail.id} detail={selectedApplication.detail} retrieve={id=>adminRequest(`admin/governance/approvals/${selectedApplication.detail!.id}/documents/${id}`)}/>
+   {selectedApplication.detail.status==='pending'&&<div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
+    <Button type="button" variant="outline" onClick={()=>openReview(selectedApplication.row,'rejected')}>Request corrections</Button>
+    <Button type="button" disabled={!selectedCanApprove} onClick={()=>openReview(selectedApplication.row,'approved')}><CheckCircle2 className="size-4"/>Approve business</Button>
+   </div>}
+  </>;
 
-   <section className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-    <div className="xl:col-span-8">
-     {applications.loading?<Card className="p-5"><Skeleton className="h-5 w-52"/><Skeleton className="mt-4 h-[235px] w-full"/></Card>:applications.error?<QueueError message={applications.error} onRetry={()=>void refreshApplications()}/>:<QueueChart applications={applications.items}/>}
-    </div>
-    <Card className="xl:col-span-4">
-     <CardHeader><CardTitle>Admin activity queues</CardTitle><CardDescription>Live records available to this console.</CardDescription></CardHeader>
-     <CardContent className="space-y-3">
-      <QueueLink icon={Building2} label="Business applications" detail={`${applications.items.length}${applications.nextOffset!==null?'+':''} loaded for review`} loading={applications.loading} error={!!applications.error} onClick={()=>setActiveView('applications')}/>
-      <QueueLink icon={CreditCard} label="Payment simulations" detail={`${payments.items.length}${payments.nextOffset!==null?'+':''} pending test outcomes`} loading={payments.loading} error={!!payments.error} onClick={()=>setActiveView('payments')}/>
-      <p className="pt-1 text-xs leading-5 text-muted-foreground">Counts reflect the records loaded from the approved admin endpoints; no estimates or demo data are included.</p>
-     </CardContent>
-    </Card>
+ return <AdminShell activeView={activeView} onNavigate={navigate} attention={attention} applications={searchApplications} payments={payments.items} canManageAdmins={canManageAdmins} onInspectApplication={inspect}>
+  {activeView==='overview'&&<div className="space-y-6">
+   <AdminAttention state={attention} onNavigate={navigate}/>
+   <section aria-label="Queue previews" className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+    {attention.queues.some(queue=>queue.queue==='business_approvals')&&<QueuePreview title="Business approvals" description="The first five applications awaiting review." icon={Building2} loading={applications.loading} error={applications.error} rows={applications.items.slice(0,5).map(row=>({id:row.id,title:row.displayName,detail:formatDate(row.createdAt,{dateStyle:'medium'}),status:row.status}))} emptyTitle="No applications are awaiting review" onViewAll={()=>{setApplicationMode('pending');navigate('applications');}} onOpen={id=>{const position=applications.items.findIndex(item=>item.id===id);if(position>=0){navigate('applications');void inspect(applications.items[position],applications.items.slice(position+1));}}}/>}
+    {!payments.loading&&!payments.error&&<QueuePreview title="Payment simulations" description="Pending test outcomes." icon={CreditCard} loading={false} error={null} rows={payments.items.slice(0,5).map(row=>({id:row.id,title:formatMoney(row.amountMinor,row.currency),detail:formatDate(row.createdAt,{dateStyle:'medium'}),status:'pending'}))} emptyTitle="No payment simulations are pending" onViewAll={()=>navigate('payments')} onOpen={()=>navigate('payments')}/>}
    </section>
-
-   <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-    <QueuePreview title="Business approvals" description="Most recently returned applications." icon={Building2} loading={applications.loading} error={applications.error} rows={applications.items.slice(0,5).map(row=>({id:row.id,title:row.displayName,detail:formatDate(row.createdAt,{dateStyle:'medium'}),status:row.status}))} emptyTitle="No applications are awaiting review" onViewAll={()=>setActiveView('applications')} onOpen={id=>{const row=applications.items.find(item=>item.id===id);if(row)void inspect(row);}}/>
-    <QueuePreview title="Payment simulations" description="Pending simulated payment outcomes." icon={CreditCard} loading={payments.loading} error={payments.error} rows={payments.items.slice(0,5).map(row=>({id:row.id,title:formatMoney(row.amountMinor,row.currency),detail:formatDate(row.createdAt,{dateStyle:'medium'}),status:'pending'}))} emptyTitle="No payment simulations are pending" onViewAll={()=>setActiveView('payments')} onOpen={()=>setActiveView('payments')}/>
-   </section>
-   <AdminOverviewData/>
-   <p className="sr-only" aria-live="polite">{activitySummary} operational records loaded.</p>
   </div>}
 
-  {activeView==='applications'&&<LocationReviews/>}
+  {activeView==='locations'&&<LocationReviews/>}
   {activeView==='applications'&&<>
-   <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Business approvals view">
-    <Button type="button" size="sm" variant={applicationMode==='pending'?'default':'outline'} onClick={()=>setApplicationMode('pending')}>Pending queue</Button>
-    <Button type="button" size="sm" variant={applicationMode==='history'?'default':'outline'} onClick={()=>setApplicationMode('history')}>Activity history</Button>
+   <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Business approvals view">
+    <Button type="button" size="sm" aria-pressed={applicationMode==='pending'} variant={applicationMode==='pending'?'default':'outline'} onClick={()=>{setApplicationMode('pending');setSelectedApplication(null);}}>Pending queue</Button>
+    <Button type="button" size="sm" aria-pressed={applicationMode==='history'} variant={applicationMode==='history'?'default':'outline'} onClick={()=>{setApplicationMode('history');setSelectedApplication(null);}}>Activity history</Button>
    </div>
+   {nextApplication&&applicationMode==='pending'&&<div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3">
+    <p className="text-sm">Next in your queue <span className="font-semibold">{nextApplication.displayName}</span></p>
+    <Button type="button" size="sm" variant="outline" onClick={()=>void inspect(nextApplication,nextApplications.slice(1))}>Open next application<ChevronRight className="size-4"/></Button>
+   </div>}
+   <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)]">
+    <div className="min-w-0">
    {applicationMode==='pending'?<QueueSection title="Business application queue" description="Applications returned by the platform review endpoint. Decisions are recorded individually and require explicit confirmation." loading={applications.loading} error={applications.error} onRetry={()=>void refreshApplications()} onLoadMore={loadMoreApplications} loadingMore={applications.loadingMore} hasMore={applications.nextOffset!==null} loadedCount={applications.items.length}>
-    <DataTable rows={applications.items} columns={applicationColumns} rowKey={row=>row.id} searchText={row=>`${row.displayName} ${row.id} ${row.status}`} emptyTitle="No business applications awaiting review" emptyDescription="New submissions will appear here when the governance service returns them." filter={{label:'Filter by status',options:[...new Set(applications.items.map(row=>row.status))].map(status=>({label:capitalize(status),value:status})),getValue:row=>row.status}} actions={row=><Button type="button" size="sm" variant="outline" onClick={()=>void inspect(row)}>Review<ChevronRight className="size-3.5"/></Button>}/>
+    <DataTable rows={applications.items} columns={applicationColumns} rowKey={row=>row.id} searchText={row=>`${row.displayName} ${row.id} ${row.status}`} emptyTitle="No business applications awaiting review" emptyDescription="New submissions will appear here when the governance service returns them." filter={{label:'Filter by status',options:[...new Set(applications.items.map(row=>row.status))].map(status=>({label:capitalize(status),value:status})),getValue:row=>row.status}} actions={(row,following)=><Button type="button" size="sm" variant="outline" aria-label={`Review ${row.displayName}`} onClick={()=>void inspect(row,following())}>Review<ChevronRight className="size-3.5"/></Button>}/>
    </QueueSection>:<QueueSection title="Business application activity history" description="Current application states and stored prior review decisions. Historical approvals are not the current business authorization status." loading={applicationHistory.loading} error={applicationHistory.error} onRetry={()=>void refreshApplicationHistory()} onLoadMore={loadMoreApplicationHistory} loadingMore={applicationHistory.loadingMore} hasMore={applicationHistory.nextOffset!==null} loadedCount={applicationHistory.items.length}>
     <DataTable<Application> rows={applicationHistory.items} columns={[{id:'displayName',header:'Business',cell:(row:Application)=><span className="font-semibold">{row.displayName}</span>},{id:'status',header:'Current status',cell:(row:Application)=><StatusBadge status={row.status}/>},{id:'createdAt',header:'Submitted',cell:(row:Application)=>formatDate(row.createdAt,{dateStyle:'medium',timeStyle:'short'})},{id:'id',header:'Reference',cell:(row:Application)=><span className="font-mono text-xs">{row.id}</span>}]} rowKey={row=>row.id} searchText={row=>`${row.displayName} ${row.id} ${row.status}`} emptyTitle="No application history" emptyDescription="Completed and submitted application events will appear here." actions={row=><Button type="button" size="sm" variant="outline" onClick={()=>void inspect(row)}>View<ChevronRight className="size-3.5"/></Button>}/>
    </QueueSection>}
+    </div>
+    {inlineReview&&<aside aria-label="Application review" className="min-w-0 self-start rounded-xl border bg-card p-4 xl:sticky xl:top-24">
+     {selectedApplication?.detail&&<StatusBadge status={selectedApplication.detail.status}/>}
+     <div className="mt-2 flex flex-wrap items-start justify-between gap-2">
+      <h2 className="break-words text-lg font-semibold">{detailsTitle}</h2>
+      {selectedApplication&&<Button type="button" size="sm" variant="ghost" onClick={()=>setSelectedApplication(null)}>Close details</Button>}
+     </div>
+     {selectedApplication?<div key={selectedApplication.row.id} data-review-body tabIndex={0} aria-label="Application details" role="region"
+      className="mt-4 max-h-[calc(100dvh-220px)] space-y-5 overflow-y-auto pr-2">{reviewContent}</div>
+      :<p className="mt-2 text-sm text-muted-foreground">Select an application to review its details and documents.</p>}
+    </aside>}
+   </div>
   </>}
 
   {activeView==='payments'&&<BusinessPolicies/>}
@@ -389,23 +363,20 @@ export default function Console(){
   </QueueSection>}
 
   {isBackendView(activeView)&&<AdminBackendViews view={activeView}/>}
-  {activeView==='access'&&canManageAdmins&&<AdminAccessWorkspace managerSubject={managerSubject}/>}
+  {activeView==='access'&&(canManageAdmins?<AdminAccessWorkspace managerSubject={managerSubject}/>:
+   <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground" role="status">{accessManagerError??'This workspace is available to the Head Administrator.'}</p>)}
   {activeView==='settings'&&<MapSettings/>}
 
-  <Dialog open={selectedApplication!==null} onOpenChange={open=>{if(!open)setSelectedApplication(null);}}>
-   <DialogContent className="flex flex-col gap-4 overflow-hidden sm:max-w-4xl">
+  <Dialog open={selectedApplication!==null&&!inlineReview} onOpenChange={open=>{if(!open)setSelectedApplication(null);}}>
+   <DialogContent className={cn('flex flex-col gap-4 overflow-hidden sm:max-w-4xl',
+    activeView==='applications'&&'left-0 top-0 h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 rounded-none border-0 sm:max-w-none')}>
     <DialogHeader className="shrink-0 pr-7">
      <div className="mb-1 flex items-center gap-2">{selectedApplication?.detail&&<StatusBadge status={selectedApplication.detail.status}/>}</div>
-     <DialogTitle>{selectedApplication?.detail?.displayName??selectedApplication?.row.displayName??'Business application'}</DialogTitle>
+     <DialogTitle>{detailsTitle}</DialogTitle>
      <DialogDescription>Review the submitted information before recording a decision.</DialogDescription>
     </DialogHeader>
-    {selectedApplication?.loading?<div className="mt-5 space-y-3"><Skeleton className="h-5 w-48"/><Skeleton className="h-24 w-full"/><Skeleton className="h-24 w-full"/></div>:selectedApplication?.error?<div role="alert" className="mt-5"><QueueError message={selectedApplication.error} onRetry={()=>void inspect(selectedApplication.row)}/></div>:selectedApplication?.detail&&<div data-review-body role="region" aria-label="Application details" tabIndex={0} className="min-h-0 space-y-5 overflow-y-auto pr-2">
-     <BusinessReviewDetails key={selectedApplication.detail.id} detail={selectedApplication.detail} retrieve={id=>adminRequest(`admin/governance/approvals/${selectedApplication.detail!.id}/documents/${id}`)}/>
-     {selectedApplication.detail.status==='pending'&&<div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
-      <Button type="button" variant="outline" onClick={()=>openReview(selectedApplication.row,'rejected')}>Request corrections</Button>
-      <Button type="button" disabled={!selectedCanApprove} onClick={()=>openReview(selectedApplication.row,'approved')}><CheckCircle2 className="size-4"/>Approve business</Button>
-     </div>}
-    </div>}
+    <div key={selectedApplication?.row.id} data-review-body role="region" aria-label="Application details" tabIndex={0}
+     className="min-h-0 space-y-5 overflow-y-auto pr-2">{reviewContent}</div>
    </DialogContent>
   </Dialog>
 
@@ -456,14 +427,6 @@ function capitalize(value:string){
  return value.length?value[0].toLocaleUpperCase()+value.slice(1).replaceAll('_',' '):value;
 }
 
-function QueueLink({icon:Icon,label,detail,loading,error,onClick}:{icon:typeof Building2;label:string;detail:string;loading:boolean;error:boolean;onClick:()=>void}){
- return <button type="button" onClick={onClick} className="flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-muted/50">
-  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-foreground"><Icon className="size-4"/></span>
-  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{label}</span><span className="mt-0.5 block truncate text-xs text-muted-foreground">{loading?'Loading current queue…':error?'Queue data unavailable':detail}</span></span>
-  <ChevronRight className="size-4 shrink-0 text-muted-foreground"/>
- </button>;
-}
-
 function QueuePreview({title,description,icon:Icon,loading,error,rows,emptyTitle,onViewAll,onOpen}:{
  title:string;description:string;icon:typeof Building2;loading:boolean;error:string|null;
  rows:{id:string;title:string;detail:string;status:string}[];emptyTitle:string;
@@ -477,7 +440,7 @@ function QueuePreview({title,description,icon:Icon,loading,error,rows,emptyTitle
   <CardContent>
    {loading?<div className="space-y-3">{Array.from({length:3},(_,index)=><div key={index} className="flex items-center gap-3"><Skeleton className="size-8"/><Skeleton className="h-4 flex-1"/><Skeleton className="h-4 w-16"/></div>)}</div>
    :error?<div role="alert" className="rounded-lg border border-destructive/30 bg-accent/40 p-3 text-sm text-accent-foreground">{error}</div>
-   :!rows.length?<div className="grid min-h-32 place-items-center rounded-lg border border-dashed bg-muted/20 p-5 text-center"><div><p className="text-sm font-medium">{emptyTitle}</p><p className="mt-1 text-xs text-muted-foreground">This view uses live records only.</p></div></div>
+   :!rows.length?<div className="grid min-h-32 place-items-center rounded-lg border border-dashed bg-muted/20 p-5 text-center"><p className="text-sm font-medium">{emptyTitle}</p></div>
    :<div className="divide-y">
     {rows.map(row=><button type="button" key={row.id} onClick={()=>onOpen(row.id)} className="flex w-full items-center gap-3 py-3 text-left first:pt-0 last:pb-0">
      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><Icon className="size-4"/></span>
@@ -537,6 +500,6 @@ function PaymentActions({onChoose}:{onChoose:(outcome:SimulationOutcome)=>void})
  </DropdownMenu>;
 }
 
-function isBackendView(view:AdminView):view is Exclude<AdminView,'overview'|'applications'|'payments'|'access'|'settings'>{
- return !['overview','applications','payments','access','settings'].includes(view);
+function isBackendView(view:AdminView):view is Exclude<AdminView,'overview'|'applications'|'locations'|'payments'|'access'|'settings'>{
+ return !['overview','applications','locations','payments','access','settings'].includes(view);
 }

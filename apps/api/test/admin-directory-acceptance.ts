@@ -150,3 +150,50 @@ test('directories enforce their read scopes and provide accurate totals, stable 
  ]);
  assert.ok((await db.query("SELECT count(*)::int AS total FROM admin_action_events WHERE operation='admin.read_requested'")).rows[0].total>=12);
 });
+
+test('attention summaries show full queue counts and age only for the admin’s queue scopes',async()=>{
+ const path='/api/v1/admin/operations/attention',http=request(app.getHttpServer());
+ await db.query('DELETE FROM auth_rate_limit');
+ const customerAdmin=await signIn('customer-ops'),businessAdmin=await signIn('business-ops');
+ const get=(role:string)=>http.get(path).set('Authorization',role);
+ assert.equal((await http.get(path)).status,401);
+ assert.deepEqual((await get(customerAdmin)).body,[]);
+
+ const liveBranch=await db.query('SELECT id FROM business_branches WHERE business_id=$1',[bakery]);
+ const archivedBranch=randomUUID();
+ await db.query("INSERT INTO business_branches(id,business_id,name,active,archived_at) VALUES($1,$2,'Archived Test Branch',false,now())",[archivedBranch,bakery]);
+ const oldest='2026-10-18T10:01:00.000Z';
+ const newer='2026-10-19T11:00:00.000Z';
+ await db.query(`INSERT INTO branch_location_reviews(business_id,branch_id,proposed,previous,status,author,submitted_at)
+  VALUES($1,$2,'{}','{}','pending','merchant',$3),($1,$4,'{}','{}','pending','merchant',$5)`,
+  [bakery,liveBranch.rows[0].id,newer,archivedBranch,registered]);
+ await db.query("INSERT INTO account_kyc_verifications(identity_subject,status,submitted_at) VALUES('river','pending',$1)",[oldest]);
+ await db.query(`INSERT INTO customer_support_cases(customer_subject,request_key,fingerprint,category,subject,status,priority,created_at)
+  VALUES('river','opened-queue',repeat('a',64),'account','Help with account','open','normal',$1),
+   ('river','urgent-queue',repeat('b',64),'account','Time-sensitive issue','open','urgent',$2),
+   ('mango','closed-queue',repeat('c',64),'account','Old issue','closed','high',$3)`,[oldest,newer,registered]);
+ await db.query(`INSERT INTO admin_incidents(incident_type,summary,severity,state,created_by,created_at) VALUES
+  ('platform','Investigate fixture incident','critical','investigating','fixture-owner',$1),
+  ('platform','Observe fixture incident','low','open','fixture-owner',$2),
+  ('platform','Resolved fixture incident','high','resolved','fixture-owner',$3)`,[newer,oldest,registered]);
+
+ const governance=await get(businessAdmin);
+ assert.equal(governance.status,200,JSON.stringify(governance.body));
+ assert.equal(governance.headers['cache-control'],'no-store');
+ assert.deepEqual(governance.body,[
+  {queue:'business_approvals',count:1,oldestAt:new Date(registered).toISOString(),urgentCount:0},
+  {queue:'account_kyc',count:1,oldestAt:oldest,urgentCount:0},
+  {queue:'location_reviews',count:1,oldestAt:newer,urgentCount:0}
+ ]);
+ await db.query(`INSERT INTO admin_scope_grants(identity_subject,scope,granted_by)
+  VALUES('customer-ops','support.read','fixture-owner'),('customer-ops','monitoring.read','fixture-owner')`);
+ const operations=await get(customerAdmin);
+ assert.deepEqual(operations.body,[
+  {queue:'support_cases',count:2,oldestAt:oldest,urgentCount:1},
+  {queue:'incidents',count:2,oldestAt:oldest,urgentCount:1}
+ ]);
+ await db.query("UPDATE admin_scope_grants SET active=false WHERE identity_subject='customer-ops' AND scope='support.read'");
+ assert.deepEqual((await get(customerAdmin)).body,[operations.body[1]]);
+ const audit=await db.query("SELECT actor_subject FROM admin_action_events WHERE operation='admin.read_requested' AND resource_id='AdminAttentionController:attention' ORDER BY id");
+ assert.equal(audit.rows.length,4);
+});

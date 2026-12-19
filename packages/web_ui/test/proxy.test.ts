@@ -303,3 +303,9 @@ test('customer and business directories and business activity are private Admin 
   for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,'GET',audience),false);
  }
 });
+test('the attention summary is a private Admin read',()=>{
+ const path='admin/operations/attention';
+ assert.equal(allowedRoute(path,'GET','admin'),true);
+ assert.equal(allowedRoute(path,'POST','admin'),false);
+ for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,'GET',audience),false);
+});
