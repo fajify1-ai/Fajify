@@ -415,7 +415,10 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
     );
     return BusinessController(
       identity: identity,
-      repository: BusinessApiRepository(api),
+      repository: BusinessApiRepository(api,
+        readSeatings: (key) => _storage.read(key: key),
+        writeSeatings: (key, value) => _storage.write(key: key, value: value),
+      ),
     );
   }
 

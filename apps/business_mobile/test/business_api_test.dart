@@ -18,6 +18,17 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('device snapshot detects changes across launches and ignores damaged data', () {
+    final first = SeatingChanges()..observe({'a':'old', 'b':'same'});
+    final second = SeatingChanges()..restore(first.encode());
+    expect(second.observe({'a':'new', 'b':'same'}), {'a'});
+    final third = SeatingChanges()..restore(second.encode());
+    expect(third.observe({'a':'new'}), {'a'});
+    third.restore('{invalid');
+    expect(third.observe({'a':'another'}), isEmpty);
+    third.restore('{"a":[false,1]}');
+    expect(third.observe({'a':'new'}), isEmpty);
+  });
   testWidgets('business language changes update mounted labels', (tester) async {
     final label = Builder(builder: (context) => Text(context.businessText('Home')));
     for (final entry in const {'en':'Home','pcm':'Home','yo':'Ilé','ig':'Ụlọ','ha':'Gida'}.entries) {

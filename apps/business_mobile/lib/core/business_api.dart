@@ -596,7 +596,7 @@ class MerchantOverview {
       );
 }
 
-/// Tracks only changes observed in this branch during this session.
+/// Observed seating IDs only. Customer names and payment data are never cached.
 class SeatingChanges {
   Map<String, String> _slots = {};
   final _moved = <String>{};
@@ -611,6 +611,28 @@ class SeatingChanges {
     return Set.unmodifiable(_moved);
   }
 
+  String encode() => jsonEncode({
+    for (final entry in _slots.entries.take(250))
+      entry.key: [entry.value, _moved.contains(entry.key)],
+  });
+
+  void restore(String? raw) {
+    clear();
+    if (raw == null) return;
+    try {
+      final data = jsonDecode(raw);
+      if (data is! Map<String, dynamic>) return;
+      for (final entry in data.entries.take(250)) {
+        if (entry.value case [final String slot, final bool moved]) {
+          _slots[entry.key] = slot;
+          if (moved) _moved.add(entry.key);
+        }
+      }
+    } on FormatException {
+      // Invalid device data must never block fetching live bookings.
+    }
+  }
+
   void clear() {
     _slots.clear();
     _moved.clear();
@@ -618,7 +640,38 @@ class SeatingChanges {
 }
 
 class BusinessApiRepository implements services.BusinessRepository {
-  BusinessApiRepository(this.api);
+  BusinessApiRepository(this.api, {this.readSeatings, this.writeSeatings});
+
+  final Future<String?> Function(String key)? readSeatings;
+  final Future<void> Function(String key, String value)? writeSeatings;
+  String? seatingAccount;
+  String? _loadedKey;
+  Future<void> _writes = Future<void>.value();
+  int _request = 0;
+
+  Future<void> _restoreSeatings(String key, int generation, int request) async {
+    if (_loadedKey == key) return;
+    String? raw;
+    try {
+      await _writes;
+      raw = await readSeatings?.call(key);
+    } on Exception {
+      // Continue with server data when device storage is unavailable.
+    }
+    if (generation != _scopeGeneration || request != _request) return;
+    _changes.restore(raw);
+    _loadedKey = key;
+  }
+
+  void _persistSeatings(String key, String data) {
+    _writes = _writes.then((_) async {
+      try {
+        await writeSeatings?.call(key, data);
+      } on Exception {
+        // Keep the in-memory comparison until storage is available.
+      }
+    });
+  }
 
   final BusinessApiClient api;
   String? selectedBranchId;
@@ -635,6 +688,7 @@ class BusinessApiRepository implements services.BusinessRepository {
     if (branchId == null || selectedBranchId != branchId) {
       _scopeGeneration++;
       _changes.clear();
+      _loadedKey = null;
       lastOverview = null;
       lastAvailability = const [];
       calendar = null;
@@ -676,6 +730,7 @@ class BusinessApiRepository implements services.BusinessRepository {
     required bool includeOverview,
   }) async {
     final generation = _scopeGeneration;
+    final request = ++_request;
     final branchId = selectedBranchId;
     if (branchId == null) {
       final result = includeOverview ? await overview(businessId) : null;
@@ -697,8 +752,22 @@ class BusinessApiRepository implements services.BusinessRepository {
     final reservationRows = values[2] as List<MerchantReservation>;
     final orderRows = values[3] as List<MerchantOrder>;
     Set<String> moved = const {};
-    if (generation == _scopeGeneration) {
-      moved = _changes.observe({for (final row in reservationRows) row.id: row.availabilityId});
+    final account = seatingAccount;
+    final cacheKey = includeReservations && account != null && readSeatings != null
+        ? 'business_seatings_v1_${base64Url.encode(utf8.encode(jsonEncode([api.config.apiBaseUrl, account, businessId, branchId])))}'
+        : null;
+    if (cacheKey != null && generation == _scopeGeneration && request == _request) {
+      await _restoreSeatings(cacheKey, generation, request);
+    }
+    if (generation == _scopeGeneration && request == _request) {
+      if (includeReservations) {
+        final before = _changes.encode();
+        moved = _changes.observe({for (final row in reservationRows) row.id: row.availabilityId});
+        if (cacheKey != null) {
+          final after = _changes.encode();
+          if (before != after) _persistSeatings(cacheKey, after);
+        }
+      }
       lastAvailability = availabilityRows;
       calendar = items.where((i) => i.active && i.calendar != null).firstOrNull?.calendar;
       lastOverview = includeOverview ? values[4] as MerchantOverview : null;

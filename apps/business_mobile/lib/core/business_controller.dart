@@ -88,7 +88,10 @@ class BusinessController extends ChangeNotifier {
     checkedIn.clear();
     verifiedOrders.clear();
     final live = repository;
-    if (live is BusinessApiRepository) live.selectBranch(null);
+    if (live is BusinessApiRepository) {
+      live.seatingAccount = null;
+      live.selectBranch(null);
+    }
   }
 
   Future<void> _activateBusiness(BusinessIdentity identity) async {
@@ -344,6 +347,7 @@ class BusinessController extends ChangeNotifier {
       checkedIn.clear();
       verifiedOrders.clear();
       final live = repository as BusinessApiRepository;
+      live.seatingAccount = account?.subject;
       live.selectBranch(null);
       _emit();
       try {
