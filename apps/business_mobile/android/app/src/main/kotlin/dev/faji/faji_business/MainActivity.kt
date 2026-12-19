@@ -61,6 +61,15 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "fajify/branch_clock")
+            .setMethodCallHandler { call, result ->
+                val zone = call.arguments as? String
+                if (call.method != "offset" || zone == null || zone !in java.util.TimeZone.getAvailableIDs()) {
+                    result.success(null)
+                } else {
+                    result.success(java.util.TimeZone.getTimeZone(zone).getOffset(System.currentTimeMillis()))
+                }
+            }
         MethodChannel(engine.dartExecutor.binaryMessenger, "fajify/business_push")
             .setMethodCallHandler { call, result ->
                 val prefs = settings()

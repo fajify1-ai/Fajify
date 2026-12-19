@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:faji_flutter_core/better_auth.dart';
 import 'package:http/http.dart' as http;
 
@@ -505,6 +506,21 @@ class MerchantOrderLine {
   }
 }
 
+bool? branchOpenAt(DateTime local, List<BranchHour>? hours, Object? specials) {
+  final date = local.toIso8601String().substring(0, 10);
+  final override = specials is Map ? specials[date] : null;
+  if (override is Map && override['closed'] == true) return false;
+  final minute = local.hour * 60 + local.minute;
+  if (override is Map && override['open'] is int && override['close'] is int) {
+    if (minute < (override['open'] as int) || minute >= (override['close'] as int)) {
+      return false;
+    }
+  }
+  if (hours == null || hours.isEmpty) return null;
+  return hours.any((slot) => slot.weekday == local.weekday % 7 &&
+      slot.opensMinute <= minute && minute < slot.closesMinute);
+}
+
 class BranchHour {
   const BranchHour(this.weekday, this.opensMinute, this.closesMinute);
 
@@ -720,6 +736,29 @@ class BusinessApiRepository implements services.BusinessRepository {
   MerchantOverview? lastOverview;
   List<MerchantBranch> lastBranches = const [];
   Map<String, dynamic>? calendar;
+  List<BranchHour>? _openingHours;
+  Duration? _utcOffset;
+
+  bool? get openNow {
+    final offset = _utcOffset;
+    if (offset == null) return null;
+    return branchOpenAt(DateTime.now().toUtc().add(offset), _openingHours, calendar?['special_dates']);
+  }
+
+  Future<(List<BranchHour>?, Duration?)> _schedule(String business, String branch) async {
+    final zone = lastBranches.where((b) => b.id == branch && b.businessId == business)
+        .firstOrNull?.timezone;
+    if (zone == null) return (null, null);
+    try {
+      final offset = zone == 'Africa/Lagos' ? 3600000 :
+          await const MethodChannel('fajify/branch_clock').invokeMethod<int>('offset', zone);
+      if (offset == null) return (null, null);
+      final slots = await hours(business, branch);
+      return (slots, Duration(milliseconds: offset));
+    } on Exception {
+      return (null, null);
+    }
+  }
   List<MerchantAvailability> lastAvailability = const [];
   Map<String, MerchantOrder> _ordersById = const {};
 
@@ -734,6 +773,9 @@ class BusinessApiRepository implements services.BusinessRepository {
       lastOverview = null;
       lastAvailability = const [];
       calendar = null;
+      _openingHours = null;
+      _utcOffset = null;
+      if (branchId == null) lastBranches = const [];
       _ordersById = const {};
     }
     selectedBranchId = branchId;
@@ -741,7 +783,8 @@ class BusinessApiRepository implements services.BusinessRepository {
 
   Future<List<MerchantBranch>> loadBranches(String businessId) async {
     final generation = _scopeGeneration;
-    final result = await branches(businessId);
+    final result = (await branches(businessId))
+        .where((branch) => branch.businessId == businessId).toList(growable: false);
     if (generation != _scopeGeneration) return result;
     lastBranches = result;
     if (!lastBranches.any(
@@ -753,7 +796,8 @@ class BusinessApiRepository implements services.BusinessRepository {
           ?.id;
       selectBranch(nextBranch);
     }
-    return lastBranches;
+    lastBranches = result;
+    return result;
   }
 
   @override
@@ -788,6 +832,7 @@ class BusinessApiRepository implements services.BusinessRepository {
         Future.value(<MerchantReservation>[]),
       orders(businessId, branchId),
       if (includeOverview) overview(businessId),
+      _schedule(businessId, branchId),
     ]);
     final items = values[0] as List<MerchantCatalogueItem>;
     final availabilityRows = values[1] as List<MerchantAvailability>;
@@ -810,6 +855,7 @@ class BusinessApiRepository implements services.BusinessRepository {
           if (before != after) _persistSeatings(cacheKey, after);
         }
       }
+      (_openingHours, _utcOffset) = values.last as (List<BranchHour>?, Duration?);
       lastAvailability = availabilityRows;
       calendar = items.where((i) => i.active && i.calendar != null).firstOrNull?.calendar;
       lastOverview = includeOverview ? values[4] as MerchantOverview : null;

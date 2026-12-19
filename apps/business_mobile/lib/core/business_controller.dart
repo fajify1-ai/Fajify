@@ -31,9 +31,20 @@ class BusinessController extends ChangeNotifier {
   }
   String businessId = '';
   String? selectedBranchId;
+  bool refreshFailed = false;
+  bool? get openNow {
+    final live = repository;
+    if (isSample) return true;
+    if (refreshFailed || !canTransact || selectedBranch?.active != true ||
+        live is! BusinessApiRepository || live.selectedBranchId != selectedBranchId) {
+      return null;
+    }
+    return live.openNow;
+  }
+
   MerchantBranch? get selectedBranch {
     for (final branch in branches) {
-      if (branch.id == selectedBranchId) return branch;
+      if (branch.id == selectedBranchId && branch.businessId == businessId) return branch;
     }
     return null;
   }
@@ -125,6 +136,7 @@ class BusinessController extends ChangeNotifier {
   }
 
   void _clearBusinessScope() {
+    refreshFailed = false;
     businessId = '';
     selectedBranchId = null;
     branches = const [];
@@ -251,6 +263,7 @@ class BusinessController extends ChangeNotifier {
     _nameRequest++;
     _generation++;
     _authGeneration++;
+    refreshFailed = false;
     session = SessionStatus.signedOut;
     data = BusinessSnapshot.empty;
     state = LoadState.loading;
@@ -393,6 +406,7 @@ class BusinessController extends ChangeNotifier {
       orderFilter = 'Active';
       calendarView = true;
       final generation = ++_generation;
+      refreshFailed = false;
       businessId = id;
       selectedBranchId = null;
       branches = const [];
@@ -450,10 +464,12 @@ class BusinessController extends ChangeNotifier {
     if (busy || branchId == selectedBranchId) return;
     if (session != SessionStatus.merchant ||
         repository is! BusinessApiRepository ||
-        !branches.any((branch) => branch.id == branchId && branch.active)) {
+        !branches.any((branch) => branch.businessId == businessId &&
+            branch.id == branchId && branch.active)) {
       return;
     }
     final live = repository as BusinessApiRepository;
+    refreshFailed = false;
     live.selectBranch(branchId);
     selectedBranchId = branchId;
     overview = null;
@@ -507,6 +523,7 @@ class BusinessController extends ChangeNotifier {
     try {
       final snapshot = await _loadWorkspace(id);
       if (_disposed || generation != _generation || id != businessId) return;
+      refreshFailed = false;
       data = snapshot;
       if (repository is BusinessApiRepository) {
         overview = (repository as BusinessApiRepository).lastOverview;
@@ -522,8 +539,12 @@ class BusinessController extends ChangeNotifier {
       if (_disposed || generation != _generation) return;
       if (background && !(exception is BusinessApiFailure &&
           (exception.statusCode == 401 || exception.statusCode == 403))) {
+        refreshFailed = true;
+        _emit();
         return;
       }
+      refreshFailed = false;
+      overview = null;
       data = BusinessSnapshot.empty;
       state = LoadState.error;
       await _handleRepositoryFailure(exception);
@@ -552,6 +573,7 @@ class BusinessController extends ChangeNotifier {
       if (_disposed || generation != _generation || id != businessId) {
         return false;
       }
+      refreshFailed = false;
       data = snapshot;
       if (repository is BusinessApiRepository) {
         overview = (repository as BusinessApiRepository).lastOverview;
@@ -919,6 +941,7 @@ class BusinessController extends ChangeNotifier {
       if (_disposed || generation != _generation || id != businessId) {
         return false;
       }
+      refreshFailed = false;
       data = snapshot;
       final live = repository as BusinessApiRepository;
       overview = live.lastOverview;

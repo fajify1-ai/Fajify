@@ -468,7 +468,8 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
 
   void _refreshCommerce() {
     final path = router.routeInformationProvider.value.uri.path;
-    if (const {'/dashboard', '/orders', '/reservations', '/menu'}.contains(path)) {
+    if (destinations.contains(path) || path.startsWith('/orders/') ||
+        path.startsWith('/reservations/')) {
       unawaited(controller.refreshCommerce());
     }
   }
@@ -657,6 +658,7 @@ class BusinessShell extends StatelessWidget {
           final wide = constraints.maxWidth >= 760;
           final uri = Uri.parse(location);
           final path = uri.path;
+          final open = controller.openNow;
           Future<void> accountPage(String destination) async {
             if (path == '/profile' && !await controller.checkDraft(() => confirmDiscard(context))) {
               return;
@@ -798,7 +800,7 @@ class BusinessShell extends StatelessWidget {
                                     Icon(
                                       Icons.circle,
                                       size: tokens.businessStatusDotSize,
-                                      color: controller.canTransact
+                                  color: controller.canTransact && open == true
                                           ? tokens.success
                                           : theme.colorScheme.onSurfaceVariant,
                                     ),
@@ -809,7 +811,11 @@ class BusinessShell extends StatelessWidget {
                                             ? 'Open for business'
                                             : switch (controller.businessApproval) {
                                       'approved' => controller.selectedBranch?.active == true
-                                          ? context.businessText('Active branch') : context.businessText('No branch selected'),
+                                      ? context.businessText(switch (open) {
+                                          true => 'Open for business',
+                                          false => 'Closed',
+                                          null => 'Hours unavailable',
+                                        }) : context.businessText('No branch selected'),
                                                 'pending' => context.businessText('Under review'),
                                                 'rejected' => context.businessText('Approval declined'),
                                                 _ => context.businessText('Business setup incomplete'),
@@ -817,7 +823,7 @@ class BusinessShell extends StatelessWidget {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: theme.textTheme.labelSmall?.copyWith(
-                                          color: controller.canTransact
+                                    color: controller.canTransact && open == true
                                               ? tokens.success
                                               : theme.colorScheme.onSurfaceVariant,
                                         ),
@@ -943,7 +949,18 @@ class BusinessShell extends StatelessWidget {
                               ],
                             ),
                           ),
-                        if (controller.error != null &&
+                      if (controller.refreshFailed)
+                        Material(color: theme.colorScheme.errorContainer,
+                          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Row(children: [
+                              Expanded(child: Semantics(liveRegion: true, child: Text(
+                                context.businessText('Updates paused. Showing saved data.'),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onErrorContainer)))),
+                              TextButton(onPressed: controller.busy ? null : controller.refreshCommerce,
+                                  child: Text(context.businessText('Retry'))),
+                            ]))),
+                      if (controller.error != null &&
                             controller.state != LoadState.error)
                           Padding(
                             padding: const EdgeInsets.all(8),

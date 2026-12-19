@@ -137,6 +137,17 @@ void main() {
     }
   });
 
+  test('opening hours respect split service, closing boundaries and special dates', () {
+    const slots = [BranchHour(0, 540, 720), BranchHour(0, 900, 1440)];
+    DateTime at(int hour) => DateTime.utc(2026, 8, 30, hour);
+    expect(branchOpenAt(at(9), slots, null), isTrue);
+    expect(branchOpenAt(at(12), slots, null), isFalse);
+    expect(branchOpenAt(at(23), slots, null), isTrue);
+    expect(branchOpenAt(at(10), slots, {'2026-08-30': {'closed': true}}), isFalse);
+    expect(branchOpenAt(at(10), slots, {'2026-08-30': {'open': 660, 'close': 720}}), isFalse);
+    expect(branchOpenAt(at(9), null, null), isNull);
+  });
+
   test('foreground refresh picks up customer orders without clearing active content', () async {
     var received = false;
     var offline = false;
@@ -169,7 +180,11 @@ void main() {
     offline = true;
     await c.refreshCommerce();
     expect(c.data.orders.single.id, 'incoming');
-    expect(states, [LoadState.data]);
+    expect(c.refreshFailed, isTrue);
+    expect(states, [LoadState.data, LoadState.data]);
+    offline = false;
+    await c.refreshCommerce();
+    expect(c.refreshFailed, isFalse);
   });
   test('business cards and secondary text interpolate between themes', () {
     final dark = businessTheme(darkMode:true);

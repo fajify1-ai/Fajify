@@ -451,6 +451,9 @@ class BusinessLanguage extends InheritedWidget {
     "Password updated. Sign in with your new password.": ["Use your new password enter.","A ti yí ọ̀rọ̀ aṣínà padà. Fi tuntun wọlé.","Agbanweela okwuntughe. Jiri nke ọhụrụ banye.","An sauya kalmar sirri. Shiga da sabuwa."],
     "Unable to connect. Please retry.": ["Connection no work. Try again.","Àsopọ̀ kùnà. Tún gbìyànjú.","Njikọ dara. Nwaa ọzọ.","Haɗi ya gaza. Sake gwadawa."],
     "Step {step} of 8": ["Step {step} of 8","Ìgbésẹ̀ {step} nínú 8","Nzọụkwụ {step} n’ime 8","Mataki na {step} cikin 8"],
+    "Open for business": ["We don open","A ti ṣí","Anyị emepeela","An buɗe"],
+    "Hours unavailable": ["Opening time no show","Kò sí àkókò iṣẹ́","Oge ọrụ adịghị","Babu bayanin lokaci"],
+    "Updates paused. Showing saved data.": ["Update no enter. Na old details you dey see.","Àtúnṣe dúró. Àlàyé àtijọ́ ni èyí.","Nwelite kwụsịrị. Nke a bụ ozi echekwara.","An dakatar da sabuntawa. Ana nuna bayanan da aka adana."],
   };
 
   static String translate(String code, String source) {
