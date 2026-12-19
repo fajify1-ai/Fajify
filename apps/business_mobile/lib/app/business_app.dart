@@ -725,7 +725,7 @@ class BusinessShell extends StatelessWidget {
                         }
                         if (controller.busy) return;
                           if (!await controller.checkDraft(() => confirmDiscard(context)) ||
-                              !context.mounted || controller.busy) return;
+                              !context.mounted || controller.busy) { return; }
                           if (value.startsWith('business:')) {
                           final id = value.substring(9);
                           if (id == controller.businessId) return;
@@ -840,10 +840,10 @@ class BusinessShell extends StatelessWidget {
                               child: Text(branch.name, overflow: TextOverflow.ellipsis)),
                         ],
                         onChanged: controller.busy ? null : (id) async {
+                        if (id == null || id == controller.selectedBranchId) return;
                         if (!await controller.checkDraft(() => confirmDiscard(context)) ||
-                            !context.mounted || controller.busy) return;
+                            !context.mounted || controller.busy) { return; }
                         await controller.selectBranch(id);
-                          await controller.selectBranch(id);
                           if (context.mounted) context.go('/dashboard');
                         },
                       )),
