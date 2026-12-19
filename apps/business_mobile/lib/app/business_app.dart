@@ -477,6 +477,7 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
     }
   }
 
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _commerceTimer?.cancel();
     if (state == AppLifecycleState.resumed && widget.config.problem == null) {
