@@ -61,6 +61,21 @@ class AccountWorkspace extends StatelessWidget {
     if (section == 'business') {
       return PageBody(title: tr('Business settings'), subtitle: c.businessName, children: [
         back(),
+        if ((c.account?.businessMemberships.length ?? 0) > 1) ...[
+          Text(tr('Switch business')),
+          group([for (final id in c.account!.businessMemberships)
+            ListTile(
+              title: Text(c.businessLabel(id)),
+              leading: const Icon(Icons.storefront_outlined),
+              trailing: id == c.businessId ? const Icon(Icons.check, color: brand) : null,
+              enabled: !c.busy,
+              onTap: () async {
+                if (id == c.businessId) return;
+                await c.selectBusiness(id);
+                if (context.mounted) context.go('/dashboard');
+              },
+            )]),
+        ],
         group([
           if (c.hasBusinessScope)
             link(Icons.verified_outlined, 'Business verification', '/profile?section=verification'),

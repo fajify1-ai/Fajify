@@ -743,11 +743,30 @@ class ReservationDetailPage extends StatelessWidget {
                     },
               child: Text(context.businessText('Complete reservation')),
             ),
-          if (r.status == 'confirmed' && !r.paid)
+              if (r.status == 'confirmed' && !r.paid && !r.endedAt(DateTime.now()))
             OutlinedButton(
               onPressed: controller.busy
                   ? null
-                  : () async {
+                        : () async {
+                            final scope = (controller.businessId, controller.selectedBranchId);
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (dialog) => AlertDialog(
+                                title: Text(context.businessText('Cancel reservation')),
+                                content: Text('Cancel the reservation for ${r.displayName}?'),
+                                actions: [
+                                  TextButton(onPressed: () => Navigator.pop(dialog, false),
+                                    child: Text(context.businessText('Back'))),
+                                  FilledButton(onPressed: () => Navigator.pop(dialog, true),
+                                    child: Text(context.businessText('Confirm'))),
+                                ],
+                              ),
+                            );
+                            if (!context.mounted || confirmed != true || controller.busy ||
+                                scope != (controller.businessId, controller.selectedBranchId)) return;
+                            final current = controller.data.reservations.where((row) => row.id == id).firstOrNull;
+                            if (current == null || current.paid || current.status != 'confirmed' ||
+                                current.endedAt(DateTime.now()) || current.startsAt != r.startsAt) return;
                       final ok = await controller.setReservationStatus(
                         id,
                         'cancelled',

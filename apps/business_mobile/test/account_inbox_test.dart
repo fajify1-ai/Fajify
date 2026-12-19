@@ -42,6 +42,23 @@ Widget app(Widget child) => MaterialApp(theme: businessTheme(darkMode: true),
   home: Scaffold(body: child));
 
 void main() {
+  test('business names come from authorized workspaces and inactive branches cannot be selected', () async {
+    final c = merchant(MockClient((request) async {
+      final id = request.url.pathSegments.reversed.elementAt(1);
+      expect(request.url.path, endsWith('/business/onboarding/$id/workspace'));
+      return http.Response(jsonEncode({'display_name':id == 'business' ? 'Food Joint' : 'Shiro Lagos'}), 200);
+    }));
+    c.account = const BusinessIdentity(subject: 'user', roles: {'merchant'},
+        businessMemberships: {'business','other'});
+    c.branches = const [MerchantBranch(id:'inactive', name:'Closed', businessId:'business',
+        timezone:'Africa/Lagos',active:false)];
+    await c.loadBusinessNames();
+    expect(c.businessName, 'Food Joint');
+    expect(c.businessLabel('other'), 'Shiro Lagos');
+    await c.selectBranch('inactive');
+    expect(c.selectedBranchId,'branch');
+  });
+
 
   testWidgets('business recovery lists archived businesses for a signed-in account', (tester) async {
     final c = merchant(MockClient((request) async {

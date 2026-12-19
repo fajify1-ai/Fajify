@@ -559,7 +559,8 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
           if (!didPop) _back();
         },
         child: AnimatedTheme(
-          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeInOutCubic,
+          duration: const Duration(milliseconds: 650),
           data: businessTheme(
             fontPackage: 'faji_business',
             darkMode: _theme == ThemeMode.dark,
@@ -593,7 +594,8 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
       theme: businessTheme(),
       darkTheme: businessTheme(darkMode: true),
       themeMode: _theme,
-      themeAnimationDuration: const Duration(milliseconds: 450),
+      themeAnimationCurve: Curves.easeInOutCubic,
+      themeAnimationDuration: const Duration(milliseconds: 650),
       routerConfig: router,
     );
   }
@@ -633,7 +635,11 @@ class BusinessShell extends StatelessWidget {
                     titleSpacing: tokens.toolbarTitleSpacing,
                     title: Row(
                       children: [
-                        Container(
+                  IconButton(
+                    tooltip: 'My account',
+                    padding: EdgeInsets.zero,
+                    onPressed: () => context.go('/profile'),
+                    icon: Container(
                           width: tokens.avatarSize,
                           height: tokens.avatarSize,
                           alignment: Alignment.center,
@@ -644,12 +650,13 @@ class BusinessShell extends StatelessWidget {
                             ),
                           ),
                           child: Text(
-                            'D',
+                      controller.businessName.characters.first.toUpperCase(),
                             style: theme.textTheme.titleSmall?.copyWith(
                               color: theme.colorScheme.onPrimary,
                             ),
                           ),
-                        ),
+                    ),
+                  ),
                         SizedBox(width: tokens.spacing10),
                         Expanded(
                           child: PopupMenuButton<String>(
@@ -664,15 +671,22 @@ class BusinessShell extends StatelessWidget {
                                             ?.businessMemberships
                                             .isNotEmpty ==
                                         true),
-                            onSelected: (value) {
-                              if (controller.isSample) {
-                                controller.selectBusiness(value);
-                              } else if (value.startsWith('business:')) {
-                                controller.selectBusiness(value.substring(9));
-                              } else {
-                                controller.selectBranch(value);
-                              }
-                            },
+                      onSelected: (value) async {
+                        if (controller.isSample) {
+                          await controller.selectBusiness(value);
+                          return;
+                        }
+                        if (controller.busy) return;
+                        if (value.startsWith('business:')) {
+                          final id = value.substring(9);
+                          if (id == controller.businessId) return;
+                          await controller.selectBusiness(id);
+                        } else {
+                          if (value == controller.selectedBranchId) return;
+                          await controller.selectBranch(value);
+                        }
+                        if (context.mounted) context.go('/dashboard');
+                      },
                             itemBuilder: (_) => controller.isSample
                                 ? const [
                                     PopupMenuItem(
@@ -692,17 +706,19 @@ class BusinessShell extends StatelessWidget {
                                                 {})
                                             .toList()
                                           ..sort())
-                                      PopupMenuItem(
-                                        value: 'business:$business',
-                                        child: Text(
-                                          'Business · ${business.substring(0, business.length < 8 ? business.length : 8)}',
-                                        ),
-                                      ),
-                                    for (final branch in controller.branches)
-                                      PopupMenuItem(
-                                        value: branch.id,
-                                        child: Text('Branch · ${branch.name}'),
-                                      ),
+                              CheckedPopupMenuItem(
+                                value: 'business:$business',
+                                checked: controller.businessId == business,
+                                child: Text(controller.businessLabel(business)),
+                              ),
+                            if (controller.branches.isNotEmpty) const PopupMenuDivider(),
+                            for (final branch in controller.branches)
+                              CheckedPopupMenuItem(
+                                value: branch.id,
+                                enabled: branch.active,
+                                checked: controller.selectedBranchId == branch.id,
+                                child: Text('Branch · ${branch.name}'),
+                              ),
                                   ],
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -737,7 +753,8 @@ class BusinessShell extends StatelessWidget {
                                         controller.isSample
                                             ? 'Open for business'
                                             : switch (controller.businessApproval) {
-                                                'approved' => 'Business approved',
+                                      'approved' => controller.selectedBranch?.active == true
+                                          ? 'Open For Business' : 'No branch selected',
                                                 'pending' => 'Under review',
                                                 'rejected' => 'Approval declined',
                                                 _ => 'Business setup incomplete',
@@ -759,7 +776,29 @@ class BusinessShell extends StatelessWidget {
                         ),
                       ],
                     ),
-                    actions: [
+            bottom: !controller.isSample && controller.branches.where((b) => b.active).length > 1
+                ? PreferredSize(
+                    preferredSize: const Size.fromHeight(46),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: DropdownButtonHideUnderline(child: DropdownButton<String>(
+                        isExpanded: true,
+                        value: controller.selectedBranchId,
+                        hint: const Text('Select branch'),
+                        items: [
+                          for (final branch in controller.branches)
+                            DropdownMenuItem(value: branch.id, enabled: branch.active,
+                              child: Text(branch.name, overflow: TextOverflow.ellipsis)),
+                        ],
+                        onChanged: controller.busy ? null : (id) async {
+                          if (id == null || id == controller.selectedBranchId) return;
+                          await controller.selectBranch(id);
+                          if (context.mounted) context.go('/dashboard');
+                        },
+                      )),
+                    ),
+                  ) : null,
+            actions: [
                       IconButton(
                         tooltip: 'Notifications',
                         onPressed: () => context.go('/notifications'),
@@ -779,8 +818,8 @@ class BusinessShell extends StatelessWidget {
                             : MerchantBell(key: ValueKey(controller.account?.subject), controller: controller),
                       ),
                       IconButton(
-                        tooltip: 'Profile and settings',
-                        onPressed: () => context.go('/profile'),
+                tooltip: controller.isSample ? 'Profile and settings' : 'Business Management',
+                onPressed: () => context.go(controller.isSample ? '/profile' : '/profile?section=business'),
                         style: IconButton.styleFrom(
                           backgroundColor: Theme.of(
                             context,
@@ -792,7 +831,7 @@ class BusinessShell extends StatelessWidget {
                           ),
                           padding: EdgeInsets.zero,
                         ),
-                        icon: const Icon(Icons.settings_outlined),
+                icon: const Icon(Icons.storefront_outlined),
                       ),
                     ],
                   ),
@@ -887,7 +926,7 @@ class BusinessShell extends StatelessWidget {
                       (i) => NavigationDestination(
                         icon: Icon(
                           icons[i],
-                          color: i == selected ? brand : muted,
+                    color: i == selected ? brand : tokens.mutedText,
                         ),
                         label: context.businessText(labels[i]),
                       ),

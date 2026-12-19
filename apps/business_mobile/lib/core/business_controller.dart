@@ -29,7 +29,41 @@ class BusinessController extends ChangeNotifier {
     return null;
   }
 
+  final _names = <String,String>{};
+  int _nameRequest = 0;
+
+  String businessLabel(String id) {
+    final ids = account?.businessMemberships.toList() ?? <String>[];
+    ids.sort();
+    return _names[id] ?? 'Business ${ids.indexOf(id) + 1}';
+  }
+
+  Future<void> loadBusinessNames() async {
+    final live = repository;
+    final owner = account?.subject;
+    if (live is! BusinessApiRepository || owner == null) return;
+    final request = ++_nameRequest;
+    final memberships = account!.businessMemberships.toList();
+    _names.removeWhere((id, _) => !memberships.contains(id));
+    for (final id in memberships) {
+      if (request != _nameRequest || _disposed || account?.subject != owner) return;
+      if (_names.containsKey(id)) continue;
+      try {
+        final row = await live.api.get(['business','onboarding',id,'workspace']);
+        if (request != _nameRequest || _disposed || account?.subject != owner) return;
+        final name = row is Map ? row['display_name'] : null;
+        if (name is String && name.trim().isNotEmpty && account!.businessMemberships.contains(id)) {
+          _names[id] = name.trim();
+          _emit();
+        }
+      } on Exception {
+        // Keep branch access available when a workspace name is unavailable.
+      }
+    }
+  }
+
   String get businessName {
+    if (hasBusinessScope && _names.containsKey(businessId)) return _names[businessId]!;
     final selected = branches.where((branch) => branch.id == selectedBranchId);
     if (selected.isNotEmpty) return selected.first.name;
     if (repository is BusinessApiRepository) return 'Business workspace';
@@ -99,6 +133,8 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<void> _activateBusiness(BusinessIdentity identity) async {
+    _names.clear();
+    _nameRequest++;
     account = identity;
     if (!identity.canAccessBusiness) {
       _clearBusinessScope();
@@ -108,6 +144,7 @@ class BusinessController extends ChangeNotifier {
     }
     session = SessionStatus.merchant;
     unawaited(push?.resume(identity.subject));
+    unawaited(loadBusinessNames());
     final available = identity.businessMemberships.toList()..sort();
     if (available.isEmpty) {
       _clearBusinessScope();
@@ -201,6 +238,8 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _names.clear();
+    _nameRequest++;
     _generation++;
     _authGeneration++;
     session = SessionStatus.signedOut;
@@ -290,9 +329,11 @@ class BusinessController extends ChangeNotifier {
         _emit();
         return false;
       }
+      final changed = !setEquals(account?.businessMemberships.toSet(), validated.businessMemberships.toSet());
       final previousApproval = businessApproval;
       final previousRole = membershipRole;
       account = validated;
+      if (changed) unawaited(loadBusinessNames());
       if (businessId.isNotEmpty && !hasBusinessScope) {
         _generation++;
         _clearBusinessScope();
@@ -397,6 +438,7 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<void> selectBranch(String branchId) async {
+    if (busy || branchId == selectedBranchId) return;
     if (session != SessionStatus.merchant ||
         repository is! BusinessApiRepository ||
         !branches.any((branch) => branch.id == branchId && branch.active)) {
@@ -405,6 +447,7 @@ class BusinessController extends ChangeNotifier {
     final live = repository as BusinessApiRepository;
     live.selectBranch(branchId);
     selectedBranchId = branchId;
+    overview = null;
     busy = false;
     orderFilter = 'Active';
     calendarView = true;

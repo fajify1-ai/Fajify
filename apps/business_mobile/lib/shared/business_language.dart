@@ -12,6 +12,7 @@ class BusinessLanguage extends InheritedWidget {
   bool updateShouldNotify(BusinessLanguage oldWidget) => oldWidget.code != code;
 
   static const labels = {
+    'Switch business': ['Change business', 'Yí ìṣòwò padà', 'Gbanwee azụmahịa', 'Sauya kasuwanci'],
     'Home': ['Home', 'Ilé', 'Ụlọ', 'Gida'],
     'Reservations': ['Bookings', 'Ìfipamọ́', 'Ndebanye', 'Ajiyar wuri'],
     'Orders': ['Orders', 'Àwọn Ọ́dà', 'Ọdà', 'Oda'],
