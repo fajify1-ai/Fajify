@@ -36,10 +36,10 @@ class WelcomePage extends StatelessWidget {
                   style: TextStyle(fontSize: 24),
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                  Text(
                   'A calmer way to manage your venue, guests and orders.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: muted),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.businessTokens.mutedText),
                 ),
                 const SizedBox(height: 50),
                 SizedBox(
@@ -55,10 +55,7 @@ class WelcomePage extends StatelessWidget {
                     child: const Text('Back to role selection'),
                   ),
                 const SizedBox(height: 14),
-                const Text(
-                  'Secure identity sign-in · sample business workflows',
-                  style: TextStyle(color: muted, fontSize: 12),
-                ),
+
               ],
             ),
           ),
@@ -104,13 +101,13 @@ class LoginPage extends StatelessWidget {
                   demoMode
                       ? 'Explore sample business workflows. No live merchant data or account access is used.'
                       : 'Sign in or create a Faji identity with Better Auth. Only backend-confirmed merchant accounts can continue.',
-                  style: const TextStyle(color: muted),
+                    style: TextStyle(color: context.businessTokens.mutedText),
                 ),
               ],
             ),
           ),
           if (controller.error != null)
-            Text(controller.error!, style: const TextStyle(color: amber)),
+            Text(controller.error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
           if (demoMode) ...[
             FilledButton(
               key: const ValueKey('enter-demo'),

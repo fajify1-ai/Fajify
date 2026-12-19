@@ -1,3 +1,4 @@
+import 'package:faji_business/features/business_auth_screen.dart';
 import 'package:faji_business/features/merchant_forms.dart';
 import 'package:faji_business/core/models.dart' show LoadState;
 import 'package:flutter/services.dart';
@@ -44,6 +45,21 @@ Widget app(Widget child) => MaterialApp(theme: businessTheme(darkMode: true),
   home: Scaffold(body: child));
 
 void main() {
+  testWidgets('sign-in panel follows the selected business theme', (tester) async {
+    for (final dark in [true, false]) {
+      await tester.pumpWidget(MaterialApp(
+        theme: businessTheme(darkMode: dark),
+        home: const BusinessAuthPanel(title: 'Sign in', child: TextField()),
+      ));
+      await tester.pumpAndSettle();
+      final theme = Theme.of(tester.element(find.byType(TextField)));
+      expect(theme.brightness, dark ? Brightness.dark : Brightness.light);
+      expect(theme.inputDecorationTheme.fillColor,
+          (dark ? darkBusinessUiTokens : lightBusinessUiTokens).statTileSurface);
+    }
+  });
+
+
   testWidgets('reservation setup stays usable at narrow widths across themes and languages', (tester) async {
     final c = merchant(MockClient((_) async => fail('Unexpected request')));
     tester.view.physicalSize = const Size(320, 660);

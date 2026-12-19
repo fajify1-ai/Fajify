@@ -1,5 +1,7 @@
 import 'package:faji_flutter_core/better_auth.dart';
 import 'package:flutter/material.dart';
+import '../shared/business_language.dart';
+import '../shared/business_ui.dart';
 
 class BusinessAuthScreen extends StatefulWidget {
   const BusinessAuthScreen({
@@ -45,6 +47,7 @@ class _BusinessAuthScreenState extends State<BusinessAuthScreen> {
   }
 
   Future<void> _submit() async {
+    FocusScope.of(context).unfocus();
     if (_busy || !_form.currentState!.validate()) return;
     if (_mode == 'register' && !_termsAccepted) {
       setState(() => _message = 'Accept the Terms & Conditions to register.');
@@ -202,9 +205,9 @@ class _BusinessAuthScreenState extends State<BusinessAuthScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            label.toUpperCase(),
-            style: const TextStyle(
-              color: Color(0xFFB7B3B3),
+            context.businessText(label).toUpperCase(),
+            style: TextStyle(
+              color: context.businessTokens.mutedText,
               fontSize: 11,
               letterSpacing: 0.8,
             ),
@@ -213,16 +216,17 @@ class _BusinessAuthScreenState extends State<BusinessAuthScreen> {
           TextFormField(
             key: key,
             controller: controller,
+            scrollPadding: const EdgeInsets.only(bottom: 96),
             readOnly: _busy,
             obscureText: password && !visible,
             keyboardType: keyboardType,
             autocorrect: false,
             enableSuggestions: false,
             decoration: InputDecoration(
-              hintText: hint ?? label,
+              hintText: context.businessText(hint ?? label),
               suffixIcon: password
                   ? IconButton(
-                      tooltip: visible ? 'Hide password' : 'Show password',
+                      tooltip: context.businessText(visible ? 'Hide password' : 'Show password'),
                       icon: Icon(
                         visible
                             ? Icons.visibility_off_outlined
@@ -241,7 +245,7 @@ class _BusinessAuthScreenState extends State<BusinessAuthScreen> {
             validator:
                 validator ??
                 (value) =>
-                    value == null || value.trim().isEmpty ? 'Required' : null,
+                      value == null || value.trim().isEmpty ? context.businessText('Required') : null,
           ),
         ],
       ),
@@ -253,7 +257,7 @@ class _BusinessAuthScreenState extends State<BusinessAuthScreen> {
   Widget _modeTabs() => Container(
     padding: const EdgeInsets.all(4),
     decoration: BoxDecoration(
-      color: const Color(0xFF2B2929),
+      color: context.businessTokens.statTileSurface,
       borderRadius: BorderRadius.circular(16),
     ),
     child: Row(
@@ -271,17 +275,17 @@ class _BusinessAuthScreenState extends State<BusinessAuthScreen> {
                     : () => _setMode(entry.key),
                 style: TextButton.styleFrom(
                   backgroundColor: _mode == entry.key
-                      ? const Color(0xFF191818)
+                      ? context.businessTokens.surface
                       : Colors.transparent,
                   disabledForegroundColor: _mode == entry.key
-                      ? const Color(0xFFFF6E66)
-                      : const Color(0xFFB7B3B3),
-                  foregroundColor: const Color(0xFFB7B3B3),
+                      ? context.businessTokens.statusInk(brand)
+                      : context.businessTokens.mutedText,
+                  foregroundColor: context.businessTokens.mutedText,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                child: Text(entry.value, textAlign: TextAlign.center),
+                child: Text(context.businessText(entry.value), textAlign: TextAlign.center),
               ),
             ),
           ),
@@ -291,7 +295,7 @@ class _BusinessAuthScreenState extends State<BusinessAuthScreen> {
 
   @override
   Widget build(BuildContext context) => BusinessAuthPanel(
-    title: _title(),
+    title: context.businessText(_title()),
     onClose: _busy ? null : widget.onClose,
     child: AutofillGroup(
       child: Form(
@@ -336,9 +340,9 @@ class _BusinessAuthScreenState extends State<BusinessAuthScreen> {
                 key: const ValueKey('business-auth-password'),
                 password: true,
                 validator: (value) {
-                  if (value == null || value.isEmpty) return 'Required';
+                if (value == null || value.isEmpty) return context.businessText('Required');
                   if (_mode != 'login' && value.length < 12) {
-                    return 'Use at least 12 characters';
+                  return context.businessText('Use at least 12 characters');
                   }
                   return null;
                 },
@@ -350,7 +354,7 @@ class _BusinessAuthScreenState extends State<BusinessAuthScreen> {
                 key: const ValueKey('business-auth-confirm-password'),
                 password: true,
                 validator: (value) =>
-                    value != _password.text ? 'Passwords do not match' : null,
+                  value != _password.text ? context.businessText('Passwords do not match') : null,
               ),
             if (_mode == 'register')
               CheckboxListTile(
@@ -358,9 +362,9 @@ class _BusinessAuthScreenState extends State<BusinessAuthScreen> {
                 value: _termsAccepted,
                 controlAffinity: ListTileControlAffinity.leading,
                 contentPadding: EdgeInsets.zero,
-                title: const Text(
+              title: Text(context.businessText(
                   'I agree to the Fajify Terms & Conditions and Privacy Policy.',
-                ),
+              )),
                 onChanged: _busy
                     ? null
                     : (value) =>
@@ -371,7 +375,7 @@ class _BusinessAuthScreenState extends State<BusinessAuthScreen> {
                 alignment: Alignment.centerRight,
                 child: TextButton(
                   onPressed: _busy ? null : () => _setMode('recover'),
-                  child: const Text('Forgot password?'),
+                  child: Text(context.businessText('Forgot password?')),
                 ),
               ),
             const SizedBox(height: 8),
@@ -381,20 +385,20 @@ class _BusinessAuthScreenState extends State<BusinessAuthScreen> {
                 key: const ValueKey('business-auth-submit'),
                 onPressed: _busy ? null : _submit,
                 child: Text(
-                  _busy
+                  context.businessText(_busy
                       ? 'Please wait…'
                       : _mode == 'login'
                       ? 'Sign in'
                       : _mode == 'register'
                       ? 'Create Business account'
-                      : 'Continue',
+                      : 'Continue'),
                 ),
               ),
             ),
             if (_message.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Semantics(liveRegion: true, child: Text(_message)),
+              child: Semantics(liveRegion: true, child: Text(context.businessText(_message))),
               ),
             if (_mode == 'mfa')
               TextButton(
@@ -402,7 +406,7 @@ class _BusinessAuthScreenState extends State<BusinessAuthScreen> {
                     ? null
                     : () => setState(() => _backup = !_backup),
                 child: Text(
-                  _backup ? 'Use authenticator' : 'Use recovery code',
+                context.businessText(_backup ? 'Use authenticator' : 'Use recovery code'),
                 ),
               ),
             if (_mode != 'mfa')
@@ -417,14 +421,14 @@ class _BusinessAuthScreenState extends State<BusinessAuthScreen> {
                   }.entries)
                     TextButton(
                       onPressed: _busy ? null : () => _setMode(entry.key),
-                      child: Text(entry.value),
+                      child: Text(context.businessText(entry.value)),
                     ),
                 ],
               ),
             if (_mode == 'mfa')
               TextButton(
                 onPressed: _busy ? null : () => _setMode('login'),
-                child: const Text('Back to sign in'),
+              child: Text(context.businessText('Back to sign in')),
               ),
           ],
         ),
@@ -447,41 +451,32 @@ class BusinessAuthPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const panel = Color(0xFF1C1B1B);
-    const field = Color(0xFF262424);
-    const red = Color(0xFFE12C28);
-    const inset = EdgeInsets.symmetric(horizontal: 20, vertical: 14);
-    final base = ThemeData.dark(useMaterial3: true);
+    final tokens = context.businessTokens;
+    final panel = tokens.surface;
+    final field = tokens.statTileSurface;
+    final base = Theme.of(context);
     final theme = base.copyWith(
-      colorScheme: base.colorScheme.copyWith(
-        primary: const Color(0xFFFF746B),
-        onPrimary: Colors.black,
-        surface: panel,
-      ),
-      textTheme: base.textTheme.apply(fontFamily: 'Montserrat'),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: field,
-        contentPadding: inset,
-        hintStyle: const TextStyle(color: Color(0xFFADA8A8)),
+        errorMaxLines: 4,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        hintStyle: TextStyle(color: tokens.mutedText),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFFF746B)),
+          borderSide: BorderSide(color: tokens.statusInk(brand)),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: red,
+          backgroundColor: const Color(0xFFCE2E29),
           foregroundColor: Colors.white,
           minimumSize: const Size.fromHeight(52),
-          textStyle: const TextStyle(
-            fontFamily: 'Montserrat',
-            fontWeight: FontWeight.w600,
-          ),
+          textStyle: base.textTheme.labelLarge,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
@@ -491,7 +486,7 @@ class BusinessAuthPanel extends StatelessWidget {
     return Theme(
       data: theme,
       child: Scaffold(
-        backgroundColor: const Color(0xFF0A0909),
+        backgroundColor: tokens.background,
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -537,7 +532,7 @@ class BusinessAuthPanel extends StatelessWidget {
                                       width: 36,
                                       height: 4,
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFF393535),
+                                    color: tokens.border,
                                         borderRadius: BorderRadius.circular(4),
                                       ),
                                     ),
@@ -550,10 +545,10 @@ class BusinessAuthPanel extends StatelessWidget {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            const Text(
+                                          Text(
                                               'FAJIFY BUSINESS',
                                               style: TextStyle(
-                                                color: Color(0xFFFF746B),
+                                              color: tokens.statusInk(brand),
                                                 fontSize: 11,
                                                 letterSpacing: 1.2,
                                                 fontWeight: FontWeight.w600,
@@ -576,12 +571,10 @@ class BusinessAuthPanel extends StatelessWidget {
                                       ),
                                       if (onClose != null)
                                         IconButton.filledTonal(
-                                          tooltip: 'Close',
+                                      tooltip: context.businessText('Close'),
                                           style: IconButton.styleFrom(
                                             backgroundColor: field,
-                                            foregroundColor: const Color(
-                                              0xFFC1BBBB,
-                                            ),
+                                        foregroundColor: tokens.mutedText,
                                           ),
                                           onPressed: onClose,
                                           icon: const Icon(Icons.close),
