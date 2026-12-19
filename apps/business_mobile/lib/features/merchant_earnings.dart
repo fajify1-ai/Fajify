@@ -153,6 +153,13 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
     if (!c.canManageBusiness || repo is! BusinessApiRepository || business != c.businessId) {
       return const PageBody(title: 'Earnings', subtitle: 'Owner or manager access required', children: []);
     }
+    if (!c.canTransact) {
+      return const PageBody(
+        title: 'Earnings',
+        subtitle: 'Financial activity is available after business approval.',
+        children: [],
+      );
+    }
     return FutureBuilder<MerchantFunds>(
       future: loading ??= repo.funds(business, filters: filters),
       builder: (context, snapshot) {

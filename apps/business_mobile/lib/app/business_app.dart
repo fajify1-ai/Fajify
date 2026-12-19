@@ -19,6 +19,7 @@ import '../features/business_onboarding.dart';
 import '../features/dashboard.dart';
 import '../features/menu.dart';
 import '../features/merchant_inbox.dart';
+import '../features/merchant_reports.dart';
 import '../features/orders.dart';
 import '../features/operations.dart';
 import '../features/reservations.dart';
@@ -55,7 +56,7 @@ String safeDestination(String? candidate) {
     return '/dashboard';
   }
   final valid = RegExp(
-    r'^/(dashboard|reservations(?:/[a-zA-Z0-9-]+)?|orders(?:/[a-zA-Z0-9-]+)?|menu(?:/[a-zA-Z0-9-]+)?|services|operations|staff|earnings|profile|scan|notifications|business-setup)$',
+    r'^/(dashboard|reservations(?:/[a-zA-Z0-9-]+)?|orders(?:/[a-zA-Z0-9-]+)?|menu(?:/[a-zA-Z0-9-]+)?|services|operations|staff|earnings|reports|profile|scan|notifications|business-setup)$',
   ).hasMatch(uri.path);
   return valid ? uri.toString() : '/dashboard';
 }
@@ -99,8 +100,12 @@ GoRouter businessRouter(
           return safeDestination(state.uri.queryParameters['from']);
         }
         if (public || path == '/') {
-          if (controller.needsBusinessSetup) return '/business-setup';
-          return safeDestination(state.uri.queryParameters['from']);
+          final destination = safeDestination(state.uri.queryParameters['from']);
+          if (controller.needsBusinessSetup &&
+              !const {'/notifications', '/profile'}.contains(Uri.parse(destination).path)) {
+            return '/business-setup';
+          }
+          return destination;
         }
         if (!await controller.revalidateBusinessAccess(destination: path)) {
           return controller.session == SessionStatus.signedOut
@@ -108,16 +113,21 @@ GoRouter businessRouter(
               : '/access-denied';
         }
         if (!controller.isSample) {
-          if (controller.needsBusinessSetup && path != '/business-setup') {
-            return '/business-setup';
-          }
+          final setupAllowed = const {'/business-setup', '/notifications', '/profile'}.contains(path);
+          if (controller.needsBusinessSetup && !setupAllowed) return '/business-setup';
+
           if (path == '/scan') {
           return state.uri.queryParameters['type'] == 'order'
               ? '/orders'
               : '/reservations';
         }
         if (controller.hasBusinessScope && path == '/business-setup') {
-            return '/dashboard';
+            final correction = state.uri.queryParameters['correction'];
+            final canCorrect = correction == controller.businessId &&
+                controller.isBusinessOwner && controller.businessApproval == 'rejected';
+            if (correction != null ? !canCorrect : state.uri.queryParameters['new'] != 'true') {
+              return '/dashboard';
+            }
           }
         }
         if (!controller.canTransact && path.startsWith('/reservations/')) {
@@ -128,6 +138,7 @@ GoRouter businessRouter(
               '/dashboard',
               '/profile',
               '/business-setup',
+              '/notifications',
             }.contains(path)) {
           return '/dashboard';
         }
@@ -203,8 +214,14 @@ GoRouter businessRouter(
                 child: const BusinessSetupPage(),
               )
             : BusinessOnboardingPage(
-                key: ValueKey(controller.account?.subject),
+                key: ValueKey((controller.account?.subject, state.uri.query)),
                 controller: controller,
+                additionalBusiness: state.uri.queryParameters['new'] == 'true',
+                correctionId: controller.isBusinessOwner &&
+                    controller.businessApproval == 'rejected' &&
+                    state.uri.queryParameters['correction'] == controller.businessId
+                    ? controller.businessId
+                    : null,
               ),
       ),
       ShellRoute(
@@ -222,6 +239,10 @@ GoRouter businessRouter(
             ),
           ),
           page('/operations', (_) => OperationsPage(controller: controller)),
+          page('/reports', (_) => MerchantReports(
+            key: ValueKey((controller.account?.subject, controller.businessId)),
+            controller: controller,
+          )),
           page('/staff', (_) => StaffPage(controller: controller)),
           page(
             '/reservations',
@@ -836,7 +857,7 @@ class BusinessShell extends StatelessWidget {
                             ),
                           ),
                         Expanded(
-                          child: const ['/profile', '/notifications'].contains(location.split('?').first)
+                          child: const ['/profile', '/notifications', '/reports', '/staff', '/earnings'].contains(location.split('?').first)
                               ? child
                               : DataGate(
                             controller: controller,

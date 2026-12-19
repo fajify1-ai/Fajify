@@ -2,6 +2,7 @@ import '../shared/business_language.dart';
 import 'dart:convert';
 
 import 'package:faji_flutter_core/security_screen.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -12,6 +13,8 @@ import '../shared/business_ui.dart';
 import 'business_onboarding.dart' show verificationImage;
 import 'merchant_inbox.dart';
 import 'merchant_support.dart';
+import 'business_verification.dart';
+import 'business_recovery.dart';
 
 const _identityPath = ['business', 'onboarding', 'account', 'kyc'];
 
@@ -49,20 +52,28 @@ class AccountWorkspace extends StatelessWidget {
     if (section == 'recovery' && c.isBusinessOwner) {
       return _Recovery(controller: c, back: back());
     }
+    if (section == 'business-recovery') {
+      return BusinessRecovery(controller: c, back: back());
+    }
+    if (section == 'verification' && c.hasBusinessScope) {
+      return BusinessVerification(controller: c, back: back());
+    }
     if (section == 'business') {
       return PageBody(title: tr('Business settings'), subtitle: c.businessName, children: [
         back(),
         group([
-          ListTile(leading: const Icon(Icons.verified_outlined), title: Text(tr('Business verification')),
-            subtitle: Text(c.businessApproval ?? 'Under review'),
-            trailing: IconButton(tooltip: 'Refresh status', icon: const Icon(Icons.refresh),
-              onPressed: c.busy ? null : () => c.revalidateBusinessAccess(force: true))),
+          if (c.hasBusinessScope)
+            link(Icons.verified_outlined, 'Business verification', '/profile?section=verification'),
+          link(Icons.add_business_outlined, 'Register another business', '/business-setup?new=true'),
           if (c.canManageBusiness && c.selectedBranchId != null)
             link(Icons.storefront_outlined, 'Profile, contact & gallery', '/profile?section=venue'),
           link(Icons.tune, 'Branch operations', '/operations'),
           if (c.isBusinessOwner) link(Icons.restore, 'Delete or restore branches', '/profile?section=recovery'),
-          if (c.isBusinessOwner) link(Icons.people_outline, 'Staff & permissions', '/staff'),
-          if (c.canManageBusiness) link(Icons.account_balance_wallet_outlined, 'Earnings', '/earnings'),
+          if (c.isBusinessOwner)
+            link(Icons.restore_outlined, 'Delete or restore a business', '/profile?section=business-recovery'),
+          if (c.canManageBusiness) link(Icons.people_outline, 'Staff & permissions', '/staff'),
+          if (c.canManageBusiness && c.canTransact) link(Icons.account_balance_wallet_outlined, 'Earnings', '/earnings'),
+          if (c.canManageBusiness) link(Icons.analytics_outlined, 'Reports', '/reports'),
           link(Icons.star_border, 'Services', '/services'),
         ]),
         if (c.branches.isNotEmpty) ...[
@@ -87,7 +98,9 @@ class AccountWorkspace extends StatelessWidget {
               builder: (_) => FajiSecurityScreen(client: identity.client)))),
         if (c.canManageBusiness) link(Icons.headset_mic_outlined, 'Help & Support', '/profile?section=support'),
       ]),
-      group([link(Icons.settings_outlined, 'Business settings', '/profile?section=business'),
+      group([if (c.hasBusinessScope) link(Icons.settings_outlined, 'Business settings', '/profile?section=business')
+        else link(Icons.add_business_outlined, 'Set up your business', '/business-setup'),
+        link(Icons.restore_outlined, 'Business recovery', '/profile?section=business-recovery'),
         link(Icons.notifications_none, 'Notifications', '/notifications')]),
       Text(tr('APPEARANCE')),
       Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -204,7 +217,10 @@ class _EditorState extends State<_Editor> {
   }
 
   Future<void> uploadId() async {
-    final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png', 'pdf'],
+    );
     if (file == null || !current || !mounted) return;
     final yes = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
       title: Text(context.businessText('Submit government ID?')), content: Text(file.name),
@@ -213,7 +229,7 @@ class _EditorState extends State<_Editor> {
         FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.businessText('Submit'))),
       ]));
     if (!current || yes != true) return;
-    final body = await verificationImage(file);
+    final body = await verificationImage(file.xFile, allowPdf: true);
     if (!current) return;
     data = journeyData(await merchantApi(c).post([..._identityPath, 'documents'], body));
     await load();

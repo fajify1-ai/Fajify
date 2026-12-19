@@ -37,6 +37,7 @@ Future<(List<DataRowMap>, int?)> merchantPage(
 
 String noticeRoute(String kind) {
   if (kind == 'account_verification') return '/profile?section=identity';
+  if (kind == 'business_verification') return '/profile?section=verification';
   if (kind == 'support') return '/profile?section=support';
   if (kind == 'location') return '/operations';
   if (kind.contains('reservation') || kind.contains('booking')) return '/reservations';

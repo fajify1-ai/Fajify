@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -57,8 +58,15 @@ const _steps = [
 ];
 
 class BusinessOnboardingPage extends StatefulWidget {
-  const BusinessOnboardingPage({super.key, required this.controller});
+  const BusinessOnboardingPage({
+    super.key,
+    required this.controller,
+    this.additionalBusiness = false,
+    this.correctionId,
+  });
   final BusinessController controller;
+  final bool additionalBusiness;
+  final String? correctionId;
 
   @override
   State<BusinessOnboardingPage> createState() => _BusinessOnboardingPageState();
@@ -117,6 +125,10 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       (value as Map).cast<String, dynamic>();
   Map<String, dynamic> _data(Object? value) => _map(_map(value)['data']);
 
+  List<String> get _activeDraftPath => widget.correctionId == null
+      ? _draftPath
+      : [..._onboarding, widget.correctionId!, 'correction-draft'];
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -126,7 +138,10 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
     try {
       final values = await Future.wait([
         _api.get(_kycPath),
-        _api.get(_draftPath),
+        if (widget.additionalBusiness && widget.correctionId == null)
+          _api.getPage(_activeDraftPath, {'newBusiness': 'true'})
+        else
+          _api.get(_activeDraftPath),
       ]);
       final draft = _data(values[1]);
       final saved = _map(draft['data']);
@@ -176,7 +191,7 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
     final operation = _queue.then((_) async {
       if (encoded == _saved) return;
       final result = _data(
-        await _api.put(_draftPath, {...draft, 'revision': _revision}),
+        await _api.put(_activeDraftPath, {...draft, 'revision': _revision}),
       );
       _revision = result['revision'] as int;
       _saved = encoded;
@@ -190,9 +205,11 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       await _save(_step);
     } catch (error) {
       if (mounted) {
-        setState(() => _error = error is BusinessApiFailure
-            ? error.message
-            : 'Unable to save your business application. Try again.');
+        setState(
+          () => _error = error is BusinessApiFailure
+              ? error.message
+              : 'Unable to save your business application. Try again.',
+        );
       }
     }
   }
@@ -212,25 +229,28 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       await action();
     } catch (error) {
       if (mounted) {
-        setState(() => _error = switch (error) {
-          BusinessApiFailure(:final message) => message,
-          FormatException(:final message, source: null) => message,
-          _ => 'Unable to complete this step. Try again.',
-        });
+        setState(
+          () => _error = switch (error) {
+            BusinessApiFailure(:final message) => message,
+            FormatException(:final message, source: null) => message,
+            _ => 'Unable to complete this step. Try again.',
+          },
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-
-
   Future<void> _verifyAccount() => _run(() async {
-    final file = await _picker.pickImage(source: ImageSource.gallery);
-    if (file == null || !mounted) return;
-    final result = _data(
-      await _api.post([..._kycPath, 'documents'], await verificationImage(file)),
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png', 'pdf'],
     );
+    if (file == null || !mounted) return;
+    final payload = await verificationImage(file.xFile, allowPdf: true);
+    if (!mounted) return;
+    final result = _data(await _api.post([..._kycPath, 'documents'], payload));
     if (mounted) setState(() => _kyc = result['status'] as String);
   });
 
@@ -248,9 +268,11 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
           ).hasMatch(_field('phone').replaceAll(RegExp(r'[\s()-]'), '')),
     5 => _businessName.trim().length >= 2,
     6 =>
-      _documents.containsKey(_field('idType')) &&
-          _document != null &&
-          _photos.isNotEmpty,
+      widget.correctionId != null
+          ? _document == null || _documents.containsKey(_field('idType'))
+          : _documents.containsKey(_field('idType')) &&
+                _document != null &&
+                _photos.isNotEmpty,
     7 =>
       !_locationPending &&
           _field('bizAddr').trim().isNotEmpty &&
@@ -275,18 +297,22 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       }
     }
     final payloads = await Future.wait([
-      verificationImage(_document!, type: _field('idType')),
-      for (final photo in _photos) verificationImage(photo, type: 'business_photo'),
+      if (_document case final document?)
+        verificationImage(document, allowPdf: true, type: _field('idType')),
+      for (final photo in _photos)
+        verificationImage(photo, type: 'business_photo'),
     ]);
-    if (payloads
-        .skip(1)
-        .any((photo) => photo['base64'] == payloads.first['base64'])) {
+    if (_document != null &&
+        payloads
+            .skip(1)
+            .any((photo) => photo['base64'] == payloads.first['base64'])) {
       throw const FormatException(
         'Choose a business photo separate from your verification document.',
       );
     }
     await _save(_step);
     _applicationId ??=
+        widget.correctionId ??
         _map(
               await _api.post(_onboarding, {
                 'displayName': _businessName.trim(),
@@ -301,8 +327,21 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
         'verification-documents',
       ], payload);
     }
+    if (widget.correctionId case final application?) {
+      final result = await _api.post(
+        [..._onboarding, application, 'resubmit'],
+        {if (_revision > 0) 'draftRevision': _revision},
+      );
+      if (result is! Map ||
+          result['id'] != application ||
+          result['status'] != 'pending') {
+        throw const FormatException('Could not confirm resubmission.');
+      }
+    }
     await widget.controller.refreshWorkspace(preferredBusiness: _applicationId);
-    if (mounted && widget.controller.hasBusinessScope) context.go('/dashboard');
+    if (mounted && widget.controller.hasBusinessScope) {
+      context.go(widget.correctionId == null ? '/dashboard' : '/notifications');
+    }
   });
 
   Widget _choice(String key, String label, Map<String, String> values) =>
@@ -376,17 +415,24 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       _input('regNum', 'Registration number (optional)'),
     ],
     6 => [
+      if (widget.correctionId != null)
+        const Text(
+          'Existing evidence stays on file. Add updated evidence if the review note asks for it.',
+        ),
       _choice('idType', 'Document type', _documents),
       OutlinedButton(
         onPressed: _busy
             ? null
             : () => _run(() async {
-                final next = await _picker.pickImage(
-                  source: ImageSource.gallery,
+                final next = await FilePicker.pickFile(
+                  type: FileType.custom,
+                  allowedExtensions: const ['jpg', 'jpeg', 'png', 'pdf'],
                 );
-                if (next != null && mounted) setState(() => _document = next);
+                if (next != null && mounted) {
+                  setState(() => _document = next.xFile);
+                }
               }),
-        child: Text(_document?.name ?? 'Choose a verification image'),
+        child: Text(_document?.name ?? 'Choose an image or PDF'),
       ),
       OutlinedButton(
         onPressed: _busy
@@ -482,7 +528,9 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
       child: PageBody(
-        title: 'Set up your business',
+        title: widget.correctionId == null
+            ? 'Set up your business'
+            : 'Correct business application',
         subtitle: !_loaded || !_hasKyc
             ? 'Verify your identity to start your business application.'
             : 'Step $_step of 8 · ${_steps[_step - 1]}',
@@ -519,7 +567,9 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
                 _busy
                     ? 'Please wait…'
                     : _step == 8
-                    ? 'Submit application'
+                    ? (widget.correctionId == null
+                          ? 'Submit application'
+                          : 'Resubmit for review')
                     : 'Continue',
               ),
             ),
@@ -535,6 +585,18 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
             Text(
               _error!,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          if (widget.additionalBusiness || widget.correctionId != null)
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => context.go('/profile?section=business'),
+              child: const Text('Back to business settings'),
+            ),
+          if (widget.controller.needsBusinessSetup)
+            TextButton(
+              onPressed: _busy ? null : () => context.go('/notifications'),
+              child: const Text('Notifications'),
             ),
           TextButton(
             onPressed: _busy
@@ -554,22 +616,54 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
   );
 }
 
-Future<Map<String, String>> verificationImage(XFile file, {String? type}) async {
-  if (await file.length() > 5242880) {
-    throw const FormatException('Choose an image up to 5 MB.');
+const verificationFileLimit = 5 * 1024 * 1024;
+
+Future<Map<String, String>> verificationImage(
+  XFile file, {
+  String? type,
+  bool allowPdf = false,
+  bool video = false,
+}) async {
+  if (await file.length() > verificationFileLimit) {
+    throw const FormatException('Choose a file up to 5 MB.');
   }
   final bytes = await file.readAsBytes();
-  final isPng =
-      bytes.length >= 8 &&
-      bytes.take(8).join(',') == '137,80,78,71,13,10,26,10';
-  final isJpeg =
-      bytes.length >= 8 && bytes.take(3).join(',') == '255,216,255';
-  if (!isPng && !isJpeg) {
-    throw const FormatException('Choose a JPEG or PNG image.');
+  if (bytes.length > verificationFileLimit) {
+    throw const FormatException('Choose a file up to 5 MB.');
   }
+  bool matches(List<int> signature, [int offset = 0]) {
+    if (bytes.length < offset + signature.length) return false;
+    for (var i = 0; i < signature.length; i++) {
+      if (bytes[offset + i] != signature[i]) return false;
+    }
+    return true;
+  }
+
+  final mime = switch (bytes.length) {
+    < 8 => null,
+    >= 12 when video && matches(const [102, 116, 121, 112], 4) => 'video/mp4',
+    _ when video && matches(const [26, 69, 223, 163]) => 'video/webm',
+    _ when !video && matches(const [137, 80, 78, 71, 13, 10, 26, 10]) =>
+      'image/png',
+    _ when !video && matches(const [255, 216, 255]) => 'image/jpeg',
+    _ when allowPdf && matches(const [37, 80, 68, 70, 45]) => 'application/pdf',
+    _ => null,
+  };
+  if (mime == null) {
+    throw FormatException(
+      video
+          ? 'Choose an MP4 or WebM video.'
+          : allowPdf
+          ? 'Choose a JPEG, PNG or PDF file.'
+          : 'Choose a JPEG or PNG image.',
+    );
+  }
+  final name = file.name.replaceAll(RegExp(r'[^a-zA-Z0-9_ .()-]'), '_').trim();
   return {
-    'name': file.name,
-    'mime': isPng ? 'image/png' : 'image/jpeg',
+    'name': name.isEmpty
+        ? 'Verification file'
+        : name.substring(0, name.length.clamp(0, 120)),
+    'mime': mime,
     'base64': base64Encode(bytes),
     if (type != null) 'documentType': type,
   };

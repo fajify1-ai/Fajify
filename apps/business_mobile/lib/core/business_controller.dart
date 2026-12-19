@@ -690,7 +690,7 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<List<MerchantStaffGrant>> loadStaff() async {
-    if (repository is! BusinessApiRepository) return const [];
+    if (!canManageBusiness || repository is! BusinessApiRepository) return const [];
     try {
       return await (repository as BusinessApiRepository).staff(businessId);
     } on Exception catch (exception) {
@@ -698,6 +698,19 @@ class BusinessController extends ChangeNotifier {
       _emit();
       rethrow;
     }
+  }
+
+  Future<bool> setTicketCapacity(String itemId, int capacity) {
+    final repo = repository;
+    final business = businessId;
+    final branch = selectedBranchId;
+    if (repo is! BusinessApiRepository || branch == null ||
+        !canManageBusiness || !canTransact || capacity < 1 || capacity > 1000000) {
+      return Future.value(false);
+    }
+    return _liveMutation(() => repo.api.post([
+      'businesses', business, 'branches', branch, 'events', itemId, 'inventory',
+    ], {'capacity': capacity}));
   }
 
   Future<MerchantEventConfig> loadEventConfig(String itemId) async {
@@ -774,15 +787,17 @@ class BusinessController extends ChangeNotifier {
   }
 
   Future<bool> grantStaff({
-    required String subject,
+    required String email,
     required String role,
     String? branchId,
   }) {
-    if (repository is! BusinessApiRepository) return Future.value(false);
+    if (!isBusinessOwner || !canTransact || repository is! BusinessApiRepository) {
+      return Future.value(false);
+    }
     return _liveMutation(
       () => (repository as BusinessApiRepository).grantStaff(
         businessId,
-        subject: subject,
+        email: email,
         role: role,
         branchId: branchId,
       ),
@@ -794,7 +809,9 @@ class BusinessController extends ChangeNotifier {
     required String role,
     String? branchId,
   }) {
-    if (repository is! BusinessApiRepository) return Future.value(false);
+    if (!isBusinessOwner || repository is! BusinessApiRepository) {
+      return Future.value(false);
+    }
     return _liveMutation(
       () => (repository as BusinessApiRepository).revokeStaff(
         businessId,

@@ -1,3 +1,5 @@
+import 'package_public_options.dart';
+import 'catalogue_media.dart';
 import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -28,6 +30,7 @@ bool isSupportedMenuImage(String name, Uint8List bytes) {
   return (isJpeg && hasJpegSignature) ||
       (extension == 'png' && hasPngSignature);
 }
+
 
 class MenuThumbnail extends StatelessWidget {
   const MenuThumbnail({super.key, required this.item});
@@ -1096,7 +1099,7 @@ class _MenuFormPageState extends State<MenuFormPage> {
             ],
           ),
         ),
-        if (!widget.controller.isSample &&
+        if (!widget.controller.isSample && widget.controller.canManageBusiness &&
             original != null &&
             (original!.kind == 'event' || original!.kind == 'package'))
           Panel(
@@ -1129,11 +1132,49 @@ class _MenuFormPageState extends State<MenuFormPage> {
                         : 'Configure components',
                   ),
                 ),
+                if (original!.kind == 'event' && widget.controller.canTransact)
+                  OutlinedButton.icon(
+                    onPressed: widget.controller.busy ? null : _configureTicketCapacity,
+                    icon: const Icon(Icons.confirmation_number_outlined),
+                    label: const Text('Set ticket capacity'),
+                  ),
               ],
             ),
           ),
+        if (!widget.controller.isSample && widget.controller.canManageBusiness &&
+            widget.controller.selectedBranchId != null && original?.kind == 'package')
+          PackagePublicOptions(itemId: original!.id, controller: widget.controller),
+        if (!widget.controller.isSample && widget.controller.canManageBusiness &&
+            widget.controller.selectedBranchId != null && original != null)
+          ExpansionTile(
+            title: const Text('Edit catalogue media'),
+            children: [CatalogueMedia(controller: widget.controller, itemId: original!.id)],
+          ),
       ],
     );
+  }
+
+  Future<void> _configureTicketCapacity() async {
+    final controller = widget.controller;
+    final scope = (controller.businessId, controller.selectedBranchId);
+    final item = original!.id;
+    final capacity = await showDialog<int>(
+      context: context,
+      builder: (_) => const _TicketCapacityDialog(),
+    );
+    if (capacity == null || !mounted ||
+        scope != (controller.businessId, controller.selectedBranchId)) {
+      return;
+    }
+    final saved = await controller.setTicketCapacity(item, capacity);
+    if (!mounted) return;
+    if (saved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ticket capacity saved.')),
+      );
+    } else {
+      _showFormError(controller.error ?? 'Could not save ticket capacity.');
+    }
   }
 
   Future<void> _configureEvent() async {
@@ -1472,3 +1513,39 @@ class _PackageLineInput {
 String _eventDateLabel(DateTime value) =>
     '${value.year}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')} '
     '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+
+class _TicketCapacityDialog extends StatelessWidget {
+  const _TicketCapacityDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    final form = GlobalKey<FormState>();
+    int? capacity;
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('Ticket inventory'),
+      content: Form(key: form, child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('Capacity cannot be lower than the tickets already held or issued.'),
+          TextFormField(
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Ticket capacity'),
+            validator: (value) {
+              final n = int.tryParse(value ?? '');
+              if (n == null || n < 1 || n > 1000000) return 'Enter 1–1,000,000';
+              capacity = n;
+              return null;
+            },
+          ),
+        ],
+      )),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: () {
+          if (form.currentState!.validate()) Navigator.pop(context, capacity);
+        }, child: const Text('Save capacity')),
+      ],
+    );
+  }
+}

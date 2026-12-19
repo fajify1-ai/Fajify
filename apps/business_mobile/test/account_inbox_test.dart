@@ -11,6 +11,11 @@ import 'package:faji_business/core/config.dart';
 import 'package:faji_business/core/services.dart';
 import 'package:faji_business/features/account_workspace.dart';
 import 'package:faji_business/features/business_onboarding.dart';
+import 'package:faji_business/features/business_recovery.dart';
+import 'package:faji_business/features/catalogue_media.dart';
+import 'package:faji_business/features/merchant_reports.dart';
+import 'package:faji_business/features/package_public_options.dart';
+import 'package:faji_business/features/staff.dart';
 import 'package:faji_business/features/merchant_inbox.dart';
 import 'package:faji_business/shared/business_ui.dart';
 import 'package:http/http.dart' as http;
@@ -37,6 +42,117 @@ Widget app(Widget child) => MaterialApp(theme: businessTheme(darkMode: true),
   home: Scaffold(body: child));
 
 void main() {
+
+  testWidgets('business recovery lists archived businesses for a signed-in account', (tester) async {
+    final c = merchant(MockClient((request) async {
+      expect(request.method, 'GET');
+      expect(request.url.path, '/api/v1/business/onboarding/portfolio/recoverable');
+      return http.Response(jsonEncode([
+        {'id': 'archived', 'name': 'Archived business', 'dueAt': '2026-12-31T12:00:00Z'},
+      ]), 200);
+    }), role: 'manager');
+    await tester.pumpWidget(app(BusinessRecovery(
+      controller: c,
+      back: const SizedBox.shrink(),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Archived business'), findsOneWidget);
+    expect(find.text('Restore'), findsOneWidget);
+    expect(find.textContaining('Delete'), findsNothing);
+  });
+
+  testWidgets('catalogue media saves the complete public image list', (tester) async {
+    final writes = <Map<String,dynamic>>[];
+    final c = merchant(MockClient((request) async {
+      if (request.method == 'PUT') {
+        expect(request.url.path, '/api/v1/businesses/business/branches/branch/public-media');
+        writes.add(jsonDecode(request.body) as Map<String,dynamic>);
+        return http.Response('{}', 200);
+      }
+      expect(request.url.path, '/api/v1/businesses/business/branches/branch/catalogue/item/media');
+      return http.Response('{"data":{"items":[{"url":"https://example.test/image.png","alt":"Menu photo"}]}}', 200);
+    }));
+    await tester.pumpWidget(app(CatalogueMedia(controller: c, itemId: 'item')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save public media'));
+    await tester.pumpAndSettle();
+    expect(writes, [{'catalogueId':'item','items':[{'url':'https://example.test/image.png','alt':'Menu photo'}]}]);
+  });
+
+  testWidgets('a correction loads and saves the rejected application draft', (tester) async {
+    final writes = <Map<String,dynamic>>[];
+    final c = merchant(MockClient((request) async {
+      if (request.url.path.endsWith('/account/kyc')) {
+        return http.Response('{"data":{"status":"verified"}}', 200);
+      }
+      expect(request.url.path, '/api/v1/business/onboarding/business/correction-draft');
+      if (request.method == 'PUT') {
+        writes.add(jsonDecode(request.body) as Map<String,dynamic>);
+        return http.Response('{"data":{"revision":3}}', 200);
+      }
+      return http.Response('{"data":{"revision":2,"data":{"step":5,"businessName":"Previous"}}}', 200);
+    }));
+    await tester.pumpWidget(app(BusinessOnboardingPage(controller: c, correctionId:'business')));
+    await tester.pumpAndSettle();
+    expect(find.text('Correct business application'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('businessName')), 'Corrected');
+    await tester.ensureVisible(find.text('Continue'));
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(writes.single['businessName'], 'Corrected');
+    expect(writes.single['revision'], 2);
+    expect(writes.single['step'], 6);
+  });
+
+  testWidgets('reports read the shared merchant report', (tester) async {
+    final c = merchant(MockClient((request) async {
+      expect(request.url.path, '/api/v1/businesses/business/reports');
+      return http.Response(jsonEncode({'data': {
+        'orders': [{'currency':'NGN','orders':4,'cancelled':1,'fulfilled_minor':'450000'}],
+        'reservations': [{'status':'confirmed','count':2}],
+        'daily': [{'day':'2026-12-18','currency':'NGN','orders':4,'fulfilled_minor':'450000'}],
+        'timezone':'UTC','periodDays':30,
+      }}), 200);
+    }));
+    await tester.pumpWidget(app(MerchantReports(controller: c)));
+    await tester.pumpAndSettle();
+    expect(find.text('NGN order health'), findsOneWidget);
+    expect(find.textContaining('4 orders · 1 cancelled'), findsOneWidget);
+    expect(find.text('Last 30 days · UTC'), findsOneWidget);
+  });
+
+  testWidgets('a manager can read the staff roster without mutation controls', (tester) async {
+    final c = merchant(MockClient((request) async {
+      expect(request.method, 'GET');
+      expect(request.url.path, '/api/v1/businesses/business/staff');
+      return http.Response('[{"identity_subject":"staff-id","email":"staff@example.test",'
+        '"resource_type":"branch","resource_id":"branch","role":"staff","active":true}]', 200);
+    }), role: 'manager');
+    await tester.pumpWidget(app(StaffPage(controller: c)));
+    await tester.pumpAndSettle();
+    expect(find.text('staff@example.test'), findsOneWidget);
+    expect(find.text('Grant access'), findsNothing);
+    expect(find.byTooltip('Revoke grant'), findsNothing);
+  });
+
+  testWidgets('package public options send the same payload as the web editor', (tester) async {
+    final requests = <Map<String,dynamic>>[];
+    final c = merchant(MockClient((request) async {
+      expect(request.url.path, '/api/v1/businesses/business/branches/branch/packages/package/public-options');
+      if (request.method == 'PUT') {
+        requests.add(jsonDecode(request.body) as Map<String,dynamic>);
+        return http.Response('{}', 200);
+      }
+      return http.Response('{"data":{"pricingModel":"per_guest","minGuests":2,"maxGuests":5,"addOns":[]}}', 200);
+    }));
+    await tester.pumpWidget(app(PackagePublicOptions(controller: c, itemId: 'package')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save package options'));
+    await tester.pumpAndSettle();
+    expect(requests, [{'pricingModel':'per_guest','minGuests':2,'maxGuests':5,'addOns':[]}]);
+    expect(find.text('Public package options saved.'), findsOneWidget);
+  });
+
   testWidgets('onboarding sign-out succeeds when saving the draft fails', (tester) async {
     var failedSaves = 0;
     final controller = merchant(MockClient((request) async {

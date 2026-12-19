@@ -528,6 +528,7 @@ class BranchHour {
 class MerchantStaffGrant {
   const MerchantStaffGrant({
     required this.subject,
+    this.email,
     required this.resourceType,
     required this.resourceId,
     required this.role,
@@ -535,6 +536,7 @@ class MerchantStaffGrant {
   });
 
   final String subject;
+  final String? email;
   final String resourceType;
   final String resourceId;
   final String role;
@@ -543,6 +545,7 @@ class MerchantStaffGrant {
   factory MerchantStaffGrant.fromJson(Map<String, dynamic> json) =>
       MerchantStaffGrant(
         subject: _string(json, 'identity_subject'),
+        email: _optionalString(json, 'email'),
         resourceType: _string(json, 'resource_type'),
         resourceId: _string(json, 'resource_id'),
         role: _string(json, 'role'),
@@ -1478,13 +1481,13 @@ class BusinessApiRepository implements services.BusinessRepository {
 
   Future<Object?> grantStaff(
     String businessId, {
-    required String subject,
+    required String email,
     required String role,
     String? branchId,
   }) => api.post(
-    ['businesses', businessId, 'staff', 'grants'],
+    ['businesses', businessId, 'staff', 'email'],
     {
-      'subject': subject,
+      'email': email,
       'role': role,
       if (branchId != null) 'branchId': branchId,
     },
