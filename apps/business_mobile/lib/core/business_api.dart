@@ -1288,6 +1288,11 @@ class BusinessApiRepository implements services.BusinessRepository {
     await api.get(['businesses', businessId, 'branches', branchId, 'orders']),
   ).map(MerchantOrder.fromJson).toList(growable: false);
 
+  Future<int> availableBalance(String business) async {
+    final summary = await api.get(['businesses', business, 'settlement-summary']);
+    return _integer(_map(summary), 'eligibleMinor');
+  }
+
   Future<MerchantFunds> funds(String business, {int offset = 0, Map<String, String> filters = const {}}) async {
     final values = await Future.wait([
       api.get(['businesses', business, 'settlement-summary']),

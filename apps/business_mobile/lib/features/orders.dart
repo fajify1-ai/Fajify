@@ -242,18 +242,18 @@ class _OrderEmptyState extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
       child: Column(
         children: [
-          const Icon(Icons.receipt_long_outlined, color: muted, size: 28),
+          Icon(Icons.receipt_long_outlined, color: context.businessTokens.mutedText, size: 28),
           const SizedBox(height: 8),
           Text(
-            'No $normalized orders',
+            context.businessText('No $normalized orders'),
             textAlign: TextAlign.center,
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Orders matching this status will appear here.',
+          Text(
+            context.businessText('Orders matching this status will appear here.'),
             textAlign: TextAlign.center,
-            style: TextStyle(color: muted, fontSize: 12),
+            style: TextStyle(color: context.businessTokens.mutedText, fontSize: 12),
           ),
         ],
       ),
@@ -861,7 +861,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                     order.guest,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: muted, fontSize: 12),
+                    style: TextStyle(color: context.businessTokens.mutedText, fontSize: 12),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -871,7 +871,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.end,
-                    style: const TextStyle(color: muted, fontSize: 11),
+                    style: TextStyle(color: context.businessTokens.mutedText, fontSize: 11),
                   ),
                 ),
               ],
@@ -900,13 +900,13 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                         order.guest,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: muted, fontSize: 12),
+                        style: TextStyle(color: context.businessTokens.mutedText, fontSize: 12),
                       ),
                       Text(
                         'Received ${_receivedTime(order)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: muted, fontSize: 11),
+                        style: TextStyle(color: context.businessTokens.mutedText, fontSize: 11),
                       ),
                     ],
                   ),
@@ -936,7 +936,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
         const SizedBox(height: 8),
         Text(
           _financialDisclosure(),
-          style: const TextStyle(color: muted, fontSize: 10, height: 1.3),
+          style: TextStyle(color: context.businessTokens.mutedText, fontSize: 10, height: 1.3),
         ),
         if (order.stage != OrderStage.completed &&
             order.stage != OrderStage.cancelled &&
@@ -1150,9 +1150,9 @@ class _CancellationConfirmation extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Cancel this order?',
-            style: TextStyle(
+          Text(
+            context.businessText('Cancel this order?'),
+            style: const TextStyle(
               color: brand,
               fontSize: 15,
               fontWeight: FontWeight.w700,
@@ -1160,7 +1160,7 @@ class _CancellationConfirmation extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           Text(
-            'Cancelling stops preparation. Refunds follow the payment policy.',
+            context.businessText('Cancelling stops preparation. Refunds follow the payment policy.'),
             style: TextStyle(color: context.businessTokens.mutedText, fontSize: 13, height: 1.4),
           ),
         ],
@@ -1294,18 +1294,12 @@ class _OrderProgressPanel extends StatelessWidget {
           ),
           if (stage == OrderStage.accepted) ...[
             const SizedBox(height: 5),
-            const Text(
-              'Accepted · waiting to start preparation',
-              style: TextStyle(color: muted, fontSize: 10),
+            Text(
+              context.businessText('Accepted · waiting to start preparation'),
+              style: TextStyle(color: context.businessTokens.mutedText, fontSize: 10),
             ),
           ],
-          if (stage == OrderStage.cancelled) ...[
-            const SizedBox(height: 5),
-            const Text(
-              'Cancelled · reason unavailable in the backend response.',
-              style: TextStyle(color: muted, fontSize: 10),
-            ),
-          ],
+
         ],
       ),
     );
@@ -1319,11 +1313,11 @@ class _OrderLines extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (order.lines.isEmpty) {
-      return const Panel(
-        padding: EdgeInsets.all(14),
+      return Panel(
+        padding: const EdgeInsets.all(14),
         child: Text(
-          'Detailed order lines are not included in the current merchant contract.',
-          style: TextStyle(color: muted, fontSize: 11),
+          context.businessText('Item details unavailable.'),
+          style: TextStyle(color: context.businessTokens.mutedText, fontSize: 11),
         ),
       );
     }

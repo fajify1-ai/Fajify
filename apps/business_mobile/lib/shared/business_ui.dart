@@ -439,6 +439,16 @@ ThemeData businessTheme({String? fontPackage, bool darkMode = false}) {
       bodyMedium: TextStyle(fontSize: 14, height: 1.4, color: ink),
       bodySmall: TextStyle(fontSize: 12, color: mutedColor, height: 1.4),
     ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: surfaceColor,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: surfaceColor, modalBackgroundColor: surfaceColor,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: surfaceColor,
       scrolledUnderElevation: 0,
@@ -446,6 +456,7 @@ ThemeData businessTheme({String? fontPackage, bool darkMode = false}) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
+      errorMaxLines: 4,
       fillColor: tokens.statTileSurface,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(tokens.radius14),
@@ -554,6 +565,7 @@ class PageBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.businessTokens;
     return SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics: const AlwaysScrollableScrollPhysics(),
       key: PageStorageKey(storageKey ?? title),
       padding: EdgeInsets.fromLTRB(
@@ -577,7 +589,7 @@ class PageBody extends StatelessWidget {
                 ),
               ),
               SizedBox(height: tokens.spacing4),
-              Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+                Text(context.businessText(subtitle), style: Theme.of(context).textTheme.bodySmall),
               SizedBox(height: tokens.spacing22),
               ...children.expand(
                 (child) => [child, SizedBox(height: tokens.spacing14)],
@@ -640,22 +652,18 @@ class DataGate extends StatelessWidget {
   Widget build(BuildContext context) {
     switch (controller.state) {
       case LoadState.loading:
-        return const Center(
-          child: CircularProgressIndicator(
-            semanticsLabel: 'Loading business data',
-          ),
-        );
+        return const BusinessLoading();
       case LoadState.error:
         return Center(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.cloud_off_outlined, size: 36, color: muted),
+                Icon(Icons.cloud_off_outlined, size: 36, color: context.businessTokens.mutedText),
                 const SizedBox(height: 12),
                 Text(
-                  controller.error ?? 'Could not load business data.',
+                  controller.error ?? context.businessText('Could not load business data.'),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
@@ -664,7 +672,7 @@ class DataGate extends StatelessWidget {
                       ? () => controller.scenario(DemoScenario.populated)
                       : controller.reload,
                   child: Text(
-                    controller.isSample ? 'Retry sample data' : 'Retry',
+                    controller.isSample ? 'Retry sample data' : context.businessText('Retry'),
                   ),
                 ),
               ],
@@ -678,15 +686,64 @@ class DataGate extends StatelessWidget {
   }
 }
 
-Widget emptyState(String message) => Panel(
-  child: Column(
-    children: [
-      const Icon(Icons.inbox_outlined, color: muted, size: 32),
-      const SizedBox(height: 12),
-      Text(message, textAlign: TextAlign.center),
-    ],
-  ),
-);
+class BusinessLoading extends StatelessWidget {
+  const BusinessLoading({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.businessTokens;
+    return Semantics(
+      label: context.businessText('Loading business data'),
+      liveRegion: true,
+      child: ExcludeSemantics(child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(children: [
+          LinearProgressIndicator(value: MediaQuery.disableAnimationsOf(context) ? 0 : null),
+          for (final height in [126.0, 74.0, 90.0])
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Panel(child: SizedBox(height: height, child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final width in [.38, .84, .58])
+                    FractionallySizedBox(widthFactor: width, child: Container(
+                      height: 12, decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(6), color: tokens.border),
+                    )),
+                ],
+              ))),
+            ),
+        ]),
+      )),
+    );
+  }
+}
+
+Widget emptyState(String message) => Builder(builder: (context) => Panel(
+  child: Column(children: [
+    Icon(Icons.inbox_outlined, color: context.businessTokens.mutedText, size: 32),
+    const SizedBox(height: 12),
+    Text(context.businessText(message), textAlign: TextAlign.center,
+      style: Theme.of(context).textTheme.bodyMedium),
+  ]),
+));
+
+Future<bool> confirmDiscard(BuildContext context) async {
+  FocusScope.of(context).unfocus();
+  return await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text(context.businessText('Discard changes?')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog, false),
+          child: Text(context.businessText('Keep editing'))),
+        FilledButton(onPressed: () => Navigator.pop(dialog, true),
+          child: Text(context.businessText('Discard'))),
+      ],
+    ),
+  ) ?? false;
+}
 
 Future<void> preview(BuildContext context, String title, String message) =>
     showDialog<void>(

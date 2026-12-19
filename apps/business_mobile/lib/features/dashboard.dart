@@ -2,7 +2,7 @@ import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../core/business_api.dart' show MerchantOverview;
+import '../core/business_api.dart' show BusinessApiRepository, MerchantOverview;
 import '../core/business_controller.dart';
 import '../core/models.dart';
 import '../shared/business_ui.dart';
@@ -161,14 +161,29 @@ class DashboardPage extends StatelessWidget {
                     ),
                 ],
               ),
-              Text(
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(
                 live
                     ? money(metrics?.revenue(today) ?? metrics?.fulfilledOrderTotalMinor ?? 0)
                     : money(14000000),
                   style: const TextStyle(fontSize: 29, fontWeight: FontWeight.w500, letterSpacing: -.8),
-              ),
+                )),
               if (live && metrics?.revenue(today) != null)
-                  const Text('Before refunds and fees · all branches'),
+                  Text(context.businessText('Before refunds and fees · all branches'),
+                    style: Theme.of(context).textTheme.bodySmall),
+                if (live && metrics != null && controller.canManageBusiness &&
+                    controller.canTransact && controller.repository is BusinessApiRepository) ...[
+                  const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider()),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: _Balance(
+                      key: ValueKey((controller.account?.subject, controller.businessId)),
+                      api: controller.repository as BusinessApiRepository,
+                      business: controller.businessId, snapshot: data,
+                    )),
+                    const SizedBox(width: 12),
+                    Expanded(child: _Metric('Customer rating', metrics.rating == null
+                        ? '—' : '${metrics.rating!.toStringAsFixed(1)} ★')),
+                  ]),
+                ],
                 if (!live) ...[
                 const SizedBox(height: 8),
                 const Text(
@@ -314,7 +329,7 @@ class DashboardPage extends StatelessWidget {
                 if (seats > 0) ...[
                   Row(
                     children: [
-                      const Expanded(child: Text('Today’s capacity')),
+                Expanded(child: Text(context.businessText('Today’s capacity'))),
                       Text('$booked / $seats', style: const TextStyle(color: brand)),
                     ],
                   ),
@@ -325,15 +340,15 @@ class DashboardPage extends StatelessWidget {
                   backgroundColor: context.businessTokens.capacityTrack,
                 ),
                 const SizedBox(height: 8),
-                Wrap(alignment: WrapAlignment.spaceBetween, spacing: 12, children: [
+              SizedBox(width: double.infinity, child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 12, children: [
                   Text('${(booked * 100 / seats).round()}% booked', style: Theme.of(context).textTheme.bodySmall),
                   Text('${(seats - booked).clamp(0, seats)} seats available', style: Theme.of(context).textTheme.labelMedium),
-                ]),
+              ])),
                 ] else
-                  const Text('No seatings scheduled today.'),
-                OutlinedButton(
+              Text(context.businessText('No seatings scheduled today.')),
+            if (seats == 0 && controller.canManageBusiness) TextButton(
                   onPressed: () => context.go('/operations'),
-                  child: const Text('Manage branch operations'),
+              child: Text(context.businessText('Manage branch operations')),
                 ),
               ],
             ),
@@ -418,18 +433,18 @@ class DashboardPage extends StatelessWidget {
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.schedule, color: amber),
-                title: Text(live ? '$pending upcoming bookings' :
+                leading: const _TaskIcon(Icons.schedule, Color(0xFFF59E0B)),
+                title: Text(live ? '$pending ${context.businessText('upcoming bookings')}' :
                     '$pending bookings awaiting confirmation'),
-                subtitle: const Text('Review your upcoming guests'),
+                subtitle: Text(context.businessText('Review your upcoming guests')),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.go('/reservations?pending=true'),
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.receipt_long_outlined, color: brand),
-                title: Text('$active active orders'),
-                subtitle: const Text('Keep your kitchen moving'),
+                leading: const _TaskIcon(Icons.receipt_long_outlined, brand),
+                title: Text('$active ${context.businessText('active orders')}'),
+                subtitle: Text(context.businessText('Keep your kitchen moving')),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   controller.orderFilter = 'Active';
@@ -442,12 +457,12 @@ class DashboardPage extends StatelessWidget {
         if (!live || controller.canManageBusiness ||
             (controller.canTransact && controller.selectedBranchId != null))
           const SectionHeading('Quick actions'),
-        Wrap(
+        LayoutBuilder(builder: (context, box) => Wrap(
           spacing: 10,
           runSpacing: 10,
           children: [
             if (!live || (controller.canTransact && controller.selectedBranchId != null))
-              _QuickAction(
+              SizedBox(width: (box.maxWidth - 20) / 3, child: _QuickAction(
                 Icons.qr_code_scanner,
                 'Scan QR',
                  () {
@@ -457,17 +472,17 @@ class DashboardPage extends StatelessWidget {
                     context.go('/scan?type=reservation');
                   }
                 },
-              ),
+            )),
             if (controller.canManageBusiness)
-              _QuickAction(Icons.add, 'Add item', () => context.go('/menu/new')),
+            SizedBox(width: (box.maxWidth - 20) / 3, child: _QuickAction(Icons.add, 'Add item', () => context.go('/menu/new'))),
             if (controller.isBusinessOwner)
-              _QuickAction(
+            SizedBox(width: (box.maxWidth - 20) / 3, child: _QuickAction(
                 Icons.account_balance_wallet_outlined,
                 'Withdraw',
                 () => context.go('/earnings?withdraw=true'),
-              ),
+            )),
           ],
-        ),
+        )),
         if (!live) const RevenueChart(),
         if (live && metrics != null) _Week(metrics, today),
         Column(
@@ -481,7 +496,7 @@ class DashboardPage extends StatelessWidget {
               ),
             ),
             Text(
-              'Your next confirmed bookings',
+              context.businessText('Your next confirmed bookings'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -510,11 +525,10 @@ class _Metric extends StatelessWidget {
           fontSize: 12,
         ),
       ),
-      const SizedBox(height: 6),
-      Text(
-        value,
-        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-      ),
+        const SizedBox(height: 6),
+        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(
+          value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
+        )),
       if (detail != null) ...[
         const SizedBox(height: 6),
         Text(
@@ -558,7 +572,7 @@ class _QuickAction extends StatelessWidget {
             child: Icon(icon, color: brand),
           ),
           const SizedBox(height: 8),
-          Text(context.businessText(label), textAlign: TextAlign.center),
+            Text(context.businessText(label), style: Theme.of(context).textTheme.labelMedium, textAlign: TextAlign.center),
         ],
       ),
     ),
@@ -703,7 +717,7 @@ class _Performance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final score = metrics.health;
-    final rating = metrics.rating;
+    final theme = Theme.of(context);
     return Panel(child: Row(children: [
       SizedBox.square(dimension: 56, child: Stack(alignment: Alignment.center, children: [
         Positioned.fill(child: CircularProgressIndicator(
@@ -711,10 +725,10 @@ class _Performance extends StatelessWidget {
           color: context.businessTokens.success, strokeCap: StrokeCap.round, strokeWidth: 5,
           backgroundColor: context.businessTokens.capacityTrack,
         )),
-          Column(mainAxisSize: MainAxisSize.min, children: [
+        FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(score == null ? '—' : '$score', style: Theme.of(context).textTheme.titleMedium),
             if (score != null) Text('/100', style: Theme.of(context).textTheme.labelSmall),
-          ]),
+        ])),
       ])),
       const SizedBox(width: 14),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -724,9 +738,8 @@ class _Performance extends StatelessWidget {
             score >= 85 ? 'Excellent' : score >= 70 ? 'Good' : 'Needs attention'),
           style: Theme.of(context).textTheme.bodySmall),
       ])),
-      const SizedBox(width: 12),
-      Expanded(child: _Metric('Customer rating', rating == null ? '—' : '${rating.toStringAsFixed(1)} ★',
-        detail: '${metrics.reviews} reviews')),
+      if (score != null) Flexible(child: Text('${metrics.reviews} ${context.businessText('reviews')}',
+          style: theme.textTheme.bodySmall)),
     ]));
   }
 }
@@ -745,7 +758,7 @@ class _Week extends StatelessWidget {
     return Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _Metric('Revenue this week', complete ? money(total) : '—'),
       const SizedBox(height: 16),
-      if (!complete) const Text('Daily collections unavailable') else
+      if (!complete) Text(context.businessText('Daily collections unavailable')) else
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           for (var i = 0; i < 7; i++)
             Expanded(child: Tooltip(
@@ -766,4 +779,45 @@ class _Week extends StatelessWidget {
         ]),
     ]));
   }
+}
+
+class _TaskIcon extends StatelessWidget {
+  const _TaskIcon(this.icon, this.color);
+  final IconData icon;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 40, height: 40,
+    decoration: BoxDecoration(color: color.withValues(alpha: .1),
+        borderRadius: BorderRadius.circular(12)),
+    child: Icon(icon, size: 19, color: color),
+  );
+}
+
+class _Balance extends StatefulWidget {
+  const _Balance({super.key, required this.api, required this.business, required this.snapshot});
+  final BusinessApiRepository api;
+  final String business;
+  final BusinessSnapshot snapshot;
+  @override
+  State<_Balance> createState() => _BalanceState();
+}
+
+class _BalanceState extends State<_Balance> {
+  late Future<int> amount = widget.api.availableBalance(widget.business);
+
+  @override
+  void didUpdateWidget(_Balance oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.snapshot, widget.snapshot)) {
+      amount = widget.api.availableBalance(widget.business);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<int>(
+    future: amount,
+    builder: (context, result) => _Metric('Available balance',
+        result.hasData ? money(result.data!) : '—'),
+  );
 }
