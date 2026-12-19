@@ -748,6 +748,7 @@ class _OrderDetailsPanel extends StatefulWidget {
 
 class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
   bool _confirmingCancellation = false;
+  String? _cancellationReason;
 
   @override
   Widget build(BuildContext context) {
@@ -924,6 +925,13 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
         ),
         const SizedBox(height: 10),
         _OrderProgressPanel(stage: order.stage),
+        if (order.stage == OrderStage.cancelled) ...[
+          if (_cancellationReasons[order.cancellationReason] case final reason?)
+            Text('Cancellation reason: $reason'),
+          if (order.cancelledAt case final timestamp?)
+            Text('Cancelled on ${MaterialLocalizations.of(context).formatMediumDate(timestamp.toLocal())} at '
+                '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(timestamp.toLocal()))}'),
+        ],
         const SizedBox(height: 9),
         if (widget.controller.isSample)
           _SampleFinancialBreakdown(order: order)
@@ -942,7 +950,10 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
             order.stage != OrderStage.cancelled &&
             _confirmingCancellation) ...[
           const SizedBox(height: 8),
-          const _CancellationConfirmation(),
+          _CancellationConfirmation(
+            reason: _cancellationReason,
+            onChanged: widget.controller.busy ? null : (value) => setState(() => _cancellationReason = value),
+          ),
         ],
       ],
     );
@@ -994,7 +1005,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
               Expanded(
                 flex: 3,
                 child: FilledButton(
-                  onPressed: busy ? null : _cancelOrder,
+                  onPressed: busy || _cancellationReason == null ? null : _cancelOrder,
                   style: FilledButton.styleFrom(
                     backgroundColor: brand,
                     foregroundColor: Colors.white,
@@ -1127,7 +1138,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
   }
 
   Future<void> _cancelOrder() async {
-    final saved = await widget.controller.cancelOrder(widget.order.id);
+    final saved = await widget.controller.cancelOrder(widget.order.id, reason: _cancellationReason);
     if (!mounted) return;
     feedback(context, saved);
     if (saved && widget.isSheet) Navigator.of(context).pop();
@@ -1135,18 +1146,23 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
   }
 }
 
+const _cancellationReasons = {
+  'item_unavailable': 'Item unavailable',
+  'unable_to_fulfil': 'Unable to fulfil the order',
+  'other': 'Other reason',
+};
+
 class _CancellationConfirmation extends StatelessWidget {
-  const _CancellationConfirmation();
+  const _CancellationConfirmation({required this.reason, required this.onChanged});
+  final String? reason;
+  final ValueChanged<String?>? onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return Panel(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: context.businessTokens.scanSurface,
-        borderRadius: BorderRadius.circular(context.businessTokens.radius16),
-        border: Border.all(color: brand.withValues(alpha: .28)),
-      ),
+      color: context.businessTokens.scanSurface,
+      borderColor: context.businessTokens.scanBorder,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1162,6 +1178,16 @@ class _CancellationConfirmation extends StatelessWidget {
           Text(
             context.businessText('Cancelling stops preparation. Refunds follow the payment policy.'),
             style: TextStyle(color: context.businessTokens.mutedText, fontSize: 13, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: reason,
+            decoration: const InputDecoration(labelText: 'Cancellation reason'),
+            items: [
+              for (final entry in _cancellationReasons.entries)
+                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+            ],
+            onChanged: onChanged,
           ),
         ],
       ),

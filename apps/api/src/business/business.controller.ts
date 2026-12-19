@@ -99,8 +99,14 @@ class OrderInput{
 class PickupProof {
  @ApiProperty({type:String}) @Matches(/^[A-F0-9]{16}$/) code!:string;
 }
-class OrderTransition { @ApiProperty({enum:['accepted','preparing','ready','fulfilled','cancelled']}) @IsIn(['accepted','preparing','ready','fulfilled','cancelled']) status!:'accepted'|'preparing'|'ready'|'fulfilled'|'cancelled'; }
-class ReservationTransition { @ApiProperty({enum:['checked_in','completed','cancelled','missed_order']}) @IsIn(['checked_in','completed','cancelled','missed_order']) status!:'checked_in'|'completed'|'cancelled'|'missed_order'; }
+class OrderTransition { @ApiProperty({enum:['accepted','preparing','ready','fulfilled','cancelled']}) @IsIn(['accepted','preparing','ready','fulfilled','cancelled']) status!:'accepted'|'preparing'|'ready'|'fulfilled'|'cancelled';
+ @ApiPropertyOptional({enum:['item_unavailable','unable_to_fulfil','other']})
+ @IsOptional() @IsIn(['item_unavailable','unable_to_fulfil','other'])
+ cancellationReason?:'item_unavailable'|'unable_to_fulfil'|'other';
+}
+class ReservationTransition { @ApiProperty({enum:['checked_in','completed','cancelled','missed_order']}) @IsIn(['checked_in','completed','cancelled','missed_order']) status!:'checked_in'|'completed'|'cancelled'|'missed_order';
+ @ApiPropertyOptional({type:Boolean}) @IsOptional() @IsBoolean() fullSimulatedRefund?:boolean;
+}
 type Request={identity:VerifiedIdentity};
 @ApiTags('merchant-operations') @ApiBearerAuth('session')
 @Controller({path:'businesses/:businessId',version:'1'})
@@ -186,7 +192,7 @@ export class BusinessController{
  reservations(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string){return this.service.reservations(r.identity.subject,b,v);}
  @Patch('branches/:branchId/reservations/:id/status') @RequireResource('business','businessId','owner','manager','staff')
  @ApiBody({type:ReservationTransition})
- reservationStatus(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Param('id',new ParseUUIDPipe())id:string,@Body(new ValidationPipe({expectedType:ReservationTransition,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:ReservationTransition){return this.service.reservationStatus(r.identity.subject,b,v,id,i.status);}
+ reservationStatus(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Param('id',new ParseUUIDPipe())id:string,@Body(new ValidationPipe({expectedType:ReservationTransition,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:ReservationTransition){return this.service.reservationStatus(r.identity.subject,b,v,id,i.status,i.fullSimulatedRefund);}
  @Post('branches/:branchId/orders') @RequireResource('business','businessId','owner','manager','staff')
  @ApiBody({type:OrderInput})
  placeOrder(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:OrderInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:OrderInput){return this.service.placeOrder(r.identity.subject,b,v,i);}
@@ -204,5 +210,5 @@ export class BusinessController{
  }
  @Patch('branches/:branchId/orders/:id/status') @RequireResource('business','businessId','owner','manager','staff')
  @ApiBody({type:OrderTransition})
- orderStatus(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Param('id',new ParseUUIDPipe())id:string,@Body(new ValidationPipe({expectedType:OrderTransition,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:OrderTransition){return this.service.orderStatus(r.identity.subject,b,v,id,i.status);}
+ orderStatus(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Param('id',new ParseUUIDPipe())id:string,@Body(new ValidationPipe({expectedType:OrderTransition,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:OrderTransition){return this.service.orderStatus(r.identity.subject,b,v,id,i.status,undefined,i.cancellationReason);}
 }

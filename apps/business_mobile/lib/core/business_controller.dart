@@ -619,7 +619,7 @@ class BusinessController extends ChangeNotifier {
     return _write((business) => live.verifyRecipient(business, id, code));
   }
 
-  Future<bool> cancelOrder(String id) {
+  Future<bool> cancelOrder(String id, {String? reason}) {
     if (!canTransact ||
         repository is! BusinessApiRepository ||
         selectedBranchId == null) {
@@ -631,6 +631,7 @@ class BusinessController extends ChangeNotifier {
         selectedBranchId!,
         id,
         'cancelled',
+        cancellationReason: reason,
       ),
     );
   }
@@ -678,13 +679,13 @@ class BusinessController extends ChangeNotifier {
     return _write((business) => live.addWalkIn(business, key, name, quantities));
   }
 
-  Future<bool> setReservationStatus(String id, String status) {
-    if (!canTransact || repository is! BusinessApiRepository) {
+  Future<bool> setReservationStatus(String id, String status, {bool fullSimulatedRefund = false}) {
+    if ((fullSimulatedRefund && !canManageBusiness) || !canTransact || repository is! BusinessApiRepository) {
       return Future.value(false);
     }
     final live = repository as BusinessApiRepository;
     return _write((business) async {
-      await live.setReservation(business, id, status);
+      await live.setReservation(business, id, status, fullSimulatedRefund: fullSimulatedRefund);
     });
   }
 

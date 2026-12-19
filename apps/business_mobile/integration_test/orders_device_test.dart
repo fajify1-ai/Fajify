@@ -129,8 +129,9 @@ class _DeviceOrderRepository extends api.BusinessApiRepository {
     String businessId,
     String branchId,
     String orderId,
-    String status,
-  ) async {
+    String status, {
+    String? cancellationReason,
+  }) async {
     submittedStatuses.add(status);
     final current = orderRecords.firstWhere((order) => order.id == orderId);
     final updated = current.withStage(OrderStage.cancelled);
@@ -231,7 +232,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Cancel this order?'), findsOneWidget);
     expect(
-      find.text('No approved reasons supplied by the backend'),
+      find.text('Cancellation reason'),
       findsOneWidget,
     );
     await tester.ensureVisible(find.text('Keep order'));
@@ -241,6 +242,11 @@ void main() {
 
     await tester.ensureVisible(find.text('Cancel order'));
     await tester.tap(find.text('Cancel order'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Cancellation reason'));
+    await tester.tap(find.text('Cancellation reason'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Item unavailable').last);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Confirm cancel'));
     await tester.tap(find.text('Confirm cancel'));

@@ -231,11 +231,14 @@ class MerchantBranch {
 }
 
 class MerchantFunds {
-  const MerchantFunds(this.eligible, this.simulated, this.payments, this.payouts, {this.policy, this.hasMore = false});
+  const MerchantFunds(this.eligible, this.simulated, this.payments, this.payouts, {this.policy, this.hasMore = false, this.payable, this.recoveryDebt, this.canSimulateWithdrawal = false});
   final Map<String, dynamic>? policy;
   final bool hasMore;
   final int eligible;
   final bool simulated;
+  final bool canSimulateWithdrawal;
+  final int? payable;
+  final int? recoveryDebt;
   final List<Map<String, dynamic>> payments;
   final List<Map<String, dynamic>> payouts;
 }
@@ -337,6 +340,7 @@ class MerchantReservation {
     this.checkedInAt,
     this.moves = const [],
     this.paid = false,
+    this.canCancelWithSimulatedRefund = false,
     this.payment,
   });
 
@@ -350,6 +354,7 @@ class MerchantReservation {
   final DateTime? checkedInAt;
   final List<ui.SeatingMove> moves;
   final bool paid;
+  final bool canCancelWithSimulatedRefund;
   final ui.ReservationPayment? payment;
 
   factory MerchantReservation.fromJson(Map<String, dynamic> json) =>
@@ -363,6 +368,7 @@ class MerchantReservation {
         guestName: _optionalString(json, 'guest_name'),
         checkedInAt: DateTime.tryParse('${json['checked_in_at']}'),
         paid: json['paid'] == true,
+        canCancelWithSimulatedRefund: json['can_cancel_with_simulated_refund'] == true,
         payment: switch (json['payment_breakdown']) {
           final Map<String, dynamic> payment => (
             paid: _integer(payment, 'amount_minor'),
@@ -396,6 +402,8 @@ class MerchantOrder {
     this.paymentState,
     this.payment,
     this.deliveryAddress,
+    this.cancellationReason,
+    this.cancelledAt,
     this.lines = const [],
   });
 
@@ -411,6 +419,8 @@ class MerchantOrder {
   final String? paymentState;
   final ui.OrderPayment? payment;
   final String? deliveryAddress;
+  final String? cancellationReason;
+  final DateTime? cancelledAt;
   final List<MerchantOrderLine> lines;
 
   factory MerchantOrder.fromJson(Map<String, dynamic> json) => MerchantOrder(
@@ -421,6 +431,8 @@ class MerchantOrder {
     currency: _string(json, 'currency'),
     createdAt: _dateTime(json, 'created_at'),
     walkInName: _optionalString(json, 'walk_in_name'),
+    cancellationReason: _optionalString(json, 'cancellation_reason'),
+    cancelledAt: json['status'] == 'cancelled' ? DateTime.tryParse('${json['updated_at']}') : null,
     pickupRequired: json['pickup_required'] == true,
     delivery: json['delivery'] == true,
     paymentState: _optionalString(json, 'payment_state'),
@@ -855,7 +867,9 @@ class BusinessApiRepository implements services.BusinessRepository {
           if (before != after) _persistSeatings(cacheKey, after);
         }
       }
-      (_openingHours, _utcOffset) = values.last as (List<BranchHour>?, Duration?);
+      final (openingHours, utcOffset) = values.last as (List<BranchHour>?, Duration?);
+      _openingHours = openingHours;
+      _utcOffset = utcOffset;
       lastAvailability = availabilityRows;
       calendar = items.where((i) => i.active && i.calendar != null).firstOrNull?.calendar;
       lastOverview = includeOverview ? values[4] as MerchantOverview : null;
@@ -880,6 +894,7 @@ class BusinessApiRepository implements services.BusinessRepository {
               startsAt: starts[reservation.availabilityId],
               checkedInAt: reservation.checkedInAt,
               paid: reservation.paid,
+              canCancelWithSimulatedRefund: reservation.canCancelWithSimulatedRefund,
               payment: reservation.payment,
             rescheduled: reservation.moves.isNotEmpty || moved.contains(reservation.id),
             moves: reservation.moves,
@@ -911,6 +926,8 @@ class BusinessApiRepository implements services.BusinessRepository {
               deliveryAddress: order.deliveryAddress,
               status: order.status,
               createdAt: order.createdAt,
+              cancellationReason: order.cancellationReason,
+              cancelledAt: order.cancelledAt,
               lines: order.lines
                   .map(
                     (line) => ui.MerchantOrderLine(
@@ -1081,9 +1098,10 @@ class BusinessApiRepository implements services.BusinessRepository {
   Future<MerchantReservation> setReservation(
     String businessId,
     String reservationId,
-    String status,
-  ) =>
-      setReservationStatus(businessId, _requireBranch(), reservationId, status);
+    String status, {
+    bool fullSimulatedRefund = false,
+  }) => setReservationStatus(businessId, _requireBranch(), reservationId, status,
+      fullSimulatedRefund: fullSimulatedRefund);
 
   Future<MerchantAvailability> setSlot(
     String businessId,
@@ -1309,8 +1327,9 @@ class BusinessApiRepository implements services.BusinessRepository {
     String businessId,
     String branchId,
     String reservationId,
-    String status,
-  ) async => MerchantReservation.fromJson(
+    String status, {
+    bool fullSimulatedRefund = false,
+  }) async => MerchantReservation.fromJson(
     _map(
       await api.patch(
         [
@@ -1322,7 +1341,7 @@ class BusinessApiRepository implements services.BusinessRepository {
           reservationId,
           'status',
         ],
-        {'status': status},
+        {'status': status, if (fullSimulatedRefund) 'fullSimulatedRefund': true},
       ),
     ),
   );
@@ -1350,9 +1369,12 @@ class BusinessApiRepository implements services.BusinessRepository {
     final payouts = _list(finance['batches']);
     return MerchantFunds(
       _integer(summary, 'eligibleMinor'),
-      summary['environment'] == 'simulated' && summary['recipient'] == true,
+      summary['environment'] == 'simulated',
       payments.take(20).toList(),
       payouts.take(20).toList(),
+      canSimulateWithdrawal: summary['environment'] == 'simulated' && summary['recipient'] == true,
+      payable: int.tryParse('${finance['payableMinor']}'),
+      recoveryDebt: int.tryParse('${finance['recoveryDebtMinor']}'),
       hasMore: payments.length > 20 || payouts.length > 20,
       policy: finance['policy'] is Map<String, dynamic> ? _map(finance['policy']) : null,
     );
@@ -1422,8 +1444,9 @@ class BusinessApiRepository implements services.BusinessRepository {
     String businessId,
     String branchId,
     String orderId,
-    String status,
-  ) async => MerchantOrder.fromJson(
+    String status, {
+    String? cancellationReason,
+  }) async => MerchantOrder.fromJson(
     _map(
       await api.patch(
         [
@@ -1435,7 +1458,7 @@ class BusinessApiRepository implements services.BusinessRepository {
           orderId,
           'status',
         ],
-        {'status': status},
+        {'status': status, if (cancellationReason != null) 'cancellationReason': cancellationReason},
       ),
     ),
   );

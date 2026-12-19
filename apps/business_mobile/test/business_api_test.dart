@@ -18,6 +18,69 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('merchant cancellation sends a scoped refund confirmation and order reason', () async {
+    final client = MockClient((request) async {
+      expect(request.method, 'PATCH');
+      final body = jsonDecode(request.body) as Map;
+      if (request.url.path.endsWith('/reservations/booking/status')) {
+        expect(request.url.path, '/api/v1/businesses/business/branches/east/reservations/booking/status');
+        expect(body, {'status': 'cancelled', 'fullSimulatedRefund': true});
+        return http.Response(jsonEncode({
+          'id': 'booking', 'availability_id': 'slot', 'customer_subject': 'guest',
+          'status': 'cancelled', 'guests': 2, 'created_at': '2026-12-19T08:00:00Z',
+        }), 200);
+      }
+      expect(request.url.path, '/api/v1/businesses/business/branches/west/orders/order/status');
+      expect(body, {'status': 'cancelled', 'cancellationReason': 'item_unavailable'});
+      return http.Response(jsonEncode({
+        'id': 'order', 'status': 'cancelled', 'customer_subject': 'guest',
+        'currency': 'NGN', 'total_minor': '1000', 'cancellation_reason': 'item_unavailable',
+        'created_at': '2026-12-19T08:00:00Z', 'updated_at': '2026-12-19T10:00:00Z',
+      }), 200);
+    });
+    addTearDown(client.close);
+    final repo = BusinessApiRepository(BusinessApiClient(
+      const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+      accessToken: () async => 'test', client: client,
+    ))..selectBranch('east');
+    final booking = await repo.setReservation('business', 'booking', 'cancelled',
+      fullSimulatedRefund: true);
+    expect(booking.status, 'cancelled');
+    repo.selectBranch('west');
+    final order = await repo.setOrderStatus('business', 'west', 'order', 'cancelled',
+      cancellationReason: 'item_unavailable');
+    expect(order.cancellationReason, 'item_unavailable');
+    expect(order.cancelledAt, DateTime.utc(2026, 12, 19, 10));
+  });
+
+  test('finance balances and history are scoped to the requested business', () async {
+    final client = MockClient((request) async {
+      final business = request.url.pathSegments[3];
+      final amount = business == 'first' ? '500' : '2500';
+      if (request.url.path.endsWith('/settlement-summary')) {
+        return http.Response(jsonEncode({
+          'eligibleMinor': amount, 'environment': 'simulated', 'recipient': false,
+        }), 200);
+      }
+      return http.Response(jsonEncode({
+        'payableMinor': '3000', 'recoveryDebtMinor': '100',
+        'payments': [{'id': business}], 'batches': [],
+      }), 200);
+    });
+    addTearDown(client.close);
+    final repo = BusinessApiRepository(BusinessApiClient(
+      const BusinessConfig(apiBaseUrl: 'https://api.example.test'),
+      accessToken: () async => 'test', client: client,
+    ));
+    final results = await Future.wait([repo.funds('first'), repo.funds('second')]);
+    expect(results.map((row) => row.eligible), [500, 2500]);
+    expect(results.map((row) => row.payments.single['id']), ['first', 'second']);
+    expect(results.first.simulated, isTrue);
+    expect(results.first.canSimulateWithdrawal, isFalse);
+    expect(results.first.payable, 3000);
+    expect(results.first.recoveryDebt, 100);
+  });
+
   test('server seating history preserves previous and new slots', () {
     final booking = MerchantReservation.fromJson({
       'id':'r', 'customer_subject':'c', 'availability_id':'b', 'guests':2,

@@ -1,5 +1,5 @@
-import {holdMissedPayment} from '../payments/cancellation';
-import {FinanceLedger} from '../payments/finance-ledger.service';
+import {holdMissedPayment,settleCancellation} from '../payments/cancellation';
+import {FinanceLedger,type FinanceIntent} from '../payments/finance-ledger.service';
 import {requireArrival} from '../business/arrival';
 import {createHash} from 'node:crypto';
 import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException} from '@nestjs/common';
@@ -251,6 +251,8 @@ export class BusinessService {
    return (await c.query(`SELECT r.*,
       (SELECT json_agg(m ORDER BY m.changed_at DESC) FROM (SELECT previous_start,next_start,changed_at FROM business_seating_moves WHERE reservation_id=r.id ORDER BY changed_at DESC LIMIT 30) m) AS seating_moves,
       p.id IS NOT NULL AS paid,
+      coalesce($3::boolean AND $4::boolean AND p.environment='test' AND p.execution_mode='simulated'
+       AND h.status='confirmed' AND r.status='confirmed', false) AS can_cancel_with_simulated_refund,
       CASE WHEN $3::boolean AND p.id IS NOT NULL THEN json_build_object(
        'amount_minor',p.amount_minor::text,
        'platform_penalty_minor',t.penalty_platform::text,
@@ -262,24 +264,39 @@ export class BusinessService {
      LEFT JOIN paid_holds h ON h.reservation_id=r.id AND h.business_id=r.business_id AND h.branch_id=r.branch_id
      LEFT JOIN payment_intents p ON p.id=h.intent_id AND p.business_id=r.business_id AND p.status='succeeded'
      LEFT JOIN payment_terms t ON t.intent_id=p.id
-     WHERE r.business_id=$1 AND r.branch_id=$2 ORDER BY r.created_at DESC`,[businessId,branchId,role==='owner'||role==='manager'])).rows;});
+     WHERE r.business_id=$1 AND r.branch_id=$2 ORDER BY r.created_at DESC`,[businessId,branchId,role==='owner'||role==='manager',process.env.FAJI_PAYMENT_MODE==='simulated'])).rows;});
  }
- async reservationStatus(subject:string,businessId:string,branchId:string,id:string,to:ReservationState){
-  return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId);
+ async reservationStatus(subject:string,businessId:string,branchId:string,id:string,to:ReservationState,fullSimulatedRefund=false){
+  if(fullSimulatedRefund&&to!=='cancelled')throw new BadRequestException('Refund confirmation applies only to cancellation');
+  return this.tx(async c=>{
    const ledger=new FinanceLedger(this.pool);
-   if(to==='missed_order')await ledger.lock(c,businessId);
-   const previous=await c.query<{status:ReservationState;guests:number;availability_id:string}>('SELECT status,guests,availability_id FROM business_reservations WHERE id=$1 AND business_id=$2 AND branch_id=$3 FOR UPDATE',[id,businessId,branchId]);
+   if(to==='missed_order'||to==='cancelled')await ledger.lock(c,businessId);
+   await this.authorized(c,subject,businessId,fullSimulatedRefund?['owner','manager']:['owner','manager','staff'],branchId);
+   const previous=await c.query<{status:ReservationState;guests:number;availability_id:string}>('SELECT * FROM business_reservations WHERE id=$1 AND business_id=$2 AND branch_id=$3 FOR UPDATE',[id,businessId,branchId]);
    if(!previous.rowCount)throw new NotFoundException('Reservation not found');
-   const from=previous.rows[0];if(!reservationNext[from.status].includes(to))throw new ConflictException('Illegal reservation transition');
+   const from=previous.rows[0];
+   if(fullSimulatedRefund&&from.status==='cancelled'){
+    const prior=await c.query(`SELECT 1 FROM paid_holds h JOIN payment_terms t ON t.intent_id=h.intent_id
+      WHERE h.reservation_id=$1 AND h.business_id=$2 AND h.branch_id=$3 AND t.cancellation_kind='business'`,[id,businessId,branchId]);
+    if(prior.rowCount)return from;
+   }
+   if(!reservationNext[from.status].includes(to))throw new ConflictException('Illegal reservation transition');
    if(to==='missed_order'&&!(await c.query('SELECT 1 FROM business_availability WHERE id=$1 AND ends_at<=clock_timestamp() FOR SHARE',[from.availability_id])).rowCount)
     throw new ConflictException('Mark a Missed Order only after the seating ends');
    if(to==='missed_order')await holdMissedPayment(c,ledger,id,subject);
    if(to==='checked_in')await requireArrival(c,from.availability_id);
    if(to==='cancelled'){
-    const paid=await c.query(`
-     SELECT 1 FROM paid_holds h JOIN payment_intents p ON p.id=h.intent_id
-     WHERE h.reservation_id=$1 AND p.status='succeeded' AND h.status='confirmed'`,[id]);
-    if(paid.rowCount)throw new ConflictException('Paid reservation cancellation requires the verified finance refund workflow');
+    const paid=(await c.query<FinanceIntent>(`
+     SELECT p.*,p.amount_minor::text FROM paid_holds h JOIN payment_intents p ON p.id=h.intent_id
+     WHERE h.reservation_id=$1 AND h.business_id=$2 AND h.branch_id=$3 AND p.business_id=$2
+      AND p.status='succeeded' AND h.status='confirmed' FOR UPDATE OF p,h`,[id,businessId,branchId])).rows[0];
+    if(paid&&!fullSimulatedRefund)throw new ConflictException('Paid reservation cancellation requires the verified finance refund workflow');
+    if(fullSimulatedRefund&&!paid)throw new ConflictException('No confirmed payment is available to refund');
+    if(paid){
+     if(!(await c.query('SELECT 1 FROM business_availability WHERE id=$1 AND ends_at>clock_timestamp() FOR SHARE',[from.availability_id])).rowCount)
+      throw new ConflictException('The seating has already ended');
+     await settleCancellation(c,ledger,paid,false,subject,true);
+    }
     const released=await c.query('UPDATE business_availability SET reserved=reserved-$4 WHERE id=$1 AND business_id=$2 AND branch_id=$3 AND reserved>=$4 RETURNING id',[from.availability_id,businessId,branchId,from.guests]);
     if(!released.rowCount)throw new ConflictException('Insufficient reserved capacity for cancellation');
     const components=await c.query<{availability_id:string;quantity:number}>(`
@@ -292,6 +309,7 @@ export class BusinessService {
     }
     await c.query(`UPDATE package_component_holds pc SET released_at=now() FROM paid_holds h
      WHERE pc.hold_id=h.id AND h.reservation_id=$1 AND pc.released_at IS NULL`,[id]);
+    if(paid)await c.query("UPDATE paid_holds SET status='cancelled' WHERE intent_id=$1 AND reservation_id=$2",[paid.id,id]);
    }
    const r=await c.query('UPDATE business_reservations SET status=$2,updated_at=now() WHERE id=$1 RETURNING *',[id,to]);await this.emit(c,'business.reservation.'+to,businessId,id);return r.rows[0];});
  }
@@ -324,7 +342,7 @@ export class BusinessService {
  async orders(subject:string,businessId:string,branchId:string){
   return this.tx(async c=>{const role=await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
    return (await c.query(`SELECT o.id,o.business_id,o.branch_id,o.customer_subject,o.walk_in_name,o.status,o.total_minor,o.currency,
-     o.created_at,o.updated_at,o.pickup_verified_at,o.delivery_address IS NOT NULL AS delivery,
+     o.created_at,o.updated_at,o.cancellation_reason,o.pickup_verified_at,o.delivery_address IS NOT NULL AS delivery,
      CASE WHEN o.status NOT IN ('fulfilled','cancelled') THEN o.delivery_address END AS delivery_address,
      (SELECT CASE WHEN p.status='succeeded' AND p.execution_mode='simulated' THEN 'simulated_paid'
        WHEN p.status='succeeded' THEN 'paid' ELSE p.status::text END
@@ -348,10 +366,12 @@ export class BusinessService {
        WHERE i.order_id=o.id AND i.branch_id=o.branch_id AND i.business_id=o.business_id) AS items
      FROM business_orders o WHERE o.business_id=$1 AND o.branch_id=$2 ORDER BY o.created_at DESC`,[businessId,branchId,role==='owner'||role==='manager'])).rows;});
  }
- async orderStatus(subject:string,businessId:string,branchId:string,id:string,to:OrderState,code?:string){
+ async orderStatus(subject:string,businessId:string,branchId:string,id:string,to:OrderState,code?:string,cancellationReason?:string){
+  if(cancellationReason!=null&&to!=='cancelled')throw new BadRequestException('Cancellation reason applies only to cancellation');
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId);
-   const current=await c.query<{status:OrderState}>('SELECT status FROM business_orders WHERE id=$1 AND business_id=$2 AND branch_id=$3 FOR UPDATE',[id,businessId,branchId]);
+   const current=await c.query<{status:OrderState}>('SELECT * FROM business_orders WHERE id=$1 AND business_id=$2 AND branch_id=$3 FOR UPDATE',[id,businessId,branchId]);
    if(!current.rowCount)throw new NotFoundException('Order not found');
+   if(to==='cancelled'&&cancellationReason!=null&&current.rows[0].status==='cancelled')return current.rows[0];
    if(!orderNext[current.rows[0].status].includes(to))throw new ConflictException('Illegal order transition');
    // A customer order cannot be closed via the legacy status endpoint.
    // The order lock serializes concurrent scans, replacement codes and cancellations.
@@ -365,6 +385,6 @@ export class BusinessService {
      if(!proof.rowCount)throw new ConflictException('Code invalid or expired. Ask the customer for a new code.');
     }
    }
-   const updated=await c.query('UPDATE business_orders SET status=$2,updated_at=now(),pickup_digest=NULL,pickup_expires_at=NULL WHERE id=$1 RETURNING *',[id,to]);await this.emit(c,'business.order.'+to,businessId,id);return updated.rows[0];});
+   const updated=await c.query('UPDATE business_orders SET status=$2,updated_at=now(),pickup_digest=NULL,pickup_expires_at=NULL,cancellation_reason=$3 WHERE id=$1 RETURNING *',[id,to,cancellationReason??null]);await this.emit(c,'business.order.'+to,businessId,id);return updated.rows[0];});
  }
 }

@@ -39,10 +39,13 @@ class BusinessPush extends ChangeNotifier {
         }
       }
       final response = await api.get(_path);
-      if (_generation != generation || response is! Map) return;
+      if (_generation != generation) return;
+      if (response is! Map) throw const FormatException();
       final data = response['data'];
       if (data is! Map || data['enabled'] != true) {
         available = false;
+        enabled = false;
+        failed = false;
         _emit();
         return;
       }
@@ -55,11 +58,17 @@ class BusinessPush extends ChangeNotifier {
       if (_generation != generation) return;
       available = ready == true;
       enabled = available && id != null;
+      failed = !available;
       _emit();
       if (!enabled) return;
       await change(true, refresh: true);
+    } on MissingPluginException {
+      // Push is available through the Business Android integration.
     } on Exception {
-      // The inbox works independently of the Android notification service.
+      if (_generation == generation) {
+        failed = true;
+        _emit();
+      }
     }
   }
 
@@ -90,7 +99,8 @@ class BusinessPush extends ChangeNotifier {
       }
       await _storage.write(key: _key, value: subject);
       if (generation != _generation) return;
-      await _channel.invokeMethod<bool>('commit', {'installation':device!['installation']});
+      final committed = await _channel.invokeMethod<bool>('commit', {'installation':device!['installation']});
+      if (committed != true) throw const FormatException();
       if (generation == _generation) enabled = true;
     } on Exception {
       if (generation == _generation) failed = true;

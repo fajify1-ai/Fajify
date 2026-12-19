@@ -73,7 +73,7 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
     final resolution = row['resolution']?.toString();
     final eligibleAt = DateTime.tryParse('${row['eligible_at']}');
     return Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(payout ? 'Withdrawal' : 'Payment', style: Theme.of(context).textTheme.labelMedium),
+      Text(payout ? 'Settlement withdrawal' : 'Customer payment', style: Theme.of(context).textTheme.labelMedium),
       Text("${amount(row[payout ? 'amountMinor' : 'amount_minor'])} · ${row['status']}"),
       SelectableText("${row['id']}", style: Theme.of(context).textTheme.bodySmall),
       if (date != null)
@@ -86,7 +86,7 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
         const Text('Missed Order · funds held')
       else if (!payout) ...[
         if (resolution != null) Text(resolution.replaceAll('_', ' ')),
-        Text("${resolution == 'cancelled' ? 'Platform penalty' : 'Platform share'}  ${amount(row['commission_minor'])}"),
+        Text("${resolution == 'cancelled' ? 'Platform penalty' : 'Platform commission'}  ${amount(row['commission_minor'])}"),
         Text("${resolution == 'cancelled' ? 'Business penalty' : 'Business share'}  ${amount(row['merchant_minor'])}"),
         if (row['gateway_fee_minor'] != null)
           Text("Gateway fee  ${amount(row['gateway_fee_minor'])}"),
@@ -173,7 +173,11 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
             Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text(context.businessText(funds.simulated ? 'Available balance · Simulated' : 'Available balance')),
               Text(money(funds.eligible), style: Theme.of(context).textTheme.headlineSmall),
-              if (funds.simulated && c.isBusinessOwner && funds.eligible > 0) ...[
+              if (funds.payable case final payable?)
+                Text('Total payable  ${money(payable)}'),
+              if ((funds.recoveryDebt ?? 0) > 0)
+                Text('Outstanding recovery  ${money(funds.recoveryDebt!)}'),
+              if (funds.canSimulateWithdrawal && c.isBusinessOwner && funds.eligible > 0) ...[
                 const SizedBox(height: 12),
                 TextField(controller: input, enabled: !busy,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),

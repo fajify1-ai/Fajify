@@ -60,6 +60,7 @@ class Reservation {
     this.startsAt,
     this.checkedInAt,
     this.paid = false,
+    this.canCancelWithSimulatedRefund = false,
     this.payment,
     this.rescheduled = false,
     this.moves = const [],
@@ -77,6 +78,7 @@ class Reservation {
   final DateTime? startsAt;
   final DateTime? checkedInAt;
   final bool paid;
+  final bool canCancelWithSimulatedRefund;
   final ReservationPayment? payment;
   final bool rescheduled;
   final List<SeatingMove> moves;
@@ -135,6 +137,8 @@ class MerchantOrder {
     this.paymentState,
     this.payment,
     this.deliveryAddress,
+    this.cancellationReason,
+    this.cancelledAt,
   });
   final String id;
   final String title;
@@ -151,6 +155,8 @@ class MerchantOrder {
   final String? paymentState;
   final OrderPayment? payment;
   final String? deliveryAddress;
+  final String? cancellationReason;
+  final DateTime? cancelledAt;
   bool get paymentBlocked => (paymentState != null || pickupRequired) &&
       !const {'paid', 'simulated_paid', 'succeeded'}.contains(paymentState);
   String get paymentLabel => switch (paymentState) {
@@ -185,6 +191,9 @@ class MerchantOrder {
     delivery: delivery,
     paymentState: paymentState,
     deliveryAddress: deliveryAddress,
+    payment: payment,
+    cancellationReason: cancellationReason,
+    cancelledAt: cancelledAt,
   );
 }
 

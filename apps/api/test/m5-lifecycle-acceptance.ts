@@ -133,6 +133,29 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
    await Promise.all([commerce.cancel(identity(a),hold.id),commerce.cancel(identity(a),hold.id)]);
    assert.equal((await admin.query('SELECT reserved FROM business_availability WHERE id=$1',[f.slot])).rows[0].reserved,0);assert.equal((await admin.query('SELECT count(*)::int AS n FROM finance_refunds WHERE intent_id=$1',[hold.paymentIntentId])).rows[0].n,1);
   });
+  await t.test('merchant cancellation refunds the full simulated reservation once',async()=>{
+   const f=await fixture();
+   const hold=await commerce.hold(identity(a),{kind:'reservation',sourceId:f.slot,quantity:1,guestName:'Fixture',requestKey:randomUUID()});
+   await checkout(hold.paymentIntentId);await capture(hold.paymentIntentId);
+   const booking=(await commerce.holds(a,100,0)).find(h=>h.id===hold.id)!;
+   const id=booking.reservationId!;
+   await assert.rejects(()=>merchant.reservationStatus(owner,f.business,f.branch,id,'cancelled'),{status:409});
+   await assert.rejects(()=>merchant.reservationStatus(b,f.business,f.branch,id,'cancelled',true),{status:403});
+   await Promise.all([1,2].map(()=>merchant.reservationStatus(owner,f.business,f.branch,id,'cancelled',true)));
+   assert.equal((await commerce.holds(a,100,0)).find(h=>h.id===hold.id)?.status,'cancelled');
+   assert.equal((await admin.query('SELECT reserved FROM business_availability WHERE id=$1',[f.slot])).rows[0].reserved,0);
+   const refunds=await admin.query('SELECT amount_minor::text,state FROM finance_refunds WHERE intent_id=$1',[hold.paymentIntentId]);
+   assert.deepEqual(refunds.rows,[{amount_minor:'10001',state:'processed'}]);
+   const terms=(await admin.query('SELECT cancellation_kind,penalty_platform::text,penalty_business::text FROM payment_terms WHERE intent_id=$1',[hold.paymentIntentId])).rows[0];
+   assert.deepEqual(terms,{cancellation_kind:'business',penalty_platform:'0',penalty_business:'0'});
+  });
+  await t.test('merchant cancellation reason is preserved on an order retry',async()=>{
+   const f=await fixture(),o=await order(f);
+   await merchant.orderStatus(owner,f.business,f.branch,o.order,'cancelled',undefined,'item_unavailable');
+   await merchant.orderStatus(owner,f.business,f.branch,o.order,'cancelled',undefined,'other');
+   const row=(await merchant.orders(owner,f.business,f.branch)).find(item=>item.id===o.order);
+   assert.equal(row?.cancellation_reason,'item_unavailable');
+  });
   await t.test('guest ID check-in requires this branch and a confirmed reservation',async()=>{
    const f=await fixture();
    await admin.query("UPDATE business_availability SET starts_at=now()+interval '20 minutes',ends_at=now()+interval '1 hour' WHERE id=$1",[f.slot]);

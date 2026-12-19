@@ -217,7 +217,17 @@ class _MerchantInboxState extends State<MerchantInbox> with WidgetsBindingObserv
       child: PageBody(title: 'Notifications', subtitle: context.businessText('All businesses'), children: [
         if (c.push case final push?)
           ListenableBuilder(listenable: push, builder: (context, _) =>
-            !push.available ? const SizedBox.shrink() : SwitchListTile(
+            !push.available
+                ? (push.failed
+                    ? OutlinedButton(
+                        onPressed: () {
+                          final subject = c.account?.subject;
+                          if (subject != null) push.resume(subject);
+                        },
+                        child: const Text('Retry push notification setup'),
+                      )
+                    : const SizedBox.shrink())
+                : SwitchListTile(
               title: Text(context.businessText('Push notifications')),
               subtitle: push.failed ? Text(context.businessText('Check permissions and retry.')) : null,
               value: push.enabled,

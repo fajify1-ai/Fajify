@@ -764,7 +764,7 @@ class ReservationDetailPage extends StatelessWidget {
                     },
               child: Text(context.businessText('Complete reservation')),
             ),
-              if (r.status == 'confirmed' && !r.paid && !r.endedAt(DateTime.now()))
+              if (r.status == 'confirmed' && (!r.paid || r.canCancelWithSimulatedRefund) && !r.endedAt(DateTime.now()))
             OutlinedButton(
               onPressed: controller.busy
                   ? null
@@ -774,7 +774,9 @@ class ReservationDetailPage extends StatelessWidget {
                               context: context,
                               builder: (dialog) => AlertDialog(
                                 title: Text(context.businessText('Cancel reservation')),
-                      content: Text(context.businessText('Cancel the reservation for {name}?').replaceAll('{name}', r.displayName)),
+                      content: Text(r.paid
+                          ? 'Cancel this reservation and return the full simulated payment to the customer?'
+                          : context.businessText('Cancel the reservation for {name}?').replaceAll('{name}', r.displayName)),
                                 actions: [
                                   TextButton(onPressed: () => Navigator.pop(dialog, false),
                                     child: Text(context.businessText('Back'))),
@@ -786,11 +788,12 @@ class ReservationDetailPage extends StatelessWidget {
                             if (!context.mounted || confirmed != true || controller.busy ||
                                 scope != (controller.businessId, controller.selectedBranchId)) { return; }
                             final current = controller.data.reservations.where((row) => row.id == id).firstOrNull;
-                            if (current == null || current.paid || current.status != 'confirmed' ||
+                            if (current == null || current.paid != r.paid || (current.paid && !current.canCancelWithSimulatedRefund) || current.status != 'confirmed' ||
                                 current.endedAt(DateTime.now()) || current.startsAt != r.startsAt) { return; }
                       final ok = await controller.setReservationStatus(
                         id,
                         'cancelled',
+                        fullSimulatedRefund: current.paid,
                       );
                       if (context.mounted) feedback(context, ok);
                     },
