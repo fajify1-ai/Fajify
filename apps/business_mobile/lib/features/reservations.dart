@@ -636,6 +636,16 @@ class ReservationDetailPage extends StatelessWidget {
               const SizedBox(height: 12),
               Text(r.scheduleKnown ? '${dateLabel(r.date)} · ${r.time}' : r.time),
               Text('${r.party} guests'),
+                if (!controller.isSample) ...[
+                  if (r.arrival(DateTime.now()) case final arrival?) Text(arrival),
+                  if (r.checkedInAt case final checkedAt?)
+                    Text('Checked in at ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(lagosClock(checkedAt)))}'),
+                  if (r.paid) Text(switch (r.status) {
+                    'missed_order' => 'Payment held pending rescheduling or cancellation',
+                    'cancelled' => 'Cancelled · Check refund status in Earnings',
+                    _ => 'Payment confirmed',
+                  }),
+                ],
               const SizedBox(height: 12),
               StatusPill(
                 controller.isSample && checked
@@ -707,7 +717,7 @@ class ReservationDetailPage extends StatelessWidget {
                     },
               child: const Text('Complete reservation'),
             ),
-          if (r.status == 'confirmed')
+          if (r.status == 'confirmed' && !r.paid)
             OutlinedButton(
               onPressed: controller.busy
                   ? null

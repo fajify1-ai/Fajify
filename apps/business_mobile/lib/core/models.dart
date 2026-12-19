@@ -46,6 +46,9 @@ class Reservation {
     this.guestName,
     this.scheduleKnown = true,
     this.endsAt,
+    this.startsAt,
+    this.checkedInAt,
+    this.paid = false,
   });
   final String id;
   final String guest;
@@ -57,6 +60,23 @@ class Reservation {
   final String? guestName;
   final bool scheduleKnown;
   final DateTime? endsAt;
+  final DateTime? startsAt;
+  final DateTime? checkedInAt;
+  final bool paid;
+
+  String? arrival(DateTime now) {
+    final start = startsAt;
+    if (start == null) return null;
+    final check = checkedInAt;
+    if (check != null) {
+      final delay = check.difference(start);
+      return delay.isNegative || delay == Duration.zero
+          ? 'Arrived on time' : 'Arrived ${delay.inMinutes + (delay.inSeconds % 60 == 0 ? 0 : 1)} min late';
+    }
+    if (status != 'confirmed') return null;
+    if (endedAt(now)) return 'Seating ended · Verify attendance';
+    return now.isAfter(start) ? 'Late arrival · Check-in still open' : null;
+  }
   bool endedAt(DateTime now) =>
       endsAt != null && !now.isBefore(endsAt!);
 

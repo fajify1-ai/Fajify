@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/business_api.dart' show MerchantOverview;
 import '../core/business_controller.dart';
 import '../core/models.dart';
 import '../shared/business_ui.dart';
@@ -19,6 +20,7 @@ class DashboardPage extends StatelessWidget {
     final mutedColor = Theme.of(context).colorScheme.onSurfaceVariant;
     final data = controller.data;
     final live = !controller.isSample;
+    final metrics = controller.overview;
     final today = lagosClock(DateTime.now());
     final date = MaterialLocalizations.of(context).formatFullDate(today);
     final slots = controller.availabilityRecords.where(
@@ -68,6 +70,10 @@ class DashboardPage extends StatelessWidget {
         children: live
             ? [
                 if (approvalNotice != null) approvalNotice,
+                if (metrics != null) ...[
+                  _Performance(metrics),
+                  _Week(metrics, today),
+                ],
                 if (controller.canManageBusiness) TextButton(onPressed: () => context.go('/earnings'), child: const Text('View balance')),
                 Panel(
                   child: Column(
@@ -129,7 +135,7 @@ class DashboardPage extends StatelessWidget {
                   Expanded(
                     child: Text(
                       live
-                          ? 'FULFILLED ORDER VALUE'
+                          ? (metrics?.revenue(today) == null ? 'FULFILLED ORDER VALUE' : 'TODAY’S REVENUE')
                           : 'TODAY’S SAMPLE REVENUE',
                       style: TextStyle(color: mutedColor, fontSize: 12),
                     ),
@@ -154,14 +160,16 @@ class DashboardPage extends StatelessWidget {
               ),
               Text(
                 live
-                    ? money(controller.overview?.fulfilledOrderTotalMinor ?? 0)
+                    ? money(metrics?.revenue(today) ?? metrics?.fulfilledOrderTotalMinor ?? 0)
                     : money(14000000),
                 style: const TextStyle(
                   fontSize: 32,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              if (!live) ...[
+              if (live && metrics?.revenue(today) != null)
+                  const Text('Before refunds and fees · all branches'),
+                if (!live) ...[
                 const SizedBox(height: 8),
                 const Text(
                   '+18.4% from last week',
@@ -205,6 +213,7 @@ class DashboardPage extends StatelessWidget {
             ],
           ),
         ),
+        if (live && metrics != null) _Performance(metrics),
         if (!live) Panel(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -452,6 +461,7 @@ class DashboardPage extends StatelessWidget {
           ],
         ),
         if (!live) const RevenueChart(),
+        if (live && metrics != null) _Week(metrics, today),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -671,5 +681,60 @@ class RevenueChart extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class _Performance extends StatelessWidget {
+  const _Performance(this.metrics);
+  final MerchantOverview metrics;
+  @override
+  Widget build(BuildContext context) {
+    final score = metrics.health;
+    final rating = metrics.rating;
+    return Panel(child: Row(children: [
+      Expanded(child: _Metric('Business health', score == null ? '—' : '$score/100',
+        detail: score == null ? 'Insufficient activity' :
+          score >= 85 ? 'Excellent' : score >= 70 ? 'Good' : 'Needs attention')),
+      const SizedBox(width: 12),
+      Expanded(child: _Metric('Customer rating', rating == null ? '—' : '${rating.toStringAsFixed(1)} ★',
+        detail: '${metrics.reviews} reviews')),
+    ]));
+  }
+}
+
+class _Week extends StatelessWidget {
+  const _Week(this.metrics, this.today);
+  final MerchantOverview metrics;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final values = metrics.week(today);
+    final complete = values.take(today.weekday).every((value) => value != null);
+    final total = values.whereType<int>().fold<int>(0, (sum, v) => sum + v);
+    final peak = values.whereType<int>().fold<int>(1, (n, v) => v > n ? v : n);
+    return Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _Metric('Revenue this week', complete ? money(total) : '—'),
+      const SizedBox(height: 16),
+      if (!complete) const Text('Daily collections unavailable') else
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          for (var i = 0; i < 7; i++)
+            Expanded(child: Tooltip(
+              message: values[i] == null ? 'Upcoming' : money(values[i]!),
+              child: Column(children: [
+                Container(
+                  height: 3 + 76 * (values[i] ?? 0) / peak,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(5),
+                    color: today.weekday == i + 1 ? brand : Theme.of(context).colorScheme.outline,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(RevenueChart.days[i], style: Theme.of(context).textTheme.labelSmall),
+              ]),
+            )),
+        ]),
+    ]));
   }
 }

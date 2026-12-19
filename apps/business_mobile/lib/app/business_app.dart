@@ -253,7 +253,7 @@ GoRouter businessRouter(
           page(
             '/menu/new',
             (_) => MenuFormPage(
-              key: ValueKey('new-${controller.businessId}'),
+              key: ValueKey(('new', controller.businessId, controller.selectedBranchId)),
               controller: controller,
             ),
           ),
@@ -261,7 +261,7 @@ GoRouter businessRouter(
             '/menu/:id',
             (state) => MenuFormPage(
               key: ValueKey(
-                '${controller.businessId}-${state.pathParameters['id']}',
+                (controller.businessId, controller.selectedBranchId, state.pathParameters['id']),
               ),
               controller: controller,
               id: state.pathParameters['id']!,

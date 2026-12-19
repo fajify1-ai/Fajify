@@ -234,6 +234,7 @@ class MerchantFunds {
 
 class MerchantCatalogueItem {
   final Uint8List? image;
+  final String? menuCategory;
   final Map<String, dynamic>? calendar;
   static Uint8List? _photo(Object? value) {
     const prefix = 'data:image/jpeg;base64,';
@@ -248,6 +249,7 @@ class MerchantCatalogueItem {
   }
   const MerchantCatalogueItem({
     this.calendar,
+    this.menuCategory,
     this.image,
     required this.id,
     required this.name,
@@ -271,6 +273,7 @@ class MerchantCatalogueItem {
   factory MerchantCatalogueItem.fromJson(Map<String, dynamic> json) =>
       MerchantCatalogueItem(
         image: _photo(json['menu_photo']),
+        menuCategory: _optionalString(json, 'menu_category'),
         calendar: json['reservation_capacity'] == null ? null : json,
         id: _string(json, 'id'),
         name: _string(json, 'name'),
@@ -323,6 +326,8 @@ class MerchantReservation {
     required this.status,
     required this.createdAt,
     this.guestName,
+    this.checkedInAt,
+    this.paid = false,
   });
 
   final String id;
@@ -332,6 +337,8 @@ class MerchantReservation {
   final String status;
   final DateTime createdAt;
   final String? guestName;
+  final DateTime? checkedInAt;
+  final bool paid;
 
   factory MerchantReservation.fromJson(Map<String, dynamic> json) =>
       MerchantReservation(
@@ -342,6 +349,8 @@ class MerchantReservation {
         status: _string(json, 'status'),
         createdAt: _dateTime(json, 'created_at'),
         guestName: _optionalString(json, 'guest_name'),
+        checkedInAt: DateTime.tryParse('${json['checked_in_at']}'),
+        paid: json['paid'] == true,
       );
 }
 
@@ -543,6 +552,10 @@ class MerchantOverview {
     required this.reservations,
     required this.orders,
     required this.fulfilledOrderTotalMinor,
+    this.rating,
+    this.health,
+    this.reviews = 0,
+    this.collections = const {},
   });
 
   final int branches;
@@ -552,6 +565,17 @@ class MerchantOverview {
 
   /// Fulfilled order value, not settled or withdrawable revenue.
   final int fulfilledOrderTotalMinor;
+  final double? rating;
+  final int? health;
+  final int reviews;
+  final Map<String, int> collections;
+
+  int? revenue(DateTime day) => collections[day.toIso8601String().substring(0, 10)];
+
+  List<int?> week(DateTime today) => List.generate(7, (i) {
+    final day = DateTime.utc(today.year, today.month, today.day - today.weekday + i + 1);
+    return i >= today.weekday ? null : revenue(day);
+  });
 
   factory MerchantOverview.fromJson(Map<String, dynamic> json) =>
       MerchantOverview(
@@ -560,6 +584,14 @@ class MerchantOverview {
         reservations: _integer(json, 'reservations'),
         orders: _integer(json, 'orders'),
         fulfilledOrderTotalMinor: _integer(json, 'fulfilled_order_total_minor'),
+        rating: double.tryParse('${json['customer_rating']}'),
+        health: int.tryParse('${json['health_score']}'),
+        reviews: int.tryParse('${json['review_count']}') ?? 0,
+        collections: {
+          if (json['collections_available'] == true && json['daily_collections'] is List)
+            for (final day in _list(json['daily_collections']))
+              _string(day, 'date'): _integer(day, 'amount_minor'),
+        },
       );
 }
 
@@ -662,6 +694,9 @@ class BusinessApiRepository implements services.BusinessRepository {
                   : _timeLabel(starts[reservation.availabilityId]!),
               reservation.guests,
               endsAt: ends[reservation.availabilityId],
+              startsAt: starts[reservation.availabilityId],
+              checkedInAt: reservation.checkedInAt,
+              paid: reservation.paid,
               scheduleKnown: starts.containsKey(reservation.availabilityId),
               confirmed: reservation.status == 'confirmed',
               status: reservation.status,
@@ -708,7 +743,7 @@ class BusinessApiRepository implements services.BusinessRepository {
             (item) => ui.MenuItem(
               item.id,
               item.name,
-              _kindLabel(item.kind),
+              item.menuCategory ?? _kindLabel(item.kind),
               item.priceMinor,
               available: item.active && item.published,
               imageBytes: item.image,
@@ -796,18 +831,19 @@ class BusinessApiRepository implements services.BusinessRepository {
     bool canPublish = true,
   }) async {
     final branchId = _requireBranch();
-    if (item.photoRequest != null && item.imageBytes != null && item.id.startsWith('menu-local-')) {
+    if (item.photoRequest != null) {
       final saved = _map(await api.post(
         ['businesses', businessId, 'branches', branchId, 'menu'],
         {
           'requestKey': item.photoRequest,
+          if (!item.id.startsWith('menu-local-')) 'id': item.id,
           'name': item.name.trim(),
           'kind': item.kind,
           'description': item.description ?? '',
           'category': item.category,
           'priceMinor': item.amount,
           'published': canPublish && item.available,
-          'photo': 'data:image/jpeg;base64,${base64Encode(item.imageBytes!)}',
+          'photo': item.imageBytes == null ? '' : 'data:image/jpeg;base64,${base64Encode(item.imageBytes!)}',
         },
       ));
       return ui.MenuItem(_string(saved, 'id'), item.name, item.category, item.amount,

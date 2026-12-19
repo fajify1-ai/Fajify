@@ -900,6 +900,33 @@ class _MenuFormPageState extends State<MenuFormPage> {
   String kind = 'product';
   bool available = true;
   MenuItem? original;
+  Uint8List? editedPhoto;
+  bool photoChanged = false;
+  bool picking = false;
+  final requestKey = merchantRequestKey();
+
+  Future<void> selectPhoto() async {
+    if (picking) return;
+    setState(() => picking = true);
+    try {
+      final file = await ImagePicker().pickImage(source: ImageSource.gallery,
+        maxWidth: 320, maxHeight: 320, imageQuality: 68);
+      if (file == null || !mounted) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > 41982 || !isSupportedMenuImage('photo.jpg', bytes)) {
+        throw const FormatException();
+      }
+      editedPhoto = bytes;
+      photoChanged = true;
+    } on Exception {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Choose a smaller JPEG photo.')));
+      }
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
+  }
   @override
   void initState() {
     super.initState();
@@ -907,6 +934,7 @@ class _MenuFormPageState extends State<MenuFormPage> {
     final matches = widget.controller.data.menu.where((m) => m.id == widget.id);
     if (matches.isNotEmpty) {
       original = matches.first;
+      editedPhoto = original!.imageBytes;
       name.text = original!.name;
       price.text = (original!.amount / 100).toStringAsFixed(2);
       category = original!.category;
@@ -946,13 +974,30 @@ class _MenuFormPageState extends State<MenuFormPage> {
                 : 'Edit catalogue item'),
       subtitle: widget.controller.isSample
           ? 'Local demo preview · changes reset when you log out'
-          : 'Branch catalogue · server validation is authoritative',
+          : widget.controller.businessName,
       children: [
         Form(
           key: form,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (!widget.controller.isSample && widget.controller.canManageBusiness) ...[
+                if (editedPhoto != null)
+                  ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(
+                    editedPhoto!, height: 155, fit: BoxFit.cover,
+                    errorBuilder: (_, error, stack) => const Icon(Icons.broken_image_outlined))),
+                Wrap(children: [
+                  TextButton.icon(
+                    onPressed: picking || widget.controller.busy ? null : selectPhoto,
+                    icon: const Icon(Icons.photo_outlined),
+                    label: Text(editedPhoto == null ? 'Add photo' : 'Replace photo')),
+                  if (editedPhoto != null)
+                    TextButton(onPressed: picking || widget.controller.busy ? null : () => setState(() {
+                      editedPhoto = null;
+                      photoChanged = true;
+                    }), child: const Text('Remove photo')),
+                ]),
+              ],
               TextFormField(
                 controller: name,
                 maxLength: 80,
@@ -976,7 +1021,7 @@ class _MenuFormPageState extends State<MenuFormPage> {
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
-                initialValue: widget.controller.isSample ? category : kind,
+                initialValue: widget.controller.isSample ? category : original?.category ?? kind,
                 decoration: InputDecoration(
                   labelText: widget.controller.isSample
                       ? 'Category'
@@ -1013,7 +1058,7 @@ class _MenuFormPageState extends State<MenuFormPage> {
                 onPressed: widget.controller.busy
                     ? null
                     : () async {
-                        if (!form.currentState!.validate()) return;
+                        if (picking || !form.currentState!.validate()) return;
                         final c = widget.controller;
                         final item = MenuItem(
                           widget.id ?? c.nextMenuId(),
@@ -1022,7 +1067,9 @@ class _MenuFormPageState extends State<MenuFormPage> {
                           parsePrice(price.text)!,
                           available: available,
                           imageAsset: original?.imageAsset,
-                          imageBytes: original?.imageBytes,
+                          imageBytes: editedPhoto,
+                    description: original?.description,
+                    photoRequest: photoChanged ? requestKey : null,
                           kind: widget.controller.isSample ? 'product' : kind,
                           currency: original?.currency ?? 'NGN',
                           active: original?.active ?? true,
