@@ -39,15 +39,13 @@ class DashboardPage extends StatelessWidget {
         subtitle: 'Welcome to your Business workspace',
         children: [
           const Panel(
-            child: Text(
-                'Register your business to get started.',
-            ),
+            child: Text('Register your business to get started.'),
+          ),
           FilledButton(
             onPressed: () => context.go('/business-setup'),
             child: const Text('Register business'),
           ),
           OutlinedButton(
-          FilledButton(
             onPressed: controller.refreshWorkspace,
             child: const Text('Refresh business access'),
           ),
