@@ -30,7 +30,7 @@ export class AdminAccessController {
 
  @Get('manager')
  @Header('Cache-Control','no-store')
- @ApiOkResponse({schema:{type:'object',properties:{canManageAdmins:{type:'boolean'},managerSubject:{type:'string',nullable:true}}}})
+ @ApiOkResponse({schema:{type:'object',properties:{canManageAdmins:{type:'boolean'},managerSubject:{type:'string',nullable:true},scopes:{type:'array',items:{type:'string'}}}}})
  manager(@Req()request:Request & {identity:VerifiedIdentity}):Promise<AdminAccessManagerView>{
   return this.access.manager(request.identity);
  }

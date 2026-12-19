@@ -18,7 +18,8 @@ import {toast} from 'sonner';
 import {z} from 'zod';
 import {AdminShell} from '../../components/admin/AdminShell';
 import AdminBackendViews from '../../components/admin/AdminBackendViews';
-import {AdminAttention,useAttentionQueues} from '../../components/admin/AdminAttention';
+import {availableAdminViews} from '../../components/admin/view-access';
+import {AdminAttention,attentionQueues,useAttentionQueues} from '../../components/admin/AdminAttention';
 import AdminAccessWorkspace from '../../components/admin/AdminAccessWorkspace';
 import {DataTable,StatusBadge,type TableColumn} from '../../components/admin/DataTable';
 import {adminView,type AdminView,type Application,type ApplicationDetails,type Payment} from '../../components/admin/types';
@@ -35,6 +36,7 @@ import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuLabel,Drop
 import {cn} from '../../lib/cn';
 import {adminRequest} from '../../lib/admin-api';
 
+type DashboardAccess={canManageAdmins:boolean;managerSubject:string|null;scopes:string[]};
 type Page<T>={items:T[];nextOffset:number|null};
 type QueueState<T>={items:T[];nextOffset:number|null;loading:boolean;loadingMore:boolean;error:string|null};
 type SelectedApplication={row:Application;detail:ApplicationDetails|null;loading:boolean;error:string|null;following:Application[]};
@@ -79,8 +81,15 @@ function QueueError({message,onRetry}:{message:string;onRetry:()=>void}){
 }
 
 export default function Console({initialView}:{initialView:AdminView}){
- const [activeView,setActiveView]=useState<AdminView>(initialView);
- const attention=useAttentionQueues(activeView==='overview');
+ const [requestedView,setRequestedView]=useState<AdminView>(initialView);
+ const [access,setAccess]=useState<DashboardAccess|null>(null);
+ const [accessError,setAccessError]=useState(false);
+ const allowedViews=useMemo(()=>availableAdminViews(access?.scopes??[],access?.canManageAdmins??false),[access]);
+ const activeView=allowedViews.has(requestedView)?requestedView:'overview';
+ const queueState=useAttentionQueues(activeView==='overview');
+ const attention={...queueState,queues:queueState.queues.filter(queue=>allowedViews.has(attentionQueues[queue.queue].view))};
+ const canReadApplications=allowedViews.has('applications');
+ const canReadPayments=allowedViews.has('payments');
  const [wideReview,setWideReview]=useState(false);
  useEffect(()=>{
   const media=window.matchMedia('(min-width: 1280px)');
@@ -92,26 +101,24 @@ export default function Console({initialView}:{initialView:AdminView}){
  useEffect(()=>{
   function restoreView(){
    setSelectedApplication(null);
-   setActiveView(adminView(new URLSearchParams(window.location.search).get('view')));
+   setRequestedView(adminView(new URLSearchParams(window.location.search).get('view')));
   }
   window.addEventListener('popstate',restoreView);
   return ()=>window.removeEventListener('popstate',restoreView);
  },[]);
 
  function navigate(view:AdminView){
+  if(!allowedViews.has(view))return;
   const url=new URL(window.location.href);
   if(view==='overview')url.searchParams.delete('view');
   else url.searchParams.set('view',view);
   if(url.href!==window.location.href)window.history.pushState(null,'',url);
   if(view==='applications'&&view!==activeView)setApplicationMode('pending');
   if(view!==activeView)setSelectedApplication(null);
-  setActiveView(view);
+  setRequestedView(view);
   if(view!==activeView)window.scrollTo({top:0,behavior:'instant'});
  }
 
- const [canManageAdmins,setCanManageAdmins]=useState(false);
- const [managerSubject,setManagerSubject]=useState<string|null>(null);
- const [accessManagerError,setAccessManagerError]=useState<string|null>(null);
  const [applications,setApplications]=useState<QueueState<Application>>({items:[],nextOffset:null,loading:true,loadingMore:false,error:null});
  const applicationReadVersion=useRef(0);
  const [applicationMode,setApplicationMode]=useState<'pending'|'history'>('pending');
@@ -129,10 +136,10 @@ export default function Console({initialView}:{initialView:AdminView}){
 
  useEffect(()=>{
   let active=true;
-  void adminRequest<{canManageAdmins:boolean;managerSubject:string|null}>('admin/access/manager').then(result=>{
-   if(active){setCanManageAdmins(result.canManageAdmins);setManagerSubject(result.managerSubject);}
-  }).catch(error=>{
-   if(active)setAccessManagerError(error instanceof Error?error.message:'Admin access management could not be verified.');
+  void adminRequest<DashboardAccess>('admin/access/manager').then(result=>{
+   if(active)setAccess(result);
+  }).catch(()=>{
+   if(active)setAccessError(true);
   });
   return ()=>{active=false;};
  },[]);
@@ -172,7 +179,10 @@ export default function Console({initialView}:{initialView:AdminView}){
   }
  },[]);
 
- useEffect(()=>{void refreshApplications();void refreshPayments();},[refreshApplications,refreshPayments]);
+ useEffect(()=>{
+  if(canReadApplications)void refreshApplications();
+  if(canReadPayments)void refreshPayments();
+ },[canReadApplications,canReadPayments,refreshApplications,refreshPayments]);
  useEffect(()=>{
   if(activeView==='applications'&&applicationMode==='history')void refreshApplicationHistory();
  },[activeView,applicationMode,refreshApplicationHistory]);
@@ -313,12 +323,14 @@ export default function Console({initialView}:{initialView:AdminView}){
    </div>}
   </>;
 
- return <AdminShell activeView={activeView} onNavigate={navigate} attention={attention} applications={searchApplications} payments={payments.items} canManageAdmins={canManageAdmins} onInspectApplication={inspect}>
+ return <AdminShell activeView={activeView} onNavigate={navigate} attention={attention} applications={searchApplications} payments={payments.items} allowedViews={allowedViews} onInspectApplication={inspect}>
+  {accessError&&<p role="alert" className="mb-5 rounded-xl border bg-card p-4 text-sm">Dashboard permissions could not be verified. Reload the page to try again.</p>}
+  {access&&requestedView!==activeView&&<p role="status" className="mb-5 rounded-xl border bg-card p-4 text-sm">You do not have permission to open this workspace.</p>}
   {activeView==='overview'&&<div className="space-y-6">
    <AdminAttention state={attention} onNavigate={navigate}/>
    <section aria-label="Queue previews" className="grid grid-cols-1 gap-5 xl:grid-cols-2">
     {attention.queues.some(queue=>queue.queue==='business_approvals')&&<QueuePreview title="Business approvals" description="The first five applications awaiting review." icon={Building2} loading={applications.loading} error={applications.error} rows={applications.items.slice(0,5).map(row=>({id:row.id,title:row.displayName,detail:formatDate(row.createdAt,{dateStyle:'medium'}),status:row.status}))} emptyTitle="No applications are awaiting review" onViewAll={()=>{setApplicationMode('pending');navigate('applications');}} onOpen={id=>{const position=applications.items.findIndex(item=>item.id===id);if(position>=0){navigate('applications');void inspect(applications.items[position],applications.items.slice(position+1));}}}/>}
-    {!payments.loading&&!payments.error&&<QueuePreview title="Payment simulations" description="Pending test outcomes." icon={CreditCard} loading={false} error={null} rows={payments.items.slice(0,5).map(row=>({id:row.id,title:formatMoney(row.amountMinor,row.currency),detail:formatDate(row.createdAt,{dateStyle:'medium'}),status:'pending'}))} emptyTitle="No payment simulations are pending" onViewAll={()=>navigate('payments')} onOpen={()=>navigate('payments')}/>}
+    {canReadPayments&&!payments.loading&&!payments.error&&<QueuePreview title="Payment simulations" description="Pending test outcomes." icon={CreditCard} loading={false} error={null} rows={payments.items.slice(0,5).map(row=>({id:row.id,title:formatMoney(row.amountMinor,row.currency),detail:formatDate(row.createdAt,{dateStyle:'medium'}),status:'pending'}))} emptyTitle="No payment simulations are pending" onViewAll={()=>navigate('payments')} onOpen={()=>navigate('payments')}/>}
    </section>
   </div>}
 
@@ -362,9 +374,8 @@ export default function Console({initialView}:{initialView:AdminView}){
    <DataTable rows={payments.items} columns={paymentColumns} rowKey={row=>row.id} searchText={row=>`${row.id} ${row.amountMinor} ${row.currency} ${row.createdAt}`} emptyTitle="No pending payment simulations" emptyDescription="The finance simulation endpoint currently has no pending test outcomes." filter={{label:'Filter by status',options:[{label:'Pending simulation',value:'pending'}],getValue:()=> 'pending'}} actions={payment=><PaymentActions onChoose={outcome=>openPaymentAction(payment,outcome)}/>}/>
   </QueueSection>}
 
-  {isBackendView(activeView)&&<AdminBackendViews view={activeView}/>}
-  {activeView==='access'&&(canManageAdmins?<AdminAccessWorkspace managerSubject={managerSubject}/>:
-   <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground" role="status">{accessManagerError??'This workspace is available to the Head Administrator.'}</p>)}
+  {isBackendView(activeView)&&<AdminBackendViews view={activeView} canReadReports={allowedViews.has('reports')}/>}
+  {activeView==='access'&&<AdminAccessWorkspace managerSubject={access?.managerSubject??null}/>}
   {activeView==='settings'&&<MapSettings/>}
 
   <Dialog open={selectedApplication!==null&&!inlineReview} onOpenChange={open=>{if(!open)setSelectedApplication(null);}}>

@@ -104,7 +104,7 @@ export function AdminShell({
  attention,
  applications,
  payments,
- canManageAdmins,
+ allowedViews,
  onInspectApplication,
  children
 }:{
@@ -113,7 +113,7 @@ export function AdminShell({
  attention:AttentionState;
  applications:Application[];
  payments:Payment[];
- canManageAdmins:boolean;
+ allowedViews:ReadonlySet<AdminView>;
  onInspectApplication:(application:Application)=>void;
  children:ReactNode;
 }){
@@ -125,9 +125,13 @@ export function AdminShell({
  const [signingOut,setSigningOut]=useState(false);
  const themeTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const page=viewCopy[activeView];
- const navMatches=useMemo(()=>navigation.flatMap(group=>group.items).filter(item=>(item.id!=='access'||canManageAdmins)&&item.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),[query,canManageAdmins]);
- const applicationMatches=useMemo(()=>query.trim()?applications.filter(item=>item.displayName.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())||item.id.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).slice(0,5):[],[applications,query]);
- const paymentMatches=useMemo(()=>query.trim()?payments.filter(item=>item.id.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).slice(0,5):[],[payments,query]);
+ const visibleNavigation=useMemo(()=>navigation.map(group=>({
+  ...group,items:group.items.filter(item=>allowedViews.has(item.id))
+ })).filter(group=>group.items.length>0),[allowedViews]);
+ const navMatches=useMemo(()=>visibleNavigation.flatMap(group=>group.items)
+  .filter(item=>item.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),[query,visibleNavigation]);
+ const applicationMatches=useMemo(()=>allowedViews.has('applications')&&query.trim()?applications.filter(item=>item.displayName.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())||item.id.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).slice(0,5):[],[allowedViews,applications,query]);
+ const paymentMatches=useMemo(()=>allowedViews.has('payments')&&query.trim()?payments.filter(item=>item.id.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).slice(0,5):[],[allowedViews,payments,query]);
  const pendingQueues=attention.queues.filter(queue=>queue.count>0);
  const pendingCount=pendingQueues.reduce((sum,queue)=>sum+queue.count,0);
 
@@ -203,10 +207,10 @@ export function AdminShell({
     {!mobile&&<Button className="ml-auto lg:hidden" variant="ghost" size="icon-sm" aria-label="Close navigation" onClick={()=>setMobileOpen(false)}><X className="size-4"/></Button>}
    </div>
    <nav aria-label="Platform administration" className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
-    {navigation.map(group=><div key={group.label}>
+    {visibleNavigation.map(group=><div key={group.label}>
      {!hideLabels&&<p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[.14em] text-muted-foreground">{group.label}</p>}
      <div className="space-y-1">
-      {group.items.filter(item=>item.id!=='access'||canManageAdmins).map(item=>{
+      {group.items.map(item=>{
        const Icon=item.icon,active=activeView===item.id;
        return <button key={item.id} type="button" aria-current={active?'page':undefined} aria-label={hideLabels?item.label:undefined} title={hideLabels?item.label:undefined} onClick={()=>navigate(item.id)} className={cn('group flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium transition-colors',active?'bg-[var(--sidebar-active)] text-accent-foreground':'text-[var(--sidebar-foreground)] hover:bg-muted',!item.available&&!active&&'opacity-80')}>
         <Icon className={cn('size-[17px] shrink-0',active?'text-primary':'text-[var(--sidebar-muted)]')}/>

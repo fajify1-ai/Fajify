@@ -364,7 +364,7 @@ const directoryStatusLabels={...customerDirectoryStatuses,...businessDirectorySt
 const directoryNumber=new Intl.NumberFormat('en-NG');
 const directoryDate=new Intl.DateTimeFormat('en-NG',{dateStyle:'medium',timeZone:'Africa/Lagos'});
 
-function DirectoryWorkspace({view}:{view:DirectoryView}){
+function DirectoryWorkspace({view,canReadReports}:{view:DirectoryView;canReadReports:boolean}){
  const isCustomer=view==='customers';
  const statuses=isCustomer?customerDirectoryStatuses:businessDirectoryStatuses;
  const [mode,setMode]=useState<'directory'|'report'>('directory');
@@ -382,11 +382,11 @@ function DirectoryWorkspace({view}:{view:DirectoryView}){
  const resetSearch=()=>{setSearch('');setSubmitted('');setStatus('');setCursors([]);};
 
  return <div className="space-y-5">
-  {!isCustomer&&<div className="flex flex-wrap gap-2" role="group" aria-label="Business views">
+  {!isCustomer&&canReadReports&&<div className="flex flex-wrap gap-2" role="group" aria-label="Business views">
    <Button type="button" aria-pressed={mode==='directory'} variant={mode==='directory'?'default':'outline'} onClick={()=>setMode('directory')}>Directory</Button>
    <Button type="button" aria-pressed={mode==='report'} variant={mode==='report'?'default':'outline'} onClick={()=>setMode('report')}>Performance reports</Button>
   </div>}
-  {mode==='report'?<BusinessReportLookup/>:<>
+  {canReadReports&&mode==='report'?<BusinessReportLookup/>:<>
    <Card>
     <CardContent className="pt-5">
      <form className="flex flex-wrap items-end gap-3" onSubmit={event=>{
@@ -570,7 +570,7 @@ function PendingKyc(){
  </PageFrame>;
 }
 
-export default function AdminBackendViews({view}:{view:AdminViewWithApi}){
+export default function AdminBackendViews({view,canReadReports}:{view:AdminViewWithApi;canReadReports:boolean}){
  if(view==='waitlist')return <WaitlistWorkspace/>;
  if(view==='business-waitlist')return <WaitlistWorkspace business/>;
  if(view==='reviews'||view==='restrictions')return <GovernanceWorkspace view={view}/>;
@@ -578,7 +578,7 @@ export default function AdminBackendViews({view}:{view:AdminViewWithApi}){
  if(view==='support')return <SupportWorkspace/>;
  if(view==='incidents')return <IncidentsWorkspace/>;
  if(view==='monitoring')return <MonitoringWorkspace/>;
- if(view==='customers'||view==='businesses')return <DirectoryWorkspace key={view} view={view}/>;
+ if(view==='customers'||view==='businesses')return <DirectoryWorkspace key={view} view={view} canReadReports={canReadReports}/>;
  if(view==='rides'||view==='reports'||view==='audit'||view==='integrations')return <InsightsWorkspace view={view}/>;
  return <Card><CardContent className="p-6"><AlertTriangle className="size-5 text-muted-foreground"/><p className="mt-2 text-sm text-muted-foreground">No admin API is connected to this section yet.</p></CardContent></Card>;
 }

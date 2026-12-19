@@ -23,7 +23,7 @@ export class AdminStaffStatusInput {
  @IsString() @Matches(/^[A-Za-z0-9_-]{8,100}$/) requestKey!:string;
 }
 
-export type AdminAccessManagerView={canManageAdmins:boolean;managerSubject:string|null};
+export type AdminAccessManagerView={canManageAdmins:boolean;managerSubject:string|null;scopes:AdminScope[]};
 export type ManagedAdminView={
  subject:string;
  email:string;

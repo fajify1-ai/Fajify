@@ -44,22 +44,23 @@ export class AdminAccessService {
  ){}
 
  async manager(identity:VerifiedIdentity):Promise<AdminAccessManagerView>{
-  const email=ownerEmail();
-  if(!email)return {canManageAdmins:false,managerSubject:null};
-  let result:QueryResult;
   try{
-   result=await this.pool.query(
-   `SELECT 1 FROM auth_user u
+   const result=await this.pool.query<{canManageAdmins:boolean;scopes:AdminScope[]}>(
+   `SELECT EXISTS(
+    SELECT 1 FROM auth_user u
     JOIN platform_admin_owner owner ON owner.singleton=true AND owner.identity_subject=u.id
     JOIN application_roles r ON r.identity_subject=u.id AND r.role='platform-admin'
     JOIN account_access a ON a.identity_subject=u.id AND a.suspended=false AND a.revoked_after IS NULL
     JOIN user_profiles p ON p.identity_subject=u.id AND p.suspended=false
     WHERE u.id=$1 AND lower(u.email)=$2 AND u.email_verified=true
-      AND u.account_type='admin' AND a.account_type='admin'`,
-    [identity.subject,email]);
-  }catch{throw new ServiceUnavailableException('Admin manager identity could not be verified');}
-  const canManageAdmins=result.rowCount===1;
-  return {canManageAdmins,managerSubject:canManageAdmins?identity.subject:null};
+      AND u.account_type='admin' AND a.account_type='admin'
+   ) AS "canManageAdmins",
+   ARRAY(SELECT scope FROM admin_scope_grants
+    WHERE identity_subject=$1 AND active=true ORDER BY scope) AS scopes`,
+    [identity.subject,ownerEmail()]);
+   const {canManageAdmins,scopes}=result.rows[0];
+   return {canManageAdmins,managerSubject:canManageAdmins?identity.subject:null,scopes};
+  }catch{throw new ServiceUnavailableException('Dashboard permissions could not be verified');}
  }
 
  async admins():Promise<ManagedAdminView[]>{

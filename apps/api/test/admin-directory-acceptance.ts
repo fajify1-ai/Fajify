@@ -151,6 +151,32 @@ test('directories enforce their read scopes and provide accurate totals, stable 
  assert.ok((await db.query("SELECT count(*)::int AS total FROM admin_action_events WHERE operation='admin.read_requested'")).rows[0].total>=12);
 });
 
+test('dashboard access returns only the signed-in admin’s active scopes',async()=>{
+ const path='/api/v1/admin/access/manager',http=request(app.getHttpServer());
+ await db.query('DELETE FROM auth_rate_limit');
+ const customerAdmin=await signIn('customer-ops'),businessAdmin=await signIn('business-ops');
+ const get=(role:string)=>http.get(path).set('Authorization',role);
+ assert.equal((await http.get(path)).status,401);
+
+ const customer=await get(customerAdmin);
+ assert.equal(customer.status,200);
+ assert.equal(customer.headers['cache-control'],'no-store');
+ assert.deepEqual(customer.body,{canManageAdmins:false,managerSubject:null,scopes:['integrations.read']});
+
+ const business=await get(businessAdmin);
+ assert.equal(business.status,200);
+ assert.deepEqual(business.body,{canManageAdmins:false,managerSubject:null,scopes:['governance.read']});
+ await db.query("UPDATE admin_scope_grants SET active=false WHERE identity_subject='business-ops' AND scope='governance.read'");
+ try{
+  const revoked=await get(businessAdmin);
+  assert.equal(revoked.status,200);
+  assert.deepEqual(revoked.body.scopes,[]);
+  assert.equal((await http.get(businesses).set('Authorization',businessAdmin)).status,403);
+ }finally{
+  await db.query("UPDATE admin_scope_grants SET active=true WHERE identity_subject='business-ops' AND scope='governance.read'");
+ }
+});
+
 test('attention summaries show full queue counts and age only for the admin’s queue scopes',async()=>{
  const path='/api/v1/admin/operations/attention',http=request(app.getHttpServer());
  await db.query('DELETE FROM auth_rate_limit');

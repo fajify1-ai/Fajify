@@ -11111,6 +11111,7 @@ export interface operations {
                     "application/json": {
                         canManageAdmins?: boolean;
                         managerSubject?: string | null;
+                        scopes?: string[];
                     };
                 };
             };
