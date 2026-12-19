@@ -399,16 +399,16 @@ class OrderCard extends StatelessWidget {
                       shape: const StadiumBorder(),
                       tapTargetSize: MaterialTapTargetSize.padded,
                     ),
-                    child: const Text(
-                      'View details',
-                      style: TextStyle(fontSize: 11),
+                    child: Text(
+                context.businessText('View details'),
+                style: const TextStyle(fontSize: 11),
                     ),
                   ),
                   if (controller.canTransact && !order.paymentBlocked && _canAdvance(order.stage))
                     _OrderActionButton(
                       orderId: order.id,
                       stage: order.stage,
-                      label: order.needsProof ? _proofLabel(order) : nextAction(order.stage),
+                      label: order.needsProof ? _proofLabel(order) : context.businessText(nextAction(order.stage)),
                       busy: controller.busy,
                       onPressed: () async {
                         final saved = await _advanceWithProof(context, controller, order);
@@ -477,7 +477,7 @@ class _OrderStatusBadge extends StatelessWidget {
       ),
       child: Center(
         child: Text(
-          label,
+          context.businessText(label),
           style: TextStyle(
             color: stage == OrderStage.completed ? tokens.mutedText : color,
             fontSize: 10,

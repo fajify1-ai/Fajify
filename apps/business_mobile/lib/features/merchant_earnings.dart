@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 import '../core/business_api.dart';
 import '../core/business_controller.dart';
@@ -125,13 +126,13 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
       builder: (context, snapshot) {
         final ready = snapshot.connectionState == ConnectionState.done;
         final funds = ready ? snapshot.data : null;
-        return PageBody(title: 'Earnings', subtitle: 'All branches', children: [
+        return PageBody(title: 'Earnings', subtitle: context.businessText('All branches'), children: [
           if (message != null) Text(message!),
           if (!ready) const LinearProgressIndicator(),
           if (snapshot.hasError) const Text('Unable to load earnings.'),
           if (funds != null) ...[
             Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(funds.simulated ? 'Available balance · Simulated' : 'Available balance'),
+              Text(context.businessText(funds.simulated ? 'Available balance · Simulated' : 'Available balance')),
               Text(money(funds.eligible), style: Theme.of(context).textTheme.headlineSmall),
               if (funds.simulated && c.isBusinessOwner && funds.eligible > 0) ...[
                 const SizedBox(height: 12),
@@ -140,17 +141,17 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
                   decoration: const InputDecoration(labelText: 'Withdrawal amount (₦)')),
                 const SizedBox(height: 12),
                 FilledButton(onPressed: busy ? null : () => withdraw(repo, funds.eligible),
-                  child: const Text('Simulate withdrawal')),
+                  child: Text(context.businessText('Simulate withdrawal'))),
               ],
             ])),
           ],
           if (ready) OutlinedButton(
             onPressed: busy ? null : () => page(repo, offset),
-            child: const Text('Refresh')),
+            child: Text(context.businessText('Refresh'))),
           if (funds?.policy case final policy?)
             Panel(child: ExpansionTile(
               key: const PageStorageKey('financial-policy'),
-              title: const Text('Current financial policy'),
+              title: Text(context.businessText('Current financial policy')),
               tilePadding: EdgeInsets.zero,
               expandedCrossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -162,19 +163,19 @@ class _MerchantEarningsState extends State<MerchantEarnings> {
                   Text("Settlement delay  ${policy['settlementDelayHours']} h"),
               ],
             )),
-          const Text('Transaction history'),
+          Text(context.businessText('Transaction history')),
           Wrap(spacing: 6, children: [
             for (final type in ['All', 'Payments', 'Withdrawals'])
-              ChoiceChip(label: Text(type), selected: type == filter, showCheckmark: false,
+              ChoiceChip(label: Text(context.businessText(type)), selected: type == filter, showCheckmark: false,
                 onSelected: busy ? null : (_) => setState(() => filter = type)),
           ]),
-          TextField(decoration: const InputDecoration(labelText: 'Search this page', prefixIcon: Icon(Icons.search)),
+          TextField(decoration: InputDecoration(labelText: context.businessText('Search this page'), prefixIcon: const Icon(Icons.search)),
             onChanged: (value) => setState(() => query = value.trim().toLowerCase())),
           if (funds != null) ...[
             for (final row in funds.payouts.where((r) => matches(r, true))) transaction(row, true),
             for (final row in funds.payments.where((r) => matches(r, false))) transaction(row, false),
             if (!funds.payments.any((r) => matches(r, false)) && !funds.payouts.any((r) => matches(r, true)))
-              const Text('No matching transactions on this page.'),
+              Text(context.businessText('No matching transactions on this page.')),
           ],
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             IconButton(tooltip: 'Previous page', icon: const Icon(Icons.chevron_left),

@@ -470,7 +470,7 @@ class DashboardPage extends StatelessWidget {
               'Upcoming',
               action: TextButton(
                 onPressed: () => context.go('/reservations'),
-                child: const Text('View all'),
+                child: Text(context.businessText('View all')),
               ),
             ),
             Text(
@@ -497,7 +497,7 @@ class _Metric extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        context.businessText(context.businessText(label)),
+        context.businessText(label),
         style: TextStyle(
           color: Theme.of(context).colorScheme.onSurfaceVariant,
           fontSize: 12,
@@ -546,7 +546,7 @@ class _QuickAction extends StatelessWidget {
             child: Icon(icon, color: brand),
           ),
           const SizedBox(height: 8),
-          Text(label),
+          Text(context.businessText(label), textAlign: TextAlign.center),
         ],
       ),
     ),

@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -23,7 +24,7 @@ class ServicesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PageBody(
     title: 'Services',
-    subtitle: 'Choose which Fajify tools your business uses',
+    subtitle: context.businessText('Choose which Fajify tools your business uses'),
     children: [
       Container(
         decoration: BoxDecoration(
