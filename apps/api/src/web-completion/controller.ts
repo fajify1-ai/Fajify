@@ -1,5 +1,5 @@
 import {Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Put,Query,Req,UseGuards,BadRequestException} from '@nestjs/common';
-import {ApiBearerAuth,ApiBody,ApiTags,ApiQuery} from '@nestjs/swagger';
+import {ApiProperty,ApiPropertyOptional,ApiBearerAuth,ApiBody,ApiTags,ApiQuery} from '@nestjs/swagger';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {ResourceGuard,RequireResource} from '../auth/resource.guard';
@@ -13,9 +13,9 @@ import * as Views from './responses';
 import {CartInput,DraftInput,HostedEventInput,InvitationAcceptance,MerchantMessageInput,MerchantSupportInput,PromotionInput,UploadInput} from './dto';
 type AuthRequest={identity:{subject:string}};
 class DeviceInput {
- @IsUUID('4') installation!:string;
- @IsBoolean() enabled!:boolean;
- @IsOptional() @Matches(/^[A-Za-z0-9:_-]{32,4096}$/) token?:string;
+ @ApiProperty({type:String,format:'uuid'}) @IsUUID('4') installation!:string;
+ @ApiProperty({type:Boolean}) @IsBoolean() enabled!:boolean;
+ @ApiPropertyOptional({type:String,writeOnly:true}) @IsOptional() @Matches(/^[A-Za-z0-9:_-]{32,4096}$/) token?:string;
 }
 class NotificationQuery extends PageQuery {
  @IsOptional() @IsIn(['all','unread','read']) state:'all'|'unread'|'read'='all';
@@ -45,6 +45,8 @@ export class WebOnboardingController {
  async saveCorrection(@Req()r:AuthRequest,@Param('id',ParseUUIDPipe)id:string,@Body(validated(DraftInput))input:DraftInput){return {data:await this.service.saveCorrection(r.identity.subject,id,input)};}
  @Header('Cache-Control','no-store') @Get('account/notifications') @pagination() @Views.journeyResponse(Views.WebMerchantNotifications) async inbox(@Req()r:AuthRequest,@Query(validated(NotificationQuery))query:NotificationQuery){return {data:await this.service.notifications(r.identity.subject,null,query,query.state)};}
  @Header('Cache-Control','no-store') @Get('account/notifications/unread-count') @Views.journeyResponse(Views.WebNotificationUnread) async unread(@Req()r:AuthRequest){return {data:await this.service.unreadNotifications(r.identity.subject)};}
+ @Get('account/notifications/device') @Header('Cache-Control','no-store')
+ async deviceConfig(){return {data:await this.service.pushConfiguration()};}
  @Put('account/notifications/device') @ApiBody({type:DeviceInput}) @Header('Cache-Control','no-store')
  async device(@Req()r:AuthRequest,@Body(validated(DeviceInput))input:DeviceInput){
   if(input.enabled&&!input.token)throw new BadRequestException('Device token required');

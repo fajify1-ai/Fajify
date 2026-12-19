@@ -6,7 +6,7 @@ import {AccessService} from '../auth/access.service';
 import type {PageQuery} from '../customer/customer.dto';
 import type {DraftInput,UploadInput,CartInput,HostedEventInput,PromotionInput,MerchantSupportInput} from './dto';
 import {optionalCoordinates} from '../location/coordinates';
-import {configuredAccount} from './fcm';
+import {firebaseSettings} from './firebase-settings';
 import {merchantInbox} from './merchant-inbox';
 import {correctionDraft,type ApplicationSnapshot} from './onboarding';
 const hash=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
@@ -197,12 +197,16 @@ export class WebCompletionService {
  async publicProfile(subject:string,business:string,branch:string){await this.scope(subject,business);if(!(await this.pool.query('SELECT id FROM business_branches WHERE id=$1 AND business_id=$2',[branch,business])).rowCount)throw new NotFoundException();return (await this.pool.query('SELECT summary,city,public_phone,latitude,longitude FROM business_public_profiles WHERE branch_id=$1 AND business_id=$2',[branch,business])).rows[0]??{summary:'',city:'',public_phone:null,latitude:null,longitude:null};}
  async catalogueMedia(subject:string,business:string,branch:string,item:string){await this.scope(subject,business);if(!(await this.pool.query('SELECT id FROM business_catalogue WHERE id=$1 AND branch_id=$2 AND business_id=$3',[item,branch,business])).rowCount)throw new NotFoundException();return {items:(await this.pool.query('SELECT id,url,alt,position FROM business_public_media WHERE catalogue_id=$1 AND branch_id=$2 AND business_id=$3 ORDER BY position',[item,branch,business])).rows};}
  async reporting(subject:string,business:string){await this.scope(subject,business);const orders=(await this.pool.query(`SELECT currency,count(*)::int AS orders,count(*) FILTER(WHERE status='cancelled')::int AS cancelled,COALESCE(sum(total_minor) FILTER(WHERE status='fulfilled'),0)::text AS fulfilled_minor FROM business_orders WHERE business_id=$1 GROUP BY currency`,[business])).rows;const reservations=(await this.pool.query("SELECT status,count(*)::int AS count FROM business_reservations WHERE business_id=$1 GROUP BY status",[business])).rows;const daily=(await this.pool.query(`SELECT to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day,currency,count(*)::int AS orders,COALESCE(sum(total_minor) FILTER(WHERE status='fulfilled'),0)::text AS fulfilled_minor FROM business_orders WHERE business_id=$1 AND created_at>now()-interval '30 days' GROUP BY day,currency ORDER BY day`,[business])).rows;return {orders,reservations,daily,timezone:'UTC',periodDays:30,metric:'fulfilled_order_value_not_settled_earnings'};}
+ async pushConfiguration(){
+  const config=await firebaseSettings(this.pool);
+  return {enabled:!!config?.enabled,android:config?.enabled?config.android??null:null};
+ }
  async pushDevice(subject:string,installation:string,token?:string){
   if(!token){
    await this.pool.query('DELETE FROM merchant_push_devices WHERE installation=$1 AND subject=$2',[installation,subject]);
    return {enabled:false};
   }
-  if(!configuredAccount())throw new ServiceUnavailableException('Business push is not configured');
+  if(!(await firebaseSettings(this.pool))?.enabled)throw new ServiceUnavailableException('Business push is not configured');
   const client=await this.pool.connect();
   try {
    await client.query('BEGIN');

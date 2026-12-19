@@ -83,7 +83,7 @@ const viewCopy:Record<AdminView,{title:string;description:string}>={
  audit:{title:'Audit history',description:'Review security events and audited privileged commands.'},
  integrations:{title:'Data consistency',description:'Inspect read-only cross-domain consistency checks.'},
  access:{title:'Admin access',description:'Grant or revoke Platform Admin status and explicit operational scopes.'},
- settings:{title:'Platform settings',description:'Manage Google Maps and address search.'}
+ settings:{title:'Platform settings',description:'Manage Google Maps, address search and business push notifications.'}
 };
 
 export function AdminShell({

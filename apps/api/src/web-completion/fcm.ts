@@ -1,7 +1,7 @@
-import {createSign} from 'node:crypto';
+import {createSign,createHash} from 'node:crypto';
 
-type Account = {project_id:string;client_email:string;private_key:string};
-let cached:{email:string;token:string;until:number}|undefined;
+export type Account = {project_id:string;client_email:string;private_key:string};
+let cached:{fingerprint:string;token:string;until:number}|undefined;
 
 export function configuredAccount():Account|undefined {
  const raw=process.env.FAJI_BUSINESS_FCM_SERVICE_ACCOUNT;
@@ -13,14 +13,18 @@ export function configuredAccount():Account|undefined {
 }
 
 const encode=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString('base64url');
-let active:Promise<string>|undefined;
+const active=new Map<string,Promise<string>>();
 function bearer(account:Account){
- active??=authorize(account).finally(()=>{active=undefined;});
- return active;
+ const id=createHash('sha256').update(JSON.stringify(account)).digest('hex');
+ const pending=active.get(id);
+ if(pending)return pending;
+ const request=authorize(account,id).finally(()=>{active.delete(id);});
+ active.set(id,request);
+ return request;
 }
-async function authorize(account:Account) {
+async function authorize(account:Account,fingerprint:string,verify=false) {
  const now=Math.floor(Date.now()/1000);
- if(cached&&cached.email===account.client_email&&cached.until>now+60)return cached.token;
+ if(!verify&&cached&&cached.fingerprint===fingerprint&&cached.until>now+60)return cached.token;
  const url='https://oauth2.googleapis.com/token';
  const body=encode({alg:'RS256',typ:'JWT'})+'.'+encode({
   iss:account.client_email,scope:'https://www.googleapis.com/auth/firebase.messaging',
@@ -32,7 +36,7 @@ async function authorize(account:Account) {
  if(!response.ok)throw Error('FCM authorization failed');
  const data=await response.json() as {access_token:string;expires_in:number};
  if(!data.access_token)throw Error('Missing FCM authorization');
- cached={email:account.client_email,token:data.access_token,until:now+data.expires_in};
+ if(!verify)cached={fingerprint,token:data.access_token,until:now+data.expires_in};
  return data.access_token;
 }
 
@@ -51,4 +55,13 @@ export async function sendNotice(account:Account,token:string,installation:strin
   if(body.error?.details?.some(detail=>detail.errorCode==='UNREGISTERED'))return 'expired';
  }
  throw Error('FCM delivery failed');
+}
+
+export async function verifyProvider(account:Account){
+ const token=await authorize(account,'',true);
+ const response=await fetch('https://fcm.googleapis.com/v1/projects/'+account.project_id+'/messages:send',{
+  method:'POST',signal:AbortSignal.timeout(6000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+  body:JSON.stringify({validate_only:true,message:{topic:'fajify-config-check',data:{kind:'configuration'}}}),
+ });
+ if(!response.ok)throw Error('Firebase permission check failed');
 }

@@ -2,7 +2,8 @@ import {Inject,Injectable,Logger,OnModuleDestroy,OnModuleInit} from '@nestjs/com
 import type {Pool} from 'pg';
 import {DATABASE_POOL} from '../tokens';
 import {merchantInbox} from './merchant-inbox';
-import {configuredAccount,sendNotice} from './fcm';
+import {firebaseSettings} from './firebase-settings';
+import {sendNotice} from './fcm';
 
 type Device={subject:string;installation:string;token:string};
 
@@ -12,16 +13,18 @@ export class BusinessPush implements OnModuleInit,OnModuleDestroy {
  private timer?:NodeJS.Timeout;
  private busy=false;
  onModuleInit(){
-  if(configuredAccount())this.timer=setInterval(()=>void this.tick(),15000);
+  this.timer=setInterval(()=>void this.tick(),15000);
   this.timer?.unref();
  }
  onModuleDestroy(){clearInterval(this.timer);}
 
  async tick(){
-  const account=configuredAccount();
-  if(this.busy||!account)return;
+  if(this.busy)return;
   this.busy=true;
   try {
+   const config=await firebaseSettings(this.pool);
+   if(!config?.enabled)return;
+   const account=config.account;
    await this.pool.query('DELETE FROM merchant_push_devices WHERE expires_at<=now()');
    const batch=await this.pool.query<Device>(`WITH claim AS (
     SELECT token FROM merchant_push_devices WHERE poll_after<=now() AND expires_at>now()

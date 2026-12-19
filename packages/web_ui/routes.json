@@ -1088,5 +1088,15 @@
     "path": "admin/governance/kyc/history",
     "method": "GET",
     "audience": "admin"
+  },
+  {
+    "path": "admin/settings/firebase",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/firebase",
+    "method": "POST",
+    "audience": "admin"
   }
 ]
