@@ -45,10 +45,10 @@ merchant account.
 
 `dev.faji.faji_business` is the **provisional development identifier** for Android
 and iOS. It is not an approved store identifier. Runners were generated using
-Flutter 3.47.7 with Android/iOS/web selected. Launch assets and original geometric
-B icons are included; regenerate the development icons using
-`python3 scripts/generate_development_icons.py` with Pillow installed. Final brand
-artwork and distribution identifiers need product-owner confirmation.
+Flutter 3.47.7 with Android/iOS/web selected. Regenerate the Business Android and
+iOS launcher icons from the supplied monogram with
+`python3 scripts/generate_launcher_icons.py` and Pillow installed. Distribution
+identifiers need product-owner confirmation.
 
 ## Demo walkthrough
 
