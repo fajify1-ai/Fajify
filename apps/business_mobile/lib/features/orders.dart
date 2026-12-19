@@ -278,7 +278,7 @@ Future<bool?> _advanceWithProof(
     builder: (dialog) => StatefulBuilder(
       builder: (context, update) => AlertDialog(
         scrollable: true,
-        title: Text(_proofLabel(order)),
+      title: Text(context.businessText(_proofLabel(order))),
         content: TextField(
           autofocus: true,
           autocorrect: false,
@@ -366,7 +366,7 @@ class OrderCard extends StatelessWidget {
             ),
           ),
           if (order.paymentBlocked)
-            Text(order.paymentLabel, style: const TextStyle(color: amber, fontSize: 12)),
+                Text(context.businessText(order.paymentLabel), style: TextStyle(color: context.businessTokens.warning, fontSize: 12)),
           const Divider(height: 13, thickness: .6),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -409,7 +409,7 @@ class OrderCard extends StatelessWidget {
                     _OrderActionButton(
                       orderId: order.id,
                       stage: order.stage,
-                      label: order.needsProof ? _proofLabel(order) : context.businessText(nextAction(order.stage)),
+                    label: context.businessText(order.needsProof ? _proofLabel(order) : nextAction(order.stage)),
                       busy: controller.busy,
                       onPressed: () async {
                         final saved = await _advanceWithProof(context, controller, order);
@@ -418,12 +418,12 @@ class OrderCard extends StatelessWidget {
                       },
                     ),
                   if (order.stage == OrderStage.completed)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 5),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
                       child: Text(
-                        'Completed ✓',
+                      '${context.businessText('Completed')} ✓',
                         style: TextStyle(
-                          color: good,
+                        color: context.businessTokens.success,
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
                         ),
@@ -465,7 +465,7 @@ class _OrderStatusBadge extends StatelessWidget {
     final label = stage == OrderStage.completed ? 'Done' : stageLabel(stage);
     final color = stage == OrderStage.completed
         ? const Color(0xFF626262)
-        : orderColor(stage);
+        : context.businessTokens.statusInk(orderColor(stage));
     final tokens = context.businessTokens;
     return Container(
       constraints: const BoxConstraints(minHeight: 26),
@@ -708,12 +708,12 @@ class _LiveOrderSummary extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       _FinancialRow(
-        label: 'Order total',
+        label: context.businessText('Order total'),
         value: orderAmount(order),
         emphasized: true,
       ),
-      Text(order.paymentLabel, style: TextStyle(color: order.paymentState == null ||
-          order.paymentBlocked ? amber : good)),
+      Text(context.businessText(order.paymentLabel), style: TextStyle(color: order.paymentState == null ||
+          order.paymentBlocked ? context.businessTokens.warning : context.businessTokens.success)),
       if (order.payment case final payment?) ...[
         SelectableText(payment.id, style: Theme.of(context).textTheme.bodySmall),
         _FinancialRow(label: context.businessText('Payment'), value: money(payment.gross, currency: order.currency)),
@@ -1051,7 +1051,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                     borderRadius: BorderRadius.circular(13),
                   ),
                 ),
-                child: Text(widget.order.needsProof ? _proofLabel(widget.order) : _sheetActionLabel(widget.order.stage)),
+              child: Text(context.businessText(widget.order.needsProof ? _proofLabel(widget.order) : _sheetActionLabel(widget.order.stage))),
               ),
             ),
           ],
@@ -1112,7 +1112,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             shape: const StadiumBorder(),
           ),
-          child: Text(widget.order.needsProof ? _proofLabel(widget.order) : nextAction(stage), style: const TextStyle(fontSize: 12)),
+            child: Text(context.businessText(widget.order.needsProof ? _proofLabel(widget.order) : nextAction(stage)), style: const TextStyle(fontSize: 12)),
         ),
       ],
     );

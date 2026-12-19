@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 
 import '../core/business_api.dart';
@@ -102,12 +103,12 @@ class _StaffPageState extends State<StaffPage> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Access grants',
+                  context.businessText('Access grants'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Refresh staff',
+              tooltip: context.businessText('Refresh staff'),
                     onPressed: _loading ? null : _load,
                     icon: const Icon(Icons.refresh),
                   ),
@@ -115,17 +116,12 @@ class _StaffPageState extends State<StaffPage> {
                     FilledButton.icon(
                       onPressed: controller.busy ? null : _grant,
                       icon: const Icon(Icons.person_add_alt_1),
-                      label: const Text('Grant access'),
+                      label: Text(context.businessText('Grant access')),
                     ),
                 ],
               ),
               if (_loading)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: CircularProgressIndicator(),
-                  ),
-                )
+              const BusinessLoading()
               else if (_loadFailed)
                 const _StaffNotice(
                   message:
@@ -209,18 +205,18 @@ class _StaffPageState extends State<StaffPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Revoke staff access?'),
+        title: Text(context.businessText('Revoke staff access?')),
         content: Text(
           'Revoke the ${grant.role} grant for ${_shortSubject(grant.subject)}?',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep access'),
+            child: Text(context.businessText('Keep access')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Revoke'),
+            child: Text(context.businessText('Revoke')),
           ),
         ],
       ),
@@ -287,7 +283,7 @@ class _GrantDialogState extends State<_GrantDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
-    title: const Text('Grant staff access'),
+    title: Text(context.businessText('Grant staff access')),
     content: Form(
       key: _formKey,
       child: Column(
@@ -295,8 +291,8 @@ class _GrantDialogState extends State<_GrantDialog> {
         children: [
           TextFormField(
             controller: _email,
-            decoration: const InputDecoration(
-              labelText: 'Verified Business account email',
+                decoration: InputDecoration(
+                  labelText: context.businessText('Verified Business account email'),
             ),
             keyboardType: TextInputType.emailAddress,
             maxLength: 254,
@@ -304,15 +300,15 @@ class _GrantDialogState extends State<_GrantDialog> {
                 !RegExp(
                   r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
                 ).hasMatch(value?.trim() ?? '')
-                ? 'Enter the verified Business account email.'
+                      ? context.businessText('Enter the verified Business account email.')
                 : null,
           ),
           DropdownButtonFormField<String>(
             initialValue: _role,
-            decoration: const InputDecoration(labelText: 'Role'),
-            items: const [
-              DropdownMenuItem(value: 'manager', child: Text('Manager')),
-              DropdownMenuItem(value: 'staff', child: Text('Staff')),
+                decoration: InputDecoration(labelText: context.businessText('Role')),
+                items: [
+                  DropdownMenuItem(value: 'manager', child: Text(context.businessText('Manager'))),
+                  DropdownMenuItem(value: 'staff', child: Text(context.businessText('Staff'))),
             ],
             onChanged: (value) {
               if (value != null) {
@@ -328,12 +324,13 @@ class _GrantDialogState extends State<_GrantDialog> {
           DropdownButtonFormField<String?>(
             key: ValueKey(_role),
             initialValue: _role == 'manager' ? null : _branchId,
-            decoration: const InputDecoration(labelText: 'Scope'),
+                isExpanded: true,
+                decoration: InputDecoration(labelText: context.businessText('Scope')),
             items: [
               if (_role == 'manager')
-                const DropdownMenuItem<String?>(
+                    DropdownMenuItem<String?>(
                   value: null,
-                  child: Text('Business-wide'),
+                      child: Text(context.businessText('Business-wide')),
                 ),
               if (_role == 'staff')
                 for (final branch in _activeBranches)
@@ -360,7 +357,7 @@ class _GrantDialogState extends State<_GrantDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: Text(context.businessText('Cancel')),
       ),
       FilledButton(
         onPressed: () {
@@ -370,7 +367,7 @@ class _GrantDialogState extends State<_GrantDialog> {
             _GrantInput(_email.text.trim(), _role, _branchId),
           );
         },
-        child: const Text('Grant'),
+        child: Text(context.businessText('Grant')),
       ),
     ],
   );
@@ -388,7 +385,7 @@ class _StaffNotice extends StatelessWidget {
       children: [
         const Icon(Icons.info_outline),
         const SizedBox(width: 12),
-        Expanded(child: Text(message)),
+          Expanded(child: Text(context.businessText(message))),
       ],
     ),
   );

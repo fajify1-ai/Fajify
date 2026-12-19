@@ -231,8 +231,8 @@ const lightBusinessUiTokens = BusinessUiTokens(
   surface: Colors.white,
   border: Color(0xFFE8E8E8),
   mutedText: Color(0xFF69666A),
-  success: good,
-  warning: amber,
+  success: Color(0xFF10743C),
+  warning: Color(0xFF895000),
   bookedDaySurface: Color(0xFFFFF0EF),
   bookedDayBorder: Color(0xFFF4D1CF),
   available: availableLegendColor,
@@ -439,7 +439,11 @@ ThemeData businessTheme({String? fontPackage, bool darkMode = false}) {
       bodyMedium: TextStyle(fontSize: 14, height: 1.4, color: ink),
       bodySmall: TextStyle(fontSize: 12, color: mutedColor, height: 1.4),
     ),
-    dialogTheme: DialogThemeData(
+    cardTheme: CardThemeData(
+      color: surfaceColor, elevation: 0, margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: line)),
+    ),
       backgroundColor: surfaceColor,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -609,18 +613,19 @@ class StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.businessTokens;
+    final ink = tokens.statusInk(color);
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: tokens.spacing10,
         vertical: tokens.spacing6,
       ),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: tokens.statusPillOpacity),
+        color: ink.withValues(alpha: tokens.statusPillOpacity),
         borderRadius: BorderRadius.circular(tokens.statusPillRadius),
       ),
       child: Text(
         context.businessText(label),
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(color: ink),
       ),
     );
   }
@@ -788,9 +793,9 @@ void feedback(BuildContext context, bool ok) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(
-        ok
+        context.businessText(ok
             ? 'Changes saved.'
-            : 'Could not save changes. Please retry.',
+            : 'Could not save changes. Please retry.'),
       ),
     ),
   );
@@ -801,4 +806,17 @@ String orderAmount(MerchantOrder order) {
   return amount == null
       ? 'Amount unavailable'
       : money(amount, currency: order.currency);
+}
+
+extension MerchantStatusInk on BusinessUiTokens {
+  Color statusInk(Color source) {
+    if (source == good) return success;
+    if (source == amber) return warning;
+    if (source == muted) return mutedText;
+    if (source == brand) {
+      return ThemeData.estimateBrightnessForColor(surface) == Brightness.dark
+          ? const Color(0xFFFF7973) : const Color(0xFFAA241F);
+    }
+    return source;
+  }
 }

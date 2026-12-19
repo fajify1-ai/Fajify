@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -285,6 +286,7 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
   };
 
   Future<void> _goToStep(int step) async {
+    FocusScope.of(context).unfocus();
     await _save(step);
     if (mounted) setState(() => _step = step);
   }
@@ -348,11 +350,11 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       DropdownButtonFormField<String>(
         initialValue: values.containsKey(_field(key)) ? _field(key) : null,
         isExpanded: true,
-        decoration: InputDecoration(labelText: label),
+        decoration: InputDecoration(labelText: context.businessText(label)),
         items: values.entries
             .map(
               (item) =>
-                  DropdownMenuItem(value: item.key, child: Text(item.value)),
+                  DropdownMenuItem(value: item.key, child: Text(context.businessText(item.value), overflow: TextOverflow.ellipsis)),
             )
             .toList(),
         onChanged: _busy
@@ -369,7 +371,14 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
       'businessName' => _businessName,
       _ => _field(key),
     },
-    decoration: InputDecoration(labelText: name),
+    decoration: InputDecoration(labelText: context.businessText(name)),
+    scrollPadding: const EdgeInsets.only(bottom: 96),
+    keyboardType: switch (key) {
+      'email' => TextInputType.emailAddress,
+      'phone' => TextInputType.phone,
+      'bizAddr' => TextInputType.streetAddress,
+      _ => TextInputType.text,
+    },
     maxLength: limit,
     readOnly: _busy,
     onChanged: (value) {
@@ -388,7 +397,7 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
     2 => [
       for (final item in _services.entries)
         CheckboxListTile(
-          title: Text(item.value),
+          title: Text(context.businessText(item.value)),
           value: _selectedServices.contains(item.key),
           onChanged: _busy
               ? null
@@ -432,7 +441,7 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
                   setState(() => _document = next.xFile);
                 }
               }),
-        child: Text(_document?.name ?? 'Choose an image or PDF'),
+        child: Text(_document?.name ?? context.businessText('Choose an image or PDF')),
       ),
       OutlinedButton(
         onPressed: _busy
@@ -448,7 +457,7 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
               }),
         child: Text(
           _photos.isEmpty
-              ? 'Choose business photos'
+              ? context.businessText('Choose business photos')
               : '${_photos.length} business photos selected',
         ),
       ),
@@ -467,7 +476,7 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
                 _changed();
               },
         child: Text(
-          _manualAddress ? 'Use location search' : 'Enter address manually',
+            context.businessText(_manualAddress ? 'Use location search' : 'Enter address manually'),
         ),
       ),
       if (_manualAddress) ...[
@@ -518,7 +527,7 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
           subtitle: Text(entry.value),
           trailing: TextButton(
             onPressed: _busy ? null : () => _run(() => _goToStep(entry.key)),
-            child: const Text('Edit'),
+            child: Text(context.businessText('Edit')),
           ),
         ),
     ],
@@ -533,15 +542,15 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
             : 'Correct business application',
         subtitle: !_loaded || !_hasKyc
             ? 'Verify your identity to start your business application.'
-            : 'Step $_step of 8 · ${_steps[_step - 1]}',
+                : '$_step / 8 · ${context.businessText(_steps[_step - 1])}',
         children: [
           if (_loading) const LinearProgressIndicator(),
           if (!_loading && !_loaded)
-            FilledButton(onPressed: _load, child: const Text('Try again')),
+            FilledButton(onPressed: _load, child: Text(context.businessText('Try again'))),
           if (_loaded && !_hasKyc)
             FilledButton(
               onPressed: _busy ? null : _verifyAccount,
-              child: const Text('Upload government-issued ID'),
+              child: Text(context.businessText('Upload government-issued ID')),
             ),
           if (_loaded && _hasKyc) ...[
             LinearProgressIndicator(value: _step / _steps.length),
@@ -564,13 +573,13 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
                       await _goToStep(_step + 1);
                     }),
               child: Text(
-                _busy
+                  context.businessText(_busy
                     ? 'Please wait…'
                     : _step == 8
                     ? (widget.correctionId == null
                           ? 'Submit application'
                           : 'Resubmit for review')
-                    : 'Continue',
+                      : 'Continue'),
               ),
             ),
             if (_step > 1)
@@ -578,12 +587,12 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
                 onPressed: _busy
                     ? null
                     : () => _run(() => _goToStep(_step - 1)),
-                child: const Text('Back'),
+                child: Text(context.businessText('Back')),
               ),
           ],
           if (_error != null)
             Text(
-              _error!,
+              context.businessText(_error!),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           if (widget.additionalBusiness || widget.correctionId != null)
@@ -591,12 +600,12 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
               onPressed: _busy
                   ? null
                   : () => context.go('/profile?section=business'),
-              child: const Text('Back to business settings'),
+              child: Text(context.businessText('Back to business settings')),
             ),
           if (widget.controller.needsBusinessSetup)
             TextButton(
               onPressed: _busy ? null : () => context.go('/notifications'),
-              child: const Text('Notifications'),
+              child: Text(context.businessText('Notifications')),
             ),
           TextButton(
             onPressed: _busy
@@ -608,7 +617,7 @@ class _BusinessOnboardingPageState extends State<BusinessOnboardingPage>
                       await widget.controller.logout();
                     }
                   }),
-            child: const Text('Sign out'),
+            child: Text(context.businessText('Sign out')),
           ),
         ],
       ),

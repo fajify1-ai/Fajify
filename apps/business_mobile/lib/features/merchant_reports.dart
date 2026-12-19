@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 
 import '../core/business_controller.dart';
@@ -53,19 +54,19 @@ class _MerchantReportsState extends State<MerchantReports> {
             (data?['daily'] as List?)?.whereType<DataRowMap>() ?? const [];
         return PageBody(
           title: 'Reports',
-          subtitle: 'All branches · ${c.businessName}',
+          subtitle: '${context.businessText('All branches')} · ${c.businessName}',
           children: [
             if (snapshot.connectionState != ConnectionState.done)
-              const LinearProgressIndicator()
+              const BusinessLoading()
             else if (snapshot.hasError) ...[
-              const Text('Could not load business reports.'),
+              Text(context.businessText('Could not load business reports.')),
               OutlinedButton(
                 onPressed: () => setState(() => _report = _load()),
-                child: const Text('Retry'),
+                child: Text(context.businessText('Retry')),
               ),
             ] else ...[
               if (orders.isEmpty && reservations.isEmpty)
-                const Text('No order or reservation activity yet.'),
+                emptyState('No order or reservation activity yet.'),
               for (final row in orders)
                 Panel(
                   child: ListTile(
@@ -89,7 +90,7 @@ class _MerchantReportsState extends State<MerchantReports> {
                 'Fulfilled order value is separate from settled earnings.',
               ),
               if (daily.isEmpty)
-                const Text('No order activity in this period.'),
+                emptyState('No order activity in this period.'),
               for (final row in daily)
                 ListTile(
                   title: Text('${row['day']} · ${row['currency']}'),

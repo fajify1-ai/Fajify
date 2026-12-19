@@ -72,7 +72,7 @@ GoRouter businessRouter(
       AnimatedBuilder(animation: controller, builder: (_, child) => build());
   GoRoute page(String path, Widget Function(GoRouterState) build) => GoRoute(
     path: path,
-    onExit: const {'/menu/new', '/menu/:id', '/orders', '/reservations', '/profile'}.contains(path)
+    onExit: const {'/menu/new', '/menu/:id', '/operations', '/orders', '/reservations', '/profile'}.contains(path)
         ? (context, state) => controller.checkDraft(() => confirmDiscard(context))
         : null,
     pageBuilder: (_, state) =>
