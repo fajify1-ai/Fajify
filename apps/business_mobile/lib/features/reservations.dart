@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../core/business_controller.dart';
 import '../core/models.dart';
 import '../shared/business_ui.dart';
+import '../shared/business_filter_pill.dart';
 import 'dashboard.dart';
 import 'merchant_forms.dart';
 import 'branch_scanner.dart';
@@ -363,20 +364,35 @@ class _ReservationsPageState extends State<ReservationsPage> {
         ] else ...[
           if (!widget.pendingOnly && !c.isSample)
             SingleChildScrollView(
+              key: const ValueKey('reservation-status-filters'),
               scrollDirection: Axis.horizontal,
-              child: Row(children: [
-                for (final label in {'All', 'Confirmed', 'Checked in', 'Missed Order',
-                    'Completed', 'Cancelled', ...c.data.reservations.map((r) => r.statusLabel)})
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      showCheckmark: false,
-                      label: Text('${context.businessText(label)} ${label == 'All' ? c.data.reservations.length : c.data.reservations.where((r) => r.statusLabel == label).length}'),
-                      selected: statusFilter == label,
-                      onSelected: (_) => setState(() => statusFilter = label),
+              child: Row(
+                children: [
+                  for (final label in {
+                    'All',
+                    'Confirmed',
+                    'Checked in',
+                    'Missed Order',
+                    'Completed',
+                    'Cancelled',
+                    ...c.data.reservations.map((r) => r.statusLabel),
+                  })
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 8),
+                      child: BusinessFilterPill(
+                        key: ValueKey('reservation-filter-$label'),
+                        label: context.businessText(label),
+                        count: label == 'All'
+                            ? c.data.reservations.length
+                            : c.data.reservations
+                                  .where((r) => r.statusLabel == label)
+                                  .length,
+                        selected: statusFilter == label,
+                        onPressed: () => setState(() => statusFilter = label),
+                      ),
                     ),
-                  ),
-              ]),
+                ],
+              ),
             )
           else
           Text(

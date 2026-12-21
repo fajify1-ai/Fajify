@@ -490,6 +490,7 @@ void main() {
     var reads = 0;
     var all = false;
     var requests = 0;
+    final requestedStates = <String>[];
     final c = merchant(MockClient((request) async {
       final uri = request.url;
       if (request.method == 'PUT') {
@@ -503,6 +504,7 @@ void main() {
       }
       expect(uri.path, path);
       requests++;
+      requestedStates.add(uri.queryParameters['state']!);
       final second = uri.queryParameters['offset'] == '20';
       final unread = uri.queryParameters['state'] == 'unread';
       return http.Response(jsonEncode({'data': {
@@ -517,6 +519,13 @@ void main() {
     await tester.pumpWidget(app(MerchantInbox(controller: c)));
     await tester.pumpAndSettle();
     expect(requests, 1);
+    ChoiceChip chip(String state) => tester.widget<ChoiceChip>(find.descendant(
+      of: find.byKey(ValueKey('notification-filter-$state')),
+      matching: find.byType(ChoiceChip),
+    ));
+    expect(chip('all').selected, isTrue);
+    expect(chip('all').selectedColor!.r, greaterThan(chip('all').selectedColor!.g));
+    expect(chip('all').showCheckmark, isFalse);
     await tester.tap(find.text('Load more'));
     await tester.pumpAndSettle();
     expect(find.text('Second'), findsOneWidget);
@@ -532,6 +541,12 @@ void main() {
     await tester.tap(find.text('Unread'));
     await tester.pumpAndSettle();
     expect(find.text('No notifications in this view.'), findsOneWidget);
+    expect(chip('unread').selected, isTrue);
+    await tester.tap(find.text('Read'));
+    await tester.pumpAndSettle();
+    expect(requestedStates.last, 'read');
+    expect(chip('read').selected, isTrue);
+    expect(chip('unread').selected, isFalse);
     await tester.pumpWidget(const SizedBox());
   });
 

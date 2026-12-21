@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../core/business_api.dart';
 import '../core/business_controller.dart';
 import '../shared/business_ui.dart';
+import '../shared/business_filter_pill.dart';
 
 const inboxPath = ['business', 'onboarding', 'account', 'notifications'];
 typedef DataRowMap = Map<String, dynamic>;
@@ -259,18 +260,27 @@ class _MerchantInboxState extends State<MerchantInbox> with WidgetsBindingObserv
                   )
                 : const SizedBox.shrink(),
           ),
-        Wrap(spacing: 8, children: [
-          for (final state in ['all', 'unread', 'read'])
-            ChoiceChip(label: Text(context.businessText(state[0].toUpperCase() + state.substring(1))),
-              selected: state == filter,
-              onSelected: busy ? null : (_) {
-                if (filter == state) return;
-                filter = state;
-                rows = [];
-                next = null;
-                load();
-              }),
-        ]),
+        Wrap(
+          key: const ValueKey('notification-filters'),
+          spacing: 8,
+          children: [
+            for (final state in ['all', 'unread', 'read'])
+              BusinessFilterPill(
+                key: ValueKey('notification-filter-$state'),
+                label: context.businessText(
+                  state[0].toUpperCase() + state.substring(1),
+                ),
+                selected: state == filter,
+                onPressed: busy ? null : () {
+                  if (filter == state) return;
+                  filter = state;
+                  rows = [];
+                  next = null;
+                  load();
+                },
+              ),
+          ],
+        ),
         if (rows.any((r) => r['read'] != true))
           Align(alignment: Alignment.centerRight, child: TextButton(
             onPressed: busy ? null : () => review(null),
