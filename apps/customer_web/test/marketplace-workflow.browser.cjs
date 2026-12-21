@@ -93,10 +93,11 @@ async function main(){
 
  await click(owner,'Reservations');
  const calendar=owner.locator('.table-calendar');
- await calendar.getByLabel('Seats per seating').fill('12');
- await calendar.getByLabel('Fee per guest (₦)',{exact:true}).fill('2500');
- await calendar.getByLabel('Maximum guests').fill('10');
- const table=await mutation(owner,scope+'/reservation-calendar','POST',()=>click(owner,'Publish table reservations'));
+ await calendar.locator(':scope > summary').click();
+ await calendar.getByLabel('Venue capacity (guests)',{exact:true}).fill('12');
+ await calendar.getByLabel('Weekday (₦)',{exact:true}).fill('2500');
+ await calendar.getByLabel('Guests per seating',{exact:true}).fill('10');
+ const table=await mutation(owner,scope+'/reservation-calendar','POST',()=>calendar.getByRole('button',{name:'Save changes',exact:true}).click());
  const tables=(await api(customer,`discovery/offerings/${table.id}/availability`)).items;
  assert.ok(tables.length>0);
  assert.equal(tables[0].remaining,12);
