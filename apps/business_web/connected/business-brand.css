@@ -141,6 +141,21 @@
 .merchant-shell.merchant-dashboard[data-theme='light'] .merchant-nav {
   background:var(--glass);box-shadow:var(--business-rail-elevation);border-color:var(--line);
 }
+.merchant-shell.merchant-dashboard[data-theme='light'] .bookings-page .reservation-tabs {
+  background:color-mix(in srgb,var(--ink) 5%,var(--canvas));border:1px solid var(--line);
+}
+.merchant-shell.merchant-dashboard[data-theme='light'] .bookings-page .reservation-tabs button[aria-pressed=true] {
+  background:var(--surface);color:var(--action);box-shadow:0 1px 4px rgb(30 15 15 / 9%);font-weight:650;
+}
+.merchant-shell.merchant-dashboard[data-theme='light'] .bookings-page .reservation-calendar button[aria-pressed=true] {
+  background:#fce8e7;color:#96211d;border-color:#b82b25;box-shadow:inset 0 0 0 1px #b82b25;
+}
+.merchant-shell.merchant-dashboard[data-theme='light'] .bookings-page .reservation-calendar button[aria-pressed=true] :is(strong,small) {
+  color:inherit;
+}
+.merchant-shell.merchant-dashboard[data-theme='light'] .bookings-page .reservation-calendar button[aria-pressed=true] strong {
+  font-weight:700;
+}
 .merchant-shell.merchant-dashboard[data-theme] .merchant-nav button[aria-current='page'] {
   color:var(--action);background:color-mix(in srgb,var(--action) 7%,var(--surface));border-radius:12px;
 }
@@ -160,7 +175,7 @@
 .merchant-shell.merchant-dashboard[data-theme] .order-payment-note {
   margin:6px 0;font-size:12px;color:var(--subtle);overflow-wrap:anywhere;
 }
-.merchant-shell.merchant-dashboard[data-theme] :is(.merchant-nav button,.order-actions button,.merchant-icon-button):focus-visible {
+.merchant-shell.merchant-dashboard[data-theme] :is(.merchant-nav button,.order-actions button,.merchant-icon-button,.reservation-tabs button,.reservation-calendar button):focus-visible {
   outline:2px solid var(--business-focus);outline-offset:3px;
 }
 @media (min-width:1100px) and (min-height:620px) {

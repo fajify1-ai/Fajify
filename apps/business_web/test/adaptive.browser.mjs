@@ -346,6 +346,35 @@ try {
         assert.equal(await shell.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
         await page.getByRole('button',{name:'Select branch',exact:true}).waitFor();
         await page.getByRole('button',{name:'Business Management',exact:true}).waitFor();
+        if(mode==='Light'){
+          await click('Reservations');
+          const calendar=shell.locator('.reservation-calendar');
+          const selected=calendar.locator('button[aria-pressed=true]');
+          await selected.waitFor();
+          const next=calendar.locator('button[aria-pressed=false]:not(.has-bookings)').first();
+          const nextLabel=await next.getAttribute('aria-label');
+          await next.click();
+          assert.equal(await selected.getAttribute('aria-label'),nextLabel);
+          const colors={fill:'rgb(252, 232, 231)',label:'rgb(150, 33, 29)',edge:'rgb(184, 43, 37)'};
+          await page.waitForFunction(({label,fill})=>{
+            const el=document.querySelector('.reservation-calendar button[aria-pressed=true]');
+            return el?.getAttribute('aria-label')===label&&getComputedStyle(el).backgroundColor===fill;
+          },{label:nextLabel,fill:colors.fill},{timeout:4000});
+          const style=await selected.evaluate(el=>({
+            fill:getComputedStyle(el).backgroundColor,
+            label:getComputedStyle(el.querySelector('strong')).color,
+            edge:getComputedStyle(el).borderColor
+          }));
+          assert.deepEqual(style,colors);
+          const tabs=shell.getByRole('group',{name:'Reservation view'});
+          assert.equal(await tabs.getByRole('button',{name:'Calendar',pressed:true}).evaluate(el=>getComputedStyle(el).color),'rgb(189, 37, 32)');
+          await tabs.getByRole('button',{name:'All Reservations',exact:true}).click();
+          assert.equal(await tabs.getByRole('button',{name:'All Reservations',pressed:true}).isVisible(),true);
+          assert.equal(await shell.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+          await tabs.getByRole('button',{name:'Calendar',exact:true}).click();
+          await selected.waitFor();
+          if(output) await page.screenshot({path:output+'/reservations-light-'+width+'.png',fullPage:false});
+        }
         await click('Orders');
         const row=(name)=>page.getByRole('article').filter({has:page.getByRole('heading',{name,exact:true})});
         const pending=row('Payment pending test order');
