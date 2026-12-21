@@ -27,6 +27,7 @@ import '../features/reservations.dart';
 import '../features/services_page.dart';
 import '../features/staff.dart';
 import '../shared/business_ui.dart';
+import '../shared/business_navigation_glass.dart';
 
 const destinations = [
   '/dashboard',
@@ -782,6 +783,17 @@ class BusinessShell extends StatelessWidget {
               constraints.maxWidth >= 600 &&
               scaleExtra <= 8;
           final headerHeight = 64 + scaleExtra;
+          final branchRowHeight = showBranch && !inlineScopes
+              ? 56 + scaleExtra
+              : 0.0;
+          final insets = MediaQuery.paddingOf(context);
+          final showDock = !wide && !orderScanner &&
+              MediaQuery.viewInsetsOf(context).bottom == 0;
+          final highContrast = MediaQuery.highContrastOf(context);
+          final useDarkChrome = theme.brightness == Brightness.dark;
+          final navigationInk = useDarkChrome
+              ? const Color(0xFFFF908B)
+              : const Color(0xFFA82222);
           final showsPageWithoutGate = const {
             '/profile',
             '/notifications',
@@ -955,16 +967,33 @@ class BusinessShell extends StatelessWidget {
                 context.go('/dashboard');
               }
             },
-            child: Scaffold(
+            child: BusinessNavigationBackdrop(
+              topExtent: orderScanner
+                  ? 0
+                  : insets.top + headerHeight + branchRowHeight,
+              bottomExtent: showDock ? 74 + insets.bottom : 0,
+              child: Scaffold(
+                backgroundColor: Colors.transparent,
             appBar: orderScanner
                 ? null
                 : AppBar(
                     toolbarHeight: headerHeight,
                     titleSpacing: tokens.toolbarTitleSpacing,
-                    backgroundColor: theme.colorScheme.surface,
+                    backgroundColor: Colors.transparent,
+                    surfaceTintColor: Colors.transparent,
+                    elevation: 0,
                     scrolledUnderElevation: 0,
-                    shape: Border(
-                      bottom: BorderSide(color: tokens.border),
+                    systemOverlayStyle: SystemUiOverlayStyle(
+                      statusBarColor: Colors.transparent,
+                      statusBarIconBrightness:
+                          useDarkChrome ? Brightness.light : Brightness.dark,
+                      statusBarBrightness:
+                          useDarkChrome ? Brightness.dark : Brightness.light,
+                    ),
+                    flexibleSpace: const BusinessNavigationGlass(
+                      key: ValueKey('business-glass-toolbar'),
+                      topBar: true,
+                      child: SizedBox.expand(),
                     ),
                     title: Row(
                       children: [
@@ -1020,7 +1049,7 @@ class BusinessShell extends StatelessWidget {
                     ),
                     bottom: showBranch && !inlineScopes
                         ? PreferredSize(
-                            preferredSize: Size.fromHeight(56 + scaleExtra),
+                            preferredSize: Size.fromHeight(branchRowHeight),
                             child: SafeArea(
                               top: false,
                               bottom: false,
@@ -1040,7 +1069,7 @@ class BusinessShell extends StatelessWidget {
                       IconButton(
                         tooltip: context.businessText('Notifications'),
                         onPressed: () => context.go('/notifications'),
-                        style: _workspaceActionStyle(theme),
+                        style: _workspaceActionStyle(theme, highContrast: highContrast),
                         icon: controller.isSample
                             ? const Icon(Icons.notifications_none)
                             : MerchantBell(
@@ -1062,7 +1091,7 @@ class BusinessShell extends StatelessWidget {
                                 ? '/profile'
                                 : '/profile?section=management',
                           ),
-                          style: _workspaceActionStyle(theme),
+                          style: _workspaceActionStyle(theme, highContrast: highContrast),
                           icon: const Icon(Icons.storefront_outlined),
                         ),
                       ),
@@ -1184,8 +1213,7 @@ class BusinessShell extends StatelessWidget {
                 ],
               ),
             ),
-            bottomNavigationBar:
-                wide || orderScanner || MediaQuery.viewInsetsOf(context).bottom > 0
+            bottomNavigationBar: !showDock
                 ? null
                 : SafeArea(
                     top: false,
@@ -1196,43 +1224,68 @@ class BusinessShell extends StatelessWidget {
                         constraints.maxWidth < 360 ? 10 : 16,
                         10,
                       ),
-                      child: Material(
-                        key: const ValueKey('business-floating-navigation'),
-                        color: tokens.surface,
-                        surfaceTintColor: Colors.transparent,
-                        shadowColor: Colors.black.withValues(
-                          alpha: Theme.of(context).brightness == Brightness.dark
-                              ? .40
-                              : .14,
-                        ),
-                        elevation: 8,
-                        shape: RoundedRectangleBorder(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(26),
-                          side: BorderSide(color: tokens.border),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: NavigationBar(
-                          backgroundColor: Colors.transparent,
-                          surfaceTintColor: Colors.transparent,
-                          elevation: 0,
-                          height: 64,
-                          selectedIndex: selected,
-                          onDestinationSelected: (i) =>
-                              context.go(destinations[i]),
-                          destinations: List.generate(
-                            5,
-                            (i) => NavigationDestination(
-                              icon: Icon(
-                                icons[i],
-                                color: i == selected ? brand : tokens.mutedText,
+                          boxShadow: [
+                            if (!highContrast)
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: useDarkChrome ? .34 : .14,
+                                ),
+                                blurRadius: 20,
+                                offset: const Offset(0, 6),
                               ),
-                              label: context.businessText(labels[i]),
+                          ],
+                        ),
+                        child: Material(
+                          key: const ValueKey('business-floating-navigation'),
+                          type: MaterialType.transparency,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(26),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: BusinessNavigationGlass(
+                            key: const ValueKey('business-glass-dock'),
+                            radius: BorderRadius.circular(26),
+                            child: NavigationBarTheme(
+                              data: NavigationBarTheme.of(context).copyWith(
+                                labelTextStyle: WidgetStateProperty.resolveWith(
+                                  (states) => TextStyle(
+                                    fontSize: 11,
+                                    color: states.contains(WidgetState.selected)
+                                        ? navigationInk : tokens.mutedText,
+                                  ),
+                                ),
+                              ),
+                              child: NavigationBar(
+                                backgroundColor: Colors.transparent,
+                                surfaceTintColor: Colors.transparent,
+                                elevation: 0,
+                                height: 64,
+                                selectedIndex: selected,
+                                onDestinationSelected: (i) =>
+                                    context.go(destinations[i]),
+                                destinations: List.generate(
+                                  5,
+                                  (i) => NavigationDestination(
+                                    icon: Icon(
+                                      icons[i],
+                                      color: i == selected
+                                          ? navigationInk
+                                          : tokens.mutedText,
+                                    ),
+                                    label: context.businessText(labels[i]),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
                   ),
+            ),
             ),
           );
         },
@@ -1360,8 +1413,13 @@ Future<void> demoControls(BuildContext context, BusinessController c) {
   ).whenComplete(orderCode.dispose);
 }
 
-ButtonStyle _workspaceActionStyle(ThemeData theme) => IconButton.styleFrom(
-  backgroundColor: theme.colorScheme.surfaceContainerHighest,
+ButtonStyle _workspaceActionStyle(
+  ThemeData theme, {
+  required bool highContrast,
+}) => IconButton.styleFrom(
+  backgroundColor: theme.colorScheme.surfaceContainerHighest.withValues(
+    alpha: highContrast ? 1 : .76,
+  ),
   foregroundColor: theme.colorScheme.onSurface,
   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
   minimumSize: const Size(48, 48),
@@ -1397,7 +1455,9 @@ class _WorkspaceTrigger extends StatelessWidget {
       message: [label, title, if (detail != null) detail!].join(' · '),
       excludeFromSemantics: true,
       child: Material(
-        color: colors.surfaceContainerHighest,
+        color: colors.surfaceContainerHighest.withValues(
+          alpha: MediaQuery.highContrastOf(context) ? 1 : .76,
+        ),
         borderRadius: radius,
         child: InkWell(
           borderRadius: radius,

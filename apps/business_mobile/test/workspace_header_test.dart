@@ -106,13 +106,15 @@ Future<GoRouter> _mount(
   required Size size,
   bool dark = false,
   double textScale = 1,
+  bool highContrast = false,
+  String initialLocation = '/dashboard',
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   final router = GoRouter(
-    initialLocation: '/dashboard',
+    initialLocation: initialLocation,
     routes: [
       ShellRoute(
         builder: (context, state, child) => BusinessShell(
@@ -121,7 +123,12 @@ Future<GoRouter> _mount(
           child: child,
         ),
         routes: [
-          for (final path in ['/dashboard', '/profile', '/notifications'])
+          for (final path in [
+            '/dashboard',
+            '/profile',
+            '/notifications',
+            '/scan',
+          ])
             GoRoute(
               path: path,
               builder: (_, state) => Center(child: Text(state.uri.toString())),
@@ -140,6 +147,7 @@ Future<GoRouter> _mount(
         data: MediaQuery.of(context).copyWith(
           textScaler: TextScaler.linear(textScale),
           disableAnimations: true,
+          highContrast: highContrast,
         ),
         child: child!,
       ),
@@ -150,6 +158,81 @@ Future<GoRouter> _mount(
 }
 
 void main() {
+  testWidgets('phone shows both clipped glass surfaces, with safe controls', (
+    tester,
+  ) async {
+    final router = await _mount(
+      tester,
+      _HeaderController(),
+      size: const Size(390, 812),
+      dark: true,
+    );
+    addTearDown(tester.view.resetViewInsets);
+    final header = find.byKey(const ValueKey('business-glass-toolbar'));
+    final dock = find.byKey(const ValueKey('business-glass-dock'));
+    for (final target in [header, dock]) {
+      expect(target, findsOneWidget);
+      expect(
+        find.descendant(of: target, matching: find.byType(BackdropFilter)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: target, matching: find.byType(ClipRRect)),
+        findsOneWidget,
+      );
+    }
+    expect(tester.getRect(header).bottom, lessThan(tester.getRect(dock).top));
+    expect(
+      tester
+          .widget<AppBar>(find.byType(AppBar))
+          .systemOverlayStyle
+          ?.statusBarIconBrightness,
+      Brightness.light,
+    );
+    await tester.tap(find.byTooltip('Notifications'));
+    await tester.pumpAndSettle();
+    expect(router.routeInformationProvider.value.uri.path, '/notifications');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await tester.pumpAndSettle();
+    expect(dock, findsNothing);
+    expect(header, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('high contrast is solid; order scanner has no glass chrome', (
+    tester,
+  ) async {
+    final router = await _mount(
+      tester,
+      _HeaderController(),
+      size: const Size(390, 812),
+      highContrast: true,
+    );
+    final header = find.byKey(const ValueKey('business-glass-toolbar'));
+    final dock = find.byKey(const ValueKey('business-glass-dock'));
+    for (final target in [header, dock]) {
+      expect(target, findsOneWidget);
+      expect(
+        find.descendant(of: target, matching: find.byType(BackdropFilter)),
+        findsNothing,
+      );
+    }
+    expect(
+      tester
+          .widget<AppBar>(find.byType(AppBar))
+          .systemOverlayStyle
+          ?.statusBarIconBrightness,
+      Brightness.dark,
+    );
+    router.go('/scan?type=order');
+    await tester.pumpAndSettle();
+    expect(header, findsNothing);
+    expect(dock, findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final viewport in [
     (width: 320.0, scale: 1.0, inline: false, dark: false),
     (width: 412.0, scale: 1.0, inline: false, dark: true),
