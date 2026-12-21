@@ -11,7 +11,7 @@ import type {Schema} from '@faji/web-ui/types';
 export default function History({navigate,payment,review}:{navigate:NavigateFn;payment:(hold:Schema<'M5HoldResponse'>,refresh:()=>void)=>ReactNode;review:(resource:string)=>ReactNode}){
  const reservations=usePages<Schema<'ReservationPage'>>('customer/reservations'),orders=usePages<Schema<'OrderPage'>>('customer/orders'),holds=usePages<Schema<'M5HoldPage'>>('customer/paid-holds'),tickets=usePages<Schema<'M5TicketPage'>>('customer/tickets');
  const [now,setNow]=useState(Date.now);
- const [terminalOrders,setTerminalOrders]=useState<Record<string,string>>({});
+ const [terminalOrders,setTerminalOrders]=useState<Partial<Record<string,'fulfilled'|'cancelled'>>>({});
  const syncOrder=useCallback((id:string,status:string)=>{
   if(status==='fulfilled'||status==='cancelled') setTerminalOrders(previous=>previous[id]===status?previous:{...previous,[id]:status});
  },[]);
