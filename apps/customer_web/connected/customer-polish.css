@@ -228,3 +228,25 @@ html[data-dark=true] .customer-shell {
   min-height:44px;padding:6px 10px;color:var(--customer-link);font-size:13px;font-weight:650;border-radius:8px;
 }
 .customer-discover .customer-planning-actions button:hover {background:var(--customer-tint)}
+.customer-shell :is(.customer-browse-plans,.customer-plan-flow) :is(button,input,summary):focus-visible {
+  outline:2px solid var(--customer-focus);outline-offset:2px;
+}
+.customer-shell .customer-plan-flow button:disabled {opacity:.55;cursor:not-allowed}
+.customer-shell .customer-browse-plans article {overflow-wrap:anywhere;box-shadow:var(--customer-shadow)}
+.customer-shell .customer-plan-content,.customer-shell .customer-plan-footer {
+  width:100%;max-width:960px;min-width:0;margin-inline:auto;
+}
+.customer-shell .customer-plan-periods button {min-height:44px}
+.customer-shell .customer-plan-flow .customer-inline-action {margin-inline-end:7px}
+@media(max-width:380px) {
+  .customer-shell .customer-plan-periods {display:grid;grid-template-columns:1fr 1fr}
+  .customer-shell .customer-plan-periods button {border-bottom:1px solid var(--customer-edge)}
+}
+.customer-shell .customer-plan-result-heading {border-radius:0 0 22px 22px}
+.customer-shell .customer-browse-budget-row button {min-height:44px}
+@media(max-width:560px) {
+  .customer-shell .customer-browse-filter-row {flex-direction:column;align-items:stretch;gap:4px}
+  .customer-shell .customer-browse-budget-row {overflow:visible;flex-wrap:wrap;flex:auto}
+  .customer-shell .customer-browse-budget-row button {padding-inline:10px}
+  .customer-shell .customer-browse-filter-row>details {align-self:flex-end}
+}

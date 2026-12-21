@@ -27,6 +27,7 @@ import OnboardingScreen from '../webapp/screens/OnboardingScreen';
 import {authClient} from '@faji/web-auth/client';
 import FajifyLogo from '../webapp/components/FajifyLogo';
 import CustomerCover from '../webapp/components/CustomerCover';
+import {planningWindow} from '../webapp/planning-window';
 import type { Screen } from '../webapp/App';
 import { QRCodeSVG } from 'qrcode.react';
 import { SignOut } from '@faji/web-auth/form';
@@ -36,7 +37,7 @@ const illustration='/reference/ec7238b7cf1876f2.jpg';
 export default function CustomerApp({initial='landing'}:{initial?:string}) {
  const [view,setView]=useState<View>(()=>{const parts=window.location.hash.slice(1).split('/');return {name:parts[0]||initial,id:parts[1]};});
  useEffect(()=>{const restore=()=>{const [name,id]=window.location.hash.slice(1).split('/');setView({name:name||initial,id});};window.addEventListener('hashchange',restore);restore();return()=>window.removeEventListener('hashchange',restore);},[initial]);
- const [query,setQuery]=useState(''),[category,setCategory]=useState('All'),[searchFilters,setSearchFilters]=useState<Record<string,string>>({}),[planFilters,setPlanFilters]=useState<Record<string,string>>({maxBudgetMinor:'10000000'}),[activePlanBudget,setActivePlanBudget]=useState('Under ₦100k');
+ const [query,setQuery]=useState(''),[category,setCategory]=useState('All'),[searchFilters,setSearchFilters]=useState<Record<string,string>>({}),[planFilters,setPlanFilters]=useState<Record<string,string>>({}),[activePlanBudget,setActivePlanBudget]=useState('All Plans');
  const categories=useResource<{items:{id:string;name:string}[]}>(['landing','home'].includes(view.name)?'discovery/categories':null);
  const venues=usePages<Schema<'VenuePage'>>(['landing','home'].includes(view.name)?'discovery/venues?'+new URLSearchParams({...searchFilters,...(query?{q:query}:{}),...(category==='All'?{}:{category})}):null);
  const profile=useResource<{displayName:string}>(view.name==='home'?'customer/profile':null);
@@ -67,12 +68,20 @@ export default function CustomerApp({initial='landing'}:{initial?:string}) {
   if('id' in screen)go(screen.name,screen.id);else if('venueId' in screen)go(screen.name,screen.venueId);else go(screen.name);
  };
  async function recommend(answers:PlanningAnswers){
-
-  const start=new Date();if(answers.date==='Tomorrow')start.setDate(start.getDate()+1);else if(answers.date==='This Weekend')start.setDate(start.getDate()+((6-start.getDay()+7)%7));else if(answers.date!=='Today'){const parsed=new Date(answers.date);if(Number.isNaN(parsed.getTime()))throw Error('Choose a valid planning date.');start.setFullYear(parsed.getFullYear(),parsed.getMonth(),parsed.getDate());}start.setHours(answers.time==='Morning'?9:answers.time==='Afternoon'?14:answers.time==='Night'?21:18,0,0,0);if(start.getTime()<Date.now())throw Error('Choose a future date and time.');
-  const budget=!answers.budget?0:answers.budget.includes('200k')?200000:answers.budget.includes('100k')?100000:answers.budget.includes('50k')?50000:20000;
-  const saved=await platform<Schema<'CustomerSavedPlanView'>>('plans',{occasion:answers.occasion,guests:Math.min(50,answers.guests),location:answers.location,budgetMinor:String(budget*100),currency:'NGN',startsAfter:start.toISOString(),startsBefore:new Date(start.getTime()+6*3600000).toISOString(),categories:['service','package','event']});
+  const window=planningWindow(answers.date,answers.time);
+  if(!window)throw Error('That time has passed in Lagos. Choose a later time.');
+  const ceilings:Record<string,number>={'Under ₦20k':20000,'₦20k – ₦50k':50000,'₦50k – ₦100k':100000,'₦100k – ₦200k':200000};
+  const budget=ceilings[answers.budget]??0;
+  const saved=await platform<Schema<'CustomerSavedPlanView'>>('plans',{
+   occasion:answers.occasion,guests:Math.min(50,answers.guests),...(answers.location?{location:answers.location}:{}),budgetMinor:String(budget*100),
+   currency:'NGN',...window,categories:['service','package','event'],attributes:answers.vibes
+  });
   const results=await platform<Schema<'CustomerPlanRecommendationPage'>>(`plans/${saved.id}/recommendations`);
-  return results.items.map(item=>({id:item.id,name:item.name,location:answers.location,desc:'Recommended from current availability',people:`${answers.guests} guests`,price:money(item.totalMinor,item.currency),image:illustration,tag:'Best Match'}));
+  return results.items.map((item,index)=>({
+   id:item.id,matchKey:item.availabilityId,name:item.name,location:answers.location||'Lagos',
+   desc:new Intl.DateTimeFormat('en-NG',{timeZone:'Africa/Lagos',dateStyle:'medium',timeStyle:'short'}).format(new Date(item.startsAt))+' Lagos time',
+   people:`${answers.guests} guests`,price:money(item.totalMinor,item.currency),image:'',tag:index===0?'Best Match':'More'
+  }));
  }
  const liveVenues=(venues.data?.items??[]).map(venue=>({id:venue.id,name:venue.name,address:venue.address,latitude:venue.latitude,longitude:venue.longitude,distanceKm:venue.distanceKm,cat:'Experience',location:venue.city||venue.address||'Location not published',tag:venue.businessName,rating:Number(venue.rating),reviewCount:venue.reviewCount,summary:venue.summary,price:'View prices',open:false,image:illustration}));
  const homeVenues=liveVenues.map(venue=>({...venue,image:''}));
