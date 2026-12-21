@@ -223,7 +223,13 @@ async function main(){
    const planning=customer.locator('.customer-planning');
    await planning.locator('summary').click();
    await planning.getByRole('button',{name:'Plan for me',exact:true}).waitFor();
-   assert.equal(await planning.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('.customer-venue-card').getBoundingClientRect().top),true);
+   assert.equal(await planning.evaluate(el=>{
+    const nav=document.querySelector('.customer-live-nav').getBoundingClientRect();
+    return getComputedStyle(el).position==='fixed' && [...el.querySelectorAll('summary,button')].every(control=>{
+      const rect=control.getBoundingClientRect();
+      return rect.right<=nav.left||rect.left>=nav.right||rect.bottom<=nav.top||rect.top>=nav.bottom;
+    });
+   }),true);
    await planning.locator('summary').click();
    assert.equal(await planning.getByRole('button',{name:'Plan for me',exact:true}).isVisible(),false);
    if(output&&[320,1440].includes(width))await customer.screenshot({path:join(output,`customer-polish-${mode.toLowerCase()}-${width}.png`)});

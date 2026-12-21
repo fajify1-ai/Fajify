@@ -4534,6 +4534,48 @@
         "operationId": "M5MerchantController_financeView_v1",
         "parameters": [
           {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Exclusive transaction creation time"
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Inclusive transaction creation time"
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "payments",
+                "withdrawals"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "name": "businessId",
             "required": true,
             "in": "path",
@@ -12340,6 +12382,127 @@
           "customer-discovery"
         ]
       }
+    },
+    "/api/v1/business/onboarding/account/notifications/device": {
+      "get": {
+        "operationId": "WebOnboardingController_deviceConfig_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      },
+      "put": {
+        "operationId": "WebOnboardingController_device_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/firebase": {
+      "get": {
+        "operationId": "FirebaseSettingsController_read_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "firebase-settings"
+        ]
+      },
+      "post": {
+        "operationId": "FirebaseSettingsController_save_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirebaseInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "firebase-settings"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/firebase/test": {
+      "post": {
+        "operationId": "FirebaseSettingsController_test_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirebaseTestInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "firebase-settings"
+        ]
+      }
     }
   },
   "info": {
@@ -12511,6 +12674,9 @@
               "cancelled",
               "missed_order"
             ]
+          },
+          "fullSimulatedRefund": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -12567,6 +12733,14 @@
               "ready",
               "fulfilled",
               "cancelled"
+            ]
+          },
+          "cancellationReason": {
+            "type": "string",
+            "enum": [
+              "item_unavailable",
+              "unable_to_fulfil",
+              "other"
             ]
           }
         },
@@ -14810,6 +14984,14 @@
           },
           "content": {
             "type": "string"
+          },
+          "payment_mode": {
+            "type": "string",
+            "enum": [
+              "simulated",
+              "test",
+              "live"
+            ]
           }
         },
         "required": [
@@ -19076,6 +19258,61 @@
         "required": [
           "url",
           "alt"
+        ]
+      },
+      "DeviceInput": {
+        "type": "object",
+        "properties": {
+          "installation": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "installation",
+          "enabled"
+        ]
+      },
+      "FirebaseTestInput": {
+        "type": "object",
+        "properties": {
+          "installation": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "installation"
+        ]
+      },
+      "FirebaseInput": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "android": {
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "enabled",
+          "revision"
         ]
       }
     }

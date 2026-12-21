@@ -11,6 +11,11 @@ let count = 1,
   role = 'owner';
 const names = ['Shiro Lagos', 'Shiro Market', 'Shiro Beauty'];
 const statuses = ['approved', 'approved', 'pending'];
+const homeRefreshOnly=process.env.WEB_HOME_REFRESH_ONLY==='1';
+const homeStaleOnly=process.env.WEB_HOME_STALE_ONLY==='1';
+const homeFailures=new Map();
+const floatingNavOnly=process.env.WEB_FLOATING_NAV_ONLY==='1';
+let homeRevision=0, homeOverviewReads=0;
 const localizationOnly=process.env.WEB_LOCALIZATION_ONLY==='1';
 const brandOnly=localizationOnly||process.env.WEB_BRAND_ONLY==='1';
 let orderStatusWrites=0;
@@ -30,6 +35,18 @@ const api = createServer(async (req, res) => {
     i = path.includes(onboardingId) ? 1 : Number(path.match(/biz(\d)/)?.[1] ?? 0);
   const id = i===1&&submissions ? onboardingId : 'biz' + i;
   let body = [];
+  if(homeStaleOnly) {
+    const end=path.split('/').at(-1);
+    const failure=homeFailures.get(path)??homeFailures.get(end);
+    if(failure){
+      res.writeHead(failure,{'content-type':'application/json'});
+      res.end(JSON.stringify({message:'Local fixture read rejected'}));return;
+    }
+    if(path.endsWith('/orders')){
+      const orderID=path.includes('/biz01/')?'LEKKI001':i===1?'MARKET01':'ISLAND01';
+      body=[{id:orderID+'-fixture',status:'placed',total_minor:'750000',currency:'NGN'}];
+    }
+  }
   if (path.endsWith('/auth/me'))
     body = {
       accountType: 'business',
@@ -91,10 +108,11 @@ const api = createServer(async (req, res) => {
     archived = true;
     body = {id:'fixture-menu',active:false,published:false};
   }
-  if (path.endsWith('/overview'))
+  if (path.endsWith('/overview')) {
+    homeOverviewReads++;
     body = {
       branches: locations,
-      orders: 2,
+      orders: (homeStaleOnly&&i===1?70:2)+homeRevision,
       reservations: 3,
       catalogue_items: 4,
       fulfilled_order_total_minor: '14000000',
@@ -102,6 +120,7 @@ const api = createServer(async (req, res) => {
       review_count: 27,
       customer_rating: 4.8,
     };
+    }
   if(brandOnly&&path.endsWith('/orders'))body=[
     {id:'qa-pending-order',status:'placed',payment_state:'pending',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Payment pending test order',quantity:1,unit_price_minor:'750000'}]},
     {id:'qa-paid-order',status:'placed',payment_state:'simulated_paid',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Paid test order',quantity:1,unit_price_minor:'750000'}]},
@@ -111,10 +130,10 @@ const api = createServer(async (req, res) => {
     {id:'qa-preparing-order',status:'accepted',payment_state:'simulated_paid',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Accepted paid order',quantity:1,unit_price_minor:'750000'}]},
   ];
   if(brandOnly&&req.method==='PATCH'&&/\/orders\/[^/]+\/status$/.test(path)){orderStatusWrites++;body={status:'accepted'};}
-  if (brandOnly&&path.endsWith('/services')) body={name:names[i],paused:[],requested:[],merchant_delivery:false,listings:{}};
+  if ((brandOnly||floatingNavOnly)&&path.endsWith('/services')) body={name:names[i],paused:[],requested:[],merchant_delivery:false,listings:{},bookings:0,orders:0,tickets:0,packages:0,rides:0,extras:0};
   if (path.endsWith('/finance'))
     body = {
-      payableMinor: '32000000',
+      payableMinor: homeStaleOnly&&i===1?'675000':'32000000',
       recoveryDebtMinor: '0',
       payments: [],
       batches: [],
@@ -330,7 +349,155 @@ async function reservationPublishing() {
   console.log('PASS reservation publishing, typed catalogue creation, Lagos time and pending/approved dark mode');
 }
 try {
-  if (brandOnly) {
+  if (floatingNavOnly) {
+    const nav=page.getByRole('navigation',{name:'Merchant navigation'});
+    const names=['Home','Reservations','Orders','Menu','Services'];
+    await page.emulateMedia({reducedMotion:'reduce'});
+    for(const [width,height] of [[320,750],[390,844],[768,850],[1440,900]]) {
+      await page.setViewportSize({width,height});
+      await load();
+      for(const mode of ['Dark','Light']) {
+        await click('My account');
+        await page.getByRole('button',{name:new RegExp(mode+' mode')}).click();
+        await nav.getByRole('button',{name:'Home',exact:true}).click();
+        assert.equal(await page.locator('.merchant-shell').getAttribute('data-theme'),mode.toLowerCase());
+        assert.deepEqual(await nav.getByRole('button').allTextContents(),names);
+        const geometry=await nav.evaluate(el=>{
+          const box=el.getBoundingClientRect(),style=getComputedStyle(el);
+          return {left:box.left,right:innerWidth-box.right,bottom:innerHeight-box.bottom,
+            direction:style.flexDirection,position:style.position,radius:parseFloat(style.borderTopLeftRadius),
+            shadow:style.boxShadow,overflow:document.documentElement.scrollWidth>innerWidth,
+            targets:[...el.querySelectorAll('button')].map(node=>node.getBoundingClientRect().height)};
+        });
+        assert.equal(geometry.position,'fixed');
+        assert.equal(geometry.overflow,false);
+        assert.ok(geometry.radius>=20 && geometry.shadow!=='none',JSON.stringify(geometry));
+        assert.ok(geometry.targets.every(height=>height>=44),JSON.stringify(geometry));
+        if(width<1100){
+          assert.equal(geometry.direction,'row');
+          assert.ok(geometry.left>=9 && Math.abs(geometry.left-geometry.right)<1 && geometry.bottom>=9,JSON.stringify(geometry));
+        }else{
+          assert.equal(geometry.direction,'column');
+          assert.equal(geometry.left,12);
+        }
+        for(const name of names.slice(1)){
+          const tab=nav.getByRole('button',{name,exact:true});
+          await tab.click();
+          assert.equal(await tab.getAttribute('aria-current'),'page');
+        }
+        const home=nav.getByRole('button',{name:'Home',exact:true});
+        await home.focus();
+        await page.keyboard.press('Enter');
+        assert.equal(await home.getAttribute('aria-current'),'page');
+        if(width===390) await capture('floating-business-nav-'+mode.toLowerCase());
+      }
+    }
+    console.log('PASS floating Business bottom navigation in both themes and unchanged desktop rail');
+  } else if (homeStaleOnly) {
+    count=2;locations=2;
+    await page.clock.install();
+    await load();
+    const ordersTile=page.locator('.overview-metrics button').filter({hasText:'Orders'});
+    const stale=page.getByText('Some dashboard data could not be refreshed. Showing the last verified results.',{exact:true});
+    const forbidden=page.getByText('Your account does not have permission for this operation.',{exact:true}).first();
+    const accountBalance=page.locator('.overview-balances').getByText('₦320,000',{exact:true});
+    const overflow=()=>page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
+    await ordersTile.getByText('2',{exact:true}).waitFor();
+    await accountBalance.waitFor();
+    await wait('Order #ISLAND01');
+    for(const resource of ['overview','finance','orders'])homeFailures.set(resource,503);
+    await page.clock.fastForward(30_000);
+    await stale.waitFor();
+    await ordersTile.getByText('2',{exact:true}).waitFor();
+    await accountBalance.waitFor();
+    await wait('Order #ISLAND01');
+    await page.setViewportSize({width:320,height:850});
+    assert.equal(await overflow(),false,'localized refresh notice should fit narrow Home');
+    await click('Retry dashboard refresh');
+    await stale.waitFor(); // A repeated failure cannot erase the verified snapshot.
+    await wait('Order #ISLAND01');
+    homeFailures.clear();homeRevision=1;
+    await click('Retry dashboard refresh');
+    await ordersTile.getByText('3',{exact:true}).waitFor();
+    await stale.waitFor({state:'detached'});
+
+    // With a permission denial the old value must clear and a later temporary outage must not resurrect it.
+    homeFailures.set('finance',403);
+    await page.clock.fastForward(30_000);
+    await forbidden.waitFor();
+    await accountBalance.waitFor({state:'detached'});
+    homeFailures.set('finance',503);
+    await page.clock.fastForward(30_000);
+    await page.getByText('The service is currently unavailable. No action has been confirmed.',{exact:true}).first().waitFor();
+    assert.equal(await stale.count(),0);
+    homeFailures.clear();
+    await page.clock.fastForward(30_000);
+    await accountBalance.waitFor();
+
+    // A new branch's failed first request cannot inherit old rows.
+    homeFailures.set('/api/v1/businesses/biz0/branches/biz01/orders',503);
+    await click('Select branch');
+    await page.locator('.workspace-row').filter({hasText:'Lekki'}).click();
+    await page.locator('.workspace-location').filter({hasText:'Lekki'}).waitFor();
+    await page.getByText('The service is currently unavailable. No action has been confirmed.',{exact:true}).first().waitFor();
+    assert.equal(await page.getByText('Order #ISLAND01',{exact:true}).count(),0);
+    assert.equal(await stale.count(),0);
+    homeFailures.clear();
+    await page.clock.fastForward(30_000);
+    await wait('Order #LEKKI001');
+
+    // A new business cannot inherit business-wide totals or branch rows from the previous selection.
+    homeFailures.set('/api/v1/businesses/biz1/overview',503);
+    await click('Switch business');
+    await page.locator('.workspace-row').filter({hasText:'Shiro Market'}).click();
+    await page.getByText('The service is currently unavailable. No action has been confirmed.',{exact:true}).first().waitFor();
+    assert.equal(await ordersTile.getByText('3',{exact:true}).count(),0);
+    assert.equal(await page.getByText('Order #LEKKI001',{exact:true}).count(),0);
+    assert.equal(await stale.count(),0);
+    homeFailures.clear();
+    await page.clock.fastForward(30_000);
+    await ordersTile.getByText('71',{exact:true}).waitFor();
+    await wait('Order #MARKET01');
+
+    homeFailures.set('orders',401);
+    await page.clock.fastForward(30_000);
+    await page.getByRole('link',{name:'Sign in',exact:true}).waitFor();
+    assert.equal(await page.locator('.merchant-overview').count(),0,'a lost session must hide all Home snapshots');
+    assert.equal(await stale.count(),0);
+    console.log('PASS Business Home retains verified metrics only across transient same-scope failures, retries and recovers, clears permission-denied or changed scopes, and hides all values on session loss');
+  } else if (homeRefreshOnly) {
+    await page.clock.install();
+    await load();
+    const ordersTile=page.locator('.overview-metrics button').filter({hasText:'Orders'});
+    await ordersTile.getByText('2',{exact:true}).waitFor();
+    homeRevision=1; // Represents a write by a different client after Home has loaded.
+    await page.clock.fastForward(30_000);
+    await ordersTile.getByText('3',{exact:true}).waitFor();
+
+    await page.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    const beforeForeground=homeOverviewReads;
+    homeRevision=2;
+    await page.clock.fastForward(30_000);
+    assert.equal(homeOverviewReads,beforeForeground,'hidden Home does not poll');
+    await page.evaluate(()=>{
+      Reflect.deleteProperty(document,'hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    await ordersTile.getByText('4',{exact:true}).waitFor();
+    assert.equal(homeOverviewReads,beforeForeground+1,'foreground events coalesce');
+
+    await click('Menu');
+    const beforeLeaving=homeOverviewReads;
+    await page.clock.fastForward(30_000);
+    assert.equal(homeOverviewReads,beforeLeaving,'inactive Home does not poll');
+    await click('Home');
+    await ordersTile.getByText('4',{exact:true}).waitFor();
+    console.log('PASS Business Home observes cross-client changes, pauses when hidden or inactive and coalesces foreground refresh');
+  } else if (brandOnly) {
     count=2;
     locations=2;
     await page.emulateMedia({reducedMotion:'reduce'});

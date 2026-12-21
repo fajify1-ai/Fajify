@@ -422,14 +422,26 @@ export class FinancialOperations {
    return {environment,recipient,eligibleMinor:!blocked&&net>0n&&net<=payable?net.toString():'0'};
   });
  }
- async merchantFinance(who:VerifiedIdentity,business:string,limit:number,offset:number){
+ async merchantFinance(who:VerifiedIdentity,business:string,limit:number,offset:number,filters:{kind?:string;search?:string;from?:string;before?:string}={}){
   business=business.toLowerCase();
   return this.commerce.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.commerce.merchant(c,who.subject,business,undefined,true);
    const payable=await this.ledger.balance(c,'merchant_payable:'+business),receivable=await this.ledger.balance(c,'merchant_recoverable:'+business);
-   const payments=(await c.query(`SELECT p.id,p.amount_minor::text,p.status,CASE WHEN t.missed_hold_id IS NULL THEN coalesce(t.penalty_platform,t.commission_minor)::text ELSE '0' END AS commission_minor,CASE WHEN t.missed_hold_id IS NULL THEN coalesce(t.penalty_business,t.merchant_minor)::text ELSE '0' END AS merchant_minor,CASE WHEN t.missed_hold_id IS NOT NULL THEN 'missed_order' ELSE t.resolution END AS resolution,t.eligible_at,
+   const args=[business,limit,offset,filters.kind??null,filters.search?.trim().toLowerCase()||null,filters.from??null,filters.before??null];
+   const payments=(await c.query(`SELECT p.id,p.created_at,p.amount_minor::text,p.status,CASE WHEN t.missed_hold_id IS NULL THEN coalesce(t.penalty_platform,t.commission_minor)::text ELSE '0' END AS commission_minor,CASE WHEN t.missed_hold_id IS NULL THEN coalesce(t.penalty_business,t.merchant_minor)::text ELSE '0' END AS merchant_minor,CASE WHEN t.missed_hold_id IS NOT NULL THEN 'missed_order' ELSE t.resolution END AS resolution,t.eligible_at,
     f.amount_minor::text AS gateway_fee_minor FROM payment_intents p LEFT JOIN payment_terms t ON t.intent_id=p.id LEFT JOIN payment_fees f ON f.intent_id=p.id
-    WHERE p.business_id=$1 ORDER BY p.created_at DESC,p.id DESC LIMIT $2 OFFSET $3`,[business,limit,offset])).rows;
-   const batches=(await c.query('SELECT id,business_id,amount_minor::text,recovered_minor::text,state,created_at FROM settlement_batches WHERE business_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3',[business,limit,offset])).rows.map(b=>this.batchView(b));
+    WHERE p.business_id=$1 AND ($4::text IS NULL OR $4='payments')
+     AND ($5::text IS NULL OR strpos(lower(concat_ws(' ',p.id,p.status,
+      CASE WHEN t.missed_hold_id IS NOT NULL THEN 'missed_order' ELSE t.resolution END,
+      to_char(p.amount_minor::numeric/100,'FM999999999999999990.00'))),$5)>0)
+     AND ($6::timestamptz IS NULL OR p.created_at >= $6)
+     AND ($7::timestamptz IS NULL OR p.created_at < $7)
+    ORDER BY p.created_at DESC,p.id DESC LIMIT $2 OFFSET $3`,args)).rows;
+   const batches=(await c.query(`SELECT id,business_id,amount_minor::text,recovered_minor::text,state,created_at
+    FROM settlement_batches WHERE business_id=$1 AND ($4::text IS NULL OR $4='withdrawals')
+     AND ($5::text IS NULL OR strpos(lower(concat_ws(' ',id,state,to_char(amount_minor::numeric/100,'FM999999999999999990.00'))),$5)>0)
+     AND ($6::timestamptz IS NULL OR created_at >= $6)
+     AND ($7::timestamptz IS NULL OR created_at < $7)
+    ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`,args)).rows.map(b=>this.batchView(b));
    const policy=(await c.query('SELECT * FROM finance_policies WHERE business_id=$1 ORDER BY version DESC LIMIT 1',[business])).rows[0];
    return {payableMinor:payable.toString(),recoveryDebtMinor:(receivable<0n?-receivable:0n).toString(),policy:this.policyView(policy),payments,batches};
   });

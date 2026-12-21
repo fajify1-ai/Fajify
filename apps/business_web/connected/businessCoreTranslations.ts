@@ -336,6 +336,9 @@ const businessCoreTranslations: Record<string, readonly [string, string, string,
   "Connection unavailable": ["Connection no dey", "Ìsopọ̀ kò wà", "Njikọ adịghị", "Ba a samu haɗi ba"],
   "We could not verify this session. Your account has not been changed.": ["We no fit confirm this session. Nothing change for your account.", "A kò lè jẹ́rìí ìpàdé ìwọlé yìí. A kò yí àkọọ́lẹ̀ rẹ padà.", "Anyị enweghị ike ikwenye nnọkọ a. Agbanwebeghị akaụntụ gị.", "Ba mu iya tabbatar da wannan zaman ba. Ba a canja asusunka ba."],
   "Homepage": ["Homepage", "Ojú ìbẹ̀rẹ̀", "Ibe mbido", "Shafin farko"],
+  "Some dashboard data could not be refreshed. Showing the last verified results.": ["Some dashboard data no refresh. Na the last verified results you dey see.", "A kò lè sọ díẹ̀ lára dátà ojú-iṣẹ́ di tuntun. Àbájáde tí a fìdí rẹ̀ múlẹ̀ gbẹ̀yìn ni a ń fihàn.", "Enweghị ike imelite ụfọdụ data dashboard. A na-egosi nsonaazụ ikpeazụ a kwadoro.", "An kasa sabunta wasu bayanan allon aiki. Ana nuna sakamakon ƙarshe da aka tabbatar."],
+  "Retry dashboard refresh": ["Try refresh dashboard again", "Tún gbìyànjú láti sọ ojú-iṣẹ́ di tuntun", "Nwaa imelite dashboard ọzọ", "Sake gwada sabunta allon aiki"],
+  "Sign in to continue.": ["Sign in make you continue.", "Wọlé láti tẹ̀síwájú.", "Banye ka ị gaa n'ihu.", "Shiga don ci gaba."],
 };
 
 export default businessCoreTranslations;

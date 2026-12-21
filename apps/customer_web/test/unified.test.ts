@@ -72,11 +72,17 @@ test('shared security retains merchant navigation and disables delivery controls
 });
 
 
-test('Customer invitation return targets preserve only local validated one-use token routes',async()=>{
- const {customerReturnTo}=await import('../unified/return-to');
- const target='/customer#inviteFriends/'+'ab'.repeat(32);
- assert.equal(customerReturnTo(target),target);
- for(const value of ['https://evil.example','//evil.example','/business/dashboard','/customer#inviteFriends/not-a-token',null,['/customer']])assert.equal(customerReturnTo(value),'/customer#home');
+test('Customer sign-in accepts only allowlisted local invitation, ride and UUID receipt return paths',async()=>{
+ const {customerReceiptLoginPath,customerReceiptPath,customerReturnTo}=await import('../unified/return-to');
+ const invite='/customer#inviteFriends/'+'ab'.repeat(32);
+ const uuid='3a4ff020-f0d8-45ba-beae-1c30fdd4345c';
+ const path=customerReceiptPath(uuid);
+ assert.ok(path);
+ assert.equal(customerReceiptLoginPath(path),'/login?returnTo=%2Freceipts%2F'+uuid);
+ for(const target of [invite,path,'/ride','/customer#home',path.toUpperCase().replace('/RECEIPTS/','/receipts/')])assert.equal(customerReturnTo(target),target);
+ for(const value of ['https://evil.example','//evil.example','/business/dashboard','/customer#inviteFriends/not-a-token',null,['/customer'],
+   '/receipts/invalid',path+'?token=x',path+'#code',path+'/',path+'\n',path+'/more','/receipts/%2F'+uuid,'/receipts/../'+uuid,'//receipts/'+uuid,
+   '%2Freceipts%2F'+uuid,'https://fajify.example'+path,[path]])assert.equal(customerReturnTo(value),'/customer#home');
 });
 
 test('Customer profile keeps its themed shell while loading and uses supplied live activity counts',async()=>{
@@ -157,13 +163,23 @@ test('connected reservation explains unavailable and pending slots without sugge
  assert.match(render({availabilityHasMore:true}),/Load more dates below/);
 });
 
-test('Customer receipt displays Nigerian currency and keeps simulation clear',async()=>{
+test('Customer receipt makes explicit non-live modes clear without assuming legacy live funds',async()=>{
  const {ReceiptDetails}=await import('../connected/Receipt');
- const html=renderToStaticMarkup(React.createElement(ReceiptDetails,{receipt:{id:'fixture-payment',amount_minor:'500000',currency:'NGN',verified_at:'2026-12-21T11:30:00.000Z',filename:'receipt.txt',contentType:'text/plain',content:'RECEIPT\nAmount (minor units): 500000 NGN\nSimulated at: fixture'}}));
- assert.match(html,/₦5,000\.00/);
- assert.match(html,/Simulated payment · No real charge/);
- assert.match(html,/Lagos/);
- assert.doesNotMatch(html,/minor units|500000/);
+ const render=(payment_mode?:'simulated'|'test'|'live',content='FAJIFY PAYMENT RECEIPT\nVerified at: fixture')=>renderToStaticMarkup(
+  React.createElement(ReceiptDetails,{receipt:{id:'fixture-payment',amount_minor:'500000',currency:'NGN',verified_at:'2026-12-21T11:30:00.000Z',
+   filename:'receipt.txt',contentType:'text/plain',content,payment_mode}})
+ );
+ const simulated=render('simulated');
+ assert.match(simulated,/₦5,000\.00/);
+ assert.match(simulated,/Simulated payment · No real charge/);
+ assert.match(simulated,/Lagos/);
+ assert.doesNotMatch(simulated,/minor units|500000|FAJIFY PAYMENT RECEIPT/);
+ assert.match(render('test'),/Test payment · No real charge/);
+ assert.match(render(undefined,'FAJIFY PAYMENT RECEIPT\nSimulated at: fixture'),/Simulated payment · No real charge/);
+ assert.match(render(undefined,'FAJIFY PAYMENT RECEIPT\nTest at: fixture'),/Test payment · No real charge/);
+ assert.match(render(undefined),/Verified payment/);
+ assert.doesNotMatch(render(undefined),/real charge|live|settlement|delivery/i);
+ assert.match(render('live','FAJIFY PAYMENT RECEIPT\nSimulated at: fixture'),/Verified payment/);
 });
 
 test('Customer workspace opens with a branded skeleton and screen-reader status',async()=>{

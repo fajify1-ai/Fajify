@@ -162,6 +162,12 @@ async function run(){
    if(contract.paginated&&!op.parameters?.some(p=>'name' in p&&p.in==='query'&&p.name==='limit'))
     throw new Error('Missing M8 pagination contract: '+contract.path);
   }
+  const device='/api/v1/business/onboarding/account/notifications/device';
+  for(const method of ['get','put'] as const){
+   const operation=doc.paths[device]?.[method];
+   if(!operation?.security?.some(s=>Object.hasOwn(s,'session')))throw new Error('Missing protected Business device contract: '+method);
+   if(method==='put'&&!operation.requestBody)throw new Error('Missing Business device registration body');
+  }
   const snapshot=resolve(__dirname,'../../../packages/api_contracts/openapi.json');
   const previous=JSON.parse(readFileSync(snapshot,'utf8')) as typeof doc;
   const activePathContracts=JSON.stringify(doc.paths);
@@ -184,6 +190,14 @@ async function run(){
      else shape.properties.key.enum=shape.properties.key.enum.filter((key:string)=>key!=='merchant_delivery');
     }
     if(!isDeepStrictEqual(current,old))throw new Error('Legacy order or service fields changed');
+   }else if(name==='OrderTransition'){
+    const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
+    const old=JSON.parse(JSON.stringify(schema));
+    const field='cancellationReason';
+    if(!isDeepStrictEqual(current.properties[field],{type:'string',enum:['item_unavailable','unable_to_fulfil','other']})||
+     current.required.includes(field))throw new Error('Merchant cancellation reason must remain optional');
+    delete current.properties[field];delete old.properties[field];
+    if(!isDeepStrictEqual(current,old))throw new Error('Existing merchant order transition fields changed');
    }else if(name==='M5HoldResponse'){
     const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
     const old=JSON.parse(JSON.stringify(schema));

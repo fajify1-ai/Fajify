@@ -30,7 +30,7 @@ const options = [
     'M3 20v-2a6 5 0 0 1 12 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4q6 3 0 6m0 4q5 0 5 6',
   ],
   ['Gallery', 'Photos & Gallery', 'M3 3h18v18H3zM3 17l6-6 5 5 3-3 4 4M16 7v2'],
-  ['Finance', 'Payouts & Bank', 'M3 6v13h18V7H3q0-3 3-3h12M21 11h-6v4h6'],
+  ['Finance', 'Bank and payout', 'M3 6v13h18V7H3q0-3 3-3h12M21 11h-6v4h6'],
   [
     'Branches',
     'Manage branches',

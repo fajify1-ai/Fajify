@@ -31,9 +31,26 @@ class BetterAuthIdentityService implements IdentityService {
   @override
   Future<BusinessIdentity?> restoreSession() async {
     if (config.problem != null) return null;
-    if (await client.session() == null) return null;
-
-    final identity = await client.identity();
+    late final Map<String, dynamic> identity;
+    try {
+      if (await client.session() == null) return null;
+      final validated = await client.request('/api/v1/auth/me');
+      if (validated == null) {
+        throw const FajiAuthException(
+          'The identity service returned an invalid response.',
+          kind: FajiAuthFailureKind.invalidResponse,
+        );
+      }
+      identity = validated;
+    } on FajiAuthException catch (error) {
+      // The client deletes the matching saved credential on a server 401.
+      // Transient failures are retried without replacing or exposing it.
+      if (error.kind == FajiAuthFailureKind.invalidSession &&
+          error.statusCode == 401) {
+        return null;
+      }
+      rethrow;
+    }
 
     if (identity['accountType'] != 'business') {
       throw const IdentityFailure(
@@ -44,8 +61,9 @@ class BetterAuthIdentityService implements IdentityService {
     try {
       return BusinessIdentity.fromAuthResponse(identity);
     } on FormatException {
-      throw const IdentityFailure(
+      throw const FajiAuthException(
         'The identity service returned an invalid response.',
+        kind: FajiAuthFailureKind.invalidResponse,
       );
     }
   }

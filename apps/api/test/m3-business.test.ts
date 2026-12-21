@@ -16,9 +16,9 @@ function fixture(options:{approved?:boolean;member?:boolean;capacity?:boolean;st
   if(q.includes('FROM resource_memberships'))return {rowCount:options.member===false?0:1,rows:[{role:options.role??'owner'}]};
   if(q.startsWith('SELECT id,availability_id,guests FROM business_reservations')||q.includes('FROM business_orders WHERE business_id=')&&q.includes('request_key='))return {rowCount:0,rows:[]};
   if(q.startsWith('UPDATE business_availability a SET reserved='))return {rowCount:options.capacity===false?0:1,rows:[{id:branch}]};
-  if(q.startsWith('SELECT status FROM business_orders'))return {rowCount:1,rows:[{status:options.state??'placed'}]};
+  if(q.startsWith('SELECT * FROM business_orders WHERE id='))return {rowCount:1,rows:[{status:options.state??'placed'}]};
   if(q.includes('AS payment_confirmed'))return {rowCount:1,rows:[{payment_required:options.paymentRequired??false,payment_confirmed:options.paymentConfirmed??false,pickup_required:options.pickupRequired??false}]};
-  if(q.startsWith('SELECT status,guests'))return {rowCount:1,rows:[{status:options.state??'confirmed',guests:2,availability_id:branch}]};
+  if(q.startsWith('SELECT * FROM business_reservations WHERE id='))return {rowCount:1,rows:[{status:options.state??'confirmed',guests:2,availability_id:branch}]};
   if(q.startsWith('SELECT id,price_minor'))return {rowCount:1,rows:[{id:branch,price_minor:'2500',currency:'NGN'}]};
   if(q.startsWith('INSERT INTO business_orders'))return {rowCount:1,rows:[{id:branch,total_minor:'5000'}]};
   if(q.startsWith('INSERT INTO business_reservations'))return {rowCount:1,rows:[{id:branch}]};
@@ -54,7 +54,7 @@ test('required but unconfirmed payment blocks every order advance before any sta
   const {service,sql}=fixture({state,paymentRequired:true,pickupRequired:true});
   await assert.rejects(()=>service.orderStatus('actor',business,branch,branch,next),{status:409,message:/payment confirmation/});
   const finance=sql.findIndex(q=>q.includes('pg_advisory_xact_lock'));
-  const order=sql.findIndex(q=>q.startsWith('SELECT status FROM business_orders'));
+  const order=sql.findIndex(q=>q.startsWith('SELECT * FROM business_orders WHERE id=')&&q.endsWith('FOR UPDATE'));
   const payment=sql.findIndex(q=>q.includes('AS payment_confirmed'));
   assert.ok(finance>=0&&finance<order&&order<payment);
   assert.ok(!sql.some(q=>q.startsWith('UPDATE business_orders')||q.startsWith('INSERT INTO outbox_events')));

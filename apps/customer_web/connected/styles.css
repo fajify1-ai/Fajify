@@ -204,21 +204,68 @@ html[data-dark=true] .customer-shell {
  .customer-shell :is(.customer-event-detail,.customer-event-actions,.customer-booking-notice) {max-width:680px}
 }
 
-.customer-shell.customer-receipt {
- padding: clamp(12px, 4vw, 36px);
+/* Standalone, authenticated receipt; QR contrast and quiet zone do not follow the theme. */
+.customer-shell.customer-receipt,html[data-dark] .connected.customer-shell.customer-receipt {
+ min-height:100svh;
+ padding:clamp(20px,6vw,72px) clamp(12px,4vw,36px) max(32px,env(safe-area-inset-bottom,0px));
+ background:radial-gradient(ellipse at 50% 0%,var(--customer-tint),transparent 42%),var(--customer-canvas);
+ color:var(--customer-ink);
 }
-.customer-receipt > .connection-state {
- grid-template-columns: minmax(0, 1fr);
- padding: clamp(16px, 4vw, 32px);
+.customer-receipt-paper {
+ display:grid;gap:clamp(16px,3vw,26px);
+ width:min(100%,760px);margin-inline:auto;
+ padding:clamp(16px,4vw,36px);
+ border:1px solid var(--customer-edge);
+ border-top:4px solid var(--customer-fill);
+ border-radius:clamp(18px,3vw,28px);
+ background:var(--customer-surface);
+ box-shadow:var(--customer-shadow);
 }
-.customer-receipt .receipt-content {
- width: 100%;
- padding: 16px;
- border-radius: 12px;
- background: var(--app-canvas);
- text-align: left;
- white-space: pre-wrap;
- overflow-wrap: anywhere;
+.customer-receipt-header {display:grid;justify-items:start;gap:12px}
+.customer-receipt-header svg + span {color:inherit}
+.customer-receipt-body {display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:12px}
+@media(min-width:620px) {
+ .customer-receipt-body {grid-template-columns:minmax(0,1fr) minmax(0,0.66fr)}
+}
+.customer-receipt-details,.customer-receipt-scan {
+ min-width:0;border:1px solid var(--customer-edge);border-radius:18px;
+}
+.customer-receipt-details {padding:clamp(14px,3vw,24px)}
+.customer-receipt-summary {display:grid;gap:8px;justify-items:start}
+.customer-receipt.connected .customer-receipt-total {
+ margin:0;font-size:clamp(28px,6vw,45px);font-weight:800;
+ line-height:1.12;letter-spacing:-.045em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;
+}
+.customer-receipt-badge {
+ border-radius:20px;padding:4px 10px;background:var(--customer-canvas);font-size:.82rem;font-weight:700;
+}
+.customer-receipt-badge[data-no-charge=true] {background:var(--customer-tint)}
+.customer-receipt-details dl {display:grid;gap:14px;border-top:1px dashed var(--customer-edge);padding-top:16px;margin:16px 0 0;font-size:.95rem}
+.customer-receipt-details dt {font-weight:700}
+.customer-receipt-details dd {margin:2px 0 0;overflow-wrap:anywhere;color:var(--customer-secondary)}
+.customer-receipt-reference {font-size:.88rem;font-variant-numeric:tabular-nums}
+.customer-receipt-scan {
+ display:grid;align-content:center;justify-items:center;gap:8px;
+ margin:0;padding:12px;text-align:center;background:var(--customer-canvas);
+}
+.customer-receipt-scan svg {
+ width:160px;height:auto;max-width:100%;display:block;background:#fff;border-radius:4px;
+}
+.customer-receipt-scan figcaption {display:grid;gap:2px;min-width:0;line-height:1.4}
+.customer-receipt-scan figcaption span {font-size:.83rem;color:var(--customer-secondary)}
+.customer-receipt-download,.customer-receipt-back {justify-self:start;min-width:0;max-width:100%}
+.customer-receipt-download,.customer-receipt-back,.customer-receipt-message .faji-outline {text-align:center}
+.customer-receipt-download .faji-primary {background:var(--customer-fill);color:#fff}
+.customer-receipt-back.faji-outline,.customer-receipt-message .faji-outline {
+ background:var(--customer-surface);color:var(--customer-ink);border-color:var(--customer-edge);
+}
+.customer-receipt-message {padding:14px;border:1px solid var(--customer-edge);border-radius:12px}
+.customer-receipt-message .faji-outline {margin-top:8px}
+.customer-receipt-download [role=alert] {text-align:start;margin:8px 0 0}
+.customer-receipt :is(.customer-receipt-message,[role=alert]) {color:var(--customer-ink)}
+.customer-receipt :focus-visible {outline-color:var(--customer-focus)}
+@media(max-width:480px) {
+ .customer-receipt-download,.customer-receipt-back,.customer-receipt-download button {width:100%}
 }
 
 .customer-boot{width:min(100%,70rem);margin:0 auto;display:grid;gap:clamp(16px,4vw,34px)}
@@ -232,12 +279,6 @@ html[data-dark=true] .customer-shell {
 .customer-boot-recovery{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 @media(max-width:767px){.customer-boot-grid{grid-template-columns:1fr}.customer-boot-grid i:nth-child(3){display:none}}
 @media(prefers-reduced-motion:no-preference){.customer-boot-frame{animation:load-breathe 1.6s ease-in-out infinite alternate}}
-.customer-receipt-details{width:100%;min-width:0;text-align:left;padding:clamp(14px,3vw,24px);border:1px solid var(--app-line);border-radius:16px}
-.customer-receipt-total{font-size:clamp(25px,6vw,40px);font-weight:800}
-.customer-receipt-details dl{display:grid;gap:12px;margin:12px 0 0}
-.customer-receipt-details dt{font-weight:700}
-.customer-receipt-details dd{margin:0;overflow-wrap:anywhere}
-
 .customer-section-placeholder{display:grid;gap:10px;width:min(100%,680px);min-width:0;padding:clamp(14px,3vw,22px);margin:0 auto}
 .customer-section-placeholder i{display:block;height:16px;border-radius:8px;background:var(--boot-bar,var(--app-line,#e7e3e3))}
 .customer-section-placeholder i:first-of-type{width:43%}.customer-section-placeholder i:last-of-type{height:64px}
