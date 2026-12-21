@@ -34,7 +34,6 @@ import { QRCodeSVG } from 'qrcode.react';
 import { SignOut } from '@faji/web-auth/form';
 
 type View={name:string;id?:string};
-const illustration='/reference/ec7238b7cf1876f2.jpg';
 export default function CustomerApp({initial='landing'}:{initial?:string}) {
  const [view,setView]=useState<View>(()=>{const parts=window.location.hash.slice(1).split('/');return {name:parts[0]||initial,id:parts[1]};});
  useEffect(()=>{const restore=()=>{const [name,id]=window.location.hash.slice(1).split('/');setView({name:name||initial,id});};window.addEventListener('hashchange',restore);restore();return()=>window.removeEventListener('hashchange',restore);},[initial]);
