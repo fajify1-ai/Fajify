@@ -373,7 +373,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
   return (
     <>
       <p role="note" className={`px-5 py-2 text-center text-xs ${connected ? 'customer-booking-notice' : ''}`} style={connected ? undefined : {background:"#FFF1F0",color:"#902621"}}>{connected ? connected.freeReservation?'Free reservation · No payment required':'Simulated checkout · No real charge' : 'Interactive demo · No payment, order or ride is submitted'}</p>
-    <div data-original-screen={connected?true:undefined} className="min-h-screen max-w-[430px] mx-auto font-[family-name:var(--font-ui)]" style={{ background: bg }}>
+    <div data-original-screen={connected?true:undefined} className={`min-h-screen max-w-[430px] mx-auto font-[family-name:var(--font-ui)] ${connected?'md:max-w-[680px]':''}`} style={{ background: bg }}>
       {/* Header */}
       <div className="flex items-center sticky top-0 z-10 px-5 pt-14 pb-4" style={{ background: surface, borderBottom: `1px solid ${border}` }}>
         <button aria-label="Go back" onClick={goBack}
@@ -561,7 +561,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
           </div>
         </div>
 
-        {connected ? <section className="mx-5 mt-4 rounded-[18px] p-4" style={{background:surface,border:`1px solid ${border}`}}><h2>Fajify Ride</h2><p>On hold</p></section> : <>
+        {connected ? null : <>
         {/* ── TRANSPORTATION ─────────────────────────────────────── */}
 
         {/* Prompt banner */}
@@ -999,7 +999,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
       </div>
 
       {/* Book CTA */}
-      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] px-5 pb-8 pt-4"
+      <div className={`fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] px-5 pt-4 ${connected?'z-20 pb-[max(16px,env(safe-area-inset-bottom))] md:max-w-[680px]':'pb-8'}`}
         style={{ background: surface, borderTop: `1px solid ${border}` }}>
         {!connected && !payMethod && (
           <p className="text-center text-[11px] font-semibold mb-2" style={{ color: muted }}>

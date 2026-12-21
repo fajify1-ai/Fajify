@@ -220,3 +220,20 @@ html[data-dark=true] .customer-shell {
  white-space: pre-wrap;
  overflow-wrap: anywhere;
 }
+
+.customer-boot{width:min(100%,70rem);margin:0 auto;display:grid;gap:clamp(16px,4vw,34px)}
+.customer-boot-brand{font-size:1.65rem;line-height:1;font-weight:900;letter-spacing:-.055em;color:var(--app-ink,#1a1a1a)}
+.customer-boot-frame,.customer-boot-heading,.customer-boot-grid{display:grid;gap:clamp(12px,2vw,20px);min-width:0}
+.customer-boot-heading i,.customer-boot-grid i{display:block;background:var(--boot-bar,var(--app-line,#e7e3e3));border-radius:16px}
+.customer-boot-heading i:first-child{width:min(56%,320px);height:26px}
+.customer-boot-heading i:last-child{width:min(100%,430px);height:48px}
+.customer-boot-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.customer-boot-grid i{min-height:clamp(108px,20vh,200px)}
+.customer-boot-recovery{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+@media(max-width:767px){.customer-boot-grid{grid-template-columns:1fr}.customer-boot-grid i:nth-child(3){display:none}}
+@media(prefers-reduced-motion:no-preference){.customer-boot-frame{animation:load-breathe 1.6s ease-in-out infinite alternate}}
+.customer-receipt-details{width:100%;min-width:0;text-align:left;padding:clamp(14px,3vw,24px);border:1px solid var(--app-line);border-radius:16px}
+.customer-receipt-total{font-size:clamp(25px,6vw,40px);font-weight:800}
+.customer-receipt-details dl{display:grid;gap:12px;margin:12px 0 0}
+.customer-receipt-details dt{font-weight:700}
+.customer-receipt-details dd{margin:0;overflow-wrap:anywhere}

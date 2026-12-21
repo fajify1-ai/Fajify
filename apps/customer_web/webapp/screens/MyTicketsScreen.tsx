@@ -180,7 +180,7 @@ export default function MyTicketsScreen({ navigate, liveItems, status, paginatio
         <div className="sticky top-0 z-10 mx-auto flex max-w-5xl items-center justify-between px-5 pt-12 pb-4 md:px-10 md:pt-8" style={{ background: bg }}>
           <button onClick={() => setViewTicket(null)} className="flex items-center gap-2 text-[14px] font-semibold" style={{ color: ink }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
-            My Tickets
+            {liveItems?'Bookings & orders':'My Tickets'}
           </button>
           <span className="text-[12px] font-bold px-3 py-1 rounded-full" style={{ background: statusStyle[t.status]?.bg, color: statusStyle[t.status]?.text }}>{t.status}</span>
         </div>
@@ -207,16 +207,16 @@ export default function MyTicketsScreen({ navigate, liveItems, status, paginatio
             {/* Details */}
             <div className="p-5 grid grid-cols-2 gap-4">
               {[
-                ['Event', t.name],
+                [t.type==='food'?'Order':'Booking', t.name],
                 ['Date & Time', t.date],
-                ['Venue', t.venue],
+                ...(t.venue?[['Venue', t.venue]]:[]),
                 ['Amount', t.price],
                 ['Ref', 'reference' in t ? t.reference : `FJ-${t.id.toUpperCase()}-2025`],
-                ['Type', t.type?.toUpperCase() ?? 'BOOKING'],
+                ['Type', t.type==='food'?'Food order':t.type?.replace(/_/g,' ') ?? 'Booking'],
               ].map(([label, val]) => (
                 <div key={label}>
                   <p className="text-[10px] font-bold uppercase tracking-wider mb-0.5" style={{ color: muted }}>{label}</p>
-                  <p className="text-[13px] font-bold leading-snug break-all" style={{ color: ink }}>{val}</p>
+                  <p className="text-[13px] font-bold leading-snug [overflow-wrap:anywhere]" style={{ color: ink }}>{val}</p>
                 </div>
               ))}
             </div>
@@ -412,7 +412,7 @@ export default function MyTicketsScreen({ navigate, liveItems, status, paginatio
           const isOrder = ticket.type === 'food'
           return (
             <div key={ticket.id} className="rounded-[18px] overflow-hidden flex min-h-[116px]" style={{ background: surface, border: `1px solid ${border}` }}>
-              {ticket.image ? <img src={ticket.image} alt={ticket.name} className="w-[96px] shrink-0 object-cover md:w-[180px]"/> : <div className="w-[96px] shrink-0 grid place-items-center md:w-[180px]" aria-hidden="true">🎟️</div>}
+              {ticket.image ? <img src={ticket.image} alt={ticket.name} className="w-[96px] shrink-0 object-cover md:w-[180px]"/> : <div className="w-[clamp(52px,22vw,96px)] shrink-0 grid place-items-center md:w-[180px]" aria-hidden="true">{isOrder?'🛍️':'🎟️'}</div>}
               <div className="p-3 flex-1 min-w-0 md:p-5">
                 <div className="flex justify-between items-start mb-1 gap-2">
                   <p className="text-[14px] font-bold leading-tight flex-1 truncate md:text-[17px]" style={{ color: ink }}>{ticket.name}</p>
@@ -420,9 +420,9 @@ export default function MyTicketsScreen({ navigate, liveItems, status, paginatio
                     {ticket.status}
                   </span>
                 </div>
-                <p className="text-[11px] truncate" style={{ color: muted }}>{ticket.venue}</p>
+                <p className="text-[11px] break-words" style={{ color: muted }}>{ticket.venue}</p>
                 <p className="text-[11px]" style={{ color: muted }}>{ticket.date}</p>
-                <div className="flex justify-between items-center mt-2">
+                <div className="flex flex-wrap justify-between items-center gap-2 mt-2">
                   <span className="text-[13px] font-black" style={{ color: liveItems ? '#C82924' : RED }}>{ticket.price}</span>
                   {isOrder ? (
                     <button onClick={() => {if(liveItems)setViewTicket(ticket as HistoryCard);else setViewOrder(ticket as typeof tickets.Orders[0]);}}
@@ -446,7 +446,7 @@ export default function MyTicketsScreen({ navigate, liveItems, status, paginatio
         {allTickets.length === 0 && (
           <div className="py-16 text-center">
             <p className="text-[32px] mb-3">🎟️</p>
-            <p className="text-[15px] font-bold" style={{ color: ink }}>No {tab} tickets</p>
+            <p className="text-[15px] font-bold" style={{ color: ink }}>{tab==='Orders'?'No orders yet':`No ${tab.toLowerCase()} bookings or tickets`}</p>
             <p className="text-[13px] mt-1" style={{ color: muted }}>Your bookings and orders will appear here</p>
           </div>
         )}

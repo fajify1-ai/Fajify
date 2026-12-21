@@ -9,10 +9,12 @@ export default function OrderPickup({
   id,
   status,
   total,
+  onStatus,
 }: {
   total:string;
   id: string;
   status: string;
+  onStatus?: (id:string,status:string)=>void;
 }) {
   const [delivery,setDelivery]=useState(false);
   const [state, setState] = useState(status);
@@ -31,6 +33,7 @@ export default function OrderPickup({
         );
         if (live) {
           setState(order.status);
+          onStatus?.(id,order.status);
           setError((previous)=>previous.startsWith('Could not refresh')?'':previous);
         }
       } catch {
@@ -43,7 +46,7 @@ export default function OrderPickup({
       live = false;
       clearInterval(timer);
     };
-  }, [id, state]);
+  }, [id, state, onStatus]);
   useEffect(() => {
     if (!proof) return;
     const timer = setTimeout(
