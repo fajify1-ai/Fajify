@@ -42,7 +42,7 @@ Color _orderActionTextColor(OrderStage stage) =>
 
 String nextAction(OrderStage stage) => switch (stage) {
   OrderStage.fresh => 'Accept',
-  OrderStage.accepted => 'Start preparation',
+  OrderStage.accepted => 'Start preparing',
   OrderStage.preparing => 'Mark Ready',
   OrderStage.ready => 'Complete',
   OrderStage.completed => 'Completed',
@@ -237,7 +237,15 @@ class _OrderEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final normalized = filter.toLowerCase();
+    final message = switch (filter) {
+      'New' => 'No new orders.',
+      'Preparing' => 'No preparing orders.',
+      'Ready' => 'No ready orders.',
+      'Completed' => 'No completed orders.',
+      'Accepted' => 'No accepted orders.',
+      'Cancelled' => 'No cancelled orders.',
+      _ => 'No active orders.',
+    };
     return Panel(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
       child: Column(
@@ -245,7 +253,7 @@ class _OrderEmptyState extends StatelessWidget {
           Icon(Icons.receipt_long_outlined, color: context.businessTokens.mutedText, size: 28),
           const SizedBox(height: 8),
           Text(
-            context.businessText('No $normalized orders'),
+            context.businessText(message),
             textAlign: TextAlign.center,
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
           ),
@@ -421,7 +429,7 @@ class OrderCard extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 5),
                       child: Text(
-                      '${context.businessText('Completed')} ✓',
+                      context.businessText('Completed ✓'),
                         style: TextStyle(
                         color: context.businessTokens.success,
                           fontSize: 11,
@@ -943,7 +951,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
         ],
         const SizedBox(height: 8),
         Text(
-          _financialDisclosure(),
+          context.businessText(_financialDisclosure()),
           style: TextStyle(color: context.businessTokens.mutedText, fontSize: 10, height: 1.3),
         ),
         if (order.stage != OrderStage.completed &&
@@ -964,7 +972,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
       return 'DEMO · Sample totals only; not a settlement balance. No live order or payment was changed.';
     }
     return widget.controller.canManageBusiness
-        ? 'View payment shares in Earnings.'
+        ? 'View payment shares in Bank and payout.'
         : '';
   }
 
@@ -1046,7 +1054,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                     borderRadius: BorderRadius.circular(13),
                   ),
                 ),
-                child: Text(context.businessText('Cancel Order')),
+                child: Text(context.businessText('Cancel order')),
               ),
             ),
             const SizedBox(width: 8),
@@ -1062,7 +1070,7 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
                     borderRadius: BorderRadius.circular(13),
                   ),
                 ),
-              child: Text(context.businessText(widget.order.needsProof ? _proofLabel(widget.order) : _sheetActionLabel(widget.order.stage))),
+              child: Text(context.businessText(widget.order.needsProof ? _proofLabel(widget.order) : nextAction(widget.order.stage))),
               ),
             ),
           ],
@@ -1070,15 +1078,6 @@ class _OrderDetailsPanelState extends State<_OrderDetailsPanel> {
       ),
     );
   }
-
-  String _sheetActionLabel(OrderStage stage) => switch (stage) {
-    OrderStage.fresh => 'Accept Order',
-    OrderStage.accepted => 'Start Preparation',
-    OrderStage.preparing => 'Mark Ready',
-    OrderStage.ready => 'Complete Order',
-    OrderStage.completed => 'Completed',
-    OrderStage.cancelled => 'Cancelled',
-  };
 
   Widget _orderActions(bool liveApi) {
     final stage = widget.order.stage;

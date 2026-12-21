@@ -182,7 +182,7 @@ void main() {
     tester,
   ) async {
     final c = await merchant(tester, route: '/menu');
-    expect(find.text('6 Menu'), findsOneWidget);
+    expect(find.text('6 Menu items'), findsOneWidget);
     expect(find.byType(MenuThumbnail), findsNWidgets(6));
     expect(find.byType(Image), findsNWidgets(6));
     expect(find.text('₦22,000'), findsOneWidget);
@@ -218,8 +218,8 @@ void main() {
 
     expect(c.data.menu.length, 7);
     expect(c.data.menu.last.name, 'Soup');
-    expect(find.text('7 Menu'), findsOneWidget);
-    expect(find.text('Add Menu'), findsOneWidget);
+    expect(find.text('7 Menu items'), findsOneWidget);
+    expect(find.text('Add Menu Item'), findsOneWidget);
   });
 
   testWidgets('Add Menu sheet remains scrollable on compact screens', (

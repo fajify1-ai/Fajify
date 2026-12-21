@@ -200,6 +200,8 @@ void main() {
     expect(profile.dy, closeTo(verification.dy, 1));
     expect(profile.dx, lessThan(verification.dx));
     expect(tester.getTopLeft(_option(_options[2])).dy, greaterThan(profile.dy));
+    expect(find.descendant(of: _option(_options[6]),
+      matching: find.text('Bank and payout')), findsOneWidget);
     final payout = tester.widget<ListTile>(_option(_options[6]));
     expect(payout.enabled, isFalse);
     expect(payout.onTap, isNull);

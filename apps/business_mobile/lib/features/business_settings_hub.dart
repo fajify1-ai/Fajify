@@ -69,7 +69,7 @@ class BusinessSettingsHub extends StatelessWidget {
           '/profile?section=venue-gallery', enabled: hasBranch),
       if (canManage)
         _SettingsOption(Icons.account_balance_wallet_outlined,
-          'Payouts & Bank', '/earnings?from=business-settings', enabled: c.canTransact),
+          'Bank and payout', '/earnings?from=business-settings', enabled: c.canTransact),
       const _SettingsOption(Icons.account_tree_outlined,
         'Manage branches', '/operations?section=branches'),
     ];

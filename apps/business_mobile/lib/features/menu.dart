@@ -113,7 +113,7 @@ class MenuPage extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                context.businessText('Manage availability and pricing'),
+                context.businessText('Manage menu items and pricing'),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 18),
@@ -123,7 +123,8 @@ class MenuPage extends StatelessWidget {
                     child: Semantics(
                       header: true,
                       child: Text(
-                          '${controller.data.menu.length} ${context.businessText('Menu')}',
+                          context.businessText('{count} Menu items').replaceAll(
+                            '{count}', '${controller.data.menu.length}'),
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
@@ -144,7 +145,7 @@ class MenuPage extends StatelessWidget {
                         ),
                         icon: const Icon(Icons.add, size: 17),
                           label: Text(
-                            context.businessText('Add Menu'),
+                            context.businessText('Add Menu Item'),
                             style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -410,7 +411,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
                 _sheetHeader(context),
                 const SizedBox(height: 4),
                 Text(
-                  context.businessText('Add Menu'),
+                  context.businessText('Add Menu Item'),
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     color: Theme.of(context).colorScheme.onSurface,
                     fontWeight: FontWeight.w700,
@@ -1006,10 +1007,10 @@ class _MenuFormPageState extends State<MenuFormPage> {
       title: widget.id == null
           ? (widget.controller.isSample
                 ? 'Add sample item'
-                : 'Add catalogue item')
+                : 'Add Menu Item')
           : (widget.controller.isSample
                 ? 'Edit sample item'
-                : 'Edit catalogue item'),
+                : 'Edit Menu Item'),
       subtitle: widget.controller.isSample
           ? 'Local demo preview · changes reset when you log out'
           : widget.controller.businessName,
@@ -1040,7 +1041,7 @@ class _MenuFormPageState extends State<MenuFormPage> {
                 controller: name,
                 maxLength: 80,
                 textInputAction: TextInputAction.next,
-                decoration: InputDecoration(labelText: context.businessText('Item name')),
+                decoration: InputDecoration(labelText: context.businessText('Name')),
                 validator: (v) =>
                     v == null || v.trim().isEmpty ? context.businessText('Enter an item name') : null,
               ),
@@ -1048,7 +1049,7 @@ class _MenuFormPageState extends State<MenuFormPage> {
               TextFormField(
                 controller: price,
                 decoration: InputDecoration(
-                  labelText: context.businessText('Price in {currency}').replaceAll('{currency}', original?.currency ?? 'NGN'),
+                  labelText: context.businessText('Price ({currency})').replaceAll('{currency}', original?.currency ?? 'NGN'),
                   hintText: '7000.00',
                 ),
                 keyboardType: const TextInputType.numberWithOptions(
@@ -1065,7 +1066,7 @@ class _MenuFormPageState extends State<MenuFormPage> {
                 decoration: InputDecoration(
                   labelText: widget.controller.isSample
                       ? 'Category'
-                      : context.businessText('Catalogue type'),
+                      : context.businessText('Type'),
                 ),
                 items:
                     (widget.controller.isSample
@@ -1084,7 +1085,7 @@ class _MenuFormPageState extends State<MenuFormPage> {
                       }),
               ),
               SwitchListTile(
-                title: Text(context.businessText('Available')),
+                title: Text(context.businessText('Available to customers')),
                 value: available,
                 subtitle: widget.controller.canTransact
                     ? null
@@ -1129,7 +1130,7 @@ class _MenuFormPageState extends State<MenuFormPage> {
                       ? 'Saving…'
                       : widget.controller.isSample
                       ? 'Save sample item'
-                      : 'Save catalogue item'),
+                      : 'Save Item'),
                 ),
               ),
               TextButton(

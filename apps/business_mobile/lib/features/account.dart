@@ -323,12 +323,12 @@ class EarningsPage extends StatelessWidget {
       ? MerchantEarnings(key: ValueKey(controller.businessId), controller: controller)
       : controller.state == LoadState.empty
       ? PageBody(
-          title: 'Earnings',
+          title: 'Bank and payout',
           subtitle: 'Sample financial overview',
           children: [emptyState('No sample financial activity.')],
         )
       : PageBody(
-          title: 'Earnings',
+          title: 'Bank and payout',
           subtitle: 'Sample financial overview · NGN',
           children: [
             const Panel(

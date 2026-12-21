@@ -336,7 +336,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                 style: theme.textTheme.titleSmall,
               ),
               subtitle: Text(
-                context.businessText('Guest details, food orders and actions'),
+                context.businessText('Guest details and actions'),
                 style: theme.textTheme.bodySmall,
               ),
               initiallyExpanded: expanded,
@@ -345,7 +345,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                   ? [
                       Padding(
                         padding: EdgeInsets.all(tokens.spacing18),
-                        child: Text(context.businessText('No reservations on this date.')),
+                        child: Text(context.businessText('No reservations for this date.')),
                       ),
                     ]
                   : selected
@@ -387,7 +387,7 @@ class _ReservationsPageState extends State<ReservationsPage> {
                 : (c.isSample ? 'All sample reservations' : 'All reservations'),
             style: theme.textTheme.titleSmall,
           ),
-          if (filtered.isEmpty) emptyState(context.businessText('No reservations match this view.')),
+          if (filtered.isEmpty) emptyState(context.businessText('No reservations in this view.')),
           ...filtered.map((r) => ReservationTile(reservation: r)),
         ],
       ],
@@ -567,7 +567,7 @@ class _SelectedDayCapacity extends StatelessWidget {
         if (showNoAvailability) ...[
           SizedBox(height: tokens.spacing10),
           Text(
-            context.businessText('No availability slots are configured for this date.'),
+            context.businessText('No seatings scheduled for this date.'),
             style: theme.textTheme.bodySmall,
           ),
         ],
@@ -673,7 +673,7 @@ class ReservationDetailPage extends StatelessWidget {
                 final yes = await showDialog<bool>(
                   context: context,
                   builder: (dialog) => AlertDialog(
-                      title: Text(context.businessText('Record Missed Order?')),
+                      title: Text(context.businessText('Mark Missed Order?')),
                       content: Text(context.businessText('Confirm that {name} did not attend this seating.').replaceAll('{name}', r.displayName)),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.businessText('Back'))),
@@ -688,7 +688,7 @@ class ReservationDetailPage extends StatelessWidget {
                 final saved = await controller.setReservationStatus(id, 'missed_order');
                 if (context.mounted) feedback(context, saved);
               },
-                child: Text(context.businessText('Record Missed Order')),
+                child: Text(context.businessText('Mark Missed Order')),
             ),
           if (r.status == 'confirmed' && !r.endedAt(DateTime.now()))
             FilledButton.icon(
@@ -702,7 +702,7 @@ class ReservationDetailPage extends StatelessWidget {
                       if (context.mounted) feedback(context, ok);
                     },
               icon: const Icon(Icons.how_to_reg_outlined),
-              label: Text(context.businessText('Check in guest')),
+              label: Text(context.businessText('Check in')),
             ),
           if (r.status == 'checked_in')
             FilledButton.icon(
@@ -716,7 +716,7 @@ class ReservationDetailPage extends StatelessWidget {
                       if (context.mounted) feedback(context, ok);
                     },
               icon: const Icon(Icons.check_circle_outline),
-              label: Text(context.businessText('Complete reservation')),
+              label: Text(context.businessText('Mark done')),
             ),
               if (r.status == 'confirmed' && (!r.paid || r.canCancelWithSimulatedRefund) && !r.endedAt(DateTime.now()))
             TextButton.icon(
@@ -753,7 +753,7 @@ class ReservationDetailPage extends StatelessWidget {
                       );
                       if (context.mounted) feedback(context, ok);
                     },
-              label: Text(context.businessText('Cancel reservation')),
+              label: Text(context.businessText('Cancel')),
             ),
         ],
     ];
@@ -1104,9 +1104,9 @@ class _ReservationPaymentPanel extends StatelessWidget {
     final theme = Theme.of(context);
     final tokens = context.businessTokens;
     final paymentLabel = switch (r.status) {
-      'missed_order' => 'Payment held pending rescheduling or cancellation',
+      'missed_order' => 'Payment held · Awaiting customer decision',
       'cancelled' => payment == null
-          ? 'Cancelled · Check refund status in Earnings'
+          ? 'Cancelled · Check refund status in Bank and payout'
           : 'Cancelled',
       _ => 'Payment confirmed',
     };

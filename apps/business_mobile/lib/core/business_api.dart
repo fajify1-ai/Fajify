@@ -232,12 +232,15 @@ class MerchantBranch {
 }
 
 class MerchantFunds {
-  const MerchantFunds(this.eligible, this.simulated, this.payments, this.payouts, {this.policy, this.hasMore = false, this.payable, this.recoveryDebt, this.canSimulateWithdrawal = false});
+  const MerchantFunds(this.eligible, this.simulated, this.payments, this.payouts, {this.policy, this.hasMore = false, this.payable, this.recoveryDebt, this.canSimulateWithdrawal = false,
+    this.settlementEnvironment, this.recipientConfigured});
   final Map<String, dynamic>? policy;
   final bool hasMore;
   final int eligible;
   final bool simulated;
   final bool canSimulateWithdrawal;
+  final String? settlementEnvironment;
+  final bool? recipientConfigured;
   final int? payable;
   final int? recoveryDebt;
   final List<Map<String, dynamic>> payments;
@@ -1420,6 +1423,8 @@ class BusinessApiRepository implements services.BusinessRepository {
       payments.take(20).toList(),
       payouts.take(20).toList(),
       canSimulateWithdrawal: summary['environment'] == 'simulated' && summary['recipient'] == true,
+      settlementEnvironment: summary['environment'] is String ? summary['environment'] as String : null,
+      recipientConfigured: summary['recipient'] is bool ? summary['recipient'] as bool : null,
       payable: int.tryParse('${finance['payableMinor']}'),
       recoveryDebt: int.tryParse('${finance['recoveryDebtMinor']}'),
       hasMore: payments.length > 20 || payouts.length > 20,

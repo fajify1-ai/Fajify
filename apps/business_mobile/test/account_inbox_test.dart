@@ -142,7 +142,7 @@ void main() {
     }
     for (final code in ['pcm', 'yo', 'ig', 'ha']) {
       for (final message in ['Order cancelled', 'Discard changes?', 'Today’s capacity',
-          'Select a category', 'No active orders', 'No upcoming bookings.']) {
+           'Select a category', 'No active orders.', 'No upcoming bookings for this branch.']) {
         expect(BusinessLanguage.translate(code, message), isNot(message));
       }
     }

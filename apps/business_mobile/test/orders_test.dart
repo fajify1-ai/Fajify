@@ -65,7 +65,7 @@ void main() {
     await tester.tap(find.text('Accepted 1'));
     await tester.pumpAndSettle();
     expect(find.text('Accepted sample order'), findsOneWidget);
-    expect(find.text('Start preparation'), findsOneWidget);
+    expect(find.text('Start preparing'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Cancelled 1'));
     await tester.tap(find.text('Cancelled 1'));
@@ -95,8 +95,14 @@ void main() {
         findsOneWidget,
       );
       expect(find.byTooltip('Close order details'), findsOneWidget);
-      expect(find.text('Accept Order'), findsOneWidget);
-      expect(find.text('Cancel Order'), findsOneWidget);
+      expect(find.descendant(
+        of: find.byKey(const ValueKey('order-details-action-area')),
+        matching: find.text('Accept'),
+      ), findsOneWidget);
+      expect(find.descendant(
+        of: find.byKey(const ValueKey('order-details-action-area')),
+        matching: find.text('Cancel order'),
+      ), findsOneWidget);
       expect(
         find.byKey(const ValueKey('order-progress-panel')),
         findsOneWidget,
@@ -235,7 +241,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Accept Order'), findsOneWidget);
+    expect(find.descendant(
+        of: find.byKey(const ValueKey('order-details-action-area')),
+        matching: find.text('Accept'),
+      ), findsOneWidget);
     expect(
       find.byKey(const ValueKey('order-details-action-area')),
       findsOneWidget,
@@ -255,7 +264,7 @@ void main() {
     await loading;
     await tester.pumpAndSettle();
 
-    expect(find.text('No active orders'), findsOneWidget);
+    expect(find.text('No active orders.'), findsOneWidget);
     expect(
       find.text('Orders matching this status will appear here.'),
       findsOneWidget,

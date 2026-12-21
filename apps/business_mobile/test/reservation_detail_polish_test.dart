@@ -95,12 +95,12 @@ void main() {
       expect(find.text('1 guests'), findsNothing);
       expect(find.text('Payment confirmed'), findsOneWidget);
       expect(find.text('₦5,000'), findsOneWidget);
-      final checkIn = find.text('Check in guest');
+      final checkIn = find.text('Check in');
       await tester.ensureVisible(checkIn);
       await tester.tap(checkIn);
       await tester.pumpAndSettle();
       expect(controller.edits, [(reservation.id, 'checked_in', false)]);
-      final cancel = find.text('Cancel reservation');
+      final cancel = find.widgetWithText(TextButton, 'Cancel');
       await tester.ensureVisible(cancel);
       await tester.tap(cancel);
       await tester.pumpAndSettle();

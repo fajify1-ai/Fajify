@@ -141,7 +141,7 @@ class DashboardPage extends StatelessWidget {
                   Expanded(
                     child: Text(
                       context.businessText(live
-                          ? 'TODAY’S REVENUE'
+                          ? 'Today’s revenue'
                           : 'TODAY’S SAMPLE REVENUE'),
                       style: TextStyle(color: mutedColor, fontSize: 12),
                     ),
@@ -347,7 +347,9 @@ class DashboardPage extends StatelessWidget {
                 const SizedBox(height: 8),
               SizedBox(width: double.infinity, child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 12, children: [
                 Text('${(booked * 100 / seats).round()}% ${context.businessText('booked')}', style: Theme.of(context).textTheme.bodySmall),
-                Text('${(seats - booked).clamp(0, seats)} ${context.businessText('seats available')}', style: Theme.of(context).textTheme.labelMedium),
+                Text(context.businessText('{count} places available').replaceAll(
+                    '{count}', '${(seats - booked).clamp(0, seats)}'),
+                  style: Theme.of(context).textTheme.labelMedium),
               ])),
                 ] else
               Text(context.businessText('No seatings scheduled today.')),
@@ -410,7 +412,7 @@ class DashboardPage extends StatelessWidget {
                 width: (constraints.maxWidth - 12) / 2,
                 child: Panel(
                   child: _Metric(
-                    'RESERVATIONS',
+                    live ? 'Reservations' : 'RESERVATIONS',
                     live ? (metrics?.reservations.toString() ?? '—') : '$handled',
                     detail: live
                         ? context.businessText('Across all branches')
@@ -422,7 +424,7 @@ class DashboardPage extends StatelessWidget {
                 width: (constraints.maxWidth - 12) / 2,
                 child: Panel(
                   child: _Metric(
-                    'ORDERS',
+                    live ? 'Orders' : 'ORDERS',
                     live ? (metrics?.orders.toString() ?? '—') : '$completed',
                     detail: live
                         ? context.businessText('Across all branches')
@@ -454,7 +456,8 @@ class DashboardPage extends StatelessWidget {
                 leading: const _TaskIcon(Icons.schedule, Color(0xFFF59E0B)),
                 title: Text(live ? '$pending ${context.businessText('upcoming bookings')}' :
                     '$pending bookings awaiting confirmation'),
-                subtitle: Text(context.businessText('Review your upcoming guests')),
+                subtitle: Text(context.businessText(live
+                    ? 'Review guest arrivals and check-ins' : 'Review your upcoming guests')),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.go('/reservations?pending=true'),
               ),
@@ -519,7 +522,7 @@ class DashboardPage extends StatelessWidget {
             ),
           ],
         ),
-        if (live && hasBranch && upcoming.isEmpty) emptyState('No upcoming bookings.'),
+        if (live && hasBranch && upcoming.isEmpty) emptyState('No upcoming bookings for this branch.'),
         ...upcoming.take(3)
             .map((r) => ReservationTile(reservation: r)),
       ],

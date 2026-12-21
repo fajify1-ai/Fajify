@@ -124,8 +124,8 @@ void main() {
     expect(find.text('₦6,750'), findsNothing);
     expect(fixture.counts, 1);
     expect(fixture.settlementReads, 0);
-    expect(find.descendant(of: _card('RESERVATIONS'), matching: find.text('2')), findsOneWidget);
-    expect(find.descendant(of: _card('ORDERS'), matching: find.text('6')), findsOneWidget);
+    expect(find.descendant(of: _card('Reservations'), matching: find.text('2')), findsOneWidget);
+    expect(find.descendant(of: _card('Orders'), matching: find.text('6')), findsOneWidget);
     expect(find.text('Across all branches'), findsNWidgets(2));
     expect(find.text('Selected branch'), findsOneWidget);
     expect(find.text('0 upcoming bookings'), findsOneWidget);
@@ -148,8 +148,8 @@ void main() {
     expect(find.text('Daily collections unavailable'), findsWidgets);
     expect(find.text('₦25,000'), findsNothing);
     expect(find.text('₦6,750'), findsNothing);
-    expect(find.descendant(of: _card('RESERVATIONS'), matching: find.text('2')), findsOneWidget);
-    expect(find.descendant(of: _card('ORDERS'), matching: find.text('6')), findsOneWidget);
+    expect(find.descendant(of: _card('Reservations'), matching: find.text('2')), findsOneWidget);
+    expect(find.descendant(of: _card('Orders'), matching: find.text('6')), findsOneWidget);
     final retry = find.widgetWithText(TextButton, 'Retry');
     await tester.ensureVisible(retry);
     fixture.fail = false;
@@ -191,8 +191,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('₦0'), findsOneWidget);
     expect(find.text('Daily collections unavailable'), findsWidgets);
-    expect(find.descendant(of: _card('ORDERS'), matching: find.text('—')), findsOneWidget);
-    expect(find.descendant(of: _card('RESERVATIONS'), matching: find.text('—')), findsOneWidget);
+    expect(find.descendant(of: _card('Orders'), matching: find.text('—')), findsOneWidget);
+    expect(find.descendant(of: _card('Reservations'), matching: find.text('—')), findsOneWidget);
     expect(fixture.settlementReads, 0);
 
     fixture.payable = 'not-money';

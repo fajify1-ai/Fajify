@@ -863,7 +863,7 @@ void main() {
       );
       expect(find.text('Avery Guest'), findsOneWidget);
       expect(find.text('private-subject'), findsNothing);
-      final cancelBooking = find.text('Cancel reservation');
+      final cancelBooking = find.widgetWithText(TextButton, 'Cancel');
       await tester.ensureVisible(cancelBooking);
       await tester.tap(cancelBooking);
       await tester.pumpAndSettle();
