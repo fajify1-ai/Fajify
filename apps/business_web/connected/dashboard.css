@@ -64,7 +64,12 @@
 .dashboard-home .merchant-overview .overview-list-row .booking-date small {font-size:9px;color:inherit;text-transform:uppercase;margin:0}
 .dashboard-home .overview-order-status {text-transform:capitalize}
 @media(max-width:767px){
- .merchant-shell.merchant-home[data-theme] .content .merchant-nav {width:100%;bottom:0;left:0;transform:none;border-radius:0;border-width:1px 0 0;padding:6px 10px calc(6px + env(safe-area-inset-bottom));background:var(--surface);box-shadow:none}
+ .merchant-shell.merchant-home[data-theme] .content .merchant-nav {
+   --nav-gutter:max(10px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
+   left:50%;right:auto;bottom:calc(10px + env(safe-area-inset-bottom,0px));
+   width:min(calc(100% - 2 * var(--nav-gutter)),580px);transform:translateX(-50%);
+   border:1px solid var(--line);border-radius:24px;padding:6px;
+ }
  .merchant-shell .content .merchant-nav button {font-size:10px;min-height:54px;padding:4px 0;align-content:center}
  .content .merchant-nav svg {width:21px;height:21px}
 }

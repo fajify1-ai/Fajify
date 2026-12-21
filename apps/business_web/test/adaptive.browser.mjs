@@ -12,6 +12,7 @@ let count = 1,
 const names = ['Shiro Lagos', 'Shiro Market', 'Shiro Beauty'];
 const statuses = ['approved', 'approved', 'pending'];
 const homeRefreshOnly=process.env.WEB_HOME_REFRESH_ONLY==='1';
+const floatingNavOnly=process.env.WEB_FLOATING_NAV_ONLY==='1';
 let homeRevision=0, homeOverviewReads=0;
 const localizationOnly=process.env.WEB_LOCALIZATION_ONLY==='1';
 const brandOnly=localizationOnly||process.env.WEB_BRAND_ONLY==='1';
@@ -115,7 +116,7 @@ const api = createServer(async (req, res) => {
     {id:'qa-preparing-order',status:'accepted',payment_state:'simulated_paid',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Accepted paid order',quantity:1,unit_price_minor:'750000'}]},
   ];
   if(brandOnly&&req.method==='PATCH'&&/\/orders\/[^/]+\/status$/.test(path)){orderStatusWrites++;body={status:'accepted'};}
-  if (brandOnly&&path.endsWith('/services')) body={name:names[i],paused:[],requested:[],merchant_delivery:false,listings:{}};
+  if ((brandOnly||floatingNavOnly)&&path.endsWith('/services')) body={name:names[i],paused:[],requested:[],merchant_delivery:false,listings:{},bookings:0,orders:0,tickets:0,packages:0,rides:0,extras:0};
   if (path.endsWith('/finance'))
     body = {
       payableMinor: '32000000',
@@ -334,7 +335,51 @@ async function reservationPublishing() {
   console.log('PASS reservation publishing, typed catalogue creation, Lagos time and pending/approved dark mode');
 }
 try {
-  if (homeRefreshOnly) {
+  if (floatingNavOnly) {
+    const nav=page.getByRole('navigation',{name:'Merchant navigation'});
+    const names=['Home','Reservations','Orders','Menu','Services'];
+    await page.emulateMedia({reducedMotion:'reduce'});
+    for(const [width,height] of [[320,750],[390,844],[768,850],[1440,900]]) {
+      await page.setViewportSize({width,height});
+      await load();
+      for(const mode of ['Dark','Light']) {
+        await click('My account');
+        await page.getByRole('button',{name:new RegExp(mode+' mode')}).click();
+        await nav.getByRole('button',{name:'Home',exact:true}).click();
+        assert.equal(await page.locator('.merchant-shell').getAttribute('data-theme'),mode.toLowerCase());
+        assert.deepEqual(await nav.getByRole('button').allTextContents(),names);
+        const geometry=await nav.evaluate(el=>{
+          const box=el.getBoundingClientRect(),style=getComputedStyle(el);
+          return {left:box.left,right:innerWidth-box.right,bottom:innerHeight-box.bottom,
+            direction:style.flexDirection,position:style.position,radius:parseFloat(style.borderTopLeftRadius),
+            shadow:style.boxShadow,overflow:document.documentElement.scrollWidth>innerWidth,
+            targets:[...el.querySelectorAll('button')].map(node=>node.getBoundingClientRect().height)};
+        });
+        assert.equal(geometry.position,'fixed');
+        assert.equal(geometry.overflow,false);
+        assert.ok(geometry.radius>=20 && geometry.shadow!=='none',JSON.stringify(geometry));
+        assert.ok(geometry.targets.every(height=>height>=44),JSON.stringify(geometry));
+        if(width<1100){
+          assert.equal(geometry.direction,'row');
+          assert.ok(geometry.left>=9 && Math.abs(geometry.left-geometry.right)<1 && geometry.bottom>=9,JSON.stringify(geometry));
+        }else{
+          assert.equal(geometry.direction,'column');
+          assert.equal(geometry.left,12);
+        }
+        for(const name of names.slice(1)){
+          const tab=nav.getByRole('button',{name,exact:true});
+          await tab.click();
+          assert.equal(await tab.getAttribute('aria-current'),'page');
+        }
+        const home=nav.getByRole('button',{name:'Home',exact:true});
+        await home.focus();
+        await page.keyboard.press('Enter');
+        assert.equal(await home.getAttribute('aria-current'),'page');
+        if(width===390) await capture('floating-business-nav-'+mode.toLowerCase());
+      }
+    }
+    console.log('PASS floating Business bottom navigation in both themes and unchanged desktop rail');
+  } else if (homeRefreshOnly) {
     await page.clock.install();
     await load();
     const ordersTile=page.locator('.overview-metrics button').filter({hasText:'Orders'});
