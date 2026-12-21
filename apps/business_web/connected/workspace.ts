@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { platform, PlatformError } from '@faji/web-ui/client';
 import type { Identity, MerchantRow } from '@faji/web-ui/types';
 
@@ -42,7 +42,13 @@ export function save(key: string, value: string) {
 // Scope data synchronously. A previous response must never render under a new URL.
 export function useScoped<T>(path: string | null, version = 0) {
   const [revision, setRevision] = useState(0);
+  const pending = useRef(false);
   const reload = useCallback(() => setRevision((n) => n + 1), []);
+  const refreshIfIdle = useCallback(() => {
+    if (!path || pending.current) return;
+    pending.current = true;
+    reload();
+  }, [path, reload]);
   const [result, set] = useState<{
     path: string;
     data: T | null;
@@ -50,6 +56,7 @@ export function useScoped<T>(path: string | null, version = 0) {
   }>();
   useEffect(() => {
     let live = true;
+    pending.current = !!path;
     if (path)
       platform<T>(path)
         .then((data) => {
@@ -57,10 +64,12 @@ export function useScoped<T>(path: string | null, version = 0) {
         })
         .catch((error) => {
           if (live) set({ path, data: null, error: error.message });
-        });
+        })
+        .finally(() => { if (live) pending.current = false; });
     else set(undefined);
     return () => {
       live = false;
+      pending.current = false;
     };
   }, [path, revision, version]);
   const current = result?.path === path ? result : null;
@@ -69,6 +78,7 @@ export function useScoped<T>(path: string | null, version = 0) {
     error: current?.error ?? '',
     loading: !!path && !current,
     reload,
+    refreshIfIdle,
   };
 }
 

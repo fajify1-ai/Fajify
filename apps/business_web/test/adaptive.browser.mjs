@@ -11,6 +11,8 @@ let count = 1,
   role = 'owner';
 const names = ['Shiro Lagos', 'Shiro Market', 'Shiro Beauty'];
 const statuses = ['approved', 'approved', 'pending'];
+const homeRefreshOnly=process.env.WEB_HOME_REFRESH_ONLY==='1';
+let homeRevision=0, homeOverviewReads=0;
 const localizationOnly=process.env.WEB_LOCALIZATION_ONLY==='1';
 const brandOnly=localizationOnly||process.env.WEB_BRAND_ONLY==='1';
 let orderStatusWrites=0;
@@ -91,10 +93,11 @@ const api = createServer(async (req, res) => {
     archived = true;
     body = {id:'fixture-menu',active:false,published:false};
   }
-  if (path.endsWith('/overview'))
+  if (path.endsWith('/overview')) {
+    homeOverviewReads++;
     body = {
       branches: locations,
-      orders: 2,
+      orders: 2+homeRevision,
       reservations: 3,
       catalogue_items: 4,
       fulfilled_order_total_minor: '14000000',
@@ -102,6 +105,7 @@ const api = createServer(async (req, res) => {
       review_count: 27,
       customer_rating: 4.8,
     };
+    }
   if(brandOnly&&path.endsWith('/orders'))body=[
     {id:'qa-pending-order',status:'placed',payment_state:'pending',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Payment pending test order',quantity:1,unit_price_minor:'750000'}]},
     {id:'qa-paid-order',status:'placed',payment_state:'simulated_paid',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Paid test order',quantity:1,unit_price_minor:'750000'}]},
@@ -330,7 +334,39 @@ async function reservationPublishing() {
   console.log('PASS reservation publishing, typed catalogue creation, Lagos time and pending/approved dark mode');
 }
 try {
-  if (brandOnly) {
+  if (homeRefreshOnly) {
+    await page.clock.install();
+    await load();
+    const ordersTile=page.locator('.overview-metrics button').filter({hasText:'Orders'});
+    await ordersTile.getByText('2',{exact:true}).waitFor();
+    homeRevision=1; // Represents a write by a different client after Home has loaded.
+    await page.clock.fastForward(30_000);
+    await ordersTile.getByText('3',{exact:true}).waitFor();
+
+    await page.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    const beforeForeground=homeOverviewReads;
+    homeRevision=2;
+    await page.clock.fastForward(30_000);
+    assert.equal(homeOverviewReads,beforeForeground,'hidden Home does not poll');
+    await page.evaluate(()=>{
+      Reflect.deleteProperty(document,'hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    await ordersTile.getByText('4',{exact:true}).waitFor();
+    assert.equal(homeOverviewReads,beforeForeground+1,'foreground events coalesce');
+
+    await click('Menu');
+    const beforeLeaving=homeOverviewReads;
+    await page.clock.fastForward(30_000);
+    assert.equal(homeOverviewReads,beforeLeaving,'inactive Home does not poll');
+    await click('Home');
+    await ordersTile.getByText('4',{exact:true}).waitFor();
+    console.log('PASS Business Home observes cross-client changes, pauses when hidden or inactive and coalesces foreground refresh');
+  } else if (brandOnly) {
     count=2;
     locations=2;
     await page.emulateMedia({reducedMotion:'reduce'});

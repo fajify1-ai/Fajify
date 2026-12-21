@@ -1,6 +1,7 @@
 "use client";
 import { useBusinessLanguage } from './businessLanguage';
 import {save,useWorkspace,useScoped} from './workspace';
+import {subscribeHomeRefresh} from './homeRefresh';
 import {SignOut} from '@faji/web-auth/form';
 import GuestScanner from './GuestScanner';
 import {Staff} from './Staff';
@@ -15,7 +16,7 @@ import "./business-brand.css";
 import {VenueSettings} from './VenueSettings';
 import {OpeningHours} from './OpeningHours';
 import {Payouts,type Finance} from './Payouts';
-import {useEffect,useState} from 'react';
+import {useCallback,useEffect,useState} from 'react';
 import {platform,useResource} from '@faji/web-ui/client';
 import {BusinessPageLoading,BusinessState as State} from './BusinessLoading';
 import type {BusinessOverview,Identity,MerchantRow} from '@faji/web-ui/types';
@@ -112,7 +113,19 @@ const { tr, locale } = useBusinessLanguage();
  const closeRegistration=()=>{replaceDashboardLocation(tab);setRegister(false);setCorrection(null);};
  const [requestError,setRequestError]=useState('');
  useEffect(()=>{setRequestError('');},[register,correction]);
- const chooseTab=(value:Tab)=>{replaceDashboardLocation(value);setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Reservations')catalogue.reload();if(value==='Reservations')slots.reload();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'){overview.reload();finance.reload();slots.reload();reservations.reload();orders.reload();}};
+ const {refreshIfIdle:refreshOverview}=overview,{refreshIfIdle:refreshFinance}=finance,
+  {refreshIfIdle:refreshSlots}=slots,{refreshIfIdle:refreshReservations}=reservations,{refreshIfIdle:refreshOrders}=orders;
+ const refreshHome=useCallback(()=>{
+  refreshOverview();refreshFinance();refreshSlots();refreshReservations();refreshOrders();
+ },[refreshOverview,refreshFinance,refreshSlots,refreshReservations,refreshOrders]);
+ useEffect(()=>{
+  if(!ready||!routeReady||tab!=='Home'||!businessId||register)return;
+  return subscribeHomeRefresh(refreshHome,window,document,(tick,delay)=>{
+   const timer=window.setInterval(tick,delay);
+   return ()=>window.clearInterval(timer);
+  });
+ },[ready,routeReady,tab,businessId,register,refreshHome]);
+ const chooseTab=(value:Tab)=>{replaceDashboardLocation(value);setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Reservations')catalogue.reload();if(value==='Reservations')slots.reload();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home')refreshHome();};
  const reviewNotification=(row:BusinessNotice)=>{
   if(row.businessId&&!memberships.some(value=>value.resourceId===row.businessId)){chooseTab('Business Management');return;}
   if(row.businessId){setBusinessId(row.businessId);setBranchId('');}
