@@ -4,6 +4,8 @@ import BottomNav from '../components/BottomNav'
 import { IconGlyph, type IconName } from '../components/Icons'
 import { useDarkMode } from '../store/darkMode'
 
+import {useCustomerLanguage} from '../store/customerLanguage';
+
 export type OfferCard={id?:string;pct:string;title:string;desc:string;code?:string;expiry:string;gradient:string[];icon:string};
 type Props = { navigate: NavigateFn; livePromos?:OfferCard[]; status?:ReactNode; pagination?:ReactNode }
 
@@ -15,6 +17,7 @@ const promos:OfferCard[] = [
 ]
 
 export default function OffersScreen({ navigate: _navigate, livePromos, status, pagination }: Props) {
+  const {tr}=useCustomerLanguage();
   const [copied, setCopied] = useState<string | null>(null)
   const { dark } = useDarkMode()
 
@@ -40,12 +43,12 @@ export default function OffersScreen({ navigate: _navigate, livePromos, status, 
   return (
     <div data-original-screen={livePromos!==undefined?true:undefined} className="min-h-screen w-full pb-24 md:pl-24" style={{ background: bg, fontFamily: "'Montserrat:Regular', sans-serif" }}>
       <div className="flex items-center gap-3 px-5 pb-4 pt-14 md:px-10 md:pt-8 lg:px-16" style={{ background: surface, borderBottom: `1px solid ${border}` }}>
-        <button aria-label="Back to profile" onClick={() => _navigate({ name: 'profile' })} className="grid h-10 w-10 place-items-center rounded-full border" style={{ borderColor: border }}>
+        <button aria-label={tr('Back to profile')} onClick={() => _navigate({ name: 'profile' })} className="grid h-10 w-10 place-items-center rounded-full border" style={{ borderColor: border }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="2.2"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
         <div>
-          <h1 style={{ margin: '0 0 4px', fontSize: 24, fontWeight: 700, color: ink }}>Offers & Promos</h1>
-          <p style={{ margin: 0, fontSize: 13, color: muted }}>Exclusive deals for unforgettable experiences</p>
+          <h1 style={{ margin: '0 0 4px', fontSize: 24, fontWeight: 700, color: ink }}>{tr('Offers & Promos')}</h1>
+          <p style={{ margin: 0, fontSize: 13, color: muted }}>{tr('Exclusive deals for unforgettable experiences')}</p>
         </div>
       </div>
 
@@ -63,10 +66,10 @@ export default function OffersScreen({ navigate: _navigate, livePromos, status, 
             <div style={{ padding: '14px 18px 16px' }}>
               <p style={{ margin: '0 0 14px', fontSize: 13, color: muted, lineHeight: 1.55 }}>{promo.desc}</p>
               <div style={{ display: 'flex', alignItems: 'center', padding: '10px 14px', borderRadius: 10, background: codeBg, border: `1.5px dashed ${codeBorder}`, justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 15, fontWeight: 800, color: ink, letterSpacing: '0.08em' }}>{promo.code??'Venue terms apply'}</span>
+                <span style={{ fontSize: 15, fontWeight: 800, color: ink, letterSpacing: '0.08em' }}>{promo.code??tr('Venue terms apply')}</span>
                 <button disabled={!promo.code} onClick={() => promo.code&&copyCode(promo.code)}
                   style={{ background: 'none', border: 'none', cursor: 'pointer', color: livePromos ? '#C82924' : '#FA3F38', fontSize: 12, fontWeight: 700 }}>
-                  {promo.code ? copied === promo.code ? '✓ Copied!' : 'Copy' : 'No automatic discount'}
+                  {promo.code ? copied === promo.code ? tr('✓ Copied!') : tr('Copy') : tr('No automatic discount')}
                 </button>
               </div>
               <p style={{ margin: '8px 0 0', fontSize: 11, color: muted }}>{promo.expiry}</p>

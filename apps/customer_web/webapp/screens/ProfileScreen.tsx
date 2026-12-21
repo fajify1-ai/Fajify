@@ -1,6 +1,7 @@
 import type { NavigateFn } from '../App'
 import BottomNav from '../components/BottomNav'
 import { IconArrowRight, IconEdit, IconGlyph, type IconName } from '../components/Icons'
+import { useCustomerLanguage } from '../store/customerLanguage'
 import { useDarkMode } from '../store/darkMode'
 
 type ActivityCounts = {
@@ -45,6 +46,7 @@ const activityItems = [
 
 export default function ProfileScreen({ navigate, onLogout, logoutError, onRetry, loading = false, error, profile, activity }: Props) {
   const { dark } = useDarkMode()
+  const { locale, tr } = useCustomerLanguage()
 
   const surface = dark ? '#1C1C1C' : '#FFFFFF'
   const bg = dark ? '#0F0F0F' : '#F8F8F8'
@@ -63,7 +65,7 @@ export default function ProfileScreen({ navigate, onLogout, logoutError, onRetry
           <div className="flex items-center gap-4 py-1 md:gap-5">
             <div
               role="img"
-              aria-label={loading ? 'Loading profile' : `${name || 'Fajify'} profile`}
+              aria-label={loading ? tr('Loading profile') : tr('{name} profile', { name: name || 'Fajify' })}
               className="grid h-[58px] w-[58px] shrink-0 place-items-center rounded-full text-xl font-black text-white md:h-[68px] md:w-[68px] md:text-2xl"
               style={{ background: 'linear-gradient(135deg, #FA3F38, #C82924)', boxShadow: '0 8px 24px rgba(250,63,56,.2)' }}
             >
@@ -75,21 +77,21 @@ export default function ProfileScreen({ navigate, onLogout, logoutError, onRetry
                   <span className="h-6 w-48 max-w-full animate-pulse rounded bg-neutral-300/50 dark:bg-neutral-600/50" />
                   <span className="h-3 w-56 max-w-full animate-pulse rounded bg-neutral-300/40 dark:bg-neutral-600/40" />
                   <span className="h-5 w-24 animate-pulse rounded-full bg-neutral-300/40 dark:bg-neutral-600/40" />
-                  <span className="sr-only">Loading your profile…</span>
+                  <span className="sr-only">{tr('Loading your profile…')}</span>
                 </div>
               ) : (
                 <>
-                  <h1 className="truncate text-[22px] font-black tracking-[-0.03em] md:text-[26px]" style={{ color: ink }}>{name || 'Fajify account'}</h1>
-                  <p className="mt-1 truncate text-[13px]" style={{ color: muted }}>{profile?.email || 'Email unavailable'}</p>
+                  <h1 className="truncate text-[22px] font-black tracking-[-0.03em] md:text-[26px]" style={{ color: ink }}>{name || tr('Fajify account')}</h1>
+                  <p className="mt-1 truncate text-[13px]" style={{ color: muted }}>{profile?.email || tr('Email unavailable')}</p>
                   <span className="mt-2 inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold text-white" style={{ background: RED }}>
-                    Fajify Member
+                    {tr('Fajify Member')}
                   </span>
                 </>
               )}
             </div>
             {!loading && !error && (
               <button
-                aria-label="Edit profile"
+                aria-label={tr('Edit profile')}
                 onClick={() => navigate({ name: 'settings' })}
                 className="grid h-11 w-11 shrink-0 place-items-center rounded-full border"
                 style={{ background: surface, borderColor: border }}
@@ -101,22 +103,22 @@ export default function ProfileScreen({ navigate, onLogout, logoutError, onRetry
 
           {!loading && error ? (
             <div className="mt-5 rounded-2xl border p-4" role="alert" style={{ background: surface, borderColor: border, color: ink }}>
-              <p className="m-0 text-sm">{error}</p>
+              <p className="m-0 text-sm">{tr(error)}</p>
               <div className="mt-3 flex flex-wrap gap-3">
-                {onRetry && <button className="faji-outline" onClick={onRetry}>Try again</button>}
-                <a className="faji-outline" href="/login">Sign in</a>
+                {onRetry && <button className="faji-outline" onClick={onRetry}>{tr('Try again')}</button>}
+                <a className="faji-outline" href="/login">{tr('Sign in')}</a>
               </div>
             </div>
           ) : (
-            <div className="mt-5 grid grid-cols-3 overflow-hidden rounded-[14px] border" aria-label="Account activity" aria-busy={activity?.loading || undefined} style={{ background: surface, borderColor: border }}>
+            <div className="mt-5 grid grid-cols-3 overflow-hidden rounded-[14px] border" aria-label={tr('Account activity')} aria-busy={activity?.loading || undefined} style={{ background: surface, borderColor: border }}>
               {activityItems.map(({ key, moreKey, label }, index) => {
                 const count = activity?.[key]
                 const hasMore = activity?.[moreKey]
-                const value = activity?.loading ? '…' : count == null ? '—' : `${count}${hasMore ? '+' : ''}`
+                const value = activity?.loading ? '…' : count == null ? '—' : `${new Intl.NumberFormat(locale).format(count)}${hasMore ? '+' : ''}`
                 return (
                   <div key={key} className="px-2 py-2 text-center md:py-2.5" style={{ borderRight: index < activityItems.length - 1 ? `1px solid ${divider}` : 'none' }}>
                     <p className="m-0 text-lg font-black leading-6 md:text-xl" style={{ color: RED }}>{value}</p>
-                    <p className="mb-0 mt-0.5 text-[10px] md:text-xs" style={{ color: muted }}>{label}</p>
+                    <p className="mb-0 mt-0.5 text-[10px] md:text-xs" style={{ color: muted }}>{tr(label)}</p>
                   </div>
                 )
               })}
@@ -124,15 +126,15 @@ export default function ProfileScreen({ navigate, onLogout, logoutError, onRetry
           )}
           {activity?.error && !loading && !error && (
             <div className="mt-3 flex flex-wrap items-center gap-3 text-xs" role="status" style={{ color: muted }}>
-              <span>Some activity counts could not be loaded.</span>
-              {onRetry && <button className="faji-outline" onClick={onRetry}>Retry counts</button>}
+              <span>{tr('Some activity counts could not be loaded.')}</span>
+              {onRetry && <button className="faji-outline" onClick={onRetry}>{tr('Retry counts')}</button>}
             </div>
           )}
         </div>
       </header>
 
       <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-5 px-5 py-5 pb-28 md:px-10 lg:px-12">
-        <p className="m-0 text-[11px] font-bold uppercase tracking-[0.15em]" style={{ color: muted }}>Account and activity</p>
+        <p className="m-0 text-[11px] font-bold uppercase tracking-[0.15em]" style={{ color: muted }}>{tr('Account and activity')}</p>
         <div className="overflow-hidden rounded-[20px] border" style={{ background: surface, borderColor: border }}>
           {menuItems.map((item, index) => (
             <button
@@ -149,7 +151,7 @@ export default function ProfileScreen({ navigate, onLogout, logoutError, onRetry
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px]" style={{ background: iconBg }}>
                 <IconGlyph name={item.icon as IconName} size={20} color={RED} />
               </div>
-              <span className="flex-1 text-[14px] font-semibold" style={{ color: ink }}>{item.label}</span>
+              <span className="flex-1 text-[14px] font-semibold" style={{ color: ink }}>{tr(item.label)}</span>
               <IconArrowRight size={16} color={muted} />
             </button>
           ))}
@@ -160,10 +162,10 @@ export default function ProfileScreen({ navigate, onLogout, logoutError, onRetry
             <div className="flex h-9 w-9 items-center justify-center rounded-[12px]" style={{ background: dark ? '#321918' : '#FFF1F0' }}>
               <IconGlyph name="logout" size={20} color={RED} />
             </div>
-            <span className="text-[14px] font-bold" style={{ color: RED }}>Log Out</span>
+            <span className="text-[14px] font-bold" style={{ color: RED }}>{tr('Log Out')}</span>
           </button>
         </div>
-        {logoutError && <p className="m-0 text-sm" role="alert" style={{ color: RED }}>{logoutError}</p>}
+        {logoutError && <p className="m-0 text-sm" role="alert" style={{ color: RED }}>{tr(logoutError)}</p>}
       </main>
 
       <BottomNav active="profile" navigate={navigate} />

@@ -6,9 +6,11 @@ export type Coordinates={latitude:number;longitude:number};
 export type MapPin=Coordinates&{id:string;name:string};
 const mapKey=process.env.NEXT_PUBLIC_FAJI_GOOGLE_MAPS_KEY;
 export const isCoordinate=(point:Coordinates|null|undefined):point is Coordinates=>!!point&&Number.isFinite(point.latitude)&&Math.abs(point.latitude)<=90&&Number.isFinite(point.longitude)&&Math.abs(point.longitude)<=180;
-export type MapProps={pins:MapPin[];fallbackText?:string;center?:Coordinates|null;focus?:Coordinates|null;onPick?:(point:Coordinates)=>void;onSelect?:(id:string)=>void};
+export const untranslatedLocationCopy = (copy:string)=>copy;
+export type MapProps={translate?:(copy:string)=>string;pins:MapPin[];fallbackText?:string;center?:Coordinates|null;focus?:Coordinates|null;onPick?:(point:Coordinates)=>void;onSelect?:(id:string)=>void};
 
 export function LocationMap(props:MapProps){
+ const tr=props.translate??untranslatedLocationCopy;
  const [Renderer,setRenderer]=useState<ComponentType<MapProps&{apiKey:string}>|null>(null);
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState('');
@@ -29,10 +31,10 @@ export function LocationMap(props:MapProps){
   finally{setLoading(false);}
  }
  return <div className="location-map-controls">
-  <button type="button" className="faji-outline" disabled={loading} onClick={()=>void open()}>{loading?'Checking map availability…':'Open interactive map'}</button>
-  {!props.onPick&&isCoordinate(pin)&&<a className="pin-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(pin.latitude+','+pin.longitude)} target="_blank" rel="noopener noreferrer">View pin in Google Maps ↗</a>}
+  <button type="button" className="faji-outline" disabled={loading} onClick={()=>void open()}>{tr(loading?'Checking map availability…':'Open interactive map')}</button>
+  {!props.onPick&&isCoordinate(pin)&&<a className="pin-link" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(pin.latitude+','+pin.longitude)} target="_blank" rel="noopener noreferrer">{tr("View pin in Google Maps ↗")}</a>}
   {error&&<p className="location-map-error" role="status">
-   {error}{props.fallbackText&&' '+props.fallbackText}
+   {tr(error)}{props.fallbackText&&' '+props.fallbackText}
   </p>}
  </div>;
 }
@@ -41,7 +43,7 @@ export type BusinessPlace=Coordinates&{address:string;city:string;area:string};
 type Lookup=(input:{query:string}|Coordinates)=>Promise<BusinessPlace[]>;
 const validPlace=(place:BusinessPlace)=>isCoordinate(place)&&Boolean(place.address?.trim()&&place.city?.trim()&&place.area?.trim());
 
-export function LocationPicker({value,address,onConfirm,lookup,onPending}:{value:Coordinates|null;address?:string;onConfirm:(place:BusinessPlace)=>void;lookup:Lookup;onPending?:(pending:boolean)=>void}){
+export function LocationPicker({value,address,onConfirm,lookup,onPending,translate:tr=untranslatedLocationCopy}:{translate?:(copy:string)=>string;value:Coordinates|null;address?:string;onConfirm:(place:BusinessPlace)=>void;lookup:Lookup;onPending?:(pending:boolean)=>void}){
  const [query,setQuery]=useState('');
  const [suggestions,setSuggestions]=useState<BusinessPlace[]>([]);
  const [message,setMessage]=useState('');
@@ -101,35 +103,35 @@ export function LocationPicker({value,address,onConfirm,lookup,onPending}:{value
  }
 
  const pin=picked??value;
- return <section className="premises-picker premises-card" aria-label="Select business location">
+ return <section className="premises-picker premises-card" aria-label={tr("Select business location")}>
   <div className="premises-intro">
-   <h3>Are you at your business location?</h3>
-   <p>Use your device location if you’re there. Otherwise, search for the venue or place a pin on the map.</p>
+   <h3>{tr("Are you at your business location?")}</h3>
+   <p>{tr("Use your device location if you’re there. Otherwise, search for the venue or place a pin on the map.")}</p>
   </div>
   <div className="pin-tools">
-   <button type="button" className="faji-primary" disabled={busy} onClick={locate}>Use my current location</button>
-   <LocationMap pins={pin?[{...pin,id:'premises',name:'Business entrance'}]:[]} center={pin} focus={focus} onPick={point=>void resolve(point,++request.current)} fallbackText="Search for a business or use your current location."/>
+   <button type="button" className="faji-primary" disabled={busy} onClick={locate}>{tr("Use my current location")}</button>
+   <LocationMap translate={tr} pins={pin?[{...pin,id:'premises',name:tr('Business entrance')}]:[]} center={pin} focus={focus} onPick={point=>void resolve(point,++request.current)} fallbackText={tr("Search for a business or use your current location.")}/>
   </div>
   <div className="address-lookup">
-   <label>Find my business<input type="search" placeholder="Business name, address or landmark" disabled={busy} value={query} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();if(!busy&&query.trim().length>=3)void search();}}} onChange={event=>{setQuery(event.target.value);setSuggestions([]);setMessage('');}} maxLength={160}/></label>
-   <button type="button" className="faji-outline" disabled={busy||query.trim().length<3} onClick={()=>void search()}>Search</button>
-   {suggestions.length>0&&<ul aria-label="Address results">{suggestions.map(item=><li key={item.address+item.latitude+item.longitude}>
+   <label>{tr("Find my business")}<input type="search" placeholder={tr("Business name, address or landmark")} disabled={busy} value={query} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();if(!busy&&query.trim().length>=3)void search();}}} onChange={event=>{setQuery(event.target.value);setSuggestions([]);setMessage('');}} maxLength={160}/></label>
+   <button type="button" className="faji-outline" disabled={busy||query.trim().length<3} onClick={()=>void search()}>{tr("Search")}</button>
+   {suggestions.length>0&&<ul aria-label={tr("Address results")}>{suggestions.map(item=><li key={item.address+item.latitude+item.longitude}>
     <button type="button" className="faji-outline" onClick={()=>select(item)}>{item.address}</button>
    </li>)}</ul>}
   </div>
   {(resolved||(!picked&&value&&address))&&<div className="premises-address">
-   <strong>{resolved?'Selected address':'Confirmed address'}</strong>
+   <strong>{tr(resolved?'Selected address':'Confirmed address')}</strong>
    <p>{resolved?.address??address}</p>
   </div>}
-  {message&&<p role="status">{message}</p>}
-  {picked&&!resolved&&!busy&&<button type="button" className="faji-outline" onClick={()=>void resolve(picked,++request.current)}>Retry address lookup</button>}
+  {message&&<p role="status">{tr(message)}</p>}
+  {picked&&!resolved&&!busy&&<button type="button" className="faji-outline" onClick={()=>void resolve(picked,++request.current)}>{tr("Retry address lookup")}</button>}
   {picked&&value&&<button type="button" className="faji-outline" onClick={()=>{
    request.current++;setBusy(false);setPicked(null);setResolved(null);
    setSuggestions([]);setFocus(value);setMessage('');onPending?.(false);
-  }}>Keep confirmed location</button>}
+  }}>{tr("Keep confirmed location")}</button>}
   {resolved&&<button type="button" className="faji-primary" disabled={busy} onClick={()=>{
    onConfirm(resolved);setPicked(null);setResolved(null);onPending?.(false);
    setMessage('Business location confirmed.');
-  }}>Confirm business location</button>}
+  }}>{tr("Confirm business location")}</button>}
  </section>;
 }

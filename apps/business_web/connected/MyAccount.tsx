@@ -3,18 +3,19 @@ import { authClient } from '@faji/web-auth/client';
 import { SignOut } from '@faji/web-auth/form';
 
 export function PersonalProfile() {
+  const { tr } = useBusinessLanguage();
   const { data, isPending, error } = authClient.useSession();
   return (
     <section className="workspace-list">
       {isPending ? (
-        'Loading…'
+        tr('Loading…')
       ) : error || !data ? (
-        'Profile unavailable'
+        tr('Profile unavailable')
       ) : (
         <article>
-          <p>Name</p>
+          <p>{tr("Name")}</p>
           {data.user.name}
-          <p>Email</p>
+          <p>{tr("Email")}</p>
           {data.user.email}
         </article>
       )}
@@ -104,7 +105,7 @@ export function MyAccount({
         </select>
       </label>
       <div className="account-exit">
-        <SignOut signInHref={unified ? '/business/login' : '/login'} />
+        <SignOut signInHref={unified ? '/business/login' : '/login'} translate={tr} />
       </div>
     </section>
   );

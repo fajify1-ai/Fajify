@@ -31,10 +31,6 @@ const dateKey = (date: string | Date) => {
     .map((type) => parts.find((p) => p.type === type)?.value)
     .join('-');
 };
-const format = (date: string, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat('en-NG', { timeZone: zone, ...options }).format(
-    new Date(date),
-  );
 const statuses = [
   'All',
   'pending',
@@ -63,8 +59,10 @@ export default function ReservationsView({
   onCheckIn: () => void;
   canManage?:boolean;
 }) {
-  const { tr } = useBusinessLanguage();
+  const { tr, locale } = useBusinessLanguage();
+  const format=(date:string,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(locale,{timeZone:zone,...options}).format(new Date(date));
   const today = dateKey(new Date());
+  const weekdays=Array.from({length:7},(_,i)=>new Date(Date.UTC(2026,0,4+i,12)));
   const [selected, setSelected] = useState(today),
     [month, setMonth] = useState(today.slice(0, 7)),
     [view, setView] = useState<'calendar' | 'all'>('calendar'),
@@ -135,7 +133,7 @@ export default function ReservationsView({
     const slot = slotFor(row),
       item = catalogue.find((item) => item.id === slot?.catalogue_id),
       status = row.status ?? 'unknown',
-      name = row.guest_name?.trim() || 'Guest reservation';
+      name = row.guest_name?.trim() || tr('Guest reservation');
     const ended=!!slot?.ends_at&&Date.parse(slot.ends_at)<=Date.now();
     const late=!!slot?.starts_at&&Date.parse(slot.starts_at)<(row.checked_in_at?Date.parse(row.checked_in_at):Date.now());
     return (
@@ -146,11 +144,11 @@ export default function ReservationsView({
           </span>
           <div>
             <h3>{name}</h3>
-            <p>{item?.name ?? 'Booking details unavailable'}</p>
+            <p>{item?.name ?? tr("Booking details unavailable")}</p>
             <small>REF #{row.id}</small>
-            {status==='confirmed'&&late&&<p>{ended?'Seating ended · Verify attendance':'Late arrival · Check-in still open'}</p>}
-            {row.checked_in_at&&<p>{late?'Arrived late':'Checked in'} · {format(row.checked_in_at,{hour:'2-digit',minute:'2-digit'})}</p>}
-            {row.paid&&<p>{status==='missed_order'?'Payment held · Awaiting customer decision':status==='cancelled'?'Cancelled · Check refund status':'Payment confirmed'}</p>}
+            {status==='confirmed'&&late&&<p>{ended?tr("Seating ended · Verify attendance"):tr("Late arrival · Check-in still open")}</p>}
+            {row.checked_in_at&&<p>{late?tr("Arrived late"):tr("Checked in")} · {format(row.checked_in_at,{hour:'2-digit',minute:'2-digit'})}</p>}
+            {row.paid&&<p>{status==='missed_order'?tr("Payment held · Awaiting customer decision"):status==='cancelled'?tr("Cancelled · Check refund status"):tr("Payment confirmed")}</p>}
           </div>
           <span className={'reservation-status is-' + status}>
             {tr(statusLabel(status))}
@@ -158,7 +156,7 @@ export default function ReservationsView({
         </div>
         <div className="reservation-details">
           <div>
-            <small>Date</small>
+            <small>{tr("Date")}</small>
             <strong>
               {slot?.starts_at
                 ? format(slot.starts_at, {
@@ -170,7 +168,7 @@ export default function ReservationsView({
             </strong>
           </div>
           <div>
-            <small>Time</small>
+            <small>{tr("Time")}</small>
             <strong>
               {slot?.starts_at
                 ? format(slot.starts_at, { hour: '2-digit', minute: '2-digit', hour12:true })
@@ -178,12 +176,12 @@ export default function ReservationsView({
             </strong>
           </div>
           <div>
-            <small>Guests</small>
+            <small>{tr("Guests")}</small>
             <strong>{row.guests ?? '—'}</strong>
           </div>
         </div>
         <div className="reservation-actions">
-          {row.total_minor && /^\d+$/.test(row.total_minor) && <strong>{new Intl.NumberFormat('en-NG',{style:'currency',currency:row.currency||'NGN',minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(row.total_minor)/100)}</strong>}
+          {row.total_minor && /^\d+$/.test(row.total_minor) && <strong>{new Intl.NumberFormat(locale,{style:'currency',currency:row.currency||'NGN',minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(row.total_minor)/100)}</strong>}
           {(status === 'confirmed'
             ? ended ? ['missed_order'] : (row.paid ? ['checked_in'] : ['cancelled', 'checked_in'])
             : status === 'checked_in'
@@ -192,18 +190,13 @@ export default function ReservationsView({
           ).map((next) => (
             <div key={next} data-transition={next}>
               <Action
-                label={
-                  next === 'cancelled'
-                    ? 'Cancel'
-                    : next === 'checked_in'
-                      ? 'Check in'
-                      : next==='missed_order'?'Mark Missed Order':'Mark done'
-                }
+                translate={tr}
+                label={tr(next==='cancelled'?'Cancel':next==='checked_in'?'Check in':next==='missed_order'?'Mark Missed Order':'Mark done')}
                 run={async () => {
-                  if(next==='missed_order'&&!window.confirm('Mark '+name+' as a Missed Order? Paid funds stay on hold until the customer chooses to reschedule or cancel.'))return;
+                  if(next==='missed_order'&&!window.confirm(tr('Mark {name} as a Missed Order? Paid funds stay on hold until the customer chooses to reschedule or cancel.',{name})))return;
                   if (
                     next === 'cancelled' &&
-                    !window.confirm('Cancel the reservation for ' + name + '?')
+                    !window.confirm(tr('Cancel the reservation for {name}?',{name}))
                   )
                     return;
                   return platform(
@@ -234,18 +227,17 @@ export default function ReservationsView({
               })}
             </h3>
             <p>
-              {dayRows(day).length}{' '}
-              {dayRows(day).length === 1 ? 'booking' : 'bookings'}
+              {tr(dayRows(day).length===1?'{count} booking':'{count} bookings',{count:dayRows(day).length})}
             </p>
           </div>
-          <span>Guest capacity</span>
+          <span>{tr("Guest capacity")}</span>
         </div>
         {c.known ? (
           <>
             <div
               className="reservation-progress"
               role="progressbar"
-              aria-label="Guest capacity"
+              aria-label={tr("Guest capacity")}
               aria-valuemin={0}
               aria-valuemax={c.total}
               aria-valuenow={c.reserved}
@@ -264,13 +256,13 @@ export default function ReservationsView({
               ].map(([value, label]) => (
                 <div key={label}>
                   <strong>{value}</strong>
-                  <small title={label==='Reserved'?'Includes temporary holds':undefined}>{label}</small>
+                  <small title={label==='Reserved'?tr("Includes temporary holds"):undefined}>{tr(String(label))}</small>
                 </div>
               ))}
             </div>
           </>
         ) : (
-          <p>No seatings scheduled for this date.</p>
+          <p>{tr("No seatings scheduled for this date.")}</p>
         )}
       </section>
     );
@@ -295,15 +287,15 @@ export default function ReservationsView({
           </svg>
         </span>
         <span>
-          <strong>Scan Guest QR — Check-in</strong>
-          <small>Verify ticket before entry</small>
+          <strong>{tr("Scan Guest QR — Check-in")}</strong>
+          <small>{tr("Verify ticket before entry")}</small>
         </span>
         <span aria-hidden="true"><Chevron/></span>
       </button>
       <div
         className="reservation-tabs"
         role="group"
-        aria-label="Reservation view"
+        aria-label={tr("Reservation view")}
       >
         <button
           aria-pressed={view === 'calendar'}
@@ -316,7 +308,7 @@ export default function ReservationsView({
         </button>
       </div>
       {!branch ? (
-        <p>Select a branch to view reservations.</p>
+        <p>{tr("Select a branch to view reservations.")}</p>
       ) : (
         <BusinessState
           loading={reservations.loading || slots.loading}
@@ -330,7 +322,7 @@ export default function ReservationsView({
                   <section className="reservation-card month-card">
                     <div className="reservation-month">
                       <button
-                        aria-label="Previous month"
+                        aria-label={tr("Previous month")}
                         onClick={() => move(-1)}
                       >
                         <Chevron direction="left"/>
@@ -342,18 +334,16 @@ export default function ReservationsView({
                             year: 'numeric',
                           })}
                         </h2>
-                        <p>Tap a day to see reservations</p>
+                        <p>{tr("Tap a day to see reservations")}</p>
                       </div>
-                      <button aria-label="Next month" onClick={() => move(1)}>
+                      <button aria-label={tr("Next month")} onClick={() => move(1)}>
                         <Chevron/>
                       </button>
                     </div>
                     <div className="reservation-calendar">
-                      {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(
-                        (d) => (
-                          <small key={d}>{d.slice(0, 1)}</small>
-                        ),
-                      )}
+                      {weekdays.map(d=>(
+                        <small key={d.getUTCDay()} title={format(d.toISOString(),{weekday:'long'})}>{format(d.toISOString(),{weekday:'narrow'})}</small>
+                      ))}
                       {Array.from({ length: offset }, (_, i) => (
                         <span key={'blank' + i} />
                       ))}
@@ -377,17 +367,9 @@ export default function ReservationsView({
                                     : 'available'
                             }
                             aria-label={
-                              day +
-                              ', ' +
-                              count +
-                              (count === 1 ? ' booking' : ' bookings') +
-                              (c.known
-                                ? ', ' +
-                                  c.reserved +
-                                  ' of ' +
-                                  c.total +
-                                  ' reserved'
-                                : '')
+                              [locale==='en-NG'?day:format(day+'T12:00:00Z',{dateStyle:'full'}),
+                               tr(count===1?'{count} booking':'{count} bookings',{count}),
+                               ...(c.known?[tr('{count} of {total} reserved',{count:c.reserved,total:c.total})]:[])].join(', ')
                             }
                             className={count ? 'has-bookings' : ''}
                             onClick={() => {
@@ -396,7 +378,7 @@ export default function ReservationsView({
                             }}
                           >
                             <strong>{i + 1}</strong>
-                            {count > 0 && <small>{count} bk</small>}
+                            {count > 0 && <small>{tr('{count} bk',{count})}</small>}
                             {c.known && (
                               <small>
                                 {c.reserved}/{c.total}
@@ -407,23 +389,23 @@ export default function ReservationsView({
                       })}
                     </div>
                     <div className="capacity-key">
-                      <span data-load="available">Available</span>
-                      <span data-load="filling">Filling up</span>
-                      <span data-load="near">Near full</span>
+                      <span data-load="available">{tr("Available")}</span>
+                      <span data-load="filling">{tr("Filling up")}</span>
+                      <span data-load="near">{tr("Near full")}</span>
                     </div>
                   </section>
                   <div className="day-agenda">
                     {summary(selected)}
-                    <div className="table-seats" aria-label="Remaining seats by time">
+                    <div className="table-seats" aria-label={tr("Remaining seats by time")}>
                       {slots.data.filter(s=>s.starts_at&&dateKey(s.starts_at)===selected&&Date.parse(s.starts_at)>Date.now()).map(s=>{
                         const item=catalogue.find(i=>i.id===s.catalogue_id);
                         const clock={hour:'2-digit',minute:'2-digit'} as const;
                         return <div className="seating" key={s.id}>
                           <div><strong>{format(s.starts_at!,clock)}{s.ends_at?' – '+format(s.ends_at,clock):''}</strong>
-                           <p>{item?.name} · {s.active?Math.max(0,Number(s.capacity)-Number(s.reserved))+' of '+s.capacity+' left':'Closed'}</p>
+                           <p>{item?.name} · {s.active?tr('{count} of {total} left',{count:Math.max(0,Number(s.capacity)-Number(s.reserved)),total:Number(s.capacity)}):tr("Closed")}</p>
                           </div>
                           {canManage&&(s as MerchantRow & {in_schedule?:boolean}).in_schedule!==false&&
-                           <Action label={s.active?'Close':'Reopen'} run={()=>platform(branch+'/availability/'+s.id,{active:!s.active},'PATCH')} onSuccess={reloadSlots}/>}
+                           <Action translate={tr} label={s.active?tr("Close"):tr("Reopen")} run={()=>platform(branch+'/availability/'+s.id,{active:!s.active},'PATCH')} onSuccess={reloadSlots}/>}
                         </div>;
                       })}
                     </div>
@@ -436,19 +418,18 @@ export default function ReservationsView({
                           onClick={() => setExpanded(!expanded)}
                         >
                           <Chevron direction="down"/>
-                          {expanded ? 'Hide' : 'View'}{' '}
-                          {dayRows(selected).length}{' '}
-                          {dayRows(selected).length === 1
-                            ? 'reservation'
-                            : 'reservations'}
-                          <small>Guest details and actions</small>
+                          {tr(expanded
+                            ? dayRows(selected).length===1?'Hide {count} reservation':'Hide {count} reservations'
+                            : dayRows(selected).length===1?'View {count} reservation':'View {count} reservations',
+                            {count:dayRows(selected).length})}
+                          <small>{tr("Guest details and actions")}</small>
                         </button>
                         <div id="day-bookings" hidden={!expanded}>
                           {dayRows(selected).map(card)}
                         </div>
                       </>
                     ) : (
-                      <p role="status">No reservations for this date.</p>
+                      <p role="status">{tr("No reservations for this date.")}</p>
                     )}
                   </div>
                 </>
@@ -456,21 +437,21 @@ export default function ReservationsView({
                 <>
                   <section className="reservation-card reservation-heading">
                     <div>
-                      <h3>Today at a glance</h3>
-                      <p>Guest capacity</p>
+                      <h3>{tr("Today at a glance")}</h3>
+                      <p>{tr("Guest capacity")}</p>
                     </div>
                     <strong>
                       {capacity(today).known
                         ? capacity(today).reserved +
                           ' / ' +
                           capacity(today).total
-                        : 'No active slots'}
+                        : tr("No active slots")}
                     </strong>
                   </section>
                   <div
                     className="reservation-filters"
                     role="group"
-                    aria-label="Filter reservations"
+                    aria-label={tr("Filter reservations")}
                   >
                     {statuses.filter(status=>status!=='pending'||filter==='pending'||rows.some(row=>row.status==='pending')).map((status) => (
                       <button
@@ -490,7 +471,7 @@ export default function ReservationsView({
                     .map(card)}
                   {!rows.some(
                     (r) => filter === 'All' || r.status === filter,
-                  ) && <p>No reservations in this view.</p>}
+                  ) && <p>{tr("No reservations in this view.")}</p>}
                 </>
               )}
             </>

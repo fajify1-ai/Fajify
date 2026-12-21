@@ -1,3 +1,4 @@
+import { useCustomerLanguage } from "../store/customerLanguage";
 import { addBooking } from '../store/bookings'
 import { useState, type ReactNode } from 'react'
 import type { NavigateFn } from '../App'
@@ -19,6 +20,7 @@ const SAVED_CARDS = [
 ]
 
 export default function GlobalCartScreen({ navigate, connected }: Props) {
+  const { tr } = useCustomerLanguage();
   const { dark } = useDarkMode()
   const localCart = useCart()
   const cart = connected?.cart??localCart
@@ -48,18 +50,18 @@ export default function GlobalCartScreen({ navigate, connected }: Props) {
   return (
     <>
     <div data-original-screen={!!connected?true:undefined} className="min-h-screen max-w-[430px] mx-auto font-[family-name:var(--font-ui)]" style={{ background: bg, color:ink }} data-live-cart={connected?true:undefined}>
-      <p role="note" className="text-xs text-center p-2">{connected?'Choose pickup or available branch delivery':'Demo checkout · No payment is submitted'}</p>
+      <p role="note" className="text-xs text-center p-2">{connected?tr("Choose pickup or available branch delivery"):'Demo checkout · No payment is submitted'}</p>
       {/* Header */}
       <div className="flex items-center sticky top-0 z-10 px-5 pt-14 pb-4" style={{ background: surface, borderBottom: `1px solid ${border}` }}>
-        <button aria-label="Back to discovery" onClick={() => navigate({ name: 'home' })}
+        <button aria-label={tr("Back to discovery")} onClick={() => navigate({ name: 'home' })}
           className="flex h-10 w-10 items-center justify-center rounded-full"
           style={{ background: bg, border: `1px solid ${border}` }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="2.2" strokeLinecap="round"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
         <div className="flex-1 text-center">
-          <h1 className="text-[18px] font-black" style={{ color: ink }}>My Cart</h1>
+          <h1 className="text-[18px] font-black" style={{ color: ink }}>{tr("My Cart")}</h1>
           {cart.totalQty > 0 && (
-            <p className="text-[12px]" style={{ color: muted }}>{cart.totalQty} item{cart.totalQty !== 1 ? 's' : ''} from {Object.keys(groups).length} place{Object.keys(groups).length !== 1 ? 's' : ''}</p>
+            <p className="text-[12px]" style={{ color: muted }}>{tr("{items} items from {places} places",{items:cart.totalQty,places:Object.keys(groups).length})}</p>
           )}
         </div>
         <div className="w-10" />
@@ -70,14 +72,14 @@ export default function GlobalCartScreen({ navigate, connected }: Props) {
         /* Empty state */
         (!connected || connected.showEmpty) && <div className="flex flex-col items-center justify-center px-8 pt-32">
           <div className="text-[64px] mb-4">🛒</div>
-          <h3 className="text-[20px] font-black mb-2" style={{ color: ink }}>Your cart is empty</h3>
+          <h3 className="text-[20px] font-black mb-2" style={{ color: ink }}>{tr("Your cart is empty")}</h3>
           <p className="text-[14px] text-center mb-8" style={{ color: muted }}>
-            Browse restaurants and add items to start your order.
+            {tr("Browse restaurants and add items to start your order.")}
           </p>
-          <button aria-label="Back to discovery" onClick={() => navigate({ name: 'home' })}
+          <button aria-label={tr("Back to discovery")} onClick={() => navigate({ name: 'home' })}
             className="rounded-full px-8 py-3.5 text-[14px] font-black text-white"
             style={{ background: RED }}>
-            Explore restaurants
+            {tr("Explore restaurants")}
           </button>
         </div>
       ) : (
@@ -96,15 +98,15 @@ export default function GlobalCartScreen({ navigate, connected }: Props) {
                   </div>
                   <div className="flex-1">
                     <p className="text-[14px] font-black" style={{ color: ink }}>{venue.venueName}</p>
-                    <p className="text-[12px]" style={{ color: muted }}>{venueItems.length} item{venueItems.length !== 1 ? 's' : ''} · {connected&&venueId==='unavailable'?'Unavailable':formatPrice(venueTotal)}</p>
+                    <p className="text-[12px]" style={{ color: muted }}>{venueItems.length} item{venueItems.length !== 1 ? 's' : ''} · {connected&&venueId==='unavailable'?tr("Unavailable"):formatPrice(venueTotal)}</p>
                   </div>
                   <div className="flex gap-2">
                     <button hidden={!!connected&&venueId==='unavailable'} onClick={() => navigate({ name: 'restaurant', id: venueId })}
                       className="text-[12px] font-bold px-3 py-1.5 rounded-full"
                       style={{ background: dark ? '#2A2A2A' : '#F5F5F5', color: ink }}>
-                      Add more
+                      {tr("Add more")}
                     </button>
-                    <button aria-label={`Remove items from ${venue.venueName}`} disabled={connected?.busy} onClick={() => cart.clearVenue(venueId)}
+                    <button aria-label={tr("Remove items from {name}",{name:venue.venueName})} disabled={connected?.busy} onClick={() => cart.clearVenue(venueId)}
                       className="h-7 w-7 flex items-center justify-center rounded-full"
                       style={{ background: dark ? '#2A1010' : '#FFF0F0' }}>
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={RED} strokeWidth="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -124,11 +126,11 @@ export default function GlobalCartScreen({ navigate, connected }: Props) {
                         <p className="text-[13px] font-black mt-0.5" style={{ color: connected?(dark?'#ff817a':'#C82924'):RED }}>{connected&&item.venueId==='unavailable'?'Unavailable':formatPrice(item.price)}</p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <button aria-label={`Decrease ${item.name} quantity`} disabled={connected?.busy} onClick={() => cart.removeItem(item.key)}
+                        <button aria-label={tr("Decrease {name} quantity",{name:item.name})} disabled={connected?.busy} onClick={() => cart.removeItem(item.key)}
                           className="h-7 w-7 rounded-full border-2 flex items-center justify-center font-bold text-[16px]"
                           style={{ borderColor: RED, color: connected?(dark?'#ff817a':'#C82924'):RED }}>−</button>
                         <span className="w-5 text-center text-[14px] font-black" style={{ color: ink }}>{item.qty}</span>
-                        <button aria-label={`Increase ${item.name} quantity`} disabled={connected?.busy} onClick={() => cart.addItem({ venueId: item.venueId, venueName: item.venueName, venueImage: item.venueImage, itemId: item.itemId, name: item.name, price: item.price, image: item.image })}
+                        <button aria-label={tr("Increase {name} quantity",{name:item.name})} disabled={connected?.busy} onClick={() => cart.addItem({ venueId: item.venueId, venueName: item.venueName, venueImage: item.venueImage, itemId: item.itemId, name: item.name, price: item.price, image: item.image })}
                           className="h-7 w-7 rounded-full flex items-center justify-center font-bold text-[16px] text-white"
                           style={{ background: RED }}>+</button>
                       </div>
@@ -145,8 +147,8 @@ export default function GlobalCartScreen({ navigate, connected }: Props) {
                     <div className="flex items-center gap-2">
                       <span className="text-[18px]">📅</span>
                       <div className="text-left">
-                        <p className="text-[12px] font-bold" style={{ color: ink }}>{connected?'Browse this menu':'Also want to book a table?'}</p>
-                        <p className="text-[11px]" style={{ color: muted }}>{connected?'View other items from this branch':'Add a reservation from the venue page'}</p>
+                        <p className="text-[12px] font-bold" style={{ color: ink }}>{connected?tr("Browse this menu"):'Also want to book a table?'}</p>
+                        <p className="text-[11px]" style={{ color: muted }}>{connected?tr("View other items from this branch"):'Add a reservation from the venue page'}</p>
                       </div>
                     </div>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={RED} strokeWidth="2.5"><path d="M9 18l6-6-6-6"/></svg>
@@ -157,7 +159,7 @@ export default function GlobalCartScreen({ navigate, connected }: Props) {
           })}
 
           {/* Promo */}
-          {connected ? <p className="mx-5 mt-4 text-sm" style={{color:muted}}>Promo codes aren’t available at checkout yet.</p> : <div className="mx-5 mt-4">
+          {connected ? <p className="mx-5 mt-4 text-sm" style={{color:muted}}>{tr("Promo codes aren’t available at checkout yet.")}</p> : <div className="mx-5 mt-4">
             <button onClick={() => setPromoOpen(o => !o)}
               className="w-full flex items-center justify-between rounded-[16px] px-4 py-3.5"
               style={{ background: surface, border: `1px solid ${border}` }}>
@@ -180,29 +182,29 @@ export default function GlobalCartScreen({ navigate, connected }: Props) {
 
           {/* Order summary */}
           <div className="mx-5 mt-4 rounded-[18px] p-4" style={{ background: surface, border: `1px solid ${border}` }}>
-            <p className="text-[15px] font-black mb-3" style={{ color: ink }}>Order Summary</p>
+            <p className="text-[15px] font-black mb-3" style={{ color: ink }}>{tr("Order Summary")}</p>
             <div className="flex flex-col gap-2">
               {Object.entries(groups).map(([venueId, venueItems]) => {
                 const venueTotal = venueItems.reduce((s, i) => s + i.price * i.qty, 0)
                 return (
                   <div key={venueId} className="flex justify-between text-[13px]">
                     <span style={{ color: muted }}>{venueItems[0].venueName}</span>
-                    <span style={{ color: ink }}>{connected&&venueId==='unavailable'?'Unavailable':formatPrice(venueTotal)}</span>
+                    <span style={{ color: ink }}>{connected&&venueId==='unavailable'?tr("Unavailable"):formatPrice(venueTotal)}</span>
                   </div>
                 )
               })}
               <div className="flex justify-between text-[13px]">
-                <span style={{ color: muted }}>{connected ? 'No checkout fees quoted' : cart.items.every(item => item.venueId === 'dominos') ? 'Delivery fee' : 'Service charge (5%)'}</span>
+                <span style={{ color: muted }}>{connected ? tr("No checkout fees quoted") : cart.items.every(item => item.venueId === 'dominos') ? 'Delivery fee' : 'Service charge (5%)'}</span>
                 <span style={{ color: ink }}>{formatPrice(serviceCharge)}</span>
               </div>
               <div className="border-t pt-2 mt-1 flex justify-between text-[15px] font-black" style={{ borderColor: border }}>
-                <span style={{ color: ink }}>Total</span>
+                <span style={{ color: ink }}>{tr("Total")}</span>
                 <span style={{ color: connected?(dark?'#ff817a':'#C82924'):RED }}>{formatPrice(grandTotal)}</span>
               </div>
             </div>
           </div>
 
-          {connected ? <section className="mx-5 mt-4 rounded-[20px] p-5" style={{background:surface,border:`1px solid ${border}`}}><h2>Review and order</h2>{connected.payment}</section> : <>
+          {connected ? <section className="mx-5 mt-4 rounded-[20px] p-5" style={{background:surface,border:`1px solid ${border}`}}><h2>{tr("Review and order")}</h2>{connected.payment}</section> : <>
           {/* Payment */}
           <div className="mx-5 mt-4 rounded-[20px] overflow-hidden" style={{ background: surface, border: `1px solid ${border}` }}>
             <p className="text-[15px] font-black px-5 pt-5 pb-4" style={{ color: ink }}>Payment Method</p>

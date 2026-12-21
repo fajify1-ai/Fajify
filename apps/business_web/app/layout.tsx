@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import {BusinessDocumentLanguage} from '../connected/businessLanguage';
 import '../webapp/styles.css';
 import '../connected/styles.css';
 export const metadata = {
@@ -10,8 +11,11 @@ export default function Layout({children}:{children:ReactNode}) { return <html l
  const read=k=>{try{return localStorage.getItem(k)}catch{return null}};
  if(true){
   root.dataset.merchant=read('fajify:merchant-theme')==='light'?'light':'dark';
+  const code=read('fajify.business.language');
+  const region={en:'en-NG',pcm:'pcm-NG',yo:'yo-NG',ig:'ig-NG',ha:'ha-NG'};
+  if(Object.prototype.hasOwnProperty.call(region,code))root.lang=region[code];
  }else if(location.pathname.startsWith('/customer')||location.pathname.startsWith('/dashboard')){
   const mode=read('fajify:customer-theme');
   root.dataset.dark=String(mode==='dark'||(mode!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches));
  }
-})()`}}/></head><body>{children}</body></html> }
+})()`}}/></head><body><BusinessDocumentLanguage/>{children}</body></html> }

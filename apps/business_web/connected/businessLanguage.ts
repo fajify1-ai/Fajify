@@ -1,5 +1,9 @@
 'use client';
-import { useSyncExternalStore } from 'react';
+import {useCallback,useEffect} from 'react';
+import {createLanguagePreference,displayLocale,fillMessage,languagePreferences,type MessageValues} from '@faji/web-ui/language';
+import core from './businessCoreTranslations';
+import management from './businessManagementTranslations';
+import auth from './businessAuthTranslations';
 
 export const languages = { en: 'English', pcm: 'Nigerian Pidgin', yo: 'Yorùbá', ig: 'Igbo', ha: 'Hausa' };
 type Language = keyof typeof languages;
@@ -114,45 +118,16 @@ const messages: Record<string, [string, string, string, string]> = {
     'Verify and complete': ['Confirm and finish', 'Jẹ́rìí kí o sì parí', 'Kwenye ma mechaa', 'Tabbatar sannan a kammala'],
     'Manage menu items and pricing': ['Manage items and prices', 'Ṣàkóso ọjà àti iye owó', 'Jikwaa ihe na ọnụahịa', 'Sarrafa kaya da farashi'],
 };
-const key = 'fajify.business.language';
-const changed = 'fajify:business-language';
-let session: Language | undefined;
-
-function valid(value: string | null): value is Language {
-  return value !== null && Object.prototype.hasOwnProperty.call(languages, value);
-}
-
-function current(): Language {
-  if (session) return session;
-  try {
-    const code = window.localStorage.getItem(key);
-    if (valid(code)) return code;
-  } catch { /* Storage may be disabled. */ }
-  return 'en';
-}
-
-function choose(code: string) {
-  if (!valid(code)) return;
-  try {
-    window.localStorage.setItem(key, code);
-    session = undefined;
-  } catch { session = code; }
-  window.dispatchEvent(new Event(changed));
-}
-
-function subscribe(update: () => void) {
-  window.addEventListener(changed, update);
-  window.addEventListener('storage', update);
-  return () => {
-    window.removeEventListener(changed, update);
-    window.removeEventListener('storage', update);
-  };
-}
-
+const dictionary=Object.assign(Object.create(null) as Record<string,readonly string[]>,messages,auth,core,management);
+const preference=createLanguagePreference(Object.keys(languages) as Language[],languagePreferences.business);
 export function useBusinessLanguage() {
-  const code = useSyncExternalStore(subscribe, current, (): Language => 'en');
-  function tr(label: string) {
-    return code === 'en' ? label : messages[label]?.[index[code]] ?? label;
-  }
-  return { code, choose, tr };
+ const code=preference.useCode();
+ const tr=useCallback((english:string,values?:MessageValues)=>
+  fillMessage(code==='en'?english:dictionary[english]?.[index[code]]??english,values),[code]);
+ return {code,locale:displayLocale[code],choose:preference.choose,tr};
+}
+export function BusinessDocumentLanguage(){
+ const code=preference.useCode();
+ useEffect(()=>{document.documentElement.lang=displayLocale[code];},[code]);
+ return null;
 }

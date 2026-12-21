@@ -11,7 +11,8 @@ let count = 1,
   role = 'owner';
 const names = ['Shiro Lagos', 'Shiro Market', 'Shiro Beauty'];
 const statuses = ['approved', 'approved', 'pending'];
-const brandOnly=process.env.WEB_BRAND_ONLY==='1';
+const localizationOnly=process.env.WEB_LOCALIZATION_ONLY==='1';
+const brandOnly=localizationOnly||process.env.WEB_BRAND_ONLY==='1';
 let orderStatusWrites=0;
 const memberships = () =>
   names.slice(0, count).map((name, i) => ({
@@ -110,6 +111,7 @@ const api = createServer(async (req, res) => {
     {id:'qa-preparing-order',status:'accepted',payment_state:'simulated_paid',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Accepted paid order',quantity:1,unit_price_minor:'750000'}]},
   ];
   if(brandOnly&&req.method==='PATCH'&&/\/orders\/[^/]+\/status$/.test(path)){orderStatusWrites++;body={status:'accepted'};}
+  if (brandOnly&&path.endsWith('/services')) body={name:names[i],paused:[],requested:[],merchant_delivery:false,listings:{}};
   if (path.endsWith('/finance'))
     body = {
       payableMinor: '32000000',
@@ -332,6 +334,8 @@ try {
     count=2;
     locations=2;
     await page.emulateMedia({reducedMotion:'reduce'});
+    if(localizationOnly) await load();
+    if(!localizationOnly){
     for(const width of [320,390,768,1440]){
       await page.setViewportSize({width,height:900});
       await load();
@@ -405,6 +409,7 @@ try {
     assert.equal((await counterAdvance).ok(),true);
     assert.equal(orderStatusWrites,2);
     console.log('PASS paid online and exempt counter orders both advanced');
+    }
 
     const locales=[
       {code:'pcm',width:320,theme:'Dark',account:'My account',orders:'Orders',language:'Language',accept:'Accept',start:'Start to prepare am',verify:'Confirm pickup',payment:'Payment never confirm · Wait make e confirm',more:'See details',cancel:'Cancel order',scan:'Scan QR to confirm who go collect the order',ready:'Order wey ready',close:'Close pickup check',counter:'Add order by hand'},
@@ -412,7 +417,13 @@ try {
       {code:'ig',width:768,theme:'Dark',account:'Akaụntụ m',orders:'Ọdà',language:'Asụsụ',accept:'Nabata',start:'Bido nkwadebe',verify:'Kwenye na e werela ya',payment:'Ịkwụ ụgwọ ka na-echere · Chere nkwenye',more:'Lee nkọwa',cancel:'Kagbuo ọ̀dà',scan:'Nyocha QR iji mata onye ga-anata ọ̀dà',ready:'Ọ̀dà dị njikere',close:'Mechie nkwenye nnata',counter:'Tinye ọ̀dà n’aka'},
       {code:'ha',width:1440,theme:'Light',account:'Asusuna',orders:'Oda',language:'Harshe',accept:'Karɓa',start:'Fara shiryawa',verify:'Tabbatar da karɓa',payment:'Ana jiran biyan kuɗi · Jira tabbaci',more:'Duba bayani',cancel:'Soke oda',scan:'Duba QR don tabbatar da mai karɓar oda',ready:'Odar da ta shirya',close:'Rufe tabbatar da karɓa',counter:'Ƙara oda da hannu'},
     ];
-    const nav=page.getByRole('navigation',{name:'Merchant navigation'});
+    const nav=page.locator('.merchant-nav');
+    const coreCopy={
+      pcm:{manualName:'Customer name (if e dey)',menu:'Menu',addItem:'Add menu item',itemName:'Name',close:'Close',services:'Services',booking:'Table and seat bookings',reservations:'Bookings',checkin:'Scan guest QR to check in',signout:'Comot'},
+      yo:{manualName:'Orúkọ oníbàárà (kò pọndandan)',menu:'Àkójọ',addItem:'Fi ọjà kún àkójọ',itemName:'Orúkọ',close:'Pa á dé',services:'Iṣẹ́',booking:'Ìfipamọ́ tábìlì àti àga',reservations:'Ìfipamọ́',checkin:'Ṣàyẹ̀wò QR àlejò fún ìforúkọsílẹ̀ ìwọlé',signout:'Jáde'},
+      ig:{manualName:'Aha onye ahịa (ọ bụghị iwu)',menu:'Ndepụta',addItem:'Tinye ihe na ndepụta',itemName:'Aha',close:'Mechie',services:'Ọrụ',booking:'Ndoputa tebụl na oche',reservations:'Ndebanye',checkin:'Nyochaa QR ọbịa iji dee mbata',signout:'Pụọ'},
+      ha:{manualName:'Sunan abokin ciniki (na zaɓi)',menu:'Jeri',addItem:'Ƙara kaya a jeri',itemName:'Suna',close:'Rufe',services:'Ayyuka',booking:'Ajiyar tebur da kujera',reservations:'Ajiyar wuri',checkin:'Duba QR na baƙo don rajistar shiga',signout:'Fita'},
+    };
     const insideOrder=(article,name)=>orderArticle(article).getByRole('button',{name,exact:true});
     for(const locale of locales){
       await page.setViewportSize({width:locale.width,height:900});
@@ -432,7 +443,10 @@ try {
       assert.equal(await insideOrder('Unpaid ready order',locale.verify).isEnabled(),false);
       await insideOrder('Payment pending test order',locale.more).click();
       assert.equal(await insideOrder('Payment pending test order',locale.cancel).isEnabled(),true);
-      await button(locale.counter).waitFor();
+      const copy=coreCopy[locale.code];
+      await button(locale.counter).click();
+      await page.getByLabel(copy.manualName,{exact:true}).waitFor();
+      await button(locale.counter).click();
       await button(locale.scan).click();
       const available=page.getByRole('combobox',{name:locale.ready,exact:true});
       await available.waitFor();
@@ -440,12 +454,31 @@ try {
       assert.equal(await page.locator('.merchant-shell').getAttribute('data-theme'),locale.theme.toLowerCase());
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       await button(locale.close).click();
+      assert.equal(await page.locator('html').getAttribute('lang'),locale.code+'-NG');
+      await nav.getByRole('button',{name:copy.menu,exact:true}).click();
+      await button('+ '+copy.addItem).click();
+      const menuEditor=page.getByRole('dialog',{name:copy.addItem,exact:true});
+      await menuEditor.getByLabel(copy.itemName,{exact:false}).waitFor();
+      await menuEditor.getByRole('button',{name:copy.close,exact:true}).click();
+      await nav.getByRole('button',{name:copy.services,exact:true}).click();
+      await page.getByRole('heading',{name:copy.booking,exact:true}).waitFor();
+      await nav.getByRole('button',{name:copy.reservations,exact:true}).click();
+      await page.getByText(copy.checkin,{exact:true}).waitFor();
       await click(locale.account);
+      await button(copy.signout).waitFor();
       await page.getByRole('combobox',{name:locale.language,exact:true}).selectOption('en');
       await page.getByRole('combobox',{name:'Language',exact:true}).waitFor();
       console.log('PASS Business '+locale.code+' locale persists in '+locale.theme.toLowerCase()+' mode with payment and pickup controls at '+locale.width+'px');
     }
-    assert.equal(orderStatusWrites,2);
+    assert.equal(orderStatusWrites,localizationOnly?0:2);
+    if(localizationOnly){
+      await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('yo');
+      await page.goto(origin+'/access-denied',{waitUntil:'domcontentloaded'});
+      await page.getByRole('heading',{name:'Àṣẹ ìwọlé kò wà',exact:true}).waitFor();
+      await button('Jáde').waitFor();
+      assert.equal(await page.locator('html').getAttribute('lang'),'yo-NG');
+      console.log('PASS standalone Business access-denied retains Yoruba heading and sign out');
+    }
     assert.deepEqual(errors,[]);
   } else if (process.env.WEB_QA_ONLY === '1') {
     await load();

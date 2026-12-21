@@ -1,9 +1,9 @@
+import { useCustomerLanguage } from "../store/customerLanguage";
 import { useDialogFocus } from './useDialogFocus'
 import { useState, useEffect } from 'react'
 import { useDarkMode } from '../store/darkMode'
 
 const RED = '#FA3F38'
-const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December']
 
@@ -82,6 +82,7 @@ function friendlyDate(y: number, m: number, d: number) {
 }
 
 export default function CalendarSheet({ open, onClose, onConfirm, venueTimeType = 'default', venueName, dateOnly = false }: Props) {
+  const { locale, tr } = useCustomerLanguage();
   const { dark } = useDarkMode()
   const today = new Date()
   const maxDate = new Date(today.getFullYear(), today.getMonth() + 2, today.getDate())
@@ -129,12 +130,13 @@ export default function CalendarSheet({ open, onClose, onConfirm, venueTimeType 
 
   const slots = TIME_SLOTS[venueTimeType]
   const selectedDateStr = selectedDay ? friendlyDate(displayYear, displayMonth, selectedDay) : ''
+  const dateLabel = selectedDay ? new Date(displayYear, displayMonth, selectedDay).toLocaleDateString(locale, {dateStyle:'medium'}) : '';
 
   const dialogRef = useDialogFocus(open, onClose)
   if (!open) return null
 
   return (
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Choose booking date and time" className="fixed inset-0 z-[100] flex flex-col justify-end" style={{ maxWidth: 430, margin: '0 auto', left: 0, right: 0 }}>
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={tr("Choose booking date and time")} className="fixed inset-0 z-[100] flex flex-col justify-end" style={{ maxWidth: 430, margin: '0 auto', left: 0, right: 0 }}>
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
 
       <div className="relative rounded-t-[28px] overflow-hidden"
@@ -147,11 +149,11 @@ export default function CalendarSheet({ open, onClose, onConfirm, venueTimeType 
         <div className="flex items-center justify-between px-5 pb-4">
           <div>
             <p className="text-[18px] font-black" style={{ color: ink }}>
-              {step === 'date' ? 'Pick a Date' : 'Pick a Time'}
+              {step === 'date' ? tr("Pick a Date") : tr("Pick a Time")}
             </p>
             {venueName && <p className="text-[12px] mt-0.5" style={{ color: muted }}>{venueName}</p>}
           </div>
-          <button aria-label="Close" onClick={onClose}
+          <button aria-label={tr("Close")} onClick={onClose}
             className="h-9 w-9 rounded-full flex items-center justify-center"
             style={{ background: bg }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={muted} strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -161,15 +163,15 @@ export default function CalendarSheet({ open, onClose, onConfirm, venueTimeType 
         {step === 'date' ? (
           <>
             <div className="flex items-center justify-between px-5 mb-4">
-              <button aria-label="Previous month" onClick={prevMonth}
+              <button aria-label={tr("Previous month")} onClick={prevMonth}
                 className="h-9 w-9 rounded-full flex items-center justify-center"
                 style={{ background: canGoPrev ? bg : 'transparent', opacity: canGoPrev ? 1 : 0.3 }}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="2.2" strokeLinecap="round"><path d="M15 18l-6-6 6-6"/></svg>
               </button>
               <p className="text-[16px] font-black" style={{ color: ink }}>
-                {MONTH_NAMES[displayMonth]} {displayYear}
+                {new Date(displayYear,displayMonth,1).toLocaleDateString(locale,{month:"long",year:"numeric"})}
               </p>
-              <button aria-label="Next month" onClick={nextMonth}
+              <button aria-label={tr("Next month")} onClick={nextMonth}
                 className="h-9 w-9 rounded-full flex items-center justify-center"
                 style={{ background: canGoNext ? bg : 'transparent', opacity: canGoNext ? 1 : 0.3 }}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="2.2" strokeLinecap="round"><path d="M9 18l6-6-6-6"/></svg>
@@ -177,8 +179,8 @@ export default function CalendarSheet({ open, onClose, onConfirm, venueTimeType 
             </div>
 
             <div className="grid grid-cols-7 px-4 mb-2">
-              {DAY_LABELS.map(d => (
-                <div key={d} className="text-center text-[12px] font-bold py-1" style={{ color: muted }}>{d}</div>
+              {Array.from({length:7},(_,day)=>new Date(2026,0,4+day).toLocaleDateString(locale,{weekday:"short"})).map((d,index) => (
+                <div key={index} className="text-center text-[12px] font-bold py-1" style={{ color: muted }}>{d}</div>
               ))}
             </div>
 
@@ -190,7 +192,7 @@ export default function CalendarSheet({ open, onClose, onConfirm, venueTimeType 
                 const isToday = d === today.getDate() && displayMonth === today.getMonth() && displayYear === today.getFullYear()
                 const selected = d === selectedDay
                 return (
-                  <button disabled={disabled} key={d} onClick={() => { if (!disabled) setSelectedDay(d) }}
+                  <button disabled={disabled} key={d} aria-label={new Date(displayYear,displayMonth,d).toLocaleDateString(locale,{dateStyle:"long"})} aria-pressed={selected} onClick={() => { if (!disabled) setSelectedDay(d) }}
                     className="flex items-center justify-center rounded-full mx-auto text-[14px] transition-all"
                     style={{
                       width: 38, height: 38,
@@ -214,7 +216,7 @@ export default function CalendarSheet({ open, onClose, onConfirm, venueTimeType 
                 }}
                 className="w-full rounded-full py-4 text-[15px] font-black text-white"
                 style={{ background: selectedDay ? RED : RED + '50' }}>
-                {selectedDay ? (dateOnly ? 'Confirm — ' + selectedDateStr : 'Continue — ' + selectedDateStr) : 'Select a date to continue'}
+                {selectedDay ? (tr(dateOnly?"Confirm":"Continue")+" — "+dateLabel) : tr("Select a date to continue")}
               </button>
             </div>
           </>
@@ -234,7 +236,7 @@ export default function CalendarSheet({ open, onClose, onConfirm, venueTimeType 
             </div>
 
             <p className="px-5 text-[14px] font-bold mb-3" style={{ color: ink }}>
-              {venueTimeType === 'cinema' ? 'Choose a showtime' : 'Choose a time of day'}
+              {venueTimeType === 'cinema' ? tr("Choose a showtime") : tr("Choose a time of day")}
             </p>
 
             <div className="px-5 flex flex-col gap-2 mb-6">
@@ -252,7 +254,7 @@ export default function CalendarSheet({ open, onClose, onConfirm, venueTimeType 
                         style={{ borderColor: active ? RED : muted }}>
                         {active && <div className="h-2.5 w-2.5 rounded-full" style={{ background: RED }} />}
                       </div>
-                      <span className="text-[14px] font-bold" style={{ color: ink }}>{slot.label}</span>
+                      <span className="text-[14px] font-bold" style={{ color: ink }}>{tr(slot.label)}</span>
                     </div>
                     <span className="text-[12px]" style={{ color: muted }}>{slot.sub}</span>
                   </button>
@@ -267,7 +269,7 @@ export default function CalendarSheet({ open, onClose, onConfirm, venueTimeType 
                 }}
                 className="w-full rounded-full py-4 text-[15px] font-black text-white"
                 style={{ background: selectedTime ? RED : RED + '50' }}>
-                {selectedTime ? 'Confirm — ' + selectedTime : 'Select a time to confirm'}
+                {selectedTime ? tr("Confirm")+" — "+tr(selectedTime) : tr("Select a time to confirm")}
               </button>
             </div>
           </>

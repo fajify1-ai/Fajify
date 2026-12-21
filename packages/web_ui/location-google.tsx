@@ -1,14 +1,14 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {APIProvider,APILoadingStatus,Map,Marker,useApiLoadingStatus,useMap} from '@vis.gl/react-google-maps';
-import {isCoordinate,type Coordinates,type MapPin,type MapProps} from './location';
+import {isCoordinate,untranslatedLocationCopy,type Coordinates,type MapPin,type MapProps} from './location';
 
 const position=(point:Coordinates)=>({lat:point.latitude,lng:point.longitude});
 
 export default function GoogleLocationMap({apiKey,...props}:MapProps&{apiKey:string}){
  return <APIProvider apiKey={apiKey} version="quarterly"><MapPanel {...props}/></APIProvider>;
 }
-function MapPanel({pins,center,onPick,onSelect,focus,fallbackText}:MapProps){
+function MapPanel({pins,center,onPick,onSelect,focus,fallbackText,translate:tr=untranslatedLocationCopy}:MapProps){
  const status=useApiLoadingStatus();
  const [timedOut,setTimedOut]=useState(false);
  useEffect(()=>{
@@ -16,11 +16,11 @@ function MapPanel({pins,center,onPick,onSelect,focus,fallbackText}:MapProps){
   const timeout=setTimeout(()=>setTimedOut(true),12_000);
   return ()=>clearTimeout(timeout);
  },[status]);
- if(status===APILoadingStatus.FAILED||status===APILoadingStatus.AUTH_FAILURE)return <p className="location-map-error" role="alert">Google Maps could not load. {fallbackText ?? 'Check your connection and reload the page.'}</p>;
- if(status!==APILoadingStatus.LOADED)return timedOut?<p role="status">The map is taking longer than expected. You can continue without it.</p>:<p role="status">Loading map…</p>;
+ if(status===APILoadingStatus.FAILED||status===APILoadingStatus.AUTH_FAILURE)return <p className="location-map-error" role="alert">{tr("Google Maps could not load.")} {fallbackText ?? tr("Check your connection and reload the page.")}</p>;
+ if(status!==APILoadingStatus.LOADED)return timedOut?<p role="status">{tr("The map is taking longer than expected. You can continue without it.")}</p>:<p role="status">{tr("Loading map…")}</p>;
  const start=isCoordinate(center)?center:pins[0];
  return <>
-  <Map aria-label="Location map" style={{width:'100%',height:'clamp(240px, 44vh, 420px)',borderRadius:16,overflow:'hidden'}}
+  <Map aria-label={tr("Location map")} style={{width:'100%',height:'clamp(240px, 44vh, 420px)',borderRadius:16,overflow:'hidden'}}
    defaultCenter={start?position(start):{lat:9.08,lng:8.68}} defaultZoom={start?14:6} gestureHandling="cooperative"
    fullscreenControl={false} streetViewControl={false} mapTypeControl={false}
    onClick={event=>{if(onPick&&event.detail.latLng)onPick({latitude:event.detail.latLng.lat,longitude:event.detail.latLng.lng});}}>

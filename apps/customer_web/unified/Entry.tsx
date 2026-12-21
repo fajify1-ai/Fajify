@@ -5,9 +5,11 @@ import {usePages} from '@faji/web-ui/client';
 import type {Schema} from '@faji/web-ui/types';
 import {legacyDestination} from './legacy-navigation';
 import LandingScreen from '../webapp/screens/LandingScreen';
+import {useCustomerLanguage} from '../webapp/store/customerLanguage';
 import {discoveryVenueCover} from '../webapp/venue-cover';
 
 export default function Entry(){
+ const {tr}=useCustomerLanguage();
  useEffect(()=>{
   const restore=()=>{const target=legacyDestination(window.location.hash);if(target)window.location.replace(target);};
   restore();
@@ -20,9 +22,9 @@ export default function Entry(){
   id:venue.id,
   name:venue.name,
   category:venue.businessName,
-  location:venue.city||venue.address||'Location not published',
+  location:venue.city||venue.address||tr('Location not published'),
   rating:String(Number(venue.rating)),
-  price:'View availability',
+  price:tr('View availability'),
   ...discoveryVenueCover(venue),
  }));
 

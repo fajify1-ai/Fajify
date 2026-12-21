@@ -47,14 +47,14 @@ function replaceDashboardLocation(tab:Tab,hash=''){
  history.replaceState(history.state,'',url);
 }
 export default function BusinessClient({identity:initial,experienceHref,initialTab='Home'}:{identity:Identity;experienceHref?:string;initialTab?:Tab}){
-const { tr } = useBusinessLanguage();
+const { tr, locale } = useBusinessLanguage();
    const {ready,identity,memberships,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
  const notificationCount=useUnreadNotifications(identity.subject);
  const kyc=useResource<{data:{status:'unverified'|'pending'|'verified'|'rejected';rejection_reason:string|null}}>('business/onboarding/account/kyc');
  const [tab,setTab]=useState<Tab>(initialTab),[register,setRegister]=useState(false),[submitting,setSubmitting]=useState(false);
  const business=useScoped<MerchantRow>(businessId?`business/onboarding/${businessId}/workspace`:null,version);
  const selectedBranchData=branches.data?.find(value=>value.id===selectedBranch);
- const businessName=business.data?.display_name??(business.error?'Business unavailable':'Loading…');
+ const businessName=business.data?.display_name??tr(business.error?'Business unavailable':'Loading…');
  const verificationStatus=business.data?.status;
  const activeBranch=verificationStatus==='approved'&&selectedBranchData?.active===true;
  const headerStatus=business.loading?'Checking status…'
@@ -148,15 +148,15 @@ const { tr } = useBusinessLanguage();
   <main className="connected onboarding-shell" data-theme={light?'light':'dark'}>
    <section className="first-business-setup">
     <FajifyLogo suffix="Business"/>
-    <h1>Set up your business</h1>
-    <p>Verify your identity, tell us about your business, and submit it for review.</p>
+    <h1>{tr("Set up your business")}</h1>
+    <p>{tr("Verify your identity, tell us about your business, and submit it for review.")}</p>
     <AccountVerification onSubmitted={()=>{setSetupOverview(false);kyc.reload();}}/>
-    {canStartDraft&&<button className="faji-primary" onClick={()=>setSetupOverview(false)}>Continue business setup</button>}
-    <SignOut signInHref={signInHref}/>
+    {canStartDraft&&<button className="faji-primary" onClick={()=>setSetupOverview(false)}>{tr("Continue business setup")}</button>}
+    <SignOut signInHref={signInHref} translate={tr}/>
    </section>
   </main>
  );
- if(register||startingSetup)return <div className="connected onboarding-shell" data-theme={light?'light':'dark'}><DraftOnboarding submissionError={requestError} light={light} application={correction??undefined} submitting={submitting} onComplete={apply} signInHref={startingSetup?signInHref:undefined} onBack={()=>{closeRegistration();if(startingSetup)setSetupOverview(true);}}/></div>;
+ if(register||startingSetup)return <div className="connected onboarding-shell" data-theme={light?'light':'dark'}><DraftOnboarding submissionError={tr(requestError)} light={light} application={correction??undefined} submitting={submitting} onComplete={apply} signInHref={startingSetup?signInHref:undefined} onBack={()=>{closeRegistration();if(startingSetup)setSetupOverview(true);}}/></div>;
  const special=['Branches','Support','Settings','My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch','QR'].includes(tab);
  const detail=!!memberships.length&&['Staff','Profile','Gallery','Location','Hours','Finance','Verification'].includes(tab);
  const titles:Partial<Record<Tab,string>>={QR:'Verify guest ticket',Staff:'Staff & permissions',Profile:'Business Profile',Gallery:'Photos & Gallery',Location:'Location & Contact',Hours:'Opening Hours',Finance:'Payouts & Bank',Verification:'Business verification'};
@@ -167,31 +167,31 @@ const { tr } = useBusinessLanguage();
   <div className="merchant-identity">
    <button className="merchant-avatar" aria-label={tr('My account')} onClick={()=>chooseTab("My account")}>{business.data?.display_name?.trim().charAt(0).toUpperCase()||<Store/>}</button>
    <div className="merchant-identity-controls">
-    {memberships.length>1?<button className="workspace-name workspace-switcher" aria-label="Switch business" onClick={()=>chooseTab('Switch business')}>{businessName}</button>:<strong className="workspace-name">{businessName}</strong>}
-    <span className={'merchant-branch-status'+(activeBranch?' is-active':'')}><span aria-hidden="true" className="merchant-status-dot"/>{headerStatus}</span>
+    {memberships.length>1?<button className="workspace-name workspace-switcher" aria-label={tr("Switch business")} onClick={()=>chooseTab('Switch business')}>{businessName}</button>:<strong className="workspace-name">{businessName}</strong>}
+    <span className={'merchant-branch-status'+(activeBranch?' is-active':'')}><span aria-hidden="true" className="merchant-status-dot"/>{tr(headerStatus)}</span>
    </div>
   </div>
   <div className="merchant-topbar-actions">
    <NotificationBell unread={notificationCount.unread} onOpen={()=>chooseTab('Notifications')}/>
-   <button className="merchant-icon-button" aria-label="Business Management" onClick={()=>chooseTab('Business Management')}><Store/></button>
+   <button className="merchant-icon-button" aria-label={tr("Business Management")} onClick={()=>chooseTab('Business Management')}><Store/></button>
   </div>
-  {available.length>1&&<button className="workspace-location" aria-label="Select branch" onClick={()=>chooseTab('Select branch')}>{selectedBranchData?.name}<span>⌄</span></button>}
- </>:<><FajifyLogo suffix="Business"/><button className="merchant-icon-button" aria-label="Business Management" onClick={()=>chooseTab("Business Management")}><Store/></button>{experienceHref&&<a className="faji-outline" href={experienceHref}>All experiences</a>}<div className="merchant-topbar-actions"><NotificationBell unread={notificationCount.unread} onOpen={()=>chooseTab('Notifications')}/><button className="workspace-name" onClick={()=>chooseTab('My account')}>My account</button></div></>}
+  {available.length>1&&<button className="workspace-location" aria-label={tr("Select branch")} onClick={()=>chooseTab('Select branch')}>{selectedBranchData?.name}<span>⌄</span></button>}
+ </>:<><FajifyLogo suffix="Business"/><button className="merchant-icon-button" aria-label={tr("Business Management")} onClick={()=>chooseTab("Business Management")}><Store/></button>{experienceHref&&<a className="faji-outline" href={experienceHref}>{tr("All experiences")}</a>}<div className="merchant-topbar-actions"><NotificationBell unread={notificationCount.unread} onOpen={()=>chooseTab('Notifications')}/><button className="workspace-name" onClick={()=>chooseTab('My account')}>{tr("My account")}</button></div></>}
  </header>
  <div className={detail?"content venue-settings":tab==="Home"?"content dashboard-home":tab==="Reservations"?"content bookings-page":tab==="Orders"?"content orders-workspace":"content"} key={special&&tab!=='Settings'?tab:businessId+':'+selectedBranch+':'+member?.role}><State error={memberships.length?business.error||branches.error:''} loading={Boolean(tab!=='Home'&&memberships.length&&(business.loading||branches.loading))} retry={()=>{business.reload();branches.reload();}}/>
- <nav className="merchant-nav" aria-label="Merchant navigation">{(['Home','Reservations','Orders','Menu','Services'] as Tab[]).map(value=><button key={value} aria-current={tab===value?'page':undefined} onClick={()=>chooseTab(value)}><NavIcon id={value==='Home'?'overview':value==='Reservations'?'tab2':value==='Orders'?'tab3':value==='Menu'?'tab4':'services'} active={tab===value} color={tab===value?'#D92D27':'#777'}/>{tr(value)}</button>)}</nav>
- <div className="merchant-page-heading"><div>{detail&&<small className="venue-title">{businessName}</small>}<h1>{(special||detail)&&<button className="workspace-back" aria-label="Back" onClick={()=>chooseTab(tab==='QR'?'Reservations':tab==='Add branch'?'Branches':detail||tab==='Branches'?'Settings':tab==='Settings'?'Business Management':['Identity verification','Personal profile','Support'].includes(tab)?'My account':'Home')}>←</button>}{tr(tab==='Support'?'Help & Support':tab==='Settings'?'Business settings':tab==='Home'?'Dashboard':titles[tab]??tab)}</h1>{tab==='Services'&&<p>{tr('Choose which fajify tools your business uses')}</p>}{tab==='Menu'&&<p>{tr('Manage menu items and pricing')}</p>}{tab==='Orders'&&<p>{tr('Track every order from new to completed')}</p>}{tab==='Reservations'&&<p>{tr('Review and manage guest bookings')}</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat('en-NG',{weekday:'long',day:'numeric',month:'long',timeZone:'Africa/Lagos'}).format(new Date())}</p>}</div></div>
+ <nav className="merchant-nav" aria-label={tr("Merchant navigation")}>{(['Home','Reservations','Orders','Menu','Services'] as Tab[]).map(value=><button key={value} aria-current={tab===value?'page':undefined} onClick={()=>chooseTab(value)}><NavIcon id={value==='Home'?'overview':value==='Reservations'?'tab2':value==='Orders'?'tab3':value==='Menu'?'tab4':'services'} active={tab===value} color={tab===value?'#D92D27':'#777'}/>{tr(value)}</button>)}</nav>
+ <div className="merchant-page-heading"><div>{detail&&<small className="venue-title">{businessName}</small>}<h1>{(special||detail)&&<button className="workspace-back" aria-label={tr("Back")} onClick={()=>chooseTab(tab==='QR'?'Reservations':tab==='Add branch'?'Branches':detail||tab==='Branches'?'Settings':tab==='Settings'?'Business Management':['Identity verification','Personal profile','Support'].includes(tab)?'My account':'Home')}>←</button>}{tr(tab==='Support'?'Help & Support':tab==='Settings'?'Business settings':tab==='Home'?'Dashboard':titles[tab]??tab)}</h1>{tab==='Services'&&<p>{tr('Choose which fajify tools your business uses')}</p>}{tab==='Menu'&&<p>{tr('Manage menu items and pricing')}</p>}{tab==='Orders'&&<p>{tr('Track every order from new to completed')}</p>}{tab==='Reservations'&&<p>{tr('Review and manage guest bookings')}</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat(locale,{weekday:'long',day:'numeric',month:'long',timeZone:'Africa/Lagos'}).format(new Date())}</p>}</div></div>
 
  {tab==='Notifications'&&<BusinessNotifications key={identity.subject} onRead={()=>void notificationCount.refresh()} onReview={reviewNotification}/>}
  {tab==='Settings'&&business.data&&member&&<BusinessOptions key={businessId} id={businessId} name={businessName} owner={isOwner} manage={canManage} branch={!!selectedBranch} open={chooseTab}/>}
  {tab==='My account'&&<MyAccount support={()=>chooseTab('Support')} light={light} theme={theme} unified={!!experienceHref} profile={()=>chooseTab('Personal profile')} verify={()=>chooseTab('Identity verification')}/>}
  {tab==='Support'&&<section className="workspace-list account-help">
-  <article><h2>Frequently asked questions</h2>
-   <details><summary>How do I verify my business?</summary><p>Open Business Management, tap the three dots beside your business and choose Business verification. If rejected, review the feedback, edit your application and resubmit.</p></details>
-   <details><summary>Where can I update my personal details?</summary><p>Go to My account for Personal profile, Identity verification and Account security.</p></details>
-   <details><summary>Who can see my support requests?</summary><p>Requests are shared with owners and managers of the selected business and platform support. Keep passwords, verification codes and bank details out of messages.</p></details>
+  <article><h2>{tr("Frequently asked questions")}</h2>
+   <details><summary>{tr("How do I verify my business?")}</summary><p>{tr("Open Business Management, tap the three dots beside your business and choose Business verification. If rejected, review the feedback, edit your application and resubmit.")}</p></details>
+   <details><summary>{tr("Where can I update my personal details?")}</summary><p>{tr("Go to My account for Personal profile, Identity verification and Account security.")}</p></details>
+   <details><summary>{tr("Who can see my support requests?")}</summary><p>{tr("Requests are shared with owners and managers of the selected business and platform support. Keep passwords, verification codes and bank details out of messages.")}</p></details>
   </article>
-  {canManage&&businessId?<div key={root}><h2>Support requests · {businessName}</h2><MerchantTools root={root} tab="Support"/></div>:<article><p>Business support requests are available to owners and managers. Select a business you manage to view its requests.</p></article>}
+  {canManage&&businessId?<div key={root}><h2>{tr('Support requests · {name}',{name:businessName})}</h2><MerchantTools root={root} tab="Support"/></div>:<article><p>{tr("Business support requests are available to owners and managers. Select a business you manage to view its requests.")}</p></article>}
  </section>}
  {tab==='Personal profile'&&<PersonalProfile/>}
  {tab==='Identity verification'&&<AccountVerification onSubmitted={()=>{kyc.reload();void notificationCount.refresh()}}/>}
@@ -199,26 +199,26 @@ const { tr } = useBusinessLanguage();
  {tab==='Select branch'&&<BranchPicker key={businessId} rows={available} current={selectedBranch} select={id=>{setBranchId(id);chooseTab('Home')}} manage={()=>chooseTab('Branches')}/>}
  {tab==='Add branch'&&canManage&&<BranchEditor key={`BranchEditor:${root}`} root={root} refresh={()=>{branches.reload();chooseTab('Branches')}}/>}
  {tab==='Branches'&&!branches.loading&&!branches.error&&<Branches key={`Branches:${root}`} root={root} rows={(branches.data??[]).filter(b=>b.business_id===businessId)} owner={isOwner} manage={canManage} refresh={branches.reload} add={()=>chooseTab('Add branch')}/>}
- {tab==='QR'&&!branches.loading&&(selectedBranch&&canTransact?<GuestScanner key={`GuestScanner:${branch}`} branch={branch} onSuccess={reservations.reload} close={()=>chooseTab('Reservations')}/>:<p>Select an active branch of an approved business to verify a ticket.</p>)}
- {special?null:!memberships.length?(tab==='Notifications'?null:tab==='Verification'?<section className="business-workspace-setup"><AccountVerification onSubmitted={()=>{kyc.reload();void notificationCount.refresh();}}/><ApplicationRecovery onEdit={editApplication} onSubmitted={id=>{setBusinessId(id);setBranchId('');business.reload();kyc.reload();chooseTab('Notifications');}}/><button className="faji-primary" disabled={!['pending','verified'].includes(kyc.data?.data.status??'')} onClick={()=>{location.hash='#onboarding';setRegister(true);}}>Register your business</button></section>:<section className="business-workspace-setup"><h2>Finish business setup to use {tab.toLowerCase()}</h2><p>This section becomes available after you add a business to your workspace. Your account and Business dashboard remain accessible while you complete verification.</p><button className="faji-primary" onClick={()=>chooseTab('Verification')}>Continue business setup</button></section>):<>
+ {tab==='QR'&&!branches.loading&&(selectedBranch&&canTransact?<GuestScanner key={`GuestScanner:${branch}`} branch={branch} onSuccess={reservations.reload} close={()=>chooseTab('Reservations')}/>:<p>{tr("Select an active branch of an approved business to verify a ticket.")}</p>)}
+ {special?null:!memberships.length?(tab==='Notifications'?null:tab==='Verification'?<section className="business-workspace-setup"><AccountVerification onSubmitted={()=>{kyc.reload();void notificationCount.refresh();}}/><ApplicationRecovery onEdit={editApplication} onSubmitted={id=>{setBusinessId(id);setBranchId('');business.reload();kyc.reload();chooseTab('Notifications');}}/><button className="faji-primary" disabled={!['pending','verified'].includes(kyc.data?.data.status??'')} onClick={()=>{location.hash='#onboarding';setRegister(true);}}>{tr("Register your business")}</button></section>:<section className="business-workspace-setup"><h2>{tr('Finish business setup to use {section}',{section:locale==='en-NG'?tab.toLowerCase():tr(tab)})}</h2><p>{tr("This section becomes available after you add a business to your workspace. Your account and Business dashboard remain accessible while you complete verification.")}</p><button className="faji-primary" onClick={()=>chooseTab('Verification')}>{tr("Continue business setup")}</button></section>):<>
  {tab==='Home'&&business.data?.status==='pending'&&<section className="business-workspace-setup">
-  <h2>Business under review</h2>
-  <p>You can prepare your menu and services now. Publishing and transactions are available after approval.</p>
+  <h2>{tr("Business under review")}</h2>
+  <p>{tr("You can prepare your menu and services now. Publishing and transactions are available after approval.")}</p>
   <div className="review-draft-actions">
-   <button className="faji-primary" onClick={()=>chooseTab('Menu')}>Prepare menu</button>
-   <button className="faji-outline" onClick={()=>chooseTab('Services')}>Prepare services</button>
+   <button className="faji-primary" onClick={()=>chooseTab('Menu')}>{tr("Prepare menu")}</button>
+   <button className="faji-outline" onClick={()=>chooseTab('Services')}>{tr("Prepare services")}</button>
   </div>
  </section>}
  {tab==='Home'?<Overview overview={overview} finance={finance} businessStatus={business.data?.status} businessStatusLoading={business.loading} workspaceLoading={business.loading||branches.loading} slots={slots} reservations={reservations} orders={orders} owner={isOwner} onTab={value=>{if(value==='Menu'&&canManage&&selectedBranch)setDraftKind('product');chooseTab(value)}}/>:null}
  {tab==='Reservations'&&canManage&&canTransact&&selectedBranch&&catalogue.data&&<TableCalendar key={`TableCalendar:${branch}`} branch={branch} item={(catalogue.data as TableItem[]).find(i=>i.reservation_capacity)} refresh={()=>{catalogue.reload();slots.reload();}} hours={()=>chooseTab('Hours')}/>}
- {tab==='Reservations'?(canTransact?<ReservationsView canManage={canManage} key={`ReservationsView:${branch}`} reservations={reservations} slots={slots} catalogue={catalogue.data??[]} branch={selectedBranch?branch:''} onCheckIn={()=>chooseTab('QR')}/>:<p role="status">Reservations are available after business approval.</p>):null}
+ {tab==='Reservations'?(canTransact?<ReservationsView canManage={canManage} key={`ReservationsView:${branch}`} reservations={reservations} slots={slots} catalogue={catalogue.data??[]} branch={selectedBranch?branch:''} onCheckIn={()=>chooseTab('QR')}/>:<p role="status">{tr("Reservations are available after business approval.")}</p>):null}
  {tab==='Orders'?<OrdersView catalogue={catalogue.data??[]} resource={orders} canTransact={canTransact} key={`OrdersView:${branch}`} branch={selectedBranch?branch:''}/>:null}
  {tab==='Reservations'&&canManage&&selectedBranch?<details className="reservation-card additional-availability">
-  <summary>Additional availability & ticket inventory</summary>
+  <summary>{tr("Additional availability & ticket inventory")}</summary>
   <State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>
    {canTransact&&catalogue.data
     ?<SlotEditor branch={branch} items={catalogue.data} reloadItems={catalogue.reload} refresh={slots.reload}/>
-    :!canTransact&&<section className="faji-card mt-5"><h2>One-off service or package</h2><p>Publish a service or package and add availability after business approval.</p></section>}
+    :!canTransact&&<section className="faji-card mt-5"><h2>{tr("One-off service or package")}</h2><p>{tr("Publish a service or package and add availability after business approval.")}</p></section>}
    <SlotControls canTransact={canTransact} branch={branch} slots={(slots.data??[]).filter(s=>!(s as MerchantRow & {generated?:boolean}).generated)} items={catalogue.data??[]} reload={slots.reload}/>
   </State>
  </details>:null}
@@ -226,11 +226,11 @@ const { tr } = useBusinessLanguage();
  {tab==='Services'?<ServicesView key={`ServicesView:${branch}`} branch={selectedBranch?branch:""} editable={canManage&&canTransact} businessName={businessName} onTab={chooseTab} onPrepareDraft={canManage&&business.data?.status==='pending'?kind=>{setDraftKind(kind);chooseTab('Menu');}:undefined}/>:null}
 
  {tab==='Finance'&&canManage&&canTransact&&<Payouts key={`Payouts:${root}`} root={root} owner={isOwner} finance={finance}/>}
- {tab==='Finance'&&business.data?.status!=='approved'?<section className="faji-card"><h2>Financial activity</h2><p>Financial actions are unavailable until this business is verified and approved for listing. The dashboard and setup tools remain available.</p></section>:null}
+ {tab==='Finance'&&business.data?.status!=='approved'?<section className="faji-card"><h2>{tr("Financial activity")}</h2><p>{tr("Financial actions are unavailable until this business is verified and approved for listing. The dashboard and setup tools remain available.")}</p></section>:null}
  {tab==='Verification'&&business.data&&<section className="faji-stack">{isOwner?<ApplicationRecovery key={businessId} business={business.data} onEdit={editApplication} onSubmitted={()=>{business.reload();chooseTab('Notifications')}}/>:<p>{businessName} · {business.data.status}</p>}</section>}
- {['Location','Profile','Gallery','Hours'].includes(tab)&&canManage&&(!selectedBranch?<p>Choose an active branch in Manage branches.</p>:tab==='Hours'?<OpeningHours key={`OpeningHours:${branch}`} branch={branch}/>:<VenueSettings key={branch+tab} branch={branch} page={tab}/>)}
+ {['Location','Profile','Gallery','Hours'].includes(tab)&&canManage&&(!selectedBranch?<p>{tr("Choose an active branch in Manage branches.")}</p>:tab==='Hours'?<OpeningHours key={`OpeningHours:${branch}`} branch={branch}/>:<VenueSettings key={branch+tab} branch={branch} page={tab}/>)}
  {tab==='Staff'&&canManage&&<Staff key={`Staff:${root}`} root={root} owner={isOwner} approved={business.data?.status==='approved'} branches={branches.data??[]}/>}
- {tab==='Packages'&&canManage&&selectedBranch?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>{catalogue.data?.some(item=>item.kind==='event'||item.kind==='package')?<ExperienceEditor branch={branch} items={catalogue.data}/>:<article className="brand-panel"><h2>No experiences yet</h2><p>Add an event or package to your menu first.</p><button className="venue-save" onClick={()=>chooseTab('Menu')}>Open menu</button></article>}</State>:null}
+ {tab==='Packages'&&canManage&&selectedBranch?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>{catalogue.data?.some(item=>item.kind==='event'||item.kind==='package')?<ExperienceEditor branch={branch} items={catalogue.data}/>:<article className="brand-panel"><h2>{tr("No experiences yet")}</h2><p>{tr("Add an event or package to your menu first.")}</p><button className="venue-save" onClick={()=>chooseTab('Menu')}>{tr("Open menu")}</button></article>}</State>:null}
 
  {tab==='Reports'&&canManage?<Reports key={root} root={root}/>:null}
 
@@ -240,13 +240,15 @@ const { tr } = useBusinessLanguage();
  </div>;
 }
 function MutationForm({title,children,submit,disabled}:{title:string;children:React.ReactNode;submit:(form:FormData)=>Promise<unknown>;disabled:boolean}){
- const [busy,setBusy]=useState(false),[message,setMessage]=useState('');return <form className="faji-card mt-6" onSubmit={async event=>{event.preventDefault();if(busy||disabled)return;setBusy(true);setMessage('');const data=new FormData(event.currentTarget);try{await submit(data);setMessage('Saved by the server.');}catch(e){setMessage(e instanceof Error?e.message:'Unable to save.');}finally{setBusy(false);}}}><h2>{title}</h2>{children}<button className="faji-primary" disabled={busy||disabled}>{busy?'Saving…':'Save changes'}</button>{message&&<p role="status">{message}</p>}</form>;
+  const { tr } = useBusinessLanguage();
+ const [busy,setBusy]=useState(false),[message,setMessage]=useState('');return <form className="faji-card mt-6" onSubmit={async event=>{event.preventDefault();if(busy||disabled)return;setBusy(true);setMessage('');const data=new FormData(event.currentTarget);try{await submit(data);setMessage('Saved by the server.');}catch(e){setMessage(e instanceof Error?e.message:'Unable to save.');}finally{setBusy(false);}}}><h2>{tr(title)}</h2>{children}<button className="faji-primary" disabled={busy||disabled}>{busy?tr("Saving…"):tr("Save changes")}</button>{message&&<p role="status">{tr(message)}</p>}</form>;
 }
 
 
 function SlotEditor({branch,items,reloadItems,refresh}:{
  branch:string;items:TableItem[];reloadItems:()=>void;refresh:()=>void;
 }){
+  const { tr } = useBusinessLanguage();
  const [query,setQuery]=useState('');
  const [selected,setSelected]=useState('');
  const [creating,setCreating]=useState(false);
@@ -255,7 +257,7 @@ function SlotEditor({branch,items,reloadItems,refresh}:{
  const catalogueId=matches.some(item=>item.id===selected)?selected:'';
 
  return <>
-  <MutationForm title="One-off service or package" submit={async form=>{
+  <MutationForm title={tr("One-off service or package")} submit={async form=>{
    const start=new Date(String(form.get('start'))+'+01:00');
    const end=new Date(String(form.get('end'))+'+01:00');
    if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end<=start){
@@ -267,17 +269,17 @@ function SlotEditor({branch,items,reloadItems,refresh}:{
    });
    refresh();
   }} disabled={!catalogueId}>
-   <label>Search or enter an item name<input type="search" maxLength={160} value={query} onChange={event=>setQuery(event.target.value)}/></label>
+   <label>{tr("Search or enter an item name")}<input type="search" maxLength={160} value={query} onChange={event=>setQuery(event.target.value)}/></label>
    {matches.length>0
-    ?<label>Published service or package<select aria-label="Published service or package" value={catalogueId} onChange={event=>setSelected(event.target.value)}>
-     <option value="">Select item</option>
+    ?<label>{tr("Published service or package")}<select aria-label={tr("Published service or package")} value={catalogueId} onChange={event=>setSelected(event.target.value)}>
+     <option value="">{tr("Select item")}</option>
      {matches.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}
     </select></label>
-    :<p role="status">{eligible.length?'No published items match your search.':'This branch has no published services or packages yet.'}</p>}
-   <button type="button" className="faji-outline" onClick={()=>setCreating(true)}>Create a service or package</button>
-   <label>Start (Lagos time)<input type="datetime-local" name="start" required/></label>
-   <label>End (Lagos time)<input type="datetime-local" name="end" required/></label>
-   <label>Capacity<input type="number" min={1} max={1000000} name="capacity" required/></label>
+    :<p role="status">{eligible.length?tr("No published items match your search."):tr("This branch has no published services or packages yet.")}</p>}
+   <button type="button" className="faji-outline" onClick={()=>setCreating(true)}>{tr("Create a service or package")}</button>
+   <label>{tr("Start (Lagos time)")}<input type="datetime-local" name="start" required/></label>
+   <label>{tr("End (Lagos time)")}<input type="datetime-local" name="end" required/></label>
+   <label>{tr("Capacity")}<input type="number" min={1} max={1000000} name="capacity" required/></label>
   </MutationForm>
   {creating&&<MenuSheet branch={branch} item={null} items={items} canTransact
    availabilityName={query.trim()} onClose={()=>setCreating(false)} reload={(_,id)=>{

@@ -1,3 +1,5 @@
+import {transactionStatus} from "../locales/transactionStatus";
+import { useCustomerLanguage } from "../store/customerLanguage";
 import { IconGlyph } from '../components/Icons'
 import type {ReactNode} from 'react'
 import { useState, useEffect } from 'react'
@@ -83,6 +85,7 @@ function MapSVG({ dark, riderProgress }: { dark: boolean; riderProgress: number 
 
 // Venue navigation map
 function VenueMapSVG({ dark }: { dark: boolean }) {
+  const { tr } = useCustomerLanguage();
   const bg = dark ? '#1A1A1A' : '#E8F0E8'
   const road = dark ? '#2A2A2A' : '#FFFFFF'
   const roadStroke = dark ? '#333' : '#D0D8D0'
@@ -104,7 +107,7 @@ function VenueMapSVG({ dark }: { dark: boolean }) {
       {/* Venue pin */}
       <circle cx="200" cy="90" r="12" fill={RED} />
       <circle cx="200" cy="90" r="5" fill="white" />
-      <text x="200" y="74" textAnchor="middle" fontSize="9" fontWeight="bold" fill={RED}>Venue</text>
+      <text x="200" y="74" textAnchor="middle" fontSize="9" fontWeight="bold" fill={RED}>{tr("Venue")}</text>
       {/* Distance badge */}
       <rect x="95" y="76" width="60" height="20" rx="10" fill={RED} />
       <text x="125" y="86" textAnchor="middle" dominantBaseline="middle" fontSize="9" fontWeight="bold" fill="white">2.4 km away</text>
@@ -113,6 +116,7 @@ function VenueMapSVG({ dark }: { dark: boolean }) {
 }
 
 export default function MyTicketsScreen({ navigate, liveItems, liveLoading, liveError, status, pagination }: Props) {
+  const { tr } = useCustomerLanguage();
   const [tab, setTab] = useState<TabT>('Upcoming')
   const liveBookings = useBookings()
   const [viewTicket, setViewTicket] = useState<typeof tickets.Upcoming[0] | HistoryCard | null>(null)
@@ -143,7 +147,8 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
 
   const statusStyle: Record<string, { bg: string; text: string }> = {
     confirmed:{bg:'#f0fdf4',text:'#146C37'},issued:{bg:'#f0fdf4',text:'#146C37'},checked_in:{bg:'#f0fdf4',text:'#146C37'},held:{bg:'#fff7ed',text:'#8C5200'},expired:{bg:'#f3f3f3',text:'#666'},cancelled:{bg:'#fef2f2',text:'#B42318'},completed:{bg:'#f3f3f3',text:'#666'},redeemed:{bg:'#f3f3f3',text:'#666'},revoked:{bg:'#fef2f2',text:'#B42318'},
-    'Missed Order': {bg:'#fff4de',text:'#864300'},
+    missed_order: {bg:'#fff4de',text:'#864300'},
+    fulfilled: {bg:'#f0fdf4',text:'#146C37'},
     Upcoming:    { bg: dark ? '#0a2a14' : '#f0fdf4', text: '#16a34a' },
     Completed:   { bg: dark ? '#2A2A2A' : '#F3F3F3', text: muted },
     Cancelled:   { bg: dark ? '#2a0a0a' : '#fef2f2', text: '#ef4444' },
@@ -181,9 +186,9 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
         <div className="sticky top-0 z-10 mx-auto flex max-w-5xl items-center justify-between px-5 pt-12 pb-4 md:px-10 md:pt-8" style={{ background: bg }}>
           <button onClick={() => setViewTicket(null)} className="flex items-center gap-2 text-[14px] font-semibold" style={{ color: ink }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
-            {liveItems?'Bookings & orders':'My Tickets'}
+            {liveItems?tr("Bookings & orders"):tr("My Tickets")}
           </button>
-          <span className="text-[12px] font-bold px-3 py-1 rounded-full" style={{ background: statusStyle[t.status]?.bg, color: statusStyle[t.status]?.text }}>{t.status}</span>
+          <span className="text-[12px] font-bold px-3 py-1 rounded-full" style={{ background: statusStyle[t.status]?.bg, color: statusStyle[t.status]?.text }}>{tr(transactionStatus(t.status))}</span>
         </div>
 
         <div className="w-full px-5 pb-10 md:px-10 lg:px-16">
@@ -208,15 +213,15 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
             {/* Details */}
             <div className="p-5 grid grid-cols-2 gap-4">
               {[
-                [t.type==='food'?'Order':'Booking', t.name],
+                [t.type==='food'?tr("Order"):'Booking', t.name],
                 ['Date & Time', t.date],
                 ...(t.venue?[['Venue', t.venue]]:[]),
                 ['Amount', t.price],
                 ['Ref', 'reference' in t ? t.reference : `FJ-${t.id.toUpperCase()}-2025`],
-                ['Type', t.type==='food'?'Food order':t.type?.replace(/_/g,' ') ?? 'Booking'],
+                ['Type', t.type==='food'?tr("Food order"):tr(t.type === 'reservation' ? 'Reservation' : t.type === 'ticket' ? 'Event ticket' : t.type === 'hold' ? 'Held' : 'Booking')],
               ].map(([label, val]) => (
                 <div key={label}>
-                  <p className="text-[10px] font-bold uppercase tracking-wider mb-0.5" style={{ color: muted }}>{label}</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wider mb-0.5" style={{ color: muted }}>{tr(label)}</p>
                   <p className="text-[13px] font-bold leading-snug [overflow-wrap:anywhere]" style={{ color: ink }}>{val}</p>
                 </div>
               ))}
@@ -231,10 +236,10 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
             {/* QR */}
             {!(liveItems&&t.type==="food")&&<div className="flex flex-col items-center py-6">
               <div className="rounded-2xl p-4" style={{ background: '#fff', boxShadow: `0 0 0 3px ${RED}20` }}>
-                <>{qrVal ? <QRCodeSVG value={qrVal} size={192} marginSize={4} fgColor="#1A1A1A"/> : <p>No server-issued QR is available for this record.</p>}</>
+                <>{qrVal ? <QRCodeSVG value={qrVal} size={192} marginSize={4} fgColor="#1A1A1A"/> : <p>{tr("No server-issued QR is available for this record.")}</p>}</>
               </div>
-              <p className="text-[11px] font-mono mt-3 break-all px-4 text-center" style={{ color: muted }}>{qrVal&&'Ticket ID · '}{'reference' in t ? t.reference : `FJ-${t.id.toUpperCase()}-2025`}</p>
-              <p className="text-[11px] mt-1" style={{ color: muted }}>{qrVal ? 'Show this QR at the entrance' : 'A hold or order is not an admission ticket.'}</p>
+              <p className="text-[11px] font-mono mt-3 break-all px-4 text-center" style={{ color: muted }}>{qrVal&&tr("Ticket ID")+" · "}{'reference' in t ? t.reference : `FJ-${t.id.toUpperCase()}-2025`}</p>
+              <p className="text-[11px] mt-1" style={{ color: muted }}>{tr(qrVal ? "Show this QR at the entrance" : "A hold or order is not an admission ticket.")}</p>
             </div>}
           </div>
 
@@ -255,7 +260,7 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
               <div className="px-4 pb-4 pt-3 flex items-center gap-3">
                 <div className="flex items-center gap-1.5">
                   <div className="w-3 h-3 rounded-full bg-blue-500" />
-                  <span className="text-[11px]" style={{ color: muted }}>You</span>
+                  <span className="text-[11px]" style={{ color: muted }}>{tr("You")}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <div className="w-3 h-3 rounded-full" style={{ background: RED }} />
@@ -268,7 +273,7 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
 
           <button onClick={() => setViewTicket(null)}
             className="mt-4 w-full py-4 rounded-2xl text-[15px] font-bold" style={{ background: surface, color: ink, border: `1px solid ${border}` }}>
-            Close
+            {tr("Close")}
           </button>
         </div>
       </div>
@@ -394,14 +399,14 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
       {/* Header */}
       <div className="sticky top-0 z-10 px-5 pt-12 pb-0 md:px-10 md:pt-8 lg:px-16" style={{ background: surface, borderBottom: `1px solid ${border}` }}>
         <div className="w-full">
-        <h1 className="text-[22px] font-black mb-3 md:text-[32px]" style={{ color: ink }}>Bookings &amp; orders</h1>
-        <div className="customer-history-tabs flex w-full" role="group" aria-label="Booking and order status">
+        <h1 className="text-[22px] font-black mb-3 md:text-[32px]" style={{ color: ink }}>{tr("Bookings & orders")}</h1>
+        <div className="customer-history-tabs flex w-full" role="group" aria-label={tr("Booking and order status")}>
           {(['Upcoming', 'Orders', ...(liveItems?['Missed']:[]), 'Completed', 'Cancelled'] as TabT[]).map(t => (
             <button key={t} aria-pressed={tab===t} onClick={() => setTab(t)} style={{
               flex: 1, padding: '10px 0 12px', background: 'none', border: 'none',
               borderBottom: tab === t ? `2.5px solid ${RED}` : '2.5px solid transparent',
               fontSize: 11, fontWeight: 700, color: tab === t ? RED : muted, cursor: 'pointer',
-            }}>{t}</button>
+            }}>{tr(t)}</button>
           ))}
         </div>
         </div>
@@ -419,7 +424,7 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
                 <div className="flex flex-wrap justify-between items-start mb-1 gap-2">
                   <h2 className="customer-history-name text-[14px] font-bold leading-tight flex-1 md:text-[17px]" style={{ color: ink }}>{ticket.name}</h2>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0" style={{ background: statusStyle[ticket.status]?.bg, color: statusStyle[ticket.status]?.text }}>
-                    {ticket.status}
+                    {tr(transactionStatus(ticket.status))}
                   </span>
                 </div>
                 <p className="text-[11px] break-words" style={{ color: muted }}>{ticket.venue}</p>
@@ -430,13 +435,13 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
                     <button onClick={() => {if(liveItems)setViewTicket(ticket as HistoryCard);else setViewOrder(ticket as typeof tickets.Orders[0]);}}
                       className="customer-history-action text-[11px] font-bold px-3 py-1 rounded-full"
                       style={{ background: dark ? '#2A1010' : '#FFF0F0', color: liveItems ? 'var(--customer-link)' : RED }}>
-                      {liveItems ? 'Order details →' : 'Track Order →'}
+                      {liveItems ? tr("Order details →") : 'Track Order →'}
                     </button>
                   ) : (liveItems || ticket.status === 'Upcoming') ? (
                     <button onClick={() => setViewTicket(ticket as typeof tickets.Upcoming[0] | HistoryCard)}
                       className="customer-history-action text-[11px] font-bold px-3 py-1 rounded-full"
                       style={{ background: dark ? '#2A1010' : '#FFF0F0', color: liveItems ? 'var(--customer-link)' : RED }}>
-                      {liveItems ? 'View details →' : 'View Ticket →'}
+                      {liveItems ? tr("View details →") : 'View Ticket →'}
                     </button>
                   ) : null}
                 </div>
@@ -448,18 +453,18 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
         {allTickets.length === 0 && !liveLoading && !liveError && (
           <section className="customer-empty py-12 px-4 text-center">
             <div className="customer-empty-icon mx-auto mb-4"><IconGlyph name={tab==='Orders'?'restaurant':'ticket'} size={26} color="currentColor" /></div>
-            <h2 className="text-lg font-bold" style={{ color: ink }}>{tab==='Orders'?'No orders yet':`No ${tab.toLowerCase()} bookings or tickets`}</h2>
-            <p className="text-[13px] mt-2" style={{ color: muted }}>{tab==='Orders' ? 'Track your pickup orders here once you place one.' : tab==='Upcoming' ? 'Your next reservations and event tickets will appear here.' : 'There are no items with this status.'}</p>
-            {tab==='Upcoming' && <button type="button" className="customer-inline-action mt-3" onClick={()=>navigate({name:'home'})}>Explore places</button>}
+            <h2 className="text-lg font-bold" style={{ color: ink }}>{tab==='Orders'?tr("No orders yet"):tr(tab==="Upcoming"?"No upcoming bookings or tickets":tab==="Missed"?"No missed bookings or tickets":tab==="Completed"?"No completed bookings or tickets":"No cancelled bookings or tickets")}</h2>
+            <p className="text-[13px] mt-2" style={{ color: muted }}>{tab==='Orders' ? tr("Track your pickup orders here once you place one.") : tab==='Upcoming' ? tr("Your next reservations and event tickets will appear here.") : tr("There are no items with this status.")}</p>
+            {tab==='Upcoming' && <button type="button" className="customer-inline-action mt-3" onClick={()=>navigate({name:'home'})}>{tr("Explore places")}</button>}
           </section>
         )}
 
         {/* Help */}
         <div className="rounded-[14px] p-4 flex justify-between items-center mt-2" style={{ background: dark ? '#2A1515' : '#FFF2F1', border: `1.5px solid ${dark ? '#4A2020' : '#f3d5c8'}` }}>
-          <p className="text-[12px] flex-1 leading-relaxed" style={{ color: dark ? '#CCA0A0' : '#4B4749' }}>Need help with a ticket or order?</p>
+          <p className="text-[12px] flex-1 leading-relaxed" style={{ color: dark ? '#CCA0A0' : '#4B4749' }}>{tr("Need help with a ticket or order?")}</p>
           <button onClick={() => navigate({ name: 'help' })}
             className="px-4 py-2 rounded-full text-[12px] font-bold text-white ml-3 shrink-0"
-            style={{ background: liveItems ? '#D92D27' : RED }}>Get Help</button>
+            style={{ background: liveItems ? '#D92D27' : RED }}>{tr("Get Help")}</button>
         </div>
       </div>
 

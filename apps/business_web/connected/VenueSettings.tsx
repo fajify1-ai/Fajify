@@ -1,3 +1,4 @@
+import { useBusinessLanguage } from './businessLanguage';
 import { useState, type FormEvent } from 'react';
 import { platform } from '@faji/web-ui/client';
 import { useScoped } from './workspace';
@@ -27,6 +28,7 @@ export function VenueSettings({
   page: string;
   branch: string;
 }) {
+  const { tr } = useBusinessLanguage();
   const path = branch + '/presentation',
     resource = useScoped<Venue>(path);
   const [saved, setSaved] = useState<Venue>(),
@@ -44,9 +46,9 @@ export function VenueSettings({
       if (file)
         input.value = await thumbnail(file, input.section === 'cover' ? 3 : 1);
       setSaved(await platform<Venue>(path, input, 'PATCH'));
-      setNotice('Changes saved.');
+      setNotice(tr("Changes saved."));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to save changes.');
+      setError(e instanceof Error ? tr(e.message) : tr("Unable to save changes."));
     } finally {
       setPending(false);
     }
@@ -103,17 +105,17 @@ export function VenueSettings({
           <p>{v.name}</p>
           {page === 'Gallery' ? (
             <article className="brand-panel">
-              <h2>Brand images</h2>
-              <p>Public JPG or PNG photos up to 5 MB each.</p>
+              <h2>{tr("Brand images")}</h2>
+              <p>{tr("Public JPG or PNG photos up to 5 MB each.")}</p>
               {upload(
                 'cover',
-                images.cover ? 'Change cover photo' : 'Add cover photo',
+                images.cover ? tr("Change cover photo") : tr("Add cover photo"),
               )}
               <div className="logo-row">
-                {upload('logo', images.logo ? 'Change logo' : 'Add logo')}
+                {upload('logo', images.logo ? tr("Change logo") : tr("Add logo"))}
                 <div>
-                  <h3>Profile logo</h3>
-                  <p>Use a square image.</p>
+                  <h3>{tr("Profile logo")}</h3>
+                  <p>{tr("Use a square image.")}</p>
                 </div>
               </div>
               {['cover', 'logo'].map(
@@ -124,19 +126,19 @@ export function VenueSettings({
                       disabled={pending}
                       onClick={() => save({ section: slot, value: '' })}
                     >
-                      Remove {slot}
+                      {tr("Remove {photo}", { photo: tr(slot === "cover" ? "Cover photo" : "Logo") })}
                     </button>
                   ),
               )}
-              <h3>Gallery photos</h3>
+              <h3>{tr("Gallery photos")}</h3>
               <div className="brand-grid">
                 {slots.map(
-                  (slot) =>
+                  (slot, index) =>
                     images[slot] && (
                       <div key={slot} className="brand-slot">
-                        <img src={images[slot]} alt={'Gallery ' + slot} />
+                        <img src={images[slot]} alt={tr("Gallery photo {count}", { count: index + 1 })} />
                         <button
-                          aria-label={'Remove ' + slot}
+                          aria-label={tr("Remove {photo}", { photo: tr("Gallery photo {count}", { count: index + 1 }) })}
                           disabled={pending}
                           onClick={() => save({ section: slot, value: '' })}
                         >
@@ -145,28 +147,28 @@ export function VenueSettings({
                       </div>
                     ),
                 )}
-                {next && upload(next, '+ Add photo')}
+                {next && upload(next, tr("+ Add photo"))}
               </div>
-              <p>{slots.filter((s) => images[s]).length} of 6 photos</p>
+              <p>{tr("{count} of {max} photos", { count: slots.filter((s) => images[s]).length, max: slots.length })}</p>
             </article>
           ) : (
             <form onSubmit={submit}>
               {page === 'Profile' ? (
                 <>
                   <label>
-                    Business name
+                    {tr("Business name")}
                     <input readOnly value={v.display_name} />
                   </label>
                   <label>
-                    Category
-                    <input readOnly value={v.category || 'Not supplied'} />
+                    {tr("Category")}
+                    <input readOnly value={v.category || tr("Not supplied")} />
                   </label>
                   <label>
-                    Registration number
-                    <input readOnly value={v.registration || 'Not supplied'} />
+                    {tr("Registration number")}
+                    <input readOnly value={v.registration || tr("Not supplied")} />
                   </label>
                   <label>
-                    Year established
+                    {tr("Year established")}
                     <input
                       name="year"
                       type="number"
@@ -176,11 +178,11 @@ export function VenueSettings({
                     />
                   </label>
                   <label>
-                    Registration contact
-                    <input readOnly value={v.contact_name || 'Not supplied'} />
+                    {tr("Registration contact")}
+                    <input readOnly value={v.contact_name || tr("Not supplied")} />
                   </label>
                   <label>
-                    Description
+                    {tr("Description")}
                     <textarea
                       name="description"
                       rows={4}
@@ -192,15 +194,15 @@ export function VenueSettings({
               ) : (
                 <>
                   <label>
-                    Address
+                    {tr("Address")}
                     <textarea
                       readOnly
                       rows={2}
-                      value={v.address || 'No approved address'}
+                      value={v.address || tr("No approved address")}
                     />
                   </label>
                   <label>
-                    Public phone
+                    {tr("Public phone")}
                     <input
                       name="phone"
                       type="tel"
@@ -209,7 +211,7 @@ export function VenueSettings({
                     />
                   </label>
                   <label>
-                    Public email
+                    {tr("Public email")}
                     <input
                       name="email"
                       type="email"
@@ -230,18 +232,18 @@ export function VenueSettings({
                     Google Maps{' '}
                     <strong className={v.verified ? 'verified' : ''}>
                       {v.verified
-                        ? 'Verified location ✓'
-                        : 'Location awaiting verification'}
+                        ? tr("Verified location ✓")
+                        : tr("Location awaiting verification")}
                     </strong>
                   </div>
                 </>
               )}
               <button className="venue-save" disabled={pending}>
-                Save changes
+                {tr("Save changes")}
               </button>
             </form>
           )}
-          {pending && <p role="status">Saving…</p>}
+          {pending && <p role="status">{tr("Saving…")}</p>}
           {notice && <p role="status">{notice}</p>}
           {error && <p role="alert">{error}</p>}
           {page === 'Location' && (
@@ -250,7 +252,7 @@ export function VenueSettings({
                 setChangingLocation(event.currentTarget.open)
               }
             >
-              <summary>Request an address or map change</summary>
+              <summary>{tr("Request an address or map change")}</summary>
               {changingLocation && <BranchLocation branch={branch} />}
             </details>
           )}

@@ -1,4 +1,5 @@
 'use client';
+import { useBusinessLanguage } from './businessLanguage';
 import {thumbnail} from './thumbnail';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { money, platform, useResource, requestKey } from '@faji/web-ui/client';
@@ -64,6 +65,7 @@ function MenuRow({
   reload: () => void;
   onEdit: () => void;
 }) {
+  const { tr } = useBusinessLanguage();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const lock = useRef(false);
@@ -99,18 +101,18 @@ function MenuRow({
         ) : (
           <h2>{item.name}</h2>
         )}
-        <p>{item.menu_category || item.kind}</p>
+        <p>{item.menu_category || tr(({product:'Product',service:'Service',package:'Package',event:'Event'} as Record<string,string>)[item.kind??''] ?? item.kind??'')}</p>
         <strong>
           {item.price_minor != null
             ? money(item.price_minor, item.currency)
-            : 'Price unavailable'}
+            : tr("Price unavailable")}
         </strong>
       </div>
       <div className="menu-availability">
         <button
           role="switch"
           aria-checked={!!item.published}
-          aria-label={'Publication of ' + item.name}
+          aria-label={tr('Publication of {name}',{name:item.name??''})}
           disabled={!canManage || busy || (!item.published && !canTransact)}
           onClick={toggle}
         >
@@ -118,17 +120,17 @@ function MenuRow({
         </button>
         <small className={item.published ? 'is-published' : ''}>
           {busy
-            ? 'Saving…'
+            ? tr("Saving…")
             : item.published
               ? item.service_paused
-                ? 'Paused'
-                : 'Available'
-              : 'Off'}
+                ? tr("Paused")
+                : tr("Available")
+              : tr("Off")}
         </small>
       </div>
       {error && (
         <p className="menu-error" role="alert">
-          {error}
+          {tr(error)}
         </p>
       )}
     </article>
@@ -153,6 +155,7 @@ export function MenuSheet({
   initialKind?: DraftKind;
   reload: (message: string, id: string) => void;
 }) {
+  const { tr } = useBusinessLanguage();
   const dialog = useRef<HTMLDialogElement>(null),
     lock = useRef(false);
   const [busy, setBusy] = useState(false),
@@ -181,7 +184,7 @@ export function MenuSheet({
     setError('');
     try {
       await platform(branch + '/catalogue/' + item.id, { active: false, published: false }, 'PATCH');
-      reload(item.name + ' archived.',item.id);
+      reload(tr('{name} archived.',{name:item.name??''}),item.id);
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to archive item.');
@@ -228,8 +231,8 @@ export function MenuSheet({
       });
       reload(
         published
-          ? name + ' saved. Service settings control customer visibility.'
-          : name + ' saved off the public menu.',
+          ? tr('{name} saved. Service settings control customer visibility.',{name})
+          : tr('{name} saved off the public menu.',{name}),
         saved.id,
       );
       onClose();
@@ -252,16 +255,16 @@ export function MenuSheet({
     >
       <div className="menu-handle" />
       <header>
-        <h2 id="menu-sheet-title">{forAvailability ? 'Create a service or package' : item ? 'Edit Menu Item' : 'Add Menu Item'}</h2>
-        <button disabled={busy} onClick={onClose} aria-label="Close">
+        <h2 id="menu-sheet-title">{forAvailability ? tr("Create a service or package") : item ? tr("Edit Menu Item") : tr("Add Menu Item")}</h2>
+        <button disabled={busy} onClick={onClose} aria-label={tr("Close")}>
           ×
         </button>
       </header>
       {archiving && <section className="menu-archive-confirmation">
-        <p>Archive {item?.name}? It will be removed from this branch’s menu.</p>
-        {error&&<p className="menu-error" role="alert">{error}</p>}
-        <button type="button" autoFocus disabled={busy} onClick={()=>{setError('');setArchiving(false);}}>Cancel</button>
-        <button type="button" disabled={busy} onClick={()=>void archive()}>{busy?'Archiving…':'Confirm archive'}</button>
+        <p>{tr('Archive {name}? It will be removed from this branch’s menu.',{name:item?.name??''})}</p>
+        {error&&<p className="menu-error" role="alert">{tr(error)}</p>}
+        <button type="button" autoFocus disabled={busy} onClick={()=>{setError('');setArchiving(false);}}>{tr("Cancel")}</button>
+        <button type="button" disabled={busy} onClick={()=>void archive()}>{busy?tr("Archiving…"):tr("Confirm archive")}</button>
       </section>}
       <form hidden={archiving} onSubmit={save} onChange={event=>{
         if(event.target instanceof HTMLElement&&event.target.getAttribute('name')===fieldError?.name)setFieldError(null);
@@ -281,10 +284,10 @@ export function MenuSheet({
         }
       }}>
         <label>
-          Item photo
+          {tr("Item photo")}
           <span className="photo-target">
             {photo ? (
-              <img src={photo} alt="Item preview" />
+              <img src={photo} alt={tr("Item preview")} />
             ) : (
               <svg
                 width="32"
@@ -299,8 +302,8 @@ export function MenuSheet({
                 <path d="m3 18 6-6 4 4 3-3 5 5" />
               </svg>
             )}
-            {photo ? 'Replace photo' : 'Tap to upload photo'}
-            <small>JPG or PNG · up to 5 MB</small>
+            {photo ? tr("Replace photo") : tr("Tap to upload photo")}
+            <small>{tr("JPG or PNG · up to 5 MB")}</small>
             <input
               type="file"
               accept="image/png,image/jpeg"
@@ -324,27 +327,27 @@ export function MenuSheet({
         </label>
         {photo && (
           <button type="button" onClick={() => setPhoto('')}>
-            Remove photo
+            {tr("Remove photo")}
           </button>
         )}
         <label>
-          Name
+          {tr("Name")}
           <input
             name="name"
             required
             minLength={2}
             maxLength={160}
             defaultValue={item?.name ?? availabilityName}
-            placeholder={forAvailability ? 'e.g. Sunday brunch' : 'e.g. Grilled Snapper'}
+            placeholder={forAvailability ? tr("e.g. Sunday brunch") : tr("e.g. Grilled Snapper")}
             aria-invalid={fieldError?.name==='name'||undefined}
             aria-describedby={fieldError?.name==='name'?'menu-name-error':undefined}
           />
         </label>
-        {fieldError?.name==='name'&&<p id="menu-name-error" className="menu-error" role="alert">{fieldError.message}</p>}
+        {fieldError?.name==='name'&&<p id="menu-name-error" className="menu-error" role="alert">{tr(fieldError.message)}</p>}
         <div className="category-heading">
-          <label htmlFor="menu-category">Category</label>
+          <label htmlFor="menu-category">{tr("Category")}</label>
           <button type="button" onClick={() => setCustom(!custom)}>
-            {custom ? 'Choose existing' : '+ Create category'}
+            {custom ? tr("Choose existing") : '+ '+tr('Create category')}
           </button>
         </div>
         {custom ? (
@@ -355,7 +358,7 @@ export function MenuSheet({
             name="category"
             required
             maxLength={50}
-            placeholder="New category name"
+            placeholder={tr("New category name")}
           />
         ) : (
           <select
@@ -366,15 +369,15 @@ export function MenuSheet({
             required
             defaultValue={item?.menu_category ?? (forAvailability ? 'Experiences' : '')}
           >
-            <option value="">Select a category</option>
+            <option value="">{tr("Select a category")}</option>
             {categories.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
         )}
-        {fieldError?.name==='category'&&<p id="menu-category-error" className="menu-error" role="alert">{fieldError.message}</p>}
+        {fieldError?.name==='category'&&<p id="menu-category-error" className="menu-error" role="alert">{tr(fieldError.message)}</p>}
         <label>
-          Price ({item?.currency ?? 'NGN'})
+          {tr('Price ({currency})',{currency:item?.currency??'NGN'})}
           <input
             name="price"
             type="number"
@@ -391,21 +394,21 @@ export function MenuSheet({
             aria-describedby={fieldError?.name==='price'?'menu-price-hint menu-price-error':'menu-price-hint'}
           />
         </label>
-        <small id="menu-price-hint">Enter 0 for a complimentary item.</small>
-        {fieldError?.name==='price'&&<p id="menu-price-error" className="menu-error" role="alert">{fieldError.message}</p>}
+        <small id="menu-price-hint">{tr("Enter 0 for a complimentary item.")}</small>
+        {fieldError?.name==='price'&&<p id="menu-price-error" className="menu-error" role="alert">{tr(fieldError.message)}</p>}
         {!item && (
           <label>
-            Type
+            {tr("Type")}
             <select name="kind" defaultValue={initialKind ?? (forAvailability ? 'service' : 'product')}>
-              {!forAvailability && <option value="product">Product · customer orders</option>}
-              <option value="service">Service</option>
-              <option value="package">Package</option>
-              {!forAvailability && <option value="event">Event</option>}
+              {!forAvailability && <option value="product">{tr("Product · customer orders")}</option>}
+              <option value="service">{tr("Service")}</option>
+              <option value="package">{tr("Package")}</option>
+              {!forAvailability && <option value="event">{tr("Event")}</option>}
             </select>
           </label>
         )}
         <label>
-          Description
+          {tr("Description")}
           <textarea
             name="description"
             maxLength={4000}
@@ -419,16 +422,16 @@ export function MenuSheet({
             disabled={!canTransact}
             defaultChecked={canTransact && (item?.published ?? true)}
           />
-          Available to customers
+          {tr("Available to customers")}
         </label>}
         {!canTransact && (
-          <small>Save as a draft until the business is approved.</small>
+          <small>{tr("Save as a draft until the business is approved.")}</small>
         )}
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert">{tr(error)}</p>}
         <button className="menu-save" disabled={busy} type="submit">
-          {busy ? 'Saving…' : forAvailability ? 'Publish item' : 'Save Item'}
+          {busy ? tr("Saving…") : forAvailability ? tr("Publish item") : tr("Save Item")}
         </button>
-        {item&&<button type="button" className="menu-archive" disabled={busy} onClick={()=>{setError('');setArchiving(true);}}>Archive item</button>}
+        {item&&<button type="button" className="menu-archive" disabled={busy} onClick={()=>{setError('');setArchiving(true);}}>{tr("Archive item")}</button>}
       </form>
     </dialog>
   );
@@ -448,6 +451,7 @@ export default function MenuView({
   onDraftOpened: () => void;
   resource: ReturnType<typeof useResource<Item[]>>;
 }) {
+  const { tr } = useBusinessLanguage();
   const [notice, setNotice] = useState('');
   const [sheet, setSheet] = useState<{ item: Item | null; kind?: DraftKind } | null>(
     initialDraftKind ? { item: null, kind: initialDraftKind } : null,
@@ -456,29 +460,28 @@ export default function MenuView({
   return (
     <section className="menu-page">
       {!canTransact && (
-        <p role="status">Publishing requires business approval.</p>
+        <p role="status">{tr("Publishing requires business approval.")}</p>
       )}
       {!branch ? (
-        <p>Select a branch to manage menu items.</p>
+        <p>{tr("Select a branch to manage menu items.")}</p>
       ) : (
         <>
           <div className="menu-toolbar">
             <h2>
               {resource.data
-                ? resource.data.length + ' Menu items'
-                : 'Menu items'}
+                ? tr('{count} Menu items',{count:resource.data.length})
+                : tr("Menu items")}
             </h2>
             {canManage && (
               <button onClick={() => setSheet({ item: null })}>
-                + Add Menu Item
+                {'+ '+tr('Add Menu Item')}
               </button>
             )}
           </div>
           {notice && <p role="status">{notice}</p>}
           {resource.data?.some((row) => row.service_paused) && (
             <p className="menu-photo-note">
-              Items in paused services stay hidden until you enable the service
-              in Services.
+              {tr("Items in paused services stay hidden until you enable the service in Services.")}
             </p>
           )}
           <BusinessState
@@ -501,7 +504,7 @@ export default function MenuView({
               />
             ))}
             {resource.data?.length === 0 && (
-              <p className="menu-photo-note">No menu items yet.</p>
+              <p className="menu-photo-note">{tr("No menu items yet.")}</p>
             )}
           </BusinessState>
           {canManage && resource.data && (

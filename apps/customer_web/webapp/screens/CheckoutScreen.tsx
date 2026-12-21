@@ -1,3 +1,4 @@
+import { useCustomerLanguage } from "../store/customerLanguage";
 import { useState, useRef, useEffect, type ReactNode } from 'react'
 import type { NavigateFn } from '../App'
 import { useDarkMode } from '../store/darkMode'
@@ -297,6 +298,7 @@ const VENUE_MENU: Record<string, MenuItem[]> = {
 }
 
 export default function CheckoutScreen({ navigate, venueId, bookingDate, bookingTime, onRide, connected }: Props) {
+  const { tr } = useCustomerLanguage();
   const { dark } = useDarkMode()
   const [payMethod, setPayMethod] = useState('')
   const [bookingReference, setBookingReference] = useState('')
@@ -372,23 +374,23 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
 
   return (
     <>
-      <p role="note" className={`px-5 py-2 text-center text-xs ${connected ? 'customer-booking-notice' : ''}`} style={connected ? undefined : {background:"#FFF1F0",color:"#902621"}}>{connected ? connected.freeReservation?'Free reservation · No payment required':'Simulated checkout · No real charge' : 'Interactive demo · No payment, order or ride is submitted'}</p>
+      <p role="note" className={`px-5 py-2 text-center text-xs ${connected ? 'customer-booking-notice' : ''}`} style={connected ? undefined : {background:"#FFF1F0",color:"#902621"}}>{connected ? connected.freeReservation?tr("Free reservation · No payment required"):tr("Simulated checkout · No real charge") : 'Interactive demo · No payment, order or ride is submitted'}</p>
     <div data-original-screen={connected?true:undefined} className={`min-h-screen max-w-[430px] mx-auto font-[family-name:var(--font-ui)] ${connected?'md:max-w-[680px]':''}`} style={{ background: bg }}>
       {/* Header */}
       <div className="flex items-center sticky top-0 z-10 px-5 pt-14 pb-4" style={{ background: surface, borderBottom: `1px solid ${border}` }}>
-        <button aria-label="Go back" onClick={goBack}
+        <button aria-label={tr("Go back")} onClick={goBack}
           className="flex h-10 w-10 items-center justify-center rounded-full"
           style={{ background: bg, border: `1px solid ${border}` }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="2.2" strokeLinecap="round"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
-        <h1 className="flex-1 text-center text-[18px] font-black" style={{ color: ink }}>{connected?.purchaseLabel ? connected.purchaseLabel + " checkout" : "Book your Reservation"}</h1>
+        <h1 className="flex-1 text-center text-[18px] font-black" style={{ color: ink }}>{connected?.purchaseLabel ? tr("{purchase} checkout",{purchase:connected.purchaseLabel}) : tr("Book your Reservation")}</h1>
         <div className="w-10" />
       </div>
 
       <div className="overflow-y-auto pb-32 [scrollbar-width:none]">
         {/* Venue image */}
         <div className="mx-5 mt-5 rounded-[20px] overflow-hidden">
-          {v.image ? <img src={v.image} alt={v.name} className="w-full h-[180px] object-cover" /> : <div className="h-[180px] grid place-items-center" style={{color:ink}}>Image not published</div>}
+          {v.image ? <img src={v.image} alt={v.name} className="w-full h-[180px] object-cover" /> : <div className="h-[180px] grid place-items-center" style={{color:ink}}>{tr("Image not published")}</div>}
         </div>
 
         {/* Venue name + rating */}
@@ -402,7 +404,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
                   <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
                 </svg>
               ))}
-              <span className="text-[13px] font-semibold ml-1" style={{ color: ink }}>{v.rating??(connected ? 'Unrated' : '')}</span>
+              <span className="text-[13px] font-semibold ml-1" style={{ color: ink }}>{v.rating??(connected ? tr("Unrated") : "")}</span>
             </div>
           </div>
           <div className="flex items-center gap-1 mt-1">
@@ -413,7 +415,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
 
         {/* What's Included */}
         <div className="mx-5 mt-4 rounded-[18px] p-4" style={{ background: surface, border: `1px solid ${border}` }}>
-          <p className="text-[15px] font-black mb-3" style={{ color: ink }}>{"What's Included"}</p>
+          <p className="text-[15px] font-black mb-3" style={{ color: ink }}>{tr("What's Included")}</p>
           <div className="grid grid-cols-3 gap-3">
             {v.inclusions.map(item => (
               <div key={item.label} className="flex flex-col items-center gap-2 rounded-[12px] py-3 px-2 text-center"
@@ -474,7 +476,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
 
         {/* Booking Details */}
         <div className="mx-5 mt-4 rounded-[18px] p-4" style={{ background: surface, border: `1px solid ${border}` }}>
-          <p className="text-[15px] font-black mb-3" style={{ color: ink }}>Booking Details</p>
+          <p className="text-[15px] font-black mb-3" style={{ color: ink }}>{tr("Booking Details")}</p>
 
           {/* Date + Time row */}
           <div className="grid grid-cols-2 gap-3 mb-3">
@@ -485,7 +487,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
               <div key={row.label}>
                 <div className="flex items-center gap-1.5 mb-1">
                   {row.icon}
-                  <span className="text-[11px] font-semibold" style={{ color: muted }}>{row.label}</span>
+                  <span className="text-[11px] font-semibold" style={{ color: muted }}>{tr(row.label)}</span>
                 </div>
                 <p className="text-[12px] font-bold leading-snug" style={{ color: ink }}>{row.value}</p>
               </div>
@@ -497,11 +499,11 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
             style={{ background: dark ? '#1A1A1A' : '#F8F8F8', border: `1px solid ${border}` }}>
             <div className="flex items-center gap-2">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={RED} strokeWidth="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
-              <span className="text-[12px] font-semibold" style={{ color: muted }}>{ticketQuantity?"Tickets":"Guests"}</span>
+              <span className="text-[12px] font-semibold" style={{ color: muted }}>{ticketQuantity?tr("Tickets"):tr("Guests")}</span>
             </div>
             <div className="flex items-center gap-3">
               <button
-                aria-label={ticketQuantity?"Decrease tickets":"Decrease guests"}
+                aria-label={ticketQuantity?tr("Decrease tickets"):tr("Decrease guests")}
                 disabled={ticketQuantity?(ticketQuantity.disabled||guests<=1):!canEdit}
                 onClick={() => ticketQuantity ? ticketQuantity.onChange(guests-1) : connected ? connected.onEdit() : setGuests(g => Math.max(1, g - 1))}
                 className="h-7 w-7 rounded-full border-2 flex items-center justify-center text-[16px] font-bold"
@@ -510,7 +512,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
               </button>
               <span className="text-[15px] font-black w-5 text-center" style={{ color: ink }}>{guests}</span>
               <button
-                aria-label={ticketQuantity?"Increase tickets":"Increase guests"}
+                aria-label={ticketQuantity?tr("Increase tickets"):tr("Increase guests")}
                 disabled={ticketQuantity?(ticketQuantity.disabled||guests>=ticketQuantity.max):!canEdit}
                 onClick={() => ticketQuantity ? ticketQuantity.onChange(guests+1) : connected ? connected.onEdit() : setGuests(g => Math.min(20, g + 1))}
                 className="h-7 w-7 rounded-full border-2 flex items-center justify-center text-[16px] font-bold"
@@ -523,14 +525,14 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
           {!ticketQuantity&&<div className="flex justify-end">
             <button disabled={!canEdit} onClick={() => connected ? connected.onEdit() : setCalOpen(true)} className="flex items-center gap-1.5 text-[13px] font-bold" style={{ color: connected ? 'var(--customer-link)' : RED }}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={RED} strokeWidth="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-              Edit date & time
+              {tr("Edit date & time")}
             </button>
           </div>}
         </div>
 
         {/* Price Breakdown */}
         <div className="mx-5 mt-4 rounded-[18px] p-4" style={{ background: surface, border: `1px solid ${border}` }}>
-          <p className="text-[15px] font-black mb-3" style={{ color: ink }}>Price Breakdown</p>
+          <p className="text-[15px] font-black mb-3" style={{ color: ink }}>{tr("Price Breakdown")}</p>
           <div className="flex flex-col gap-2">
             <div className="flex justify-between text-[13px]">
               <span style={{ color: muted }}>{connected?.purchaseLabel??'Package / Reservation'}</span>
@@ -538,7 +540,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
             </div>
             {v.discount > 0 && (
               <div className="flex justify-between text-[13px]">
-                <span style={{ color: muted }}>Discount</span>
+                <span style={{ color: muted }}>{tr("Discount")}</span>
                 <span style={{ color: '#22c55e' }}>−{formatPrice(v.discount)}</span>
               </div>
             )}
@@ -555,7 +557,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
               </div>
             )}
             <div className="border-t border-dashed mt-1 pt-2 flex justify-between text-[15px] font-black" style={{ borderColor: border }}>
-              <span style={{ color: ink }}>Total</span>
+              <span style={{ color: ink }}>{tr("Total")}</span>
               <span style={{ color: connected ? 'var(--customer-link)' : RED }}>{formatPrice(total)}</span>
             </div>
           </div>
@@ -779,7 +781,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
         )}
 
         </>}
-        {connected ? <div className="mx-5 mt-4 rounded-[20px] p-5" style={{background:surface,border:`1px solid ${border}`}}><h2 className="text-[15px] font-black mb-3">Checkout details</h2>{connected.payment}{connected.status}</div> : <>
+        {connected ? <div className="mx-5 mt-4 rounded-[20px] p-5" style={{background:surface,border:`1px solid ${border}`}}><h2 className="text-[15px] font-black mb-3">{tr("Checkout details")}</h2>{connected.payment}{connected.status}</div> : <>
         {/* Payment */}
         <div className="mx-5 mt-4 rounded-[20px] overflow-hidden" style={{ background: surface, border: `1px solid ${border}` }}>
           <p className="text-[15px] font-black px-5 pt-5 pb-4" style={{ color: ink }}>Payment Method</p>
@@ -1037,7 +1039,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
             {!connected && !payMethod && (
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
             )}
-            <span className="text-[16px] font-black">{connected ? connected.busy ? 'Working…' : connected.actionLabel : 'Book Reservation'}</span>
+            <span className="text-[16px] font-black">{connected ? connected.busy ? tr("Working…") : connected.actionLabel : tr("Book Reservation")}</span>
           </div>
           <div className="flex items-center gap-1">
             <span className="text-[16px] font-black">{formatPrice(total)}</span>
@@ -1066,8 +1068,8 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
       <div style={{ position: 'fixed', top: 64, left: '50%', transform: 'translateX(-50%)', zIndex: 60, background: '#22c55e', borderRadius: 20, padding: '14px 24px', boxShadow: '0 8px 32px rgba(0,0,0,0.18)', display: 'flex', alignItems: 'center', gap: 10, maxWidth: 380, width: '90%' }}>
         <span style={{ fontSize: 22 }}>🎉</span>
         <div>
-          <p style={{ color: 'white', fontWeight: 800, fontSize: 14, margin: 0 }}>Booking Confirmed!</p>
-          <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12, margin: 0 }}>Your ticket has been added to My Tickets</p>
+          <p style={{ color: 'white', fontWeight: 800, fontSize: 14, margin: 0 }}>{tr("Booking Confirmed!")}</p>
+          <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12, margin: 0 }}>{tr("Your ticket has been added to My Tickets")}</p>
         </div>
       </div>
     )}
