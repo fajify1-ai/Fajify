@@ -1,3 +1,4 @@
+import { useCustomerLanguage } from '../store/customerLanguage'
 import React from 'react'
 import type { NavigateFn, Screen } from '../App'
 import { useDarkMode } from '../store/darkMode'
@@ -71,6 +72,7 @@ function formatShort(n: number) {
 }
 
 export default function BottomNav({ active, navigate, highContrast = true }: Props) {
+  const { tr } = useCustomerLanguage()
   const { dark } = useDarkMode()
   const cart = useCart()
   const inactiveColor = highContrast ? (dark ? '#AAA' : '#666') : (dark ? '#888888' : '#9A9A9A')
@@ -83,7 +85,7 @@ export default function BottomNav({ active, navigate, highContrast = true }: Pro
   return (
     <nav
       className={`app-bottom-nav${highContrast ? " customer-live-nav" : ""}`}
-      aria-label="Primary navigation"
+      aria-label={tr("Primary navigation")}
       style={{
         position: 'fixed',
         bottom: 'max(16px, env(safe-area-inset-bottom))',
@@ -108,7 +110,7 @@ export default function BottomNav({ active, navigate, highContrast = true }: Pro
         return (
           <button key={key} aria-current={isActive ? "page" : undefined} onClick={() => navigate(screen)} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: '4px 0 3px', background: 'none', border: 'none', cursor: 'pointer' }}>
             <Icon active={isActive} inactiveColor={inactiveColor} />
-            <span style={{ fontSize: 10, fontWeight: isActive ? 700 : 400, color: isActive ? activeText : inactiveColor, letterSpacing: '0.01em' }}>{label}</span>
+            <span style={{ fontSize: 10, fontWeight: isActive ? 700 : 400, color: isActive ? activeText : inactiveColor, letterSpacing: '0.01em' }}>{tr(label)}</span>
           </button>
         )
       })}
@@ -116,7 +118,8 @@ export default function BottomNav({ active, navigate, highContrast = true }: Pro
       {/* Centre Cart pill — only visible when cart has items */}
       {cart.totalQty > 0 && (
         <button
-          aria-label={`Cart, ${cart.totalQty} ${cart.totalQty===1?'item':'items'}`}
+          data-cart-nav
+          aria-label={tr(cart.totalQty===1?'Cart, {count} item':'Cart, {count} items',{count:cart.totalQty})}
           aria-current={isCartActive ? 'page' : undefined}
           onClick={() => navigate({ name: 'globalCart' })}
           style={{
@@ -160,7 +163,7 @@ export default function BottomNav({ active, navigate, highContrast = true }: Pro
         return (
           <button key={key} aria-current={isActive ? "page" : undefined} onClick={() => navigate(screen)} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: '4px 0 3px', background: 'none', border: 'none', cursor: 'pointer' }}>
             <Icon active={isActive} inactiveColor={inactiveColor} />
-            <span style={{ fontSize: 10, fontWeight: isActive ? 700 : 400, color: isActive ? activeText : inactiveColor, letterSpacing: '0.01em' }}>{label}</span>
+            <span style={{ fontSize: 10, fontWeight: isActive ? 700 : 400, color: isActive ? activeText : inactiveColor, letterSpacing: '0.01em' }}>{tr(label)}</span>
           </button>
         )
       })}

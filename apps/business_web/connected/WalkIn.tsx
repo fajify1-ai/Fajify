@@ -13,7 +13,7 @@ export default function WalkIn({
   items: MerchantRow[];
   done: (id: string) => void;
 }) {
-  const { tr } = useBusinessLanguage();
+  const { tr, locale } = useBusinessLanguage();
   const products = items.filter(
     (i) => i.published && i.active && i.kind === 'product',
   );
@@ -75,14 +75,14 @@ export default function WalkIn({
             void save();
           }}
         >
-          <p>Log a walk-in or phone order and track it here. This doesn’t collect payment.</p>
-          <label>Customer name (optional)
+          <p>{tr("Log a walk-in or phone order and track it here. This doesn’t collect payment.")}</p>
+          <label>{tr("Customer name (optional)")}
             <input maxLength={100} value={customer} disabled={busy} onChange={e=>{key.current='';setCustomer(e.target.value);}}/>
           </label>
-          <div>Items and quantities
+          <div>{tr("Items and quantities")}
            <details className="manual-items">
-            <summary>{lines.length?lines.map(p=>counts[p.id]+' × '+p.name).join(', '):'e.g. 2 × Jollof Rice'}</summary>
-            {!products.length && <p>Publish a product in Menu first.</p>}
+            <summary>{lines.length?lines.map(p=>counts[p.id]+' × '+p.name).join(', '):tr("e.g. 2 × Jollof Rice")}</summary>
+            {!products.length && <p>{tr("Publish a product in Menu first.")}</p>}
           {products.map((p) => (
             <label key={p.id}>
               <span>
@@ -105,10 +105,10 @@ export default function WalkIn({
           ))}
            </details>
           </div>
-          <label>Order total (₦)
-            <input readOnly value={lines.length?(total/100).toLocaleString('en-NG',{maximumFractionDigits:2}):''}/>
+          <label>{tr("Order total (₦)")}
+            <input readOnly value={lines.length?(total/100).toLocaleString(locale,{maximumFractionDigits:2}):''}/>
           </label>
-          {error && <p role="alert">{error}</p>}
+          {error && <p role="alert">{tr(error)}</p>}
           {products.length > 0 && (
             <button
               className="manual-submit"
@@ -121,8 +121,8 @@ export default function WalkIn({
               }
             >
               {busy
-                ? 'Saving…'
-                : 'Add order'}
+                ? tr("Saving…")
+                : tr("Add order")}
             </button>
           )}
         </form>

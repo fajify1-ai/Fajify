@@ -11,6 +11,7 @@
     "typescript": "^5.8.0"
   },
   "exports": {
+    "./language": "./language.ts",
     "./location": "./location.tsx",
     "./client": "./client.tsx",
     "./server": "./server.ts",

@@ -1,3 +1,4 @@
+import { useBusinessLanguage } from './businessLanguage';
 import { useState } from 'react';
 import { platform } from '@faji/web-ui/client';
 import { useScoped } from './workspace';
@@ -18,6 +19,7 @@ const format = (n: number) =>
 const minutes = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3));
 type Row = { weekday: number; opens_minute: number; closes_minute: number };
 export function OpeningHours({ branch }: { branch: string }) {
+  const { tr, code } = useBusinessLanguage();
   const path = branch + '/hours',
     resource = useScoped<Row[]>(path);
   const [busy, setBusy] = useState(false),
@@ -63,10 +65,10 @@ export function OpeningHours({ branch }: { branch: string }) {
               },
               'PATCH',
             );
-            setStatus('Opening hours saved.');
+            setStatus(tr("Opening hours saved."));
             resource.reload();
           } catch (e) {
-            setStatus(e instanceof Error ? e.message : 'Unable to save hours.');
+            setStatus(e instanceof Error ? e.message : tr("Unable to save hours."));
           } finally {
             setBusy(false);
           }
@@ -75,7 +77,7 @@ export function OpeningHours({ branch }: { branch: string }) {
         <fieldset disabled={busy}>
           {[1, 2, 3, 4, 5, 6, 0].map((d) => {
             const rows = slots(d),
-              name = days[d];
+              name = tr(days[d]);
             return (
               <div key={d} className="day-row">
                 <div className="venue-row">
@@ -94,7 +96,7 @@ export function OpeningHours({ branch }: { branch: string }) {
                   />
                 </div>
                 {!rows.length ? (
-                  <small>Closed</small>
+                  <small>{tr("Closed")}</small>
                 ) : (
                   <details>
                     <summary>
@@ -104,9 +106,9 @@ export function OpeningHours({ branch }: { branch: string }) {
                       <div key={index} className="interval">
                         {(['open', 'close'] as const).map((key) => (
                           <label key={key}>
-                            {key === 'open' ? 'Open' : 'Close'}
+                            {key === 'open' ? tr("Open") : tr("Close")}
                             <input
-                              aria-label={name + ' ' + key + ' ' + (index + 1)}
+                              aria-label={tr("{day} {field} {count}", { day: name, field: code === "en" ? key : tr(key === "open" ? "Open" : "Close"), count: index + 1 })}
                               placeholder="HH:MM"
                               required
                               pattern={
@@ -130,7 +132,7 @@ export function OpeningHours({ branch }: { branch: string }) {
                         ))}
                         <button
                           type="button"
-                          aria-label={'Remove interval ' + (index + 1)}
+                          aria-label={tr("Remove interval {count}", { count: index + 1 })}
                           onClick={() =>
                             edit(
                               d,
@@ -148,7 +150,7 @@ export function OpeningHours({ branch }: { branch: string }) {
                         edit(d, [...rows, { open: '18:00', close: '22:00' }])
                       }
                     >
-                      + Add interval
+                      {tr("+ Add interval")}
                     </button>
                   </details>
                 )}
@@ -157,12 +159,11 @@ export function OpeningHours({ branch }: { branch: string }) {
           })}
         </fieldset>
         <p>
-          Saving limits table reservations to open days and hours in Lagos. Days switched off are closed. Split overnight hours at 24:00 and start the
-          next day at 00:00.
+          {tr("Saving limits table reservations to open days and hours in Lagos. Days switched off are closed. Split overnight hours at 24:00 and start the next day at 00:00.")}
         </p>
         {status && <p role="status">{status}</p>}
         <button className="venue-save" disabled={busy}>
-          Save changes
+          {tr("Save changes")}
         </button>
       </form>
     </BusinessState>

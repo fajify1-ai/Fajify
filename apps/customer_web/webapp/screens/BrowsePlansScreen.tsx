@@ -1,3 +1,4 @@
+import { useCustomerLanguage } from '../store/customerLanguage'
 import { useState, type ReactNode } from 'react'
 import type { NavigateFn } from '../App'
 import { useDarkMode } from '../store/darkMode'
@@ -104,9 +105,9 @@ const BUDGET_LIMITS: Record<string, number> = {
 
 const PEOPLE_OPTIONS = ['1 person', '2 people', '3–4 people', '5–6 people', '7–10 people', '10+ people']
 
-function fmt(n: number, currency='NGN') {
-  try { return new Intl.NumberFormat('en-NG',{style:'currency',currency}).format(n) }
-  catch { return 'Price unavailable' }
+function fmt(n: number, currency: string, locale: string) {
+  try { return new Intl.NumberFormat(locale,{style:'currency',currency}).format(n) }
+  catch { return null }
 }
 
 export default function BrowsePlansScreen({
@@ -124,6 +125,7 @@ export default function BrowsePlansScreen({
   filters,
   pagination,
 }: Props) {
+  const { code, locale, tr } = useCustomerLanguage()
   const { dark } = useDarkMode()
   const [localBudget, setLocalBudget] = useState('Under ₦100k')
   const [guests,   setGuests]   = useState<Record<string, string>>({})
@@ -149,7 +151,7 @@ export default function BrowsePlansScreen({
     <div className="customer-browse-plans min-h-screen w-full pb-24 font-[family-name:var(--font-ui)] md:pl-24" style={{ background: liveMode?"var(--customer-canvas)":bg, color: ink }}>
       {/* Header */}
       <header className="sticky top-0 z-20 flex items-center gap-3" style={{ background: surface, borderBottom: `1px solid ${border}`, padding: '12px clamp(16px, 4vw, 64px)', justifyContent: 'flex-start' }}>
-        <button aria-label="Back to discovery" onClick={() => navigate({ name: 'home' })}
+        <button aria-label={tr("Back to discovery")} onClick={() => navigate({ name: 'home' })}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-colors hover:border-[#FA3F38]"
           style={{ background: bg, borderColor: border }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="2.2" strokeLinecap="round">
@@ -157,18 +159,18 @@ export default function BrowsePlansScreen({
           </svg>
         </button>
         <div className="min-w-0">
-          <h1 className="m-0 text-lg font-extrabold tracking-tight md:text-xl" style={{ color: ink, fontSize: 'clamp(18px, 2vw, 22px)', lineHeight: 1.2 }}>Browse Plans</h1>
-          <p className="m-0 mt-1 hidden text-xs sm:block" style={{ color: muted }}>Discover experiences and packages from Fajify businesses.</p>
+          <h1 className="m-0 text-lg font-extrabold tracking-tight md:text-xl" style={{ color: ink, fontSize: 'clamp(18px, 2vw, 22px)', lineHeight: 1.2 }}>{tr("Browse Plans")}</h1>
+          <p className="m-0 mt-1 hidden text-xs sm:block" style={{ color: muted }}>{tr("Discover experiences and packages from Fajify businesses.")}</p>
         </div>
       </header>
 
-      <section className="mx-auto w-full max-w-[1440px] px-4 pt-5 md:px-10 md:pt-6 lg:px-16" aria-label="Plan filters">
+      <section className="mx-auto w-full max-w-[1440px] px-4 pt-5 md:px-10 md:pt-6 lg:px-16" aria-label={tr("Plan filters")}>
         <div className="flex items-center justify-between gap-3">
-          <p className="m-0 text-sm font-bold" style={{ color: ink }}>Find a plan for your budget</p>
+          <p className="m-0 text-sm font-bold" style={{ color: ink }}>{tr("Find a plan for your budget")}</p>
           {onPlanForMe && (
             <button onClick={onPlanForMe} className="hidden items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold sm:inline-flex"
               style={{ color: RED, background: dark ? '#321918' : '#FFF1F0' }}>
-              Need ideas? Plan for me
+              {tr("Need ideas? Plan for me")}
               <span aria-hidden="true">→</span>
             </button>
           )}
@@ -182,7 +184,7 @@ export default function BrowsePlansScreen({
                 aria-pressed={active}
                 className="shrink-0 rounded-full px-4 py-2 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FA3F38]"
                 style={{ background: active ? fill : 'transparent', color: active ? '#fff' : accent, border: `1px solid ${accent}` }}>
-                {b}
+                {b.startsWith('Under ') ? tr('Under {budget}',{budget:b.slice(6)}) : tr(b)}
               </button>
             )
             })}
@@ -192,22 +194,22 @@ export default function BrowsePlansScreen({
         {onPlanForMe && (
           <button onClick={onPlanForMe} className="mt-1 inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold sm:hidden"
             style={{ color: RED, background: dark ? '#321918' : '#FFF1F0' }}>
-            Need ideas? Plan for me <span aria-hidden="true">→</span>
+            {tr("Need ideas? Plan for me")}{' '} <span aria-hidden="true">→</span>
           </button>
         )}
       </section>
 
       {/* Plan cards */}
-      <section className="mx-auto w-full max-w-[1440px] px-4 pb-24 pt-4 md:px-10 md:pt-5 lg:px-16" aria-label="Available plans">
+      <section className="mx-auto w-full max-w-[1440px] px-4 pb-24 pt-4 md:px-10 md:pt-5 lg:px-16" aria-label={tr("Available plans")}>
         {filtered.length > 0 && !loading && !error && (
           <p className="mb-3 text-xs" style={{ color: muted }}>
-            {filtered.length} {filtered.length === 1 ? 'plan' : 'plans'}
+            {tr(filtered.length === 1 ? '{count} plan' : '{count} plans',{count:filtered.length})}
           </p>
         )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {loading && (
           <>
-            <p className="sr-only" role="status" aria-live="polite">Loading available plans…</p>
+            <p className="sr-only" role="status" aria-live="polite">{tr("Loading available plans…")}</p>
             {[0,1,2].map(item=><div key={item} className="overflow-hidden rounded-[20px] border" aria-hidden="true" style={{ background: surface, borderColor: border }}>
               <div className="h-40 animate-pulse" style={{ background: dark ? '#292929' : '#EEEEEE' }} />
               <div className="space-y-3 p-4">
@@ -220,9 +222,9 @@ export default function BrowsePlansScreen({
         )}
         {!loading && error && (
           <div className="rounded-2xl border px-6 py-10 text-center sm:col-span-2 xl:col-span-3" role="alert" style={{ background: surface, borderColor: border }}>
-            <p className="m-0 text-base font-bold" style={{ color: ink }}>We couldn’t load plans</p>
+            <p className="m-0 text-base font-bold" style={{ color: ink }}>{tr("We couldn’t load plans")}</p>
             <p className="mx-auto mb-0 mt-2 max-w-md text-sm" style={{ color: muted }}>{error}</p>
-            {onRetry && <button className="mt-5 rounded-full px-5 py-3 text-sm font-bold text-white" style={{ background: fill }} onClick={onRetry}>Try again</button>}
+            {onRetry && <button className="mt-5 rounded-full px-5 py-3 text-sm font-bold text-white" style={{ background: fill }} onClick={onRetry}>{tr("Try again")}</button>}
           </div>
         )}
         {!loading && !error && filtered.length === 0 && (
@@ -233,17 +235,17 @@ export default function BrowsePlansScreen({
                 <path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12.2V21"/>
               </svg>
             </div>
-            <p className="relative mb-0 mt-5 text-lg font-extrabold" style={{ color: ink }}>{narrowed ? 'No plans match these filters' : 'No plans available just yet'}</p>
+            <p className="relative mb-0 mt-5 text-lg font-extrabold" style={{ color: ink }}>{tr(narrowed ? 'No plans match these filters' : 'No plans available just yet')}</p>
             <p className="relative mx-auto mb-0 mt-2 max-w-md text-sm" style={{ color: muted }}>
-              {narrowed
+              {tr(narrowed
                 ? 'Try adjusting your budget, guest count or slot time, or clear your filters.'
                 : liveMode
                   ? 'We’re preparing experiences from approved Fajify businesses. Check back soon, or let us help you plan something.'
-                  : 'Choose a budget range to discover an experience that fits.'}
+                  : 'Choose a budget range to discover an experience that fits.')}
             </p>
             <div className="relative mt-6 flex flex-wrap items-center justify-center gap-3">
-              {narrowed && onClearFilters && <button className="rounded-full border px-5 py-3 text-sm font-bold" style={{ background: 'transparent', borderColor: border, color: ink }} onClick={onClearFilters}>Clear filters</button>}
-              {onPlanForMe && <button className="rounded-full px-5 py-3 text-sm font-bold text-white" style={{ background: fill }} onClick={onPlanForMe}>Plan for me</button>}
+              {narrowed && onClearFilters && <button className="rounded-full border px-5 py-3 text-sm font-bold" style={{ background: 'transparent', borderColor: border, color: ink }} onClick={onClearFilters}>{tr("Clear filters")}</button>}
+              {onPlanForMe && <button className="rounded-full px-5 py-3 text-sm font-bold text-white" style={{ background: fill }} onClick={onPlanForMe}>{tr("Plan for me")}</button>}
             </div>
           </div>
         )}
@@ -255,12 +257,12 @@ export default function BrowsePlansScreen({
                 : <div className="relative grid h-40 w-full shrink-0 place-items-center overflow-hidden" aria-hidden="true" style={{ background: dark ? 'linear-gradient(130deg,#291817,#3A2827 55%,#242020)' : 'linear-gradient(130deg,#FFF1F0,#FFE0DE 55%,#F5E9E8)' }}>
                     <span className="absolute -right-5 -top-12 h-36 w-36 rounded-full border opacity-40" style={{ borderColor: dark ? '#FF807A' : '#C82924' }} />
                     <span className="absolute -bottom-16 -left-7 h-40 w-40 rounded-full border opacity-30" style={{ borderColor: dark ? '#FF807A' : '#C82924' }} />
-                    <span className="relative rounded-full border px-4 py-2 text-[11px] font-extrabold uppercase tracking-[0.16em]" style={{ background: dark ? '#1C1C1Caa' : '#ffffffb3', borderColor: dark ? '#583331' : '#FFD0CD', color: dark ? '#FF807A' : '#C82924' }}>{plan.category}</span>
+                    <span className="relative rounded-full border px-4 py-2 text-[11px] font-extrabold uppercase tracking-[0.16em]" style={{ background: dark ? '#1C1C1Caa' : '#ffffffb3', borderColor: dark ? '#583331' : '#FFD0CD', color: dark ? '#FF807A' : '#C82924' }}>{tr(plan.category)}</span>
                   </div>}
               <div className="flex min-h-[220px] flex-1 flex-col p-4">
                 <div className="mb-2 flex items-start justify-between gap-2">
                   <h2 className="m-0 text-base font-extrabold leading-snug" style={{ color: ink, fontSize: 16, fontWeight: 800, margin: 0 }}>{plan.name}</h2>
-                  <span className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold" style={{ background: dark ? '#292929' : '#F4F4F4', color: muted }}>{plan.category}</span>
+                  <span className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold" style={{ background: dark ? '#292929' : '#F4F4F4', color: muted }}>{tr(plan.category)}</span>
                 </div>
                 {plan.businessName && <p className="m-0 text-xs font-semibold" style={{ color: muted }}>{plan.businessName}{plan.location ? ` · ${plan.location}` : ''}</p>}
                 <div className="mb-4 mt-3 flex flex-1 flex-col gap-1">
@@ -272,22 +274,22 @@ export default function BrowsePlansScreen({
                 </div>
                 <div className="mb-3 flex items-end justify-between gap-2 border-t pt-3" style={{ borderColor: border }}>
                   {liveMode
-                    ? <span className="text-xs" style={{ color: muted }}>{plan.minPeople ?? 1}–{plan.maxPeople} guests</span>
+                    ? <span className="text-xs" style={{ color: muted }}>{tr('{min}–{max} guests',{min:plan.minPeople ?? 1,max:plan.maxPeople})}</span>
                     : <select
-                        aria-label={`Guests for ${plan.name}`}
+                        aria-label={tr('Guests for {name}',{name:plan.name})}
                         value={guests[plan.id] ?? '2 people'}
                         onChange={e => setGuests(g => ({ ...g, [plan.id]: e.target.value }))}
                         className="rounded-lg border px-2 py-1.5 text-[11px] font-semibold outline-none"
                         style={{ background: bg, borderColor: border, color: ink, maxWidth: 100 }}>
-                        {PEOPLE_OPTIONS.map(o => <option key={o}>{o}</option>)}
+                        {PEOPLE_OPTIONS.map(o => <option key={o} value={o}>{code==='en' ? o : tr(o==='1 person' ? '{count} person' : '{count} people',{count:o.split(' ')[0]})}</option>)}
                       </select>}
-                  <span className="text-base font-extrabold" style={{ color: accent }}>{fmt(plan.price,plan.currency)}</span>
+                  <span className="text-base font-extrabold" style={{ color: accent }}>{fmt(plan.price,plan.currency ?? 'NGN',locale) ?? tr('Price unavailable')}</span>
                 </div>
                 <button
                   onClick={() => {if(onBook){onBook(plan.id);return;}setPendingPlanId(plan.id);setCalOpen(true)}}
                   className="w-full rounded-full py-3 text-sm font-extrabold text-white transition-colors hover:bg-[#D92D27] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FA3F38]"
                   style={{ background: fill }}>
-                  {liveMode ? 'View details' : 'Book Now'}
+                  {tr(liveMode ? 'View details' : 'Book Now')}
                 </button>
               </div>
           </article>

@@ -1,3 +1,4 @@
+import { useCustomerLanguage } from "../store/customerLanguage";
 import { useMemo, useState, type ReactNode } from 'react'
 import type { NavigateFn } from '../App'
 import BottomNav from '../components/BottomNav'
@@ -25,6 +26,7 @@ const notifications = {
 }
 
 export default function NotificationsScreen({ navigate, liveItems, loading=false, error, onRetry, onRead, onReadAll, pagination }: Props) {
+  const { tr } = useCustomerLanguage();
   const { dark } = useDarkMode()
   const [filter,setFilter]=useState<'all'|'unread'|'read'>('all')
 
@@ -43,12 +45,12 @@ export default function NotificationsScreen({ navigate, liveItems, loading=false
       {/* Header */}
       <div className="flex items-center justify-between px-5 pb-4 pt-14 md:px-10 md:pt-8 lg:px-16" style={{ background: surface, borderBottom: `1px solid ${border}` }}>
         <div className="flex items-center gap-3">
-          <button aria-label="Back to discovery" onClick={() => navigate({ name: 'home' })} className="grid h-10 w-10 place-items-center rounded-full border" style={{ borderColor: border }}>
+          <button aria-label={tr("Back to discovery")} onClick={() => navigate({ name: 'home' })} className="grid h-10 w-10 place-items-center rounded-full border" style={{ borderColor: border }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="2.2"><path d="M15 18l-6-6 6-6"/></svg>
           </button>
-          <h1 className="text-[24px] font-black md:text-[32px]" style={{ color: ink }}>Notifications</h1>
+          <h1 className="text-[24px] font-black md:text-[32px]" style={{ color: ink }}>{tr("Notifications")}</h1>
         </div>
-        <button aria-label="Notification settings" onClick={() => navigate({ name: 'settings' })}
+        <button aria-label={tr("Notification settings")} onClick={() => navigate({ name: 'settings' })}
           style={{ width: 38, height: 38, borderRadius: '50%', background: dark ? '#2A2A2A' : '#F3F3F3', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <IconGear size={18} color={ink} />
         </button>
@@ -56,27 +58,27 @@ export default function NotificationsScreen({ navigate, liveItems, loading=false
 
       <div className="w-full px-5 pb-28 pt-6 md:px-10 lg:px-16">
         {liveMode && <div className="mx-auto mb-4 flex max-w-[920px] flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1 rounded-[10px] border p-1" role="tablist" aria-label="Notification filter" style={{borderColor:border,background:surface}}>
-            {(['all','unread','read'] as const).map(value=><button key={value} type="button" role="tab" aria-selected={filter===value} onClick={()=>setFilter(value)} className="min-h-9 rounded-[7px] px-3 text-xs font-bold" style={{border:'none',background:filter===value?(dark?'#303030':'#ECECEC'):'transparent',color:filter===value?ink:muted}}>{value[0].toUpperCase()+value.slice(1)}</button>)}
+          <div className="flex items-center gap-1 rounded-[10px] border p-1" role="tablist" aria-label={tr("Notification filter")} style={{borderColor:border,background:surface}}>
+            {(['all','unread','read'] as const).map(value=><button key={value} type="button" role="tab" aria-selected={filter===value} onClick={()=>setFilter(value)} className="min-h-9 rounded-[7px] px-3 text-xs font-bold" style={{border:'none',background:filter===value?(dark?'#303030':'#ECECEC'):'transparent',color:filter===value?ink:muted}}>{tr(value==="all"?"All":value==="read"?"Read":"Unread")}</button>)}
           </div>
-          {onReadAll&&items.some(item=>!item.read)&&<button type="button" onClick={onReadAll} className="min-h-9 px-2 text-xs font-bold" style={{border:'none',background:'transparent',color:ink}}>Mark all as read</button>}
+          {onReadAll&&items.some(item=>!item.read)&&<button type="button" onClick={onReadAll} className="min-h-9 px-2 text-xs font-bold" style={{border:'none',background:'transparent',color:ink}}>{tr("Mark all as read")}</button>}
         </div>}
-        {loading && <div className="mx-auto max-w-[920px] rounded-2xl border p-5 text-sm" role="status" aria-live="polite" style={{ background: surface, borderColor: border, color: muted }}>Loading your notifications…</div>}
+        {loading && <div className="mx-auto max-w-[920px] rounded-2xl border p-5 text-sm" role="status" aria-live="polite" style={{ background: surface, borderColor: border, color: muted }}>{tr("Loading your notifications…")}</div>}
         {!loading && error && <div className="mx-auto max-w-[920px] rounded-2xl border p-5" role="alert" style={{ background: surface, borderColor: border, color: ink }}>
-          <p className="m-0 text-sm">{error}</p>
-          {onRetry && <button className="faji-outline mt-4" onClick={onRetry}>Try again</button>}
-          <a className="faji-outline ml-2 mt-4 inline-block" href="/login">Sign in</a>
+          <p className="m-0 text-sm">{tr(error)}</p>
+          {onRetry && <button className="faji-outline mt-4" onClick={onRetry}>{tr("Try again")}</button>}
+          <a className="faji-outline ml-2 mt-4 inline-block" href="/login">{tr("Sign in")}</a>
         </div>}
         {liveMode && !loading && !error && filteredItems.length === 0 && <div className="mx-auto max-w-[920px] rounded-[14px] border p-6 text-center" style={{ background: surface, borderColor: border }}>
           <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full" aria-hidden="true" style={{ background: dark ? '#2A2010' : '#FFF6E7', color: dark ? '#F3C879' : '#9A6414' }}>
             <IconGlyph name="message" size={22} color={dark ? '#F3C879' : '#9A6414'} />
           </div>
-          <h2 className="m-0 text-base font-bold" style={{ color: ink }}>{filter==='read'?'No read notifications':'You’re all caught up'}</h2>
-          <p className="mb-0 mt-2 text-sm" style={{ color: muted }}>{filter==='all'?'New notifications will appear here.':`There are no ${filter} notifications.`}</p>
+          <h2 className="m-0 text-base font-bold" style={{ color: ink }}>{filter==='read'?tr("No read notifications"):tr("You’re all caught up")}</h2>
+          <p className="mb-0 mt-2 text-sm" style={{ color: muted }}>{filter==='all'?tr("New notifications will appear here."):tr(filter==="read"?"No read notifications":"There are no unread notifications.")}</p>
         </div>}
         {(liveMode ? hasLiveContent : true) && Object.entries(liveMode?{'Your notifications':filteredItems.map(item=>({icon:'ticket',color:'#FA3F38',bg:'#FFF2F1',darkBg:'#2A1010',...item}))}:notifications).map(([period, items]) => (
           <div key={period} className="mx-auto w-full max-w-[920px]" style={{ marginBottom: 24 }}>
-            <p style={{ margin: '0 0 12px', fontSize: 11, fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase', color: muted }}>{period}</p>
+            <p style={{ margin: '0 0 12px', fontSize: 11, fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase', color: muted }}>{tr(period)}</p>
             <div className="flex flex-col gap-3">
               {items.map((n, i) => (
                 <div key={i} className="flex items-start gap-3 rounded-[14px] p-3 md:p-4" style={{ background: surface, border: `1px solid ${border}`, borderLeft: 'read' in n && !n.read ? '3px solid #D2A84A' : `1px solid ${border}` }}>
@@ -89,7 +91,7 @@ export default function NotificationsScreen({ navigate, liveItems, loading=false
                       <span style={{ fontSize: 10, color: muted, whiteSpace: 'nowrap' }}>{n.time}</span>
                     </div>
                     <p style={{ margin: 0, fontSize: 12, color: muted, lineHeight: 1.5 }}>{n.body}</p>
-                    {'id' in n && typeof n.id==='string' && 'read' in n && !n.read && <button className="faji-outline mt-3" onClick={()=>onRead?.(String(n.id))}>Mark as read</button>}
+                    {'id' in n && typeof n.id==='string' && 'read' in n && !n.read && <button className="faji-outline mt-3" onClick={()=>onRead?.(String(n.id))}>{tr("Mark as read")}</button>}
                   </div>
                 </div>
               ))}

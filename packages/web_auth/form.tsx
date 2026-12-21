@@ -4,7 +4,7 @@ import {SocialOptions} from './social';
 import {useState,useEffect,type FormEvent} from 'react';
 import {authClient,authPost} from './client';
 import {passwordsMatch} from './password';
-export function AuthForm({mode,initialSecondFactor=false,returnTo='/dashboard',audience}:{mode:'login'|'register'|'recover'|'reset'|'phone'|'phone-reset';initialSecondFactor?:boolean;returnTo?:'/ride'|'/dashboard'|'/customer'|'/customer#home'|`/customer#inviteFriends/${string}`|'/business/dashboard'|'/business/dashboard#onboarding';audience?:'customer'|'business'}){
+export function AuthForm({mode,initialSecondFactor=false,returnTo='/dashboard',audience,translate=(message)=>message}:{mode:'login'|'register'|'recover'|'reset'|'phone'|'phone-reset';initialSecondFactor?:boolean;returnTo?:'/ride'|'/dashboard'|'/customer'|'/customer#home'|`/customer#inviteFriends/${string}`|'/business/dashboard'|'/business/dashboard#onboarding';audience?:'customer'|'business';translate?:(message:string)=>string}){
  const [resetToken,setResetToken]=useState('');
  const [termsAccepted,setTermsAccepted]=useState(false);
  const [email,setEmail]=useState('');
@@ -31,18 +31,18 @@ export function AuthForm({mode,initialSecondFactor=false,returnTo='/dashboard',a
  }
  const heading=mfa?'Verify your second factor':mode==='login'?audience?'Welcome back':'Sign in':mode==='register'?'Create your Faji account':mode==='recover'?'Recover your account':mode==='phone'?'Phone sign-in':'Choose a new password';
  const intro=mfa?'Use your authenticator app or recovery code to continue.':mode==='login'?audience==='business'?'Sign in to manage your business workspace.':audience==='customer'?'Sign in to manage your plans and bookings.':'':mode==='register'?'Create an account to get started with Fajify.':mode==='recover'?'Enter your email and we’ll help you recover your account.':mode==='phone'?'Sign in securely with your phone number.':'Choose a new password for your account.';
- return <main className="auth-form-page"><h1>{heading}</h1>{intro&&<p className="auth-form-intro">{intro}</p>}<form className="auth-form" onSubmit={submit} method="post" action="/api/auth/unavailable">
+ return <main className="auth-form-page"><h1>{translate(heading)}</h1>{intro&&<p className="auth-form-intro">{translate(intro)}</p>}<form className="auth-form" onSubmit={submit} method="post" action="/api/auth/unavailable">
  {!mfa&&mode==='register'&&<p><label>Name <input name="name" autoComplete="name" required minLength={2} maxLength={120}/></label></p>}
  {!mfa&&mode==='register'&&<p><label><input type="checkbox" required checked={termsAccepted} onChange={event=>setTermsAccepted(event.target.checked)}/> I agree to the Fajify Terms &amp; Conditions and Privacy Policy.</label></p>}
  {!mfa&&!['reset','phone','phone-reset'].includes(mode)&&<p><label>Email <input name="email" type="email" autoComplete="email" placeholder={audience==='business'?'you@business.com':'you@email.com'} required maxLength={254} value={email} onChange={event=>setEmail(event.target.value)}/></label></p>}
  {!mfa&&(mode==='phone'||mode==='phone-reset')&&<p><label>Phone number <input name="phone" type="tel" autoComplete="tel" pattern="\+[1-9][0-9]{6,14}" required readOnly={sent}/></label></p>}
  {!mfa&&!['recover','phone'].includes(mode)&&(mode!=='phone-reset'||sent)&&<p><label>Password <span className="auth-password-field"><input name="password" type={showPassword?'text':'password'} autoComplete={mode==='login'?'current-password':'new-password'} minLength={mode==='login'?1:12} required maxLength={128}/><PasswordToggle visible={showPassword} toggle={()=>setShowPassword(value=>!value)}/></span></label></p>}
  {!mfa&&mode==='register'&&<p><label>Confirm password <span className="auth-password-field"><input name="confirmPassword" type={showConfirm?"text":"password"} autoComplete="new-password" minLength={12} required maxLength={128}/><PasswordToggle confirmation visible={showConfirm} toggle={()=>setShowConfirm(value=>!value)}/></span></label></p>}
- {(mfa||(mode==='phone'||mode==='phone-reset')&&sent)&&<p><label>{backup?'Recovery code':'Verification code'} <input name="code" autoComplete="one-time-code" required maxLength={128}/></label></p>}
+ {(mfa||(mode==='phone'||mode==='phone-reset')&&sent)&&<p><label>{translate(backup?'Recovery code':'Verification code')} <input name="code" autoComplete="one-time-code" required maxLength={128}/></label></p>}
  {!mfa&&mode==='login'&&<div className="auth-form-options"><a href="/recover">Forgot password?</a></div>}
- <button disabled={busy} type="submit">{busy?'Please wait…':'Continue'}</button><p role="status">{message}</p></form>
+ <button disabled={busy} type="submit">{translate(busy?'Please wait…':'Continue')}</button><p role="status">{translate(message)}</p></form>
  {audience&&!mfa&&(mode==='login'||mode==='register')&&<SocialOptions register={mode==='register'}/>}
- {mfa&&<button onClick={()=>setBackup(!backup)}>{backup?'Use authenticator':'Use recovery code'}</button>}
- <nav aria-label="Account"><a href="/login">Sign in</a> · <a href="/register">Register</a> · {mode!=='login'&&<> <a href="/recover">Forgot password</a> · </>}<a href="/phone-login">Phone sign-in</a> · <a href="/phone-recovery">Phone recovery</a></nav></main>;
+ {mfa&&<button onClick={()=>setBackup(!backup)}>{translate(backup?'Use authenticator':'Use recovery code')}</button>}
+ <nav aria-label={translate('Account')}><a href="/login">{translate('Sign in')}</a> · <a href="/register">{translate('Register')}</a> · {mode!=='login'&&<> <a href="/recover">{translate('Forgot password')}</a> · </>}<a href="/phone-login">{translate('Phone sign-in')}</a> · <a href="/phone-recovery">{translate('Phone recovery')}</a></nav></main>;
 }
-export function SignOut({signInHref='/login',beforeSignOut}:{signInHref?:'/login'|'/business/login';beforeSignOut?:()=>Promise<void>}){const [error,setError]=useState('');return <><button onClick={async()=>{try{await beforeSignOut?.();const result=await authClient.signOut();if(result.error)throw Error();window.location.assign(signInHref);}catch{setError('Sign out failed. Please retry.');}}}>Sign out</button><p role="status">{error}</p></>;}
+export function SignOut({signInHref='/login',beforeSignOut,translate=(message)=>message}:{signInHref?:'/login'|'/business/login';beforeSignOut?:()=>Promise<void>;translate?:(message:string)=>string}){const [error,setError]=useState('');return <><button onClick={async()=>{try{await beforeSignOut?.();const result=await authClient.signOut();if(result.error)throw Error();window.location.assign(signInHref);}catch{setError('Sign out failed. Please retry.');}}}>{translate('Sign out')}</button><p role="status">{error?translate(error):null}</p></>;}

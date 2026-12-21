@@ -128,7 +128,7 @@ html[data-dark=true] .customer-shell {
 .customer-shell :is(.customer-discover,.customer-history,.customer-saved,.customer-live-nav) :is(a,button,select,input:not([type=search])):focus-visible {
   outline:2px solid var(--customer-focus);outline-offset:2px;
 }
-.customer-shell .customer-live-nav>button[aria-current=page]:not([aria-label^="Cart"]) {
+.customer-shell .customer-live-nav>button[aria-current=page]:not([data-cart-nav]) {
   background:var(--customer-tint)!important;border-radius:14px;
 }
 .customer-shell .customer-live-nav>button {min-height:44px}

@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import type { NavigateFn } from '../App'
 import BottomNav from '../components/BottomNav'
 import { IconArrowRight, IconGlyph, type IconName } from '../components/Icons'
+import { customerLanguages, useCustomerLanguage, type CustomerLanguage } from '../store/customerLanguage'
 import { useDarkMode } from '../store/darkMode'
 
 type Props = {
@@ -11,39 +12,77 @@ type Props = {
 }
 
 const RED = '#FA3F38'
-const LANGUAGES = ['English', 'Yoruba', 'Igbo', 'Hausa', 'Pidgin', 'French']
-const CURRENCIES = ['NGN ₦', 'USD $', 'GBP £', 'EUR €', 'GHS ₵', 'KES KSh']
+const LANGUAGES = (['en', 'yo', 'ig', 'ha', 'pcm', 'fr'] as const).map(code => ({ value: code, label: customerLanguages[code] }))
+const CURRENCIES = ['NGN ₦', 'USD $', 'GBP £', 'EUR €', 'GHS ₵', 'KES KSh'].map(currency => ({ value: currency, label: currency }))
 
-function PickerSheet({
-  title, options, value, onSelect, onClose, dark,
+function PickerSheet<T extends string>({
+  id, title, closeLabel, options, value, onSelect, onClose, dark,
 }: {
-  title: string; options: string[]; value: string; onSelect: (v: string) => void; onClose: () => void; dark: boolean
+  id: string; title: string; closeLabel: string; options: readonly { label: string; value: T }[]; value: T; onSelect: (v: T) => void; onClose: () => void; dark: boolean
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const surface = dark ? '#1C1C1C' : '#fff'
   const ink = dark ? '#F0F0F0' : '#1A1A1A'
   const border = dark ? '#2A2A2A' : '#F0F0F0'
 
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    dialog.showModal()
+    dialog.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus()
+    return () => dialog.close()
+  }, [])
+
+  function trapTab(event: KeyboardEvent<HTMLDialogElement>) {
+    if (event.key !== 'Tab') return
+    const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+    const first = buttons[0]
+    const last = buttons[buttons.length - 1]
+    if (!first || !last) return
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
+
   return (
-    <>
-      <button aria-label="Close" onClick={onClose} className="fixed inset-0 z-[100] bg-black/40" />
-      <div className="fixed bottom-0 left-1/2 z-[110] w-full max-w-[430px] -translate-x-1/2 rounded-t-[28px] pb-10 md:bottom-1/2 md:max-w-[560px] md:translate-y-1/2 md:rounded-[28px]"
-        style={{ background: surface, boxShadow: '0 -8px 40px rgba(0,0,0,.2)' }}>
-        <div className="flex justify-center pt-3 pb-2">
-          <div className="h-1 w-10 rounded-full" style={{ background: border }} />
-        </div>
-        <h2 className="px-5 pb-4 text-[18px] font-black" style={{ color: ink }}>{title}</h2>
-        <div className="flex flex-col" style={{ borderTop: `1px solid ${border}` }}>
-          {options.map(opt => (
-            <button key={opt} onClick={() => { onSelect(opt); onClose() }}
-              className="flex items-center justify-between px-5 py-4 text-left"
-              style={{ borderBottom: `1px solid ${border}`, background: 'none', border: 'none', borderBottomWidth: 1, borderBottomStyle: 'solid', borderBottomColor: border }}>
-              <span className="text-[15px] font-semibold" style={{ color: ink }}>{opt}</span>
-              {value === opt && <span className="text-[18px]" style={{ color: RED }}>✓</span>}
-            </button>
-          ))}
-        </div>
+    <dialog
+      ref={dialogRef}
+      id={id}
+      aria-labelledby={`${id}-title`}
+      onCancel={event => { event.preventDefault(); onClose() }}
+      onKeyDown={trapTab}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return
+        const rect = event.currentTarget.getBoundingClientRect()
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose()
+      }}
+      className="fixed right-auto top-auto bottom-0 left-1/2 m-0 max-h-[85dvh] w-full max-w-[430px] -translate-x-1/2 overflow-y-auto rounded-t-[28px] pb-10 backdrop:bg-black/40 md:bottom-1/2 md:max-w-[560px] md:translate-y-1/2 md:rounded-[28px]"
+      style={{ background: surface, color: ink, boxShadow: '0 -8px 40px rgba(0,0,0,.2)' }}
+    >
+      <div className="flex justify-center pt-3 pb-2" aria-hidden="true">
+        <div className="h-1 w-10 rounded-full" style={{ background: border }} />
       </div>
-    </>
+      <div className="flex items-center justify-between gap-3 px-5 pb-3">
+        <h2 id={`${id}-title`} className="m-0 text-[18px] font-black">{title}</h2>
+        <button type="button" aria-label={closeLabel} onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-xl" style={{ color: ink, background: border }}>
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+      <div className="flex flex-col" style={{ borderTop: `1px solid ${border}` }}>
+        {options.map(opt => (
+          <button type="button" key={opt.value} aria-pressed={value === opt.value} onClick={() => { onSelect(opt.value); onClose() }}
+            className="flex items-center justify-between px-5 py-4 text-left focus-visible:-outline-offset-2"
+            style={{ background: 'none', border: 'none', borderBottom: `1px solid ${border}` }}>
+            <span className="text-[15px] font-semibold">{opt.label}</span>
+            {value === opt.value && <span aria-hidden="true" className="text-[18px]" style={{ color: RED }}>✓</span>}
+          </button>
+        ))}
+      </div>
+    </dialog>
   )
 }
 
@@ -52,9 +91,19 @@ export default function SettingsScreen({ navigate,onPersonalInformation,onSecuri
   const [notifications, setNotifications] = useState(true)
   const [locationServices, setLocationServices] = useState(true)
   const [emailUpdates, setEmailUpdates] = useState(false)
-  const [language, setLanguage] = useState('English')
+  const { code, choose, tr } = useCustomerLanguage()
   const [currency, setCurrency] = useState('NGN ₦')
   const [picker, setPicker] = useState<'language' | 'currency' | null>(null)
+  const pickerId = useId()
+  const languageTrigger = useRef<HTMLButtonElement>(null)
+  const currencyTrigger = useRef<HTMLButtonElement>(null)
+
+  function closePicker() {
+    const trigger = picker === 'language' ? languageTrigger : currencyTrigger
+    setPicker(null)
+    // The trigger can rerender with new copy after a language change.
+    requestAnimationFrame(() => trigger.current?.focus())
+  }
 
   const surface  = dark ? '#1C1C1C' : '#FFFFFF'
   const bg       = dark ? '#0F0F0F' : '#F8F8F8'
@@ -84,8 +133,8 @@ export default function SettingsScreen({ navigate,onPersonalInformation,onSecuri
     </div>
   )
 
-  const ArrowRow = ({ icon, label, value, onPress }: { icon: IconName; label: string; value?: string; onPress?: () => void }) => (
-    <button onClick={onPress} className="w-full text-left" style={{ background: 'none', border: 'none', padding: 0 }}>
+  const ArrowRow = ({ icon, label, value, onPress, triggerRef, dialogId, expanded }: { icon: IconName; label: string; value?: string; onPress?: () => void; triggerRef?: Ref<HTMLButtonElement>; dialogId?: string; expanded?: boolean }) => (
+    <button type="button" ref={triggerRef} aria-haspopup={dialogId ? 'dialog' : undefined} aria-controls={expanded ? dialogId : undefined} aria-expanded={expanded} onClick={onPress} className="w-full text-left" style={{ background: 'none', border: 'none', padding: 0 }}>
       <Row icon={icon} label={label} right={
         <div className="flex items-center gap-2">
           {value && <span className="text-[13px] font-semibold" style={{ color: muted }}>{value}</span>}
@@ -103,48 +152,48 @@ export default function SettingsScreen({ navigate,onPersonalInformation,onSecuri
     <div className="min-h-screen w-full pb-24 font-[family-name:var(--font-ui)] md:pl-24" style={{ background: bg }}>
       {/* Header */}
       <div className="sticky top-0 z-10 flex items-center gap-3 px-5 pt-14 pb-5 md:px-10 md:pt-8 lg:px-16" style={{ background: surface, borderBottom: `1px solid ${border}` }}>
-        <button onClick={() => navigate({ name: 'profile' })} className="grid h-10 w-10 place-items-center rounded-full border" style={{ borderColor: border }}>
+        <button aria-label={tr('Back')} onClick={() => navigate({ name: 'profile' })} className="grid h-10 w-10 place-items-center rounded-full border" style={{ borderColor: border }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="2.2"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
-        <h1 className="m-0 text-[24px] font-black tracking-[-0.03em] md:text-[32px]" style={{ color: ink }}>Settings</h1>
+        <h1 className="m-0 text-[24px] font-black tracking-[-0.03em] md:text-[32px]" style={{ color: ink }}>{tr('Settings')}</h1>
       </div>
 
       <div className="grid w-full grid-cols-1 gap-5 px-5 py-6 pb-32 md:grid-cols-2 md:px-10 lg:px-16">
 
         {/* Account */}
         <section>
-          <SectionLabel text="Account" />
+          <SectionLabel text={tr('Account')} />
           <div className="rounded-[18px] overflow-hidden border" style={{ background: surface, borderColor: border }}>
-            <ArrowRow icon="user" label="Personal Information" onPress={onPersonalInformation??(()=>navigate({name:'profile'}))} />
-            <ArrowRow icon="lock" label="Change Password" onPress={onSecurity} />
-            <ArrowRow icon="mail" label="Email Preferences" onPress={onSecurity} />
+            <ArrowRow icon="user" label={tr('Personal Information')} onPress={onPersonalInformation??(()=>navigate({name:'profile'}))} />
+            <ArrowRow icon="lock" label={tr('Change Password')} onPress={onSecurity} />
+            <ArrowRow icon="mail" label={tr('Email Preferences')} onPress={onSecurity} />
             <div style={{ borderBottom: 'none' }}>
-              <ArrowRow icon="phone" label="Phone Number" onPress={onSecurity} />
+              <ArrowRow icon="phone" label={tr('Phone Number')} onPress={onSecurity} />
             </div>
           </div>
         </section>
 
         {/* Notifications */}
         <section>
-          <SectionLabel text="Notifications" />
+          <SectionLabel text={tr('Notifications')} />
           <div className="rounded-[18px] overflow-hidden border" style={{ background: surface, borderColor: border }}>
-            <Row icon="message" label="Push Notifications" right={<Toggle value={notifications} onChange={() => setNotifications(v => !v)} />} />
-            <Row icon="mail" label="Email Updates" right={<Toggle value={emailUpdates} onChange={() => setEmailUpdates(v => !v)} />} />
+            <Row icon="message" label={tr('Push Notifications')} right={<Toggle value={notifications} onChange={() => setNotifications(v => !v)} />} />
+            <Row icon="mail" label={tr('Email Updates')} right={<Toggle value={emailUpdates} onChange={() => setEmailUpdates(v => !v)} />} />
             <div style={{ borderBottom: 'none' }}>
-              <Row icon="pin" label="Location Services" right={<Toggle value={locationServices} onChange={() => setLocationServices(v => !v)} />} />
+              <Row icon="pin" label={tr('Location Services')} right={<Toggle value={locationServices} onChange={() => setLocationServices(v => !v)} />} />
             </div>
           </div>
         </section>
 
         {/* App preferences */}
         <section>
-          <SectionLabel text="Preferences" />
+          <SectionLabel text={tr('Preferences')} />
           <div className="rounded-[18px] overflow-hidden border" style={{ background: surface, borderColor: border }}>
-            <ArrowRow icon="globe" label="Language" value={language} onPress={() => setPicker('language')} />
-            <ArrowRow icon="wallet" label="Currency" value={currency} onPress={() => setPicker('currency')} />
+            <ArrowRow icon="globe" label={tr('Language')} value={customerLanguages[code]} triggerRef={languageTrigger} dialogId={pickerId} expanded={picker === 'language'} onPress={() => setPicker('language')} />
+            <ArrowRow icon="wallet" label={tr('Currency')} value={currency} triggerRef={currencyTrigger} dialogId={pickerId} expanded={picker === 'currency'} onPress={() => setPicker('currency')} />
             <div style={{ borderBottom: 'none' }}>
-              <Row icon="moon" label="Theme" right={
-                <div className="flex rounded-[10px] p-[3px] gap-[2px]" style={{ background: dark ? '#2A2A2A' : '#EDEDED' }}>
+              <Row icon="moon" label={tr('Theme')} right={
+                <div className="flex flex-wrap justify-end rounded-[10px] p-[3px] gap-[2px]" style={{ background: dark ? '#2A2A2A' : '#EDEDED' }}>
                   {(['light', 'dark'] as const).map(opt => (
                     <button key={opt} aria-pressed={themeMode===opt} onClick={() => setMode(opt)}
                       className="px-3 py-1 rounded-[8px] text-[11px] font-bold capitalize transition-all duration-150"
@@ -154,7 +203,7 @@ export default function SettingsScreen({ navigate,onPersonalInformation,onSecuri
                         boxShadow: themeMode === opt ? '0 1px 4px rgba(0,0,0,.12)' : 'none',
                         border: 'none',
                       }}>
-                      {opt === 'light' ? '☀ Light' : opt === 'dark' ? '◗ Dark' : '⊙ System'}
+                      {opt === 'light' ? `☀ ${tr('Light')}` : opt === 'dark' ? `◗ ${tr('Dark')}` : `⊙ ${tr('System')}`}
                     </button>
                   ))}
                 </div>
@@ -165,26 +214,26 @@ export default function SettingsScreen({ navigate,onPersonalInformation,onSecuri
 
         {/* Info */}
         <section>
-          <SectionLabel text="Info" />
+          <SectionLabel text={tr('Info')} />
           <div className="rounded-[18px] overflow-hidden border" style={{ background: surface, borderColor: border }}>
-            <ArrowRow icon="heart" label="About fajify" />
-            <ArrowRow icon="file" label="Terms & Conditions" />
+            <ArrowRow icon="heart" label={tr('About fajify')} />
+            <ArrowRow icon="file" label={tr('Terms & Conditions')} />
             <div style={{ borderBottom: 'none' }}>
-              <ArrowRow icon="shield" label="Privacy Policy" />
+              <ArrowRow icon="shield" label={tr('Privacy Policy')} />
             </div>
           </div>
         </section>
 
-        <p className="text-center text-[12px] md:col-span-2" style={{ color: labelClr }}>fajify · Version 1.0.0</p>
+        <p className="text-center text-[12px] md:col-span-2" style={{ color: labelClr }}>{tr('fajify · Version {version}', { version: '1.0.0' })}</p>
       </div>
 
       {picker === 'language' && (
-        <PickerSheet title="Language" options={LANGUAGES} value={language}
-          onSelect={setLanguage} onClose={() => setPicker(null)} dark={dark} />
+        <PickerSheet<CustomerLanguage> id={pickerId} title={tr('Language')} closeLabel={tr('Close')} options={LANGUAGES} value={code}
+          onSelect={choose} onClose={closePicker} dark={dark} />
       )}
       {picker === 'currency' && (
-        <PickerSheet title="Currency" options={CURRENCIES} value={currency}
-          onSelect={setCurrency} onClose={() => setPicker(null)} dark={dark} />
+        <PickerSheet id={pickerId} title={tr('Currency')} closeLabel={tr('Close')} options={CURRENCIES} value={currency}
+          onSelect={setCurrency} onClose={closePicker} dark={dark} />
       )}
 
       <BottomNav active="profile" navigate={navigate} />

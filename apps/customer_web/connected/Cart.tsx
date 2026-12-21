@@ -1,16 +1,13 @@
 'use client';
+import {CustomerAction as Action} from './CustomerUI';
+import { useCustomerLanguage } from "../webapp/store/customerLanguage";
 import {CustomerState as State} from './LoadingFallback';
 import { useRef, useState } from 'react';
 import OrderPickup from './OrderPickup';
 import GlobalCartScreen from '../webapp/screens/GlobalCartScreen';
 import type { NavigateFn } from '../webapp/App';
 import type { CartItem } from '../webapp/store/cart';
-import {
-  Action,
-  money,
-  platform,
-  useResource,
-} from '@faji/web-ui/client';
+import {money,platform,useResource} from '@faji/web-ui/client';
 import type { Schema } from '@faji/web-ui/types';
 type Cart = Schema<'WebCart'>;
 async function savedCart(body?: { revision: number; items: Cart['items'] }) {
@@ -52,6 +49,7 @@ export function AddToCart({
   );
 }
 export default function Cart({ navigate }: { navigate: NavigateFn }) {
+  const { tr } = useCustomerLanguage();
   const [addresses,setAddresses]=useState<Record<string,string>>({});
   const resource = useResource<{ data: Cart }>('customer/cart'),
     [updated, setUpdated] = useState<Cart | null>(null),
@@ -87,9 +85,9 @@ export default function Cart({ navigate }: { navigate: NavigateFn }) {
       key: line.catalogueId,
       itemId: line.catalogueId,
       venueId: quote?.branch_id ?? 'unavailable',
-      venueName: venueName || 'Unavailable item',
+      venueName: venueName || tr("Unavailable item"),
       venueImage: quote?.media[0]?.url ?? '',
-      name: quote?.name ?? 'Item no longer available',
+      name: quote?.name ?? tr("Item no longer available"),
       price: quote ? Number(quote.price_minor) / 100 : 0,
       image: quote?.media[0]?.url ?? '',
       qty: line.quantity,
@@ -185,8 +183,7 @@ export default function Cart({ navigate }: { navigate: NavigateFn }) {
             {placed.map((order) => (
               <div key={order.id} className="cart-receipt">
                 <p role="status">
-                  Order #{order.id} placed ·{' '}
-                  {money(order.totalMinor, order.currency)}
+                  {tr("Order #{id} placed · {total}",{id:order.id,total:money(order.totalMinor,order.currency)})}
                 </p>
                 <OrderPickup total={money(order.totalMinor,order.currency)} id={order.id} status={order.status} />
               </div>
@@ -210,7 +207,7 @@ export default function Cart({ navigate }: { navigate: NavigateFn }) {
         payment: (
           <div className="connected-adapter">
             <p>
-              Pickup is standard. Participating branches can deliver at no extra charge. Simulated payment is available after placing your order.
+              {tr("Pickup is standard. Participating branches can deliver at no extra charge. Simulated payment is available after placing your order.")}
             </p>
             {branches.map((branch) => {
               const quotes = data!.quotes.filter((q) => q.branch_id === branch);
@@ -226,8 +223,8 @@ export default function Cart({ navigate }: { navigate: NavigateFn }) {
                <div className="faji-stack" key={branch}>
                 {quotes[0].merchant_delivery&&<label><input type="checkbox" checked={delivery} disabled={busy} onChange={e=>{
                   const next={...addresses};if(e.target.checked)next[branch]='';else delete next[branch];setAddresses(next);
-                }}/> Delivery by {quotes[0].branch_name}</label>}
-                {delivery&&<label>Delivery address<textarea maxLength={300} value={addresses[branch]} disabled={busy} onChange={e=>setAddresses({...addresses,[branch]:e.target.value})}/></label>}
+                }}/>{tr("Delivery by {branch}",{branch:quotes[0].branch_name})}</label>}
+                {delivery&&<label>{tr("Delivery address")}<textarea maxLength={300} value={addresses[branch]} disabled={busy} onChange={e=>setAddresses({...addresses,[branch]:e.target.value})}/></label>}
                 <button
                   className="faji-primary"
                   disabled={
@@ -239,8 +236,7 @@ export default function Cart({ navigate }: { navigate: NavigateFn }) {
                   }
                   onClick={() => void checkout(branch)}
                 >
-                  Place order · {quotes[0].branch_name} ·{' '}
-                  {money(total, quotes[0].currency)}
+                  {tr("Place order · {branch} · {total}",{branch:quotes[0].branch_name,total:money(total,quotes[0].currency)})}
                 </button>
                </div>
               );

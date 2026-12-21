@@ -1,1 +1,2 @@
-export {default} from '../../unified/DeferredDelivery';
+import DeferredDelivery from '../../unified/DeferredDelivery';
+export default function Page(){return <DeferredDelivery/>;}

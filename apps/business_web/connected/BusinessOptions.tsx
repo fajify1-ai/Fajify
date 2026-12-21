@@ -1,3 +1,4 @@
+import { useBusinessLanguage } from './businessLanguage';
 import { useEffect, useRef, useState } from 'react';
 import { platform } from '@faji/web-ui/client';
 import { useScoped } from './workspace';
@@ -59,6 +60,7 @@ export function BusinessOptions({
   branch: boolean;
   open: (tab: (typeof options)[number][0]) => void;
 }) {
+  const { tr } = useBusinessLanguage();
   const modal = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -72,7 +74,7 @@ export function BusinessOptions({
       });
       refreshPortfolio();
     } catch {
-      setError('Could not delete this business. Refresh and try again.');
+      setError(tr("Could not delete this business. Refresh and try again."));
       setBusy(false);
     }
   }
@@ -81,8 +83,7 @@ export function BusinessOptions({
       <p>{name}</p>
       {manage && !branch && (
         <p>
-          Create or activate a branch in Manage branches to edit branch
-          settings.
+          {tr("Create or activate a branch in Manage branches to edit branch settings.")}
         </p>
       )}
       <div>
@@ -100,7 +101,7 @@ export function BusinessOptions({
               <svg aria-hidden="true" viewBox="0 0 24 24">
                 <path d={path} />
               </svg>
-              {label}
+              {tr(label)}
               <span aria-hidden="true">›</span>
             </button>
           );
@@ -112,7 +113,7 @@ export function BusinessOptions({
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <path d="M3 6h18M9 6V3h6v3M5 6l2 15h10l2-15M10 10v7m4-7v7" />
             </svg>
-            Delete business
+            {tr("Delete business")}
           </button>
           <dialog
             ref={modal}
@@ -121,18 +122,16 @@ export function BusinessOptions({
               if (busy) e.preventDefault();
             }}
           >
-            <h2 id="delete-title">Delete {name}?</h2>
+            <h2 id="delete-title">{tr("Delete {name}?", { name })}</h2>
             <p>
-              All branches will go inactive immediately. Customers and staff
-              will lose access. You can restore this business from Business
-              Management within 30 days.
+              {tr("All branches will go inactive immediately. Customers and staff will lose access. You can restore this business from Business Management within 30 days.")}
             </p>
             {error && <p role="alert">{error}</p>}
             <button disabled={busy} onClick={() => modal.current?.close()}>
-              Cancel
+              {tr("Cancel")}
             </button>
             <button className="danger" disabled={busy} onClick={remove}>
-              {busy ? 'Deleting…' : 'Confirm deletion'}
+              {busy ? tr("Deleting…") : tr("Confirm deletion")}
             </button>
           </dialog>
         </>
@@ -142,6 +141,7 @@ export function BusinessOptions({
 }
 type Entry = { id: string; name: string; dueAt: string; serverTime: string };
 export function Recoverable({ version }: { version: number }) {
+  const { tr, locale } = useBusinessLanguage();
   const list = useScoped<Entry[]>(
     'business/onboarding/portfolio/recoverable',
     version,
@@ -170,7 +170,7 @@ export function Recoverable({ version }: { version: number }) {
       });
       refreshPortfolio();
     } catch {
-      setError('Unable to restore. Check the recovery deadline and try again.');
+      setError(tr("Unable to restore. Check the recovery deadline and try again."));
       setBusy('');
       list.reload();
     }
@@ -186,14 +186,13 @@ export function Recoverable({ version }: { version: number }) {
           <article className="inactive-business" key={row.id}>
             <strong>{row.name}</strong>
             <p>
-              Inactive · {Math.floor(minutes / 1440)}d{' '}
-              {Math.floor(minutes / 60) % 24}h {minutes % 60}m left
+              {tr("Inactive · {days}d {hours}h {minutes}m left", { days: Math.floor(minutes / 1440), hours: Math.floor(minutes / 60) % 24, minutes: minutes % 60 })}
             </p>
             <small>
-              Restore before {new Date(row.dueAt).toLocaleString('en-NG')}
+              {tr("Restore before {date}", { date: new Date(row.dueAt).toLocaleString(locale) })}
             </small>
             <button disabled={!!busy} onClick={() => restore(row.id)}>
-              {busy === row.id ? 'Restoring…' : 'Restore'}
+              {busy === row.id ? tr("Restoring…") : tr("Restore")}
             </button>
           </article>
         );

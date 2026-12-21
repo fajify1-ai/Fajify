@@ -17,6 +17,7 @@ export function paymentLabel(row:{payment_state?:string|null;total_minor?:string
 type Ready = MerchantRow & { delivery?:boolean; payment_state?:string|null; items?: { name: string; quantity: number }[] };
 
 export function Camera({ result, label='Scan customer pickup QR' }: { label?:string; result: (value: string) => void }) {
+  const { tr } = useBusinessLanguage();
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -87,9 +88,9 @@ export function Camera({ result, label='Scan customer pickup QR' }: { label?:str
     return stop;
   }, [result]);
   return error ? (
-    <p role="alert">{error}</p>
+    <p role="alert">{tr(error)}</p>
   ) : (
-    <video ref={video} muted playsInline aria-label={label} />
+    <video ref={video} muted playsInline aria-label={tr(label)} />
   );
 }
 
@@ -219,7 +220,7 @@ export default function PickupVerifier({
                   ?.map((i) => i.quantity + ' × ' + i.name)
                   .join(', ')}
               </strong>
-              <p>Order #{order.id}</p>
+              <p>{tr('Order #{id}',{id:order.id})}</p>
             </div>
           )}
           <label>
@@ -251,7 +252,7 @@ export default function PickupVerifier({
           </button>
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
     </form>
   );
 }

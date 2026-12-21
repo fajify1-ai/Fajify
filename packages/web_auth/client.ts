@@ -16,6 +16,12 @@ function isAuthPostResponse(value:unknown):value is AuthPostResponse{
   (!('totpURI'in value)||typeof value.totpURI==='string')&&
   (!('backupCodes'in value)||(Array.isArray(value.backupCodes)&&value.backupCodes.every(code=>typeof code==='string')));
 }
+export class AuthPostError extends Error {
+ constructor(message:string,readonly code?:string){
+  super(message);
+  this.name='AuthPostError';
+ }
+}
 export async function authPost(path:string,body:Record<string,unknown>,audience?:'customer'|'business'|'admin'):Promise<AuthPostResponse>{
  const headers:Record<string,string>={'content-type':'application/json'};
  if(audience)headers['x-faji-auth-audience']=audience;
@@ -23,7 +29,10 @@ export async function authPost(path:string,body:Record<string,unknown>,audience?
  const text=await response.text();
  let data:unknown;
  try{data=text?JSON.parse(text):null;}catch{data=null;}
- if(!response.ok)throw Error(isRecord(data)&&typeof data.message==='string'?data.message:`Authentication failed (${response.status}). Please try again.`);
+ if(!response.ok)throw new AuthPostError(
+  isRecord(data)&&typeof data.message==='string'?data.message:`Authentication failed (${response.status}). Please try again.`,
+  isRecord(data)&&typeof data.code==='string'?data.code:undefined,
+ );
  if(response.status===204)return {};
  if(!isAuthPostResponse(data))throw Error('The authentication service returned an invalid response. Please try again.');
  return data;
