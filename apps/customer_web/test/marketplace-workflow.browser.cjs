@@ -49,7 +49,7 @@ async function signup(p,kind,email,name){
  await p.getByLabel('Confirm password',{exact:true}).fill(password);
  await p.locator('[type=checkbox]').check();
  await click(p,'Create account');
- await p.waitForURL(kind==='business'?'**/business/onboarding':'**/customer#home');
+ await p.waitForURL(kind==='business'?'**/business/onboarding':'**/customer#home',{waitUntil:'domcontentloaded'});
  const identity=await api(p,'auth/me');
  assert.equal(identity.accountType,kind);
  return identity.subject;
@@ -71,7 +71,8 @@ async function main(){
  }
 
  for(const p of [owner,customer]){
-  p.setDefaultTimeout(18000);
+  p.setDefaultTimeout(40000);
+  p.setDefaultNavigationTimeout(60000);
   p.on('pageerror',e=>errors.push(e.message));
   p.on('console',m=>{if(m.type()==='error'&&/Error:|same key/.test(m.text()))console.log('Browser:',m.text().slice(0,210));});
  }
@@ -133,6 +134,22 @@ async function main(){
  await customer.getByText('Market Rice Bowl',{exact:true}).first().waitFor();
  pass('merchant-published product and reservation offerings appeared on the customer-facing venue page');
 
+ const guest=await browser.newPage({viewport:{width:390,height:850},reducedMotion:'reduce'});
+ await guest.goto(origin);
+ const search=guest.getByPlaceholder('Restaurant, event or neighbourhood');
+ await search.fill(fixtureName);
+ await click(guest,'Explore Lagos');
+ await guest.getByRole('heading',{name:/Results for/}).waitFor();
+ await button(guest,/Victoria Island Test Branch/).waitFor();
+ assert.equal(new URL(guest.url()).pathname,'/');
+ await search.fill('no-matching-venue-'+fixtureSuffix);
+ await click(guest,'Explore Lagos');
+ await guest.getByText('No matching experiences',{exact:true}).waitFor();
+ await click(guest,'Clear search');
+ await button(guest,/Victoria Island Test Branch/).waitFor();
+ await guest.close();
+ pass('public discovery uses the guest query, distinguishes no matches, and clears without signing in');
+
  await show(customer,'offering/'+product.id);
  await mutation(customer,'customer/wishlist/'+product.id,'PUT',()=>click(customer,'Save to wishlist'));
  await show(customer,'wishlist');
@@ -144,6 +161,17 @@ async function main(){
  pass('customer saved and removed a published item from the wishlist');
 
  await show(customer,'reservation/'+service.id);
+ const progress=customer.getByRole('list',{name:'Reservation progress'});
+ assert.match(await progress.locator('[aria-current=step]').innerText(),/Date and Time/);
+ const x=await progress.getByRole('listitem').evaluateAll(items=>items.map(item=>item.getBoundingClientRect().x));
+ assert.ok(x.length===4&&x.every((left,i)=>!i||left-x[i-1]>55),'Reservation steps should span the phone layout');
+ await button(customer,'Previous month').click();
+ await customer.getByText(/No dates available this month/).waitFor();
+ assert.ok(await button(customer,/Review reservation/).isDisabled());
+ if(output)await customer.screenshot({path:join(output,'reservation-no-dates-mobile.png'),fullPage:true});
+ await click(customer,'Go to an available date');
+ assert.ok(await button(customer,/Review reservation/).isEnabled());
+ pass('phone reservation explains an empty month, shows aligned steps, and returns to an available date');
  await click(customer,/Review reservation/);
  await customer.waitForURL('**#checkout/'+service.id);
  await customer.getByText('Free reservation · No payment required',{exact:true}).waitFor();

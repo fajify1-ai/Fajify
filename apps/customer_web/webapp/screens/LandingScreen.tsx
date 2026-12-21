@@ -23,6 +23,7 @@ type Props = {
   onPlan: () => void
   live?: boolean
   venues?: LandingVenue[]
+  discovery?: {query:string;loading:boolean;error:boolean;retry:()=>void;clear:()=>void}
 }
 
 const experiences = [
@@ -95,6 +96,7 @@ function SearchPanel({ onExplore }: { onExplore: (query: string) => void }) {
           <span className="block text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#9A9494]">Find your next experience</span>
           <input
             value={query}
+            maxLength={120}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Restaurant, event or neighbourhood"
             className="mt-0.5 w-full bg-transparent text-sm font-semibold text-[#1A1A1A] outline-none placeholder:text-[#9A9494]"
@@ -112,7 +114,7 @@ function SearchPanel({ onExplore }: { onExplore: (query: string) => void }) {
   )
 }
 
-export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSignIn, onBusiness, onRide, onVenue, onPlan, live = false, venues }: Props) {
+export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSignIn, onBusiness, onRide, onVenue, onPlan, live = false, venues, discovery }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const discoverVenues:LandingVenue[] = live ? (venues ?? []) : experiences
 
@@ -236,20 +238,20 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
         </div>
       </section>
 
-      <section id="discover" className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:px-10 lg:py-28">
+      <section id="discover" className="scroll-mt-20 mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:px-10 lg:py-28">
         <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-end">
           <div>
             <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#FA3F38]">Trending in Lagos</p>
-            <h2 className="mt-3 max-w-2xl text-4xl font-black leading-none tracking-[-0.05em] sm:text-5xl">
-              Go where the city feels alive.
+            <h2 id="discover-results" tabIndex={-1} className="scroll-mt-24 mt-3 max-w-2xl break-words text-4xl font-black leading-none tracking-[-0.05em] sm:text-5xl">
+              {discovery?.query? `Results for “${discovery.query}”` : 'Go where the city feels alive.'}
             </h2>
           </div>
-          <button onClick={onExplore} className="flex items-center gap-2 rounded-full border border-[#DDD4D2] px-5 py-3 text-sm font-extrabold transition hover:border-[#FA3F38] hover:text-[#FA3F38]">
-            Explore everything <IconArrowRight size={16} color="currentColor" />
+          <button onClick={discovery?.query?discovery.clear:onExplore} className="flex items-center gap-2 rounded-full border border-[#DDD4D2] px-5 py-3 text-sm font-extrabold transition hover:border-[#FA3F38] hover:text-[#FA3F38]">
+            {discovery?.query?'Clear search':'Explore everything'} <IconArrowRight size={16} color="currentColor" />
           </button>
         </div>
 
-        {discoverVenues.length ? <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        {discovery?.loading ? <p role="status" className="mt-8">Loading experiences…</p> : discovery?.error ? <div role="alert" className="mt-8">Experiences couldn’t load. <button type="button" className="underline" onClick={discovery.retry}>Try again</button></div> : discoverVenues.length ? <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {discoverVenues.map((experience, index) => (
             <button
               key={experience.id}
@@ -278,8 +280,8 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
             </button>
           ))}
         </div> : <div className="mt-10 rounded-[28px] border border-[#E8E8E8] bg-[#FAFAFA] px-6 py-12 text-center">
-          <p className="text-lg font-black text-[#1A1A1A]">Published experiences are coming soon</p>
-          <p className="mx-auto mt-2 max-w-md text-sm font-medium leading-6 text-[#777477]">Fajify will show verified businesses and live availability here as they publish their offerings.</p>
+          <p role="status" className="text-lg font-black text-[#1A1A1A]">{discovery?.query?'No matching experiences':'Published experiences are coming soon'}</p>
+          <p className="mx-auto mt-2 max-w-md text-sm font-medium leading-6 text-[#777477]">{discovery?.query?'Try another venue or neighbourhood.':'Fajify will show verified businesses and live availability here as they publish their offerings.'}</p>
           <button onClick={onPlan} className="mt-6 rounded-full bg-[#FA3F38] px-6 py-3 text-sm font-extrabold text-white">Plan an experience</button>
         </div>}
       </section>
