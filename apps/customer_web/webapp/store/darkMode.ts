@@ -3,7 +3,9 @@ import {useSyncExternalStore} from 'react'
 export type ThemeMode = 'light' | 'dark'
 const key='fajify:customer-theme'
 const listeners=new Set<()=>void>()
-let mode:ThemeMode='dark'
+const defaultMode:ThemeMode='light'
+const resolveMode=(value:string|null):ThemeMode=>value==='dark'?'dark':defaultMode
+let mode:ThemeMode=defaultMode
 let transition:ReturnType<typeof setTimeout>|undefined
 function subscribe(callback:()=>void){
  listeners.add(callback)
@@ -25,13 +27,16 @@ function setMode(next:ThemeMode){
  apply(next)
 }
 if(typeof window!=='undefined'){
- try{mode=localStorage.getItem(key)==='light'?'light':'dark'}catch{ /* Storage disabled. */ }
+ try{mode=resolveMode(localStorage.getItem(key))}catch{ /* Storage disabled. */ }
  apply(mode,false)
  window.addEventListener?.('storage',event=>{
-  if(event.key===key)apply(event.newValue==='light'?'light':'dark')
+  if(event.storageArea===localStorage){
+   if(event.key===key)apply(resolveMode(event.newValue))
+   else if(event.key===null)apply(defaultMode)
+  }
  })
 }
 export function useDarkMode(){
- const current=useSyncExternalStore(subscribe,()=>mode,()=>'dark' as const)
+ const current=useSyncExternalStore(subscribe,()=>mode,()=>defaultMode)
  return {dark:current==='dark',mode:current,setMode,toggle:()=>setMode(current==='dark'?'light':'dark')}
 }

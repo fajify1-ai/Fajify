@@ -3,9 +3,11 @@ import type { NavigateFn } from '../App'
 import { useDarkMode } from '../store/darkMode'
 import { useSaved } from '../store/saved'
 import { useCart } from '../store/cart'
+import CustomerCover from '../components/CustomerCover'
+import { IconHeart } from '../components/Icons'
 import CalendarSheet, { type VenueTimeType } from '../components/CalendarSheet'
 
-type Props = { id: string; navigate: NavigateFn; liveVenue?: VenueConfig; onBook?: (id:string)=>void; onSaveOffering?: (id:string)=>void }
+type Props = { id: string; navigate: NavigateFn; liveVenue?: VenueConfig; onBook?: (id:string)=>void; onSaveOffering?: (id:string)=>Promise<void> }
 
 const RED = '#FA3F38'
 
@@ -274,7 +276,11 @@ export default function RestaurantScreen({ id, navigate, liveVenue, onBook, onSa
   const [calOpen, setCalOpen] = useState(false)
 
   const venue = liveVenue ?? VENUES[id] ?? DEFAULT_VENUE
-  const gallery = venue.galleryImages?.length ? venue.galleryImages : [venue.heroImage]
+  const gallery = venue.galleryImages?.length ? venue.galleryImages : venue.heroImage ? [venue.heroImage] : []
+  const [shareStatus, setShareStatus] = useState('')
+  const [saveStatus, setSaveStatus] = useState({ message:'', error:false })
+  const [savedOfferings, setSavedOfferings] = useState<string[]>([])
+  const [saving, setSaving] = useState<string|null>(null)
 
   useEffect(() => { window.scrollTo(0, 0) }, [id])
 
@@ -284,18 +290,48 @@ export default function RestaurantScreen({ id, navigate, liveVenue, onBook, onSa
   useEffect(() => { setHeroIdx(0) }, [id])
 
   useEffect(() => {
+    if (liveVenue) return
     const timer = setInterval(() => {
       if (galleryRef.current.length > 1)
         setHeroIdx(i => (i + 1) % galleryRef.current.length)
     }, 3500)
     return () => clearInterval(timer)
-  }, [])
+  }, [liveVenue])
 
-  const bg      = dark ? '#0F0F0F' : '#F8F8F8'
-  const surface = dark ? '#1C1C1C' : '#FFFFFF'
-  const ink     = dark ? '#F0F0F0' : '#1A1A1A'
-  const muted   = dark ? '#888' : '#888888'
-  const border  = dark ? '#2A2A2A' : '#EEEEEE'
+  const bg      = liveVenue ? 'var(--customer-canvas)' : dark ? '#0F0F0F' : '#F8F8F8'
+  const surface = liveVenue ? 'var(--customer-surface)' : dark ? '#1C1C1C' : '#FFFFFF'
+  const ink     = liveVenue ? 'var(--customer-ink)' : dark ? '#F0F0F0' : '#1A1A1A'
+  const muted   = liveVenue ? 'var(--customer-secondary)' : dark ? '#888' : '#888888'
+  const border  = liveVenue ? 'var(--customer-edge)' : dark ? '#2A2A2A' : '#EEEEEE'
+  const actionFill = liveVenue ? 'var(--customer-fill)' : RED
+
+  async function shareVenue() {
+    setShareStatus('')
+    try {
+      const link = new URL('/customer', window.location.origin)
+      link.hash = 'restaurant/' + encodeURIComponent(venue.id)
+      await navigator.clipboard.writeText(link.href)
+      setShareStatus('Place link copied.')
+    } catch {
+      setShareStatus('Couldn’t copy the link. You can copy the address from your browser.')
+    }
+  }
+
+  async function saveOffering(id:string) {
+    if (!onSaveOffering) { toggle(id); return }
+    if (saving || savedOfferings.includes(id)) return
+    setSaving(id)
+    setSaveStatus({message:'',error:false})
+    try {
+      await onSaveOffering(id)
+      setSavedOfferings(previous=>[...previous,id])
+      setSaveStatus({message:'Experience saved to your wishlist.',error:false})
+    } catch (error) {
+      setSaveStatus({message:error instanceof Error?error.message:'Unable to save this experience.',error:true})
+    } finally {
+      setSaving(null)
+    }
+  }
 
   const venueSaved = isSaved(venue.id)
   const filtered = activeCategory === 'All' ? venue.offerings : venue.offerings.filter(o => o.category === activeCategory)
@@ -307,10 +343,10 @@ export default function RestaurantScreen({ id, navigate, liveVenue, onBook, onSa
 
   return (
     <>
-    <div className="min-h-screen w-full font-[family-name:var(--font-ui)] md:px-8 md:py-8 md:pl-28" style={{ background: bg }}>
+    <div className={`min-h-screen w-full font-[family-name:var(--font-ui)] md:px-8 md:py-8 md:pl-28 ${liveVenue?"customer-place":""}`} style={{ background: bg }}>
       {/* Hero gallery — auto-advances like home banner */}
-      <div className="relative h-[260px] overflow-hidden md:mx-auto md:h-[480px] md:max-w-7xl md:rounded-[30px]">
-        {gallery.map((img, i) => (
+      <div className="customer-place-hero relative h-[260px] overflow-hidden md:mx-auto md:h-[480px] md:max-w-7xl md:rounded-[30px]">
+        {liveVenue ? <CustomerCover name={venue.name} src={gallery[heroIdx]}/> : gallery.map((img, i) => (
           <img key={i} src={img} alt={venue.name}
             className="absolute inset-0 w-full h-full object-cover transition-opacity duration-700"
             style={{ opacity: heroIdx === i ? 1 : 0 }} />
@@ -325,12 +361,12 @@ export default function RestaurantScreen({ id, navigate, liveVenue, onBook, onSa
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round"><path d="M15 18l-6-6 6-6"/></svg>
           </button>
           <div className="flex items-center gap-2">
-            <button disabled={!!liveVenue} title={liveVenue?"Save individual experiences from the catalogue":undefined} onClick={() => toggle(venue.id)}
+            {!liveVenue && <button aria-label="Save place" onClick={() => toggle(venue.id)}
               className="h-10 w-10 rounded-full flex items-center justify-center"
               style={{ background: 'rgba(255,255,255,0.22)', backdropFilter: 'blur(8px)' }}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill={venueSaved ? RED : 'none'} stroke={venueSaved ? RED : 'white'} strokeWidth="2"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>
-            </button>
-            <button className="flex items-center gap-1.5 rounded-full px-3 h-10"
+            </button>}
+            <button type="button" onClick={()=>void shareVenue()} className="flex items-center gap-1.5 rounded-full px-3 h-10"
               style={{ background: 'rgba(255,255,255,0.22)', backdropFilter: 'blur(8px)' }}>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
               <span className="text-[13px] font-semibold text-white">Share</span>
@@ -338,8 +374,11 @@ export default function RestaurantScreen({ id, navigate, liveVenue, onBook, onSa
           </div>
         </div>
 
-        {/* Dot indicators */}
-        {gallery.length > 1 && (
+        {/* Live galleries do not auto-advance or jump away from a customer's selection. */}
+        {liveVenue && gallery.length>1 && <div className="customer-gallery-pages" role="group" aria-label="Venue photos">
+          {gallery.map((_,i)=><button type="button" key={i} onClick={()=>setHeroIdx(i)} aria-pressed={heroIdx===i} aria-label={`Photo ${i+1} of ${gallery.length}`}>{i+1}</button>)}
+        </div>}
+        {!liveVenue && gallery.length > 1 && (
           <div className="absolute bottom-4 left-0 right-0 flex justify-center gap-1.5">
             {gallery.map((_, i) => (
               <button key={i} onClick={() => {
@@ -358,15 +397,16 @@ export default function RestaurantScreen({ id, navigate, liveVenue, onBook, onSa
       <div className="relative -mt-6 overflow-hidden rounded-t-[28px] md:mx-auto md:-mt-14 md:max-w-6xl md:rounded-[28px] md:shadow-[0_18px_60px_rgba(30,15,15,.12)]" style={{ background: surface }}>
         {/* Logo + brand name row */}
         <div className="px-5 pt-5 pb-0 flex items-center gap-3 md:px-8 md:pt-8">
-          <img src={venue.avatarImage} alt={venue.name}
+          {liveVenue ? <div className="customer-place-avatar"><CustomerCover name={venue.name} src={venue.avatarImage}/></div> : <img src={venue.avatarImage} alt={venue.name}
             className="w-14 h-14 rounded-2xl object-cover shadow-md shrink-0"
-            style={{ border: `2px solid ${border}` }} />
+            style={{ border: `2px solid ${border}` }} />}
           <div className="min-w-0">
-            <h1 className="text-[20px] font-black leading-tight truncate" style={{ color: ink }}>{venue.name}</h1>
-            <p className="text-[12px] truncate" style={{ color: muted }}>{venue.subtitle}</p>
+            <h1 className="text-[22px] font-black leading-tight break-words" style={{ color: ink }}>{venue.name}</h1>
+            <p className="text-[13px] leading-relaxed break-words" style={{ color: muted }}>{venue.subtitle}</p>
           </div>
         </div>
 
+        {shareStatus && <p role="status" className="px-5 pt-3 text-sm md:px-8" style={{color:muted}}>{shareStatus}</p>}
         <div className="px-5 pt-3 pb-4 md:grid md:grid-cols-2 md:gap-x-8 md:px-8">
           {/* Status row */}
           <div className="flex items-center gap-2 text-[13px] mb-4" style={{ color: muted }}>
@@ -382,7 +422,7 @@ export default function RestaurantScreen({ id, navigate, liveVenue, onBook, onSa
             <div className="flex-1 text-center">
               <div className="flex items-center justify-center gap-1">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="#FFC107"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                <span className="text-[14px] font-bold" style={{ color: ink }}>{venue.rating}</span>
+                <span className="text-[14px] font-bold" style={{ color: ink }}>{liveVenue && Number(venue.reviewCount)===0 ? "New" : venue.rating}</span>
               </div>
               <p className="text-[10px] mt-0.5" style={{ color: muted }}>({venue.reviewCount} Reviews)</p>
             </div>
@@ -399,22 +439,22 @@ export default function RestaurantScreen({ id, navigate, liveVenue, onBook, onSa
           </div>
 
           {/* Book CTA button */}
-          <button
+          {(!liveVenue || venue.offerings.length>0) && <button
             onClick={() => onBook ? (venue.offerings[0] && onBook(venue.offerings[0].id)) : setCalOpen(true)}
             className="w-full flex items-center gap-3 rounded-[16px] px-4 py-4 mb-4 text-white"
-            style={{ background: RED }}>
+            style={{ background: actionFill }}>
             <div className="h-10 w-10 rounded-[10px] flex items-center justify-center" style={{ background: 'rgba(255,255,255,0.25)' }}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             </div>
             <div className="flex-1 text-left">
               <p className="text-[15px] font-black">{venue.ctaLabel}</p>
-              <p className="text-[11px] opacity-80">Reserve your spot for this experience</p>
+              <p className="text-[11px]">{liveVenue ? "See details before you continue" : "Reserve your spot for this experience"}</p>
             </div>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5"><path d="M9 18l6-6-6-6"/></svg>
-          </button>
+          </button>}
 
-          {/* Promo banner */}
-          <div className="flex items-center justify-between rounded-[14px] px-4 py-3 mb-5"
+          {/* Prototype promotion is not published inventory. */}
+          {!liveVenue && <div className="flex items-center justify-between rounded-[14px] px-4 py-3 mb-5"
             style={{ background: dark ? '#1A1010' : '#FFF5F5', border: `1px solid ${dark ? '#3A2020' : '#FFD6D4'}` }}>
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 rounded-[10px] flex items-center justify-center" style={{ background: dark ? '#2A1010' : '#FFEBE8' }}>
@@ -426,19 +466,22 @@ export default function RestaurantScreen({ id, navigate, liveVenue, onBook, onSa
               </div>
             </div>
             <button onClick={() => onBook ? (venue.offerings[0] && onBook(venue.offerings[0].id)) : setCalOpen(true)} className="rounded-full px-3 py-1.5 text-[11px] font-bold text-white shrink-0 ml-2" style={{ background: RED }}>Book Now</button>
-          </div>
+          </div>}
         </div>
 
+        {liveVenue && <div className="px-5 pt-2 md:px-8"><h2 className="text-lg font-bold" style={{color:ink}}>Available experiences</h2>
+          {saveStatus.message && <p role={saveStatus.error?"alert":"status"} className="mt-2 text-sm" style={{color:saveStatus.error?"var(--customer-error)":muted}}>{saveStatus.message}</p>}
+        </div>}
         {/* Category pills */}
-        <div className="flex gap-2 overflow-x-auto px-5 pb-3 [scrollbar-width:none] md:px-8"
+        {(!liveVenue || venue.offerings.length>0) && <div className="flex flex-wrap gap-2 px-5 py-3 md:px-8" role="group" aria-label="Filter available experiences"
           style={{ borderBottom: `1px solid ${border}` }}>
           {venue.categories.map(cat => {
             const active = activeCategory === cat
             return (
-              <button key={cat} onClick={() => setActiveCategory(cat)}
+              <button key={cat} aria-pressed={active} onClick={() => setActiveCategory(cat)}
                 className="shrink-0 rounded-full px-4 py-2 text-[13px] font-bold"
                 style={{
-                  background: active ? RED : 'transparent',
+                  background: active ? actionFill : 'transparent',
                   color: active ? '#fff' : ink,
                   border: active ? 'none' : `1px solid ${border}`,
                 }}>
@@ -446,37 +489,40 @@ export default function RestaurantScreen({ id, navigate, liveVenue, onBook, onSa
               </button>
             )
           })}
-        </div>
+        </div>}
 
         {/* Offerings list */}
         <div className="grid grid-cols-1 gap-x-8 px-5 pt-4 pb-36 md:grid-cols-2 md:px-8 md:pb-12">
+          {liveVenue&&filtered.length===0&&<p className="text-sm" style={{color:muted}}>No bookable experiences are published here yet.</p>}
           {filtered.map((item, i) => (
             <div key={item.id}
-              className="flex items-center gap-4 py-4"
+              className="customer-offering-row flex items-center gap-4 py-4"
               style={{ borderBottom: i < filtered.length - 1 ? `1px solid ${border}` : 'none' }}>
               <div className="w-[100px] h-[80px] rounded-[14px] overflow-hidden shrink-0">
-                <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
+                {liveVenue ? <CustomerCover name={item.name} src={item.image}/> : <img src={item.image} alt={item.name} className="w-full h-full object-cover" />}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
                     <p className="text-[14px] font-black mb-0.5" style={{ color: ink }}>{item.name}</p>
                     <p className="text-[12px] mb-1" style={{ color: muted }}>{item.desc}</p>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color: item.tagColor }}>
-                      🎉 {item.tag}
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color: liveVenue?"var(--customer-link)":item.tagColor }}>
+                      {liveVenue?item.tag:`🎉 ${item.tag}`}
                     </span>
                   </div>
-                  <button aria-label={`Save ${item.name}`} onClick={() => onSaveOffering ? onSaveOffering(item.id) : toggle(item.id)} className="ml-2 shrink-0 mt-0.5">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill={isSaved(item.id) ? RED : 'none'} stroke={isSaved(item.id) ? RED : muted} strokeWidth="2"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>
+                  <button aria-label={`Save ${item.name}`} aria-pressed={liveVenue?savedOfferings.includes(item.id):isSaved(item.id)}
+                    aria-disabled={liveVenue && (saving!==null || savedOfferings.includes(item.id)) ? true : undefined}
+                    onClick={() => void saveOffering(item.id)} className="customer-save-offering ml-1 shrink-0">
+                    <IconHeart size={18} color={liveVenue?'var(--customer-link)':RED} filled={liveVenue?savedOfferings.includes(item.id):isSaved(item.id)} />
                   </button>
                 </div>
                 <div className="flex items-center justify-between mt-2">
                   <div>
                     <p className="text-[14px] font-black" style={{ color: ink }}>{formatPrice(item.price)}</p>
-                    <div className="flex items-center gap-1">
+                    {!liveVenue&&<div className="flex items-center gap-1">
                       <svg width="11" height="11" viewBox="0 0 24 24" fill="#FFC107"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                       <span className="text-[11px]" style={{ color: muted }}>{item.rating} ({item.reviews} Reviews)</span>
-                    </div>
+                    </div>}
                   </div>
                   {venue.orderable ? (() => {
                     const itemQty = cart.venueItems(venue.id).find(ci => ci.itemId === item.id)?.qty ?? 0

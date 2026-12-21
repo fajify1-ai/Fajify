@@ -64,7 +64,7 @@ async function main(){
  if(output)await mkdir(output,{recursive:true});
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
  const owner=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'});
- const customer=await browser.newPage({viewport:{width:390,height:850},reducedMotion:'reduce'});
+ const customer=await browser.newPage({viewport:{width:390,height:850},reducedMotion:'reduce',colorScheme:'dark'});
  const errors=[], failures=[];
  async function check(label,fn){
   try{await fn();}catch(e){failures.push(label+': '+e.message);console.log('FAIL',label,e.message);}
@@ -81,6 +81,10 @@ async function main(){
  const buyerId=await signup(customer,'customer',customerEmail,'Marketplace Guest');
  assert.notEqual(ownerId,buyerId);
  pass('registered separate owner and customer accounts using real Better Auth');
+ await customer.getByRole('heading',{name:'Recommended for you'}).waitFor();
+ assert.equal(await customer.locator('html').getAttribute('data-dark'),'false');
+ assert.equal(await customer.evaluate(()=>localStorage.getItem('fajify:customer-theme')),null);
+ pass('new Customer visits default to light even with a dark OS preference');
  const fixtureName='Lagos Marketplace Test Kitchen '+fixtureSuffix;
  const business=(await sql.query("INSERT INTO business_onboarding(applicant_subject,display_name,status,reviewer_subject,reviewed_at) VALUES($1,$2,'approved','local-qa-approval',now()) RETURNING id",[ownerId,fixtureName])).rows[0].id;
  await sql.query("INSERT INTO resource_memberships(identity_subject,resource_type,resource_id,role,active) VALUES($1,'business',$2,'owner',true)",[ownerId,business]);
@@ -135,19 +139,109 @@ async function main(){
  await customer.getByText('Market Rice Bowl',{exact:true}).first().waitFor();
  pass('merchant-published product and reservation offerings appeared on the customer-facing venue page');
 
+ const home=customer.getByRole('navigation',{name:'Primary navigation'});
+ await customer.context().grantPermissions(['clipboard-read','clipboard-write'],{origin});
+ await click(customer,'Share');
+ await customer.getByText('Place link copied.',{exact:true}).waitFor();
+ assert.equal(await customer.evaluate(()=>navigator.clipboard.readText()),origin+'/customer#restaurant/'+branch);
+ assert.equal(await customer.locator('.customer-place-hero img').count(),0);
+ await button(customer,'Back to discovery').click();
+ const discoverySearch=customer.getByRole('searchbox',{name:'Search places and experiences'});
+ await discoverySearch.fill('Market Rice Bowl');
+ const venueGrid=customer.getByRole('region',{name:'Recommended places'});
+ const place=venueGrid.getByRole('article').filter({hasText:fixtureName})
+  .getByRole('button',{name:'View place: Victoria Island Test Branch, '+fixtureName,exact:true});
+ await place.waitFor();
+ assert.equal(await venueGrid.getByText('No places match that search',{exact:true}).count(),0);
+ await click(customer,'Map');
+ const map=customer.getByRole('region',{name:'Venue map'});
+ await map.waitFor();
+ assert.equal(await venueGrid.count(),0);
+ const noCoordinates=map.getByRole('button',{name:'Back to list'});
+ if(await noCoordinates.count())await noCoordinates.click();else await click(customer,'List');
+ await place.waitFor();
+
+ const opener=button(customer,'Filter venues');
+ await opener.click();
+ let filters=customer.getByRole('dialog',{name:'Refine your search'});
+ await filters.waitFor();
+ await filters.getByLabel('Experience type').selectOption({index:1});
+ await customer.keyboard.press('Escape');
+ await filters.waitFor({state:'hidden'});
+ assert.equal(await opener.evaluate(el=>el===document.activeElement),true);
+ const categoryGroup=customer.getByRole('group',{name:'Filter by experience type'});
+ await categoryGroup.getByRole('button',{name:'All',pressed:true,exact:true}).waitFor();
+ await opener.click();
+ filters=customer.getByRole('dialog',{name:'Refine your search'});
+ await filters.getByLabel('City or area').fill('No matching area '+fixtureSuffix);
+ await filters.getByRole('button',{name:'Show places',exact:true}).click();
+ await venueGrid.getByRole('heading',{name:'No places match that search'}).waitFor();
+ await click(customer,'Reset filters');
+ await place.waitFor();
+ pass('Customer search uses published catalogue matches; List and Map are distinct; filter drafts cancel with Escape and restore focus');
+
+ const themeName=(mode)=>new RegExp(mode,'i');
+ async function changeTheme(mode) {
+  await home.getByRole('button',{name:'Profile',exact:true}).click();
+  await click(customer,'Settings');
+  await button(customer,themeName(mode)).click();
+  await home.getByRole('button',{name:'Home',exact:true}).click();
+  await customer.waitForFunction(expected=>document.documentElement.dataset.dark===String(expected),mode==='Dark');
+ }
+ async function verifyWidths(mode){
+  await changeTheme(mode);
+  await customer.reload();
+  await place.waitFor();
+  assert.equal(await customer.locator('html').getAttribute('data-dark'),mode==='Dark'?'true':'false');
+  for(const width of [320,390,768,1440]){
+   await customer.setViewportSize({width,height:880});
+   const layout=await venueGrid.evaluate(el=>({
+    cols:getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length,
+    fill:getComputedStyle(el.closest('main')).backgroundColor,
+    fits:document.documentElement.scrollWidth<=innerWidth+1
+   }));
+   assert.deepEqual(layout,{cols:width>=1100?3:width>=600?2:1,fill:mode==='Dark'?'rgb(19, 17, 20)':'rgb(247, 245, 245)',fits:true});
+   await home.getByRole('button',{name:'Home',exact:true}).waitFor();
+   assert.equal(await home.getByRole('button',{name:'Home',exact:true}).getAttribute('aria-current'),'page');
+   const planning=customer.locator('.customer-planning');
+   await planning.locator('summary').click();
+   await planning.getByRole('button',{name:'Plan for me',exact:true}).waitFor();
+   assert.equal(await planning.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('.customer-venue-card').getBoundingClientRect().top),true);
+   await planning.locator('summary').click();
+   assert.equal(await planning.getByRole('button',{name:'Plan for me',exact:true}).isVisible(),false);
+   if(output&&[320,1440].includes(width))await customer.screenshot({path:join(output,`customer-polish-${mode.toLowerCase()}-${width}.png`)});
+   await home.getByRole('button',{name:'Bookings',exact:true}).click();
+   const statuses=customer.getByRole('group',{name:'Booking and order status'});
+   await statuses.getByRole('button',{name:'Upcoming',pressed:true}).waitFor();
+   await customer.getByRole('heading',{name:'No upcoming bookings or tickets',exact:true}).waitFor();
+   assert.equal(await statuses.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+   await statuses.getByRole('button',{name:'Orders',exact:true}).click();
+   await customer.getByRole('heading',{name:'No orders yet',exact:true}).waitFor();
+   await home.getByRole('button',{name:'Wishlist',exact:true}).click();
+   await customer.getByRole('heading',{name:'Nothing saved yet'}).waitFor();
+   assert.equal(await customer.locator('html').evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+   await home.getByRole('button',{name:'Home',exact:true}).click();
+   await place.waitFor();
+  }
+ }
+ await verifyWidths('Dark');
+ await verifyWidths('Light');
+ await customer.setViewportSize({width:390,height:850});
+ pass('light and dark persist across reloads; discovery, bookings and wishlist fit 320, 390, 768 and 1440 px');
+
  const guest=await browser.newPage({viewport:{width:390,height:850},reducedMotion:'reduce'});
  await guest.goto(origin);
  const search=guest.getByPlaceholder('Restaurant, event or neighbourhood');
  await search.fill(fixtureName);
  await click(guest,'Explore Lagos');
  await guest.getByRole('heading',{name:/Results for/}).waitFor();
- await button(guest,/Victoria Island Test Branch/).waitFor();
+ await button(guest,new RegExp(fixtureName)).waitFor();
  assert.equal(new URL(guest.url()).pathname,'/');
  await search.fill('no-matching-venue-'+fixtureSuffix);
  await click(guest,'Explore Lagos');
  await guest.getByText('No matching experiences',{exact:true}).waitFor();
  await click(guest,'Clear search');
- await button(guest,/Victoria Island Test Branch/).waitFor();
+ await button(guest,new RegExp(fixtureName)).waitFor();
  await guest.goto(origin+'/#planForMe');
  await guest.waitForURL(url=>url.pathname==='/login',{waitUntil:'domcontentloaded'});
  await guest.close();

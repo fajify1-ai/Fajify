@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { NavigateFn } from '../App'
 import BottomNav from '../components/BottomNav'
+import CustomerCover from '../components/CustomerCover'
 import { IconHeart, IconMapPin, IconStar } from '../components/Icons'
 import { useSaved } from '../store/saved'
 import { useDarkMode } from '../store/darkMode'
@@ -37,7 +38,7 @@ export default function WishlistScreen({ navigate, liveItems, onRemove, onOpen, 
   const border  = dark ? '#2A2A2A' : '#F0F0F0'
 
   return (
-    <div data-original-screen={liveItems!==undefined?true:undefined} className="min-h-screen w-full pb-24 pl-0 font-[family-name:var(--font-ui)] md:pl-24" style={{ background: bg }}>
+    <div data-original-screen={liveItems!==undefined?true:undefined} className={`min-h-screen w-full pb-24 pl-0 font-[family-name:var(--font-ui)] md:pl-24 ${liveItems ? "customer-saved" : ""}`} style={{ background: liveItems ? "var(--customer-canvas)" : bg }}>
       {/* Header */}
       <div className="sticky top-0 z-10 px-5 pt-14 pb-4 md:px-10 md:pt-8 lg:px-16" style={{ background: surface, borderBottom: `1px solid ${border}` }}>
         <div className="mx-auto max-w-7xl">
@@ -75,10 +76,10 @@ export default function WishlistScreen({ navigate, liveItems, onRemove, onOpen, 
               <IconHeart size={36} color={RED} filled={false} />
             </div>
             <h2 className="text-[20px] font-bold mb-2" style={{ color: ink }}>Nothing saved yet</h2>
-            <p className="text-[14px] max-w-[220px]" style={{ color: muted }}>Tap the heart on any venue or event to save it here.</p>
+            <p className="text-[14px] max-w-[220px]" style={{ color: muted }}>{liveItems ? 'Open an experience and save it to find it here again.' : 'Tap the heart on any venue or event to save it here.'}</p>
             <button aria-label="Back to discovery" onClick={() => navigate({ name: 'home' })}
               className="mt-6 rounded-2xl px-6 py-3 text-[14px] font-bold text-white"
-              style={{ background: liveItems ? '#D92D27' : RED }}>
+              style={{ background: liveItems ? 'var(--customer-fill)' : RED }}>
               Explore places
             </button>
           </div>
@@ -86,26 +87,26 @@ export default function WishlistScreen({ navigate, liveItems, onRemove, onOpen, 
           saved.map(item => (
             <article key={item.id}
               onClick={liveItems ? undefined : () => navigate({ name: 'restaurant', id: item.id })}
-              className="overflow-hidden rounded-[18px] cursor-pointer shadow-[0_4px_16px_rgba(30,15,15,.07)]"
+              className="customer-saved-card overflow-hidden rounded-[18px] shadow-[0_4px_16px_rgba(30,15,15,.07)]"
               style={{ background: surface, border: `1px solid ${border}` }}>
-              <div className="relative h-[190px]">
-                {item.image ? <img src={item.image} alt={item.imageAlt??item.name} className="h-full w-full object-cover" /> : <div className="h-full w-full grid place-items-center"><p style={{color:muted}}>Image not published</p></div>}
+              <div className="customer-saved-cover relative h-[190px]">
+                {liveItems ? <CustomerCover name={item.name} src={item.image} alt={item.imageAlt}/> : item.image ? <img src={item.image} alt={item.imageAlt??item.name} className="h-full w-full object-cover" /> : <div className="h-full w-full grid place-items-center"><p style={{color:muted}}>Image not published</p></div>}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
                 <button aria-label={`Remove ${item.name} from saved places`} onClick={e => { e.stopPropagation(); if(liveItems)onRemove?.(item.id);else toggle(item.id) }}
-                  className="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-md">
+                  className="absolute top-3 right-3 flex h-11 w-11 items-center justify-center rounded-full bg-white shadow-md">
                   <IconHeart size={17} color={RED} filled={liveItems!==undefined || isSaved(item.id)} />
                 </button>
                 <span className="absolute bottom-3 left-3 rounded-full bg-white/90 px-3 py-0.5 text-[11px] font-bold text-[#333]">{item.tag}</span>
               </div>
               <div className="px-4 py-3">
-                <div className="flex items-start justify-between">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <button className="text-[16px] font-bold text-left" style={{ color: ink }} onClick={()=>onOpen?onOpen(item.id):navigate({name:'restaurant',id:item.id})}>{item.name}</button>
                     <p className="mt-0.5 flex items-center gap-1 text-[12px]" style={{ color: muted }}>
                       <IconMapPin size={12} color={muted} />{item.location}
                     </p>
                   </div>
-                  <span className="text-[14px] font-black" style={{ color: liveItems?'#C82924':RED }}>{item.price}</span>
+                  <span className="text-[14px] font-black" style={{ color: liveItems?'var(--customer-link)':RED }}>{item.price}</span>
                 </div>
                 <div className="mt-3 flex items-center justify-between">
                   {item.rating!==undefined&&<span className="flex items-center gap-1 text-[12px] font-semibold text-[#e8a045]">
@@ -113,8 +114,8 @@ export default function WishlistScreen({ navigate, liveItems, onRemove, onOpen, 
                   </span>}
                   <button onClick={e => { e.stopPropagation(); onOpen?onOpen(item.id):navigate({ name: 'reservation', venueId: item.id }) }}
                     className="rounded-full px-4 py-2 text-[12px] font-bold text-white"
-                    style={{ background: liveItems ? '#D92D27' : RED }}>
-                    Book Now
+                    style={{ background: liveItems ? 'var(--customer-fill)' : RED }}>
+                    {liveItems ? "View experience" : "Book Now"}
                   </button>
                 </div>
               </div>

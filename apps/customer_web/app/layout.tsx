@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import '../webapp/styles.css';
 import '../connected/styles.css';
+import '../connected/customer-polish.css';
 import '@faji/business-web/feature.css';
 import '@faji/business-web/connected/styles.css';
 import '../unified/auth.css';
@@ -17,6 +18,6 @@ export default function Layout({children}:{children:ReactNode}) { return <html l
   root.dataset.merchant=read('fajify:merchant-theme')==='light'?'light':'dark';
  }else if(['/login','/register','/recover','/reset-password','/phone-login','/phone-recovery'].includes(location.pathname)||location.pathname.startsWith('/customer')||location.pathname.startsWith('/dashboard')||location.pathname.startsWith('/receipts')||location.pathname==='/account-security'){
   const mode=read('fajify:customer-theme');
-  root.dataset.dark=String(mode!=='light');
+  root.dataset.dark=String(mode==='dark');
  }
 })()`}}/></head><body>{children}</body></html> }

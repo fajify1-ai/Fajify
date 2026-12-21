@@ -1,3 +1,4 @@
+import { IconGlyph } from '../components/Icons'
 import type {ReactNode} from 'react'
 import { useState, useEffect } from 'react'
 import type { NavigateFn } from '../App'
@@ -381,7 +382,7 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
 
   // ── Main list view ────────────────────────────────────────────────────────
   return (
-    <div data-original-screen={liveItems!==undefined?true:undefined} className="min-h-screen w-full pb-24 md:pl-24" style={{ background: bg, fontFamily: 'var(--font-ui)' }}>
+    <div data-original-screen={liveItems!==undefined?true:undefined} className={`min-h-screen w-full pb-24 md:pl-24 ${liveItems ? "customer-history" : ""}`} style={{ background: liveItems ? "var(--customer-canvas)" : bg, fontFamily: 'var(--font-ui)' }}>
       {/* Toast */}
       {toast && (
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 rounded-2xl px-5 py-3 shadow-xl text-[13px] font-bold text-white max-w-[360px] w-[90%] text-center"
@@ -394,9 +395,9 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
       <div className="sticky top-0 z-10 px-5 pt-12 pb-0 md:px-10 md:pt-8 lg:px-16" style={{ background: surface, borderBottom: `1px solid ${border}` }}>
         <div className="w-full">
         <h1 className="text-[22px] font-black mb-3 md:text-[32px]" style={{ color: ink }}>Bookings &amp; orders</h1>
-        <div className="flex w-full">
+        <div className="customer-history-tabs flex w-full" role="group" aria-label="Booking and order status">
           {(['Upcoming', 'Orders', ...(liveItems?['Missed']:[]), 'Completed', 'Cancelled'] as TabT[]).map(t => (
-            <button key={t} onClick={() => setTab(t)} style={{
+            <button key={t} aria-pressed={tab===t} onClick={() => setTab(t)} style={{
               flex: 1, padding: '10px 0 12px', background: 'none', border: 'none',
               borderBottom: tab === t ? `2.5px solid ${RED}` : '2.5px solid transparent',
               fontSize: 11, fontWeight: 700, color: tab === t ? RED : muted, cursor: 'pointer',
@@ -412,11 +413,11 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
         {allTickets.map(ticket => {
           const isOrder = ticket.type === 'food'
           return (
-            <div key={ticket.id} className="rounded-[18px] overflow-hidden flex min-h-[116px]" style={{ background: surface, border: `1px solid ${border}` }}>
-              {ticket.image ? <img src={ticket.image} alt={ticket.name} className="w-[96px] shrink-0 object-cover md:w-[180px]"/> : <div className="w-[clamp(52px,22vw,96px)] shrink-0 grid place-items-center md:w-[180px]" aria-hidden="true">{isOrder?'🛍️':'🎟️'}</div>}
+            <div key={ticket.id} className="customer-history-card rounded-[18px] overflow-hidden flex min-h-[116px]" style={{ background: surface, border: `1px solid ${border}` }}>
+              {ticket.image ? <img src={ticket.image} alt={ticket.name} className="w-[96px] shrink-0 object-cover md:w-[180px]"/> : <div className="customer-history-icon w-[clamp(52px,22vw,96px)] shrink-0 grid place-items-center md:w-[180px]"><IconGlyph name={isOrder?"restaurant":"ticket"} size={24} color="currentColor" /></div>}
               <div className="p-3 flex-1 min-w-0 md:p-5">
-                <div className="flex justify-between items-start mb-1 gap-2">
-                  <p className="text-[14px] font-bold leading-tight flex-1 truncate md:text-[17px]" style={{ color: ink }}>{ticket.name}</p>
+                <div className="flex flex-wrap justify-between items-start mb-1 gap-2">
+                  <h2 className="customer-history-name text-[14px] font-bold leading-tight flex-1 md:text-[17px]" style={{ color: ink }}>{ticket.name}</h2>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0" style={{ background: statusStyle[ticket.status]?.bg, color: statusStyle[ticket.status]?.text }}>
                     {ticket.status}
                   </span>
@@ -424,17 +425,17 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
                 <p className="text-[11px] break-words" style={{ color: muted }}>{ticket.venue}</p>
                 <p className="text-[11px]" style={{ color: muted }}>{ticket.date}</p>
                 <div className="flex flex-wrap justify-between items-center gap-2 mt-2">
-                  <span className="text-[13px] font-black" style={{ color: liveItems ? '#C82924' : RED }}>{ticket.price}</span>
+                  <span className="text-[13px] font-black" style={{ color: liveItems ? "var(--customer-link)" : RED }}>{ticket.price}</span>
                   {isOrder ? (
                     <button onClick={() => {if(liveItems)setViewTicket(ticket as HistoryCard);else setViewOrder(ticket as typeof tickets.Orders[0]);}}
-                      className="text-[11px] font-bold px-3 py-1 rounded-full"
-                      style={{ background: dark ? '#2A1010' : '#FFF0F0', color: liveItems ? '#C82924' : RED }}>
+                      className="customer-history-action text-[11px] font-bold px-3 py-1 rounded-full"
+                      style={{ background: dark ? '#2A1010' : '#FFF0F0', color: liveItems ? 'var(--customer-link)' : RED }}>
                       {liveItems ? 'Order details →' : 'Track Order →'}
                     </button>
                   ) : (liveItems || ticket.status === 'Upcoming') ? (
                     <button onClick={() => setViewTicket(ticket as typeof tickets.Upcoming[0] | HistoryCard)}
-                      className="text-[11px] font-bold px-3 py-1 rounded-full"
-                      style={{ background: dark ? '#2A1010' : '#FFF0F0', color: liveItems ? '#C82924' : RED }}>
+                      className="customer-history-action text-[11px] font-bold px-3 py-1 rounded-full"
+                      style={{ background: dark ? '#2A1010' : '#FFF0F0', color: liveItems ? 'var(--customer-link)' : RED }}>
                       {liveItems ? 'View details →' : 'View Ticket →'}
                     </button>
                   ) : null}
@@ -445,11 +446,12 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
         })}
 
         {allTickets.length === 0 && !liveLoading && !liveError && (
-          <div className="py-16 text-center">
-            <p className="text-[32px] mb-3">🎟️</p>
-            <p className="text-[15px] font-bold" style={{ color: ink }}>{tab==='Orders'?'No orders yet':`No ${tab.toLowerCase()} bookings or tickets`}</p>
-            <p className="text-[13px] mt-1" style={{ color: muted }}>Your bookings and orders will appear here</p>
-          </div>
+          <section className="customer-empty py-12 px-4 text-center">
+            <div className="customer-empty-icon mx-auto mb-4"><IconGlyph name={tab==='Orders'?'restaurant':'ticket'} size={26} color="currentColor" /></div>
+            <h2 className="text-lg font-bold" style={{ color: ink }}>{tab==='Orders'?'No orders yet':`No ${tab.toLowerCase()} bookings or tickets`}</h2>
+            <p className="text-[13px] mt-2" style={{ color: muted }}>{tab==='Orders' ? 'Track your pickup orders here once you place one.' : tab==='Upcoming' ? 'Your next reservations and event tickets will appear here.' : 'There are no items with this status.'}</p>
+            {tab==='Upcoming' && <button type="button" className="customer-inline-action mt-3" onClick={()=>navigate({name:'home'})}>Explore places</button>}
+          </section>
         )}
 
         {/* Help */}

@@ -70,7 +70,7 @@ function formatShort(n: number) {
   return '₦' + n
 }
 
-export default function BottomNav({ active, navigate, highContrast = false }: Props) {
+export default function BottomNav({ active, navigate, highContrast = true }: Props) {
   const { dark } = useDarkMode()
   const cart = useCart()
   const inactiveColor = highContrast ? (dark ? '#AAA' : '#666') : (dark ? '#888888' : '#9A9A9A')
@@ -82,7 +82,7 @@ export default function BottomNav({ active, navigate, highContrast = false }: Pr
 
   return (
     <nav
-      className="app-bottom-nav"
+      className={`app-bottom-nav${highContrast ? " customer-live-nav" : ""}`}
       aria-label="Primary navigation"
       style={{
         position: 'fixed',
@@ -106,7 +106,7 @@ export default function BottomNav({ active, navigate, highContrast = false }: Pr
       {left.map(({ key, label, Icon, screen }) => {
         const isActive = active === key
         return (
-          <button key={key} onClick={() => navigate(screen)} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: '4px 0 3px', background: 'none', border: 'none', cursor: 'pointer' }}>
+          <button key={key} aria-current={isActive ? "page" : undefined} onClick={() => navigate(screen)} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: '4px 0 3px', background: 'none', border: 'none', cursor: 'pointer' }}>
             <Icon active={isActive} inactiveColor={inactiveColor} />
             <span style={{ fontSize: 10, fontWeight: isActive ? 700 : 400, color: isActive ? activeText : inactiveColor, letterSpacing: '0.01em' }}>{label}</span>
           </button>
@@ -116,6 +116,8 @@ export default function BottomNav({ active, navigate, highContrast = false }: Pr
       {/* Centre Cart pill — only visible when cart has items */}
       {cart.totalQty > 0 && (
         <button
+          aria-label={`Cart, ${cart.totalQty} ${cart.totalQty===1?'item':'items'}`}
+          aria-current={isCartActive ? 'page' : undefined}
           onClick={() => navigate({ name: 'globalCart' })}
           style={{
             position: 'relative',
@@ -156,7 +158,7 @@ export default function BottomNav({ active, navigate, highContrast = false }: Pr
       {right.map(({ key, label, Icon, screen }) => {
         const isActive = active === key
         return (
-          <button key={key} onClick={() => navigate(screen)} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: '4px 0 3px', background: 'none', border: 'none', cursor: 'pointer' }}>
+          <button key={key} aria-current={isActive ? "page" : undefined} onClick={() => navigate(screen)} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: '4px 0 3px', background: 'none', border: 'none', cursor: 'pointer' }}>
             <Icon active={isActive} inactiveColor={inactiveColor} />
             <span style={{ fontSize: 10, fontWeight: isActive ? 700 : 400, color: isActive ? activeText : inactiveColor, letterSpacing: '0.01em' }}>{label}</span>
           </button>
