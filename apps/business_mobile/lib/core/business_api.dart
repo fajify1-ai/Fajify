@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'config.dart';
 import 'models.dart' as ui;
 import 'services.dart' as services;
+import 'branch_services.dart';
 
 typedef AccessTokenProvider = Future<String> Function();
 
@@ -1080,6 +1081,33 @@ class BusinessApiRepository implements services.BusinessRepository {
       currency: saved.currency,
       active: saved.active,
     );
+  }
+
+  Future<BranchServicesSettings> branchServices(String businessId, String branchId) =>
+      _branchServices(businessId, branchId);
+
+  Future<BranchServicesSettings> changeBranchService(
+    String businessId,
+    String branchId,
+    BranchService service,
+    bool enabled,
+  ) => _branchServices(businessId, branchId, service: service, enabled: enabled);
+
+  Future<BranchServicesSettings> _branchServices(
+    String businessId,
+    String branchId, {
+    BranchService? service,
+    bool? enabled,
+  }) async {
+    final path = ['businesses', businessId, 'branches', branchId, 'services'];
+    final response = service == null
+        ? await api.get(path)
+        : await api.patch(path, {'key': service.apiKey, 'enabled': enabled!});
+    try {
+      return BranchServicesSettings.fromResponse(response);
+    } on FormatException {
+      throw const BusinessApiFailure(502, 'Branch services could not be verified. Refresh to retry.');
+    }
   }
 
   @override

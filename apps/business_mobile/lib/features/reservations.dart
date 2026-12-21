@@ -1,5 +1,6 @@
 import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/business_controller.dart';
@@ -622,10 +623,13 @@ class ReservationDetailPage extends StatelessWidget {
   });
   final BusinessController controller;
   final String id;
+
   @override
   Widget build(BuildContext context) {
-    final matches = controller.data.reservations.where((r) => r.id == id);
-    if (matches.isEmpty) {
+    final reservation = controller.data.reservations
+        .where((entry) => entry.id == id)
+        .firstOrNull;
+    if (reservation == null) {
       return PageBody(
         title: 'Reservation not found',
         subtitle: controller.isSample
@@ -639,79 +643,27 @@ class ReservationDetailPage extends StatelessWidget {
         ],
       );
     }
-    final r = matches.first;
-    final checked = controller.checkedIn.contains(
-      '${controller.businessId}:$id',
-    );
-    return PageBody(
-      title: 'Reservation details',
-      subtitle: r.id,
-      children: [
-        Panel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                r.displayName,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 12),
-              Text(r.scheduleKnown ? '${dateLabel(r.date)} · ${r.time}' : r.time),
-              Text('${r.party} ${context.businessText('guests')}'),
-                if (!controller.isSample) ...[
-                  if (r.moves.isNotEmpty)
-                ExpansionTile(
-                  tilePadding: EdgeInsets.zero,
-                  title: Text(context.businessText('Rescheduled')),
-                  children: [
-                    for (final move in r.moves)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text('${lagosClock(move.previous).toString().substring(0, 16)} → ${lagosClock(move.next).toString().substring(0, 16)}'),
-                        subtitle: Text('${context.businessText('Changed')} · ${lagosClock(move.changed).toString().substring(0, 16)}'),
-                      ),
-                  ],
-                )
-              else if (r.rescheduled) Text(context.businessText('Rescheduled')),
-              if (r.arrival(DateTime.now()) case final arrival?) Text(context.businessText(arrival)),
-                  if (r.checkedInAt case final checkedAt?)
-                    Text('Checked in at ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(lagosClock(checkedAt)))}'),
-              if (r.paid) Text(context.businessText(switch (r.status) {
-                    'missed_order' => 'Payment held pending rescheduling or cancellation',
-                    'cancelled' => r.payment == null ? 'Cancelled · Check refund status in Earnings' : 'Cancelled',
-                    _ => 'Payment confirmed',
-              })),
-                  if (r.payment case final payment?) ...[
-                    Text('${context.businessText('Amount paid')}  ${money(payment.paid)}'),
-                    if (payment.platformPenalty case final amount?)
-                      Text('${context.businessText('Platform penalty')}  ${money(amount)}'),
-                    if (payment.businessPenalty case final amount?)
-                      Text('${context.businessText('Business penalty')}  ${money(amount)}'),
-                    if (payment.cancellationRefund case final expected? when expected != payment.refunded)
-                      Text('${context.businessText('Cancellation refund')}  ${money(expected)}'),
-                    if (payment.cancellationRefund != null || payment.refunded > 0)
-                      Text('${context.businessText('Refunded')}  ${money(payment.refunded)}'),
-                  ],
-                ],
-              const SizedBox(height: 12),
-              StatusPill(
-                controller.isSample && checked
-                    ? 'Demo checked in'
-                     : r.statusLabel,
-                color: r.status == 'cancelled' || r.status == 'missed_order'
-                    ? amber
-                    : r.status == 'completed'
-                    ? muted
-                    : good,
-              ),
-            ],
-          ),
-        ),
+
+    final r = reservation;
+    final theme = Theme.of(context);
+    final tokens = context.businessTokens;
+    final now = DateTime.now();
+    final checked = controller.checkedIn.contains('${controller.businessId}:$id');
+    final status = controller.isSample && checked
+        ? 'Demo checked in'
+        : r.statusLabel;
+    final statusColor = switch (status) {
+      'Cancelled' => theme.colorScheme.error,
+      'Pending' || 'Missed Order' => amber,
+      'Completed' || 'Unknown' => muted,
+      _ => good,
+    };
+    final actions = <Widget>[
         if (controller.isSample)
           FilledButton.icon(
             onPressed: () => context.go('/scan?type=reservation'),
             icon: const Icon(Icons.qr_code_scanner),
-            label: const Text('Preview guest check-in'),
+            label: Text(context.businessText('Preview guest check-in')),
           )
         else ...[
           if (r.status == 'confirmed' && r.endedAt(DateTime.now()))
@@ -739,7 +691,7 @@ class ReservationDetailPage extends StatelessWidget {
                 child: Text(context.businessText('Record Missed Order')),
             ),
           if (r.status == 'confirmed' && !r.endedAt(DateTime.now()))
-            FilledButton(
+            FilledButton.icon(
               onPressed: controller.busy
                   ? null
                   : () async {
@@ -749,10 +701,11 @@ class ReservationDetailPage extends StatelessWidget {
                       );
                       if (context.mounted) feedback(context, ok);
                     },
-              child: Text(context.businessText('Check in guest')),
+              icon: const Icon(Icons.how_to_reg_outlined),
+              label: Text(context.businessText('Check in guest')),
             ),
           if (r.status == 'checked_in')
-            FilledButton(
+            FilledButton.icon(
               onPressed: controller.busy
                   ? null
                   : () async {
@@ -762,10 +715,13 @@ class ReservationDetailPage extends StatelessWidget {
                       );
                       if (context.mounted) feedback(context, ok);
                     },
-              child: Text(context.businessText('Complete reservation')),
+              icon: const Icon(Icons.check_circle_outline),
+              label: Text(context.businessText('Complete reservation')),
             ),
               if (r.status == 'confirmed' && (!r.paid || r.canCancelWithSimulatedRefund) && !r.endedAt(DateTime.now()))
-            OutlinedButton(
+            TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
+              icon: const Icon(Icons.event_busy_outlined),
               onPressed: controller.busy
                   ? null
                         : () async {
@@ -775,7 +731,7 @@ class ReservationDetailPage extends StatelessWidget {
                               builder: (dialog) => AlertDialog(
                                 title: Text(context.businessText('Cancel reservation')),
                       content: Text(r.paid
-                          ? 'Cancel this reservation and return the full simulated payment to the customer?'
+                          ? context.businessText('Cancel this reservation and return the full simulated payment to the customer?')
                           : context.businessText('Cancel the reservation for {name}?').replaceAll('{name}', r.displayName)),
                                 actions: [
                                   TextButton(onPressed: () => Navigator.pop(dialog, false),
@@ -797,15 +753,537 @@ class ReservationDetailPage extends StatelessWidget {
                       );
                       if (context.mounted) feedback(context, ok);
                     },
-              child: Text(context.businessText('Cancel reservation')),
+              label: Text(context.businessText('Cancel reservation')),
             ),
         ],
-        OutlinedButton(
-          onPressed: () => context.go('/reservations'),
-          child: Text(context.businessText('Back to reservations')),
+    ];
+    final inset = MediaQuery.sizeOf(context).width < 360
+        ? tokens.spacing14
+        : tokens.spacing20;
+
+    return SingleChildScrollView(
+      key: PageStorageKey('reservation-detail:$id'),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(
+        inset,
+        tokens.spacing10,
+        inset,
+        tokens.pageBottomPadding,
+      ),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: () => context.go('/reservations'),
+                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  label: Text(context.businessText('Back to reservations')),
+                  style: TextButton.styleFrom(
+                    alignment: AlignmentDirectional.centerStart,
+                    foregroundColor: theme.colorScheme.onSurfaceVariant,
+                    padding: EdgeInsets.symmetric(horizontal: tokens.spacing4),
+                  ),
+                ),
+              ),
+              SizedBox(height: tokens.spacing4),
+              Semantics(
+                header: true,
+                child: Text(
+                  context.businessText('Reservation details'),
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    fontSize: 25,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              SizedBox(height: tokens.spacing18),
+              _ReservationGuestPanel(
+                reservation: r,
+                status: status,
+                statusColor: statusColor,
+                showActivity: !controller.isSample,
+                now: now,
+              ),
+              if (!controller.isSample && (r.paid || r.payment != null)) ...[
+                SizedBox(height: tokens.spacing14),
+                _ReservationPaymentPanel(reservation: r),
+              ],
+              if (actions.isNotEmpty) ...[
+                SizedBox(height: tokens.spacing18),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < actions.length; i++) ...[
+                      if (i > 0) SizedBox(height: tokens.spacing4),
+                      actions[i],
+                    ],
+                  ],
+                ),
+              ],
+              if (!controller.isSample && r.moves.isNotEmpty) ...[
+                SizedBox(height: tokens.spacing14),
+                _ReservationSeatingHistory(moves: r.moves),
+              ],
+              SizedBox(height: tokens.spacing16),
+              _ReservationReference(reference: r.id),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReservationGuestPanel extends StatelessWidget {
+  const _ReservationGuestPanel({
+    required this.reservation,
+    required this.status,
+    required this.statusColor,
+    required this.showActivity,
+    required this.now,
+  });
+
+  final Reservation reservation;
+  final String status;
+  final Color statusColor;
+  final bool showActivity;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = reservation;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final tokens = context.businessTokens;
+    final tint = Color.alphaBlend(
+      colors.primary.withValues(alpha: 0.075),
+      colors.surface,
+    );
+    final arrival = showActivity ? r.arrival(now) : null;
+    final checkedAt = showActivity ? r.checkedInAt : null;
+    final hasActivity =
+        arrival != null || checkedAt != null || (showActivity && r.rescheduled && r.moves.isEmpty);
+    final count = context
+        .businessText(r.party == 1 ? '{count} guest' : '{count} guests')
+        .replaceAll('{count}', '${r.party}');
+    final facts = [
+      _ReservationFact(
+        icon: Icons.calendar_today_outlined,
+        label: context.businessText('Booking schedule'),
+        value: r.scheduleKnown ? dateLabel(r.date) : r.time,
+        secondary: r.scheduleKnown ? r.time : null,
+      ),
+      _ReservationFact(
+        icon: Icons.groups_outlined,
+        label: context.businessText('Party size'),
+        value: count,
+      ),
+    ];
+
+    return Panel(
+      padding: EdgeInsets.zero,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: AlignmentDirectional.topStart,
+            end: AlignmentDirectional.bottomEnd,
+            colors: [tint, colors.surface, colors.surface],
+            stops: const [0, .72, 1],
+          ),
+        ),
+        child: Padding(
+          padding: EdgeInsets.all(tokens.spacing18),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final scale = MediaQuery.textScalerOf(context).scale(1);
+              final inlineStatus = constraints.maxWidth >= 390 && scale <= 1.25;
+              final inlineFacts = constraints.maxWidth >= 360 && scale <= 1.25;
+              final pill = StatusPill(status, color: statusColor);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.primary.withValues(alpha: .12),
+                          borderRadius: BorderRadius.circular(tokens.radius14),
+                        ),
+                        child: SizedBox.square(
+                          dimension: 48,
+                          child: Icon(
+                            Icons.person_outline_rounded,
+                            color: colors.primary,
+                            size: 25,
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: tokens.spacing12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              context.businessText('Guest'),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              r.displayName,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                height: 1.2,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (inlineStatus) ...[
+                        SizedBox(width: tokens.spacing12),
+                        Flexible(child: pill),
+                      ],
+                    ],
+                  ),
+                  if (!inlineStatus) ...[
+                    SizedBox(height: tokens.spacing12),
+                    pill,
+                  ],
+                  SizedBox(height: tokens.spacing16),
+                  Divider(height: 1, color: tokens.border),
+                  SizedBox(height: tokens.spacing16),
+                  if (inlineFacts)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: facts[0]),
+                        SizedBox(width: tokens.spacing12),
+                        Expanded(child: facts[1]),
+                      ],
+                    )
+                  else
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        facts[0],
+                        SizedBox(height: tokens.spacing12),
+                        facts[1],
+                      ],
+                    ),
+                  if (hasActivity) ...[
+                    SizedBox(height: tokens.spacing14),
+                    if (arrival != null)
+                      _ReservationDetailNote(
+                        icon: Icons.schedule_outlined,
+                        text: context.businessText(arrival),
+                      ),
+                    if (checkedAt != null)
+                      _ReservationDetailNote(
+                        icon: Icons.check_circle_outline,
+                        text: context.businessText('Checked in at {time}').replaceAll(
+                          '{time}',
+                          MaterialLocalizations.of(context).formatTimeOfDay(
+                            TimeOfDay.fromDateTime(lagosClock(checkedAt)),
+                          ),
+                        ),
+                      ),
+                    if (showActivity && r.rescheduled && r.moves.isEmpty)
+                      _ReservationDetailNote(
+                        icon: Icons.event_repeat_outlined,
+                        text: context.businessText('Rescheduled'),
+                      ),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReservationFact extends StatelessWidget {
+  const _ReservationFact({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.secondary,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final String? secondary;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = context.businessTokens;
+    final colors = theme.colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: tokens.statTileSurface,
+            borderRadius: BorderRadius.circular(tokens.radius12),
+          ),
+          child: SizedBox.square(
+            dimension: 36,
+            child: Icon(icon, size: 18, color: colors.onSurfaceVariant),
+          ),
+        ),
+        SizedBox(width: tokens.spacing10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                value,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (secondary case final detail?)
+                Text(detail, style: theme.textTheme.bodySmall),
+            ],
+          ),
         ),
       ],
     );
   }
 }
 
+class _ReservationDetailNote extends StatelessWidget {
+  const _ReservationDetailNote({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 16, color: theme.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: theme.textTheme.bodySmall)),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReservationPaymentPanel extends StatelessWidget {
+  const _ReservationPaymentPanel({required this.reservation});
+
+  final Reservation reservation;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = reservation;
+    final payment = r.payment;
+    final theme = Theme.of(context);
+    final tokens = context.businessTokens;
+    final paymentLabel = switch (r.status) {
+      'missed_order' => 'Payment held pending rescheduling or cancellation',
+      'cancelled' => payment == null
+          ? 'Cancelled · Check refund status in Earnings'
+          : 'Cancelled',
+      _ => 'Payment confirmed',
+    };
+    return Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.receipt_long_outlined,
+                size: 20,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              SizedBox(width: tokens.spacing8),
+              Expanded(child: SectionHeading('Payment')),
+            ],
+          ),
+          if (r.paid)
+            _ReservationDetailNote(
+              icon: r.status == 'cancelled' || r.status == 'missed_order'
+                  ? Icons.info_outline_rounded
+                  : Icons.verified_outlined,
+              text: context.businessText(paymentLabel),
+            ),
+          if (payment != null) ...[
+            SizedBox(height: tokens.spacing12),
+            Divider(height: 1, color: tokens.border),
+            SizedBox(height: tokens.spacing10),
+            _ReservationMoneyRow(
+              label: 'Amount paid',
+              amount: payment.paid,
+              emphasize: true,
+            ),
+            if (payment.platformPenalty case final amount?)
+              _ReservationMoneyRow(label: 'Platform penalty', amount: amount),
+            if (payment.businessPenalty case final amount?)
+              _ReservationMoneyRow(label: 'Business penalty', amount: amount),
+            if (payment.cancellationRefund case final amount?
+                when amount != payment.refunded)
+              _ReservationMoneyRow(label: 'Cancellation refund', amount: amount),
+            if (payment.cancellationRefund != null || payment.refunded > 0)
+              _ReservationMoneyRow(label: 'Refunded', amount: payment.refunded),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ReservationMoneyRow extends StatelessWidget {
+  const _ReservationMoneyRow({
+    required this.label,
+    required this.amount,
+    this.emphasize = false,
+  });
+
+  final String label;
+  final int amount;
+  final bool emphasize;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final name = Text(
+      context.businessText(label),
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+    final value = Text(
+      money(amount),
+      style: (emphasize ? theme.textTheme.titleLarge : theme.textTheme.titleSmall)
+          ?.copyWith(fontWeight: FontWeight.w700),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 240 ||
+              MediaQuery.textScalerOf(context).scale(1) > 1.4) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [name, const SizedBox(height: 2), value],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: name),
+              const SizedBox(width: 12),
+              Flexible(child: value),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ReservationSeatingHistory extends StatelessWidget {
+  const _ReservationSeatingHistory({required this.moves});
+
+  final List<SeatingMove> moves;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = context.businessTokens;
+    return Panel(
+      padding: EdgeInsets.symmetric(horizontal: tokens.spacing16),
+      child: ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        leading: Icon(
+          Icons.history_rounded,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+        title: Text(context.businessText('Rescheduled')),
+        children: [
+          for (final move in moves)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                '${lagosClock(move.previous).toString().substring(0, 16)} → '
+                '${lagosClock(move.next).toString().substring(0, 16)}',
+              ),
+              subtitle: Text(
+                '${context.businessText('Changed')} · '
+                '${lagosClock(move.changed).toString().substring(0, 16)}',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReservationReference extends StatelessWidget {
+  const _ReservationReference({required this.reference});
+
+  final String reference;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = context.businessTokens;
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.businessText('Reservation reference'),
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              SizedBox(height: tokens.spacing4),
+              SelectableText(reference, style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+        SizedBox(width: tokens.spacing8),
+        IconButton(
+          tooltip: context.businessText('Copy reference'),
+          icon: const Icon(Icons.copy_rounded, size: 18),
+          color: theme.colorScheme.onSurfaceVariant,
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: reference));
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(context.businessText('Reference copied'))),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}

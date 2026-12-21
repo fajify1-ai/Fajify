@@ -279,10 +279,23 @@ GoRouter businessRouter(
           page('/menu', (_) => MenuPage(controller: controller)),
           page(
             '/menu/new',
-            (_) => MenuFormPage(
-              key: ValueKey(('new', controller.businessId, controller.selectedBranchId)),
-              controller: controller,
-            ),
+            (state) {
+              final requestedKind = state.uri.queryParameters['kind'];
+              final kind = const {'product', 'service', 'event', 'package'}
+                      .contains(requestedKind)
+                  ? requestedKind
+                  : null;
+              return MenuFormPage(
+                key: ValueKey((
+                  'new',
+                  controller.businessId,
+                  controller.selectedBranchId,
+                  kind,
+                )),
+                controller: controller,
+                initialKind: kind,
+              );
+            },
           ),
           page(
             '/menu/:id',
@@ -996,19 +1009,52 @@ class BusinessShell extends StatelessWidget {
                 ],
               ),
             ),
-            bottomNavigationBar: wide || orderScanner || MediaQuery.viewInsetsOf(context).bottom > 0
+            bottomNavigationBar:
+                wide || orderScanner || MediaQuery.viewInsetsOf(context).bottom > 0
                 ? null
-                : NavigationBar(
-                    selectedIndex: selected,
-                    onDestinationSelected: (i) => context.go(destinations[i]),
-                    destinations: List.generate(
-                      5,
-                      (i) => NavigationDestination(
-                        icon: Icon(
-                          icons[i],
-                    color: i == selected ? brand : tokens.mutedText,
+                : SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        constraints.maxWidth < 360 ? 10 : 16,
+                        0,
+                        constraints.maxWidth < 360 ? 10 : 16,
+                        10,
+                      ),
+                      child: Material(
+                        key: const ValueKey('business-floating-navigation'),
+                        color: tokens.surface,
+                        surfaceTintColor: Colors.transparent,
+                        shadowColor: Colors.black.withValues(
+                          alpha: Theme.of(context).brightness == Brightness.dark
+                              ? .40
+                              : .14,
                         ),
-                        label: context.businessText(labels[i]),
+                        elevation: 8,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(26),
+                          side: BorderSide(color: tokens.border),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: NavigationBar(
+                          backgroundColor: Colors.transparent,
+                          surfaceTintColor: Colors.transparent,
+                          elevation: 0,
+                          height: 64,
+                          selectedIndex: selected,
+                          onDestinationSelected: (i) =>
+                              context.go(destinations[i]),
+                          destinations: List.generate(
+                            5,
+                            (i) => NavigationDestination(
+                              icon: Icon(
+                                icons[i],
+                                color: i == selected ? brand : tokens.mutedText,
+                              ),
+                              label: context.businessText(labels[i]),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),

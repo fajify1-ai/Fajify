@@ -909,9 +909,10 @@ class _DashedRoundedBorderPainter extends CustomPainter {
 }
 
 class MenuFormPage extends StatefulWidget {
-  const MenuFormPage({super.key, required this.controller, this.id});
+  const MenuFormPage({super.key, required this.controller, this.id, this.initialKind});
   final BusinessController controller;
   final String? id;
+  final String? initialKind;
   @override
   State<MenuFormPage> createState() => _MenuFormPageState();
 }
@@ -960,6 +961,11 @@ class _MenuFormPageState extends State<MenuFormPage> {
   void initState() {
     super.initState();
     available = widget.controller.canTransact;
+    final draftKind = widget.initialKind;
+    if (widget.id == null && draftKind != null &&
+        const {'product', 'service', 'event', 'package'}.contains(draftKind)) {
+      kind = draftKind;
+    }
     final matches = widget.controller.data.menu.where((m) => m.id == widget.id);
     if (matches.isNotEmpty) {
       original = matches.first;

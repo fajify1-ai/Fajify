@@ -1,10 +1,11 @@
 import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../core/business_controller.dart';
 import '../core/models.dart' show money;
 import '../shared/business_ui.dart';
+import 'branch_services_page.dart';
+import 'branch_services_copy.dart';
 
 const serviceColors = [
   brand,
@@ -22,7 +23,45 @@ class ServicesPage extends StatelessWidget {
   final BusinessController controller;
   final VoidCallback? onExit;
   @override
-  Widget build(BuildContext context) => PageBody(
+  Widget build(BuildContext context) {
+    final exit = onExit == null ? null : _exitButton(context);
+    if (!controller.isSample) {
+      if (!controller.hasActiveBranchServices) {
+        return PageBody(
+          title: 'Services',
+          subtitle: 'Choose which Fajify tools your business uses',
+          children: [
+            emptyState(context.branchServiceText('Select a branch to view services.')),
+            if (exit != null) exit,
+          ],
+        );
+      }
+      final items = _catalogueCards(context).toList(growable: false);
+      return BranchServicesPage(
+        key: ValueKey((
+          controller.account?.subject,
+          controller.businessId,
+          controller.selectedBranchId,
+        )),
+        controller: controller,
+        exit: exit,
+        catalogue: items.isEmpty ? null : Panel(
+          padding: EdgeInsets.zero,
+          child: ExpansionTile(
+            title: Text(context.branchServiceText('Individual service listings')),
+            subtitle: Text(context.branchServiceText(
+              'Manage publication for individual services without pausing branch tools.',
+            )),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            children: [
+              for (final item in items)
+                Padding(padding: const EdgeInsets.only(top: 8), child: item),
+            ],
+          ),
+        ),
+      );
+    }
+    return PageBody(
     title: 'Services',
     subtitle: context.businessText('Choose which Fajify tools your business uses'),
     children: [
@@ -82,21 +121,32 @@ class ServicesPage extends StatelessWidget {
           ],
         ),
       ),
-      if (!controller.isSample &&
-          !controller.canTransact &&
-          controller.canManageBusiness &&
-          controller.selectedBranch != null)
-        OutlinedButton(
-          onPressed: () => context.go('/menu/new'),
-            child: Text(context.businessText('Prepare a draft service, event or package')),
-        ),
       if (controller.data.services.isEmpty)
-        emptyState(
-          controller.isSample
-              ? 'No sample services. Restore populated data from Demo controls.'
-              : 'No service catalogue items are available for this branch.',
+        emptyState('No sample services. Restore populated data from Demo controls.'),
+      ..._catalogueCards(context),
+      if (exit != null) exit,
+    ],
+    );
+  }
+
+  Widget _exitButton(BuildContext context) => FilledButton.icon(
+        onPressed: onExit,
+        icon: const Icon(Icons.swap_horiz),
+        label: const Text('Switch to Customer App'),
+        style: FilledButton.styleFrom(
+          foregroundColor: Theme.of(context).colorScheme.onSurface,
+          backgroundColor: context.businessTokens.surface,
+          minimumSize: const Size.fromHeight(40),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
         ),
-      ...controller.data.services.indexed.map((entry) {
+      );
+
+  Iterable<Widget> _catalogueCards(BuildContext context) =>
+    controller.data.services.indexed.map((entry) {
         final service = entry.$2;
         final color = Theme.of(context).brightness == Brightness.light
             ? Theme.of(context).colorScheme.onSurface
@@ -260,24 +310,8 @@ class ServicesPage extends StatelessWidget {
             ],
           ),
         );
-      }),
-      if (onExit != null) FilledButton.icon(
-        onPressed: onExit,
-        icon: const Icon(Icons.swap_horiz),
-        label: const Text('Switch to Customer App'),
-        style: FilledButton.styleFrom(
-          foregroundColor: Theme.of(context).colorScheme.onSurface,
-          backgroundColor: context.businessTokens.surface,
-          minimumSize: const Size.fromHeight(40),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-        ),
-      ),
-    ],
-  );
+    });
+
 }
 
 class _ServiceMetric extends StatelessWidget {

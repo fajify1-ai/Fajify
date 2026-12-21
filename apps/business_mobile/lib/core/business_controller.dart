@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'business_api.dart';
 import 'models.dart';
 import 'services.dart';
+import 'branch_services.dart';
 import 'better_auth_identity_service.dart';
 
 enum SessionStatus { signedOut, merchant, denied }
@@ -647,6 +648,72 @@ class BusinessController extends ChangeNotifier {
   Future<bool> setService(String id, bool enabled) => enabled && !canTransact
       ? Future.value(false)
       : _write((business) => repository.setService(business, id, enabled));
+
+  bool get hasActiveBranchServices {
+    final live = repository;
+    return !_disposed &&
+        session == SessionStatus.merchant &&
+        hasBusinessScope &&
+        live is BusinessApiRepository &&
+        selectedBranch?.active == true &&
+        live.selectedBranchId == selectedBranchId;
+  }
+
+  bool get canChangeBranchServices =>
+      hasActiveBranchServices && canManageBusiness && canTransact && !busy;
+
+  Future<BranchServicesSettings> loadBranchServices() async {
+    if (!hasActiveBranchServices) {
+      throw const BusinessApiFailure(409, 'Select a branch to view services.');
+    }
+    final live = repository as BusinessApiRepository;
+    final authGeneration = _authGeneration;
+    final business = businessId;
+    final branch = selectedBranchId!;
+    try {
+      return await live.branchServices(business, branch);
+    } on BusinessApiFailure catch (failure) {
+      // A response from the previous branch or account must not sign out
+      // the current workspace after the user switches scope.
+      if (failure.statusCode == 401 && !_disposed &&
+          _authGeneration == authGeneration &&
+          businessId == business && selectedBranchId == branch) {
+        await logout();
+      }
+      rethrow;
+    }
+  }
+
+  Future<BranchServicesSettings?> saveBranchService(
+    BranchService service,
+    bool enabled,
+  ) async {
+    if (!canChangeBranchServices || state == LoadState.loading) return null;
+    final live = repository as BusinessApiRepository;
+    final business = businessId;
+    final branch = selectedBranchId!;
+    final generation = ++_generation;
+    busy = true;
+    _emit();
+    try {
+      final settings = await live.changeBranchService(business, branch, service, enabled);
+      if (_disposed || generation != _generation || business != businessId ||
+          branch != selectedBranchId) {
+        return null;
+      }
+      return settings;
+    } on BusinessApiFailure catch (failure) {
+      if (failure.statusCode == 401 && !_disposed && generation == _generation) {
+        await logout();
+      }
+      rethrow;
+    } finally {
+      if (!_disposed && generation == _generation) {
+        busy = false;
+        _emit();
+      }
+    }
+  }
 
   Map<String, dynamic>? get calendarSettings {
     final live = repository;
