@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/business_controller.dart';
@@ -695,6 +696,176 @@ class BusinessShell extends StatelessWidget {
           final profileSection = path == '/profile' ? uri.queryParameters['section'] : null;
           final focusedProfile = const {'venue', 'venue-profile', 'venue-contact', 'venue-gallery',
             'verification', 'recovery', 'business-settings-recovery'}.contains(profileSection);
+          final scope = controller.businessId;
+          final subject = controller.account?.subject;
+          final memberships =
+              (controller.account?.businessMemberships ?? <String>{}).toList()
+                ..sort();
+          final businessName = controller.isSample
+              ? controller.businessName
+              : controller.hasBusinessScope
+              ? controller.businessLabel(scope)
+              : context.businessText('Business workspace');
+          final showBranch =
+              !controller.isSample &&
+              controller.hasBusinessScope &&
+              controller.branches.isNotEmpty;
+          final scaleExtra = (MediaQuery.textScalerOf(context).scale(28) - 28)
+              .clamp(0.0, 74.0)
+              .toDouble();
+          final headerHeight = 64 + scaleExtra;
+          final showsPageWithoutGate = const {
+            '/profile',
+            '/notifications',
+            '/reports',
+            '/staff',
+            '/earnings',
+          }.contains(location.split('?').first);
+          // DataGate hides the ShellRoute navigator while it loads or fails.
+          // Do not push a picker until that navigator can handle platform Back.
+          bool canOpenScopePicker() =>
+              !controller.busy &&
+              (showsPageWithoutGate ||
+                  controller.state == LoadState.data ||
+                  controller.state == LoadState.empty);
+          final canChooseBusiness =
+              canOpenScopePicker() &&
+              (controller.isSample || memberships.isNotEmpty);
+          String approvalLabel(String? approval) =>
+              context.businessText(switch (approval) {
+                'approved' => 'Approved',
+                'pending' => 'Under review',
+                'rejected' => 'Approval declined',
+                _ => 'Business setup incomplete',
+              });
+          String branchStatus() => controller.isSample
+              ? context.businessText('Open for business')
+              : !controller.canTransact
+              ? approvalLabel(controller.businessApproval)
+              : context.businessText(
+                  controller.selectedBranch?.active == true
+                      ? switch (open) {
+                          true => 'Open for business',
+                          false => 'Closed',
+                          null => 'Hours unavailable',
+                        }
+                      : 'No branch selected',
+                );
+
+          bool scopeStillCurrent() =>
+              context.mounted &&
+              controller.session == SessionStatus.merchant &&
+              controller.account?.subject == subject &&
+              controller.businessId == scope &&
+              canOpenScopePicker();
+
+          Future<void> openBusinessPicker() async {
+            if (!scopeStillCurrent()) return;
+            final picked = await _showWorkspacePicker(
+              context,
+              title: context.businessText(
+                controller.isSample ? 'Switch sample data' : 'Select business',
+              ),
+              icon: Icons.storefront_outlined,
+              choices: controller.isSample
+                  ? [
+                      _WorkspaceChoice(
+                        'demo-lagos',
+                        'Sample · Lagos',
+                        selected: scope == 'demo-lagos',
+                      ),
+                      _WorkspaceChoice(
+                        'demo-island',
+                        'Sample · Island',
+                        selected: scope == 'demo-island',
+                      ),
+                    ]
+                  : [
+                      for (final id in memberships)
+                        _WorkspaceChoice(
+                          id,
+                          controller.businessLabel(id),
+                          detail: approvalLabel(
+                            controller.account?.membershipStatuses[id],
+                          ),
+                          selected: id == scope,
+                        ),
+                    ],
+            );
+            // Re-selecting the current business is a no-op: do not clear its branch.
+            if (picked == null || picked == scope || !scopeStillCurrent()) {
+              return;
+            }
+            if (controller.isSample) {
+              await controller.selectBusiness(picked);
+              return;
+            }
+            if (!await controller.checkDraft(() => confirmDiscard(context)) ||
+                !scopeStillCurrent() ||
+                controller.account?.businessMemberships.contains(picked) !=
+                    true) {
+              return;
+            }
+            await controller.selectBusiness(picked);
+            if (context.mounted) context.go('/dashboard');
+          }
+
+          Future<void> openBranchPicker() async {
+            if (!scopeStillCurrent() || !controller.hasBusinessScope) return;
+            final picked = await _showWorkspacePicker(
+              context,
+              title: context.businessText('Select branch'),
+              icon: Icons.location_on_outlined,
+              choices: [
+                for (final branch in controller.branches)
+                  _WorkspaceChoice(
+                    branch.id,
+                    branch.name,
+                    detail: branch.active
+                        ? branch.id == controller.selectedBranchId
+                              ? branchStatus()
+                              : null
+                        : context.businessText('Inactive'),
+                    selected: branch.id == controller.selectedBranchId,
+                    enabled: branch.active,
+                  ),
+              ],
+            );
+            if (picked == null ||
+                picked == controller.selectedBranchId ||
+                !scopeStillCurrent()) {
+              return;
+            }
+            if (!await controller.checkDraft(() => confirmDiscard(context)) ||
+                !scopeStillCurrent() ||
+                !controller.hasBusinessScope ||
+                !controller.branches.any(
+                  (branch) => branch.id == picked && branch.active,
+                )) {
+              return;
+            }
+            await controller.selectBranch(picked);
+            if (context.mounted) context.go('/dashboard');
+          }
+
+          Widget branchTrigger() => _WorkspaceTrigger(
+            key: const ValueKey('workspace-branch-trigger'),
+            label: context.businessText('Branch'),
+            title:
+                controller.selectedBranch?.name ??
+                context.businessText('Select branch'),
+            detail: branchStatus(),
+            detailColor: controller.canTransact && open == true
+                ? tokens.success
+                : null,
+            leading: Icons.location_on_outlined,
+            icon: Icons.expand_more_rounded,
+            onPressed:
+                canOpenScopePicker() &&
+                    controller.branches.any((branch) => branch.active)
+                ? openBranchPicker
+                : null,
+          );
           return PopScope(
             canPop: !handleBack,
             onPopInvokedWithResult: (didPop, result) {
@@ -720,215 +891,116 @@ class BusinessShell extends StatelessWidget {
             appBar: orderScanner
                 ? null
                 : AppBar(
-                    toolbarHeight: tokens.toolbarHeight,
+                    toolbarHeight: headerHeight,
                     titleSpacing: tokens.toolbarTitleSpacing,
+                    backgroundColor: theme.colorScheme.surface,
+                    scrolledUnderElevation: 0,
+                    shape: Border(
+                      bottom: BorderSide(
+                        color: theme.colorScheme.outlineVariant,
+                      ),
+                    ),
                     title: Row(
                       children: [
-                  IconButton(
-                    tooltip: context.businessText('My account'),
-                    padding: EdgeInsets.zero,
-                    onPressed: () => accountPage('/profile'),
-                    icon: Container(
-                          width: tokens.avatarSize,
-                          height: tokens.avatarSize,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primary,
-                            borderRadius: BorderRadius.circular(
-                              tokens.radius12,
+                        IconButton(
+                          tooltip: context.businessText('My account'),
+                          padding: EdgeInsets.zero,
+                          onPressed: () => accountPage('/profile'),
+                          icon: Container(
+                            width: tokens.avatarSize,
+                            height: tokens.avatarSize,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primary,
+                              borderRadius: BorderRadius.circular(
+                                tokens.radius12,
+                              ),
+                            ),
+                            child: Text(
+                              businessName.characters.first.toUpperCase(),
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: theme.colorScheme.onPrimary,
+                              ),
                             ),
                           ),
-                          child: Text(
-                      controller.businessName.characters.first.toUpperCase(),
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: theme.colorScheme.onPrimary,
-                            ),
-                          ),
-                    ),
-                  ),
+                        ),
                         SizedBox(width: tokens.spacing10),
                         Expanded(
-                          child: PopupMenuButton<String>(
-                            tooltip: controller.isSample
-                                ? 'Switch sample data'
-                                : 'Select business or branch',
-                            enabled:
-                                !controller.busy &&
-                                (controller.hasBusinessScope ||
-                                    controller
-                                            .account
-                                            ?.businessMemberships
-                                            .isNotEmpty ==
-                                        true),
-                      onSelected: (value) async {
-                        if (controller.isSample) {
-                          await controller.selectBusiness(value);
-                          return;
-                        }
-                        if (controller.busy) return;
-                          if (!await controller.checkDraft(() => confirmDiscard(context)) ||
-                              !context.mounted || controller.busy) { return; }
-                          if (value.startsWith('business:')) {
-                          final id = value.substring(9);
-                          if (id == controller.businessId) return;
-                          await controller.selectBusiness(id);
-                        } else {
-                          if (value == controller.selectedBranchId) return;
-                          await controller.selectBranch(value);
-                        }
-                        if (context.mounted) context.go('/dashboard');
-                      },
-                            itemBuilder: (_) => controller.isSample
-                                ? const [
-                                    PopupMenuItem(
-                                      value: 'demo-lagos',
-                                      child: Text('Sample · Lagos'),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'demo-island',
-                                      child: Text('Sample · Island'),
-                                    ),
-                                  ]
-                                : [
-                                    for (final business
-                                        in (controller
-                                                    .account
-                                                    ?.businessMemberships ??
-                                                {})
-                                            .toList()
-                                          ..sort())
-                              CheckedPopupMenuItem(
-                                value: 'business:$business',
-                                checked: controller.businessId == business,
-                                child: Text(controller.businessLabel(business)),
-                              ),
-                            if (controller.branches.isNotEmpty) const PopupMenuDivider(),
-                            for (final branch in controller.branches)
-                              CheckedPopupMenuItem(
-                                value: branch.id,
-                                enabled: branch.active,
-                                checked: controller.selectedBranchId == branch.id,
-                                child: Text('Branch · ${branch.name}'),
-                              ),
-                                  ],
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        controller.businessName,
-                                        style: theme.textTheme.labelLarge,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    Icon(
-                                      Icons.expand_more,
-                                      size: tokens.spacing16,
-                                    ),
-                                  ],
-                                ),
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.circle,
-                                      size: tokens.businessStatusDotSize,
-                                  color: controller.canTransact && open == true
-                                          ? tokens.success
-                                          : theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                    SizedBox(width: tokens.spacing4),
-                                    Flexible(
-                                      child: Text(
-                                        controller.isSample
-                                            ? 'Open for business'
-                                            : switch (controller.businessApproval) {
-                                      'approved' => controller.selectedBranch?.active == true
-                                      ? context.businessText(switch (open) {
-                                          true => 'Open for business',
-                                          false => 'Closed',
-                                          null => 'Hours unavailable',
-                                        }) : context.businessText('No branch selected'),
-                                                'pending' => context.businessText('Under review'),
-                                                'rejected' => context.businessText('Approval declined'),
-                                                _ => context.businessText('Business setup incomplete'),
-                                              },
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.labelSmall?.copyWith(
-                                    color: controller.canTransact && open == true
-                                              ? tokens.success
-                                              : theme.colorScheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
+                          child: _WorkspaceTrigger(
+                            key: const ValueKey('workspace-business-trigger'),
+                            label: context.businessText(
+                              controller.isSample
+                                  ? 'Sample data'
+                                  : 'Business',
                             ),
+                            title: businessName,
+                            detail: !showBranch ? branchStatus() : null,
+                            detailColor: controller.isSample
+                                ? tokens.success
+                                : null,
+                            icon: Icons.expand_more_rounded,
+                            onPressed: canChooseBusiness
+                                ? openBusinessPicker
+                                : null,
                           ),
                         ),
+                        if (wide && showBranch) ...[
+                          const SizedBox(width: 10),
+                          Expanded(child: branchTrigger()),
+                        ],
                       ],
                     ),
-            bottom: !controller.isSample && controller.branches.where((b) => b.active).length > 1
-                ? PreferredSize(
-                    preferredSize: const Size.fromHeight(46),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
-                      child: DropdownButtonHideUnderline(child: DropdownButton<String>(
-                        isExpanded: true,
-                        value: controller.selectedBranchId,
-                    hint: Text(context.businessText('Select branch')),
-                        items: [
-                          for (final branch in controller.branches)
-                            DropdownMenuItem(value: branch.id, enabled: branch.active,
-                              child: Text(branch.name, overflow: TextOverflow.ellipsis)),
-                        ],
-                        onChanged: controller.busy ? null : (id) async {
-                        if (id == null || id == controller.selectedBranchId) return;
-                        if (!await controller.checkDraft(() => confirmDiscard(context)) ||
-                            !context.mounted || controller.busy) { return; }
-                        await controller.selectBranch(id);
-                          if (context.mounted) context.go('/dashboard');
-                        },
-                      )),
-                    ),
-                  ) : null,
-            actions: [
+                    bottom: !wide && showBranch
+                        ? PreferredSize(
+                            preferredSize: Size.fromHeight(56 + scaleExtra),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  8,
+                                ),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 480,
+                                  ),
+                                  child: branchTrigger(),
+                                ),
+                              ),
+                            ),
+                          )
+                        : null,
+                    actions: [
                       IconButton(
-                        tooltip: 'Notifications',
+                        tooltip: context.businessText('Notifications'),
                         onPressed: () => context.go('/notifications'),
-                        style: IconButton.styleFrom(
-                          backgroundColor: Theme.of(
-                            context,
-                          ).colorScheme.surfaceContainerHighest,
-                          shape: const CircleBorder(),
-                          fixedSize: Size(
-                            tokens.actionButtonSize,
-                            tokens.actionButtonSize,
-                          ),
-                          padding: EdgeInsets.zero,
-                        ),
+                        style: _workspaceActionStyle(theme),
                         icon: controller.isSample
                             ? const Icon(Icons.notifications_none)
-                            : MerchantBell(key: ValueKey(controller.account?.subject), controller: controller),
+                            : MerchantBell(
+                                key: ValueKey(controller.account?.subject),
+                                controller: controller,
+                              ),
                       ),
-                      IconButton(
-                tooltip: controller.isSample ? 'Profile and settings' : 'Business Management',
-                    onPressed: () => accountPage(controller.isSample ? '/profile' : '/profile?section=management'),
-                        style: IconButton.styleFrom(
-                          backgroundColor: Theme.of(
-                            context,
-                          ).colorScheme.surfaceContainerHighest,
-                          shape: const CircleBorder(),
-                          fixedSize: Size(
-                            tokens.actionButtonSize,
-                            tokens.actionButtonSize,
+                      const SizedBox(width: 4),
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 8),
+                        child: IconButton(
+                          tooltip: context.businessText(
+                            controller.isSample
+                                ? 'Profile and settings'
+                                : 'Business Management',
                           ),
-                          padding: EdgeInsets.zero,
+                          onPressed: () => accountPage(
+                            controller.isSample
+                                ? '/profile'
+                                : '/profile?section=management',
+                          ),
+                          style: _workspaceActionStyle(theme),
+                          icon: const Icon(Icons.storefront_outlined),
                         ),
-                icon: const Icon(Icons.storefront_outlined),
                       ),
                     ],
                   ),
@@ -1022,7 +1094,7 @@ class BusinessShell extends StatelessWidget {
                             ),
                           ),
                         Expanded(
-                          child: const ['/profile', '/notifications', '/reports', '/staff', '/earnings'].contains(location.split('?').first)
+                          child: showsPageWithoutGate
                               ? child
                               : DataGate(
                             controller: controller,
@@ -1222,4 +1294,293 @@ Future<void> demoControls(BuildContext context, BusinessController c) {
       );
     },
   ).whenComplete(orderCode.dispose);
+}
+
+ButtonStyle _workspaceActionStyle(ThemeData theme) => IconButton.styleFrom(
+  backgroundColor: theme.colorScheme.surfaceContainerHighest,
+  foregroundColor: theme.colorScheme.onSurface,
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+  minimumSize: const Size(48, 48),
+  padding: EdgeInsets.zero,
+);
+
+class _WorkspaceTrigger extends StatelessWidget {
+  const _WorkspaceTrigger({
+    super.key,
+    required this.label,
+    required this.title,
+    required this.icon,
+    required this.onPressed,
+    this.leading,
+    this.detail,
+    this.detailColor,
+  });
+
+  final String label;
+  final String title;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final IconData? leading;
+  final String? detail;
+  final Color? detailColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final radius = BorderRadius.circular(16);
+    return Tooltip(
+      message: [label, title, if (detail != null) detail!].join(' · '),
+      excludeFromSemantics: true,
+      child: Material(
+        color: colors.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: colors.outlineVariant),
+        ),
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onPressed,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(9, 4, 7, 4),
+              child: Row(
+                children: [
+                  if (leading != null) ...[
+                    Icon(leading, size: 17, color: colors.onSurfaceVariant),
+                    const SizedBox(width: 7),
+                  ],
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text.rich(
+                          TextSpan(
+                            text: label,
+                            children: [
+                              if (detail != null)
+                                TextSpan(
+                                  text: ' · $detail',
+                                  style: TextStyle(color: detailColor),
+                                ),
+                            ],
+                          ),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          title,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (onPressed != null) ...[
+                    const SizedBox(width: 4),
+                    Icon(icon, size: 18, color: colors.onSurfaceVariant),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WorkspaceChoice {
+  const _WorkspaceChoice(
+    this.id,
+    this.label, {
+    this.detail,
+    this.selected = false,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String label;
+  final String? detail;
+  final bool selected;
+  final bool enabled;
+}
+
+Future<String?> _showWorkspacePicker(
+  BuildContext context, {
+  required String title,
+  required IconData icon,
+  required List<_WorkspaceChoice> choices,
+}) {
+  final media = MediaQuery.of(context);
+  final colors = Theme.of(context).colorScheme;
+  final close = context.businessText('Close');
+  final material = MaterialLocalizations.of(context);
+  // Keep the current item visible and focusable even for long membership lists.
+  final ordered = [
+    ...choices.where((choice) => choice.selected),
+    ...choices.where((choice) => !choice.selected),
+  ];
+  final focusChoice =
+      ordered
+          .where((choice) => choice.selected && choice.enabled)
+          .firstOrNull ??
+      ordered.where((choice) => choice.enabled).firstOrNull;
+  final wide = media.size.width >= 760;
+  final reduced = media.disableAnimations || media.accessibleNavigation;
+  final radius = BorderRadius.circular(26);
+
+  Widget panel(BuildContext routeContext) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.escape): () =>
+          Navigator.pop(routeContext),
+    },
+    child: FocusScope(
+      child: ConstrainedBox(
+        key: const ValueKey('workspace-picker-panel'),
+        constraints: BoxConstraints(
+          maxHeight: media.size.height * (wide ? .74 : .72),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!wide)
+              ExcludeSemantics(
+                child: Container(
+                  width: 32,
+                  height: 4,
+                  margin: const EdgeInsets.only(top: 9),
+                  decoration: BoxDecoration(
+                    color: colors.outlineVariant,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: colors.primary.withValues(alpha: .10),
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: Icon(icon, color: colors.primary, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      namesRoute: true,
+                      child: Text(
+                        title,
+                        style: Theme.of(routeContext).textTheme.titleLarge,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: close,
+                    onPressed: () => Navigator.pop(routeContext),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                primary: false,
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                children: [
+                  for (final choice in ordered)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: ListTile(
+                        key: ValueKey('workspace-choice-${choice.id}'),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        selected: choice.selected,
+                        selectedTileColor: colors.primary.withValues(
+                          alpha: .10,
+                        ),
+                        autofocus: identical(choice, focusChoice),
+                        enabled: choice.enabled,
+                        title: Text(
+                          choice.label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: choice.detail == null
+                            ? null
+                            : Text(choice.detail!),
+                        trailing: choice.selected
+                            ? Icon(
+                                Icons.check_circle_rounded,
+                                color: colors.primary,
+                              )
+                            : null,
+                        onTap: choice.enabled
+                            ? () => Navigator.pop(routeContext, choice.id)
+                            : null,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  if (wide) {
+    return showDialog<String>(
+      context: context,
+      barrierLabel: material.modalBarrierDismissLabel,
+      animationStyle: reduced ? AnimationStyle.noAnimation : null,
+      builder: (routeContext) => Dialog(
+        key: const ValueKey('workspace-picker-dialog'),
+        constraints: const BoxConstraints(maxWidth: 480),
+        insetPadding: const EdgeInsets.all(24),
+        shape: RoundedRectangleBorder(borderRadius: radius),
+        clipBehavior: Clip.antiAlias,
+        backgroundColor: colors.surface,
+        child: panel(routeContext),
+      ),
+    );
+  }
+  return showModalBottomSheet<String>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    barrierLabel: material.modalBarrierDismissLabel,
+    backgroundColor: Colors.transparent,
+    constraints: const BoxConstraints(maxWidth: 520),
+    sheetAnimationStyle: reduced ? AnimationStyle.noAnimation : null,
+    builder: (routeContext) => SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+        child: Material(
+          key: const ValueKey('workspace-picker-sheet'),
+          color: colors.surface,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          elevation: 12,
+          child: panel(routeContext),
+        ),
+      ),
+    ),
+  );
 }
