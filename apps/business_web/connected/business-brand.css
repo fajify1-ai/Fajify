@@ -93,3 +93,94 @@
 .merchant-shell .content :is(.business-options dialog,.menu-sheet,.verification-next-step) {
   background:var(--business-card);color:var(--ink);border-color:var(--business-edge);
 }
+
+/* Business Figma reference: Montserrat, a cool canvas, warm soft shadows,
+   compact red actions and rounded operational cards. Keep both live themes. */
+.merchant-shell.merchant-dashboard[data-theme] {
+  --business-elevation:0 8px 28px rgb(0 0 0 / 20%);
+  --business-rail-elevation:0 8px 24px rgb(0 0 0 / 30%);
+  --business-radius:24px;
+  --business-accent-fill:#c92b25;
+  --business-focus:var(--action);
+  --business-content-gutter:clamp(16px,4vw,40px);
+}
+.merchant-shell.merchant-dashboard[data-theme='light'] {
+  --canvas:#f0f0f4;
+  --surface:#fff;
+  --ink:#1a1a1a;
+  --subtle:#69676f;
+  --line:#e4e3e9;
+  --action:#bd2520;
+  --glass:rgb(255 255 255 / 94%);
+  --business-elevation:0 8px 28px rgb(30 15 15 / 7%);
+  --business-rail-elevation:0 8px 24px rgb(0 0 0 / 5%);
+  --business-accent-fill:#d52d27;
+}
+.merchant-shell.merchant-dashboard[data-theme] .merchant-topbar {
+  min-height:72px;padding-block:12px;border-bottom:1px solid var(--line);
+}
+.merchant-shell.merchant-dashboard[data-theme] .merchant-page-heading h1 {
+  font-size:clamp(22px,2.1vw,29px);font-weight:650;letter-spacing:-.04em;line-height:1.24;
+}
+.merchant-shell.merchant-dashboard[data-theme] .merchant-page-heading p {
+  color:var(--subtle);font-size:clamp(11px,1.05vw,13px);line-height:1.5;
+}
+.merchant-shell.merchant-dashboard[data-theme] :is(
+  .dashboard-home .overview-card,.dashboard-home .overview-empty,
+  .orders-page .counter-sale,.orders-page .order-card,
+  .bookings-page .reservation-card,.menu-page .menu-row,
+  .services-page .services-summary,.services-page .service-card,
+  .account-settings .account-group,.account-settings .account-theme,.brand-panel
+) {border-radius:var(--business-radius);box-shadow:var(--business-elevation)}
+.merchant-shell.merchant-dashboard[data-theme] .dashboard-home .merchant-overview h2 {
+  font-weight:650;letter-spacing:-.03em;
+}
+.merchant-shell.merchant-dashboard[data-theme] .dashboard-home .overview-value {
+  font-weight:650;
+}
+.merchant-shell.merchant-dashboard[data-theme='light'] .merchant-nav {
+  background:var(--glass);box-shadow:var(--business-rail-elevation);border-color:var(--line);
+}
+.merchant-shell.merchant-dashboard[data-theme] .merchant-nav button[aria-current='page'] {
+  color:var(--action);background:color-mix(in srgb,var(--action) 7%,var(--surface));border-radius:12px;
+}
+.merchant-shell.merchant-dashboard[data-theme] .orders-page .order-filters button[aria-pressed=true],
+.merchant-shell.merchant-dashboard[data-theme] .orders-page .is-placed .order-primary {
+  background:var(--business-accent-fill);color:#fff;
+}
+.merchant-shell.merchant-dashboard[data-theme] .orders-page .is-preparing .order-primary {
+  background:#f59e0b;color:#211600;
+}
+.merchant-shell.merchant-dashboard[data-theme] .orders-page .is-ready .order-primary {
+  background:#22c55e;color:#06220e;
+}
+.merchant-shell.merchant-dashboard[data-theme] .orders-page .order-actions button:disabled {
+  cursor:not-allowed;opacity:.58;
+}
+.merchant-shell.merchant-dashboard[data-theme] .order-payment-note {
+  margin:6px 0;font-size:12px;color:var(--subtle);overflow-wrap:anywhere;
+}
+.merchant-shell.merchant-dashboard[data-theme] :is(.merchant-nav button,.order-actions button,.merchant-icon-button):focus-visible {
+  outline:2px solid var(--business-focus);outline-offset:3px;
+}
+@media (min-width:1100px) and (min-height:620px) {
+  .merchant-shell.merchant-dashboard[data-theme] :is(.merchant-topbar,.dashboard-home,.orders-workspace,.bookings-page,.content:has(>.services-page,>.menu-page)) {
+    padding-inline-start:clamp(114px,11.7vw,160px);
+    padding-inline-end:clamp(26px,5.1vw,74px);
+  }
+  .merchant-shell.merchant-dashboard[data-theme] .merchant-topbar {min-height:88px}
+  .merchant-shell.merchant-dashboard[data-theme] .content {padding-top:30px;padding-bottom:54px;}
+  .merchant-shell.merchant-dashboard[data-theme] .merchant-nav {
+    position:fixed;inset:50% auto auto 12px;width:82px;transform:translateY(-50%);
+    flex-direction:column;padding:8px;border-radius:28px;gap:4px;
+  }
+  .merchant-shell.merchant-dashboard[data-theme] .merchant-nav button {min-height:57px;width:100%;padding-inline:2px;font-size:10px}
+  .merchant-shell.merchant-dashboard[data-theme] .dashboard-home .merchant-overview {gap:clamp(20px,2.6vw,36px)}
+  .merchant-shell.merchant-dashboard[data-theme] .dashboard-home .merchant-overview :is(.overview-revenue,.overview-health,.overview-capacity-card) {padding:clamp(22px,2.4vw,32px)}
+}
+@media (max-width:767px) {
+  .merchant-shell.merchant-dashboard[data-theme] .merchant-topbar {min-height:64px;padding:10px var(--business-content-gutter)}
+  .merchant-shell.merchant-dashboard[data-theme] .merchant-page-heading h1 {font-size:22px}
+  .merchant-shell.merchant-dashboard[data-theme] .orders-page .order-actions button {min-height:42px}
+  .merchant-shell.merchant-dashboard[data-theme] :is(.orders-page .order-card,.dashboard-home .overview-card,.menu-page .menu-row,.services-page .service-card) {border-radius:18px}
+}

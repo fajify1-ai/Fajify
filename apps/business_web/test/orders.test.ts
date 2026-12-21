@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import OrdersView from '../connected/OrdersView';
+import OrdersView, {waitsForOrderPayment} from '../connected/OrdersView';
 import PickupVerifier from '../connected/PickupVerifier';
 
 Object.assign(globalThis, { React });
@@ -38,4 +38,18 @@ test('empty pickup queue gives staff a next step without opening the camera', ()
   }));
   assert.match(html, /Mark an order ready first/);
   assert.doesNotMatch(html, /<video|Verify and complete/);
+});
+
+
+test('pending payment disables progress but leaves paid orders and counter sales actionable',()=>{
+ const data=[{id:'pending-order',status:'placed',payment_state:'pending',pickup_required:true},{id:'paid-order',status:'placed',payment_state:'simulated_paid',pickup_required:true},{id:'counter-order',status:'placed',payment_state:null}];
+ const html=renderToStaticMarkup(React.createElement(OrdersView,{branch:'branch',resource:{data,loading:false,error:'',reload(){}},canTransact:true}));
+ assert.match(html,/Payment pending · Wait for confirmation/);
+ assert.equal((html.match(/<button class="order-primary" disabled="" aria-describedby="order-payment-pending-order">Accept<\/button>/g)??[]).length,1);
+ assert.equal((html.match(/<button class="order-primary">Accept<\/button>/g)??[]).length,2);
+ assert.equal(waitsForOrderPayment('failed'),true);
+ assert.equal(waitsForOrderPayment('cancelled'),true);
+ assert.equal(waitsForOrderPayment('paid'),false);
+ assert.equal(waitsForOrderPayment(null),false);
+ assert.equal(waitsForOrderPayment(undefined),false);
 });

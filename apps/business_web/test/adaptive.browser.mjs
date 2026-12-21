@@ -11,6 +11,8 @@ let count = 1,
   role = 'owner';
 const names = ['Shiro Lagos', 'Shiro Market', 'Shiro Beauty'];
 const statuses = ['approved', 'approved', 'pending'];
+const brandOnly=process.env.WEB_BRAND_ONLY==='1';
+let orderStatusWrites=0;
 const memberships = () =>
   names.slice(0, count).map((name, i) => ({
     resourceId: i===1&&submissions ? onboardingId : 'biz' + i,
@@ -99,6 +101,12 @@ const api = createServer(async (req, res) => {
       review_count: 27,
       customer_rating: 4.8,
     };
+  if(brandOnly&&path.endsWith('/orders'))body=[
+    {id:'qa-pending-order',status:'placed',payment_state:'pending',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Payment pending test order',quantity:1,unit_price_minor:'750000'}]},
+    {id:'qa-paid-order',status:'placed',payment_state:'simulated_paid',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Paid test order',quantity:1,unit_price_minor:'750000'}]},
+    {id:'qa-counter-order',status:'placed',payment_state:null,total_minor:'750000',currency:'NGN',items:[{name:'Counter sale test order',quantity:1,unit_price_minor:'750000'}]},
+  ];
+  if(brandOnly&&req.method==='PATCH'&&/\/orders\/[^/]+\/status$/.test(path)){orderStatusWrites++;body={status:'accepted'};}
   if (path.endsWith('/finance'))
     body = {
       payableMinor: '32000000',
@@ -317,7 +325,51 @@ async function reservationPublishing() {
   console.log('PASS reservation publishing, typed catalogue creation, Lagos time and pending/approved dark mode');
 }
 try {
-  if (process.env.WEB_QA_ONLY === '1') {
+  if (brandOnly) {
+    count=2;
+    locations=2;
+    await page.emulateMedia({reducedMotion:'reduce'});
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:900});
+      await load();
+      for(const mode of ['Dark','Light']){
+        await click('My account');
+        await page.getByRole('button',{name:new RegExp(mode+' mode')}).click();
+        await click('Home');
+        const shell=page.locator('.merchant-shell');
+        await shell.locator('.overview-revenue').waitFor();
+        assert.equal(await shell.getAttribute('data-theme'),mode.toLowerCase());
+        if(mode==='Light') assert.equal(await shell.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(240, 240, 244)');
+        const chrome=await shell.locator('.merchant-nav').evaluate(el=>{const box=el.getBoundingClientRect();return {left:box.left,right:box.right,top:box.top,direction:getComputedStyle(el).flexDirection,view:innerWidth}});
+        assert.ok(chrome.left>=0&&chrome.right<=chrome.view,JSON.stringify(chrome));
+        assert.equal(chrome.direction,width>=1100?'column':'row');
+        assert.equal(await shell.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        await page.getByRole('button',{name:'Select branch',exact:true}).waitFor();
+        await page.getByRole('button',{name:'Business Management',exact:true}).waitFor();
+        await click('Orders');
+        const row=(name)=>page.getByRole('article').filter({has:page.getByRole('heading',{name,exact:true})});
+        const pending=row('Payment pending test order');
+        await pending.getByText('Payment pending · Wait for confirmation',{exact:true}).waitFor();
+        assert.equal(await pending.getByRole('button',{name:'Accept',exact:true}).isEnabled(),false);
+        await pending.getByRole('button',{name:'View details',exact:true}).click();
+        assert.equal(await pending.getByRole('button',{name:'Cancel order',exact:true}).isEnabled(),true);
+        assert.equal(await row('Paid test order').getByRole('button',{name:'Accept',exact:true}).isEnabled(),true);
+        assert.equal(await row('Counter sale test order').getByRole('button',{name:'Accept',exact:true}).isEnabled(),true);
+        await button('Add order manually').waitFor();
+        await button('Scan QR to Verify Order Recipient').waitFor();
+        assert.equal(await shell.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        if(output) await page.screenshot({path:output+'/brand-'+mode+'-'+width+'.png',fullPage:false});
+      }
+      console.log('PASS Business branding, navigation, and pending/payment controls at '+width+'px in both themes');
+    }
+    const paidButton=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Paid test order',exact:true})}).getByRole('button',{name:'Accept',exact:true});
+    const write=page.waitForResponse(res=>res.request().method()==='PATCH'&&res.url().includes('/orders/qa-paid-order/status'));
+    await paidButton.click();
+    assert.equal((await write).ok(),true);
+    assert.equal(orderStatusWrites,1);
+    console.log('PASS only the paid test order advanced');
+    assert.deepEqual(errors,[]);
+  } else if (process.env.WEB_QA_ONLY === '1') {
     await load();
     await click('Menu');
     await page.reload();

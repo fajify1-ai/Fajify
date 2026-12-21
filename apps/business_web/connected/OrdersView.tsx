@@ -27,6 +27,10 @@ const next: Record<string, [string, string]> = {
   preparing: ['ready', 'Mark Ready'],
   ready: ['fulfilled', 'Complete'],
 };
+/** Unknown or no online payment can be a valid counter sale. Only block a known unsettled online payment. */
+export function waitsForOrderPayment(state?:string|null){
+ return state==='pending'||state==='failed'||state==='cancelled';
+}
 type Order = MerchantRow & {
   walk_in_name?:string|null;
   delivery?:boolean;delivery_address?:string;
@@ -54,6 +58,8 @@ function OrderCard({
   const lock = useRef(false),
     status = order.status ?? '',
     action = canTransact ? next[status] : undefined;
+  const paymentBlocked=waitsForOrderPayment(order.payment_state);
+  const paymentNoteId='order-payment-'+order.id;
   const title = order.items?.map((i) => i.name).join(' + ') || 'Order';
   const minutes = Math.max(0, Math.floor((Date.now()-Date.parse(order.created_at??''))/60000));
   const date = order.created_at
@@ -64,7 +70,7 @@ function OrderCard({
       }).format(new Date(order.created_at))
     : 'Time unavailable';
   async function update(to: string) {
-    if (lock.current) return;
+    if (lock.current || (paymentBlocked&&to!=='cancelled')) return;
     lock.current = true;
     setBusy(true);
     setError('');
@@ -93,7 +99,7 @@ function OrderCard({
         <span className="order-status">{labels[status] ?? 'Unknown'}</span>
       </div>
       {order.delivery&&<p><strong>Branch delivery</strong> {order.delivery_address}</p>}
-      {['failed','pending','cancelled'].includes(order.payment_state??'')&&<p>{paymentLabel(order)}</p>}
+      {paymentBlocked&&<p id={paymentNoteId} className="order-payment-note">{paymentLabel(order)}</p>}
       <div className="order-footer">
         <strong>
           {order.total_minor != null
@@ -107,7 +113,8 @@ function OrderCard({
           {action && (
             <button
               className="order-primary"
-              disabled={busy}
+              disabled={busy||paymentBlocked}
+              aria-describedby={paymentBlocked?paymentNoteId:undefined}
               onClick={() =>
                 status === 'ready' && order.pickup_required
                   ? verify()
@@ -261,7 +268,7 @@ export default function OrdersView({
             key={verify}
             branch={branch}
             orders={rows.filter(
-              (row) => row.status === 'ready' && row.pickup_required,
+              (row) => row.status === 'ready' && row.pickup_required && !waitsForOrderPayment(row.payment_state),
             )}
             initial={verify}
             close={() => setVerify(null)}
