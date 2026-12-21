@@ -396,7 +396,7 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
                   <button key={occ} onClick={() => setOccasion(occ)}
                     className="flex flex-col items-center gap-3 rounded-2xl border-2 p-5 transition-all"
                     style={{ borderColor: active ? RED : border, background: active ? lightRed : cardBg }}>
-                    <span className="text-[34px] leading-none">{OCCASION_EMOJI[occ] ?? '✨'}</span>
+                    <span aria-hidden="true" className="text-[34px] leading-none">{OCCASION_EMOJI[occ] ?? '✨'}</span>
                     <span className="text-[14px] font-bold text-center" style={{ color: active ? RED : ink }}>{tr(occ==='Date'&&code!=='en'?'Romantic date':occ)}</span>
                   </button>
                 )
@@ -609,7 +609,7 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
                   <button key={v} aria-pressed={active} onClick={() => toggleVibe(v)}
                     className="flex flex-col items-center gap-3 rounded-2xl border-2 py-5 px-3 transition-all"
                     style={{ borderColor: active ? RED : border, background: active ? lightRed : cardBg }}>
-                    <span className="text-[30px] leading-none">{VIBE_EMOJI[v] ?? '✨'}</span>
+                    <span aria-hidden="true" className="text-[30px] leading-none">{VIBE_EMOJI[v] ?? '✨'}</span>
                     <span className="text-[14px] font-bold" style={{ color: active ? RED : ink }}>{tr(v)}</span>
                   </button>
                 )
