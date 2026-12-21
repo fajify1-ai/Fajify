@@ -79,6 +79,15 @@ GoRouter businessRouter(
     pageBuilder: (_, state) =>
         NoTransitionPage(key: state.pageKey, child: watch(() => build(state))),
   );
+  const restorePath = '/restore-session';
+  String restoreLocation(String? from, {String? guestPage}) => Uri(
+    path: restorePath,
+    queryParameters: {
+      if (from != null) 'from': safeDestination(from),
+      if (guestPage == '/login' || guestPage == '/register')
+        'guest': guestPage,
+    },
+  ).toString();
   return GoRouter(
     initialLocation: initialLocation ?? (embedded ? '/login' : null),
     overridePlatformDefaultLocation: embedded,
@@ -88,6 +97,33 @@ GoRouter businessRouter(
       final path = state.uri.path;
       final public =
           path == '/onboarding' || path == '/login' || path == '/register';
+      final restoring = !controller.isSample &&
+          controller.sessionRestore != SessionRestoreState.idle;
+      if (path == restorePath) {
+        if (restoring) return null;
+        final from = state.uri.queryParameters['from'];
+        if (controller.session == SessionStatus.merchant) {
+          return safeDestination(from);
+        }
+        if (controller.session == SessionStatus.denied) return '/access-denied';
+        final guest = state.uri.queryParameters['guest'];
+        final guestPage = guest == '/register' ? '/register' : '/login';
+        if (from != null) {
+          return Uri(
+            path: guestPage,
+            queryParameters: {'from': safeDestination(from)},
+          ).toString();
+        }
+        return guest == '/login' || guest == '/register' ? guestPage : '/onboarding';
+      }
+      if (restoring) {
+        return restoreLocation(
+          public || path == '/' || path == '/access-denied'
+              ? state.uri.queryParameters['from']
+              : state.uri.toString(),
+          guestPage: public ? path : null,
+        );
+      }
       if (controller.session == SessionStatus.signedOut) {
         if (path == '/') return '/onboarding';
         if (public) return null;
@@ -112,6 +148,9 @@ GoRouter businessRouter(
           return destination;
         }
         if (!await controller.revalidateBusinessAccess(destination: path)) {
+          if (controller.sessionRestore != SessionRestoreState.idle) {
+            return restoreLocation(state.uri.toString());
+          }
           return controller.session == SessionStatus.signedOut
               ? '/login'
               : '/access-denied';
@@ -171,6 +210,30 @@ GoRouter businessRouter(
       page('/', (_) => WelcomePage(onExit: onExit)),
       page('/onboarding', (_) => WelcomePage(onExit: onExit)),
       page('/login', (_) => LoginPage(controller: controller, onExit: onExit)),
+      page(restorePath, (_) {
+        final checking = controller.sessionRestore == SessionRestoreState.checking;
+        return Scaffold(
+          body: SafeArea(
+            child: PageBody(
+              title: checking ? 'Checking your session' : 'Could not check your session',
+              subtitle: checking
+                  ? 'We’re checking your saved sign-in before opening your workspace.'
+                  : 'Check your connection and try again. Your saved sign-in has not been removed.',
+              children: [
+                if (checking)
+                  const LinearProgressIndicator()
+                else
+                  FilledButton(
+                    onPressed: controller.restoreSession,
+                    child: Builder(
+                      builder: (context) => Text(context.businessText('Try again')),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      }),
       page(
         '/register',
         (_) => IdentityHandoffPage(controller: controller, onExit: onExit),

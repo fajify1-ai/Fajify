@@ -63,6 +63,7 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('business-auth-name')),
       'Demo Business',
@@ -262,6 +263,7 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('business-auth-email')),
       'owner@example.test',

@@ -483,114 +483,117 @@ class BusinessAuthPanel extends StatelessWidget {
         ),
       ),
     );
+    final bottomSafePadding = MediaQuery.paddingOf(context).bottom;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
     return Theme(
       data: theme,
       child: Scaffold(
         backgroundColor: tokens.background,
+        resizeToAvoidBottomInset: true,
         body: SafeArea(
+          // Keep the sheet's material flush with the bottom of the window.
+          // Its scroll content accounts for the bottom inset instead.
+          bottom: false,
           child: LayoutBuilder(
             builder: (context, constraints) {
-              return SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Image.asset(
-                          'scripts/business_launcher_source.webp',
-                          width: 76,
-                          height: 76,
-                          excludeFromSemantics: true,
-                        ),
+              final horizontal = constraints.maxWidth < 360 ? 16.0 : 22.0;
+              final sheet = ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 560,
+                  maxHeight: constraints.maxHeight,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Material(
+                    key: const ValueKey('business-auth-bottom-sheet'),
+                    color: panel,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(26),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: SingleChildScrollView(
+                      key: const ValueKey('business-auth-sheet-scroll'),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: EdgeInsets.fromLTRB(
+                        horizontal,
+                        16,
+                        horizontal,
+                        18 + bottomSafePadding,
                       ),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 460),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: Material(
-                            color: panel,
-                            borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(30),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                22,
-                                12,
-                                22,
-                                18,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: Image.asset(
+                                  'scripts/business_launcher_source.webp',
+                                  width: 36,
+                                  height: 36,
+                                  excludeFromSemantics: true,
+                                ),
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Center(
-                                    child: Container(
-                                      width: 36,
-                                      height: 4,
-                                      decoration: BoxDecoration(
-                                    color: tokens.border,
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                    ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Fajify Business',
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w700,
                                   ),
-                                  const SizedBox(height: 16),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                          Text(
-                                              'FAJIFY BUSINESS',
-                                              style: TextStyle(
-                                              color: tokens.statusInk(brand),
-                                                fontSize: 11,
-                                                letterSpacing: 1.2,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 3),
-                                            Text(
-                                              title,
-                                              style: theme
-                                                  .textTheme
-                                                  .headlineSmall
-                                                  ?.copyWith(
-                                                    fontWeight: FontWeight.w600,
-                                                    letterSpacing: -0.6,
-                                                    fontSize: 25,
-                                                  ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      if (onClose != null)
-                                        IconButton.filledTonal(
-                                      tooltip: context.businessText('Close'),
-                                          style: IconButton.styleFrom(
-                                            backgroundColor: field,
-                                        foregroundColor: tokens.mutedText,
-                                          ),
-                                          onPressed: onClose,
-                                          icon: const Icon(Icons.close),
-                                        ),
-                                    ],
+                                ),
+                              ),
+                              if (onClose != null)
+                                IconButton.filledTonal(
+                                  tooltip: context.businessText('Close'),
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: field,
+                                    foregroundColor: tokens.mutedText,
                                   ),
-                                  const SizedBox(height: 14),
-                                  child,
-                                ],
+                                  onPressed: onClose,
+                                  icon: const Icon(Icons.close),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              title,
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.6,
+                                fontSize: constraints.maxWidth < 360 ? 22 : 25,
                               ),
                             ),
                           ),
-                        ),
+                          const SizedBox(height: 14),
+                          child,
+                        ],
                       ),
-                    ],
+                    ),
                   ),
+                ),
+              );
+              return ClipRect(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: reduceMotion
+                      ? sheet
+                      : TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 1, end: 0),
+                          duration: const Duration(milliseconds: 260),
+                          curve: Curves.easeOutCubic,
+                          child: sheet,
+                          builder: (context, offset, sheet) =>
+                              FractionalTranslation(
+                                key: const ValueKey('business-auth-sheet-slide'),
+                                translation: Offset(0, offset),
+                                child: sheet,
+                              ),
+                        ),
                 ),
               );
             },

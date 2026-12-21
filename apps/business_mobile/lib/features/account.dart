@@ -11,59 +11,7 @@ import 'business_auth_screen.dart';
 import 'dashboard.dart';
 import 'merchant_earnings.dart';
 
-class WelcomePage extends StatelessWidget {
-  const WelcomePage({super.key, this.onExit});
-  final VoidCallback? onExit;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(28),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              children: [
-                const Icon(Icons.storefront_outlined, size: 72, color: brand),
-                const SizedBox(height: 28),
-                const Text(
-                  'Fajify Business',
-                  style: TextStyle(fontSize: 40, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Plan. Book. Enjoy.',
-                  style: TextStyle(fontSize: 24),
-                ),
-                const SizedBox(height: 12),
-                  Text(
-                  'A calmer way to manage your venue, guests and orders.',
-                  textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.businessTokens.mutedText),
-                ),
-                const SizedBox(height: 50),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () => context.go('/login'),
-                    child: const Text('Continue to Fajify Business'),
-                  ),
-                ),
-                if (onExit != null)
-                  TextButton(
-                    onPressed: onExit,
-                    child: const Text('Back to role selection'),
-                  ),
-                const SizedBox(height: 14),
-
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
+export 'business_welcome_page.dart' show WelcomePage;
 
 class LoginPage extends StatelessWidget {
   const LoginPage({super.key, required this.controller, this.onExit});

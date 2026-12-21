@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'business_push.dart';
 import 'package:flutter/foundation.dart';
+import 'package:faji_flutter_core/better_auth.dart';
 
 import 'business_api.dart';
 import 'models.dart';
@@ -9,6 +10,8 @@ import 'branch_services.dart';
 import 'better_auth_identity_service.dart';
 
 enum SessionStatus { signedOut, merchant, denied }
+
+enum SessionRestoreState { idle, checking, unavailable }
 
 class BusinessController extends ChangeNotifier {
   BusinessController({
@@ -21,6 +24,8 @@ class BusinessController extends ChangeNotifier {
   final IdentityService identity;
   final BusinessPush? push;
   SessionStatus session = SessionStatus.signedOut;
+  SessionRestoreState sessionRestore = SessionRestoreState.idle;
+  Future<void>? _restoreRequest;
 
   final draftChecks = <bool Function()>{};
   bool get hasDraft => draftChecks.any((check) => check());
@@ -187,30 +192,63 @@ class BusinessController extends ChangeNotifier {
     await reload();
   }
 
-  Future<void> restoreSession() async {
+  Future<void> restoreSession() {
+    if (_disposed || signingIn || session == SessionStatus.merchant) {
+      return Future.value();
+    }
+    return _restoreRequest ??=
+        _restoreSavedSession().whenComplete(() {
+          _restoreRequest = null;
+        });
+  }
+
+  Future<void> _restoreSavedSession() async {
     final generation = ++_authGeneration;
     _generation++;
+    sessionRestore = SessionRestoreState.checking;
+    error = null;
+    _emit();
     try {
-      final restored = await identity.restoreSession();
-      if (_disposed || generation != _authGeneration || restored == null) {
+      // The whole restore is bounded, including secure-storage reads and
+      // both server validations. A late result never opens the workspace.
+      final restored = await identity.restoreSession().timeout(
+        const Duration(seconds: 18),
+      );
+      if (_disposed || generation != _authGeneration) return;
+      sessionRestore = SessionRestoreState.idle;
+      if (restored == null) {
+        _emit();
         return;
       }
       _lastValidatedDestination = null;
       await _activateBusiness(restored);
-      if (session == SessionStatus.denied) {
-        _emit();
-      }
+      _emit();
     } on Exception catch (exception) {
       if (_disposed || generation != _authGeneration) return;
+      sessionRestore = _retryableIdentityFailure(exception)
+          ? SessionRestoreState.unavailable
+          : SessionRestoreState.idle;
       error = _identityError(exception);
       _emit();
     }
   }
 
+  bool _retryableIdentityFailure(Exception exception) =>
+      exception is TimeoutException ||
+      exception is FajiAuthException &&
+          const {
+            FajiAuthFailureKind.network,
+            FajiAuthFailureKind.unavailable,
+            FajiAuthFailureKind.rateLimited,
+            FajiAuthFailureKind.invalidResponse,
+            FajiAuthFailureKind.storage,
+          }.contains(exception.kind);
+
   Future<void> signIn() => _authenticate();
 
   Future<void> _authenticate() async {
-    if (signingIn) return;
+    if (signingIn || sessionRestore == SessionRestoreState.checking) return;
+    sessionRestore = SessionRestoreState.idle;
     signingIn = true;
     error = null;
     final generation = ++_authGeneration;
@@ -265,6 +303,7 @@ class BusinessController extends ChangeNotifier {
     _generation++;
     _authGeneration++;
     refreshFailed = false;
+    sessionRestore = SessionRestoreState.idle;
     session = SessionStatus.signedOut;
     data = BusinessSnapshot.empty;
     state = LoadState.loading;
@@ -334,14 +373,25 @@ class BusinessController extends ChangeNotifier {
     int authGeneration,
   ) async {
     try {
-      final validated = await identity.validateSession();
+      final validated = await identity.validateSession().timeout(
+        const Duration(seconds: 18),
+      );
       if (_disposed ||
           authGeneration != _authGeneration ||
           session != SessionStatus.merchant) {
         return false;
       }
-      if (validated == null ||
-          !validated.canAccessBusiness ||
+      if (validated == null) {
+        _generation++;
+        _clearBusinessScope();
+        account = null;
+        session = SessionStatus.signedOut;
+        unawaited(push?.signOut());
+        error = 'Your session is no longer valid. Please sign in again.';
+        _emit();
+        return false;
+      }
+      if (!validated.canAccessBusiness ||
           validated.subject != account?.subject) {
         _generation++;
         _clearBusinessScope();
@@ -377,7 +427,11 @@ class BusinessController extends ChangeNotifier {
       if (!_disposed &&
           authGeneration == _authGeneration &&
           session == SessionStatus.merchant) {
-        session = SessionStatus.denied;
+        final retryable = _retryableIdentityFailure(exception);
+        session = retryable ? SessionStatus.signedOut : SessionStatus.denied;
+        sessionRestore = retryable
+            ? SessionRestoreState.unavailable
+            : SessionRestoreState.idle;
         error = _identityError(exception);
         _generation++;
         _clearBusinessScope();
