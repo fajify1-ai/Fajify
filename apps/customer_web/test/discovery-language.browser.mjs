@@ -23,8 +23,8 @@ try {
   await context.addInitScript(() => {
     if (!localStorage.getItem('fajify.customer.language')) localStorage.setItem('fajify.customer.language','en');
   });
-  const page = await context.newPage(); page.setDefaultTimeout(120_000);
-  page.on('pageerror',error=>errors.push(error.message));
+  const page = await context.newPage(); page.setDefaultTimeout(Number(process.env.FAJI_DISCOVERY_TEST_TIMEOUT_MS ?? 120_000));
+  page.on('pageerror',error=>{ errors.push(error.message); console.error(error.message); });
   await page.route('**/api/platform/**',route=>{
     const url=new URL(route.request().url());
     const path=url.pathname.replace('/api/platform/','');
@@ -44,6 +44,7 @@ try {
     },code);
   }
   await page.goto(origin+'/');
+  await page.getByRole('heading',{name:/We simplify the planning/}).waitFor();
   for (const [code,,how] of localeRows){
     await choose(code);
     await page.getByRole('button',{name:code==='en'?'Toggle menu':({pcm:'Open or close menu',yo:'Ṣí tàbí pa àkójọ',ig:'Mepee ma ọ bụ mechie menu',ha:'Buɗe ko rufe menu',fr:'Ouvrir ou fermer le menu'})[code]}).click();

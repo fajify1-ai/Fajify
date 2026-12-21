@@ -22,6 +22,8 @@ try {
   });
   await page.goto(origin + '/login');
   await page.getByRole('heading', { name: 'Welcome back', exact: true }).waitFor();
+  // The SSR label is visible before React can handle a native select change.
+  await page.waitForFunction(() => document.documentElement.lang === 'en-NG');
   const locales = [
     ['pcm', 'Language', 'Email address', 'pcm-NG'],
     ['yo', 'Èdè', 'Àdírẹ́sì ímeèlì', 'yo-NG'],
@@ -33,7 +35,10 @@ try {
     await page.getByRole('combobox').selectOption(code);
     await page.getByRole('combobox', { name: label, exact: true }).waitFor();
     await page.getByRole('textbox', { name: email, exact: true }).waitFor();
-    await page.waitForFunction(locale => document.documentElement.lang === locale, locale);
+    await page.waitForFunction(locale => document.documentElement.lang === locale, locale).catch(async error => {
+      const [actual, preference] = await page.evaluate(() => [document.documentElement.lang, localStorage.getItem('fajify.customer.language')]);
+      throw new Error(`Expected ${code} to set document language ${locale}; found ${actual}, preference ${preference}`, { cause: error });
+    });
   }
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 800 });

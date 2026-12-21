@@ -334,6 +334,7 @@ try {
     count=2;
     locations=2;
     await page.emulateMedia({reducedMotion:'reduce'});
+    const orderArticle=(label)=>page.getByRole('article').filter({has:page.getByRole('heading',{name:label,exact:true})});
     if(localizationOnly) await load();
     if(!localizationOnly){
     for(const width of [320,390,768,1440]){
@@ -403,7 +404,6 @@ try {
     await paidButton.click();
     assert.equal((await write).ok(),true);
     assert.equal(orderStatusWrites,1);
-    const orderArticle=(label)=>page.getByRole('article').filter({has:page.getByRole('heading',{name:label,exact:true})});
     const counterAdvance=page.waitForResponse(res=>res.request().method()==='PATCH'&&res.url().includes('/orders/qa-counter-order/status'));
     await orderArticle('Counter sale test order').getByRole('button',{name:'Accept',exact:true}).click();
     assert.equal((await counterAdvance).ok(),true);
