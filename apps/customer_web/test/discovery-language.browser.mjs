@@ -98,7 +98,7 @@ try {
   await button('Continuer').click();
   await button('Partout à Lagos').click();
   await button('Continuer').click();
-  await button('Moins de ₦20k').click();
+  await page.getByRole('button',{name:/^Moins de ₦20k(?: |$)/}).click();
   await button('Continuer').click();
   await button('Demain').click();
   await button('Soirée').click();
