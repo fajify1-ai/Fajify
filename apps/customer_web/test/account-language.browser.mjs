@@ -18,6 +18,10 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/api/auth/sign-in/email', async route => {
     assert.equal(route.request().headers()['x-faji-auth-audience'], 'customer');
+    if (route.request().postDataJSON().password === 'fixture-incorrect-password') {
+      await route.fulfill({ status: 401, json: { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Fixture upstream credential rejection' } });
+      return;
+    }
     await route.fulfill({ json: { twoFactorRedirect: true } });
   });
   await page.goto(origin + '/login');
@@ -45,6 +49,13 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Auth overflow at ${width}px`);
   }
   await page.getByRole('textbox', { name: 'Adresse e-mail', exact: true }).fill('locale@example.invalid');
+  await page.getByLabel('Mot de passe', { exact: true }).fill('fixture-incorrect-password');
+  const denied = page.waitForResponse(response => response.url().endsWith('/api/auth/sign-in/email'));
+  await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
+  assert.equal((await denied).status(), 401);
+  await page.locator('form').getByRole('alert').filter({ hasText: 'Adresse e-mail ou mot de passe incorrect.' }).waitFor();
+  assert.equal(new URL(page.url()).pathname, '/login');
+  assert.equal(await page.getByRole('button', { name: 'Se connecter', exact: true }).isEnabled(), true);
   await page.getByLabel('Mot de passe', { exact: true }).fill('fixture-only-password');
   await page.getByRole('button', { name: 'Afficher le mot de passe' }).click();
   await page.getByRole('button', { name: 'Masquer le mot de passe' }).click();
@@ -63,32 +74,80 @@ try {
 
   const session = process.env.FAJI_TEST_ACCOUNT_LANGUAGE_SESSION;
   if (session) {
+    // The signed-in app loads a separate client bundle after the initial response.
+    page.setDefaultTimeout(90_000);
     await context.addCookies([{ name: 'better-auth.session_token', value: session, url: origin }]);
     await page.goto(origin + '/customer#settings');
     await page.getByRole('heading', { name: 'Paramètres' }).waitFor();
-    await page.getByRole('button', { name: /Langue.*Français/ }).click();
-    await page.getByRole('dialog', { name: 'Langue' }).getByRole('button', { name: 'Yorùbá' }).click();
+    const languageTrigger = page.getByRole('button', { name: /Langue.*Français/ });
+    await languageTrigger.focus();
+    await page.keyboard.press('Enter');
+    const languageDialog = page.getByRole('dialog', { name: 'Langue' });
+    await languageDialog.waitFor();
+    assert.equal(await languageDialog.getByRole('button', { name: 'Français', exact: true }).evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press('Tab');
+    assert.equal(await languageDialog.getByRole('button', { name: 'Fermer', exact: true }).evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await languageDialog.getByRole('button', { name: 'Français', exact: true }).evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press('Escape');
+    await languageDialog.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-haspopup') === 'dialog');
+    assert.equal(await languageTrigger.evaluate(el => el === document.activeElement), true);
+    assert.equal(await languageTrigger.getAttribute('aria-expanded'), 'false');
+    await page.keyboard.press('Enter');
+    await languageDialog.getByRole('button', { name: 'Yorùbá' }).click();
     await page.getByRole('heading', { name: 'Ètò', exact: true }).waitFor();
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-haspopup') === 'dialog');
+    assert.equal(await page.getByRole('button', { name: /Èdè.*Yorùbá/ }).evaluate(el => el === document.activeElement), true);
     for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 800 });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Settings overflow at ${width}px`);
     }
     await page.reload();
     await page.getByRole('heading', { name: 'Ètò', exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Padà' }).click();
+    await page.getByRole('button', { name: 'Padà', exact: true }).click();
     await page.getByRole('button', { name: 'Ìrànlọ́wọ́ àti àtìlẹ́yìn' }).click();
     await page.getByRole('heading', { name: 'Ìrànlọ́wọ́ àti àtìlẹ́yìn', exact: true }).waitFor();
-    await page.getByRole('textbox', { name: 'Wá ìrànlọ́wọ́…' }).waitFor();
+    const helpSearch = page.getByRole('searchbox', { name: 'Wá ìrànlọ́wọ́…' });
+    const supportForm = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Fi ìbéèrè ránṣẹ́ sí ẹgbẹ́ àtìlẹ́yìn' }) });
+    const supportRequests = [];
+    await page.route('**/api/platform/customer/support', async route => {
+      assert.equal(route.request().method(), 'POST');
+      supportRequests.push(route.request().postDataJSON());
+      await route.fulfill(supportRequests.length === 1
+        ? { status: 503, json: { message: 'Fixture transient failure' } }
+        : { status: 201, json: { id: 'fixture-support-case' } });
+    });
+    await helpSearch.fill('no-such-help-topic');
+    await page.getByRole('status').filter({ hasText: 'Kò sí àkòrí ìrànlọ́wọ́ tó bá ìwádìí rẹ mu.' }).waitFor();
+    await helpSearch.fill('booking');
+    await page.getByRole('button', { name: /Bí a ṣe ń ṣe ìfipamọ́/ }).click();
+    assert.equal(await supportRequests.length, 0, 'Opening a support topic must not send anything');
+    const subject = supportForm.getByRole('textbox', { name: 'Àkòrí', exact: true });
+    assert.equal(await subject.inputValue(), 'Bí a ṣe ń ṣe ìfipamọ́');
+    assert.equal(await subject.evaluate(el => el === document.activeElement), true);
+    await supportForm.getByRole('textbox', { name: 'Ìfiránṣẹ́', exact: true }).fill(' Local fixture message ');
+    const send = supportForm.getByRole('button', { name: 'Fi ìbéèrè ránṣẹ́', exact: true });
+    await send.click();
+    await supportForm.getByRole('alert').filter({ hasText: 'A kò lè fi ìbéèrè rẹ ránṣẹ́.' }).waitFor();
+    await send.click();
+    await supportForm.getByRole('status').filter({ hasText: 'A ti gba ìbéèrè rẹ.' }).waitFor();
+    assert.match(supportRequests[0].requestKey, /^[A-Za-z0-9_-]{8,100}$/);
+    assert.deepEqual(supportRequests[0], supportRequests[1], 'Retry should preserve the request key and payload');
+    assert.deepEqual({ ...supportRequests[0], requestKey: undefined }, {
+      requestKey: undefined, category: 'other', subject: 'Bí a ṣe ń ṣe ìfipamọ́', message: 'Local fixture message',
+    });
+    assert.equal(await subject.inputValue(), '');
     await page.goto(origin + '/account-security');
     await page.getByLabel(/Ọ̀rọ̀ìpamọ́ lọ́wọ́lọ́wọ́/).first().waitFor();
     await page.waitForFunction(() => document.documentElement.lang === 'yo-NG');
-    console.log('PASS Customer language change, persisted reload, Settings → Profile → Help, responsive Settings');
+    console.log('PASS Customer language change, persisted reload, dialog focus / wrapping / Escape / focus restore, Settings → Profile → Help, localized support search/submission/retry, responsive Settings');
   } else {
     console.log('SKIP signed-in Customer workflow: set FAJI_TEST_ACCOUNT_LANGUAGE_SESSION to a local fixture session');
   }
 
   assert.deepEqual(errors, []);
-  console.log('PASS Customer login in five locales, French registration, fixture MFA UI, deferred recovery pages and responsive login');
+  console.log('PASS Customer login in five locales, localized French 401 and registration, fixture MFA UI, deferred recovery pages and responsive login');
 } finally {
   await browser.close();
 }

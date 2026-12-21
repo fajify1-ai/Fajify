@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import type { NavigateFn } from '../App'
 import BottomNav from '../components/BottomNav'
 import { IconArrowRight, IconGlyph, type IconName } from '../components/Icons'
@@ -16,35 +16,73 @@ const LANGUAGES = (['en', 'yo', 'ig', 'ha', 'pcm', 'fr'] as const).map(code => (
 const CURRENCIES = ['NGN ₦', 'USD $', 'GBP £', 'EUR €', 'GHS ₵', 'KES KSh'].map(currency => ({ value: currency, label: currency }))
 
 function PickerSheet<T extends string>({
-  title, closeLabel, options, value, onSelect, onClose, dark,
+  id, title, closeLabel, options, value, onSelect, onClose, dark,
 }: {
-  title: string; closeLabel: string; options: readonly { label: string; value: T }[]; value: T; onSelect: (v: T) => void; onClose: () => void; dark: boolean
+  id: string; title: string; closeLabel: string; options: readonly { label: string; value: T }[]; value: T; onSelect: (v: T) => void; onClose: () => void; dark: boolean
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const surface = dark ? '#1C1C1C' : '#fff'
   const ink = dark ? '#F0F0F0' : '#1A1A1A'
   const border = dark ? '#2A2A2A' : '#F0F0F0'
 
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    dialog.showModal()
+    dialog.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus()
+    return () => dialog.close()
+  }, [])
+
+  function trapTab(event: KeyboardEvent<HTMLDialogElement>) {
+    if (event.key !== 'Tab') return
+    const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+    const first = buttons[0]
+    const last = buttons[buttons.length - 1]
+    if (!first || !last) return
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
+
   return (
-    <>
-      <button aria-label={closeLabel} onClick={onClose} className="fixed inset-0 z-[100] bg-black/40" />
-      <div role="dialog" aria-modal="true" aria-label={title} className="fixed bottom-0 left-1/2 z-[110] w-full max-w-[430px] -translate-x-1/2 max-h-[85dvh] overflow-y-auto rounded-t-[28px] pb-10 md:bottom-1/2 md:max-w-[560px] md:translate-y-1/2 md:rounded-[28px]"
-        style={{ background: surface, boxShadow: '0 -8px 40px rgba(0,0,0,.2)' }}>
-        <div className="flex justify-center pt-3 pb-2">
-          <div className="h-1 w-10 rounded-full" style={{ background: border }} />
-        </div>
-        <h2 className="px-5 pb-4 text-[18px] font-black" style={{ color: ink }}>{title}</h2>
-        <div className="flex flex-col" style={{ borderTop: `1px solid ${border}` }}>
-          {options.map(opt => (
-            <button type="button" key={opt.value} aria-pressed={value === opt.value} onClick={() => { onSelect(opt.value); onClose() }}
-              className="flex items-center justify-between px-5 py-4 text-left"
-              style={{ borderBottom: `1px solid ${border}`, background: 'none', border: 'none', borderBottomWidth: 1, borderBottomStyle: 'solid', borderBottomColor: border }}>
-              <span className="text-[15px] font-semibold" style={{ color: ink }}>{opt.label}</span>
-              {value === opt.value && <span className="text-[18px]" style={{ color: RED }}>✓</span>}
-            </button>
-          ))}
-        </div>
+    <dialog
+      ref={dialogRef}
+      id={id}
+      aria-labelledby={`${id}-title`}
+      onCancel={event => { event.preventDefault(); onClose() }}
+      onKeyDown={trapTab}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return
+        const rect = event.currentTarget.getBoundingClientRect()
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose()
+      }}
+      className="fixed right-auto top-auto bottom-0 left-1/2 m-0 max-h-[85dvh] w-full max-w-[430px] -translate-x-1/2 overflow-y-auto rounded-t-[28px] pb-10 backdrop:bg-black/40 md:bottom-1/2 md:max-w-[560px] md:translate-y-1/2 md:rounded-[28px]"
+      style={{ background: surface, color: ink, boxShadow: '0 -8px 40px rgba(0,0,0,.2)' }}
+    >
+      <div className="flex justify-center pt-3 pb-2" aria-hidden="true">
+        <div className="h-1 w-10 rounded-full" style={{ background: border }} />
       </div>
-    </>
+      <div className="flex items-center justify-between gap-3 px-5 pb-3">
+        <h2 id={`${id}-title`} className="m-0 text-[18px] font-black">{title}</h2>
+        <button type="button" aria-label={closeLabel} onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-xl" style={{ color: ink, background: border }}>
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+      <div className="flex flex-col" style={{ borderTop: `1px solid ${border}` }}>
+        {options.map(opt => (
+          <button type="button" key={opt.value} aria-pressed={value === opt.value} onClick={() => { onSelect(opt.value); onClose() }}
+            className="flex items-center justify-between px-5 py-4 text-left focus-visible:-outline-offset-2"
+            style={{ background: 'none', border: 'none', borderBottom: `1px solid ${border}` }}>
+            <span className="text-[15px] font-semibold">{opt.label}</span>
+            {value === opt.value && <span aria-hidden="true" className="text-[18px]" style={{ color: RED }}>✓</span>}
+          </button>
+        ))}
+      </div>
+    </dialog>
   )
 }
 
@@ -56,6 +94,16 @@ export default function SettingsScreen({ navigate,onPersonalInformation,onSecuri
   const { code, choose, tr } = useCustomerLanguage()
   const [currency, setCurrency] = useState('NGN ₦')
   const [picker, setPicker] = useState<'language' | 'currency' | null>(null)
+  const pickerId = useId()
+  const languageTrigger = useRef<HTMLButtonElement>(null)
+  const currencyTrigger = useRef<HTMLButtonElement>(null)
+
+  function closePicker() {
+    const trigger = picker === 'language' ? languageTrigger : currencyTrigger
+    setPicker(null)
+    // The trigger can rerender with new copy after a language change.
+    requestAnimationFrame(() => trigger.current?.focus())
+  }
 
   const surface  = dark ? '#1C1C1C' : '#FFFFFF'
   const bg       = dark ? '#0F0F0F' : '#F8F8F8'
@@ -85,8 +133,8 @@ export default function SettingsScreen({ navigate,onPersonalInformation,onSecuri
     </div>
   )
 
-  const ArrowRow = ({ icon, label, value, onPress }: { icon: IconName; label: string; value?: string; onPress?: () => void }) => (
-    <button onClick={onPress} className="w-full text-left" style={{ background: 'none', border: 'none', padding: 0 }}>
+  const ArrowRow = ({ icon, label, value, onPress, triggerRef, dialogId, expanded }: { icon: IconName; label: string; value?: string; onPress?: () => void; triggerRef?: Ref<HTMLButtonElement>; dialogId?: string; expanded?: boolean }) => (
+    <button type="button" ref={triggerRef} aria-haspopup={dialogId ? 'dialog' : undefined} aria-controls={expanded ? dialogId : undefined} aria-expanded={expanded} onClick={onPress} className="w-full text-left" style={{ background: 'none', border: 'none', padding: 0 }}>
       <Row icon={icon} label={label} right={
         <div className="flex items-center gap-2">
           {value && <span className="text-[13px] font-semibold" style={{ color: muted }}>{value}</span>}
@@ -141,8 +189,8 @@ export default function SettingsScreen({ navigate,onPersonalInformation,onSecuri
         <section>
           <SectionLabel text={tr('Preferences')} />
           <div className="rounded-[18px] overflow-hidden border" style={{ background: surface, borderColor: border }}>
-            <ArrowRow icon="globe" label={tr('Language')} value={customerLanguages[code]} onPress={() => setPicker('language')} />
-            <ArrowRow icon="wallet" label={tr('Currency')} value={currency} onPress={() => setPicker('currency')} />
+            <ArrowRow icon="globe" label={tr('Language')} value={customerLanguages[code]} triggerRef={languageTrigger} dialogId={pickerId} expanded={picker === 'language'} onPress={() => setPicker('language')} />
+            <ArrowRow icon="wallet" label={tr('Currency')} value={currency} triggerRef={currencyTrigger} dialogId={pickerId} expanded={picker === 'currency'} onPress={() => setPicker('currency')} />
             <div style={{ borderBottom: 'none' }}>
               <Row icon="moon" label={tr('Theme')} right={
                 <div className="flex flex-wrap justify-end rounded-[10px] p-[3px] gap-[2px]" style={{ background: dark ? '#2A2A2A' : '#EDEDED' }}>
@@ -180,12 +228,12 @@ export default function SettingsScreen({ navigate,onPersonalInformation,onSecuri
       </div>
 
       {picker === 'language' && (
-        <PickerSheet<CustomerLanguage> title={tr('Language')} closeLabel={tr('Close')} options={LANGUAGES} value={code}
-          onSelect={choose} onClose={() => setPicker(null)} dark={dark} />
+        <PickerSheet<CustomerLanguage> id={pickerId} title={tr('Language')} closeLabel={tr('Close')} options={LANGUAGES} value={code}
+          onSelect={choose} onClose={closePicker} dark={dark} />
       )}
       {picker === 'currency' && (
-        <PickerSheet title={tr('Currency')} closeLabel={tr('Close')} options={CURRENCIES} value={currency}
-          onSelect={setCurrency} onClose={() => setPicker(null)} dark={dark} />
+        <PickerSheet id={pickerId} title={tr('Currency')} closeLabel={tr('Close')} options={CURRENCIES} value={currency}
+          onSelect={setCurrency} onClose={closePicker} dark={dark} />
       )}
 
       <BottomNav active="profile" navigate={navigate} />

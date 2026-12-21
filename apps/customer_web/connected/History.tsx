@@ -1,5 +1,6 @@
 'use client';
 import {CustomerAction as Action,CustomerMore as More} from './CustomerUI';
+import { quantityLabel } from "../webapp/locales/transactionQuantity";
 import { useCustomerLanguage } from "../webapp/store/customerLanguage";
 import {CustomerState as State} from './LoadingFallback';
 import {beforeCutoff,canChangeBooking} from './booking-window';
@@ -25,7 +26,7 @@ export default function History({navigate,payment,review}:{navigate:NavigateFn;p
   return ()=>{clearInterval(timer);window.removeEventListener('focus',tick);};
  },[]);
  const items:HistoryCard[]=[
-  ...(reservations.data?.items??[]).filter(row=>!holds.data?.items.some(hold=>hold.reservationId===row.id)).map(row=>({id:row.id,name:tr("Reservation")+" · "+tr("{count} guests",{count:row.guests}),venue:tr("Branch {id}",{id:row.branchId}),date:tr("Created {date}",{date:new Date(row.createdAt).toLocaleString(locale,{timeZone:"Africa/Lagos"})}),price:tr("See reservation record"),status:row.status,type:'reservation',group:row.status==='missed_order'?'Missed' as const:row.status==='completed'?'Completed' as const:row.status==='cancelled'?'Cancelled' as const:'Upcoming' as const,reference:row.id,qrToken:row.status==='confirmed'?'fajify:reservation:'+row.id:undefined,actions:<>{row.status==='confirmed'&&<small>{tr("Check in from 30 minutes before your visit until the booking ends.")}</small>}{row.status==='confirmed'&&<Action label="Cancel reservation" run={()=>platform(`customer/reservations/${row.id}/cancellation`,{})} onSuccess={reservations.reload}/ >}{row.status==='completed'&&review(`reservations/${row.id}`)}</>})),
+  ...(reservations.data?.items??[]).filter(row=>!holds.data?.items.some(hold=>hold.reservationId===row.id)).map(row=>({id:row.id,name:tr("Reservation")+" · "+quantityLabel(tr,row.guests,"guest"),venue:tr("Branch {id}",{id:row.branchId}),date:tr("Created {date}",{date:new Date(row.createdAt).toLocaleString(locale,{timeZone:"Africa/Lagos"})}),price:tr("See reservation record"),status:row.status,type:'reservation',group:row.status==='missed_order'?'Missed' as const:row.status==='completed'?'Completed' as const:row.status==='cancelled'?'Cancelled' as const:'Upcoming' as const,reference:row.id,qrToken:row.status==='confirmed'?'fajify:reservation:'+row.id:undefined,actions:<>{row.status==='confirmed'&&<small>{tr("Check in from 30 minutes before your visit until the booking ends.")}</small>}{row.status==='confirmed'&&<Action label="Cancel reservation" run={()=>platform(`customer/reservations/${row.id}/cancellation`,{})} onSuccess={reservations.reload}/ >}{row.status==='completed'&&review(`reservations/${row.id}`)}</>})),
   ...(orders.data?.items??[]).map((row):HistoryCard=>{
    const latest={...row,status:terminalOrders[row.id]??row.status};
    const date=new Date(row.createdAt).toLocaleString(locale,{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Lagos'})+' (Lagos)';
@@ -43,7 +44,7 @@ export default function History({navigate,payment,review}:{navigate:NavigateFn;p
    const date=row.startsAt?new Date(row.startsAt).toLocaleDateString(locale,{timeZone:'Africa/Lagos',dateStyle:'medium'})+
     ' · '+time(row.startsAt)+(row.endsAt?' – '+time(row.endsAt):'')+' (Lagos)':new Date(row.createdAt).toLocaleString(locale,{timeZone:'Africa/Lagos'});
    return {
-    id:row.id,name:(row.offeringName??(row.kind==='ticket'?tr("Event ticket"):tr("Reservation")))+' · '+tr(row.kind==='ticket'?'{count} tickets':'{count} guests',{count:row.quantity}),
+    id:row.id,name:(row.offeringName??(row.kind==='ticket'?tr("Event ticket"):tr("Reservation")))+' · '+quantityLabel(tr,row.quantity,row.kind==='ticket'?'ticket':'guest'),
     venue:row.branchName??tr("Branch {id}",{id:row.branchId}),date,price:row.amountMinor?money(row.amountMinor,row.currency):tr("View payment status"),
     status,type:row.reservationId?'reservation':'hold',
     group:cancelled?"Cancelled":missed?"Missed":status==="completed"?"Completed":"Upcoming",reference:row.reservationId??row.id,

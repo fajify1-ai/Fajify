@@ -1,7 +1,7 @@
 "use client";
 import {transactionStatus} from '../webapp/locales/transactionStatus';
 import {CustomerState as State} from './LoadingFallback';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { money, platform, requestKey, useResource, usePages } from '@faji/web-ui/client';
 import {CustomerAction as Action,CustomerComingSoon as ComingSoon,CustomerMore as More} from './CustomerUI';
 import {useCustomerLanguage} from '../webapp/store/customerLanguage';
@@ -37,8 +37,46 @@ import { QRCodeSVG } from 'qrcode.react';
 import { SignOut } from '@faji/web-auth/form';
 
 type View={name:string;id?:string};
-export default function CustomerApp({initial='landing'}:{initial?:string}) {
+function ConnectedPlanWizard({navigate,onBook}:{navigate:(screen:Screen)=>void;onBook:(id:string)=>void}) {
  const {tr,locale}=useCustomerLanguage();
+ // Scoped to this wizard visit so exiting and starting over creates a new plan.
+ const pending=useRef<{key:string;id:string}|null>(null);
+ async function recommend(answers:PlanningAnswers){
+  const window=planningWindow(answers.date,answers.time);
+  if(!window)throw Error(tr('That time has passed in Lagos. Choose a later time.'));
+  const ceilings:Record<string,number>={'Under ₦20k':20000,'₦20k – ₦50k':50000,'₦50k – ₦100k':100000,'₦100k – ₦200k':200000};
+  const budget=ceilings[answers.budget]??0;
+  // Resolve relative dates on each submission, but don't compare startsAfter:
+  // it moves with the clock when the chosen period is already underway.
+  const key=JSON.stringify([
+   answers.occasion,answers.guests,answers.location,budget,answers.date,answers.time,
+   window.startsBefore,[...answers.vibes].sort(),
+  ]);
+  let savedId=pending.current?.key===key?pending.current.id:undefined;
+  if(!savedId){
+   pending.current=null;
+   const saved=await platform<Schema<'CustomerSavedPlanView'>>('plans',{
+    occasion:answers.occasion,guests:Math.min(50,answers.guests),...(answers.location?{location:answers.location}:{}),budgetMinor:String(budget*100),
+    currency:'NGN',...window,categories:['service','package','event'],attributes:answers.vibes
+   });
+   savedId=saved.id;
+   // Save succeeded independently of the recommendations request. Keep its
+   // ID through a suggestions failure instead of creating a second draft.
+   pending.current={key,id:savedId};
+  }
+  const results=await platform<Schema<'CustomerPlanRecommendationPage'>>(`plans/${encodeURIComponent(savedId)}/recommendations`);
+  const cards=results.items.map((item,index)=>({
+   id:item.id,matchKey:item.availabilityId,name:item.name,location:answers.location||'Lagos',
+   desc:tr('{date} Lagos time',{date:new Intl.DateTimeFormat(locale,{timeZone:'Africa/Lagos',dateStyle:'medium',timeStyle:'short'}).format(new Date(item.startsAt))}),
+   people:tr('{count} guests',{count:answers.guests}),price:money(item.totalMinor,item.currency),image:'',tag:index===0?'Best Match':'More'
+  }));
+  pending.current=null;
+  return cards;
+ }
+ return <PlanForMeScreen navigate={navigate} recommend={recommend} onBook={onBook}/>;
+}
+export default function CustomerApp({initial='landing'}:{initial?:string}) {
+ const {tr}=useCustomerLanguage();
  const [view,setView]=useState<View>(()=>{const parts=window.location.hash.slice(1).split('/');return {name:parts[0]||initial,id:parts[1]};});
  useEffect(()=>{const restore=()=>{const [name,id]=window.location.hash.slice(1).split('/');setView({name:name||initial,id});};window.addEventListener('hashchange',restore);restore();return()=>window.removeEventListener('hashchange',restore);},[initial]);
  const [query,setQuery]=useState(''),[category,setCategory]=useState('All'),[searchFilters,setSearchFilters]=useState<Record<string,string>>({}),[planFilters,setPlanFilters]=useState<Record<string,string>>({}),[activePlanBudget,setActivePlanBudget]=useState('All Plans');
@@ -71,27 +109,11 @@ export default function CustomerApp({initial='landing'}:{initial?:string}) {
   if(screen.name==='deliveryCart'){go('cart');return;}
   if('id' in screen)go(screen.name,screen.id);else if('venueId' in screen)go(screen.name,screen.venueId);else go(screen.name);
  };
- async function recommend(answers:PlanningAnswers){
-  const window=planningWindow(answers.date,answers.time);
-  if(!window)throw Error(tr('That time has passed in Lagos. Choose a later time.'));
-  const ceilings:Record<string,number>={'Under ₦20k':20000,'₦20k – ₦50k':50000,'₦50k – ₦100k':100000,'₦100k – ₦200k':200000};
-  const budget=ceilings[answers.budget]??0;
-  const saved=await platform<Schema<'CustomerSavedPlanView'>>('plans',{
-   occasion:answers.occasion,guests:Math.min(50,answers.guests),...(answers.location?{location:answers.location}:{}),budgetMinor:String(budget*100),
-   currency:'NGN',...window,categories:['service','package','event'],attributes:answers.vibes
-  });
-  const results=await platform<Schema<'CustomerPlanRecommendationPage'>>(`plans/${saved.id}/recommendations`);
-  return results.items.map((item,index)=>({
-   id:item.id,matchKey:item.availabilityId,name:item.name,location:answers.location||'Lagos',
-   desc:tr('{date} Lagos time',{date:new Intl.DateTimeFormat(locale,{timeZone:'Africa/Lagos',dateStyle:'medium',timeStyle:'short'}).format(new Date(item.startsAt))}),
-   people:tr('{count} guests',{count:answers.guests}),price:money(item.totalMinor,item.currency),image:'',tag:index===0?'Best Match':'More'
-  }));
- }
  const liveVenues=(venues.data?.items??[]).map(venue=>({id:venue.id,name:venue.name,address:venue.address,latitude:venue.latitude,longitude:venue.longitude,distanceKm:venue.distanceKm,cat:'Experience',location:venue.city||venue.address||tr('Location not published'),tag:venue.businessName,rating:Number(venue.rating),reviewCount:venue.reviewCount,summary:venue.summary,price:tr('View prices'),open:false,...discoveryVenueCover(venue)}));
  return <div className="connected customer-shell">
  {view.name==='landing'?<LandingScreen live venues={liveVenues} onExplore={()=>go('home')} onSearch={value=>{setQuery(value);go('home');}} onGetStarted={()=>location.assign('/register')} onSignIn={()=>location.assign('/login')} onBusiness={()=>location.assign('/business')} onRide={()=>go('comingSoon')} onVenue={id=>go('restaurant',id)} onPlan={()=>go('planForMe')}/>:null}
  {view.name==='home'?<><HomeScreen live initialSearch={query} initialCategory={category} venues={liveVenues} profileName={profile.data?.displayName} profileError={profile.error} loading={venues.loading} error={venues.error} onRetry={venues.reload} searchFilters={searchFilters} onFilters={setSearchFilters} categoryOptions={[{id:'All',name:'All'},...(categories.data?.items??[])]} onQuery={(value,category)=>{setQuery(value);setCategory(category);}} navigate={navigate} pagination={<More resource={venues}/>}/></>:null}
- {view.name==='planForMe'?<PlanForMeScreen navigate={navigate} recommend={recommend} onBook={id=>go('offering',id)}/>:null}
+ {view.name==='planForMe'?<ConnectedPlanWizard navigate={navigate} onBook={id=>go('offering',id)}/>:null}
  {view.name==='browsePlans'?<BrowsePlansScreen
   navigate={navigate}
   onBook={id=>go('offering',id)}
@@ -137,7 +159,7 @@ export default function CustomerApp({initial='landing'}:{initial?:string}) {
  {view.name==='wishlist'?<Wishlist navigate={navigate} open={id=>go('offering',id)}/>:null}
  {view.name==='notifications'?<Notifications navigate={navigate}/>:null}
  {view.name==='settings'?<SettingsScreen navigate={navigate} onPersonalInformation={()=>go('profile')} onSecurity={()=>location.assign('/account-security')}/>:null}
- {view.name==='help'?<HelpScreen navigate={navigate}/>:null}
+ {view.name==='help'?<HelpScreen navigate={navigate} onSendSupport={async input=>{await platform('customer/support',input)}}/>:null}
  {view.name==='comingSoon'?<ComingSoon onBack={()=>go('home')}/>:null}
  </div>;
 }

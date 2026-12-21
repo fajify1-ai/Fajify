@@ -1,3 +1,4 @@
+import { quantityLabel } from "../locales/transactionQuantity";
 import { useCustomerLanguage } from "../store/customerLanguage";
 import { useState, useRef, useEffect, type ReactNode } from 'react'
 import type { NavigateFn } from '../App'
@@ -1079,7 +1080,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
         type="booking"
         title={v.name}
         subtitle={v.location}
-        detail1={`${guests} Guest${guests > 1 ? 's' : ''} · ${v.location}`}
+        detail1={quantityLabel(tr,guests,'guest')+' · '+v.location}
         detail2={`${displayDate} · ${displayTime}`}
         reference={bookingReference}
         qrValue={`FAJI:BOOKING:${venueId}:${displayDate}:${displayTime}:${guests}guests`}

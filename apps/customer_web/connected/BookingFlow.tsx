@@ -1,6 +1,7 @@
 'use client';
 import {CustomerMore as More} from './CustomerUI';
 import {transactionStatus} from "../webapp/locales/transactionStatus";
+import { quantityLabel } from "../webapp/locales/transactionQuantity";
 import { useCustomerLanguage } from "../webapp/store/customerLanguage";
 import {CustomerState as State} from './LoadingFallback';
 import {useState,useEffect} from 'react';
@@ -71,7 +72,7 @@ export default function BookingFlow({id,mode,navigate,open}:{id:string;mode:'res
   venue:{
    name:detail.name,location:detail.branchName,image:detail.media[0]?.url??'',date,time,
    inclusions:detail.package?detail.package.components.map(component=>({icon:'✓',label:`${component.quantity} × ${component.name}`})):[{icon:'✓',label:detail.name}],
-   guests:tr(isEvent ? "{count} tickets" : "{count} guests",{count:guests}),basePrice:safeTotal/100,discount:0,
+   guests:quantityLabel(tr,guests,isEvent?"ticket":"guest"),basePrice:safeTotal/100,discount:0,
   },
   guests,
   canEdit:!hold&&!reservation&&!busy,

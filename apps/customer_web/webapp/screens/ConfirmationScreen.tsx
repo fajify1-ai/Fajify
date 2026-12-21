@@ -1,3 +1,4 @@
+import { quantityLabel } from "../locales/transactionQuantity";
 import { useCustomerLanguage } from "../store/customerLanguage";
 import { useState } from 'react'
 import type { NavigateFn } from '../App'
@@ -86,8 +87,8 @@ export default function ConfirmationScreen({ details, navigate }: Props) {
                 <span className="text-[14px] font-bold" style={{ color: ink }}>{dateStr} · {time}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[14px]" style={{ color: muted }}>{tr("Guest")}</span>
-                <span className="text-[14px] font-bold" style={{ color: ink }}>{guests} {tr("Guest")}</span>
+                <span className="text-[14px]" style={{ color: muted }}>{tr("Guests")}</span>
+                <span className="text-[14px] font-bold" style={{ color: ink }}>{/^\d+$/.test(guests) ? quantityLabel(tr,Number(guests),"guest") : guests}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[14px]" style={{ color: muted }}>{tr("Seating")}</span>

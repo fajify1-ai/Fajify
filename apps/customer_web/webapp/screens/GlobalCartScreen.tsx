@@ -1,3 +1,4 @@
+import { cartQuantityLabel } from "../locales/transactionQuantity";
 import { useCustomerLanguage } from "../store/customerLanguage";
 import { addBooking } from '../store/bookings'
 import { useState, type ReactNode } from 'react'
@@ -61,7 +62,7 @@ export default function GlobalCartScreen({ navigate, connected }: Props) {
         <div className="flex-1 text-center">
           <h1 className="text-[18px] font-black" style={{ color: ink }}>{tr("My Cart")}</h1>
           {cart.totalQty > 0 && (
-            <p className="text-[12px]" style={{ color: muted }}>{tr("{items} items from {places} places",{items:cart.totalQty,places:Object.keys(groups).length})}</p>
+            <p className="text-[12px]" style={{ color: muted }}>{cartQuantityLabel(tr,cart.totalQty,Object.keys(groups).length)}</p>
           )}
         </div>
         <div className="w-10" />
