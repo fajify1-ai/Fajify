@@ -1,5 +1,6 @@
 import {applyDecorators,type Type} from '@nestjs/common';
 import {ApiExtraModels,ApiOkResponse,ApiProperty,getSchemaPath} from '@nestjs/swagger';
+import {RECEIPT_PAYMENT_MODES,type ReceiptPaymentMode} from './receipt';
 export class WebDraftData {
  @ApiProperty({type:Number}) step!:number;
  @ApiProperty({type:String}) businessName!:string;
@@ -47,6 +48,7 @@ export class WebReceipt {
  @ApiProperty({type:String}) filename!:string;
  @ApiProperty({type:String}) contentType!:string;
  @ApiProperty({type:String}) content!:string;
+ @ApiProperty({enum:[...RECEIPT_PAYMENT_MODES],required:false}) payment_mode?:ReceiptPaymentMode;
 }
 export class WebCartQuote {
  @ApiProperty({type:Boolean}) merchant_delivery!:boolean;

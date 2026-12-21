@@ -13,7 +13,7 @@ export async function optionalIdentity(){
  if(!cookie)return null;
  try{const response=await identityResponse(cookie);return response.ok?await response.json() as ServerIdentity:null;}catch{return null;}
 }
-export async function requireIdentity(loginPath:'/login'|'/login?returnTo=%2Fride'|'/business/login'='/login',accountType:'customer'|'business'|'admin'='customer',otherExperience='/access-denied'){
+export async function requireIdentity(loginPath:'/login'|'/login?returnTo=%2Fride'|`/login?returnTo=%2Freceipts%2F${string}`|'/business/login'='/login',accountType:'customer'|'business'|'admin'='customer',otherExperience='/access-denied'){
  const incoming=await headers();
  const cookie=authCookies(incoming.get('cookie')??'');
  if(!cookie)redirect(loginPath);

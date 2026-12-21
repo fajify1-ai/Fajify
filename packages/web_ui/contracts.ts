@@ -4637,6 +4637,8 @@ export interface components {
             filename: string;
             contentType: string;
             content: string;
+            /** @enum {string} */
+            payment_mode?: "simulated" | "test" | "live";
         };
         WebPackageAddon: {
             catalogueId: string;

@@ -4,7 +4,7 @@ import {SocialOptions} from './social';
 import {useState,useEffect,type FormEvent} from 'react';
 import {authClient,authPost} from './client';
 import {passwordsMatch} from './password';
-export function AuthForm({mode,initialSecondFactor=false,returnTo='/dashboard',audience,translate=(message)=>message}:{mode:'login'|'register'|'recover'|'reset'|'phone'|'phone-reset';initialSecondFactor?:boolean;returnTo?:'/ride'|'/dashboard'|'/customer'|'/customer#home'|`/customer#inviteFriends/${string}`|'/business/dashboard'|'/business/dashboard#onboarding';audience?:'customer'|'business';translate?:(message:string)=>string}){
+export function AuthForm({mode,initialSecondFactor=false,returnTo='/dashboard',audience,translate=(message)=>message}:{mode:'login'|'register'|'recover'|'reset'|'phone'|'phone-reset';initialSecondFactor?:boolean;returnTo?:'/ride'|'/dashboard'|'/customer'|'/customer#home'|`/customer#inviteFriends/${string}`|`/receipts/${string}`|'/business/dashboard'|'/business/dashboard#onboarding';audience?:'customer'|'business';translate?:(message:string)=>string}){
  const [resetToken,setResetToken]=useState('');
  const [termsAccepted,setTermsAccepted]=useState(false);
  const [email,setEmail]=useState('');

@@ -14810,6 +14810,14 @@
           },
           "content": {
             "type": "string"
+          },
+          "payment_mode": {
+            "type": "string",
+            "enum": [
+              "simulated",
+              "test",
+              "live"
+            ]
           }
         },
         "required": [

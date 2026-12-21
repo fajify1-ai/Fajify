@@ -22,6 +22,7 @@ import {SimulatedCheckoutProvider} from '../src/payments/checkout-provider';
 import {M5CustomerController} from '../src/payments/m5-lifecycle.controller';
 import {ManagementService} from '../src/business/management.service';
 import {MarketplaceService} from '../src/customer/marketplace.service';
+import {WebCompletionService} from '../src/web-completion/service';
 
 const migrationUrl=process.env.FAJI_DATABASE_URL;
 const runtimeUrl=process.env.FAJI_RUNTIME_DATABASE_URL;
@@ -123,6 +124,14 @@ test('simulated payment outcomes persist atomically, are terminal/idempotent, an
  assert.deepEqual(successHistory,[{event_type:'simulated_success',source:'simulation'}]);
  assert.equal((await reads.customerPayment(customer,succeeded.id)).events.at(-1)?.type,'simulated_success');
  await assert.rejects(()=>reads.customerPayment(other,succeeded.id),{status:404});
+ const receipts=new WebCompletionService(runtime,new AccessService(runtime));
+ const simulatedReceipt=await receipts.receipt(customer,succeeded.id);
+ assert.equal(simulatedReceipt.payment_mode,'simulated');
+ assert.match(simulatedReceipt.content,/no money was moved/);
+ await assert.rejects(()=>receipts.receipt(other,succeeded.id),{status:404});
+ for(const id of [pending.id,failed.id,cancelled.id]){
+  await assert.rejects(()=>receipts.receipt(customer,id),{status:404});
+ }
  const unique=(await admin.query('SELECT count(DISTINCT provider_reference)::int AS references FROM payment_intents WHERE id=ANY($1::uuid[])',[[succeeded.id,failed.id,cancelled.id,pending.id]])).rows[0];
  assert.equal(unique.references,4);
  assert.equal((await runtime.query('SELECT count(*)::int AS n FROM finance_operation_events WHERE resource_type=$1 AND resource_id=ANY($2::text[])',['payment',[succeeded.id,failed.id,cancelled.id]])).rows[0].n,4);

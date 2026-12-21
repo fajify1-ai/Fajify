@@ -7,6 +7,7 @@ import type {PageQuery} from '../customer/customer.dto';
 import type {DraftInput,UploadInput,CartInput,HostedEventInput,PromotionInput,MerchantSupportInput} from './dto';
 import {optionalCoordinates} from '../location/coordinates';
 import {merchantInbox} from './merchant-inbox';
+import {formatCapturedReceipt,type CapturedReceiptRow} from './receipt';
 import {correctionDraft,type ApplicationSnapshot} from './onboarding';
 const hash=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
 @Injectable()
@@ -181,7 +182,13 @@ export class WebCompletionService {
   await client.query('INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,$2,$3)',[actor,'account_kyc_'+decision,subject]);
   return result.rows[0];
  }
- async receipt(subject:string,id:string){const row=(await this.pool.query(`SELECT p.id,p.amount_minor::text,p.currency,p.verified_at,r.evidence_source FROM payment_intents p JOIN payment_receipts r ON r.intent_id=p.id JOIN ledger_entries l ON l.intent_id=p.id WHERE p.id=$1 AND p.customer_subject=$2 AND p.status='succeeded' AND l.amount_minor=p.amount_minor AND l.currency=p.currency`,[id,subject])).rows[0];if(!row)throw new NotFoundException('Payment receipt not found');const {evidence_source,...receipt}=row;const simulated=evidence_source==='simulation';return {...receipt,filename:`fajify-receipt-${receipt.id}.txt`,contentType:'text/plain',content:`FAJIFY PAYMENT RECEIPT\nPayment ${receipt.id}\nAmount (minor units): ${receipt.amount_minor} ${receipt.currency}\n${simulated?'Simulated at':'Verified at'}: ${new Date(receipt.verified_at).toISOString()}\n${simulated?'This receipt records a simulated payment outcome; no money was moved.':'This receipt records a verified payment, not settlement or delivery.'}\n`};}
+ async receipt(subject:string,id:string){
+  const row=(await this.pool.query<CapturedReceiptRow>(`SELECT p.id,p.amount_minor::text,p.currency,p.verified_at,r.evidence_source,p.environment
+   FROM payment_intents p JOIN payment_receipts r ON r.intent_id=p.id JOIN ledger_entries l ON l.intent_id=p.id
+   WHERE p.id=$1 AND p.customer_subject=$2 AND p.status='succeeded' AND l.amount_minor=p.amount_minor AND l.currency=p.currency`,[id,subject])).rows[0];
+  if(!row)throw new NotFoundException('Payment receipt not found');
+  return formatCapturedReceipt(row);
+ }
  async cart(subject:string){const saved=(await this.pool.query('SELECT revision,items FROM web_carts WHERE subject=$1',[subject])).rows[0]??{revision:0,items:[]};const ids=saved.items.map((line:{catalogueId:string})=>line.catalogueId);const items=(await this.pool.query(`SELECT c.id,c.name,c.branch_id,b.merchant_delivery,b.name AS branch_name,a.display_name AS business_name,c.price_minor::text,c.currency,CASE WHEN c.menu_photo IS NOT NULL THEN json_build_array(json_build_object('id',c.id,'url',c.menu_photo,'alt',c.name,'position',0)) ELSE COALESCE((SELECT json_agg(json_build_object('id',p.id,'url',p.url,'alt',p.alt,'position',p.position) ORDER BY p.position) FROM business_public_media p WHERE p.catalogue_id=c.id),'[]'::json) END AS media FROM customer_catalogue c JOIN business_branches b ON b.id=c.branch_id JOIN active_businesses a ON a.id=c.business_id WHERE c.id=ANY($1::uuid[]) AND c.kind='product' AND c.active AND c.published AND b.active AND a.status='approved'`,[ids])).rows;return {...saved,quotes:items,checkoutEnabled:items.length>0};}
  async saveCart(subject:string,input:CartInput){if(new Set(input.items.map(item=>item.catalogueId)).size!==input.items.length)throw new BadRequestException('Duplicate cart item');const result=input.revision===0?await this.pool.query('INSERT INTO web_carts(subject,items) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING revision',[subject,JSON.stringify(input.items)]):await this.pool.query('UPDATE web_carts SET items=$2,revision=revision+1,updated_at=now() WHERE subject=$1 AND revision=$3 RETURNING revision',[subject,JSON.stringify(input.items),input.revision]);if(!result.rows[0])throw new ConflictException('Cart changed');return this.cart(subject);}
  async events(subject:string,page:PageQuery){return this.page('SELECT e.id,e.name,e.description,e.location,e.starts_at,e.ends_at,e.capacity,(e.subject=$1) AS is_owner FROM web_customer_events e WHERE e.subject=$1 OR EXISTS(SELECT 1 FROM web_event_invitations i WHERE i.event_id=e.id AND i.accepted_subject=$1) ORDER BY e.starts_at,e.id',[subject],page);}
