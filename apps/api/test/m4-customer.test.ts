@@ -54,6 +54,35 @@ test('a changed displayed price cannot place an order or emit an event',async()=
  await assert.rejects(()=>service.placeOrder(identity,{branchId:'branch',requestKey:'request-key-002',items:[{catalogueId:'item',quantity:2,expectedPriceMinor:'2500'}]}),ConflictException);
  assert.ok(!queries.some(q=>q.sql.startsWith('INSERT')));assert.equal(queries.at(-1)?.sql,'ROLLBACK');
 });
+test('customer direct and cart order inserts persist the server-priced online payment policy',async()=>{
+ for(const revision of [undefined,1])for(const price of ['0','2500']){
+  const {service,queries}=fixture(sql=>{
+   if(sql.includes('FROM web_carts'))return {rowCount:1,rows:[{items:[{catalogueId:'item',quantity:1}]}]};
+   if(sql.includes('SELECT b.business_id'))return {rowCount:1,rows:[{business_id:'business'}]};
+   if(sql.includes('FROM business_catalogue WHERE branch_id'))return {rowCount:1,rows:[{id:'item',price_minor:price,currency:'NGN'}]};
+   if(sql.startsWith('INSERT INTO business_orders')||sql.startsWith('SELECT id,business_id'))
+    return {rowCount:1,rows:[{id:'order-id'}]};
+  });
+  await service.placeOrder(identity,{branchId:'branch',requestKey:'request-key-004',items:[{catalogueId:'item',quantity:1,expectedPriceMinor:price}]},revision);
+  const write=queries.find(q=>q.sql.startsWith('INSERT INTO business_orders'));
+  assert.ok(write?.sql.includes('online_payment_required'));
+  assert.equal(write.args.at(-1),price!=='0');
+  assert.equal(queries.at(-1)?.sql,'COMMIT');
+ }
+});
+test('pickup-code issuance applies the current payment check inside the locked update',async()=>{
+ const {service,queries}=fixture(sql=>sql.startsWith('SELECT business_id FROM business_orders')?
+  {rowCount:1,rows:[{business_id:'business'}]}:undefined);
+ await assert.rejects(()=>service.pickupCode(identity,'order-id'),NotFoundException);
+ const guard=queries.findIndex(q=>q.args[0]==='finance-business:business');
+ const update=queries.findIndex(q=>q.sql.includes('UPDATE business_orders target'));
+ assert.ok(guard>=0&&update>guard);
+ assert.match(queries[update].sql,/target.customer_subject=\$2/);
+ assert.match(queries[update].sql,/target.status='ready'/);
+ assert.match(queries[update].sql,/coalesce\(latest.intent_id,initial.intent_id\)/);
+ assert.match(queries[update].sql,/payment.status='succeeded' AND terms.resolution='confirmed'/);
+ assert.equal(queries.at(-1)?.sql,'ROLLBACK');
+});
 test('paid service cannot bypass M5 confirmation',async()=>{
  const {service,queries}=fixture(sql=>{
   if(sql.startsWith('SELECT branch_id'))return {rowCount:1,rows:[{branch_id:'branch',catalogue_id:'item'}]};

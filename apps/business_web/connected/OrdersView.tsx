@@ -1,4 +1,5 @@
 'use client';
+import { useBusinessLanguage } from './businessLanguage';
 import WalkIn from './WalkIn';
 import PickupVerifier, { paymentLabel } from './PickupVerifier';
 import { useRef, useState, useEffect } from 'react';
@@ -13,6 +14,7 @@ const filters = [
   ['Completed', ['fulfilled']],
   ['Cancelled', ['cancelled']],
 ] as const;
+const emptyByFilter:Record<string,string>={Active:'No active orders.',New:'No new orders.',Preparing:'No preparing orders.',Ready:'No ready orders.',Completed:'No completed orders.',Cancelled:'No cancelled orders.'};
 const labels: Record<string, string> = {
   placed: 'New',
   accepted: 'Accepted',
@@ -27,6 +29,10 @@ const next: Record<string, [string, string]> = {
   preparing: ['ready', 'Mark Ready'],
   ready: ['fulfilled', 'Complete'],
 };
+/** The server represents required-but-not-started payment as pending; null is an exempt order. */
+export function waitsForOrderPayment(state?: string | null) {
+  return state === 'pending' || state === 'failed' || state === 'cancelled';
+}
 type Order = MerchantRow & {
   walk_in_name?:string|null;
   delivery?:boolean;delivery_address?:string;
@@ -48,23 +54,28 @@ function OrderCard({
   reload: () => void;
   canTransact: boolean;
 }) {
+  const { tr, locale } = useBusinessLanguage();
   const [open, setOpen] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const lock = useRef(false),
     status = order.status ?? '',
     action = canTransact ? next[status] : undefined;
-  const title = order.items?.map((i) => i.name).join(' + ') || 'Order';
+  const paymentBlocked=waitsForOrderPayment(order.payment_state);
+  const terminal=status==='fulfilled'||status==='cancelled';
+  const showPaymentBlock=paymentBlocked&&!terminal;
+  const paymentNoteId='order-payment-'+order.id;
+  const title = order.items?.map((i) => i.name).join(' + ') || tr('Order');
   const minutes = Math.max(0, Math.floor((Date.now()-Date.parse(order.created_at??''))/60000));
   const date = order.created_at
-    ? new Intl.DateTimeFormat('en-NG', {
+    ? new Intl.DateTimeFormat(locale, {
         timeZone: 'Africa/Lagos',
         dateStyle: 'medium',
         timeStyle: 'short',
       }).format(new Date(order.created_at))
-    : 'Time unavailable';
+    : tr('Time unavailable');
   async function update(to: string) {
-    if (lock.current) return;
+    if (lock.current || (paymentBlocked&&to!=='cancelled')) return;
     lock.current = true;
     setBusy(true);
     setError('');
@@ -87,27 +98,28 @@ function OrderCard({
       <div className="order-heading">
         <div>
           <h2>{title}</h2>
-          <p>{order.walk_in_name && order.walk_in_name+' · '}<time dateTime={order.created_at} title={date}>{minutes<1?'Just now':minutes<60?minutes+' min ago':minutes<1440?Math.floor(minutes/60)+' hr ago':date}</time></p>
+          <p>{order.walk_in_name && order.walk_in_name+' · '}<time dateTime={order.created_at} title={date}>{minutes<1?tr("Just now"):minutes<60?tr('{count} min ago',{count:minutes}):minutes<1440?tr('{count} hr ago',{count:Math.floor(minutes/60)}):date}</time></p>
           <small>ORD#{order.id.slice(0,12)}</small>
         </div>
-        <span className="order-status">{labels[status] ?? 'Unknown'}</span>
+        <span className="order-status">{tr(labels[status] ?? 'Unknown')}</span>
       </div>
-      {order.delivery&&<p><strong>Branch delivery</strong> {order.delivery_address}</p>}
-      {['failed','pending','cancelled'].includes(order.payment_state??'')&&<p>{paymentLabel(order)}</p>}
+      {order.delivery&&<p><strong>{tr("Branch delivery")}</strong> {order.delivery_address}</p>}
+      {showPaymentBlock&&<p id={paymentNoteId} className="order-payment-note">{tr(paymentLabel(order))}</p>}
       <div className="order-footer">
         <strong>
           {order.total_minor != null
             ? money(order.total_minor, order.currency).replace(/\.00$/, '')
-            : 'Amount unavailable'}
+            : tr("Amount unavailable")}
         </strong>
         <div className="order-actions">
           <button aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? 'Hide details' : 'View details'}
+            {tr(open ? 'Hide details' : 'View details')}
           </button>
           {action && (
             <button
               className="order-primary"
-              disabled={busy}
+              disabled={busy||paymentBlocked}
+              aria-describedby={showPaymentBlock?paymentNoteId:undefined}
               onClick={() =>
                 status === 'ready' && order.pickup_required
                   ? verify()
@@ -115,50 +127,50 @@ function OrderCard({
               }
             >
               {busy
-                ? 'Updating…'
+                ? tr('Updating…')
                 : status === 'ready' && order.pickup_required
-                  ? order.delivery?'Verify delivery':'Verify pickup'
-                  : action[1]}
+                  ? tr(order.delivery?'Verify delivery':'Verify pickup')
+                  : tr(action[1])}
             </button>
           )}
           {status === 'fulfilled' && (
             <span className="order-completed">
-              {order.pickup_verified_at ? order.delivery?'Delivery verified ✓':'Pickup verified ✓' : 'Completed ✓'}
+              {order.pickup_verified_at ? order.delivery?tr("Delivery verified ✓"):tr("Pickup verified ✓") : tr("Completed ✓")}
             </span>
           )}
         </div>
       </div>
       {open && (
         <div className="order-details">
-          <p>{paymentLabel(order)}</p>
-          <p>Order reference: {order.id}</p>
-          <p>Placed: {date}</p>
+          {!showPaymentBlock&&<p>{tr(paymentLabel(order, terminal))}</p>}
+          <p>{tr('Order reference: {id}',{id:order.id})}</p>
+          <p>{tr('Placed: {date}',{date})}</p>
           {order.items?.length ? (
             <ul>
               {order.items.map((item, i) => (
                 <li key={i}>
                   {item.quantity} × {item.name} ·{' '}
-                  {money(item.unit_price_minor, order.currency)} each
+                  {money(item.unit_price_minor, order.currency)} {tr("each")}
                 </li>
               ))}
             </ul>
           ) : (
-            <p>Item details unavailable.</p>
+            <p>{tr("Item details unavailable.")}</p>
           )}
           {action && (
             <button
               disabled={busy}
               onClick={() => {
-                if (window.confirm('Cancel this order?'))
+                if (window.confirm(tr('Cancel this order?')))
                   void update('cancelled');
               }}
             >
-              Cancel order
+              {tr('Cancel order')}
             </button>
           )}
         </div>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
     </article>
   );
 }
@@ -173,6 +185,7 @@ export default function OrdersView({
   catalogue?: MerchantRow[];
   resource: ReturnType<typeof useResource<Order[]>>;
 }) {
+  const { tr } = useBusinessLanguage();
   const [filter, setFilter] = useState('Active');
   const [verify, setVerify] = useState<string | null>(null);
   const [receipt, setReceipt] = useState('');
@@ -219,11 +232,11 @@ export default function OrdersView({
       )}
       {created && (
         <p role="status" className="order-card">
-          Walk-in order #{created} created
+          {tr('Walk-in order #{id} created',{id:created})}
         </p>
       )}
       {!canTransact && (
-        <p role="status">Order actions require business approval.</p>
+        <p role="status">{tr("Order actions require business approval.")}</p>
       )}
       <button
         className="order-verify"
@@ -248,12 +261,12 @@ export default function OrdersView({
           <rect x="3" y="15" width="6" height="6" />
           <path d="M15 21v-6h6v6" />
         </svg>
-        Scan QR to Verify Order Recipient
+        {tr('Scan QR to Verify Order Recipient')}
       </button>
       <div ref={panel} hidden={verify === null && !receipt}>
         {receipt && (
           <p role="status" className="order-card">
-            Pickup verified · Order #{receipt} completed
+            {tr('Pickup verified · Order #{id} completed',{id:receipt})}
           </p>
         )}
         {verify !== null && canTransact && branch && (
@@ -261,7 +274,7 @@ export default function OrdersView({
             key={verify}
             branch={branch}
             orders={rows.filter(
-              (row) => row.status === 'ready' && row.pickup_required,
+              (row) => row.status === 'ready' && row.pickup_required && !waitsForOrderPayment(row.payment_state),
             )}
             initial={verify}
             close={() => setVerify(null)}
@@ -274,7 +287,7 @@ export default function OrdersView({
         )}
       </div>
       {!branch ? (
-        <p>Select a branch to view orders.</p>
+        <p>{tr("Select a branch to view orders.")}</p>
       ) : (
         <BusinessState
           loading={resource.loading || (!resource.data && !resource.error)}
@@ -284,7 +297,7 @@ export default function OrdersView({
           <div
             className="order-filters"
             role="group"
-            aria-label="Filter orders"
+            aria-label={tr("Filter orders")}
           >
             {filters.map(([name, states]) => (
               <button
@@ -292,7 +305,7 @@ export default function OrdersView({
                 aria-pressed={filter === name}
                 onClick={event => {setFilter(name);event.currentTarget.scrollIntoView({block:'nearest',inline:'nearest'});}}
               >
-                {name} {rows.filter((row) => matches(row, states)).length}
+                {tr(name)} {rows.filter((row) => matches(row, states)).length}
               </button>
             ))}
           </div>
@@ -310,7 +323,7 @@ export default function OrdersView({
             />
           ))}
           {!visible.length && (
-            <p className="order-empty">No {filter.toLowerCase()} orders.</p>
+            <p className="order-empty">{tr(emptyByFilter[filter]??'No active orders.')}</p>
           )}
         </BusinessState>
       )}

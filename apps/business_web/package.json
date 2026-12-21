@@ -36,6 +36,7 @@
     "tsx": "^4.19.0"
   },
   "exports": {
+    "./connected/businessLanguage": "./connected/businessLanguage.ts",
     "./connected/client": "./connected/Client.tsx",
     "./webapp/*": "./webapp/*.tsx",
     "./styles.css": "./webapp/styles.css",

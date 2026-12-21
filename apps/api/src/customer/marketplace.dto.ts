@@ -55,6 +55,10 @@ export class PublicMediaView {
  @ApiProperty({type:String}) alt!:string;
  @ApiProperty({type:Number}) position!:number;
 }
+export class VenueCoverView {
+ @ApiProperty({type:String,description:'A same-origin discovery route or an approved public HTTPS photo URL.'}) url!:string;
+ @ApiProperty({type:String,description:'Empty when the adjacent venue name is sufficient.'}) alt!:string;
+}
 export class VenueView {
  @ApiProperty({type:String}) id!:string;
  @ApiProperty({type:String}) businessId!:string;
@@ -70,6 +74,7 @@ export class VenueView {
  @ApiProperty({type:Number,nullable:true}) distanceKm!:number|null;
  @ApiProperty({type:String,description:'Average of visible verified reviews, decimal string.'}) rating!:string;
  @ApiProperty({type:Number}) reviewCount!:number;
+ @ApiPropertyOptional({type:()=>VenueCoverView,nullable:true}) cover?:VenueCoverView|null;
 }
 export class VenuePage {
  @ApiProperty({type:()=>[VenueView]}) items!:VenueView[];

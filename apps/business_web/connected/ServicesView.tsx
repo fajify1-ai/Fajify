@@ -1,4 +1,5 @@
 'use client';
+import { useBusinessLanguage } from './businessLanguage';
 import { useState, type CSSProperties } from 'react';
 import { platform } from '@faji/web-ui/client';
 import { useScoped } from './workspace';
@@ -106,6 +107,7 @@ export default function ServicesView({
   onTab: (tab: Destination) => void;
   onPrepareDraft?: (kind: DraftKind) => void;
 }) {
+  const { tr } = useBusinessLanguage();
   const path = branch + '/services';
   const resource = useScoped<Settings>(branch ? path : null);
   const [saved, setSaved] = useState<Settings>();
@@ -125,14 +127,9 @@ export default function ServicesView({
         await platform<Settings>(path, { key: tool.id, enabled }, 'PATCH'),
       );
       setNotice(
-        tool.name +
-          (tool.metric
-            ? enabled
-              ? ' enabled.'
-              : ' paused.'
-            : enabled
-              ? ' requested for admin review.'
-              : ' request withdrawn.'),
+        tr(tool.metric
+          ? enabled?'{name} enabled.':'{name} paused.'
+          : enabled?'{name} requested for admin review.':'{name} request withdrawn.',{name:tr(tool.name)}),
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to save. Try again.');
@@ -143,7 +140,7 @@ export default function ServicesView({
   return (
     <section className="services-page">
       {!branch ? (
-        <p>Select a branch to view services.</p>
+        <p>{tr("Select a branch to view services.")}</p>
       ) : (
         <BusinessState
           loading={resource.loading}
@@ -154,19 +151,19 @@ export default function ServicesView({
             <>
               <article className="services-summary">
                 <div>
-                  <p>FAJIFY BUSINESS SUITE</p>
+                  <p>{tr("FAJIFY BUSINESS SUITE")}</p>
                   <h2>
                     {onPrepareDraft
-                      ? 'Prepare services'
-                      : `${tools.filter((t) => t.id==='merchant_delivery'?data.merchant_delivery:t.metric && !data.paused.includes(t.id)).length} of ${tools.length} enabled`}
+                      ? tr("Prepare services")
+                      : tr('{count} of {total} enabled',{count:tools.filter((t) => t.id==='merchant_delivery'?data.merchant_delivery:t.metric&&!data.paused.includes(t.id)).length,total:tools.length})}
                   </h2>
                   <small>
                     {data.name || businessName} ·{' '}
                     {editable
-                      ? 'Pausing affects new customer activity. Existing orders and bookings remain available.'
+                      ? tr("Pausing affects new customer activity. Existing orders and bookings remain available.")
                       : onPrepareDraft
-                        ? 'Prepare drafts while your business is under review. Customer availability starts after approval.'
-                        : 'Only owners and managers of approved businesses can change services.'}
+                        ? tr("Prepare drafts while your business is under review. Customer availability starts after approval.")
+                        : tr("Only owners and managers of approved businesses can change services.")}
                   </small>
                 </div>
                 <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="m12 2 3.1 6.4 7 .9-5.1 5 1.2 7L12 18l-6.2 3.3 1.2-7-5.1-5 7-.9Z"/></svg>
@@ -187,21 +184,21 @@ export default function ServicesView({
                   >
                     <header>
                       <div>
-                        <h2>{t.name}</h2>
-                        <p>{t.description}</p>
+                        <h2>{tr(t.name)}</h2>
+                        <p>{tr(t.description)}</p>
                       </div>
                       {onPrepareDraft ? (
-                        <span className="service-status">{draftKind ? 'Draft available' : 'After approval'}</span>
+                        <span className="service-status">{draftKind ? tr("Draft available") : tr("After approval")}</span>
                       ) : t.metric ? (
                         <div className="service-toggle">
                           <span className="service-status">
-                            {active ? 'Enabled' : t.id === 'merchant_delivery' ? 'Disabled' : 'Paused'}
+                            {active ? tr("Enabled") : t.id === 'merchant_delivery' ? tr("Disabled") : tr("Paused")}
                           </span>
                           <button
                             type="button"
                             className="service-switch"
                             role="switch"
-                            aria-label={t.name}
+                            aria-label={tr(t.name)}
                             aria-checked={active}
                             disabled={!editable || !!busy}
                             onClick={() => change(t, !active)}
@@ -209,7 +206,7 @@ export default function ServicesView({
                         </div>
                       ) : (
                         <span className="service-status">
-                          {active ? 'Requested' : 'By request'}
+                          {active ? tr("Requested") : tr("By request")}
                         </span>
                       )}
                     </header>
@@ -217,16 +214,16 @@ export default function ServicesView({
                       {changed === t.id && notice && (
                         <p role="status">{notice}</p>
                       )}
-                      {changed === t.id && error && <p role="alert">{error}</p>}
+                      {changed === t.id && error && <p role="alert">{tr(error)}</p>}
                       {onPrepareDraft ? null : t.metric && active ? (
                         <div className="service-metrics">
                           <div>
-                            <small>{t.label}</small>
+                            <small>{t.label&&tr(t.label)}</small>
                             <strong>{data[t.metric]}</strong>
                           </div>
                           {t.id !== 'merchant_delivery' && t.id !== 'ride' && t.id !== 'addons' && (
                             <div>
-                              <small>Published items</small>
+                              <small>{tr("Published items")}</small>
                               <strong>{data.listings?.[t.id] ?? 0}</strong>
                             </div>
                           )}
@@ -237,32 +234,32 @@ export default function ServicesView({
                           onClick={() => change(t, !active)}
                         >
                           {pending
-                            ? 'Saving…'
+                            ? tr("Saving…")
                             : t.metric
-                              ? 'Enable ' + t.name + ' →'
+                              ? tr('Enable {name}',{name:tr(t.name)})+' →'
                               : active
-                                ? 'Withdraw request'
-                                : 'Request access →'}
+                                ? tr("Withdraw request")
+                                : tr('Request access')+' →'}
                         </button>
                       ) : (
                         <small>
-                          {t.metric ? 'Paused' : 'Contact a business manager'}
+                          {t.metric ? tr("Paused") : tr("Contact a business manager")}
                         </small>
                       )}
                       {onPrepareDraft && draftKind && (
-                        <button onClick={() => onPrepareDraft(draftKind)}>Create draft</button>
+                        <button onClick={() => onPrepareDraft(draftKind)}>{tr("Create draft")}</button>
                       )}
                       {t.tab && (editable || (onPrepareDraft ? t.tab === 'Packages' : t.tab !== 'Packages')) && (
                         <button onClick={() => onTab(t.tab!)}>
                           {t.tab === 'Packages'
-                            ? 'Configure ' + t.name
-                            : 'Manage ' + t.tab}{' '}
+                            ? tr('Configure {name}',{name:tr(t.name)})
+                            : tr('Manage {name}',{name:tr(t.tab)})}{' '}
                           →
                         </button>
                       )}
                       {t.id === 'event' && (
                         <button onClick={() => onTab('QR')}>
-                          Redeem ticket →
+                          {tr('Redeem ticket')+' →'}
                         </button>
                       )}
                     </div>

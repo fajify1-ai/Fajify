@@ -1,13 +1,17 @@
+import { useCustomerLanguage } from '../store/customerLanguage'
 import { useState } from 'react'
 import type { NavigateFn } from '../App'
 import BottomNav from '../components/BottomNav'
 import CalendarSheet from '../components/CalendarSheet'
 import { useDarkMode } from '../store/darkMode'
+import {planningWindow} from '../planning-window'
+import CustomerCover from '../components/CustomerCover'
 
 export type PlanningAnswers = { occasion:string; guests:number; location:string; budget:string; date:string; time:string; vibes:string[] }
-type Props = { navigate: NavigateFn; recommend?: (answers:PlanningAnswers)=>Promise<typeof PLANS>; onBook?: (id:string)=>void }
+type PlanResult = typeof PLANS[number] & { matchKey?:string }
+type Props = { navigate: NavigateFn; recommend?: (answers:PlanningAnswers)=>Promise<PlanResult[]>; onBook?: (id:string)=>void }
 
-const RED = '#FA3F38'
+const RED = 'var(--customer-fill,#c73530)'
 
 // ── SVG icons ────────────────────────────────────────────────────────────────
 function ChevronLeft() {
@@ -81,6 +85,7 @@ const VIBE_EMOJI: Record<string, string> = {
 
 // ── data ──────────────────────────────────────────────────────────────────────
 const OCCASIONS = ['Date', 'Birthday', 'Friends Hangout', 'Work / Corporate', 'Family Time', 'Just Vibes']
+const ANYWHERE = 'Anywhere in Lagos'
 const LOCATION_CHIPS = ['Lekki', 'Victoria Island', 'Ikeja', 'Yaba', 'Surulere']
 const OTHER_LOCATIONS = ['Ajah', 'Ikoyi', 'Apapa', 'Gbagada', 'Ojodu', 'Magodo', 'Maryland', 'Oshodi', 'Agege', 'Isale Eko', 'Badagry', 'Epe']
 const BUDGETS = [
@@ -88,7 +93,6 @@ const BUDGETS = [
   { label: '₦20k – ₦50k', sub: 'Popular range' },
   { label: '₦50k – ₦100k', sub: 'Mid-range comfort' },
   { label: '₦100k – ₦200k', sub: 'Premium experiences' },
-  { label: '₦200k+', sub: 'Ultra-luxury' },
 ]
 const DATE_OPTS = ['Today', 'Tomorrow', 'This Weekend', 'Choose a date']
 const TIME_OPTS = ['Morning', 'Afternoon', 'Evening', 'Night']
@@ -182,25 +186,26 @@ function PrimaryBtn({ label, onClick, disabled }: { label: string; onClick: () =
 }
 
 // ── Plan card ─────────────────────────────────────────────────────────────────
-function PlanCard({ plan, onBook, dark }: { plan: typeof PLANS[0]; onBook: () => void; dark: boolean }) {
+function PlanCard({ plan, onBook, dark, live }: { plan: PlanResult; onBook: () => void; dark: boolean; live?:boolean }) {
+  const { tr } = useCustomerLanguage()
   const [loved, setLoved] = useState(false)
   const surface = dark ? '#1C1C1C' : '#FFFFFF'
   const ink     = dark ? '#F0F0F0' : '#1A1A1A'
-  const muted   = dark ? '#888' : '#888'
+  const muted   = live ? 'var(--customer-secondary)' : dark ? '#aaa' : '#666'
   return (
     <article className="overflow-hidden rounded-[20px] shadow-[0_6px_24px_rgba(50,20,20,.08)]"
       style={{ background: surface }}>
       <div className="relative">
-        <img src={plan.image} alt={plan.name} className="h-[190px] w-full object-cover" />
-        <button onClick={() => setLoved(l => !l)}
+        {live ? <CustomerCover name={plan.name} src={plan.image}/> : <img src={plan.image} alt={plan.name} className="h-[190px] w-full object-cover" />}
+        <button hidden={live} aria-label={tr("Save plan")} onClick={() => setLoved(l => !l)}
           className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full shadow-md"
           style={{ background: surface }}>
           <HeartIcon filled={loved} />
         </button>
-        {plan.tag && (
+        {plan.tag && (!live || plan.tag==="Best Match") && (
           <span className="absolute left-3 top-3 rounded-full px-3 py-1 text-[11px] font-bold text-white"
             style={{ background: plan.tag === 'Best Match' ? RED : plan.tag === 'Spend Less' ? '#22b969' : plan.tag === 'Stretch' ? '#7c3aed' : '#555' }}>
-            {plan.tag === 'Best Match' ? '★ Best Match' : plan.tag === 'Spend Less' ? '↓ Spend Less' : plan.tag === 'Stretch' ? '↑ Worth It' : 'More'}
+            {plan.tag === 'Best Match' ? '★ '+tr('Best Match') : plan.tag === 'Spend Less' ? '↓ '+tr('Spend Less') : plan.tag === 'Stretch' ? '↑ '+tr('Worth It') : tr('More')}
           </span>
         )}
       </div>
@@ -212,7 +217,7 @@ function PlanCard({ plan, onBook, dark }: { plan: typeof PLANS[0]; onBook: () =>
               <MapPin />{plan.location}
             </p>
           </div>
-          <span className="text-[18px] font-black" style={{ color: RED }}>{plan.price}</span>
+          <span className="text-[18px] font-black" style={{ color: live?'var(--customer-link)':RED }}>{plan.price}</span>
         </div>
         <p className="mt-2 text-[13px]" style={{ color: muted }}>{plan.desc}</p>
         <div className="mt-1 flex items-center gap-1 text-[12px]" style={{ color: muted }}>
@@ -220,8 +225,8 @@ function PlanCard({ plan, onBook, dark }: { plan: typeof PLANS[0]; onBook: () =>
         </div>
         <button onClick={onBook}
           className="mt-3 w-full rounded-xl py-3 text-[14px] font-bold text-white transition-opacity active:opacity-80"
-          style={{ background: RED }}>
-          Book Now →
+          style={{ background: live?'var(--customer-fill)':RED }}>
+          {live?tr('View experience'):tr('Book Now')+' →'}
         </button>
       </div>
     </article>
@@ -230,9 +235,10 @@ function PlanCard({ plan, onBook, dark }: { plan: typeof PLANS[0]; onBook: () =>
 
 // ── Main screen ───────────────────────────────────────────────────────────────
 export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) {
+  const { code, tr } = useCustomerLanguage()
   const { dark } = useDarkMode()
-  const bg       = dark ? '#0F0F0F' : '#F8F8F8'
-  const surface  = dark ? '#1C1C1C' : '#FFFFFF'
+  const bg       = recommend ? 'var(--customer-canvas)' : dark ? '#0F0F0F' : '#F8F8F8'
+  const surface  = recommend ? 'var(--customer-surface)' : dark ? '#1C1C1C' : '#FFFFFF'
   const ink      = dark ? '#F0F0F0' : '#1A1A1A'
   const muted    = recommend ? (dark ? '#AAA' : '#666') : (dark ? '#888' : '#999')
   const sub      = recommend ? (dark ? '#AAA' : '#666') : (dark ? '#666' : '#AAA')
@@ -241,7 +247,7 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
   const lightRed = dark ? '#2A1010' : '#FFF1F0'
   const inputBg  = dark ? '#252525' : '#FFFFFF'
   const [step, setStep] = useState(1)
-  const [livePlans, setLivePlans] = useState<typeof PLANS>([])
+  const [livePlans, setLivePlans] = useState<PlanResult[]>([])
   const [requestError, setRequestError] = useState('')
   const [busy, setBusy] = useState(false)
   const TOTAL_STEPS = 6
@@ -277,34 +283,35 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
   // Results screen
   if (step === 7) {
     const summaryParts = [
-      guestCount + (guestCount===1?' person':' people'),
-      location,
-      dateChoice,
-      timeChoice,
-      budget || 'Any budget',
-      vibes.join(' + ') || 'Any vibe',
+      tr(guestCount===1?'{count} person':'{count} people',{count:guestCount}),
+      location === ANYWHERE ? tr(ANYWHERE) : location,
+      tr(dateChoice),
+      tr(timeChoice),
+      budget.startsWith('Under ') ? tr('Under {budget}',{budget:budget.slice(6)}) : budget || tr('Any budget'),
+      vibes.map(v => tr(v)).join(' + ') || tr('Any vibe'),
     ].filter(Boolean)
 
-    const best = (recommend ? livePlans : PLANS).filter(p => p.tag === 'Best Match')
-    const less = (recommend ? livePlans : PLANS).filter(p => p.tag === 'Spend Less')
-    const stretch = (recommend ? livePlans : PLANS).filter(p => p.tag === 'Stretch')
-    const more = (recommend ? livePlans : PLANS).filter(p => p.tag === 'More')
+    const available:PlanResult[] = recommend ? livePlans : PLANS
+    const best = available.filter(p => p.tag === 'Best Match')
+    const less = available.filter(p => p.tag === 'Spend Less')
+    const stretch = available.filter(p => p.tag === 'Stretch')
+    const more = available.filter(p => p.tag === 'More')
 
     return (
-      <main className="min-h-screen w-full pb-32 font-[family-name:var(--font-ui)] md:pl-24" style={{ background: bg }}>
+      <main className="customer-plan-flow min-h-screen w-full pb-32 font-[family-name:var(--font-ui)] md:pl-24" style={{ background: bg }}>
         {/* Hero */}
-        <div className="sticky top-0 z-10 px-5 pt-14 pb-6 md:px-10 md:pt-8 lg:px-16"
+        <div className="customer-plan-result-heading px-5 pt-6 pb-6 md:px-10 md:pt-8 lg:px-16"
           style={{ background: dark ? 'linear-gradient(160deg,#1C1C1C 0%,#2A1010 100%)' : 'linear-gradient(160deg,#fff 0%,#FFF4F3 100%)' }}>
           <div className="flex items-center gap-2 mb-4">
-            <button aria-label="Go back" onClick={goBack} style={{ color: muted }}><ChevronLeft /></button>
+            <button aria-label={tr("Go back")} onClick={goBack} style={{ color: muted }}><ChevronLeft /></button>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-3xl">{recommend && !livePlans.length ? '🔎' : '🎉'}</span>
             <h1 className="text-[26px] font-black tracking-[-0.03em] leading-tight" style={{ color: ink }}>
-              {recommend && !livePlans.length ? <>No matching plans<br />yet</> : <>We found some plans<br />for you!</>}
+              {tr(recommend && !livePlans.length ? 'No matching plans yet' : 'We found some plans for you!')}
             </h1>
           </div>
-          <p className="mt-1 text-[14px]" style={{ color: muted }}>{recommend && !livePlans.length ? 'Try another date, location or budget.' : 'Based on what you picked, here are your best matches.'}</p>
+          <p className="mt-1 text-[14px]" style={{ color: muted }}>{tr(recommend && !livePlans.length ? 'Try another date, location or budget.' : 'Based on what you picked, here are your best matches.')}</p>
           <div className="mt-4 flex flex-wrap gap-2">
             {summaryParts.map((part, i) => (
               <span key={i} className="rounded-full px-3 py-1 text-[12px] font-semibold text-white" style={{ background: RED }}>
@@ -314,31 +321,31 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
           </div>
         </div>
 
-        {recommend && !livePlans.length && <p role="status" className="px-5 py-8">No plans match these preferences. Go back to adjust them.</p>}
-        <div className="grid w-full grid-cols-1 gap-6 px-5 mt-2 md:px-10 lg:px-16">
+        {recommend && !livePlans.length && <div className="px-5 py-8 md:px-10 lg:px-16"><p role="status" style={{color:muted}}>{tr("No published experiences match your date, location, group size and budget.")}</p><button type="button" className="customer-inline-action" onClick={()=>setStep(5)}>{tr("Change date or time")}</button><button type="button" className="customer-inline-action" onClick={()=>navigate({name:'browsePlans'})}>{tr("Browse all plans")}</button></div>}
+        <div className="customer-plan-content grid w-full grid-cols-1 gap-6 px-5 mt-2 md:px-10 lg:px-16">
           {best.length > 0 && (
             <section>
-              <h2 className="mb-3 text-[15px] font-black uppercase tracking-widest" style={{ color: RED }}>Best Match For You</h2>
-              {best.map(p => <PlanCard key={p.id} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
+              <h2 className="mb-3 text-[15px] font-black uppercase tracking-widest" style={{ color: RED }}>{tr("Best Match For You")}</h2>
+              {best.map(p => <PlanCard key={p.matchKey??p.id} live={!!recommend} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
             </section>
           )}
           {less.length > 0 && (
             <section>
-              <h2 className="mb-3 text-[15px] font-black uppercase tracking-widest text-[#22b969]">You Could Spend Less</h2>
-              {less.map(p => <PlanCard key={p.id} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
+              <h2 className="mb-3 text-[15px] font-black uppercase tracking-widest text-[#22b969]">{tr("You Could Spend Less")}</h2>
+              {less.map(p => <PlanCard key={p.matchKey??p.id} live={!!recommend} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
             </section>
           )}
           {stretch.length > 0 && (
             <section>
-              <h2 className="mb-3 text-[15px] font-black uppercase tracking-widest text-[#7c3aed]">Worth Stretching For</h2>
-              {stretch.map(p => <PlanCard key={p.id} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
+              <h2 className="mb-3 text-[15px] font-black uppercase tracking-widest text-[#7c3aed]">{tr("Worth Stretching For")}</h2>
+              {stretch.map(p => <PlanCard key={p.matchKey??p.id} live={!!recommend} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
             </section>
           )}
           {more.length > 0 && (
             <section>
-              <h2 className="mb-3 text-[15px] font-black uppercase tracking-widest" style={{ color: muted }}>More Options</h2>
+              <h2 className="mb-3 text-[15px] font-black uppercase tracking-widest" style={{ color: muted }}>{tr("More Options")}</h2>
               <div className="grid grid-cols-1 gap-4">
-                {more.map(p => <PlanCard key={p.id} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
+                {more.map(p => <PlanCard key={p.matchKey??p.id} live={!!recommend} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
               </div>
             </section>
           )}
@@ -361,27 +368,27 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
 
   return (
     <>
-    <main className="min-h-screen w-full flex flex-col font-[family-name:var(--font-ui)] md:pl-24" style={{ background: surface, borderColor: border }}>
+    <main className="customer-plan-flow min-h-screen w-full flex flex-col font-[family-name:var(--font-ui)] md:pl-24" style={{ background: surface, borderColor: border }}>
       {/* Top bar */}
       <div className="pt-12 pb-2 md:pt-8">
         <div className="flex items-center gap-3 px-5 md:px-10 lg:px-16">
-          <button aria-label="Go back" onClick={goBack} className="flex h-10 w-10 items-center justify-center rounded-full border"
+          <button aria-label={tr("Go back")} onClick={goBack} className="flex h-10 w-10 items-center justify-center rounded-full border"
             style={{ color: muted, borderColor: border }}>
             <ChevronLeft />
           </button>
-          <span className="text-[13px] font-semibold" style={{ color: muted }}>Step {step} of {TOTAL_STEPS}</span>
+          <span className="text-[13px] font-semibold" style={{ color: muted }}>{tr('Step {step} of {total}',{step,total:TOTAL_STEPS})}</span>
         </div>
         <ProgressBar step={step} total={TOTAL_STEPS} dark={dark} />
       </div>
 
       {/* Step content */}
-      <div className="flex-1 overflow-y-auto px-5 pt-6 pb-4 [scrollbar-width:none] md:px-10 md:pt-8 lg:px-16">
+      <div className="customer-plan-content flex-1 overflow-y-auto px-5 pt-6 pb-4 [scrollbar-width:none] md:px-10 md:pt-8 lg:px-16">
 
         {/* ── Step 1: Occasion ── */}
         {step === 1 && (
           <div>
-            <h1 className="text-[28px] font-black tracking-[-0.03em] leading-tight" style={{ color: ink }}>What are you<br />planning?</h1>
-            <p className="mt-1 mb-6 text-[15px]" style={{ color: muted }}>Pick what feels right.</p>
+            <h1 className="text-[28px] font-black tracking-[-0.03em] leading-tight" style={{ color: ink }}>{tr("What are you planning?")}</h1>
+            <p className="mt-1 mb-6 text-[15px]" style={{ color: muted }}>{tr("Pick what feels right.")}</p>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
               {OCCASIONS.map(occ => {
                 const active = occasion === occ
@@ -389,8 +396,8 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
                   <button key={occ} onClick={() => setOccasion(occ)}
                     className="flex flex-col items-center gap-3 rounded-2xl border-2 p-5 transition-all"
                     style={{ borderColor: active ? RED : border, background: active ? lightRed : cardBg }}>
-                    <span className="text-[34px] leading-none">{OCCASION_EMOJI[occ] ?? '✨'}</span>
-                    <span className="text-[14px] font-bold text-center" style={{ color: active ? RED : ink }}>{occ}</span>
+                    <span aria-hidden="true" className="text-[34px] leading-none">{OCCASION_EMOJI[occ] ?? '✨'}</span>
+                    <span className="text-[14px] font-bold text-center" style={{ color: active ? RED : ink }}>{tr(occ==='Date'&&code!=='en'?'Romantic date':occ)}</span>
                   </button>
                 )
               })}
@@ -401,27 +408,27 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
         {/* ── Step 2: Guests ── */}
         {step === 2 && (
           <div>
-            <h1 className="text-[28px] font-black tracking-[-0.03em] leading-tight" style={{ color: ink }}>How many people<br />are coming?</h1>
-            <p className="mt-1 mb-8 text-[15px]" style={{ color: muted }}>No typing needed.</p>
+            <h1 className="text-[28px] font-black tracking-[-0.03em] leading-tight" style={{ color: ink }}>{tr("How many people are coming?")}</h1>
+            <p className="mt-1 mb-8 text-[15px]" style={{ color: muted }}>{tr("No typing needed.")}</p>
 
             <div className="flex items-center justify-center gap-8 py-6 mb-8 rounded-2xl" style={{ background: lightRed }}>
-              <button onClick={() => { setGuestCount(n => Math.max(1, n - 1)); setGuestChip('') }}
+              <button aria-label={tr("Decrease guests")} disabled={guestCount===1} onClick={() => { setGuestCount(n => Math.max(1, n - 1)); setGuestChip('') }}
                 className="flex h-14 w-14 items-center justify-center rounded-full shadow-md"
                 style={{ background: surface, color: muted }}>
                 <Minus />
               </button>
               <div className="text-center">
                 <span className="text-[60px] font-black leading-none" style={{ color: RED }}>{guestCount}</span>
-                <p className="text-[13px] mt-1" style={{ color: muted }}>{guestCount===1?'person':'people'}</p>
+                <p className="text-[13px] mt-1" style={{ color: muted }}>{tr(guestCount===1?'person':'people')}</p>
               </div>
-              <button onClick={() => { setGuestCount(n => Math.min(50,n + 1)); setGuestChip('') }}
+              <button aria-label={tr("Increase guests")} disabled={guestCount===50} onClick={() => { setGuestCount(n => Math.min(50,n + 1)); setGuestChip('') }}
                 className="flex h-14 w-14 items-center justify-center rounded-full text-white shadow-md"
                 style={{ background: RED }}>
                 <Plus />
               </button>
             </div>
 
-            <p className="text-[13px] font-semibold mb-3 uppercase tracking-wider" style={{ color: sub }}>Or pick a range</p>
+            <p className="text-[13px] font-semibold mb-3 uppercase tracking-wider" style={{ color: sub }}>{tr("Or pick a range")}</p>
             <div className="flex flex-wrap gap-2">
               {PERSON_CHIPS.map(chip => {
                 const active = guestChip === chip
@@ -450,17 +457,17 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
         {/* ── Step 3: Location ── */}
         {step === 3 && (
           <div>
-            <h1 className="text-[28px] font-black tracking-[-0.03em] leading-tight" style={{ color: ink }}>Where do you<br />want to go?</h1>
-            <p className="mt-1 mb-6 text-[15px]" style={{ color: muted }}>Choose a place that works for you.</p>
+            <h1 className="text-[28px] font-black tracking-[-0.03em] leading-tight" style={{ color: ink }}>{tr("Where do you want to go?")}</h1>
+            <p className="mt-1 mb-6 text-[15px]" style={{ color: muted }}>{tr("Choose a place that works for you.")}</p>
             <div className="flex flex-col gap-3 mb-4">
-              {LOCATION_CHIPS.map(loc => {
+              {(recommend?[ANYWHERE,...LOCATION_CHIPS]:LOCATION_CHIPS).map(loc => {
                 const active = location === loc
                 return (
-                  <button key={loc} onClick={() => { setLocation(loc); setShowLocationSearch(false) }}
+                  <button key={loc} aria-pressed={active} onClick={() => { setLocation(loc); setShowLocationSearch(false) }}
                     className="flex items-center gap-3 rounded-2xl border-2 px-5 py-4 transition-all"
                     style={{ borderColor: active ? RED : border, background: active ? lightRed : cardBg }}>
                     <span style={{ color: active ? RED : sub }}><MapPin /></span>
-                    <span className="text-[16px] font-bold" style={{ color: active ? RED : ink }}>{loc}</span>
+                    <span className="text-[16px] font-bold" style={{ color: active ? RED : ink }}>{loc===ANYWHERE ? tr(ANYWHERE) : loc}</span>
                     {active && <span className="ml-auto text-[12px] font-bold" style={{ color: RED }}>✓</span>}
                   </button>
                 )
@@ -469,7 +476,7 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
                 className="flex items-center gap-3 rounded-2xl border-2 px-5 py-4 transition-all"
                 style={{ borderColor: showLocationSearch ? RED : border, background: showLocationSearch ? lightRed : cardBg }}>
                 <span style={{ color: showLocationSearch ? RED : sub }}><Search /></span>
-                <span className="text-[15px] font-bold" style={{ color: ink }}>Choose another location</span>
+                <span className="text-[15px] font-bold" style={{ color: ink }}>{tr("Choose another location")}</span>
               </button>
             </div>
             {showLocationSearch && (
@@ -477,7 +484,7 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
                 <div className="relative mb-3">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2"><Search /></span>
                   <input value={locationQuery} onChange={e => setLocationQuery(e.target.value)}
-                    placeholder="Search location..."
+                    placeholder={tr("Search location...")}
                     className="w-full rounded-xl border py-3 pl-10 pr-4 text-[14px] outline-none"
                     style={{ background: inputBg, borderColor: border, color: ink }} />
                 </div>
@@ -489,7 +496,7 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
                         onClick={() => { setLocation(loc); setShowLocationSearch(false); setLocationQuery('') }}
                         className="rounded-full px-4 py-2 text-[13px] font-semibold border transition-all"
                         style={{ borderColor: active ? RED : border, background: active ? RED : inputBg, color: active ? 'white' : ink }}>
-                        {loc}
+                        {loc===ANYWHERE ? tr(ANYWHERE) : loc}
                       </button>
                     )
                   })}
@@ -502,8 +509,8 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
         {/* ── Step 4: Budget ── */}
         {step === 4 && (
           <div>
-            <h1 className="text-[28px] font-black tracking-[-0.03em] leading-tight" style={{ color: ink }}>What feels<br />comfortable?</h1>
-            <p className="mt-1 mb-6 text-[15px]" style={{ color: muted }}>{"We'll find options around your range."}</p>
+            <h1 className="text-[28px] font-black tracking-[-0.03em] leading-tight" style={{ color: ink }}>{tr("What feels comfortable?")}</h1>
+            <p className="mt-1 mb-6 text-[15px]" style={{ color: muted }}>{tr("We'll find options around your range.")}</p>
             <div className="flex flex-col gap-3 mb-3">
               {BUDGETS.map(b => {
                 const active = budget === b.label && !budgetFlex
@@ -512,8 +519,8 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
                     className="flex items-center justify-between rounded-2xl border-2 px-5 py-4 transition-all"
                     style={{ borderColor: active ? RED : border, background: active ? lightRed : cardBg }}>
                     <div className="text-left">
-                      <p className="text-[16px] font-bold" style={{ color: active ? RED : ink }}>{b.label}</p>
-                      <p className="text-[12px]" style={{ color: sub }}>{b.sub}</p>
+                      <p className="text-[16px] font-bold" style={{ color: active ? RED : ink }}>{b.label.startsWith('Under ') ? tr('Under {budget}',{budget:b.label.slice(6)}) : b.label}</p>
+                      <p className="text-[12px]" style={{ color: sub }}>{tr(b.sub)}</p>
                     </div>
                     {active && <span className="text-[18px]" style={{ color: RED }}>✓</span>}
                   </button>
@@ -522,30 +529,23 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
               <button onClick={() => { setBudgetFlex(true); setBudget('') }}
                 className="flex flex-col rounded-2xl border-2 px-5 py-4 transition-all text-left"
                 style={{ borderColor: budgetFlex ? RED : border, background: budgetFlex ? lightRed : cardBg }}>
-                <span className="text-[15px] font-black" style={{ color: budgetFlex ? RED : ink }}>Not sure?</span>
-                <span className="text-[13px]" style={{ color: muted }}>Show me options across different budgets</span>
+                <span className="text-[15px] font-black" style={{ color: budgetFlex ? RED : ink }}>{tr("Not sure?")}</span>
+                <span className="text-[13px]" style={{ color: muted }}>{tr("Show me options across different budgets")}</span>
               </button>
             </div>
-            <p className="text-[12px] text-center" style={{ color: sub }}>Your budget is a preference, not a hard limit.</p>
+            <p className="text-[12px] text-center" style={{ color: sub }}>{tr("The top of your budget range is the maximum for the whole group.")}</p>
           </div>
         )}
 
         {/* ── Step 5: Date & Time ── */}
         {step === 5 && (
           <div>
-            <h1 className="text-[28px] font-black tracking-[-0.03em] leading-tight" style={{ color: ink }}>When are<br />you going?</h1>
-            <p className="mt-1 mb-6 text-[15px]" style={{ color: muted }}>Pick a date and time.</p>
-            <p className="text-[13px] font-semibold mb-3 uppercase tracking-wider" style={{ color: sub }}>Date</p>
+            <h1 className="text-[28px] font-black tracking-[-0.03em] leading-tight" style={{ color: ink }}>{tr("When are you going?")}</h1>
+            <p className="mt-1 mb-6 text-[15px]" style={{ color: muted }}>{tr("Pick a date and time in Lagos.")}</p>
+            <p className="text-[13px] font-semibold mb-3 uppercase tracking-wider" style={{ color: sub }}>{tr("Date")}</p>
             {(() => {
               const isCalendarDate = dateChoice && !['Today','Tomorrow','This Weekend'].includes(dateChoice)
-              const nowHour = new Date().getHours()
-              const timeDisabled = (t: string) => {
-                if (dateChoice !== 'Today') return false
-                if (t === 'Morning') return nowHour >= 12
-                if (t === 'Afternoon') return nowHour >= 16
-                if (t === 'Evening') return nowHour >= 21
-                return false
-              }
+              const timeDisabled = (t: string) => !!dateChoice && !planningWindow(dateChoice,t)
               return (
                 <>
                   <div className="grid grid-cols-2 gap-3 mb-8">
@@ -554,21 +554,21 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
                       const active = isChoose ? !!isCalendarDate : dateChoice === d
                       return (
                         <button key={d}
-                          onClick={() => { if (isChoose) { setCalOpen(true) } else setDateChoice(d) }}
+                          aria-pressed={!!active} onClick={() => { if (isChoose) { setCalOpen(true) } else setDateChoice(d) }}
                           className="rounded-2xl border-2 py-4 text-[15px] font-bold transition-all"
                           style={{ borderColor: active ? RED : border, background: active ? lightRed : cardBg, color: active ? RED : ink }}>
-                          {isChoose ? (isCalendarDate ? dateChoice : '📅 Choose a date') : d}
+                          {isChoose ? (isCalendarDate ? dateChoice : '📅 '+tr('Choose a date')) : tr(d)}
                         </button>
                       )
                     })}
                   </div>
-                  <p className="text-[13px] font-semibold mb-3 uppercase tracking-wider" style={{ color: sub }}>Time of day</p>
-                  <div className="flex rounded-2xl overflow-hidden" style={{ border: `1px solid ${border}` }}>
+                  <p className="text-[13px] font-semibold mb-3 uppercase tracking-wider" style={{ color: sub }}>{tr("Time of day")}</p>
+                  <div className="customer-plan-periods flex rounded-2xl overflow-hidden" style={{ border: `1px solid ${border}` }}>
                     {TIME_OPTS.map((t, i) => {
                       const active = timeChoice === t
                       const disabled = timeDisabled(t)
                       return (
-                        <button key={t} onClick={() => { if (!disabled) setTimeChoice(t) }}
+                        <button key={t} disabled={disabled} aria-pressed={active && !disabled} onClick={() => setTimeChoice(t)}
                           className="flex-1 py-4 text-[13px] font-bold transition-all"
                           style={{
                             background: disabled ? (dark ? '#252525' : '#F5F5F5') : active ? RED : cardBg,
@@ -577,7 +577,7 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
                             cursor: disabled ? 'not-allowed' : 'pointer',
                             textDecoration: disabled ? 'line-through' : 'none',
                           }}>
-                          {t}
+                          {tr(t)}
                         </button>
                       )
                     })}
@@ -589,27 +589,28 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
               <span className="text-xl">
                 {timeChoice === 'Morning' ? '🌅' : timeChoice === 'Afternoon' ? '☀️' : timeChoice === 'Evening' ? '🌆' : '🌙'}
               </span>
-              <span className="text-[14px] font-semibold" style={{ color: RED }}>
-                {timeChoice === 'Morning' ? '6am – 12pm' : timeChoice === 'Afternoon' ? '12pm – 4pm' : timeChoice === 'Evening' ? '4pm – 9pm' : '9pm – late'}
+              <span className="text-[14px] font-semibold" style={{ color: recommend?"var(--customer-link)":RED }}>
+                {timeChoice === 'Morning' ? '6am – 12pm' : timeChoice === 'Afternoon' ? '12pm – 4pm' : timeChoice === 'Evening' ? '4pm – 9pm' : '9pm – midnight'}
               </span>
             </div>
+            {dateChoice && !planningWindow(dateChoice,timeChoice) && <p role="status" className="mt-3 text-sm" style={{color:muted}}>{tr("Choose a later time or a different date.")}</p>}
           </div>
         )}
 
         {/* ── Step 6: Vibe ── */}
         {step === 6 && (
           <div>
-            <h1 className="text-[28px] font-black tracking-[-0.03em] leading-tight" style={{ color: ink }}>{"What's the vibe?"}</h1>
-            <p className="mt-1 mb-6 text-[15px]" style={{ color: muted }}>{"Pick what you're feeling. Choose as many as you like."}</p>
+            <h1 className="text-[28px] font-black tracking-[-0.03em] leading-tight" style={{ color: ink }}>{tr("What's the vibe?")}</h1>
+            <p className="mt-1 mb-6 text-[15px]" style={{ color: muted }}>{tr("Pick what you're feeling. Choose as many as you like.")}</p>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               {VIBES.map(v => {
                 const active = vibes.includes(v)
                 return (
-                  <button key={v} onClick={() => toggleVibe(v)}
+                  <button key={v} aria-pressed={active} onClick={() => toggleVibe(v)}
                     className="flex flex-col items-center gap-3 rounded-2xl border-2 py-5 px-3 transition-all"
                     style={{ borderColor: active ? RED : border, background: active ? lightRed : cardBg }}>
-                    <span className="text-[30px] leading-none">{VIBE_EMOJI[v] ?? '✨'}</span>
-                    <span className="text-[14px] font-bold" style={{ color: active ? RED : ink }}>{v}</span>
+                    <span aria-hidden="true" className="text-[30px] leading-none">{VIBE_EMOJI[v] ?? '✨'}</span>
+                    <span className="text-[14px] font-bold" style={{ color: active ? RED : ink }}>{tr(v)}</span>
                   </button>
                 )
               })}
@@ -619,31 +620,31 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
 
       </div>
 
-      {requestError && <p role="alert" className="px-5 py-4 text-red-700">{requestError}</p>}
+      {requestError && <p role="alert" className="px-5 py-4 text-red-700">{tr(requestError)}</p>}
       {/* Bottom CTA */}
-      <div className="px-5 pb-10 pt-3 md:px-10 lg:px-16" style={{ borderTop: `1px solid ${border}`, background: surface }}>
+      <div className="customer-plan-footer px-5 pb-10 pt-3 md:px-10 lg:px-16" style={{ borderTop: `1px solid ${border}`, background: surface }}>
         {step < 6 && (
           <PrimaryBtn
-            label="Continue"
+            label={tr("Continue")}
             onClick={() => setStep(s => s + 1)}
             disabled={
               (step === 1 && !occasion) ||
               (step === 3 && !location) ||
               (step === 4 && !budget && !budgetFlex) ||
-              (step === 5 && !dateChoice)
+              (step === 5 && !planningWindow(dateChoice,timeChoice))
             }
           />
         )}
         {step === 6 && (
           <PrimaryBtn
-            label={busy ? 'Finding plans…' : 'Show My Plans →'}
-            onClick={async () => { if (!recommend) { setStep(7); return } setBusy(true); setRequestError(''); try { setLivePlans(await recommend({occasion, guests:guestCount, location, budget:budgetFlex?'':budget, date:dateChoice, time:timeChoice, vibes})); setStep(7) } catch(e) { setRequestError(e instanceof Error ? e.message : 'Planning unavailable') } finally { setBusy(false) } }}
-            disabled={vibes.length === 0 || busy}
+            label={busy ? tr('Finding plans…') : tr('Show My Plans')+' →'}
+            onClick={async () => { if (!recommend) { setStep(7); return } setBusy(true); setRequestError(''); try { setLivePlans(await recommend({occasion, guests:guestCount, location:location===ANYWHERE?'':location, budget:budgetFlex?'':budget, date:dateChoice, time:timeChoice, vibes})); setStep(7) } catch(e) { setRequestError(e instanceof Error ? e.message : 'Planning unavailable') } finally { setBusy(false) } }}
+            disabled={(!recommend && vibes.length === 0) || busy}
           />
         )}
         {step > 1 && (
-          <button aria-label="Go back" onClick={goBack} className="mt-3 w-full py-3 text-[14px] font-semibold" style={{ color: sub }}>
-            ← Go back
+          <button aria-label={tr("Go back")} onClick={goBack} className="mt-3 w-full py-3 text-[14px] font-semibold" style={{ color: sub }}>
+            ← {tr('Go back')}
           </button>
         )}
       </div>

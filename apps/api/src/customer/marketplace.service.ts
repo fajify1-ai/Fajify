@@ -5,6 +5,7 @@ import type {VerifiedIdentity} from '../auth/identity.types';
 import {CustomerService, page, searchPattern} from './customer.service';
 import type {MediaReplacement, PackagePublicInput, PlanQuery, PlanQuoteInput, PublicProfileInput, VenueQuery} from './marketplace.dto';
 import type {PageQuery} from './customer.dto';
+import {approvedPublicMediaUrl, brandedVenueCover, publishedBrandCover, publicMediaHosts} from './venue-cover';
 
 type Reader=Pool|PoolClient;
 type OfferingRow={menuPhoto?:string;menuCategory?:string;id:string;businessId:string;branchId:string;businessName:string;branchName:string;address:string|null;name:string;description:string|null;category:string;priceMinor:string;currency:string};
@@ -24,6 +25,17 @@ const venueFrom=`FROM business_branches b JOIN active_businesses m ON m.id=b.bus
  LEFT JOIN business_public_profiles p ON p.branch_id=b.id
  WHERE b.active AND m.status='approved'
  AND EXISTS(SELECT 1 FROM customer_catalogue i WHERE i.branch_id=b.id AND i.business_id=b.business_id AND i.active AND i.published)`;
+type CoverProjection={id:string;hasBrandCover:boolean;externalCoverCandidates:{url:string;alt:string}[]};
+const venueCoverColumns=`COALESCE((${publishedBrandCover}),false) AS "hasBrandCover",
+ ARRAY(SELECT json_build_object('url',media.url,'alt',media.alt) FROM business_public_media media
+  WHERE media.branch_id=b.id AND media.business_id=b.business_id AND media.catalogue_id IS NULL
+  ORDER BY media.position,media.id LIMIT 20) AS "externalCoverCandidates"`;
+function withVenueCover<T extends CoverProjection>(row:T,hosts:readonly string[]){
+ const {hasBrandCover,externalCoverCandidates,...venue}=row;
+ const cover=hasBrandCover?{url:`/api/v1/discovery/venues/${row.id}/cover`,alt:''}:
+  (externalCoverCandidates.find(media=>approvedPublicMediaUrl(media.url,hosts))??null);
+ return {...venue,cover};
+}
 const packageReady=`EXISTS(SELECT 1 FROM business_package_components pc WHERE pc.package_id=i.id)
  AND NOT EXISTS(SELECT 1 FROM business_package_components pc LEFT JOIN customer_catalogue ci
  ON ci.id=pc.component_id AND ci.branch_id=pc.branch_id AND ci.business_id=pc.business_id
@@ -52,18 +64,27 @@ export class MarketplaceService {
   if(input.category){const v=bind(input.category);filters.push(`EXISTS(SELECT 1 FROM customer_catalogue i WHERE i.branch_id=b.id AND i.active AND i.published AND i.kind=${v})`);}
   if(input.branchId)filters.push(`b.id=${bind(input.branchId)}`);
   const limit=bind(input.limit+1),offset=bind(input.offset);
-  const result=await this.pool.query(`SELECT ${venueColumns},${distance} AS "distanceKm" ${venueFrom}
+  const result=await this.pool.query(`SELECT ${venueColumns},${venueCoverColumns},${distance} AS "distanceKm" ${venueFrom}
    ${filters.map(v=>' AND '+v).join('')} ORDER BY "distanceKm" ASC NULLS LAST,b.created_at DESC,b.id DESC LIMIT ${limit} OFFSET ${offset}`,values);
-  return page(result.rows,input);
+  const hosts=publicMediaHosts();
+  return page(result.rows.map(row=>withVenueCover(row,hosts)),input);
  }
  async venue(id:string){
-  const result=await this.pool.query(`SELECT ${venueColumns},p.brand_images AS "brandImages",p.instagram,p.public_email AS "publicEmail",p.established_year AS "establishedYear",NULL::double precision AS "distanceKm" ${venueFrom} AND b.id=$1`,[id]);
+  const result=await this.pool.query(`SELECT ${venueColumns},${venueCoverColumns},p.brand_images AS "brandImages",p.instagram,p.public_email AS "publicEmail",p.established_year AS "establishedYear",NULL::double precision AS "distanceKm" ${venueFrom} AND b.id=$1`,[id]);
   if(!result.rowCount)throw new NotFoundException('Venue unavailable');
   const [media,hours]=await Promise.all([
    this.pool.query('SELECT id,url,alt,position FROM business_public_media WHERE branch_id=$1 AND catalogue_id IS NULL ORDER BY position',[id]),
    this.pool.query('SELECT weekday,opens_minute AS "opensMinute",closes_minute AS "closesMinute" FROM business_branch_hours WHERE branch_id=$1 ORDER BY weekday,opens_minute',[id]),
   ]);
-  return {...result.rows[0],media:media.rows,hours:hours.rows};
+  return {...withVenueCover(result.rows[0],publicMediaHosts()),media:media.rows,hours:hours.rows};
+ }
+ async venueCover(id:string){
+  // Use exactly the same branch, merchant and catalogue publication rule as discovery.
+  const result=await this.pool.query<{image:string}>(`SELECT p.brand_images->>'cover' AS image
+   ${venueFrom} AND b.id=$1 AND (${publishedBrandCover})`,[id]);
+  const image=brandedVenueCover(result.rows[0]?.image);
+  if(!image)throw new NotFoundException('Venue cover unavailable');
+  return image;
  }
  async offering(id:string,c:Reader=this.pool):Promise<OfferingDetailRow>{
   const result=await c.query<OfferingRow>(`SELECT i.id,i.business_id AS "businessId",i.branch_id AS "branchId",m.display_name AS "businessName",
@@ -167,11 +188,10 @@ export class MarketplaceService {
   });
  }
  async replaceMedia(identity:VerifiedIdentity,businessId:string,branchId:string,input:MediaReplacement){
-  const hosts=(process.env.PUBLIC_MEDIA_HOSTS??'').split(',').map(v=>v.trim().toLowerCase()).filter(Boolean);
+  const hosts=publicMediaHosts();
   if(input.items.length&&!hosts.length)throw new ServiceUnavailableException('Public media hosting is not configured');
   for(const media of input.items){
-   const url=new URL(media.url);
-   if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.port&&url.port!=='443'||!hosts.includes(url.hostname.toLowerCase()))
+   if(!approvedPublicMediaUrl(media.url,hosts))
     throw new BadRequestException('Use a public HTTPS asset on an approved media host without signed query parameters');
   }
   return this.customer.withAccountTransaction(identity,async c=>{

@@ -1,4 +1,6 @@
 'use client';
+import { useBusinessLanguage } from './businessLanguage';
+
 import {useState} from 'react';
 import {platform,useResource} from '@faji/web-ui/client';
 import {LocationMap,LocationPicker,isCoordinate,type Coordinates} from '@faji/web-ui/location';
@@ -15,6 +17,7 @@ export function BranchLocation({branch}:{branch:string}){
  </BusinessState>;
 }
 function LocationForm({path,data,reload}:{path:string;data:BranchView;reload:()=>void}){
+  const { tr } = useBusinessLanguage();
  const [pending,setPending]=useState(false);
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const proposal=data.proposal,initial=proposal?.proposed??(data.history[0]?.status==="rejected"?data.history[0].proposed:data.approved);
@@ -22,7 +25,7 @@ function LocationForm({path,data,reload}:{path:string;data:BranchView;reload:()=
  const point=isCoordinate(location as Coordinates)?location as Coordinates:null;
  const canSave=!!(point&&location.address&&location.city&&location.area&&!pending&&!busy);
  async function save(submit:boolean){
-  if(!point||!canSave){setMessage('Confirm the business location first.');return;}
+  if(!point||!canSave){setMessage(tr("Confirm the business location first."));return;}
   setBusy(true);setMessage('');
   try{
    const draft=await platform<Revision>(path+'/draft',{
@@ -31,29 +34,29 @@ function LocationForm({path,data,reload}:{path:string;data:BranchView;reload:()=
    },'PUT');
    if(submit)await platform(path+'/'+draft.id+'/submit',{revision:draft.revision});
    reload();
-  }catch(error){setMessage(error instanceof Error?error.message:'The location could not be saved.');}
+  }catch(error){setMessage(error instanceof Error?error.message:tr("The location could not be saved."));}
   finally{setBusy(false);}
  }
  const approved=data.approved as Location;
  const hasCurrentLocation=Boolean(approved.address?.trim())||isCoordinate(approved);
  return <section className="faji-card branch-location-review">
-  <h2>Branch location</h2>
-  {hasCurrentLocation&&<p>Current address: {approved.address||'Address unavailable'}</p>}
-  {proposal?.status==='pending'&&!hasCurrentLocation&&<p>Proposed address: {proposal.proposed.address}</p>}
-  {isCoordinate(approved)&&<LocationMap pins={[{id:'approved',name:'Current location',...approved}]}/>}
+  <h2>{tr("Branch location")}</h2>
+  {hasCurrentLocation&&<p>{tr("Current address:") + " "} {approved.address||tr("Address unavailable")}</p>}
+  {proposal?.status==='pending'&&!hasCurrentLocation&&<p>{tr("Proposed address:") + " "} {proposal.proposed.address}</p>}
+  {isCoordinate(approved)&&<LocationMap translate={tr} pins={[{id:'approved',name:tr('Current location'),...approved}]}/>}
   {proposal?.status==='pending'?<p role="status">{hasCurrentLocation
-    ? 'Location change awaiting review. The current location remains in effect.'
-    : 'This branch’s first location is awaiting review. The branch will become active after approval.'}</p>:
+    ? tr("Location change awaiting review. The current location remains in effect.")
+    : tr("This branch’s first location is awaiting review. The branch will become active after approval.")}</p>:
    <form className="faji-stack" onSubmit={event=>{event.preventDefault();void save((event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='submit');}}>
-    <h3>Propose a location</h3>
-    <LocationPicker address={location.address} onPending={setPending} value={point}
+    <h3>{tr("Propose a location")}</h3>
+    <LocationPicker translate={tr} address={location.address} onPending={setPending} value={point}
      onConfirm={place=>setLocation({...place,landmark:''})} lookup={input=>platform('business/onboarding/location-search',input)}/>
     <div className="flex flex-wrap gap-2">
-     <button className="faji-outline" type="submit" disabled={!canSave}>Save draft</button>
-     <button className="faji-primary" type="submit" value="submit" disabled={!canSave}>Submit for review</button>
+     <button className="faji-outline" type="submit" disabled={!canSave}>{tr("Save draft")}</button>
+     <button className="faji-primary" type="submit" value="submit" disabled={!canSave}>{tr("Submit for review")}</button>
     </div>
     {message&&<p role="alert">{message}</p>}
    </form>}
-  {data.history.length>0&&<><h3>Location history</h3><ul>{data.history.map(row=><li key={row.id}>{row.proposed.address} · {row.status}{row.reason&&` — ${row.reason}`}</li>)}</ul></>}
+  {data.history.length>0&&<><h3>{tr("Location history")}</h3><ul>{data.history.map(row=><li key={row.id}>{row.proposed.address} · {tr({draft:"Draft",pending:"Under review",rejected:"Rejected",approved:"Approved"}[row.status])}{row.reason&&` — ${row.reason}`}</li>)}</ul></>}
  </section>;
 }

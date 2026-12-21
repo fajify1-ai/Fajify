@@ -23,7 +23,7 @@ const customer=new CustomerService(runtime),accounts=new CustomerAccountService(
 const suffix=randomUUID(),owner='m4-market-owner-'+suffix,a='m4-market-A-'+suffix,b='m4-market-B-'+suffix;
 const identity=(subject:string):VerifiedIdentity=>({subject,issuer:'https://fixture.invalid',audience:['faji-api'],roles:[],issuedAt:Math.floor(Date.now()/1000)-1,expiresAt:Math.floor(Date.now()/1000)+3600,sessionId:subject+'-session'});
 const merchant=new BusinessService(runtime,new AccessService(runtime)),manage=new ManagementService(runtime,new AccessService(runtime));
-let business:string,branch:string,product:string,service:string,pack:string;
+let business:string,branch:string,product:string,freeProduct:string,service:string,pack:string;
 const originalHosts=process.env.PUBLIC_MEDIA_HOSTS;
 before(async()=>{
  assert.match(process.env.FAJI_DISPOSABLE_DATABASE??'',/^fajify_m[345]_test_[a-z0-9_]+$/);
@@ -36,6 +36,7 @@ before(async()=>{
  await admin.query("INSERT INTO resource_memberships(identity_subject,resource_type,resource_id,role,active) VALUES($1,'business',$2,'owner',true)",[owner,business]);
  branch=(await merchant.createBranch(owner,business,{name:'M4 Marketplace Lagos',address:'Lagos Nigeria'})).id;
  product=(await merchant.createItem(owner,business,branch,{name:'M4 Addon Product',kind:'product',priceMinor:2500,published:true})).id;
+ freeProduct=(await merchant.createItem(owner,business,branch,{name:'M4 Complimentary Product',kind:'product',priceMinor:0,published:true})).id;
  service=(await merchant.createItem(owner,business,branch,{name:'M4 Service',kind:'service',priceMinor:0,published:true})).id;
  pack=(await merchant.createItem(owner,business,branch,{name:'M4 Group Package',kind:'package',priceMinor:10000,published:true})).id;
  await manage.replacePackage(owner,business,branch,pack,[{catalogueId:service,quantity:1}]);
@@ -98,7 +99,7 @@ test('private profile and wishlist are scoped, retry-safe and respect publicatio
  await admin.query('UPDATE business_catalogue SET published=true WHERE id=$1',[product]);
 });
 test('reviews require completed owned experiences and cannot reset moderator suppression',async()=>{
- const order=await customer.placeOrder(identity(a),{branchId:branch,requestKey:'review-order',items:[{catalogueId:product,quantity:1,expectedPriceMinor:'2500'}]});
+ const order=await customer.placeOrder(identity(a),{branchId:branch,requestKey:'review-order',items:[{catalogueId:freeProduct,quantity:1,expectedPriceMinor:'0'}]});
  await assert.rejects(()=>accounts.review(identity(a),'order',order.id,{rating:5,body:'Early'}),ConflictException);
  await assert.rejects(()=>accounts.review(identity(b),'order',order.id,{rating:5,body:'Foreign'}),NotFoundException);
  for(const status of ['accepted','preparing','ready'] as const)await merchant.orderStatus(owner,business,branch,order.id,status);
@@ -112,7 +113,7 @@ test('reviews require completed owned experiences and cannot reset moderator sup
  await accounts.withdrawReview(identity(a),review.id);assert.equal((await accounts.reviews(a,{limit:20,offset:0})).items[0].withdrawn,true);
 });
 test('merchant/customer transitions generate private, deduplicated in-app notifications',async()=>{
- const order=await customer.placeOrder(identity(a),{branchId:branch,requestKey:'notification-order',items:[{catalogueId:product,quantity:1,expectedPriceMinor:'2500'}]});
+ const order=await customer.placeOrder(identity(a),{branchId:branch,requestKey:'notification-order',items:[{catalogueId:freeProduct,quantity:1,expectedPriceMinor:'0'}]});
  await merchant.orderStatus(owner,business,branch,order.id,'accepted');
  const notes=(await accounts.notifications(a,{limit:50,offset:0})).items.filter(v=>v.resourceId===order.id);
  assert.deepEqual(new Set(notes.map(v=>v.status)),new Set(['placed','accepted']));

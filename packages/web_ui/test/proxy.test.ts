@@ -280,3 +280,30 @@ test('menu publication and branch cart checkout have separate audiences',()=>{
  assert.ok(!allowedRoute(menu,'POST','customer'));
  assert.ok(!allowedRoute(checkout,'POST','business'));
 });
+
+test('public venue cover bridge preserves bounded JPEG bytes without session cookies',async()=>{
+ setup();
+ process.env.FAJI_TRUSTED_INGRESS='true';
+ const path='discovery/venues/ae5d7bce-c422-4eae-bf45-e68e46c06c11/cover';
+ const image=new Uint8Array([255,216,1,2,255,217]);
+ globalThis.fetch=async(input,init)=>{
+  assert.equal(String(input),'http://127.0.0.1:3001/api/v1/'+path);
+  const headers=new Headers(init?.headers);
+  assert.equal(headers.get('cookie'),null);
+  assert.equal(headers.get('x-faji-client-ip'),null);
+  return new Response(image,{headers:{'content-type':'image/jpeg','set-cookie':'private=test'}});
+ };
+ assert.equal(allowedRoute(path,'GET','customer'),true);
+ assert.equal(allowedRoute(path,'GET','unified'),true);
+ assert.equal(allowedRoute(path,'GET','business'),false);
+ const response=await platformProxy(req(path),'customer');
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get('content-type'),'image/jpeg');
+ assert.equal(response.headers.get('set-cookie'),null);
+ assert.equal(response.headers.get('cache-control'),'no-store');
+ assert.deepEqual(new Uint8Array(await response.arrayBuffer()),image);
+ for(const upstream of [()=>new Response('<svg/>',{headers:{'content-type':'image/svg+xml'}}),
+  ()=>new Response(new Uint8Array(33001),{headers:{'content-type':'image/jpeg'}})]){
+  globalThis.fetch=async()=>upstream();assert.equal((await platformProxy(req(path),'unified')).status,503);
+ }
+});

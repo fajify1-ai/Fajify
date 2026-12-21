@@ -1,3 +1,4 @@
+import { useBusinessLanguage } from './businessLanguage';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { platform, useResource } from '@faji/web-ui/client';
 import { LocationPicker, type BusinessPlace } from '@faji/web-ui/location';
@@ -11,6 +12,7 @@ type Branch = MerchantRow & {
 type Props = { root: string; refresh: () => void };
 
 function ContactEmailField({label,initial}:{label:string;initial?:string}) {
+  const { tr } = useBusinessLanguage();
   const description=useId();
   const [error,setError]=useState('');
   return <><label>
@@ -22,7 +24,7 @@ function ContactEmailField({label,initial}:{label:string;initial?:string}) {
       onInvalid={event=>{
         event.preventDefault();
         const input=event.currentTarget;
-        setError(input.validity.valueMissing?'Enter a contact email address.':'Enter a complete email address, such as name@example.com.');
+        setError(input.validity.valueMissing?tr("Enter a contact email address."):tr("Enter a complete email address, such as name@example.com."));
         if(input.form?.querySelector(':invalid')===input)input.focus();
       }}
     />
@@ -30,6 +32,7 @@ function ContactEmailField({label,initial}:{label:string;initial?:string}) {
   {error&&<p id={description} role="alert">{error}</p>}</>;
 }
 export function BranchEditor({ root, refresh }: Props) {
+  const { tr } = useBusinessLanguage();
   const [point, setPoint] = useState<BusinessPlace | null>(null),
     [pending, setPending] = useState(false);
   const [busy, setBusy] = useState(false),
@@ -44,23 +47,23 @@ export function BranchEditor({ root, refresh }: Props) {
       await platform(root + '/branches/located', { ...values, ...point, landmark: '' });
       refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Branch could not be saved.');
+      setError(e instanceof Error ? e.message : tr("Branch could not be saved."));
       setBusy(false);
     }
   }
   return (
     <form className="branch-form" onSubmit={submit}>
-      <h2>New branch</h2>
+      <h2>{tr("New branch")}</h2>
       <p>
-        Confirm the location of this branch. It will become active after
-        location review.
+        {tr("Confirm the location of this branch. It will become active after location review.")}
       </p>
       <label>
-        Branch name
+        {tr("Branch name")}
         <input name="name" required minLength={2} maxLength={120} />
       </label>
-      <ContactEmailField label="Contact email" />
+      <ContactEmailField label={tr("Contact email")} />
       <LocationPicker
+        translate={tr}
         address={point?.address}
         value={point}
         onPending={setPending}
@@ -75,7 +78,7 @@ export function BranchEditor({ root, refresh }: Props) {
         disabled={!point || pending || busy}
         className="branch-primary"
       >
-        {busy ? 'Submitting…' : 'Create branch and submit location'}
+        {busy ? tr("Submitting…") : tr("Create branch and submit location")}
       </button>
     </form>
   );
@@ -94,6 +97,7 @@ export function Branches({
   owner: boolean;
   add: () => void;
 } & Props) {
+  const { tr, locale } = useBusinessLanguage();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('');
@@ -117,7 +121,7 @@ export function Branches({
       deleted.reload();
       refresh();
     }catch(e){
-      setError(e instanceof Error?e.message:'Could not restore this branch.');
+      setError(e instanceof Error?e.message:tr("Could not restore this branch."));
       deleted.reload();
     }finally{
       setBusy(false);
@@ -141,11 +145,11 @@ export function Branches({
         remove ? 'POST' : 'PATCH',
       );
       if (remove) {modal.current?.close();deleted.reload();}
-      setNotice(remove ? 'Branch deleted.' : 'Branch updated.');
+      setNotice(remove ? tr("Branch deleted.") : tr("Branch updated."));
       refresh();
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : 'Could not update this branch.',
+        e instanceof Error ? e.message : tr("Could not update this branch."),
       );
     } finally {
       setBusy(false);
@@ -155,44 +159,44 @@ export function Branches({
     <section className="branch-list">
       {manage && (
         <button className="branch-primary" onClick={add}>
-          + Add branch
+          {tr("+ Add branch")}
         </button>
       )}
       <div className="business-options">
         <dialog ref={modal} aria-labelledby="branch-delete-title"
           onCancel={event=>{if(busy)event.preventDefault()}}
           onClose={()=>{setTarget(null);setError('')}}>
-          <h2 id="branch-delete-title">Delete {target?.name}?</h2>
-          <p>This branch will go inactive immediately. Customers and staff will lose access to this branch. You can restore this branch from Manage Branches within 30 days.</p>
+          <h2 id="branch-delete-title">{tr("Delete {name}?", { name: target?.name ?? "" })}</h2>
+          <p>{tr("This branch will go inactive immediately. Customers and staff will lose access to this branch. You can restore this branch from Manage Branches within 30 days.")}</p>
           {target && error && <p role="alert">{error}</p>}
-          <button disabled={busy} onClick={()=>modal.current?.close()}>Cancel</button>
+          <button disabled={busy} onClick={()=>modal.current?.close()}>{tr("Cancel")}</button>
           <button className="danger" disabled={busy || !target || !owner || rows.length<2 || !rows.some(b=>b.id===target.id && b.is_default===false)}
             onClick={()=>target && void change(target,{confirmed:true},true)}>
-            {busy?'Deleting…':'Confirm deletion'}
+            {busy?tr("Deleting…"):tr("Confirm deletion")}
           </button>
         </dialog>
       </div>
       {!target && error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {!rows.some(b=>manage||b.active)&&<p role="status">{manage?'No branches yet. Add your first location.':'No active branches are assigned to you.'}</p>}
+      {!rows.some(b=>manage||b.active)&&<p role="status">{manage?tr("No branches yet. Add your first location."):tr("No active branches are assigned to you.")}</p>}
       {rows
         .filter((b) => manage || b.active)
         .map((b) => (
           <article key={b.id}>
             <h2>{b.name}</h2>
             <p>
-              {b.is_default ? 'Default branch · ' : ''}
+              {b.is_default ? tr("Default branch") + " · " : ""}
               {b.location_required
-                ? 'Location review required'
+                ? tr("Location review required")
                 : b.active
-                  ? 'Active'
-                  : 'Inactive'}
+                  ? tr("Active")
+                  : tr("Inactive")}
             </p>
             {b.address && <p>{b.address}</p>}
             {manage && (
               <>
                 <details>
-                  <summary>Edit branch</summary>
+                  <summary>{tr("Edit branch")}</summary>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -203,7 +207,7 @@ export function Branches({
                     }}
                   >
                     <label>
-                      Branch display name
+                      {tr("Branch display name")}
                       <input
                         name="name"
                         required
@@ -212,8 +216,8 @@ export function Branches({
                         defaultValue={b.name}
                       />
                     </label>
-                    <ContactEmailField label="Branch contact email" initial={b.contact_email} />
-                    <button disabled={busy}>Save changes</button>
+                    <ContactEmailField label={tr("Branch contact email")} initial={b.contact_email} />
+                    <button disabled={busy}>{tr("Save changes")}</button>
                   </form>
                 </details>
                 {b.location_required && (
@@ -225,7 +229,7 @@ export function Branches({
                       disabled={busy}
                       onClick={() => change(b, { active: !b.active })}
                     >
-                      {b.active ? 'Deactivate' : 'Activate'}
+                      {b.active ? tr("Deactivate") : tr("Activate")}
                     </button>
                   )}
                   {owner && rows.length > 1 && b.is_default === false && (
@@ -238,7 +242,7 @@ export function Branches({
                         modal.current?.showModal();
                       }}
                     >
-                      Delete branch
+                      {tr("Delete branch")}
                     </button>
                   )}
                 </div>
@@ -246,26 +250,27 @@ export function Branches({
             )}
           </article>
         ))}
-      {owner && deleted.error && <p role="alert">Could not load deleted branches. <button onClick={deleted.reload}>Try again</button></p>}
+      {owner && deleted.error && <p role="alert">{tr("Could not load deleted branches.") + " "} <button onClick={deleted.reload}>{tr("Try again")}</button></p>}
       {owner && deleted.data?.map(b=>{
         const remaining=Date.parse(b.restore_until)-Date.parse(b.server_time)-elapsed;
         if(remaining<=0 || rows.some(row=>row.id===b.id))return null;
         const days=Math.ceil(remaining/86400000);
         return <article key={b.id}>
           <h2>{b.name}</h2>
-          <p>Inactive · {days===1?'Less than a day':days+' days'} left to restore</p>
-          <p>Restore by <time dateTime={b.restore_until}>{new Date(b.restore_until).toLocaleString()}</time>. Reassign staff after restoring.</p>
-          <button className="branch-primary" disabled={busy} onClick={()=>void restore(b.id)}>Restore branch</button>
+          <p>{tr("Inactive · {time} left to restore", { time: days === 1 ? tr("Less than a day") : tr("{count} days", { count: days }) })}</p>
+          <p>{tr("Restore by")} <time dateTime={b.restore_until}>{new Date(b.restore_until).toLocaleString(locale)}</time>. {tr("Reassign staff after restoring.")}</p>
+          <button className="branch-primary" disabled={busy} onClick={()=>void restore(b.id)}>{tr("Restore branch")}</button>
         </article>;
       })}
     </section>
   );
 }
 function Review({ branch }: { branch: string }) {
+  const { tr } = useBusinessLanguage();
   const [open, setOpen] = useState(false);
   return (
     <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Review location status</summary>
+      <summary>{tr("Review location status")}</summary>
       {open && <BranchLocation branch={branch} />}
     </details>
   );

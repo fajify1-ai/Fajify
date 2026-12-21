@@ -67,7 +67,7 @@ async function main(){
   assert.equal(await customer.getByRole('heading',{name:'Account created'}).count(),0);
   await customer.reload();
   await customer.waitForURL('**/customer#home');
-  await customer.getByPlaceholder('Search venues, events, movies...').waitFor();
+  await customer.getByRole('searchbox',{name:'Search places and experiences'}).waitFor();
   await customer.screenshot({path:path.join(out,'customer-registration-dashboard.png'),fullPage:true});
   await customer.getByRole('button',{name:'Map',exact:true}).click();
   await customer.getByRole('button',{name:'Map',exact:true,pressed:true}).waitFor();

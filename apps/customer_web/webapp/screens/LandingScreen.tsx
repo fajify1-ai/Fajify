@@ -1,5 +1,7 @@
+import { useCustomerLanguage } from '../store/customerLanguage'
 import { useState } from "react"
 import { IconArrowRight, IconGlyph, IconMapPin, IconSearch, IconStar } from "../components/Icons"
+import CustomerCover from "../components/CustomerCover"
 
 type LandingVenue={
   id:string
@@ -10,6 +12,7 @@ type LandingVenue={
   rating:string|number
   price:string
   image:string
+  coverAlt?:string
 }
 
 type Props = {
@@ -23,9 +26,10 @@ type Props = {
   onPlan: () => void
   live?: boolean
   venues?: LandingVenue[]
+  discovery?: {query:string;loading:boolean;error:boolean;retry:()=>void;clear:()=>void}
 }
 
-const experiences = [
+const experiences:LandingVenue[] = [
   {
     id: "v1",
     name: "Shiro Lagos",
@@ -79,6 +83,7 @@ function BrandLogo({ inverse = false }: { inverse?: boolean }) {
 }
 
 function SearchPanel({ onExplore }: { onExplore: (query: string) => void }) {
+  const { tr } = useCustomerLanguage()
   const [query, setQuery] = useState("")
 
   return (
@@ -92,11 +97,12 @@ function SearchPanel({ onExplore }: { onExplore: (query: string) => void }) {
       <label className="flex min-w-0 items-center gap-3 rounded-2xl px-4 py-3">
         <IconSearch size={21} color="#777477" />
         <span className="min-w-0 flex-1">
-          <span className="block text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#9A9494]">Find your next experience</span>
+          <span className="block text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#9A9494]">{tr("Find your next experience")}</span>
           <input
             value={query}
+            maxLength={120}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Restaurant, event or neighbourhood"
+            placeholder={tr("Restaurant, event or neighbourhood")}
             className="mt-0.5 w-full bg-transparent text-sm font-semibold text-[#1A1A1A] outline-none placeholder:text-[#9A9494]"
           />
         </span>
@@ -105,14 +111,15 @@ function SearchPanel({ onExplore }: { onExplore: (query: string) => void }) {
         type="submit"
         className="flex items-center justify-center gap-2 rounded-2xl bg-[#FA3F38] px-6 py-4 text-sm font-extrabold text-white transition hover:bg-[#E9352F] sm:py-3"
       >
-        Explore Lagos
+        {tr("Explore Lagos")}
         <IconArrowRight size={16} color="white" />
       </button>
     </form>
   )
 }
 
-export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSignIn, onBusiness, onRide, onVenue, onPlan, live = false, venues }: Props) {
+export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSignIn, onBusiness, onRide, onVenue, onPlan, live = false, venues, discovery }: Props) {
+  const { tr } = useCustomerLanguage()
   const [menuOpen, setMenuOpen] = useState(false)
   const discoverVenues:LandingVenue[] = live ? (venues ?? []) : experiences
 
@@ -120,29 +127,29 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
     <main className="min-h-screen overflow-hidden bg-white font-[family-name:var(--font-ui)] text-[#1A1A1A]">
       <header className="fixed inset-x-0 top-0 z-40 border-b border-black/5 bg-white/95 backdrop-blur-xl">
         <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-5 sm:px-8 lg:px-10">
-          <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} aria-label="Go to top">
+          <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} aria-label={tr("Go to top")}>
             <BrandLogo />
           </button>
 
-          <nav className="hidden items-center gap-8 lg:flex" aria-label="Primary navigation">
-            <a href="#discover" className="text-sm font-bold text-[#5F5A5B] transition hover:text-[#FA3F38]">Discover</a>
-            <a href="#how-it-works" className="text-sm font-bold text-[#5F5A5B] transition hover:text-[#FA3F38]">How it works</a>
-            <button onClick={onBusiness} className="text-sm font-bold text-[#5F5A5B] transition hover:text-[#FA3F38]">For business</button>
+          <nav className="hidden items-center gap-8 lg:flex" aria-label={tr("Primary navigation")}>
+            <a href="#discover" className="text-sm font-bold text-[#5F5A5B] transition hover:text-[#FA3F38]">{tr("Discover")}</a>
+            <a href="#how-it-works" className="text-sm font-bold text-[#5F5A5B] transition hover:text-[#FA3F38]">{tr("How it works")}</a>
+            <button onClick={onBusiness} className="text-sm font-bold text-[#5F5A5B] transition hover:text-[#FA3F38]">{tr("For business")}</button>
           </nav>
 
           <div className="hidden items-center gap-3 sm:flex">
             <button onClick={onSignIn} className="rounded-full px-5 py-3 text-sm font-extrabold text-[#1A1A1A] transition hover:bg-[#F7EFEE]">
-              Sign in
+              {tr("Sign in")}
             </button>
             <button onClick={onGetStarted} className="rounded-full bg-[#FA3F38] px-6 py-3 text-sm font-extrabold text-white shadow-[0_8px_24px_rgba(250,63,56,0.25)] transition hover:-translate-y-0.5 hover:bg-[#E9352F]">
-              Get started
+              {tr("Get started")}
             </button>
           </div>
 
           <button
             onClick={() => setMenuOpen((open) => !open)}
             className="grid h-11 w-11 place-items-center rounded-full bg-[#F8EFEE] sm:hidden"
-            aria-label="Toggle menu"
+            aria-label={tr("Toggle menu")}
             aria-expanded={menuOpen}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" strokeWidth="2" strokeLinecap="round">
@@ -154,12 +161,12 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
         {menuOpen && (
           <div className="border-t border-black/5 bg-white px-5 py-5 sm:hidden">
             <div className="flex flex-col gap-1">
-              <a href="#discover" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-bold">Discover</a>
-              <a href="#how-it-works" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-bold">How it works</a>
-              <button onClick={onBusiness} className="rounded-xl px-3 py-3 text-left text-sm font-bold">For business</button>
+              <a href="#discover" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-bold">{tr("Discover")}</a>
+              <a href="#how-it-works" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-bold">{tr("How it works")}</a>
+              <button onClick={onBusiness} className="rounded-xl px-3 py-3 text-left text-sm font-bold">{tr("For business")}</button>
               <div className="mt-3 grid grid-cols-2 gap-2">
-                <button onClick={onSignIn} className="rounded-full border border-[#E8E1E0] px-4 py-3 text-sm font-extrabold">Sign in</button>
-                <button onClick={onGetStarted} className="rounded-full bg-[#FA3F38] px-4 py-3 text-sm font-extrabold text-white">Get started</button>
+                <button onClick={onSignIn} className="rounded-full border border-[#E8E1E0] px-4 py-3 text-sm font-extrabold">{tr("Sign in")}</button>
+                <button onClick={onGetStarted} className="rounded-full bg-[#FA3F38] px-4 py-3 text-sm font-extrabold text-white">{tr("Get started")}</button>
               </div>
             </div>
           </div>
@@ -171,21 +178,21 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
           <div className="relative z-10 pt-4 lg:pt-0">
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#E8E8E8] bg-[#FAFAFA] px-4 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#6F6A6B]">
               <span className="h-2 w-2 rounded-full bg-[#FA3F38]" />
-              Discover Lagos with ease
+              {tr("Discover Lagos with ease")}
             </div>
             <h1 className="max-w-2xl text-[clamp(3rem,5vw,4.5rem)] font-black leading-[0.95] tracking-[-0.065em] text-[#171315]">
-              We simplify the planning.
-              <span className="mt-2 block text-[#FA3F38]">You enjoy the moments.</span>
+              {tr("We simplify the planning.")}
+              <span className="mt-2 block text-[#FA3F38]">{tr("You enjoy the moments.")}</span>
             </h1>
             <p className="mt-7 max-w-xl text-base font-medium leading-7 text-[#6F6668] sm:text-lg">
-              {live?<>Find Lagos&apos; best restaurants, events and experiences in one place. Explore published places and check live availability.</>:<>Find Lagos&apos; best restaurants, events and experiences in one place. Explore freely and try every booking in this interactive preview.</>}
+              {tr(live ? "Find Lagos' best restaurants, events and experiences in one place. Explore published places and check live availability." : "Find Lagos' best restaurants, events and experiences in one place. Explore freely and try every booking in this interactive preview.")}
             </p>
             <div className="mt-8 max-w-2xl">
               <SearchPanel onExplore={onSearch ?? onExplore} />
             </div>
             <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs font-bold text-[#766D6F]">
-              <span className="flex items-center gap-2"><IconGlyph name="shield" size={17} color="#FA3F38" /> Secure booking</span>
-              <span className="flex items-center gap-2"><IconGlyph name="ticket" size={17} color="#FA3F38" /> Instant confirmation</span>
+              <span className="flex items-center gap-2"><IconGlyph name="shield" size={17} color="#FA3F38" /> {' '}{tr("Secure booking")}</span>
+              <span className="flex items-center gap-2"><IconGlyph name="ticket" size={17} color="#FA3F38" /> {' '}{tr("Instant confirmation")}</span>
             </div>
           </div>
 
@@ -193,15 +200,15 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
             <div className="absolute inset-x-[6%] top-[5%] h-[82%] overflow-hidden rounded-[34px] bg-[#1A1A1A] shadow-[0_24px_70px_rgba(31,31,31,0.16)] sm:inset-x-[10%]">
               <img
                 src="/reference/13f31cdb447e3f83.jpg"
-                alt="Guests enjoying an evening at a rooftop restaurant"
+                alt={tr("Guests enjoying an evening at a rooftop restaurant")}
                 className="h-full w-full object-cover"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/5 to-transparent" />
               <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-8">
-                <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-white/70">Tonight&apos;s mood</p>
-                <p className="mt-2 text-2xl font-black tracking-[-0.04em] sm:text-3xl">Rooftop dinner &amp; city lights</p>
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-white/70">{tr("Tonight's mood")}</p>
+                <p className="mt-2 text-2xl font-black tracking-[-0.04em] sm:text-3xl">{tr("Rooftop dinner & city lights")}</p>
                 <button onClick={() => onVenue("v10")} className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 text-xs font-extrabold text-[#1A1A1A]">
-                  Book this vibe <IconArrowRight size={15} color="#1A1A1A" />
+                  {tr("Book this vibe")} <IconArrowRight size={15} color="#1A1A1A" />
                 </button>
               </div>
             </div>
@@ -210,15 +217,15 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
               <div className="flex items-center gap-3">
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#FFF0EF]"><IconGlyph name="calendar" size={20} color="#FA3F38" /></span>
                 <span>
-                  <span className="block text-[10px] font-extrabold uppercase tracking-wider text-[#A49B9C]">Reservation</span>
-                  <span className="mt-0.5 block text-xs font-black text-[#1A1A1A]">Friday · 8:30 PM</span>
+                  <span className="block text-[10px] font-extrabold uppercase tracking-wider text-[#A49B9C]">{tr("Reservation")}</span>
+                  <span className="mt-0.5 block text-xs font-black text-[#1A1A1A]">{tr("Friday · 8:30 PM")}</span>
                 </span>
               </div>
             </div>
 
             <div className="absolute bottom-[4%] right-0 max-w-[210px] rounded-2xl border border-[#E8E8E8] bg-white p-4 text-[#1A1A1A] shadow-[0_14px_40px_rgba(31,31,31,0.12)] sm:right-[1%] sm:p-5">
-              <div className="flex items-center gap-1 text-xs font-black"><IconStar size={15} color="#FA3F38" /> {live ? 'Explore Fajify' : '4.9 from 2k+ explorers'}</div>
-              <p className="mt-2 text-xs font-medium leading-5 text-[#777477]">Real spots, simple bookings, memorable nights.</p>
+              <div className="flex items-center gap-1 text-xs font-black"><IconStar size={15} color="#FA3F38" /> {live ? tr('Explore Fajify') : '4.9 from 2k+ explorers'}</div>
+              <p className="mt-2 text-xs font-medium leading-5 text-[#777477]">{tr("Real spots, simple bookings, memorable nights.")}</p>
             </div>
           </div>
         </div>
@@ -226,40 +233,41 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
 
       <section className="border-y border-[#EEE7E5] bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-12 gap-y-6 px-5 py-7 sm:px-8 lg:justify-between lg:px-10">
-          <span className="text-xs font-extrabold uppercase tracking-[0.15em] text-[#A29A9B]">One app for the whole plan</span>
+          <span className="text-xs font-extrabold uppercase tracking-[0.15em] text-[#A29A9B]">{tr("One app for the whole plan")}</span>
           {categories.map(({ label, icon }) => (
             <button key={label} onClick={onExplore} className="flex items-center gap-2 text-sm font-extrabold text-[#3E393A] transition hover:text-[#FA3F38]">
               <IconGlyph name={icon} size={19} color="#FA3F38" />
-              {label}
+              {tr(label)}
             </button>
           ))}
         </div>
       </section>
 
-      <section id="discover" className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:px-10 lg:py-28">
+      <section id="discover" className="scroll-mt-20 mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:px-10 lg:py-28">
         <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-end">
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#FA3F38]">Trending in Lagos</p>
-            <h2 className="mt-3 max-w-2xl text-4xl font-black leading-none tracking-[-0.05em] sm:text-5xl">
-              Go where the city feels alive.
+            <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#FA3F38]">{tr("Trending in Lagos")}</p>
+            <h2 id="discover-results" tabIndex={-1} className="scroll-mt-24 mt-3 max-w-2xl break-words text-4xl font-black leading-none tracking-[-0.05em] sm:text-5xl">
+              {discovery?.query? tr('Results for “{query}”',{query:discovery.query}) : tr('Go where the city feels alive.')}
             </h2>
           </div>
-          <button onClick={onExplore} className="flex items-center gap-2 rounded-full border border-[#DDD4D2] px-5 py-3 text-sm font-extrabold transition hover:border-[#FA3F38] hover:text-[#FA3F38]">
-            Explore everything <IconArrowRight size={16} color="currentColor" />
+          <button onClick={discovery?.query?discovery.clear:onExplore} className="flex items-center gap-2 rounded-full border border-[#DDD4D2] px-5 py-3 text-sm font-extrabold transition hover:border-[#FA3F38] hover:text-[#FA3F38]">
+            {tr(discovery?.query?'Clear search':'Explore everything')} <IconArrowRight size={16} color="currentColor" />
           </button>
         </div>
 
-        {discoverVenues.length ? <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        {discovery?.loading ? <p role="status" className="mt-8">{tr("Loading experiences…")}</p> : discovery?.error ? <div role="alert" className="mt-8">{tr("Experiences couldn’t load.")} <button type="button" className="underline" onClick={discovery.retry}>{tr("Try again")}</button></div> : discoverVenues.length ? <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {discoverVenues.map((experience, index) => (
             <button
               key={experience.id}
               onClick={() => onVenue(experience.id)}
               className={`group relative min-h-[420px] overflow-hidden rounded-[28px] text-left shadow-[0_12px_35px_rgba(44,28,25,0.08)] ${index === 0 ? "md:col-span-2 lg:col-span-1" : ""}`}
             >
-              <img src={experience.image} alt="" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105" />
+              {live ? <CustomerCover className="customer-landing-cover" name={experience.name} src={experience.image} alt={experience.coverAlt} />
+                : <img src={experience.image} alt="" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105" />}
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-black/5" />
               <span className="absolute left-5 top-5 rounded-full bg-white/90 px-3 py-2 text-[10px] font-extrabold uppercase tracking-wider text-[#1A1A1A] backdrop-blur">
-                {experience.category ?? experience.cat ?? 'Experience'}
+                {experience.category ?? experience.cat ?? tr('Experience')}
               </span>
               <div className="absolute inset-x-0 bottom-0 p-6 text-white">
                 <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-white/75">
@@ -278,9 +286,9 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
             </button>
           ))}
         </div> : <div className="mt-10 rounded-[28px] border border-[#E8E8E8] bg-[#FAFAFA] px-6 py-12 text-center">
-          <p className="text-lg font-black text-[#1A1A1A]">Published experiences are coming soon</p>
-          <p className="mx-auto mt-2 max-w-md text-sm font-medium leading-6 text-[#777477]">Fajify will show verified businesses and live availability here as they publish their offerings.</p>
-          <button onClick={onPlan} className="mt-6 rounded-full bg-[#FA3F38] px-6 py-3 text-sm font-extrabold text-white">Plan an experience</button>
+          <p role="status" className="text-lg font-black text-[#1A1A1A]">{tr(discovery?.query?'No matching experiences':'Published experiences are coming soon')}</p>
+          <p className="mx-auto mt-2 max-w-md text-sm font-medium leading-6 text-[#777477]">{tr(discovery?.query?'Try another venue or neighbourhood.':'Fajify will show verified businesses and live availability here as they publish their offerings.')}</p>
+          <button onClick={onPlan} className="mt-6 rounded-full bg-[#FA3F38] px-6 py-3 text-sm font-extrabold text-white">{tr("Plan an experience")}</button>
         </div>}
       </section>
 
@@ -288,15 +296,15 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
         <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
           <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
             <div>
-              <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#FA3F38]">Your night, sorted</p>
+              <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#FA3F38]">{tr("Your night, sorted")}</p>
               <h2 className="mt-4 text-4xl font-black leading-[0.98] tracking-[-0.05em] sm:text-5xl">
-                From “what should we do?” to done.
+                {tr("From “what should we do?” to done.")}
               </h2>
               <p className="mt-5 max-w-md text-sm font-medium leading-6 text-[#777477]">
-                Stop juggling tabs and group chats. Build a complete plan in one place and share it with everyone.
+                {tr("Stop juggling tabs and group chats. Build a complete plan in one place and share it with everyone.")}
               </p>
               <button onClick={onPlan} className="mt-8 inline-flex items-center gap-2 rounded-full bg-[#FA3F38] px-6 py-4 text-sm font-extrabold text-white">
-                Plan my night <IconArrowRight size={16} color="white" />
+                {tr("Plan my night")} <IconArrowRight size={16} color="white" />
               </button>
             </div>
 
@@ -311,8 +319,8 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
                     <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#FFF0EF]"><IconGlyph name={step.icon} size={22} color="#FA3F38" /></span>
                     <span className="text-xs font-black text-[#C7C2C3]">{step.n}</span>
                   </div>
-                  <p className="mt-8 text-xl font-black">{step.title}</p>
-                  <p className="mt-3 text-xs font-medium leading-5 text-[#777477]">{step.body}</p>
+                  <p className="mt-8 text-xl font-black">{tr(step.title)}</p>
+                  <p className="mt-3 text-xs font-medium leading-5 text-[#777477]">{tr(step.body)}</p>
                 </div>
               ))}
             </div>
@@ -324,13 +332,13 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
         <div className="relative overflow-hidden rounded-[32px] border border-[#E8E8E8] bg-[#FAFAFA] px-6 py-14 text-[#1A1A1A] sm:px-12 lg:px-16 lg:py-16">
           <div className="relative grid items-center gap-10 lg:grid-cols-[1fr_auto]">
             <div>
-              <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#FA3F38]">Everything in one place</p>
+              <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#FA3F38]">{tr("Everything in one place")}</p>
               <h2 className="mt-4 max-w-3xl text-4xl font-black leading-[0.98] tracking-[-0.05em] sm:text-5xl lg:text-6xl">
-                Less planning. More enjoying the moment.
+                {tr("Less planning. More enjoying the moment.")}
               </h2>
             </div>
             <button onClick={onExplore} className="flex w-full items-center justify-center gap-2 rounded-full bg-[#FA3F38] px-7 py-4 text-sm font-extrabold text-white sm:w-auto">
-              Explore fajify <IconArrowRight size={17} color="white" />
+              {tr("Explore fajify")} <IconArrowRight size={17} color="white" />
             </button>
           </div>
         </div>
@@ -340,31 +348,31 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
         <div className="mx-auto grid max-w-7xl gap-10 px-5 py-12 sm:px-8 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:px-10">
           <div>
             <BrandLogo />
-            <p className="mt-4 max-w-xs text-xs font-medium leading-5 text-[#81797A]">{live?'Lagos experiences, beautifully planned. Discover places and plan memorable moments.':'Lagos experiences, beautifully planned. Book places, moments and movement in one app.'}</p>
+            <p className="mt-4 max-w-xs text-xs font-medium leading-5 text-[#81797A]">{live?tr('Lagos experiences, beautifully planned. Discover places and plan memorable moments.'):'Lagos experiences, beautifully planned. Book places, moments and movement in one app.'}</p>
           </div>
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[#A29A9B]">Explore</p>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#A29A9B]">{tr("Explore")}</p>
             <div className="mt-4 flex flex-col items-start gap-3 text-sm font-bold">
-              <button onClick={onExplore}>Restaurants</button>
-              <button onClick={onExplore}>Events</button>
-              <button onClick={onExplore}>Experiences</button>
+              <button onClick={onExplore}>{tr("Restaurants")}</button>
+              <button onClick={onExplore}>{tr("Events")}</button>
+              <button onClick={onExplore}>{tr("Experiences")}</button>
             </div>
           </div>
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[#A29A9B]">Partners</p>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#A29A9B]">{tr("Partners")}</p>
             <div className="mt-4 flex flex-col items-start gap-3 text-sm font-bold">
-              <button onClick={onBusiness}>fajify Business</button>
-              <button onClick={onRide}>Fajify Ride · On hold</button>
+              <button onClick={onBusiness}>{tr("fajify Business")}</button>
+              <button onClick={onRide}>{tr("Fajify Ride · On hold")}</button>
             </div>
           </div>
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[#A29A9B]">Made for Lagos</p>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#A29A9B]">{tr("Made for Lagos")}</p>
             <p className="mt-4 text-sm font-bold">Victoria Island · Lekki · Ikoyi · Ikeja</p>
-            <p className="mt-3 text-xs font-medium text-[#81797A]">Photography via Unsplash</p>
+            <p className="mt-3 text-xs font-medium text-[#81797A]">{tr("Photography via Unsplash")}</p>
           </div>
         </div>
         <div className="border-t border-[#F0EAE8] px-5 py-5 text-center text-[11px] font-semibold text-[#9A9293]">
-          © {new Date().getFullYear()} fajify. We simplify the planning. You enjoy the moments.
+          © {new Date().getFullYear()} fajify. {tr('We simplify the planning.')} {tr('You enjoy the moments.')}
         </div>
       </footer>
     </main>

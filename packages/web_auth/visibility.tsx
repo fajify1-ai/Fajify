@@ -5,13 +5,16 @@ type Props = {
   toggle: () => void;
   confirmation?: boolean;
   className?: string;
+  translate?: (message: string) => string;
 };
 
-export function PasswordToggle({visible,toggle,confirmation,className}:Props){
-  const field=confirmation?'confirmation password':'password';
+export function PasswordToggle({visible,toggle,confirmation,className,translate=(message)=>message}:Props){
+  const label=confirmation
+    ? visible?'Hide confirmation password':'Show confirmation password'
+    : visible?'Hide password':'Show password';
   return (
     <button type="button" className={className} onClick={toggle}
-      aria-label={(visible?'Hide ':'Show ')+field}
+      aria-label={translate(label)}
       style={{display:'inline-flex',alignItems:'center',justifyContent:'center',flex:'none',
         width:44,height:44,padding:0,margin:0,background:'transparent',border:0,cursor:'pointer'}}>
       <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none"

@@ -113,9 +113,9 @@ test('Browse Plans keeps loading, errors, empty results, filters, and published 
   assert.match(failed,/We couldn’t load plans/);assert.match(failed,/Plans are temporarily unavailable/);assert.doesNotMatch(failed,/No plans available just yet/);
   const empty=renderToStaticMarkup(React.createElement(BrowsePlansScreen,{navigate(){},livePlans:[],activeBudget:'All Plans'}));
   assert.match(empty,/No plans available just yet/);assert.match(empty,/approved Fajify businesses/);
-  const filtered=renderToStaticMarkup(React.createElement(BrowsePlansScreen,{navigate(){},livePlans:[{id:'package-1',name:'Published package',image:'',inclusions:['Included service'],price:120000,currency:'NGN',minPeople:2,maxPeople:4,category:'package'}],activeBudget:'Under ₦100k',hasAppliedFilters:true,onClearFilters(){},onPlanForMe(){}}));
-  assert.match(filtered,/No plans found for this budget/);assert.match(filtered,/Clear filters/);assert.match(filtered,/Plan for me/);assert.doesNotMatch(filtered,/No plans available just yet/);
-  const available=renderToStaticMarkup(React.createElement(BrowsePlansScreen,{navigate(){},livePlans:[{id:'package-1',name:'Published package',image:'',inclusions:['Included service'],price:120000,currency:'NGN',minPeople:2,maxPeople:4,category:'package'}],activeBudget:'All Plans',onBook(){}}));
+  const filtered=renderToStaticMarkup(React.createElement(BrowsePlansScreen,{navigate(){},livePlans:[],activeBudget:'Under ₦100k',hasAppliedFilters:true,onClearFilters(){},onPlanForMe(){}}));
+  assert.match(filtered,/No plans match these filters/);assert.match(filtered,/Clear filters/);assert.match(filtered,/Plan for me/);assert.doesNotMatch(filtered,/No plans available just yet/);
+  const available=renderToStaticMarkup(React.createElement(BrowsePlansScreen,{navigate(){},livePlans:[{id:'package-1',name:'Published package',image:'',inclusions:['Included service'],price:120000,currency:'NGN',minPeople:2,maxPeople:4,category:'package'}],activeBudget:'Under ₦100k',onBook(){}}));
   assert.match(available,/Published package/);assert.match(available,/View details/);assert.match(available,/2–4 guests/);assert.doesNotMatch(available,/\/reference\//);
   const filters=renderToStaticMarkup(React.createElement(BrowsePlansScreen,{navigate(){},livePlans:[],activeBudget:'All Plans',filters:React.createElement('div',{'data-filter-panel':true},'More filters')}));
   assert.ok(filters.indexOf('Browse Plans')<filters.indexOf('data-filter-panel'),'filters must be below the page header');
@@ -132,7 +132,7 @@ test('connected original checkout excludes sample bank/card and ride workflows w
  try{
  const {default:Checkout}=await import('../webapp/screens/CheckoutScreen');
  const html=renderToStaticMarkup(React.createElement(Checkout,{venueId:'real-offering',navigate(){},connected:{venue:{name:'Connected venue',location:'Published branch',image:'/reference/2b62efd44783a784.jpg',inclusions:[],date:'Future scheduled date',time:'18:00',guests:'1 Guest',basePrice:0,discount:0},guests:1,onEdit(){},onPay(){},busy:false,canPay:true,payment:React.createElement('p',{},'Provider checkout only'),status:null,actionLabel:'Reserve a place'}}));
- assert.match(html,/Connected venue/);assert.match(html,/Provider checkout only/);assert.match(html,/On hold/);
+ assert.match(html,/Connected venue/);assert.match(html,/Provider checkout only/);assert.doesNotMatch(html,/Fajify Ride|On hold/);
  assert.doesNotMatch(html,/Ada Okonkwo|4242|GTBank|0123456789|FAJI:BOOKING:|Booking Confirmed!/);
  }finally{Object.assign(globalThis,{window:oldWindow,document:oldDocument});}
 });
@@ -140,5 +140,48 @@ test('connected original checkout excludes sample bank/card and ride workflows w
 test('connected original reservation calendar uses actual slots and price rather than the static September fixture',async()=>{
  const {default:Reservation}=await import('../webapp/screens/ReservationScreen');
  const html=renderToStaticMarkup(React.createElement(Reservation,{venueId:'real-offering',navigate(){},live:{minGuests:1,maxGuests:3,slots:[{fee:'₦2,000',id:'real-slot',startsAt:'2027-01-18T10:00:00Z',remaining:3}],selectedSlot:'real-slot',selectSlot(){},guests:1,setGuests(){},price:'₦0.00',status:null,onContinue(){}}}));
- assert.match(html,/₦2,000 each/);assert.doesNotMatch(html,/4 people/);assert.match(html,/January 2027 18/);assert.match(html,/Number of guests/);assert.match(html,/₦0.00/);assert.doesNotMatch(html,/40,000/);assert.match(html,/<option value="0" selected="">Jan<\/option>/);assert.match(html,/<option selected="">2027<\/option>/);
+ assert.match(html,/₦2,000 each/);assert.doesNotMatch(html,/4 people/);assert.match(html,/aria-label="18 January 2027"/);assert.match(html,/Number of guests/);assert.match(html,/₦0.00/);assert.doesNotMatch(html,/40,000/);assert.match(html,/<option value="0" selected="">Jan<\/option>/);assert.match(html,/<option selected="">2027<\/option>/);
+});
+
+test('connected reservation explains unavailable and pending slots without suggesting checkout',async()=>{
+ const {default:Reservation}=await import('../webapp/screens/ReservationScreen');
+ const render=(extras={})=>renderToStaticMarkup(React.createElement(Reservation,{venueId:'real-offering',navigate(){},live:{minGuests:1,maxGuests:3,slots:[],selectedSlot:'',selectSlot(){},guests:1,setGuests(){},price:'₦200.00',status:null,onContinue(){},...extras}}));
+ const empty=render();
+ assert.match(empty,/No dates available this month for your selected group size/);
+ assert.match(empty,/aria-current="step"/);
+ assert.match(empty,/<button disabled=""[^>]*>Review reservation/);
+ assert.doesNotMatch(empty,/₦200\.00/);
+ assert.match(render({availabilityPending:true}),/Checking for more available dates/);
+ assert.doesNotMatch(render({availabilityPending:true}),/No dates available this month/);
+ assert.match(render({availabilityError:true}),/Available times could not be loaded/);
+ assert.match(render({availabilityHasMore:true}),/Load more dates below/);
+});
+
+test('Customer receipt displays Nigerian currency and keeps simulation clear',async()=>{
+ const {ReceiptDetails}=await import('../connected/Receipt');
+ const html=renderToStaticMarkup(React.createElement(ReceiptDetails,{receipt:{id:'fixture-payment',amount_minor:'500000',currency:'NGN',verified_at:'2026-12-21T11:30:00.000Z',filename:'receipt.txt',contentType:'text/plain',content:'RECEIPT\nAmount (minor units): 500000 NGN\nSimulated at: fixture'}}));
+ assert.match(html,/₦5,000\.00/);
+ assert.match(html,/Simulated payment · No real charge/);
+ assert.match(html,/Lagos/);
+ assert.doesNotMatch(html,/minor units|500000/);
+});
+
+test('Customer workspace opens with a branded skeleton and screen-reader status',async()=>{
+ const {default:LoadingFallback}=await import('../connected/LoadingFallback');
+ const html=renderToStaticMarkup(React.createElement(LoadingFallback,{}));
+ assert.match(html,/customer-boot-grid/);
+ assert.match(html,/class="sr-only" role="status"/);
+ assert.match(html,/Opening Customer workspace/);
+ assert.doesNotMatch(html,/Loading Fajify/);
+});
+
+test('Customer section placeholders preserve live errors and empty messages',async()=>{
+ const {CustomerState}=await import('../connected/LoadingFallback');
+ const html=renderToStaticMarkup(React.createElement(CustomerState,{loading:true,loadingLabel:'Opening reservations'}));
+ assert.match(html,/customer-section-placeholder/);
+ assert.match(html,/Opening reservations/);
+ const error=renderToStaticMarkup(React.createElement(CustomerState,{error:'Availability could not be checked.',retry(){}}));
+ assert.match(error,/Availability could not be checked/);
+ assert.match(error,/Try again/);
+ assert.doesNotMatch(error,/customer-section-placeholder/);
 });

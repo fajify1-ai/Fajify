@@ -1,4 +1,5 @@
 'use client';
+import { useBusinessLanguage } from './businessLanguage';
 import DashboardIcon from './DashboardIcon';
 import {money} from '@faji/web-ui/client';
 import {BusinessState as State,BusinessLoading} from './BusinessLoading';
@@ -12,11 +13,7 @@ type Booking=MerchantRow & {availability_id?:string;guest_name?:string|null};
 const zone='Africa/Lagos';
 const dayKey=(date:Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
 const amount=(minor:string)=>money(minor).replace(/\.00$/,'');
-function rowDate(value?:string){
- if(!value)return 'Date not provided';
- const date=new Date(value);
- return Number.isNaN(date.getTime())?'Date not provided':new Intl.DateTimeFormat('en-NG',{day:'numeric',month:'short'}).format(date);
-}
+
 
 function newestFirst(items:MerchantRow[]){
  return [...items].sort((a,b)=>{
@@ -27,7 +24,13 @@ function newestFirst(items:MerchantRow[]){
 }
 
 export default function Overview({owner=false,overview,finance,businessStatus,businessStatusLoading,workspaceLoading=false,slots,reservations,orders,onTab}:{owner?:boolean;overview:Resource<BusinessOverview>;finance:Resource<Finance>;businessStatus?:string;businessStatusLoading:boolean;workspaceLoading?:boolean;slots:Resource<MerchantRow[]>;reservations:Resource<MerchantRow[]>;orders:Resource<MerchantRow[]>;onTab:(tab:Tab)=>void}){
- const pending=workspaceLoading||overview.loading;
+const { tr, locale } = useBusinessLanguage();
+ const rowDate=(value?:string)=>{
+  const date=value?new Date(value):undefined;
+  return !date||Number.isNaN(date.getTime())?tr('Date not provided'):new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',timeZone:zone}).format(date);
+ };
+ const activeLabels={placed:'New',accepted:'Accepted',preparing:'Preparing',ready:'Ready'} as const;
+   const pending=workspaceLoading||overview.loading;
  const tasksPending=workspaceLoading||reservations.loading||orders.loading;
  const tasksUnavailable=Boolean(reservations.error||orders.error)||!reservations.data||!orders.data;
  const data=overview.data;
@@ -58,120 +61,120 @@ export default function Overview({owner=false,overview,finance,businessStatus,bu
  const recentReservations=[...confirmed].sort((a,b)=>(Number.isFinite(a.time)?a.time:Infinity)-(Number.isFinite(b.time)?b.time:Infinity)||Date.parse(b.created_at??'')-Date.parse(a.created_at??'')).slice(0,3);
  const recentOrders=newestFirst(activeOrders).slice(0,3);
 
- const breakdown=['placed','accepted','preparing','ready'].flatMap((status,i)=>{
+ const breakdown=(Object.keys(activeLabels) as (keyof typeof activeLabels)[]).flatMap(status=>{
   const count=activeOrders.filter(order=>order.status===status).length;
-  return count?[count+' '+['new','accepted','preparing','ready'][i]]:[];
+  return count?[count+' '+(locale==='en-NG'?activeLabels[status].toLowerCase():tr(activeLabels[status]))]:[];
  }).join(' · ');
- if(pending)return <BusinessLoading variant="dashboard" label="Loading dashboard…"/>;
- return <section className="merchant-overview" aria-label="Business overview">
+ if(pending)return <BusinessLoading variant="dashboard" label={tr("Loading dashboard…")}/>;
+ return <section className="merchant-overview" aria-label={tr("Business overview")}>
   <article className="overview-card overview-revenue">
    <div className="overview-heading">
     <div>
-     <p className="overview-eyebrow">Today’s revenue</p>
+     <p className="overview-eyebrow">{tr('Today’s revenue')}</p>
      <State variant="metric" loading={overview.loading} error={overview.error} retry={overview.reload}>
       {overview.data&&<p className="overview-value">{payments.has(today)?amount(payments.get(today)!):'—'}</p>}
      </State>
-     <p className="overview-caption">{payments.has(today)?'Before refunds and fees · all branches':'Daily collections unavailable'}</p>
+     <p className="overview-caption">{payments.has(today)?tr("Before refunds and fees · all branches"):tr("Daily collections unavailable")}</p>
     </div>
-    <button className="overview-link" onClick={()=>onTab('Finance')}>View balance</button>
+    <button className="overview-link" onClick={()=>onTab('Finance')}>{tr('View balance')}</button>
    </div>
-   {businessStatusLoading?<p className="overview-finance-note" role="status">Checking business verification status…</p>
-    :businessStatus!=='approved'?<p className="overview-finance-note" role="status">Financial balances become available after your business is approved.</p>
+   {businessStatusLoading?<p className="overview-finance-note" role="status">{tr("Checking business verification status…")}</p>
+    :businessStatus!=='approved'?<p className="overview-finance-note" role="status">{tr("Financial balances become available after your business is approved.")}</p>
     :finance.error?<State error={finance.error} retry={finance.reload}/>
     :<div className="overview-pair overview-balances">
-      <div><p className="overview-caption">Available balance</p><State variant="metric" loading={finance.loading}>{finance.data&&<strong>{amount(finance.data.payableMinor)}</strong>}</State></div>
-      <div><p className="overview-caption">Customer rating</p><strong>{data?.customer_rating!=null?<>{data.customer_rating.toFixed(1)} <DashboardIcon name="star"/></>:'—'}</strong></div>
+      <div><p className="overview-caption">{tr('Available balance')}</p><State variant="metric" loading={finance.loading}>{finance.data&&<strong>{amount(finance.data.payableMinor)}</strong>}</State></div>
+      <div><p className="overview-caption">{tr('Customer rating')}</p><strong>{data?.customer_rating!=null?<>{data.customer_rating.toFixed(1)} <DashboardIcon name="star"/></>:'—'}</strong></div>
      </div>}
   </article>
 
   <article className="overview-card overview-health">
-   <div className="overview-health-ring" aria-label={score==null?'Score unavailable':score+' out of 100'}>
+   <div className="overview-health-ring" aria-label={score==null?tr('Score unavailable'):tr('{score} out of 100',{score})}>
     <svg aria-hidden="true" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/>{score!=null&&<circle cx="32" cy="32" r="28" pathLength="100" strokeDasharray={score+' 100'} stroke={score>=85?'#20b66a':score>=70?'#e6a32b':'#ef4444'}/>}</svg>
     <span>{score??'—'}{score!=null&&<small>/100</small>}</span>
    </div>
-   <div><div className="overview-heading"><h2>Business health</h2>{score!=null&&<span className={'overview-status'+(score<85?' overview-order-status':'')}>{score>=85?'Excellent':score>=70?'Good':'Needs attention'}</span>}</div>
-    <p className="overview-caption">{score!=null?'Based on customer reviews and order completion over the last 30 days.':'Requires at least five recent reviews and five completed or cancelled orders.'}</p>
+   <div><div className="overview-heading"><h2>{tr('Business health')}</h2>{score!=null&&<span className={'overview-status'+(score<85?' overview-order-status':'')}>{score>=85?tr("Excellent"):score>=70?tr("Good"):tr("Needs attention")}</span>}</div>
+    <p className="overview-caption">{score!=null?tr("Based on customer reviews and order completion over the last 30 days."):tr("Requires at least five recent reviews and five completed or cancelled orders.")}</p>
    </div>
   </article>
 
   <article className="overview-card overview-capacity-card">
    <div className="overview-heading">
-    <div><h2>Today’s capacity</h2><p className="overview-caption">Seating capacity · this branch</p></div>
+    <div><h2>{tr("Today’s capacity")}</h2><p className="overview-caption">{tr("Seating capacity · this branch")}</p></div>
     <span className="overview-accent">{slots.data?`${reserved} / ${capacity}`:'—'}</span>
    </div>
    <State loading={slots.loading} error={slots.error} retry={slots.reload}>
-    {!slots.data?<div className="overview-empty">Capacity unavailable.</div>:activeSlots.length===0
-     ? <div className="overview-empty">No seatings scheduled today.</div>
+    {!slots.data?<div className="overview-empty">{tr("Capacity unavailable.")}</div>:activeSlots.length===0
+     ? <div className="overview-empty">{tr("No seatings scheduled today.")}</div>
      : <>
-        <div className="overview-capacity" role="progressbar" aria-label="Reserved capacity" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:`${percent}%`}}/></div>
-        <div className="overview-heading overview-caption"><span>{percent}% booked</span><strong>{Math.max(0,capacity-reserved)} places available</strong></div>
+        <div className="overview-capacity" role="progressbar" aria-label={tr("Reserved capacity")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:`${percent}%`}}/></div>
+        <div className="overview-heading overview-caption"><span>{tr('{count}% booked',{count:percent})}</span><strong>{tr('{count} places available',{count:Math.max(0,capacity-reserved)})}</strong></div>
        </>}
    </State>
   </article>
 
-  <section className="overview-panel overview-metrics" aria-label="Operational totals">
+  <section className="overview-panel overview-metrics" aria-label={tr("Operational totals")}>
    <button className="overview-card overview-metric" onClick={()=>onTab('Reservations')}>
-    <span className="overview-eyebrow">Reservations</span><strong className="overview-value">{overview.loading?'—':overview.data?.reservations??'—'}</strong><span className="overview-caption">Across all branches</span>
+    <span className="overview-eyebrow">{tr('Reservations')}</span><strong className="overview-value">{overview.loading?'—':overview.data?.reservations??'—'}</strong><span className="overview-caption">{tr("Across all branches")}</span>
    </button>
    <button className="overview-card overview-metric" onClick={()=>onTab('Orders')}>
-    <span className="overview-eyebrow">Orders</span><strong className="overview-value">{overview.loading?'—':overview.data?.orders??'—'}</strong><span className="overview-caption">Across all branches</span>
+    <span className="overview-eyebrow">{tr('Orders')}</span><strong className="overview-value">{overview.loading?'—':overview.data?.orders??'—'}</strong><span className="overview-caption">{tr("Across all branches")}</span>
    </button>
   </section>
 
   <section className="overview-panel overview-tasks">
-   <div className="overview-heading"><div><h2>Next tasks</h2><p className="overview-caption">Work through these to keep operations moving</p></div><span className="overview-count">{tasksPending||tasksUnavailable?'—':confirmed.length+activeOrders.length}</span></div>
+   <div className="overview-heading"><div><h2>{tr('Next tasks')}</h2><p className="overview-caption">{tr("Work through these to keep operations moving")}</p></div><span className="overview-count">{tasksPending||tasksUnavailable?'—':confirmed.length+activeOrders.length}</span></div>
    <State loading={tasksPending} error={reservations.error||orders.error} retry={()=>{reservations.reload();orders.reload();}}>
-    {tasksUnavailable?<div className="overview-empty">Branch tasks unavailable.</div>:confirmed.length+activeOrders.length===0
-     ? <div className="overview-empty">You’re all caught up. New reservations and orders will appear here.</div>
+    {tasksUnavailable?<div className="overview-empty">{tr("Branch tasks unavailable.")}</div>:confirmed.length+activeOrders.length===0
+     ? <div className="overview-empty">{tr("You’re all caught up. New reservations and orders will appear here.")}</div>
      : <>
-        {confirmed.length>0&&<button className="overview-task" onClick={()=>onTab('Reservations')}><span className="overview-task-mark arrival" aria-hidden="true"><DashboardIcon name="clock"/></span><span><strong>{confirmed.length} confirmed {confirmed.length===1?'reservation':'reservations'}</strong><small>Review guest arrivals and check-ins</small></span><span aria-hidden="true"><DashboardIcon name="next"/></span></button>}
-        {activeOrders.length>0&&<button className="overview-task" onClick={()=>onTab('Orders')}><span className="overview-task-mark" aria-hidden="true"><DashboardIcon name="order"/></span><span><strong>{activeOrders.length} active {activeOrders.length===1?'order':'orders'}</strong><small>{breakdown}</small></span><span aria-hidden="true"><DashboardIcon name="next"/></span></button>}
+        {confirmed.length>0&&<button className="overview-task" onClick={()=>onTab('Reservations')}><span className="overview-task-mark arrival" aria-hidden="true"><DashboardIcon name="clock"/></span><span><strong>{tr(confirmed.length===1?'{count} confirmed reservation':'{count} confirmed reservations',{count:confirmed.length})}</strong><small>{tr("Review guest arrivals and check-ins")}</small></span><span aria-hidden="true"><DashboardIcon name="next"/></span></button>}
+        {activeOrders.length>0&&<button className="overview-task" onClick={()=>onTab('Orders')}><span className="overview-task-mark" aria-hidden="true"><DashboardIcon name="order"/></span><span><strong>{tr(activeOrders.length===1?'{count} active order':'{count} active orders',{count:activeOrders.length})}</strong><small>{breakdown}</small></span><span aria-hidden="true"><DashboardIcon name="next"/></span></button>}
        </>}
    </State>
   </section>
 
   <section className="overview-panel overview-quick-actions">
-   <h2>Quick actions</h2>
+   <h2>{tr('Quick actions')}</h2>
    <div className="overview-actions">
-    {([{tab:'QR',label:'Scan QR'},{tab:'Menu',label:'Add item'},{tab:'Finance',label:owner?'Withdraw':'View finances'}] as {tab:'QR'|'Menu'|'Finance';label:string}[]).map(item=><button className="overview-card" key={item.tab} onClick={()=>onTab(item.tab)}><span aria-hidden="true"><DashboardIcon name={item.tab}/></span>{item.label}</button>)}
+    {([{tab:'QR',label:'Scan QR'},{tab:'Menu',label:'Add item'},{tab:'Finance',label:owner?'Withdraw':'View finances'}] as {tab:'QR'|'Menu'|'Finance';label:string}[]).map(item=><button className="overview-card" key={item.tab} onClick={()=>onTab(item.tab)}><span aria-hidden="true"><DashboardIcon name={item.tab}/></span>{tr(item.label)}</button>)}
    </div>
   </section>
 
   <section className="overview-card overview-week">
-   <h2>Revenue this week</h2>
+   <h2>{tr('Revenue this week')}</h2>
    <p className="overview-value">{weekAvailable?amount(total.toString()):'—'}</p>
-   {!weekAvailable?<p className="overview-caption">Daily collections unavailable</p>:
+   {!weekAvailable?<p className="overview-caption">{tr("Daily collections unavailable")}</p>:
     <div className="overview-week-days">{days.map(day=>
      <div key={day.date} className="overview-day" aria-current={day.date===today?'date':undefined}>
       <div className="overview-bar-track"><span style={{height:(max?Number(BigInt(day.amount_minor)*BigInt(100)/max):0)+'%'}}/></div>
-      <span>{new Intl.DateTimeFormat('en-NG',{weekday:'short',timeZone:'UTC'}).format(new Date(day.date))}</span>
-      <span className="sr-only">{day.date>today?'Upcoming':amount(day.amount_minor)}</span>
+      <span>{new Intl.DateTimeFormat(locale,{weekday:'short',timeZone:'UTC'}).format(new Date(day.date))}</span>
+      <span className="sr-only">{day.date>today?tr("Upcoming"):amount(day.amount_minor)}</span>
      </div>)}</div>}
   </section>
 
   <section className="overview-panel overview-list-panel">
-   <div className="overview-heading"><div><h2>Upcoming</h2><p className="overview-caption">Your next confirmed bookings</p></div><button className="overview-link" onClick={()=>onTab('Reservations')}>View all</button></div>
+   <div className="overview-heading"><div><h2>{tr('Upcoming')}</h2><p className="overview-caption">{tr("Your next confirmed bookings")}</p></div><button className="overview-link" onClick={()=>onTab('Reservations')}>{tr('View all')}</button></div>
    <State loading={reservations.loading} error={reservations.error} retry={reservations.reload}>
-    {!reservations.data?<div className="overview-empty">Reservations unavailable.</div>:recentReservations.length===0
-     ? <div className="overview-empty">No upcoming bookings for this branch.</div>
+    {!reservations.data?<div className="overview-empty">{tr("Reservations unavailable.")}</div>:recentReservations.length===0
+     ? <div className="overview-empty">{tr("No upcoming bookings for this branch.")}</div>
      : recentReservations.map(item=>{
        const date=Number.isFinite(item.time)?new Date(item.time):null;
-       const format=(options:Intl.DateTimeFormatOptions)=>date?.toLocaleString('en-NG',{...options,timeZone:zone});
+       const format=(options:Intl.DateTimeFormatOptions)=>date?.toLocaleString(locale,{...options,timeZone:zone});
        return <div className="overview-task overview-list-row" key={item.id}>
         <span className="overview-task-mark booking-date">{date?<><small>{format({weekday:'short'})}</small>{format({day:'numeric'})}</>:<DashboardIcon name="clock"/>}</span>
-        <span><strong>{item.guest_name?.trim()||'Guest reservation'}</strong><small>{date?format({hour:'2-digit',minute:'2-digit',hour12:true}):'Received '+rowDate(item.created_at)} · {item.guests??1} {item.guests===1?'guest':'guests'}</small></span>
-        <span className="overview-status">Confirmed</span>
+        <span><strong>{item.guest_name?.trim()||tr("Guest reservation")}</strong><small>{date?format({hour:'2-digit',minute:'2-digit',hour12:true}):tr('Received {date}',{date:rowDate(item.created_at)})} · {tr(item.guests===1?'{count} guest':'{count} guests',{count:item.guests??1})}</small></span>
+        <span className="overview-status">{tr("Confirmed")}</span>
        </div>;
       })}
    </State>
   </section>
 
   <section className="overview-panel overview-list-panel">
-   <div className="overview-heading"><div><h2>Orders in progress</h2><p className="overview-caption">Selected branch</p></div><button className="overview-link" onClick={()=>onTab('Orders')}>View all</button></div>
+   <div className="overview-heading"><div><h2>{tr("Orders in progress")}</h2><p className="overview-caption">{tr("Selected branch")}</p></div><button className="overview-link" onClick={()=>onTab('Orders')}>{tr('View all')}</button></div>
    <State loading={orders.loading} error={orders.error} retry={orders.reload}>
-    {!orders.data?<div className="overview-empty">Orders unavailable.</div>:recentOrders.length===0
-     ? <div className="overview-empty">No active orders for this branch right now.</div>
-     : recentOrders.map(item=><div className="overview-task overview-list-row" key={item.id}><span className="overview-task-mark" aria-hidden="true"><DashboardIcon name="order"/></span><span><strong>Order #{item.id.slice(0,8)}</strong><small>{item.total_minor?money(item.total_minor,item.currency):'Amount unavailable'}</small></span><span className="overview-status overview-order-status">{item.status?.replaceAll('_',' ')}</span></div>)}
+    {!orders.data?<div className="overview-empty">{tr("Orders unavailable.")}</div>:recentOrders.length===0
+     ? <div className="overview-empty">{tr("No active orders for this branch right now.")}</div>
+     : recentOrders.map(item=><div className="overview-task overview-list-row" key={item.id}><span className="overview-task-mark" aria-hidden="true"><DashboardIcon name="order"/></span><span><strong>{tr('Order #{id}',{id:item.id.slice(0,8)})}</strong><small>{item.total_minor?money(item.total_minor,item.currency):tr("Amount unavailable")}</small></span><span className="overview-status overview-order-status">{locale==='en-NG'?item.status?.replaceAll('_',' '):tr(activeLabels[item.status as keyof typeof activeLabels]??'Unknown')}</span></div>)}
    </State>
   </section>
  </section>;

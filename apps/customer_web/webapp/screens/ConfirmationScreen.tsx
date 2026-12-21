@@ -1,3 +1,5 @@
+import { quantityLabel } from "../locales/transactionQuantity";
+import { useCustomerLanguage } from "../store/customerLanguage";
 import { useState } from 'react'
 import type { NavigateFn } from '../App'
 import { useDarkMode } from '../store/darkMode'
@@ -12,6 +14,7 @@ const RED = '#FA3F38'
 const BOOKING_ID = '#SR1035132090'
 
 export default function ConfirmationScreen({ details, navigate }: Props) {
+  const { tr } = useCustomerLanguage();
   const { dark } = useDarkMode()
   const [copied, setCopied] = useState(false)
 
@@ -40,12 +43,12 @@ export default function ConfirmationScreen({ details, navigate }: Props) {
     <div className="min-h-screen max-w-[430px] mx-auto font-[family-name:var(--font-ui)]" style={{ background: bg }}>
       {/* Header */}
       <div className="flex items-center justify-between sticky top-0 z-10 px-5 pt-14 pb-4" style={{ background: surface, borderBottom: `1px solid ${border}` }}>
-        <button aria-label="Back to discovery" onClick={() => navigate({ name: 'home' })}
+        <button aria-label={tr("Back to discovery")} onClick={() => navigate({ name: 'home' })}
           className="flex h-10 w-10 items-center justify-center rounded-full"
           style={{ background: bg, border: `1px solid ${border}` }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="2.2" strokeLinecap="round"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
-        <h1 className="text-[18px] font-black" style={{ color: ink }}>Booking Confirmed</h1>
+        <h1 className="text-[18px] font-black" style={{ color: ink }}>{tr("Booking Confirmed")}</h1>
         <button className="flex h-10 w-10 items-center justify-center rounded-full"
           style={{ background: bg, border: `1px solid ${border}` }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={muted} strokeWidth="2" strokeLinecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
@@ -73,22 +76,22 @@ export default function ConfirmationScreen({ details, navigate }: Props) {
         {/* Reservation Summary card */}
         <div className="mx-5 rounded-[18px] overflow-hidden" style={{ background: surface, border: `1px solid ${border}` }}>
           <div className="px-5 py-4">
-            <p className="text-[16px] font-black mb-4" style={{ color: ink }}>Reservation Summary</p>
+            <p className="text-[16px] font-black mb-4" style={{ color: ink }}>{tr("Reservation Summary")}</p>
             <div className="flex flex-col gap-3">
               <div className="flex justify-between">
-                <span className="text-[14px]" style={{ color: muted }}>Restaurant</span>
+                <span className="text-[14px]" style={{ color: muted }}>{tr("Restaurant")}</span>
                 <span className="text-[14px] font-bold" style={{ color: ink }}>{venue}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[14px]" style={{ color: muted }}>Date & Time</span>
+                <span className="text-[14px]" style={{ color: muted }}>{tr("Date & Time")}</span>
                 <span className="text-[14px] font-bold" style={{ color: ink }}>{dateStr} · {time}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[14px]" style={{ color: muted }}>Guest</span>
-                <span className="text-[14px] font-bold" style={{ color: ink }}>{guests} Guest</span>
+                <span className="text-[14px]" style={{ color: muted }}>{tr("Guests")}</span>
+                <span className="text-[14px] font-bold" style={{ color: ink }}>{/^\d+$/.test(guests) ? quantityLabel(tr,Number(guests),"guest") : guests}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[14px]" style={{ color: muted }}>Seating</span>
+                <span className="text-[14px]" style={{ color: muted }}>{tr("Seating")}</span>
                 <span className="text-[14px] font-bold" style={{ color: ink }}>{seating}</span>
               </div>
             </div>
@@ -98,7 +101,7 @@ export default function ConfirmationScreen({ details, navigate }: Props) {
 
             {/* Booking ID row */}
             <div className="flex items-center justify-between">
-              <span className="text-[14px] font-bold" style={{ color: ink }}>Booking ID</span>
+              <span className="text-[14px] font-bold" style={{ color: ink }}>{tr("Booking ID")}</span>
               <div className="flex items-center gap-2">
                 <span className="text-[14px] font-black" style={{ color: RED }}>{BOOKING_ID}</span>
                 <button onClick={copy} className="p-1 rounded">
@@ -119,14 +122,14 @@ export default function ConfirmationScreen({ details, navigate }: Props) {
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={RED} strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
           </div>
           <div>
-            <p className="text-[13px] font-bold mb-0.5" style={{ color: ink }}>Save this information</p>
-            <p className="text-[12px]" style={{ color: muted }}>Demo confirmation · No email is sent</p>
+            <p className="text-[13px] font-bold mb-0.5" style={{ color: ink }}>{tr("Save this information")}</p>
+            <p className="text-[12px]" style={{ color: muted }}>{tr("Demo confirmation · No email is sent")}</p>
           </div>
         </div>
 
         {/* What's Next? */}
         <div className="mx-5 mt-6">
-          <p className="text-[18px] font-black mb-3" style={{ color: ink }}>{"What's Next?"}</p>
+          <p className="text-[18px] font-black mb-3" style={{ color: ink }}>{tr("What's Next?")}</p>
           <div className="flex flex-col gap-3">
             {[
               {
@@ -172,10 +175,10 @@ export default function ConfirmationScreen({ details, navigate }: Props) {
 
         {/* Back to Home — full width red button */}
         <div className="mx-5 mt-6">
-          <button aria-label="Back to discovery" onClick={() => navigate({ name: 'home' })}
+          <button aria-label={tr("Back to discovery")} onClick={() => navigate({ name: 'home' })}
             className="w-full rounded-[16px] py-4 text-[16px] font-black text-white"
             style={{ background: RED }}>
-            Back to Home
+            {tr("Back to Home")}
           </button>
         </div>
       </div>

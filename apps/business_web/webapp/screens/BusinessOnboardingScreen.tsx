@@ -1,3 +1,4 @@
+import {fillMessage,type MessageValues} from '@faji/web-ui/language'
 import {LocationPicker,isCoordinate,type Coordinates} from '@faji/web-ui/location'
 import {platform} from '@faji/web-ui/client'
 import {snapshotEvidence,validVerificationFile} from '../../connected/verificationUpload'
@@ -7,7 +8,7 @@ import { useDarkMode } from '../store/darkMode'
 export type OnboardingDraft={step:number;businessName:string;fields?:string};
 export type BusinessEvidence={file:File;documentType:string};
 export type BusinessSubmission={businessName:string;evidence?:BusinessEvidence[]};
-type Props = { submissionError?:string; light?:boolean; onComplete: (draft?: BusinessSubmission) => void | Promise<void>; onBack: () => void; connected?: boolean; submitting?: boolean; initialDraft?: OnboardingDraft; correction?:boolean; onDraftChange?: (draft:OnboardingDraft)=>void }
+type Props = { translate?: (copy:string,values?:MessageValues)=>string; submissionError?:string; light?:boolean; onComplete: (draft?: BusinessSubmission) => void | Promise<void>; onBack: () => void; connected?: boolean; submitting?: boolean; initialDraft?: OnboardingDraft; correction?:boolean; onDraftChange?: (draft:OnboardingDraft)=>void }
 
 const RED = '#CE2823'
 
@@ -58,11 +59,11 @@ interface S {
 
 // ── Dummy map (street-grid SVG) ───────────────────────────────────────────────
 
-function StepHeader({ step, s, onPrev }: { step: number; s: S; onPrev: () => void }) {
+function StepHeader({ step, s, onPrev, tr }: { step: number; s: S; onPrev: () => void; tr:(copy:string)=>string }) {
   return (
     <div className="relative px-5 pt-14 pb-4" style={{ background: s.bg }}>
       <div className="flex items-center gap-2 mb-5">
-        <button aria-label="Go back" onClick={onPrev}
+        <button aria-label={tr("Go back")} onClick={onPrev}
           className="h-9 w-9 rounded-full flex items-center justify-center shrink-0"
           style={{ background: s.surface, border: `1px solid ${s.border}` }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={s.ink} strokeWidth="2.2">
@@ -120,7 +121,8 @@ function Cta({ label, action, disabled, bg, connected = false }: { label: string
 
 // ── Main screen ───────────────────────────────────────────────────────────────
 
-export default function BusinessOnboardingScreen({ submissionError,light,onComplete, onBack, connected = false, submitting = false, initialDraft, onDraftChange, correction=false }: Props) {
+export default function BusinessOnboardingScreen({ translate, submissionError,light,onComplete, onBack, connected = false, submitting = false, initialDraft, onDraftChange, correction=false }: Props) {
+  const tr = translate ?? fillMessage
   const {dark:preferredDark}=useDarkMode()
   const dark=light===undefined?preferredDark:!light
   const [pendingPin,setPendingPin]=useState(false)
@@ -161,11 +163,11 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
       const types=['image/jpeg','image/png']
       if(!photosOnly)types.push('application/pdf')
       if(files.length>(photosOnly?5:1)||files.some(file=>!validVerificationFile(file,types)))
-        throw Error(photosOnly?'Choose up to five JPEG or PNG photos, each up to 5 MB.':'Choose a JPEG, PNG or PDF document up to 5 MB.')
+        throw Error(photosOnly?tr("Choose up to five JPEG or PNG photos, each up to 5 MB."):tr("Choose a JPEG, PNG or PDF document up to 5 MB."))
       const copies=await Promise.all(files.map(snapshotEvidence))
       if(photosOnly)setPhotos(copies);else setIdFile(copies[0])
     }catch(error){
-      setFileError((photosOnly?'Business photos':'ID document')+' · '+(error instanceof Error?error.message:'Select the file again.'))
+      setFileError((photosOnly?tr("Business photos"):tr("ID document"))+' · '+tr(error instanceof Error?error.message:tr("Select the file again.")))
     }finally{readingRef.current=false;setReading(false)}
   }
   const evidence:BusinessEvidence[]=[...(idFile&&idType?[{file:idFile,documentType:idType}]:[]),...photos.map(file=>({file,documentType:'business_photo'}))]
@@ -216,7 +218,7 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
   const wrap = (children: React.ReactNode) => (
     <div className="business-onboarding min-h-screen flex flex-col w-full font-[family-name:var(--font-ui)]"
       data-step={step} data-theme={dark?"dark":"light"} style={{ background:s.bg,color:s.ink }}>
-      <StepHeader step={step} s={s} onPrev={prev} />
+      <StepHeader tr={tr} step={step} s={s} onPrev={prev} />
       {children}
     </div>
   )
@@ -226,9 +228,9 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
     <>
       <div className="px-5 pb-4">
         <h1 className="text-[26px] font-black leading-tight mb-1" style={{ color: s.ink }}>
-          What best describes<br/>your business?
+          {tr("What best describes your business?") === "What best describes your business?" ? <>What best describes<br/>your business?</> : tr("What best describes your business?")}
         </h1>
-        <p className="text-[13px]" style={{ color: s.muted }}>We'll tailor your fajify experience around this.</p>
+        <p className="text-[13px]" style={{ color: s.muted }}>{tr("We'll tailor your fajify experience around this.")}</p>
       </div>
       <div className="px-5 pb-8 grid grid-cols-2 gap-3 md:grid-cols-4 md:px-10 lg:px-16">
         {CATEGORIES.map(c => (
@@ -239,12 +241,12 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
               border: `2px solid ${category === c.id ? RED : s.border}`,
             }}>
             <p className="text-[28px] mb-2">{c.emoji}</p>
-            <p className="text-[13px] font-black leading-tight" style={{ color: s.ink }}>{c.label}</p>
-            <p className="text-[11px] mt-0.5 leading-snug" style={{ color: s.muted }}>{c.sub}</p>
+            <p className="text-[13px] font-black leading-tight" style={{ color: s.ink }}>{tr(c.label)}</p>
+            <p className="text-[11px] mt-0.5 leading-snug" style={{ color: s.muted }}>{tr(c.sub)}</p>
           </button>
         ))}
       </div>
-      <Cta connected={connected} label="Continue" action={next} disabled={!canAdvance()} bg={s.bg} />
+      <Cta connected={connected} label={tr("Continue")} action={next} disabled={!canAdvance()} bg={s.bg} />
     </>
   )
 
@@ -253,9 +255,9 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
     <>
       <div className="px-5 pb-4">
         <h1 className="text-[26px] font-black leading-tight mb-1" style={{ color: s.ink }}>
-          What will you offer<br/>through fajify?
+          {tr("What will you offer through fajify?") === "What will you offer through fajify?" ? <>What will you offer<br/>through fajify?</> : tr("What will you offer through fajify?")}
         </h1>
-        <p className="text-[13px]" style={{ color: s.muted }}>Select all that apply. You can change this later.</p>
+        <p className="text-[13px]" style={{ color: s.muted }}>{tr("Select all that apply. You can change this later.")}</p>
       </div>
       <div className="px-5 pb-8 flex flex-col gap-2.5">
         {SERVICES.map(svc => {
@@ -278,12 +280,12 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
                   </svg>
                 )}
               </div>
-              <p className="text-[14px] font-semibold" style={{ color: s.ink }}>{svc.label}</p>
+              <p className="text-[14px] font-semibold" style={{ color: s.ink }}>{tr(svc.label)}</p>
             </button>
           )
         })}
       </div>
-      <Cta connected={connected} label={`Continue — ${services.length} selected`} action={next} disabled={!canAdvance()} bg={s.bg} />
+      <Cta connected={connected} label={tr("Continue — {count} selected", { count: services.length })} action={next} disabled={!canAdvance()} bg={s.bg} />
     </>
   )
 
@@ -292,9 +294,9 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
     <>
       <div className="px-5 pb-4">
         <h1 className="text-[26px] font-black leading-tight mb-1" style={{ color: s.ink }}>
-          How big is your<br/>operation?
+          {tr("How big is your operation?") === "How big is your operation?" ? <>How big is your<br/>operation?</> : tr("How big is your operation?")}
         </h1>
-        <p className="text-[13px]" style={{ color: s.muted }}>This helps us recommend the right plan for you.</p>
+        <p className="text-[13px]" style={{ color: s.muted }}>{tr("This helps us recommend the right plan for you.")}</p>
       </div>
       <div className="px-5 pb-8 flex flex-col gap-3">
         {SCALES.map(sc => (
@@ -306,8 +308,8 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
             }}>
             <p className="text-[28px]">{sc.emoji}</p>
             <div className="flex-1">
-              <p className="text-[15px] font-black" style={{ color: scale === sc.id ? (connected ? (dark ? '#FF9690' : '#AC211D') : RED) : s.ink }}>{sc.label}</p>
-              <p className="text-[12px] mt-0.5" style={{ color: s.muted }}>{sc.sub}</p>
+              <p className="text-[15px] font-black" style={{ color: scale === sc.id ? (connected ? (dark ? '#FF9690' : '#AC211D') : RED) : s.ink }}>{tr(sc.label)}</p>
+              <p className="text-[12px] mt-0.5" style={{ color: s.muted }}>{tr(sc.sub)}</p>
             </div>
             {scale === sc.id && (
               <div className="h-6 w-6 rounded-full flex items-center justify-center" style={{ background: RED }}>
@@ -319,7 +321,7 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
           </button>
         ))}
       </div>
-      <Cta connected={connected} label="Continue" action={next} disabled={!canAdvance()} bg={s.bg} />
+      <Cta connected={connected} label={tr("Continue")} action={next} disabled={!canAdvance()} bg={s.bg} />
     </>
   )
 
@@ -328,20 +330,20 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
     <>
       <div className="px-5 pb-4">
         <h1 className="text-[26px] font-black leading-tight mb-1" style={{ color: s.ink }}>
-          Tell us about<br/>yourself
+          {tr("Tell us about yourself") === "Tell us about yourself" ? <>Tell us about<br/>yourself</> : tr("Tell us about yourself")}
         </h1>
-        <p className="text-[13px]" style={{ color: s.muted }}>This is the primary contact for this business account.</p>
+        <p className="text-[13px]" style={{ color: s.muted }}>{tr("This is the primary contact for this business account.")}</p>
       </div>
       <div className="px-5 pb-8 flex flex-col gap-3.5">
-        <Field label="Full Name"     value={fullName} onChange={setFullName} placeholder="Ada Okafor"          s={s} />
-        <Field label="Email Address" value={email}    onChange={setEmail}    placeholder="ada@business.com" type="email" s={s} />
+        <Field label={tr("Full Name")}     value={fullName} onChange={setFullName} placeholder="Ada Okafor"          s={s} />
+        <Field label={tr("Email Address")} value={email}    onChange={setEmail}    placeholder="ada@business.com" type="email" s={s} />
         <div>
-          <Field label="Phone Number" value={phone} onChange={setPhone} placeholder="+234 801 234 5678" type="tel" descriptionId="business-phone-format" s={s} />
-          <p id="business-phone-format" className="mt-1 text-xs" style={{color:s.muted}}>{phoneHint}</p>
+          <Field label={tr("Phone Number")} value={phone} onChange={setPhone} placeholder="+234 801 234 5678" type="tel" descriptionId="business-phone-format" s={s} />
+          <p id="business-phone-format" className="mt-1 text-xs" style={{color:s.muted}}>{tr(phoneHint)}</p>
         </div>
 
       </div>
-      <Cta connected={connected} label="Continue" action={next} disabled={!canAdvance()} bg={s.bg} />
+      <Cta connected={connected} label={tr("Continue")} action={next} disabled={!canAdvance()} bg={s.bg} />
     </>
   )
 
@@ -350,33 +352,33 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
     <>
       <div className="px-5 pb-4">
         <h1 className="text-[26px] font-black leading-tight mb-1" style={{ color: s.ink }}>
-          Your business<br/>details
+          {tr("Your business details") === "Your business details" ? <>Your business<br/>details</> : tr("Your business details")}
         </h1>
-        <p className="text-[13px]" style={{ color: s.muted }}>This appears on your fajify listing for customers to see.</p>
+        <p className="text-[13px]" style={{ color: s.muted }}>{tr("This appears on your fajify listing for customers to see.")}</p>
       </div>
       <div className="px-5 pb-8 flex flex-col gap-3.5">
-        <Field label="Business Name"                       value={bizName} onChange={setBizName} placeholder="e.g. Shiro Lagos"               s={s} />
-        <Field label="CAC / Registration Number (optional)" value={regNum}  onChange={setRegNum}  placeholder="RC-123456"                       s={s} />
-        {!connected&&<Field label="Business Address" value={bizAddr} onChange={setBizAddr} placeholder="12 Admiralty Way, Lekki, Lagos" s={s} />}
+        <Field label={tr("Business Name")}                       value={bizName} onChange={setBizName} placeholder="e.g. Shiro Lagos"               s={s} />
+        <Field label={tr("CAC / Registration Number (optional)")} value={regNum}  onChange={setRegNum}  placeholder="RC-123456"                       s={s} />
+        {!connected&&<Field label={tr("Business Address")} value={bizAddr} onChange={setBizAddr} placeholder="12 Admiralty Way, Lekki, Lagos" s={s} />}
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: s.muted }}>
-            Category (from earlier)
+            {tr("Category (from earlier)")}
           </p>
           <div className="rounded-[14px] px-4 py-3.5 flex items-center gap-3"
             style={{ background: RED + '12', border: `1.5px solid ${RED}40` }}>
             <p className="text-[22px]">{CATEGORIES.find(c => c.id === category)?.emoji}</p>
             <div>
               <p className="text-[14px] font-black" style={{ color: connected ? (s.dark ? '#FF9690' : '#AC211D') : RED }}>
-                {CATEGORIES.find(c => c.id === category)?.label}
+                {tr(CATEGORIES.find(c => c.id === category)?.label ?? "")}
               </p>
               <button onClick={() => setStep(1)} className="text-[11px] font-medium" style={{ color: s.muted }}>
-                Change →
+                {tr("Change →")}
               </button>
             </div>
           </div>
         </div>
       </div>
-      <Cta connected={connected} label="Continue" action={next} disabled={!canAdvance()} bg={s.bg} />
+      <Cta connected={connected} label={tr("Continue")} action={next} disabled={!canAdvance()} bg={s.bg} />
     </>
   )
 
@@ -384,34 +386,34 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
   if (step === 6) return wrap(
     <>
       <div className="px-5 pb-4">
-        <h1 className="text-[26px] font-black leading-tight mb-1" style={{color:s.ink}}>Verify your business</h1>
-        <p className="text-[13px]" style={{color:s.muted}}>Required to keep fajify safe for everyone.</p>
-        <p className="mt-3 text-[13px]" style={{color:s.ink}}>Corporate registration (CAC) is recommended for business verification however other ID documents can be accepted if Corporate registration (CAC) is not available</p>
+        <h1 className="text-[26px] font-black leading-tight mb-1" style={{color:s.ink}}>{tr("Verify your business")}</h1>
+        <p className="text-[13px]" style={{color:s.muted}}>{tr("Required to keep fajify safe for everyone.")}</p>
+        <p className="mt-3 text-[13px]" style={{color:s.ink}}>{tr("Corporate registration (CAC) is recommended for business verification however other ID documents can be accepted if Corporate registration (CAC) is not available")}</p>
       </div>
       <div className="px-5 pb-5 flex flex-col gap-4">
         <fieldset className="flex flex-col gap-2">
-          <legend className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{color:s.muted}}>ID Type</legend>
-          {ID_TYPES.map(t=><label key={t.value} className="evidence-choice rounded-[14px] px-4 py-3.5" style={{display:'flex',flexDirection:'row',alignItems:'center',gap:12,background:idType===t.value?RED+'12':s.surface,border:`1.5px solid ${idType===t.value?RED:s.border}`,color:s.ink}}><input type="radio" disabled={reading} name="business-evidence-type" checked={idType===t.value} style={{appearance:'none',width:20,height:20,minHeight:20,flex:'0 0 20px',margin:0,padding:0,borderRadius:'50%',border:`2px solid ${idType===t.value?RED:s.muted}`,background:idType===t.value?`radial-gradient(circle, ${RED} 0 44%, transparent 48%)`:'transparent'}} onChange={()=>{setIdType(t.value);setIdFile(null);setFileError('')}}/><span className="text-[13px] font-semibold">{t.label}</span></label>)}
+          <legend className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{color:s.muted}}>{tr("ID Type")}</legend>
+          {ID_TYPES.map(t=><label key={t.value} className="evidence-choice rounded-[14px] px-4 py-3.5" style={{display:'flex',flexDirection:'row',alignItems:'center',gap:12,background:idType===t.value?RED+'12':s.surface,border:`1.5px solid ${idType===t.value?RED:s.border}`,color:s.ink}}><input type="radio" disabled={reading} name="business-evidence-type" checked={idType===t.value} style={{appearance:'none',width:20,height:20,minHeight:20,flex:'0 0 20px',margin:0,padding:0,borderRadius:'50%',border:`2px solid ${idType===t.value?RED:s.muted}`,background:idType===t.value?`radial-gradient(circle, ${RED} 0 44%, transparent 48%)`:'transparent'}} onChange={()=>{setIdType(t.value);setIdFile(null);setFileError('')}}/><span className="text-[13px] font-semibold">{tr(t.label==="Driver's License" ? "Driver’s License" : t.label)}</span></label>)}
         </fieldset>
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{color:s.muted}}>Upload ID document</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{color:s.muted}}>{tr("Upload ID document")}</p>
           <label className="rounded-[18px] py-5 px-4 cursor-pointer" style={{position:'relative',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:8,textAlign:'center',background:idFile?'#22C55E15':s.surface,border:`2px dashed ${idFile?'#22C55E':s.border}`,color:s.ink,opacity:idType?1:0.6}}>
-            <input key={idType} aria-label="Upload ID document" type="file" accept="image/jpeg,image/png,application/pdf" disabled={!idType||reading} style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity:0,cursor:idType?'pointer':'not-allowed'}} onChange={event=>void selectEvidence(event.currentTarget,false)}/>
+            <input key={idType} aria-label={tr("Upload ID document")} type="file" accept="image/jpeg,image/png,application/pdf" disabled={!idType||reading} style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity:0,cursor:idType?'pointer':'not-allowed'}} onChange={event=>void selectEvidence(event.currentTarget,false)}/>
             <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={idFile?'#22C55E':s.muted} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{idFile?<path d="m5 12 4 4L19 6"/>:<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 8 5-5 5 5M12 3v12"/></>}</svg>
-            <span className="text-[13px] font-semibold break-all" style={{color:idFile?'#22C55E':s.ink}}>{idFile?idFile.name:'Choose document'}</span>
-            <span className="text-[11px]" style={{color:s.muted}}>{idFile?'Tap to replace':'JPEG, PNG or PDF · up to 5 MB'}</span>
+            <span className="text-[13px] font-semibold break-all" style={{color:idFile?'#22C55E':s.ink}}>{idFile?idFile.name:tr("Choose document")}</span>
+            <span className="text-[11px]" style={{color:s.muted}}>{idFile?tr("Tap to replace"):tr("JPEG, PNG or PDF · up to 5 MB")}</span>
           </label>
         </div>
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{color:s.muted}}>Business Photos</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{color:s.muted}}>{tr("Business Photos")}</p>
           <label className="rounded-[18px] py-5 px-4 cursor-pointer" style={{position:'relative',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:8,textAlign:'center',background:photos.length?'#22C55E15':s.surface,border:`2px dashed ${photos.length?'#22C55E':s.border}`,color:s.ink}}>
-            <input aria-label="Business Photos" type="file" accept="image/jpeg,image/png" multiple style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity:0,cursor:'pointer'}} disabled={reading} onChange={event=>void selectEvidence(event.currentTarget,true)}/>
+            <input aria-label={tr("Business Photos")} type="file" accept="image/jpeg,image/png" multiple style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity:0,cursor:'pointer'}} disabled={reading} onChange={event=>void selectEvidence(event.currentTarget,true)}/>
             <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke={photos.length?'#22C55E':s.muted} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M14 4H10L8 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-4Z"/><circle cx="12" cy="14" r="4"/></svg>
-            <span className="text-[13px] font-semibold" style={{color:photos.length?'#22C55E':s.ink}}>{photos.length?`${photos.length} photo(s) selected`:'Choose business photos'}</span>
-            <span className="text-[11px]" style={{color:s.muted}}>Clear photos showcasing your business</span>
-            <span className="text-[11px]" style={{color:s.muted}}>JPEG or PNG · up to 5 photos, 5 MB each</span>
+            <span className="text-[13px] font-semibold" style={{color:photos.length?'#22C55E':s.ink}}>{photos.length?tr("{count} photo(s) selected", { count: photos.length }):tr("Choose business photos")}</span>
+            <span className="text-[11px]" style={{color:s.muted}}>{tr("Clear photos showcasing your business")}</span>
+            <span className="text-[11px]" style={{color:s.muted}}>{tr("JPEG or PNG · up to 5 photos, 5 MB each")}</span>
           </label>
-          {photoPreviews.length>0&&<ul className="mt-3 flex flex-wrap gap-3" aria-label="Selected business photos">
+          {photoPreviews.length>0&&<ul className="mt-3 flex flex-wrap gap-3" aria-label={tr("Selected business photos")}>
             {photos.map((file,index)=>photoPreviews[index]&&<li key={photoPreviews[index]} className="w-24">
               {/* Blob URLs preview local files before they are uploaded. */}
               <img src={photoPreviews[index]} alt="" className="h-20 w-24 rounded-lg object-cover"/>
@@ -419,11 +421,11 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
             </li>)}
           </ul>}
         </div>
-        {reading&&<p role="status">Checking selected files…</p>}
+        {reading&&<p role="status">{tr("Checking selected files…")}</p>}
         {fileError&&<p role="alert" className="text-sm" style={{color:s.ink}}>{fileError}</p>}
-        {connected?(!correction&&(idFile||photos.length>0)&&<p className="text-xs" style={{color:s.muted}}>If you refresh before submitting, select the files again.</p>):<p className="text-xs" style={{color:s.muted}}>Sign in to submit business evidence.</p>}
+        {connected?(!correction&&(idFile||photos.length>0)&&<p className="text-xs" style={{color:s.muted}}>{tr("If you refresh before submitting, select the files again.")}</p>):<p className="text-xs" style={{color:s.muted}}>{tr("Sign in to submit business evidence.")}</p>}
       </div>
-      <Cta connected={connected} label="Continue" action={next} disabled={!canAdvance()} bg={s.bg}/>
+      <Cta connected={connected} label={tr("Continue")} action={next} disabled={!canAdvance()} bg={s.bg}/>
     </>
   )
 
@@ -432,30 +434,30 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
     <>
       <div className="px-5 pb-4">
         <h1 className="text-[26px] font-black leading-tight mb-1" style={{ color: s.ink }}>
-          Where is your business?
+          {tr("Where is your business?")}
         </h1>
-        <p className="text-[13px]" style={{ color: s.muted }}>Choose a map pin or enter the address of your first branch.</p>
+        <p className="text-[13px]" style={{ color: s.muted }}>{tr("Choose a map pin or enter the address of your first branch.")}</p>
       </div>
       <div className="px-5 pb-5 flex flex-col gap-4">
         {connected&&<button type="button" className="rounded-[14px] px-4 py-3.5 text-[14px] font-bold border"
           style={{color:s.ink,background:s.inputBg,borderColor:s.border}}
           onClick={()=>{setPendingPin(false);setPoint(null);setManual(!manual)}}>
-          {manual?'Use search or a map pin':'Enter address manually'}
+          {manual?tr("Use search or a map pin"):tr("Enter address manually")}
         </button>}
-        {connected&&!manual?<LocationPicker address={bizAddr} onPending={setPendingPin} value={point}
+        {connected&&!manual?<LocationPicker translate={translate} address={bizAddr} onPending={setPendingPin} value={point}
           onConfirm={({latitude,longitude,address,city,area})=>{
             setPoint({latitude,longitude});setBizAddr(address);setCity(city);setLga(area);setLandmark('');
           }} lookup={input=>platform('business/onboarding/location-search',input)}/>:<>
           {connected&&<>
-            <p style={{color:s.muted}}>You can submit without a map pin. Add a pin later in Location &amp; Contact to help customers find you nearby.</p>
-            <Field label="Business address" maxLength={1000} value={bizAddr} onChange={setBizAddr} placeholder="12 Admiralty Way, Lekki" s={s} />
+            <p style={{color:s.muted}}>{tr("You can submit without a map pin. Add a pin later in Location & Contact to help customers find you nearby.")}</p>
+            <Field label={tr("Business address")} maxLength={1000} value={bizAddr} onChange={setBizAddr} placeholder="12 Admiralty Way, Lekki" s={s} />
           </>}
-          <Field label="City" maxLength={120} value={city} onChange={setCity} placeholder="City or town" s={s} />
-          <Field label="LGA / Area" maxLength={120} value={lga} onChange={setLga} placeholder="e.g. Victoria Island, Lekki Phase 1" s={s} />
-          <Field label="Closest Landmark (optional)" maxLength={300} value={landmark} onChange={setLandmark} placeholder="e.g. Near Eko Hotel" s={s} />
+          <Field label={tr("City")} maxLength={120} value={city} onChange={setCity} placeholder={tr("City or town")} s={s} />
+          <Field label={tr("LGA / Area")} maxLength={120} value={lga} onChange={setLga} placeholder="e.g. Victoria Island, Lekki Phase 1" s={s} />
+          <Field label={tr("Closest Landmark (optional)")} maxLength={300} value={landmark} onChange={setLandmark} placeholder="e.g. Near Eko Hotel" s={s} />
         </>}
       </div>
-      <Cta connected={connected} label="Continue" action={next} disabled={!canAdvance()} bg={s.bg} />
+      <Cta connected={connected} label={tr("Continue")} action={next} disabled={!canAdvance()} bg={s.bg} />
     </>
   )
 
@@ -467,22 +469,22 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
     <>
       <div className="px-5 pb-4">
         <h1 className="text-[26px] font-black leading-tight mb-1" style={{ color: s.ink }}>
-          Review your<br/>application
+          {tr("Review your application") === "Review your application" ? <>Review your<br/>application</> : tr("Review your application")}
         </h1>
-        <p className="text-[13px]" style={{ color: s.muted }}>Check everything looks right before submitting.</p>
+        <p className="text-[13px]" style={{ color: s.muted }}>{tr("Check everything looks right before submitting.")}</p>
       </div>
 
       <div className="px-5 pb-8 flex flex-col gap-3">
         {[
-          { title: 'Business Type', step: 1, content: catObj   ? `${catObj.emoji} ${catObj.label}`     : '—' },
-          { title: 'Services',      step: 2, content: services.length > 0 ? services.map(id => SERVICES.find(sv => sv.id === id)?.label).join(', ') : '—' },
-          { title: 'Scale',         step: 3, content: scaleObj ? `${scaleObj.emoji} ${scaleObj.label}` : '—' },
+          { title: 'Business Type', step: 1, content: catObj   ? `${catObj.emoji} ${tr(catObj.label)}`     : '—' },
+          { title: 'Services',      step: 2, content: services.length > 0 ? services.map(id => tr(SERVICES.find(sv => sv.id === id)?.label ?? "")).join(', ') : '—' },
+          { title: 'Scale',         step: 3, content: scaleObj ? `${scaleObj.emoji} ${tr(scaleObj.label)}` : '—' },
           { title: 'Contact',       step: 4, content: [fullName, email, phone].filter(Boolean).join(' · ') || '—' },
           { title: 'Business',      step: 5, content: [bizName, bizAddr].filter(Boolean).join(' — ')    || '—' },
-          { title: 'Verification',  step: 6, content: evidence.length ? `${ID_TYPES.find(type=>type.value===idType)?.label??'Document'} · ${photos.length} business photo(s) selected` : correction ? 'Existing evidence remains attached' : 'Documents not selected' },
+          { title: 'Verification',  step: 6, content: evidence.length ? `${tr(ID_TYPES.find(type=>type.value===idType)?.label??"Document")} · ${tr("{count} business photo(s) selected", { count: photos.length })}` : correction ? tr("Existing evidence remains attached") : tr("Documents not selected") },
           { title: 'Location',      step: 7, content: [city, lga, landmark].filter(Boolean).join(' · ') || '—' },
         ].map(row => (
-          <div key={row.title} className="rounded-[18px] p-4 flex items-start justify-between gap-3"
+          <div key={tr(row.title)} className="rounded-[18px] p-4 flex items-start justify-between gap-3"
             style={{ background: s.surface, border: `1px solid ${s.border}` }}>
             <div className="flex-1">
               <p className="text-[10px] font-bold uppercase tracking-widest mb-1" style={{ color: s.muted }}>{row.title}</p>
@@ -490,7 +492,7 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
             </div>
             <button onClick={() => setStep(row.step)}
               className="text-[11px] font-black shrink-0 mt-0.5" style={{ color: connected ? (s.dark ? '#FF9690' : '#AC211D') : RED }}>
-              Edit
+              {tr("Edit")}
             </button>
           </div>
         ))}
@@ -504,7 +506,7 @@ export default function BusinessOnboardingScreen({ submissionError,light,onCompl
         <button disabled={submitting} onClick={() => {if(connected){for(let current=1;current<8;current++){if(!canAdvance(current)){setStep(current);return;}}}void onComplete({businessName:bizName,evidence});}}
           className="w-full rounded-[18px] py-4 text-[15px] font-black text-white"
           style={{ background: RED, color:'#fff', opacity:submitting?0.65:1, boxShadow:'0 8px 32px rgba(206,40,35,0.22)' }}>
-          {submitting ? 'Submitting…' : 'Submit Application'}
+          {submitting ? tr("Submitting…") : tr("Submit Application")}
         </button>
 
       </div>

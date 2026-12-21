@@ -1,3 +1,4 @@
+import { useBusinessLanguage } from './businessLanguage';
 import { BusinessLoading } from './BusinessLoading';
 import { Recoverable } from './BusinessOptions';
 import { useEffect, useState } from 'react';
@@ -20,16 +21,14 @@ type Destination =
   | 'Add branch'
   | 'Verification'
   | 'Business Management';
-function count(n: number) {
-  return n + ' branch' + (n === 1 ? '' : 'es');
-}
 function Search({ change }: { change: (value: string) => void }) {
+  const { tr } = useBusinessLanguage();
   return (
     <label>
-      Search
+      {tr("Search")}
       <input
         type="search"
-        aria-label="Search"
+        aria-label={tr("Search")}
         onChange={(e) => change(e.target.value.trim().toLowerCase())}
       />
     </label>
@@ -51,6 +50,7 @@ export function Portfolio({
   register: () => void;
   version: number;
 }) {
+  const { tr } = useBusinessLanguage();
   const [query, search] = useState('');
 
   const [cards, setCards] = useState<Card[]>();
@@ -97,10 +97,10 @@ export function Portfolio({
   if (failed)
     return (
       <button onClick={() => retry((n) => n + 1)}>
-        Portfolio unavailable. Try again
+        {tr("Portfolio unavailable. Try again")}
       </button>
     );
-  if (!cards) return <section className="business-portfolio" aria-label="Business Management"><BusinessLoading variant="grid" label="Loading business totals"/><BusinessLoading variant="page" label="Loading business cards"/></section>;
+  if (!cards) return <section className="business-portfolio" aria-label={tr("Business Management")}><BusinessLoading variant="grid" label={tr("Loading business totals")}/><BusinessLoading variant="page" label={tr("Loading business cards")}/></section>;
   return (
     <section
       className={
@@ -109,13 +109,13 @@ export function Portfolio({
     >
       {!switching && (
         <>
-          <p>Manage your businesses and locations from one place.</p>
+          <p>{tr("Manage your businesses and locations from one place.")}</p>
           <div className="workspace-totals">
             <div>
-              Businesses<strong>{cards.length}</strong>
+              {tr("Businesses")}<strong>{cards.length}</strong>
             </div>
             <div>
-              Total branches
+              {tr("Total branches")}
               <strong>{cards.reduce((n, c) => n + c.size, 0)}</strong>
             </div>
           </div>
@@ -134,8 +134,8 @@ export function Portfolio({
               <span>
                 {name}
                 <small data-status={status}>
-                  {switching && count(size) + ' · '}
-                  {verificationStatusLabel(status)}
+                  {switching && tr(size === 1 ? "{count} branch" : "{count} branches", { count: size }) + ' · '}
+                  {tr(verificationStatusLabel(status))}
                 </small>
               </span>
             </>
@@ -155,16 +155,16 @@ export function Portfolio({
               <div className="workspace-row">
                 {label}
                 <button
-                  aria-label={'Options for ' + name}
+                  aria-label={tr("Options for {name}", { name })}
                   onClick={() => open(id, 'Settings')}
                 >
                   •••
                 </button>
               </div>
               <footer>
-                {count(size)}
+                {tr(size === 1 ? "{count} branch" : "{count} branches", { count: size })}
                 <button onClick={() => open(id, 'Home')}>
-                  Open business <span aria-hidden="true">›</span>
+                  {tr("Open business") + " "} <span aria-hidden="true">›</span>
                 </button>
               </footer>
             </article>
@@ -176,11 +176,11 @@ export function Portfolio({
           className="workspace-link"
           onClick={() => open(current, 'Business Management')}
         >
-          Business Management
+          {tr("Business Management")}
         </button>
       ) : (
         <button className="workspace-add" onClick={register}>
-          ＋ Register another business
+          {tr("＋ Register another business")}
         </button>
       )}
     </section>
@@ -198,6 +198,7 @@ export function BranchPicker({
   select: (id: string) => void;
   manage: () => void;
 }) {
+  const { tr } = useBusinessLanguage();
   const [query, search] = useState('');
   return (
     <section className="workspace-list">
@@ -219,7 +220,7 @@ export function BranchPicker({
           </button>
         ))}
       <button className="workspace-link" onClick={manage}>
-        Manage branches
+        {tr("Manage branches")}
       </button>
     </section>
   );

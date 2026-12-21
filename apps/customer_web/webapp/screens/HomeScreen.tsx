@@ -1,8 +1,10 @@
+import { useCustomerLanguage } from '../store/customerLanguage'
 import {LocationMap} from '@faji/web-ui/location'
 import { upcomingEvents } from '../data'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
 import type { NavigateFn } from '../App'
 import BottomNav from '../components/BottomNav'
+import CustomerCover from '../components/CustomerCover'
 import { IconBell, IconSearch, IconFilter, IconHeart, IconStar, IconMapPin } from '../components/Icons'
 import { useSaved } from '../store/saved'
 import { useDarkMode } from '../store/darkMode'
@@ -18,6 +20,7 @@ type HomeVenue = {
   summary?: string
   price?: string
   open: boolean
+  coverAlt?: string
   image?: string
   address?: string|null
   latitude?: number|null
@@ -43,6 +46,7 @@ type Props = {
   onRetry?: () => void
   onQuery?: (query: string, category: string) => void
   onFilters?: (filters: Record<string, string>) => void
+  pagination?: ReactNode
 }
 
 const RED = '#FA3F38'
@@ -141,6 +145,7 @@ const F_BUDGETS = ['Under ₦10k', '₦10k–₦30k', '₦30k–₦60k', '₦60k
 const F_RATINGS = ['4.5+', '4.0+', '3.5+', 'Any']
 
 function FilterSheet({ onClose, dark }: { onClose: () => void; dark: boolean }) {
+  const { tr } = useCustomerLanguage()
   const bg = dark ? '#1C1C1C' : '#fff'
   const text = dark ? '#F0F0F0' : '#1a1a1a'
   const muted = dark ? '#888' : '#aaa'
@@ -164,31 +169,31 @@ function FilterSheet({ onClose, dark }: { onClose: () => void; dark: boolean }) 
 
   return (
     <>
-      <button aria-label="Close" onClick={onClose} className="fixed inset-0 z-[100] bg-black/40" />
+      <button aria-label={tr("Close")} onClick={onClose} className="fixed inset-0 z-[100] bg-black/40" />
       <div className="fixed bottom-0 left-1/2 z-[110] w-full max-w-[430px] -translate-x-1/2 rounded-t-[28px] pb-10 shadow-[0_-8px_40px_rgba(0,0,0,.2)] md:bottom-1/2 md:max-w-[600px] md:translate-y-1/2 md:rounded-[28px]" style={{ background: bg }}>
         <div className="flex justify-center pt-3 pb-4">
           <div className="h-1 w-10 rounded-full" style={{ background: chipBorder }} />
         </div>
         <div className="flex items-center justify-between px-5 mb-5">
-          <h2 className="text-[20px] font-black" style={{ color: text }}>Filter</h2>
-          <button onClick={clear} className="text-[13px] font-semibold" style={{ color: RED }}>Clear all</button>
+          <h2 className="text-[20px] font-black" style={{ color: text }}>{tr("Filter")}</h2>
+          <button onClick={clear} className="text-[13px] font-semibold" style={{ color: RED }}>{tr("Clear all")}</button>
         </div>
 
         <div className="overflow-y-auto max-h-[60vh] px-5 flex flex-col gap-6 [scrollbar-width:none]">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest mb-2" style={{ color: muted }}>Location</p>
+            <p className="text-[11px] font-bold uppercase tracking-widest mb-2" style={{ color: muted }}>{tr("Location")}</p>
             <div className="flex flex-wrap gap-2">
               {F_LOCATIONS.map(l => <Chip key={l} label={l} active={locs.includes(l)} onPress={() => toggleLoc(l)} />)}
             </div>
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest mb-2" style={{ color: muted }}>Budget</p>
+            <p className="text-[11px] font-bold uppercase tracking-widest mb-2" style={{ color: muted }}>{tr("Budget")}</p>
             <div className="flex flex-wrap gap-2">
               {F_BUDGETS.map(b => <Chip key={b} label={b} active={budget === b} onPress={() => setBudget(budget === b ? '' : b)} />)}
             </div>
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest mb-2" style={{ color: muted }}>Rating</p>
+            <p className="text-[11px] font-bold uppercase tracking-widest mb-2" style={{ color: muted }}>{tr("Rating")}</p>
             <div className="flex gap-2">
               {F_RATINGS.map(r => <Chip key={r} label={r === 'Any' ? r : `⭐ ${r}`} active={rating === r} onPress={() => setRating(r)} />)}
             </div>
@@ -196,8 +201,8 @@ function FilterSheet({ onClose, dark }: { onClose: () => void; dark: boolean }) 
         </div>
 
         <div className="px-5 mt-6">
-          <button aria-label="Close" onClick={onClose} className="w-full rounded-2xl py-4 text-[16px] font-black text-white" style={{ background: RED }}>
-            Apply Filters
+          <button aria-label={tr("Close")} onClick={onClose} className="w-full rounded-2xl py-4 text-[16px] font-black text-white" style={{ background: RED }}>
+            {tr("Apply Filters")}
           </button>
         </div>
       </div>
@@ -207,11 +212,12 @@ function FilterSheet({ onClose, dark }: { onClose: () => void; dark: boolean }) 
 
 // ── Save button ───────────────────────────────────────────────────────────────
 function SaveBtn({ id }: { id: string }) {
+  const { tr } = useCustomerLanguage()
   const { isSaved, toggle } = useSaved()
   return (
     <button onClick={e => { e.stopPropagation(); toggle(id) }}
       className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-md"
-      aria-label="Save">
+      aria-label={tr("Save")}>
       <IconHeart size={16} color={RED} filled={isSaved(id)} />
     </button>
   )
@@ -323,7 +329,8 @@ function HeroBanner({ navigate }: { navigate: NavigateFn }) {
   )
 }
 
-function VenueMap({venues,onOpen}:{venues:HomeVenue[];onOpen:(id:string)=>void}){
+function VenueMap({venues,onOpen,onList}:{venues:HomeVenue[];onOpen:(id:string)=>void;onList:()=>void}){
+  const { tr } = useCustomerLanguage()
   const [page,setPage]=useState(0)
   const [marker,setMarker]=useState<string|null>(null)
   const pins=venues.flatMap(venue=>venue.latitude!=null&&venue.longitude!=null
@@ -332,31 +339,41 @@ function VenueMap({venues,onOpen}:{venues:HomeVenue[];onOpen:(id:string)=>void})
   const current=pins.slice(start,start+size)
   const selected=venues.find(venue=>venue.id===marker)
   function changePage(next:number){setPage(next);setMarker(null)}
-  return <section className="mx-5 mb-6 grid gap-3" aria-label="Venue map">
-    {current.length>0&&<LocationMap pins={current} onSelect={setMarker}/>}
+  return <section className="customer-venue-map mb-6 grid gap-3" aria-label={tr("Venue map")}>
+    {current.length>0&&<LocationMap pins={current} onSelect={setMarker} translate={tr}/>}
     <p role="status">{pins.length
-      ?`Showing markers ${start+1}–${start+current.length} of ${pins.length} loaded venues with coordinates.`
-      :'No loaded venues have map coordinates.'}</p>
+      ?tr('Showing markers {start}–{end} of {count} loaded venues with coordinates.',{start:start+1,end:start+current.length,count:pins.length})
+      :tr('No places in these results have a map location yet.')}</p>
+    {pins.length===0&&<button type="button" className="customer-inline-action justify-self-start" onClick={onList}>{tr("Back to list")}</button>}
     {pins.length>size&&<div className="flex flex-wrap gap-2">
-      <button type="button" className="faji-outline" disabled={page===0} onClick={()=>changePage(page-1)}>Previous markers</button>
-      <button type="button" className="faji-outline" disabled={start+size>=pins.length} onClick={()=>changePage(page+1)}>Next markers</button>
+      <button type="button" className="faji-outline" disabled={page===0} onClick={()=>changePage(page-1)}>{tr("Previous markers")}</button>
+      <button type="button" className="faji-outline" disabled={start+size>=pins.length} onClick={()=>changePage(page+1)}>{tr("Next markers")}</button>
     </div>}
     {selected&&<article className="faji-card">
       <h3>{selected.name}</h3><p>{selected.address??selected.location}</p>
-      {selected.distanceKm!=null&&<p>{Number(selected.distanceKm).toFixed(1)} km away</p>}
-      <button className="faji-outline" type="button" onClick={()=>onOpen(selected.id)}>View venue</button>
+      {selected.distanceKm!=null&&<p>{tr('{distance} km away',{distance:Number(selected.distanceKm).toFixed(1)})}</p>}
+      <button className="faji-outline" type="button" onClick={()=>onOpen(selected.id)}>{tr("View venue")}</button>
     </article>}
   </section>
 }
 
 // ── Main screen ───────────────────────────────────────────────────────────────
-export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '', initialCategory = 'All', venues, live = false, categoryOptions, searchFilters = {}, profileName, profileError, loading = false, error, onRetry, onQuery, onFilters }: Props) {
+export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '', initialCategory = 'All', venues, live = false, categoryOptions, searchFilters = {}, profileName, profileError, loading = false, error, onRetry, onQuery, onFilters, pagination }: Props) {
+  const { tr } = useCustomerLanguage()
   const { dark } = useDarkMode()
   const [activeCategory, setActiveCategory] = useState(initialCategory)
+  const [draftCategory, setDraftCategory] = useState(initialCategory)
   const [mapMode,setMapMode]=useState(false)
   const [search, setSearch] = useState(initialSearch)
   const [filterOpen, setFilterOpen] = useState(false)
   const [fabOpen, setFabOpen] = useState(false)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!filterOpen || !dialog) return
+    dialog.showModal()
+    return () => dialog.close()
+  }, [filterOpen])
   const [location, setLocation] = useState(searchFilters.location ?? '')
   const [coordinates, setCoordinates] = useState({
     latitude: searchFilters.latitude ?? '',
@@ -365,18 +382,20 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
   const [radiusKm, setRadiusKm] = useState(searchFilters.radiusKm ?? '10')
   const [filterError, setFilterError] = useState('')
 
-  const bg = dark ? '#0F0F0F' : '#F8F8F8'
-  const surface = dark ? '#1C1C1C' : '#FFFFFF'
-  const ink = dark ? '#F0F0F0' : '#1A1A1A'
-  const muted = dark ? '#888' : '#777'
-  const border = dark ? '#2A2A2A' : '#EEEEEE'
-  const inputBg = dark ? '#1C1C1C' : '#FFFFFF'
+  const bg = live ? 'var(--customer-canvas)' : dark ? '#0F0F0F' : '#F8F8F8'
+  const surface = live ? 'var(--customer-surface)' : dark ? '#1C1C1C' : '#FFFFFF'
+  const ink = live ? 'var(--customer-ink)' : dark ? '#F0F0F0' : '#1A1A1A'
+  const muted = live ? 'var(--customer-secondary)' : dark ? '#888' : '#777'
+  const border = live ? 'var(--customer-edge)' : dark ? '#2A2A2A' : '#EEEEEE'
+  const inputBg = surface
+  const actionFill = live ? 'var(--customer-fill)' : RED
 
-  const filteredVenues = (venues ?? allVenues).filter(v => {
-    const matchCat = live || activeCategory === 'All' || v.cat === activeCategory
-    const matchSearch = !search || v.name.toLowerCase().includes(search.toLowerCase()) || v.location.toLowerCase().includes(search.toLowerCase())
-    return matchCat && matchSearch
-  })
+  // Connected search also matches business and catalogue names, not just venue labels.
+  const term = search.trim().toLowerCase()
+  const filteredVenues = live ? venues ?? [] : (venues ?? allVenues).filter(venue =>
+    (activeCategory === 'All' || venue.cat === activeCategory) &&
+    (!term || [venue.name, venue.location].some(label => label.toLowerCase().includes(term)))
+  )
   const hasActiveFilters = Boolean(search.trim() || activeCategory !== 'All' || Object.values(searchFilters).some(Boolean))
   const options = (categoryOptions ?? categories.map(name => ({ id: name, name }))).map(option =>
     typeof option === 'string' ? { id: option, name: option } : option
@@ -384,6 +403,20 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
   const displayName = profileName?.trim()
   const firstName = displayName?.split(/\s+/)[0]
   const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening'
+
+  function closeFilters() {
+    dialogRef.current?.close()
+    setFilterOpen(false)
+  }
+
+  function openFilters() {
+    setDraftCategory(activeCategory)
+    setLocation(searchFilters.location ?? '')
+    setCoordinates({ latitude: searchFilters.latitude ?? '', longitude: searchFilters.longitude ?? '' })
+    setRadiusKm(searchFilters.radiusKm ?? '10')
+    setFilterError('')
+    setFilterOpen(true)
+  }
 
   function applyFilters() {
     if (Boolean(coordinates.latitude) !== Boolean(coordinates.longitude)) {
@@ -410,9 +443,10 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
     }
 
     setFilterError('')
+    setActiveCategory(draftCategory)
     onFilters?.(filters)
-    onQuery?.(search, activeCategory)
-    setFilterOpen(false)
+    onQuery?.(search.trim(), draftCategory)
+    closeFilters()
   }
 
   function clearFilters() {
@@ -427,10 +461,10 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
   }
 
   return (
-    <main data-original-screen={live ? true : undefined} className="min-h-screen w-full pb-36 font-[family-name:var(--font-ui)] md:pb-16 md:pl-24" style={{ background: bg }}>
+    <main data-original-screen={live ? true : undefined} className={`min-h-screen w-full pb-36 font-[family-name:var(--font-ui)] md:pb-16 md:pl-24 ${live ? "customer-discover" : ""}`} style={{ background: bg }}>
 
       {/* ── Header ── */}
-      <header className="sticky top-0 z-10 px-5 pt-14 pb-4 md:px-10 md:pt-7 lg:px-16" style={{ background: bg }}>
+      <header className="customer-discover-header sticky top-0 z-10 px-5 pt-14 pb-4 md:px-10 md:pt-7 lg:px-16" style={{ background: bg }}>
         <div className="flex w-full items-center gap-3">
           <div
             aria-hidden="true"
@@ -439,14 +473,14 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
           >
             {firstName?.[0]?.toUpperCase() ?? 'F'}
           </div>
-          <div className="flex-1">
+          <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
             <p className="m-0 text-[20px] font-bold tracking-[-0.035em]" style={{ color: ink }}>
-              {live ? `${greeting}${firstName ? `, ${firstName}` : ''}` : 'Good morning'} <span style={{ color: RED }}>✦</span>
+              {live ? `${tr(greeting)}${firstName ? `, ${firstName}` : ''}` : tr('Good morning')} <span style={{ color: RED }}>✦</span>
             </p>
-            <p className="m-0.5 text-[14px] font-medium" style={{ color: muted }}>{live ? 'Find a place for your next moment' : 'Alex Johnson'}</p>
-            {live && profileError ? <p role="status" className="m-0.5 text-xs" style={{ color: muted }}>Your profile name could not be loaded.</p> : null}
+            <p className="m-0.5 text-[14px] font-medium" style={{ color: muted }}>{live ? tr('Find a place for your next moment') : 'Alex Johnson'}</p>
+            {live && profileError ? <p role="status" className="m-0.5 text-xs" style={{ color: muted }}>{tr("Your profile name could not be loaded.")}</p> : null}
           </div>
-          <button onClick={() => navigate({ name: 'notifications' })}
+          <button aria-label={tr("Notifications")} onClick={() => navigate({ name: 'notifications' })}
             className="relative grid h-11 w-11 place-items-center rounded-full border shadow-sm"
             style={{ background: surface, borderColor: border }}>
             <IconBell size={20} color={ink} />
@@ -455,17 +489,17 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
       </header>
 
       {/* ── Search + Filter ── */}
-      <section className="mb-5 w-full px-5 md:px-10 lg:px-16">
+      <section className="customer-discover-search mb-5 w-full px-5 md:px-10 lg:px-16" aria-label={tr("Search and filters")}>
         <div className="flex gap-2.5">
-          <label className="relative flex h-12 flex-1 items-center rounded-full border" style={{ background: inputBg, borderColor: border }}>
-            <span className="absolute left-4"><IconSearch size={20} color={muted} /></span>
-            <input value={search} onChange={e => {setSearch(e.target.value);onQuery?.(e.target.value,activeCategory)}}
-              placeholder="Search venues, events, movies..."
-              className="h-full w-full rounded-full bg-transparent pl-[52px] pr-4 text-sm outline-none"
+          <div className="customer-search-field relative flex h-12 min-w-0 flex-1 items-center rounded-full border" style={{ background: inputBg, borderColor: border }}>
+            <span aria-hidden="true" className="pointer-events-none absolute left-4"><IconSearch size={20} color={muted} /></span>
+            <input type="search" maxLength={120} aria-label={tr("Search places and experiences")} value={search} onChange={e => {setSearch(e.target.value);onQuery?.(e.target.value.trim(),activeCategory)}}
+              placeholder={tr(live ? "Search places" : "Search venues, events, movies...")}
+              className="h-full w-full rounded-full bg-transparent pl-[48px] pr-4 text-base outline-none"
               style={{ color: ink }} />
-          </label>
-          <button aria-label="Filter venues" onClick={() => setFilterOpen(true)}
-            className="grid h-12 w-12 place-items-center rounded-full border"
+          </div>
+          <button aria-label={tr("Filter venues")} aria-haspopup={live ? 'dialog' : undefined} onClick={openFilters}
+            className="grid h-12 w-12 shrink-0 place-items-center rounded-full border"
             style={{ background: inputBg, borderColor: border }}>
             <IconFilter size={19} color={muted} />
           </button>
@@ -473,28 +507,28 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
       </section>
 
       {/* ── Category filter pills ── */}
-      <div className="mt-3 mb-8 flex w-full gap-2.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] md:flex-wrap md:overflow-visible md:px-10 lg:px-16" role="group" aria-label="Filter by experience type">
+      <div className="customer-category-row mt-3 mb-8 flex w-full gap-2.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] md:flex-wrap md:overflow-visible md:px-10 lg:px-16" role="group" aria-label={tr("Filter by experience type")}>
         {options.map(({ id, name }) => (
-          <button key={id} aria-pressed={activeCategory === id} onClick={() => {setActiveCategory(id);onQuery?.(search,id)}}
+          <button key={id} aria-pressed={activeCategory === id} onClick={() => {setActiveCategory(id);onQuery?.(search.trim(),id)}}
             className="shrink-0 rounded-full px-4 py-2 text-[13px] font-semibold border-2 transition-all"
             style={activeCategory === id
-              ? { borderColor: RED, background: RED, color: '#fff' }
+              ? { borderColor: actionFill, background: actionFill, color: '#fff' }
               : { borderColor: 'transparent', background: surface, color: muted }}>
-            {id === 'All' ? 'All' : name.charAt(0).toUpperCase() + name.slice(1)}
+            {id === 'All' ? tr('All') : tr(name.charAt(0).toUpperCase() + name.slice(1))}
           </button>
         ))}
       </div>
 
-      <div className="mb-5 flex w-full items-end justify-between px-5 md:px-10 lg:px-16">
+      <div className="customer-discover-heading mb-5 flex w-full flex-wrap items-end justify-between gap-3 px-5 md:px-10 lg:px-16">
         <div>
-          <h1 className="text-[24px] font-black tracking-[-0.04em] md:text-[30px]" style={{ color: ink }}>Recommended for you</h1>
-          <p className="mt-1 text-[13px]" style={{ color: muted }}>{live?'Places and experiences published by our local businesses.':'Places matching what people are booking around Lagos.'}</p>
+          <h1 className="text-[24px] font-black tracking-[-0.04em] md:text-[30px]" style={{ color: ink }}>{tr("Recommended for you")}</h1>
+          <p className="mt-1 text-[13px]" style={{ color: muted }}>{tr(live ? (hasActiveFilters ? 'Browse places that match your search and filters.' : 'Discover places and experiences from local businesses.') : 'Places matching what people are booking around Lagos.')}</p>
         </div>
-        {!loading && !error ? <span className="hidden text-[13px] font-semibold md:block" style={{ color: muted }}>{filteredVenues.length} {filteredVenues.length === 1 ? 'place' : 'places'}</span> : null}
+        {!loading && !error ? <span className="text-[13px] font-semibold" role={live ? "status" : undefined} style={{ color: muted }}>{tr(filteredVenues.length === 1 ? '{count} place' : '{count} places',{count:filteredVenues.length})}</span> : null}
       </div>
 
-      {!live ? <section className="px-5 mb-8 md:px-10 lg:px-16" aria-label="Events">
-        <h2 className="text-xl font-bold mb-4">Events and hangouts</h2>
+      {!live ? <section className="px-5 mb-8 md:px-10 lg:px-16" aria-label={tr("Events")}>
+        <h2 className="text-xl font-bold mb-4">{tr("Events and hangouts")}</h2>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {upcomingEvents.filter(event => !search || `${event.title} ${event.restaurantName}`.toLowerCase().includes(search.toLowerCase())).map(event => (
             <button key={event.id} onClick={() => navigate({ name: 'eventDetail', id: event.id })} className="rounded-2xl overflow-hidden bg-white text-left">
@@ -505,38 +539,49 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
         </div>
       </section> : null}
 
-      {live&&<div className="flex gap-2 px-5 pb-4">
-        <button type="button" aria-pressed={!mapMode} className="faji-outline" onClick={()=>setMapMode(false)}>List</button>
-        <button type="button" aria-pressed={mapMode} className="faji-outline" onClick={()=>setMapMode(true)}>Map</button>
-      </div>}
-      {mapMode&&!loading&&!error&&<VenueMap key={JSON.stringify([searchFilters,search,activeCategory])} venues={filteredVenues} onOpen={id=>navigate({name:'restaurant',id})}/>}
-      {/* ── Venue grid ── */}
-      <section className="grid w-full grid-cols-1 gap-5 px-5 sm:grid-cols-2 lg:grid-cols-3 lg:px-10 xl:grid-cols-4 xl:px-16" aria-label="Recommended places">
-        {loading ? (
-          <div className="col-span-full rounded-3xl border p-10 text-center" role="status" style={{ background: surface, borderColor: border, color: muted }}>
-            Finding places for you…
+      {live && <div className="customer-discover-toolbar">
+        <div className="customer-segmented" role="group" aria-label={tr("Discovery view")}>
+          <button type="button" aria-pressed={!mapMode} onClick={()=>setMapMode(false)}>{tr("List")}</button>
+          <button type="button" aria-pressed={mapMode} onClick={()=>setMapMode(true)}>{tr("Map")}</button>
+        </div>
+        {hasActiveFilters && <button type="button" className="customer-inline-action" onClick={clearFilters}>{tr("Reset filters")}</button>}
+        <details className="customer-planning">
+          <summary><span aria-hidden="true">✦</span> {tr("Plan a visit")}</summary>
+          <div className="customer-planning-actions">
+            <button type="button" onClick={()=>navigate({name:'planForMe'})}>{tr("Plan for me")}</button>
+            <button type="button" onClick={()=>navigate({name:'browsePlans'})}>{tr("Browse plans")}</button>
           </div>
+        </details>
+      </div>}
+      {mapMode && !loading && !error && filteredVenues.length > 0
+        ? <VenueMap key={JSON.stringify([searchFilters,search,activeCategory])} venues={filteredVenues} onList={()=>setMapMode(false)} onOpen={id=>navigate({name:'restaurant',id})}/>
+        : <section className="customer-venue-grid grid w-full grid-cols-1 gap-5 px-5 sm:grid-cols-2 lg:grid-cols-3 lg:px-10 xl:grid-cols-4 xl:px-16" aria-label={tr("Recommended places")} aria-busy={loading}>
+        {loading ? (
+          live ? <div className="customer-discovery-loading col-span-full" role="status">
+            <span className="sr-only">{tr("Finding places for you…")}</span>
+            {Array.from({length:3},(_,i)=><div className="customer-discovery-skeleton" key={i} aria-hidden="true"><i/><i/><i/></div>)}
+          </div> : <p className="col-span-full p-10 text-center" role="status">{tr("Finding places for you…")}</p>
         ) : error ? (
           <div className="col-span-full rounded-3xl border p-8 text-center" role="alert" style={{ background: surface, borderColor: border }}>
-            <p className="font-bold" style={{ color: ink }}>We couldn’t load places right now.</p>
-            <p className="mt-2 text-sm" style={{ color: muted }}>Please try again in a moment.</p>
-            {onRetry ? <button className="mt-5 rounded-full px-5 py-2.5 text-sm font-bold text-white" style={{ background: RED }} onClick={onRetry}>Try again</button> : null}
+            <p className="font-bold" style={{ color: ink }}>{tr("We couldn’t load places right now.")}</p>
+            <p className="mt-2 text-sm" style={{ color: muted }}>{tr("Please try again in a moment.")}</p>
+            {onRetry ? <button className="mt-5 rounded-full px-5 py-2.5 text-sm font-bold text-white" style={{ background: actionFill }} onClick={onRetry}>{tr("Try again")}</button> : null}
           </div>
         ) : filteredVenues.length === 0 ? (
           <div className="col-span-full rounded-3xl border px-6 py-12 text-center sm:px-10" style={{ background: surface, borderColor: border }}>
             <div aria-hidden="true" className="mx-auto mb-5 grid h-16 w-16 place-items-center rounded-2xl text-2xl font-black text-white" style={{ background: 'linear-gradient(135deg, #FA3F38, #C82924)' }}>f.</div>
             <h2 className="text-lg font-extrabold" style={{ color: ink }}>
-              {hasActiveFilters ? 'No places match that search' : 'New experiences are on the way'}
+              {tr(hasActiveFilters ? 'No places match that search' : 'New experiences are on the way')}
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm leading-6" style={{ color: muted }}>
-              {hasActiveFilters
+              {tr(hasActiveFilters
                 ? 'Try another search or clear your filters to see all published places.'
-                : 'We’re preparing the first set of places for Fajify. Check back soon, or start planning something you have in mind.'}
+                : 'We’re preparing the first set of places for Fajify. Check back soon, or start planning something you have in mind.')}
             </p>
             {hasActiveFilters ? (
-              <button onClick={clearFilters} className="mt-6 rounded-full px-5 py-2.5 text-sm font-bold text-white" style={{ background: RED }}>Clear search and filters</button>
+              <button onClick={clearFilters} className="mt-6 rounded-full px-5 py-2.5 text-sm font-bold text-white" style={{ background: actionFill }}>{tr("Clear search and filters")}</button>
             ) : (
-              <button onClick={() => navigate({ name: 'planForMe' })} className="mt-6 rounded-full px-5 py-2.5 text-sm font-bold text-white" style={{ background: RED }}>Plan something</button>
+              <button onClick={() => navigate({ name: 'planForMe' })} className="mt-6 rounded-full px-5 py-2.5 text-sm font-bold text-white" style={{ background: actionFill }}>{tr("Plan something")}</button>
             )}
           </div>
         ) : filteredVenues.map(venue => {
@@ -544,10 +589,11 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
             ? { name: 'deliveryRestaurant' as const, id: venue.id }
             : { name: 'restaurant' as const, id: venue.id }
 
+          const distinctBrand = Boolean(venue.tag && venue.tag.trim().toLowerCase() !== venue.name.trim().toLowerCase())
           return (
-            <article key={venue.id} className="group overflow-hidden rounded-[20px] border shadow-[0_8px_24px_rgba(0,0,0,.12)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_rgba(0,0,0,.18)]" style={{ background: surface, borderColor: border }}>
+            <article key={venue.id} className="customer-venue-card group overflow-hidden rounded-[20px] border shadow-[0_8px_24px_rgba(0,0,0,.12)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_rgba(0,0,0,.18)]" style={{ background: surface, borderColor: border }}>
               <div className="relative">
-                {venue.image ? (
+                {live ? <CustomerCover name={venue.name} src={venue.image} alt={venue.coverAlt} /> : venue.image ? (
                   <img src={venue.image} alt="" className="h-[156px] w-full object-cover md:h-[168px]" />
                 ) : (
                   <div aria-hidden="true" className="relative grid h-[156px] place-items-center overflow-hidden md:h-[168px]" style={{ background: 'linear-gradient(135deg, #291817, #522923 55%, #302018)' }}>
@@ -556,18 +602,19 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
                   </div>
                 )}
                 {!live && <div className="absolute right-3 top-3"><SaveBtn id={venue.id} /></div>}
-                <span className="absolute bottom-3 left-3 max-w-[75%] truncate rounded-full bg-white/95 px-3 py-1 text-[10px] font-bold text-[#333]">{venue.tag}</span>
+                <span hidden={live && !distinctBrand} className="absolute bottom-3 left-3 max-w-[75%] truncate rounded-full bg-white/95 px-3 py-1 text-[10px] font-bold text-[#333]">{venue.tag}</span>
                 {!live ? (
                   venue.open
-                    ? <span className="absolute bottom-3 right-3 rounded-full bg-[#22b969] px-3 py-1 text-[10px] font-bold text-white">Open</span>
-                    : <span className="absolute bottom-3 right-3 rounded-full bg-[#666] px-3 py-1 text-[10px] font-bold text-white">Closed</span>
+                    ? <span className="absolute bottom-3 right-3 rounded-full bg-[#22b969] px-3 py-1 text-[10px] font-bold text-white">{tr("Open")}</span>
+                    : <span className="absolute bottom-3 right-3 rounded-full bg-[#666] px-3 py-1 text-[10px] font-bold text-white">{tr("Closed")}</span>
                 ) : null}
               </div>
 
               <div className="p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <button onClick={() => navigate(destination)} className="max-w-full truncate text-left text-[15px] font-extrabold leading-tight hover:text-[#FA3F38]" style={{ color: ink }}>{venue.name}</button>
+                    {live ? <h2 className="customer-venue-name text-[15px] font-extrabold leading-tight" style={{ color: ink }}>{venue.name}</h2>
+                      : <button onClick={() => navigate(destination)} className="max-w-full text-left text-[15px] font-extrabold leading-tight" style={{ color: ink }}>{venue.name}</button>}
                     <p className="mt-1 flex items-center gap-1 text-[11px]" style={{ color: muted }}>
                       <IconMapPin size={12} color={muted} />{venue.location}
                     </p>
@@ -577,78 +624,79 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
                 {venue.summary ? <p className="mt-3 line-clamp-2 text-xs leading-5" style={{ color: muted }}>{venue.summary}</p> : null}
                 <div className="mt-4 flex min-h-9 items-center justify-between gap-2 border-t pt-3" style={{ borderColor: border }}>
                   {venue.reviewCount && venue.rating > 0 ? (
-                    <span className="flex min-w-0 items-center gap-1 text-[11px] font-bold text-[#D99520]">
-                      <IconStar size={13} color="#D99520" />{venue.rating.toFixed(1)}
-                      <span className="truncate font-medium" style={{ color: muted }}>· {venue.reviewCount} {venue.reviewCount === 1 ? 'review' : 'reviews'}</span>
+                    <span className="flex min-w-0 items-center gap-1 customer-venue-rating text-[11px] font-bold">
+                      <IconStar size={13} color="currentColor" />{venue.rating.toFixed(1)}
+                      <span className="truncate font-medium" style={{ color: muted }}>· {tr(venue.reviewCount === 1 ? '{count} review' : '{count} reviews',{count:venue.reviewCount})}</span>
                     </span>
-                  ) : <span className="text-[11px] font-medium" style={{ color: muted }}>{live ? 'New on Fajify' : venue.cat}</span>}
-                  <button onClick={() => navigate(destination)} className="shrink-0 rounded-full px-4 py-2 text-[11px] font-bold text-white transition-colors hover:bg-[#E9352F]" style={{ background: RED }}>View place</button>
+                  ) : <span className="text-[11px] font-medium" style={{ color: muted }}>{live ? (venue.distanceKm != null ? tr('{distance} km away',{distance:Number(venue.distanceKm).toFixed(1)}) : tr('Not yet reviewed')) : tr(venue.cat)}</span>}
+                  <button onClick={() => navigate(destination)} className="customer-view-place shrink-0 rounded-full px-4 py-2 text-[11px] font-bold text-white transition-colors" style={{ background: actionFill }} aria-label={live ? tr('View place: {name}',{name:`${venue.name}${distinctBrand?`, ${venue.tag}`:''}`}) : undefined}>{tr("View place")}</button>
                 </div>
               </div>
             </article>
           )
         })}
-      </section>
+      </section>}
+      {pagination}
 
       {/* ── FAB ── */}
-      {fabOpen && (
+      {!live && fabOpen && (
         <button onClick={() => setFabOpen(false)}
           className="fixed inset-0 z-[80] bg-black/30" />
       )}
-      <div className="customer-fab pointer-events-none fixed bottom-[98px] right-5 z-[90] w-fit max-w-[calc(100%-32px)] md:bottom-8 md:right-8">
+      {!live && <div className="customer-fab pointer-events-none fixed bottom-[98px] right-5 z-[90] w-fit max-w-[calc(100%-32px)] md:bottom-8 md:right-8">
         {fabOpen && (
           <div className="mb-3 flex flex-col items-end gap-3 pr-1">
             <button onClick={() => { setFabOpen(false); navigate({ name: 'planForMe' }) }}
               className="pointer-events-auto rounded-full px-5 py-3 text-[14px] font-black text-white shadow-[0_8px_24px_rgba(250,63,56,.35)] transition hover:-translate-y-0.5"
-              style={{ background: RED }}>
-              ✦ Plan For Me
+              style={{ background: actionFill }}>
+              <span aria-hidden="true">✦</span> {tr("Plan for me")}
             </button>
             <button onClick={() => { setFabOpen(false); navigate({ name: 'browsePlans' }) }}
               className="pointer-events-auto rounded-full border px-5 py-3 text-[14px] font-semibold shadow-[0_6px_20px_rgba(0,0,0,.10)] transition hover:-translate-y-0.5"
               style={{ background: surface, borderColor: border, color: ink }}>
-              Browse Plans
+              {tr("Browse Plans")}
             </button>
           </div>
         )}
-        <button aria-label="Planning actions" aria-expanded={fabOpen} onClick={() => setFabOpen(o => !o)}
+        <button aria-label={tr("Planning actions")} aria-expanded={fabOpen} onClick={() => setFabOpen(o => !o)}
           className="pointer-events-auto ml-auto grid h-[60px] w-[60px] place-items-center rounded-full border shadow-[0_10px_28px_rgba(39,28,28,.18)] transition-transform duration-200"
           style={{ background: surface, borderColor: border, color: RED, transform: fabOpen ? 'rotate(45deg)' : 'rotate(0deg)', fontSize: 30 }}>
           +
         </button>
-      </div>
+      </div>}
 
       {filterOpen && live ? (
-        <div className="fixed inset-0 z-[100] grid place-items-center bg-black/60 p-4" onMouseDown={event => { if (event.target === event.currentTarget) setFilterOpen(false) }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="home-filter-title" className="max-h-[min(90vh,760px)] w-full max-w-xl overflow-y-auto rounded-3xl border p-6 shadow-2xl sm:p-8" style={{ background: surface, borderColor: border, color: ink }}>
+        <dialog ref={dialogRef} aria-labelledby="home-filter-title" className="customer-filter-dialog" onCancel={event=>{event.preventDefault();closeFilters()}} onClick={event=>{if(event.target===event.currentTarget)closeFilters()}}>
+          <div className="p-5 sm:p-8" style={{ color: ink }}>
             <div className="mb-6 flex items-start justify-between gap-4">
               <div>
-                <h2 id="home-filter-title" className="text-xl font-extrabold">Refine your search</h2>
-                <p className="mt-1 text-sm" style={{ color: muted }}>Choose a type or narrow places by location.</p>
+                <h2 id="home-filter-title" className="text-xl font-extrabold">{tr("Refine your search")}</h2>
+                <p className="mt-1 text-sm" style={{ color: muted }}>{tr("Choose a type or narrow places by location.")}</p>
               </div>
-              <button aria-label="Close filters" onClick={() => setFilterOpen(false)} className="grid h-10 w-10 shrink-0 place-items-center rounded-full border text-xl" style={{ borderColor: border, color: muted }}>×</button>
+              <button aria-label={tr("Close filters")} onClick={closeFilters} className="grid h-10 w-10 shrink-0 place-items-center rounded-full border text-xl" style={{ borderColor: border, color: muted }}>×</button>
             </div>
             <div className="grid gap-5">
-              <label className="grid gap-2 text-sm font-semibold">Experience type
-                <select aria-label="Experience type" value={activeCategory} onChange={event => setActiveCategory(event.target.value)} className="rounded-xl border px-4 py-3" style={{ background: inputBg, borderColor: border, color: ink }}>
-                  {options.map(option => <option key={option.id} value={option.id}>{option.id === 'All' ? 'All types' : option.name.charAt(0).toUpperCase() + option.name.slice(1)}</option>)}
+              <label className="grid gap-2 text-sm font-semibold">{tr("Experience type")}
+                <select aria-label={tr("Experience type")} value={draftCategory} onChange={event => setDraftCategory(event.target.value)} className="rounded-xl border px-4 py-3" style={{ background: inputBg, borderColor: border, color: ink }}>
+                  {options.map(option => <option key={option.id} value={option.id}>{option.id === 'All' ? tr('All types') : tr(option.name.charAt(0).toUpperCase() + option.name.slice(1))}</option>)}
                 </select>
               </label>
-              <label className="grid gap-2 text-sm font-semibold">City or area
-                <input value={location} onChange={event => setLocation(event.target.value)} maxLength={120} placeholder="e.g. Victoria Island" className="rounded-xl border px-4 py-3" style={{ background: inputBg, borderColor: border, color: ink }} />
+              <label className="grid gap-2 text-sm font-semibold">{tr("City or area")}
+                <input value={location} onChange={event => setLocation(event.target.value)} maxLength={120} placeholder={tr("e.g. Victoria Island")} className="rounded-xl border px-4 py-3" style={{ background: inputBg, borderColor: border, color: ink }} />
               </label>
               <div>
-                <p className="mb-2 text-sm font-semibold">Search near a point <span className="font-normal" style={{ color: muted }}>(optional)</span></p>
+                <p className="mb-2 text-sm font-semibold">{tr("Search near a point")} <span className="font-normal" style={{ color: muted }}>{tr("(optional)")}</span></p>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="grid gap-2 text-xs font-semibold" style={{ color: muted }}>Latitude
+                  <label className="grid gap-2 text-xs font-semibold" style={{ color: muted }}>{tr("Latitude")}
                     <input type="number" step="any" min={-90} max={90} value={coordinates.latitude} onChange={event => setCoordinates(value => ({ ...value, latitude: event.target.value }))} placeholder="6.5244" className="rounded-xl border px-4 py-3 text-sm" style={{ background: inputBg, borderColor: border, color: ink }} />
                   </label>
-                  <label className="grid gap-2 text-xs font-semibold" style={{ color: muted }}>Longitude
+                  <label className="grid gap-2 text-xs font-semibold" style={{ color: muted }}>{tr("Longitude")}
                     <input type="number" step="any" min={-180} max={180} value={coordinates.longitude} onChange={event => setCoordinates(value => ({ ...value, longitude: event.target.value }))} placeholder="3.3792" className="rounded-xl border px-4 py-3 text-sm" style={{ background: inputBg, borderColor: border, color: ink }} />
                   </label>
                 </div>
               </div>
               {coordinates.latitude && coordinates.longitude ? (
-                <label className="grid gap-2 text-sm font-semibold">Search radius
+                <label className="grid gap-2 text-sm font-semibold">{tr("Search radius")}
                   <input type="number" min={1} max={100} step={1} value={radiusKm} onChange={event => setRadiusKm(event.target.value)} className="rounded-xl border px-4 py-3" style={{ background: inputBg, borderColor: border, color: ink }} />
                 </label>
               ) : null}
@@ -659,18 +707,18 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
                   () => setFilterError('Location permission was denied. Enter coordinates manually.'),
                   { timeout: 10000 }
                 )
-              }} className="justify-self-start text-sm font-bold" style={{ color: dark ? '#FF807A' : '#C82924' }}>Use my location</button>
-              {filterError ? <p role="alert" className="text-sm" style={{ color: dark ? '#FF8B85' : '#A52520' }}>{filterError}</p> : null}
+              }} className="justify-self-start text-sm font-bold" style={{ color: dark ? '#FF807A' : '#C82924' }}>{tr("Use my location")}</button>
+              {filterError ? <p role="alert" className="text-sm" style={{ color: dark ? '#FF8B85' : '#A52520' }}>{tr(filterError)}</p> : null}
               <div className="mt-2 flex flex-col-reverse justify-between gap-3 border-t pt-5 sm:flex-row" style={{ borderColor: border }}>
-                <button onClick={clearFilters} className="rounded-full border px-5 py-3 text-sm font-bold" style={{ borderColor: border, color: ink }}>Clear all</button>
-                <button onClick={applyFilters} className="rounded-full px-6 py-3 text-sm font-bold text-white" style={{ background: RED }}>Show places</button>
+                <button onClick={()=>{setDraftCategory('All');setLocation('');setCoordinates({latitude:'',longitude:''});setRadiusKm('10');setFilterError('')}} className="rounded-full border px-5 py-3 text-sm font-bold" style={{ borderColor: border, color: ink }}>{tr("Clear all")}</button>
+                <button onClick={applyFilters} className="rounded-full px-6 py-3 text-sm font-bold text-white" style={{ background: actionFill }}>{tr("Show places")}</button>
               </div>
             </div>
-          </section>
-        </div>
+          </div>
+        </dialog>
       ) : null}
       {filterOpen && !live && <FilterSheet onClose={() => setFilterOpen(false)} dark={dark} />}
-      <BottomNav active="home" navigate={navigate} />
+      <BottomNav highContrast={live} active="home" navigate={navigate} />
     </main>
   )
 }

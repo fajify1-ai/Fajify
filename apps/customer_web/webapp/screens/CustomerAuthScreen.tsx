@@ -3,6 +3,8 @@ import { SocialOptions } from "@faji/web-auth/social"
 import { useState } from "react"
 import { passwordsMatch } from "@faji/web-auth/password"
 import FajifyLogo from "../components/FajifyLogo"
+import { customerLanguages, useCustomerLanguage } from '../store/customerLanguage'
+import { languages as businessLanguages, useBusinessLanguage } from "@faji/business-web/connected/businessLanguage"
 import BusinessFajifyLogo from "@faji/business-web/webapp/components/FajifyLogo"
 
 type AuthMode = "signin" | "register"
@@ -17,6 +19,12 @@ type Props = {
 }
 
 export default function CustomerAuthScreen({ initialMode, onBack, onComplete, authenticate, onRecovery, businessExperience = false }: Props) {
+  const { code, choose, tr } = useCustomerLanguage()
+  const business = useBusinessLanguage()
+  const t = businessExperience ? business.tr : tr
+  const languageOptions = businessExperience ? businessLanguages : customerLanguages
+  const languageCode = businessExperience ? business.code : code
+  const setLanguage = businessExperience ? business.choose : choose
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
   const [mode, setMode] = useState<AuthMode>(initialMode)
@@ -41,45 +49,57 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
 
   return (
     <main data-account={businessExperience?"business":"customer"} data-form={mode} data-connected-auth={authenticate ? true : undefined} className="grid min-h-screen bg-white font-[family-name:var(--font-ui)] lg:grid-cols-[1.18fr_1fr]">
-      {!authenticate && <p role="note" style={{position:"fixed",bottom:8,left:8,zIndex:9999,background:"white",color:"#363437",padding:"8px 12px",borderRadius:8,fontSize:12}}>Visual preview only · No account is created or signed in</p>}
+      {!authenticate && <p role="note" style={{position:"fixed",bottom:8,left:8,zIndex:9999,background:"white",color:"#363437",padding:"8px 12px",borderRadius:8,fontSize:12}}>{t("Visual preview only · No account is created or signed in")}</p>}
       <section className={`relative hidden min-h-screen overflow-hidden lg:block ${businessExperience ? "bg-[#171717]" : "bg-[#171313]"}`}>
         <img
           src={businessExperience ? "/reference/d2aaaff55cdcccab.jpg" : "/reference/d8af0027ad38dbe5.jpg"}
-          alt={businessExperience ? "A busy restaurant prepared for service" : "Friends enjoying an evening together"}
+          alt={t(businessExperience ? "A busy restaurant prepared for service" : "Friends enjoying an evening together")}
           fetchPriority="high" className="absolute inset-0 h-full w-full object-cover opacity-70"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-black/15" />
         <div className="absolute inset-x-0 bottom-0 p-12 text-white xl:p-16">
           <p className={`text-xs font-bold uppercase tracking-[0.18em] ${businessExperience ? "text-white/60" : "text-[#FF8A85]"}`}>{businessExperience ? "fajify Business" : "fajify"}</p>
           <h1 className="mt-4 max-w-xl text-4xl font-black leading-[1.02] tracking-[-0.055em]">
-            {heading}
+            {t(heading)}
           </h1>
           <p className="mt-5 max-w-lg text-sm font-medium leading-6 text-white/70">
-            {description}
+            {t(description)}
           </p>
         </div>
       </section>
 
       <section className="flex min-h-screen flex-col px-5 py-6 sm:px-10 lg:px-16 xl:px-24">
+        <div className="flex flex-wrap items-center justify-between gap-2">
         <button onClick={onBack} className="flex w-fit items-center gap-2 rounded-full px-3 py-2 text-sm font-bold text-[#5F5A5B] hover:bg-[#F5F5F5]">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
             <path d="M15 18l-6-6 6-6" />
           </svg>
-          {businessExperience ? "Back to website" : "Back"}
+          {t(businessExperience ? "Back to website" : "Back")}
         </button>
+        <label className="flex w-fit items-center gap-2 rounded-full px-3 py-2 text-sm font-bold text-[#5F5A5B]">
+          <span>{t('Language')}</span>
+          <select
+            className="max-w-full rounded-lg border border-[#E4E4E4] bg-white px-2 py-1.5 text-[#1A1A1A]"
+            value={languageCode}
+            onChange={event=>setLanguage(event.target.value)}
+          >
+            {Object.entries(languageOptions).map(([value, label]) => <option key={value} value={value} lang={value}>{label}</option>)}
+          </select>
+        </label>
+        </div>
 
         <div className="mx-auto flex w-full max-w-[364px] flex-1 flex-col justify-center py-10">
           <div className="mb-6">
             {businessExperience ? <BusinessFajifyLogo suffix="Business" compact /> : <FajifyLogo />}
             <h2 className={`mt-6 ${businessExperience ? "text-2xl" : "text-3xl"} font-black tracking-[-0.045em] text-[#1A1A1A]`}>
-              {mode === "signin" ? "Welcome back" : businessExperience ? "Register your business" : "Create your account"}
+              {mode === "signin" ? t("Welcome back") : businessExperience ? t("Register your business") : t("Create your account")}
             </h2>
             <p className="mt-2 text-sm font-medium text-[#777477]">
               {businessExperience
-                ? mode === "signin" ? "Sign in to manage your business account." : "Create your account to start setting up your business."
+                ? mode === "signin" ? t("Sign in to manage your business account.") : t("Create your account to start setting up your business.")
                 : mode === "signin"
-                ? "Sign in to manage your plans and bookings."
-                : "Join fajify and keep every experience in one place."}
+                ? t("Sign in to manage your plans and bookings.")
+                : t("Join fajify and keep every experience in one place.")}
             </p>
           </div>
 
@@ -102,20 +122,20 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
           >
             {mode === "register" && (
               <label className="flex flex-col gap-2">
-                <span className="text-xs font-bold text-[#4F4A4B]">Full name</span>
+                <span className="text-xs font-bold text-[#4F4A4B]">{t("Full name")}</span>
                 <input
                   required={!!authenticate}
                   autoComplete="name"
                   value={form.name}
                   onChange={(event) => update("name", event.target.value)}
-                  placeholder="Your full name"
+                  placeholder={t("Your full name")}
                   className="h-14 rounded-2xl border border-[#E4E4E4] bg-[#FAFAFA] px-4 text-sm font-medium outline-none focus:border-[#FA3F38]"
                 />
               </label>
             )}
 
             <label className="flex flex-col gap-2">
-              <span className="text-xs font-bold text-[#4F4A4B]">Email address</span>
+              <span className="text-xs font-bold text-[#4F4A4B]">{t("Email address")}</span>
               <input
                 type="email"
                 required={!!authenticate}
@@ -129,24 +149,24 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
 
             {mode === "register" && (
               <label className="flex flex-col gap-2">
-                <span className="text-xs font-bold text-[#4F4A4B]">Phone number</span>
+                <span className="text-xs font-bold text-[#4F4A4B]">{t("Phone number")}</span>
                 <input
                   type="tel"
                   required={!!authenticate}
                   pattern="\+[1-9][0-9]{6,14}"
                   value={form.phone}
                   onChange={(event) => update("phone", event.target.value.replace(/\s/g,""))}
-                  autoComplete="tel" title="Include country code, for example +2348012345678" placeholder="+2348012345678"
+                  autoComplete="tel" title={t("Include country code, for example +2348012345678")} placeholder="+2348012345678"
                   className="h-14 rounded-2xl border border-[#E4E4E4] bg-[#FAFAFA] px-4 text-sm font-medium outline-none focus:border-[#FA3F38]"
                 />
               </label>
             )}
 
             <label className="flex flex-col gap-2">
-              <span className="text-xs font-bold text-[#4F4A4B]">Password</span>
+              <span className="text-xs font-bold text-[#4F4A4B]">{t("Password")}</span>
               <span className="relative flex h-14 items-center overflow-hidden rounded-2xl border border-[#E4E4E4] bg-[#FAFAFA] focus-within:border-[#FA3F38] focus-within:ring-2 focus-within:ring-[#FA3F38]/10">
                 <input
-                  aria-label="Password"
+                  aria-label={t("Password")}
                   type={showPassword ? "text" : "password"}
                   required={!!authenticate}
                   minLength={authenticate && mode==='register'?12:undefined}
@@ -157,19 +177,19 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
                     update("password", event.target.value)
                     if(error)setError('')
                   }}
-                  placeholder={mode === "register" ? "At least 12 characters" : "Enter your password"}
+                  placeholder={mode === "register" ? t("At least 12 characters") : t("Enter your password")}
                   className="h-full min-w-0 flex-1 rounded-l-2xl border-0 bg-transparent pl-4 pr-1 text-sm font-medium outline-none ring-0"
                 />
-                <PasswordToggle visible={showPassword} toggle={()=>setShowPassword(value=>!value)}/>
+                <PasswordToggle translate={t} visible={showPassword} toggle={()=>setShowPassword(value=>!value)}/>
               </span>
             </label>
 
             {mode === "register" && (
               <label className="flex flex-col gap-2">
-                <span className="text-xs font-bold text-[#4F4A4B]">Confirm password</span>
+                <span className="text-xs font-bold text-[#4F4A4B]">{t("Confirm password")}</span>
                 <span className="relative flex h-14 items-center overflow-hidden rounded-2xl border border-[#E4E4E4] bg-[#FAFAFA] focus-within:border-[#FA3F38] focus-within:ring-2 focus-within:ring-[#FA3F38]/10">
                 <input
-                  aria-label="Confirm password" type={showConfirm ? "text" : "password"}
+                  aria-label={t("Confirm password")} type={showConfirm ? "text" : "password"}
                   required
                   minLength={authenticate ? 12 : undefined}
                   maxLength={128}
@@ -179,10 +199,10 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
                     setConfirmPassword(event.target.value)
                     if(error)setError('')
                   }}
-                  placeholder="Re-enter your password"
+                  placeholder={t("Re-enter your password")}
                   className="h-full min-w-0 flex-1 border-0 bg-transparent pl-4 pr-1 text-sm font-medium outline-none"
                 />
-                <PasswordToggle confirmation visible={showConfirm} toggle={()=>setShowConfirm(value=>!value)}/>
+                <PasswordToggle translate={t} confirmation visible={showConfirm} toggle={()=>setShowConfirm(value=>!value)}/>
                 </span>
               </label>
             )}
@@ -191,9 +211,9 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2 text-xs font-semibold text-[#6F696A]">
                   <input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)} className="h-4 w-4 accent-[#FA3F38]" />
-                  Remember me
+                  {t("Remember me")}
                 </label>
-                {onRecovery&&<button type="button" onClick={onRecovery} className="text-xs font-bold text-[#FA3F38]">Forgot password?</button>}
+                {onRecovery&&<button type="button" onClick={onRecovery} className="text-xs font-bold text-[#FA3F38]">{t("Forgot password?")}</button>}
               </div>
             )}
 
@@ -206,19 +226,19 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
                   onChange={(event) => setTermsAccepted(event.target.checked)}
                   className="mt-0.5 h-4 w-4 accent-[#FA3F38]"
                 />
-                <span>I agree to the Fajify Terms &amp; Conditions and Privacy Policy.</span>
+                <span lang="en">I agree to the Fajify Terms &amp; Conditions and Privacy Policy.</span>
               </label>
             )}
 
             <button type="submit" disabled={busy} className="mt-2 h-14 rounded-2xl bg-[#FA3F38] text-sm font-black text-white transition hover:bg-[#E9352F]">
-              {busy?"Please wait…":mode === "signin" ? businessExperience?"Sign in to Business":"Sign in" : "Create account"}
+              {busy?t("Please wait…"):mode === "signin" ? businessExperience?t("Sign in to Business"):t("Sign in") : t("Create account")}
             </button>
-            {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
+            {error&&<p role="alert" className="text-sm text-red-700">{t(error)}</p>}
           </form>
-          {authenticate && <SocialOptions register={mode === "register"} />}
+          {authenticate && <SocialOptions translate={t} register={mode === "register"} />}
 
           <p className="mt-6 text-center text-sm font-medium text-[#777477]">
-            {mode === "signin" ? "New to fajify?" : "Already have an account?"}
+            {mode === "signin" ? t("New to fajify?") : t("Already have an account?")}
             <button
               type="button" disabled={busy} onClick={() => {
                 if(authenticate)window.location.assign((businessExperience?"/business":"")+(mode==="signin"?"/register":"/login"))
@@ -226,7 +246,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
               }}
               className="ml-1.5 font-black text-[#FA3F38]"
             >
-              {mode === "signin" ? businessExperience?"Register your business":"Create an account" : "Sign in"}
+              {mode === "signin" ? businessExperience?t("Register your business"):t("Create an account") : t("Sign in")}
             </button>
           </p>
 

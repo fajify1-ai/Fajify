@@ -1,19 +1,24 @@
 'use client';
+import {transactionStatus} from "../webapp/locales/transactionStatus";
+import { useCustomerLanguage } from "../webapp/store/customerLanguage";
 import {PayButton,submitPayment} from './SimulatedPayment';
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { platform } from '@faji/web-ui/client';
+import {platform} from '@faji/web-ui/client';
 
 type Pickup = { code: string; expiresAt: string };
 export default function OrderPickup({
   id,
   status,
   total,
+  onStatus,
 }: {
   total:string;
   id: string;
   status: string;
+  onStatus?: (id:string,status:string)=>void;
 }) {
+  const { locale, tr } = useCustomerLanguage();
   const [delivery,setDelivery]=useState(false);
   const [state, setState] = useState(status);
   const [proof, setProof] = useState<Pickup>();
@@ -31,6 +36,7 @@ export default function OrderPickup({
         );
         if (live) {
           setState(order.status);
+          onStatus?.(id,order.status);
           setError((previous)=>previous.startsWith('Could not refresh')?'':previous);
         }
       } catch {
@@ -43,7 +49,7 @@ export default function OrderPickup({
       live = false;
       clearInterval(timer);
     };
-  }, [id, state]);
+  }, [id, state, onStatus]);
   useEffect(() => {
     if (!proof) return;
     const timer = setTimeout(
@@ -68,22 +74,21 @@ export default function OrderPickup({
     }
   }
   return (
-    <section className="customer-pickup" aria-label="Order pickup">
+    <section className="customer-pickup" aria-label={tr("Order pickup")}>
       <OrderPayment total={total} id={id} onDelivery={setDelivery} placed={state==='placed'}/>
-      {delivery&&<p>Delivery by the branch</p>}<h3 aria-live="polite">
+      {delivery&&<p>{tr("Delivery by the branch")}</p>}<h3 aria-live="polite">
         {state === 'fulfilled'
-          ? delivery?'Delivered':'Order collected'
+          ? delivery?'Delivered':tr("Order collected")
           : state === 'cancelled'
-            ? 'Order cancelled'
+            ? tr("Order cancelled")
             : state === 'ready'
-              ? delivery?'Ready for delivery':'Ready for pickup'
-              : 'Order ' + state}
+              ? delivery?tr("Ready for delivery"):tr("Ready for pickup")
+              : tr('Order status: {status}',{status:tr(transactionStatus(state))})}
       </h3>
       {state === 'ready' ? (
         <>
           <p>
-            Show this code only when you receive your order. A new code
-            replaces the previous one.
+            {tr("Show this code only when you receive your order. A new code replaces the previous one.")}
           </p>
           {proof && !expired && (
             <>
@@ -94,32 +99,33 @@ export default function OrderPickup({
               />
               <strong>{proof.code.match(/.{4}/g)?.join(' ')}</strong>
               <small>
-                Expires at {new Date(proof.expiresAt).toLocaleTimeString()}
+                {tr("Expires at {time}",{time:new Date(proof.expiresAt).toLocaleTimeString(locale,{timeZone:"Africa/Lagos"})})}
               </small>
             </>
           )}
-          {expired && <p role="status">Code expired. Request a new one.</p>}
+          {expired && <p role="status">{tr("Code expired. Request a new one.")}</p>}
           <button className="faji-primary" disabled={busy} onClick={issue}>
             {busy
-              ? 'Getting code…'
+              ? tr("Getting code…")
               : proof
-                ? delivery?'Get new delivery code':'Get new pickup code'
-                : delivery?'Show delivery code':'Show pickup code'}
+                ? delivery?tr("Get new delivery code"):tr("Get new pickup code")
+                : delivery?tr("Show delivery code"):tr("Show pickup code")}
           </button>
         </>
       ) : (
         state !== 'cancelled' &&
         state !== 'fulfilled' && (
-          <p>Your {delivery?'delivery':'pickup'} code will be available when the order is ready.</p>
+          <p>{tr(delivery?"Your delivery code will be available when the order is ready.":"Your pickup code will be available when the order is ready.")}</p>
         )
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{tr(error)}</p>}
     </section>
   );
 }
 
 type PaymentState={delivery:boolean;paymentIntentId:string|null;status:string|null;mode:string|null;submitted:boolean};
 function OrderPayment({id,placed,onDelivery,total}:{id:string;total:string;placed:boolean;onDelivery:(delivery:boolean)=>void}){
+  const { tr } = useCustomerLanguage();
  const [payment,setPayment]=useState<PaymentState>();
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -137,13 +143,13 @@ function OrderPayment({id,placed,onDelivery,total}:{id:string;total:string;place
   const timer=placed?setInterval(()=>{if(!document.hidden)void check()},10000):undefined;
   return ()=>{active=false;clearInterval(timer)};
  },[root,placed,revision,onDelivery]);
- if(!payment)return <button onClick={()=>refresh(v=>v+1)}>Refresh payment status</button>;
+ if(!payment)return <button onClick={()=>refresh(v=>v+1)}>{tr("Refresh payment status")}</button>;
  const retry=payment.status==='failed'||payment.status==='cancelled';
  const submitted=payment.status==='pending'&&payment.submitted;
  const paid=payment.status==='succeeded';
  return <section className="checkout-summary">
-  <p className="checkout-state" data-paid={paid} aria-live="polite">{paid?(payment.mode==='simulated'?'Payment confirmed · Simulation':'Paid'):submitted?'Payment incomplete':retry?'Payment unsuccessful':payment.status?'Payment pending':placed?'Awaiting payment':'No online payment'}</p>
-  {paid&&payment.paymentIntentId&&<a className="faji-outline" href={`/receipts/${payment.paymentIntentId}`}>View payment receipt</a>}
+  <p className="checkout-state" data-paid={paid} aria-live="polite">{paid?(payment.mode==='simulated'?tr("Payment confirmed · Simulation"):tr("Paid")):submitted?tr("Payment incomplete"):retry?tr("Payment unsuccessful"):payment.status?tr("Payment pending"):placed?tr("Awaiting payment"):tr("No online payment")}</p>
+  {paid&&payment.paymentIntentId&&<a className="faji-outline" href={`/receipts/${payment.paymentIntentId}`}>{tr("View payment receipt")}</a>}
   {placed&&!paid&&(!payment.mode||payment.mode==='simulated')&&<form className="faji-stack" onSubmit={async e=>{
    e.preventDefault();
    if(busy)return;
@@ -151,14 +157,14 @@ function OrderPayment({id,placed,onDelivery,total}:{id:string;total:string;place
    try{
     const intent=retry?await platform<PaymentState>(root+'/payment-retry',{requestKey:'retry-'+payment.paymentIntentId,previousPaymentIntentId:payment.paymentIntentId}):
      payment.paymentIntentId?payment:await platform<PaymentState>(root+'/payment-intent',{requestKey:'pickup-'+id});
-    if(!intent.paymentIntentId)throw new Error('Payment unavailable.');
+    if(!intent.paymentIntentId)throw new Error(tr("Payment unavailable."));
     await submitPayment(intent.paymentIntentId);
     setPayment({...intent,status:'succeeded',mode:'simulated'});
-   }catch(e){setError(e instanceof Error?e.message:'Refresh your payment status and retry.')}
+   }catch(e){setError(e instanceof Error?e.message:"Refresh your payment status and retry.")}
    finally{refresh(v=>v+1);setBusy(false)}
   }}>
-   <PayButton total={total} busy={busy} label={retry?'Retry':submitted?'Resume payment':'Pay'}/>
+   <PayButton total={total} busy={busy} label={retry?tr("Retry"):submitted?tr("Resume payment"):tr("Pay")}/>
   </form>}
-  {!paid&&error&&<p role="alert">{error}</p>}
+  {!paid&&error&&<p role="alert">{tr(error)}</p>}
  </section>
 }

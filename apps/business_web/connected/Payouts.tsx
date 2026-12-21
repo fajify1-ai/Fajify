@@ -1,3 +1,4 @@
+import { useBusinessLanguage } from './businessLanguage';
 import { useState } from 'react';
 import { money, platform, requestKey } from '@faji/web-ui/client';
 import { useScoped } from './workspace';
@@ -22,6 +23,7 @@ export function Payouts({
   owner: boolean;
   finance: ReturnType<typeof useScoped<Finance>>;
 }) {
+  const { tr, locale } = useBusinessLanguage();
   const summary = useScoped<{
     recipient: boolean;
     eligibleMinor: string;
@@ -64,7 +66,7 @@ export function Payouts({
     try {
       if(simulated && review!=='bank'){
         const receipt=await platform<{amountMinor:string;id:string}>(root+'/simulated-payouts',{requestKey:key,amountMinor:review});
-        setSent('Simulated payout completed · '+money(receipt.amountMinor)+' · '+receipt.id.slice(-8)+'. No real funds moved.');
+        setSent(tr("Simulated payout completed · {amount} · {reference}. No real funds moved.", { amount: money(receipt.amountMinor), reference: receipt.id.slice(-8) }));
         setReview('');
         setValue('');
         finance.reload();
@@ -76,10 +78,10 @@ export function Payouts({
         message:'Please review the settlement account setup.',
       });
       requests.reload();
-      setSent('Request sent to support for review. No transfer has been made.');
+      setSent(tr("Request sent to support for review. No transfer has been made."));
       setReview('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to send request.');
+      setError(e instanceof Error ? e.message : tr("Unable to send request."));
     } finally {
       setBusy(false);
     }
@@ -95,67 +97,67 @@ export function Payouts({
     >
       {data && s && (
         <article className="brand-panel">
-          <small>Eligible for payout</small>
+          <small>{tr("Eligible for payout")}</small>
           <h2>{money(available)}</h2>
           <p>
-            Payable balance {money(data.payableMinor)} · Recovery debt{' '}
+            {tr("Payable balance") + " "} {money(data.payableMinor)} {" " + tr("· Recovery debt")}{' '}
             {money(data.recoveryDebtMinor)}
           </p>
           <div className="venue-row">
-            <h3>Settlement account</h3>
+            <h3>{tr("Settlement account")}</h3>
             <span>
-              {simulated ? 'Simulation account' : s.environment === 'live'
+              {simulated ? tr("Simulation account") : s.environment === 'live'
                 ? s.recipient
-                  ? 'Verified recipient ✓'
-                  : 'Setup required'
-                : 'Live payouts unavailable'}
+                  ? tr("Verified recipient ✓")
+                  : tr("Setup required")
+                : tr("Live payouts unavailable")}
             </span>
           </div>
           <p>
-            {simulated?'Simulation only. No bank transfer will be sent.':'Payout simulation is disabled. Contact support for account setup.'}
+            {simulated?tr("Simulation only. No bank transfer will be sent."):tr("Payout simulation is disabled. Contact support for account setup.")}
           </p>
           {sent ? (
-            <><p role="status">{sent}</p><button onClick={()=>setSent('')}>Done</button></>
+            <><p role="status">{sent}</p><button onClick={()=>setSent('')}>{tr("Done")}</button></>
           ) : !owner ? (
-            <p>Only the owner can withdraw here.</p>
+            <p>{tr("Only the owner can withdraw here.")}</p>
           ) : review ? (
             <>
               <h3>
                 {review === 'bank'
-                  ? 'Request bank setup or update?'
-                  : 'Simulate withdrawal of ' + money(review) + '?'}
+                  ? tr("Request bank setup or update?")
+                  : tr("Simulate withdrawal of {amount}?", { amount: money(review) })}
               </h3>
               <p>
-                {simulated?'This deducts the amount from your simulated balance. No real money moves.':'This sends a support request.'}
+                {simulated?tr("This deducts the amount from your simulated balance. No real money moves."):tr("This sends a support request.")}
               </p>
               <button disabled={busy} onClick={() => setReview('')}>
-                Cancel
+                {tr("Cancel")}
               </button>
               <button className="venue-save" disabled={busy} onClick={request}>
-                {simulated?'Confirm simulated payout':'Confirm request'}
+                {simulated?tr("Confirm simulated payout"):tr("Confirm request")}
               </button>
             </>
           ) : (
             <>
               {!simulated && <button onClick={() => setReview('bank')}>
-                Request settlement account review
+                {tr("Request settlement account review")}
               </button>}
               {BigInt(available) > BigInt(0) && (
                 <>
                   <div className="venue-row">
                     {['Full amount', 'Enter amount'].map((label, i) => (
                       <button
-                        key={label}
+                        key={tr(label)}
                         aria-pressed={custom === !!i}
                         onClick={() => setCustom(!!i)}
                       >
-                        {label}
+                        {tr(label)}
                       </button>
                     ))}
                   </div>
                   {custom && (
                     <label>
-                      Requested amount (₦)
+                      {tr("Requested amount (₦)")}
                       <input
                         inputMode="decimal"
                         value={value}
@@ -171,7 +173,7 @@ export function Payouts({
                     }
                     onClick={() => {setKey(requestKey());setReview(amount)}}
                   >
-                    Continue
+                    {tr("Continue")}
                   </button>
                 </>
               )}
@@ -179,15 +181,14 @@ export function Payouts({
           )}
           {error && <p role="alert">{error}</p>}
           <details>
-            <summary>How settlements work</summary>
+            <summary>{tr("How settlements work")}</summary>
             <p>
-              Fulfilled orders, completed visits and events are subject to
-              settlement delays, refunds, fees, disputes and recovery debt.
+              {tr("Fulfilled orders, completed visits and events are subject to settlement delays, refunds, fees, disputes and recovery debt.")}
             </p>
           </details>
           {owner && (
             <details>
-              <summary>Recent review requests</summary>
+              <summary>{tr("Recent review requests")}</summary>
               <BusinessState
                 loading={requests.loading}
                 error={requests.error}
@@ -201,27 +202,27 @@ export function Payouts({
                   )
                   .map((row) => (
                     <p key={row.id}>
-                      {row.title} · {row.status} ·{' '}
-                      {new Date(row.created_at).toLocaleDateString('en-NG')}
+                      {tr(row.title)} · {row.status} ·{' '}
+                      {new Date(row.created_at).toLocaleDateString(locale)}
                     </p>
                   ))}
-                <p>Requests are reviewed through business support.</p>
+                <p>{tr("Requests are reviewed through business support.")}</p>
               </BusinessState>
             </details>
           )}
-          <h3>Recent settlements</h3>
-          {!data.batches.length && <p>No settlements yet.</p>}
+          <h3>{tr("Recent settlements")}</h3>
+          {!data.batches.length && <p>{tr("No settlements yet.")}</p>}
           {data.batches.map((b) => (
             <p key={b.id}>
               {b.status} · {money(b.amountMinor)}
             </p>
           ))}
           <details>
-            <summary>Transactions</summary>
+            <summary>{tr("Transactions")}</summary>
             {data.payments.map((p) => (
               <p key={p.id}>
-                {p.id} · {p.status} · {money(p.amount_minor)} · Merchant share{' '}
-                {p.merchant_minor ? money(p.merchant_minor) : 'Pending'}
+                {p.id} · {p.status} · {money(p.amount_minor)} {" " + tr("· Merchant share")}{' '}
+                {p.merchant_minor ? money(p.merchant_minor) : tr("Pending")}
               </p>
             ))}
           </details>
@@ -232,7 +233,7 @@ export function Payouts({
               setReview('');
             }}
           >
-            Refresh balances
+            {tr("Refresh balances")}
           </button>
         </article>
       )}

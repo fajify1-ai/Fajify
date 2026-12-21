@@ -156,6 +156,41 @@ async function verifyCheckout(id:string){
  }
 }
 
+test('new customer payment requirements do not alter legacy manual, zero-cost or staff sales',async()=>{
+ const place=(catalogueId:string,expectedPriceMinor:string,key=randomUUID())=>customers.placeOrder(identity(customer),{
+  branchId:branch,requestKey:key,items:[{catalogueId,quantity:1,expectedPriceMinor}]
+ });
+ const key=randomUUID(),online=await place(product,'12345',key);
+ assert.equal((await place(product,'12345',key)).id,online.id);
+ assert.equal((await customers.orderPayment(customer,online.id)).paymentIntentId,null);
+ const listed=async(id:string)=>(await merchant.orders(owner,business,branch)).find(row=>row.id===id);
+ assert.equal((await listed(online.id)).payment_state,'pending');
+ await assert.rejects(()=>merchant.orderStatus(owner,business,branch,online.id,'accepted'),{status:409,message:/payment confirmation/});
+ assert.equal((await customers.orderDetail(customer,online.id)).status,'placed');
+ assert.equal((await customers.cancelOrder(identity(customer),online.id)).status,'cancelled');
+
+ const counter=await merchant.placeOrder(owner,business,branch,{customerSubject:customer,customerName:'Counter customer',
+  items:[{catalogueId:product,quantity:1}]});
+ assert.equal((await listed(counter.id)).payment_state,null);
+ for(const state of ['accepted','preparing','ready','fulfilled'] as const)
+  await merchant.orderStatus(owner,business,branch,counter.id,state);
+
+ const free=await merchant.createItem(owner,business,branch,{name:'Complimentary order',kind:'product',priceMinor:0,published:true});
+ const gift=await place(free.id,'0');
+ assert.equal((await listed(gift.id)).payment_state,null);
+ for(const state of ['accepted','preparing','ready'] as const)
+  await merchant.orderStatus(owner,business,branch,gift.id,state);
+ const pickup=await customers.pickupCode(identity(customer),gift.id);
+ await merchant.orderStatus(owner,business,branch,gift.id,'fulfilled',pickup.code);
+
+ // A historical unlinked customer order was entered before the payment
+ // requirement existed; its original collection workflow is retained.
+ const historical=(await admin.query("INSERT INTO business_orders(business_id,branch_id,customer_subject,total_minor,currency) VALUES($1,$2,$3,12345,'NGN') RETURNING id",[business,branch,customer])).rows[0].id;
+ await admin.query("INSERT INTO customer_request_keys(customer_subject,operation,request_key,fingerprint,resource_id) VALUES($1,'order',$2,$3,$4)",[customer,randomUUID(),'0'.repeat(64),historical]);
+ assert.equal((await listed(historical)).payment_state,null);
+ await merchant.orderStatus(owner,business,branch,historical,'accepted');
+});
+
 test('customer checkout settles pickup and merchant delivery without admin action',async()=>{
  await admin.query('UPDATE business_branches SET merchant_delivery=true WHERE id=$1',[branch]);
  for(const delivery of [false,true]){
@@ -164,9 +199,11 @@ test('customer checkout settles pickup and merchant delivery without admin actio
    ...(delivery?{deliveryAddress:'123 Test Street, Lagos'}:{}),
    items:[{catalogueId:product,quantity:1,expectedPriceMinor:'12345'}]});
   const intent=await preparations.prepare(identity(customer),order.id,randomUUID());
-  await assert.rejects(()=>merchant.orderStatus(owner,business,branch,order.id,'accepted'));
+  await assert.rejects(()=>merchant.orderStatus(owner,business,branch,order.id,'accepted'),{status:409,message:/payment confirmation/});
   await verifyCheckout(intent.paymentIntentId);
-  await merchant.orderStatus(owner,business,branch,order.id,'accepted');
+  for(const step of ['accepted','preparing','ready'] as const)await merchant.orderStatus(owner,business,branch,order.id,step);
+  const pickup=await customers.pickupCode(identity(customer),order.id);
+  await merchant.orderStatus(owner,business,branch,order.id,'fulfilled',pickup.code);
   const state=await customers.orderPayment(customer,order.id);
   assert.equal(state.delivery,delivery);
   const session=await admin.query('SELECT email FROM checkout_sessions WHERE intent_id=$1',[intent.paymentIntentId]);
