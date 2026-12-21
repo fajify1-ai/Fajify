@@ -27,7 +27,7 @@ class WelcomePage extends StatelessWidget {
                 const Icon(Icons.storefront_outlined, size: 72, color: brand),
                 const SizedBox(height: 28),
                 const Text(
-                  'Faji Business',
+                  'Fajify Business',
                   style: TextStyle(fontSize: 40, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 14),
@@ -46,7 +46,7 @@ class WelcomePage extends StatelessWidget {
                   width: double.infinity,
                   child: FilledButton(
                     onPressed: () => context.go('/login'),
-                    child: const Text('Continue to Faji Business'),
+                    child: const Text('Continue to Fajify Business'),
                   ),
                 ),
                 if (onExit != null)
@@ -81,7 +81,7 @@ class LoginPage extends StatelessWidget {
     }
     final demoMode = identity is MockIdentityService;
     return BusinessAuthPanel(
-      title: 'Welcome to Faji Business',
+      title: 'Welcome to Fajify Business',
       onClose: onExit ?? () => context.go('/onboarding'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

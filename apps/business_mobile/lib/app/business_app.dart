@@ -631,7 +631,7 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
       );
     }
     return MaterialApp.router(
-      title: 'Faji Business',
+      title: 'Fajify Business',
       debugShowCheckedModeBanner: false,
       theme: businessTheme(),
       darkTheme: businessTheme(darkMode: true),

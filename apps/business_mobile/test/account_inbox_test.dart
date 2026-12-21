@@ -91,6 +91,44 @@ void main() {
     }
   });
 
+  testWidgets('appearance toggle uses brand red on either selected theme', (tester) async {
+    final c = merchant(MockClient((_) async => fail('Unexpected request')));
+    var dark = true;
+    await tester.pumpWidget(StatefulBuilder(
+      builder: (_, setState) => MaterialApp(
+        theme: businessTheme(darkMode: dark),
+        home: Scaffold(body: AccountWorkspace(
+          controller: c,
+          onThemeChanged: (value) => setState(() => dark = value),
+        )),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final darkChip = find.widgetWithText(ChoiceChip, 'Dark mode');
+    final lightChip = find.widgetWithText(ChoiceChip, 'Light mode');
+
+    void verify(Finder selected, Finder unselected) {
+      final choice = tester.widget<ChoiceChip>(selected);
+      expect(choice.selected, isTrue);
+      expect(choice.selectedColor, brand);
+      expect(choice.labelStyle?.color, isNotNull);
+      final fg = choice.labelStyle!.color!.computeLuminance();
+      final bg = brand.computeLuminance();
+      expect((bg + .05) / (fg + .05), greaterThanOrEqualTo(4.5));
+      expect(tester.widget<ChoiceChip>(unselected).selected, isFalse);
+    }
+
+    verify(darkChip, lightChip);
+    await tester.ensureVisible(lightChip);
+    await tester.tap(lightChip);
+    await tester.pumpAndSettle();
+    verify(lightChip, darkChip);
+    await tester.ensureVisible(darkChip);
+    await tester.tap(darkChip);
+    await tester.pumpAndSettle();
+    verify(darkChip, lightChip);
+  });
+
   test('each translated label covers all four alternate languages', () {
     for (final entry in BusinessLanguage.labels.entries) {
       expect(entry.value, hasLength(4), reason: entry.key);

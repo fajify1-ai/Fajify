@@ -147,6 +147,8 @@ class BusinessLanguage extends InheritedWidget {
     'Done': ['E don finish', 'Ó parí', 'Emechara', 'An gama'],
     'Choose which Fajify tools your business uses': ['Choose Fajify tools for your business', 'Yan irinṣẹ́ Fajify fún ìṣòwò rẹ', 'Họrọ ngwa Fajify maka azụmahịa gị', 'Zaɓi kayan aikin Fajify don kasuwancinka'],
     'All branches': ['All branches', 'Gbogbo ẹ̀ka', 'Alaka niile', 'Duk rassa'],
+    'Across all branches': ['For all branches', 'Ní gbogbo ẹ̀ka', 'N’alaka niile', 'A dukkan rassa'],
+    'Selected branch': ['Branch wey you choose', 'Ẹ̀ka tí o yàn', 'Alaka a họọrọ', 'Reshen da aka zaɓa'],
     'Available balance': ['Money wey dey available', 'Owó tó wà', 'Ego dịnụ', 'Kuɗin da ke akwai'],
     'Available balance · Simulated': ['Money wey dey · Na test', 'Owó tó wà · Ìdánwò', 'Ego dịnụ · Nnwale', 'Kuɗin da ke akwai · Gwaji'],
     'Simulate withdrawal': ['Test withdrawal', 'Dán yíyọ owó wò', 'Nwalee mwepụ ego', 'Gwada cire kuɗi'],

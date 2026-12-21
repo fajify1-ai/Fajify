@@ -123,10 +123,19 @@ class AccountWorkspace extends StatelessWidget {
         const SizedBox(height: 8),
         Wrap(spacing: 8, children: [
           for (final mode in [true, false])
-            ChoiceChip(showCheckmark: false,
-              avatar: Icon(mode ? Icons.dark_mode_outlined : Icons.light_mode_outlined, size: 16),
-              label: Text(tr(mode ? 'Dark mode' : 'Light mode')), selected: mode == dark,
-              onSelected: onThemeChanged == null ? null : (_) => onThemeChanged!(mode)),
+            ChoiceChip(
+              showCheckmark: false,
+              selectedColor: brand,
+              avatar: Icon(
+                mode ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+                size: 16,
+                color: mode == dark ? const Color(0xFF161616) : null,
+              ),
+              label: Text(tr(mode ? 'Dark mode' : 'Light mode')),
+              labelStyle: mode == dark ? const TextStyle(color: Color(0xFF161616)) : null,
+              selected: mode == dark,
+              onSelected: onThemeChanged == null ? null : (_) => onThemeChanged!(mode),
+            ),
         ]),
       ])),
       group([ListTile(

@@ -832,7 +832,7 @@ class BusinessApiRepository implements services.BusinessRepository {
     final request = ++_request;
     final branchId = selectedBranchId;
     if (branchId == null) {
-      final result = includeOverview ? await overview(businessId) : null;
+      final result = includeOverview ? await dashboardOverview(businessId) : null;
       if (generation == _scopeGeneration) lastOverview = result;
       return ui.BusinessSnapshot.empty;
     }
@@ -844,7 +844,7 @@ class BusinessApiRepository implements services.BusinessRepository {
       else
         Future.value(<MerchantReservation>[]),
       orders(businessId, branchId),
-      if (includeOverview) overview(businessId),
+      if (includeOverview) dashboardOverview(businessId),
       _schedule(businessId, branchId),
     ]);
     final items = values[0] as List<MerchantCatalogueItem>;
@@ -873,7 +873,7 @@ class BusinessApiRepository implements services.BusinessRepository {
       _utcOffset = utcOffset;
       lastAvailability = availabilityRows;
       calendar = items.where((i) => i.active && i.calendar != null).firstOrNull?.calendar;
-      lastOverview = includeOverview ? values[4] as MerchantOverview : null;
+      lastOverview = includeOverview ? values[4] as MerchantOverview? : null;
       _ordersById = {for (final order in orderRows) order.id: order};
     }
     final ends = {for (final slot in availabilityRows) slot.id: slot.endsAt};
@@ -1381,6 +1381,25 @@ class BusinessApiRepository implements services.BusinessRepository {
     await api.get(['businesses', businessId, 'branches', branchId, 'orders']),
   ).map(MerchantOrder.fromJson).toList(growable: false);
 
+  /// The business ledger balance shown on the web dashboard. This is not
+  /// payout eligibility; the earnings screen reads that separately.
+  Future<int> dashboardPayableBalance(String business) async {
+    final finance = _map(await api.getPage(
+      ['businesses', business, 'finance'],
+      {'limit': '1', 'offset': '0'},
+    ));
+    final value = finance['payableMinor'];
+    final amount = value is int
+        ? value
+        : value is String && RegExp(r'^-?\d+$').hasMatch(value)
+        ? int.tryParse(value)
+        : null;
+    if (amount == null) {
+      throw const BusinessApiFailure(502, 'The Business API returned an invalid payable balance.');
+    }
+    return amount;
+  }
+
   Future<int> availableBalance(String business) async {
     final summary = await api.get(['businesses', business, 'settlement-summary']);
     return _integer(_map(summary), 'eligibleMinor');
@@ -1570,6 +1589,18 @@ class BusinessApiRepository implements services.BusinessRepository {
     ['businesses', businessId, 'branches', branchId, 'packages', itemId],
     {'components': components},
   );
+
+  /// An unavailable overview does not make branch records or the finance
+  /// panel unavailable. A denied overview reveals no metrics; scoped list
+  /// requests still enforce their own permissions. Preserve session expiry.
+  Future<MerchantOverview?> dashboardOverview(String businessId) async {
+    try {
+      return await overview(businessId);
+    } on BusinessApiFailure catch (failure) {
+      if (failure.statusCode == 401) rethrow;
+      return null;
+    }
+  }
 
   Future<MerchantOverview> overview(String businessId) async =>
       MerchantOverview.fromJson(

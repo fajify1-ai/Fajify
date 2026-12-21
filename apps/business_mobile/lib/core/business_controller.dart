@@ -429,7 +429,7 @@ class BusinessController extends ChangeNotifier {
         selectedBranchId = live.selectedBranchId;
         if (selectedBranchId == null) {
           final loadedOverview = canManageBusiness
-              ? await live.overview(id)
+              ? await live.dashboardOverview(id)
               : null;
           if (_disposed || generation != _generation || id != businessId) {
             return;

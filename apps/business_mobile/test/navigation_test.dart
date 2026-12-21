@@ -95,13 +95,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Welcome to Faji Business'), findsOneWidget);
+    expect(find.text('Welcome to Fajify Business'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('enter-demo')));
     await tester.pumpAndSettle();
     expect(find.text('Order details'), findsOneWidget);
     await c.logout();
     await tester.pumpAndSettle();
-    expect(find.text('Welcome to Faji Business'), findsOneWidget);
+    expect(find.text('Welcome to Fajify Business'), findsOneWidget);
     expect(find.text('Jollof Rice & Chicken'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     c.dispose();
@@ -123,7 +123,7 @@ void main() {
     expect(find.text('Merchant access required'), findsOneWidget);
     await tester.tap(find.text('Return to login'));
     await tester.pumpAndSettle();
-    expect(find.text('Welcome to Faji Business'), findsOneWidget);
+    expect(find.text('Welcome to Fajify Business'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     c.dispose();
   });
@@ -332,7 +332,7 @@ void main() {
     await tester.tap(logout);
     await tester.pumpAndSettle();
     expect(c.session, SessionStatus.signedOut);
-    expect(find.text('Welcome to Faji Business'), findsOneWidget);
+    expect(find.text('Welcome to Fajify Business'), findsOneWidget);
   });
   testWidgets('loading and error states do not expose stale page data', (
     tester,
@@ -437,7 +437,7 @@ void main() {
       await tester.ensureVisible(find.text('Log Out'));
       await tester.tap(find.text('Log Out'));
       await tester.pumpAndSettle();
-      expect(find.text('Welcome to Faji Business'), findsOneWidget);
+      expect(find.text('Welcome to Fajify Business'), findsOneWidget);
       expect(find.text('FAJI BUSINESS SUITE'), findsNothing);
     },
   );
