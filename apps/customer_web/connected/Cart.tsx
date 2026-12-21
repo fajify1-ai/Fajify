@@ -80,13 +80,14 @@ export default function Cart({ navigate }: { navigate: NavigateFn }) {
   }
   const items: CartItem[] = (data?.items ?? []).map((line) => {
     const quote = data?.quotes.find((item) => item.id === line.catalogueId);
+    const business=quote?.business_name.trim()??'';
+    const branch=quote?.branch_name.trim()??'';
+    const venueName=business.toLowerCase()===branch.toLowerCase()?business:[business,branch].filter(Boolean).join(' · ');
     return {
       key: line.catalogueId,
       itemId: line.catalogueId,
       venueId: quote?.branch_id ?? 'unavailable',
-      venueName: quote
-        ? `${quote.business_name} · ${quote.branch_name}`
-        : 'Unavailable item',
+      venueName: venueName || 'Unavailable item',
       venueImage: quote?.media[0]?.url ?? '',
       name: quote?.name ?? 'Item no longer available',
       price: quote ? Number(quote.price_minor) / 100 : 0,

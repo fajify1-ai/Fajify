@@ -157,7 +157,7 @@ export default function GlobalCartScreen({ navigate, connected }: Props) {
           })}
 
           {/* Promo */}
-          <div className="mx-5 mt-4">
+          {connected ? <p className="mx-5 mt-4 text-sm" style={{color:muted}}>Promo codes aren’t available at checkout yet.</p> : <div className="mx-5 mt-4">
             <button onClick={() => setPromoOpen(o => !o)}
               className="w-full flex items-center justify-between rounded-[16px] px-4 py-3.5"
               style={{ background: surface, border: `1px solid ${border}` }}>
@@ -167,7 +167,6 @@ export default function GlobalCartScreen({ navigate, connected }: Props) {
               </div>
               <span className="text-[12px] font-bold" style={{ color: connected?(dark?'#ff817a':'#C82924'):RED }}>Apply ›</span>
             </button>
-            {connected&&promoOpen&&<p>Automatic discounts are unavailable. Read merchant offer terms before ordering.</p>}
             {promoOpen && (
               <div className="flex gap-2 mt-2">
                 <input aria-label="Promo code" disabled={!!connected} value={promoCode} onChange={e => setPromoCode(e.target.value)}
@@ -177,7 +176,7 @@ export default function GlobalCartScreen({ navigate, connected }: Props) {
                 <button disabled={!!connected} className="rounded-xl px-5 py-3 text-[12px] font-bold text-white" style={{ background: RED }}>Apply</button>
               </div>
             )}
-          </div>
+          </div>}
 
           {/* Order summary */}
           <div className="mx-5 mt-4 rounded-[18px] p-4" style={{ background: surface, border: `1px solid ${border}` }}>
