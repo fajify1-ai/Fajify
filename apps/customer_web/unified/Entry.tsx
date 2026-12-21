@@ -7,7 +7,12 @@ import {legacyDestination} from './legacy-navigation';
 import LandingScreen from '../webapp/screens/LandingScreen';
 
 export default function Entry(){
- useEffect(()=>{const target=legacyDestination(window.location.hash);if(target)window.location.replace(target);},[]);
+ useEffect(()=>{
+  const restore=()=>{const target=legacyDestination(window.location.hash);if(target)window.location.replace(target);};
+  restore();
+  window.addEventListener('hashchange',restore);
+  return ()=>window.removeEventListener('hashchange',restore);
+ },[]);
  const [query,setQuery]=useState('');
  const venues=usePages<Schema<'VenuePage'>>(query?'discovery/venues?'+new URLSearchParams({q:query}):'discovery/venues',false,3);
  const liveVenues=(venues.data?.items??[]).map(venue=>({

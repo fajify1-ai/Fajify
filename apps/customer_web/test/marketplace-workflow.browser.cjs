@@ -148,6 +148,8 @@ async function main(){
  await guest.getByText('No matching experiences',{exact:true}).waitFor();
  await click(guest,'Clear search');
  await button(guest,/Victoria Island Test Branch/).waitFor();
+ await guest.goto(origin+'/#planForMe');
+ await guest.waitForURL(url=>url.pathname==='/login',{waitUntil:'domcontentloaded'});
  await guest.close();
  pass('public discovery uses the guest query, distinguishes no matches, and clears without signing in');
 
