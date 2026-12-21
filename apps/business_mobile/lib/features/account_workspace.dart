@@ -15,6 +15,7 @@ import 'merchant_inbox.dart';
 import 'merchant_support.dart';
 import 'business_verification.dart';
 import 'business_recovery.dart';
+import 'business_settings_hub.dart';
 
 const _identityPath = ['business', 'onboarding', 'account', 'kyc'];
 
@@ -38,68 +39,42 @@ class AccountWorkspace extends StatelessWidget {
     );
     Widget group(List<Widget> items) => Panel(
       padding: const EdgeInsets.symmetric(vertical: 6), child: Column(children: items));
-    Widget back() => Align(alignment: Alignment.centerLeft, child: TextButton.icon(
-      onPressed: () => context.canPop() ? context.pop() : context.go('/profile'),
-      icon: const Icon(Icons.arrow_back, size: 18), label: Text(tr('My account'))));
+    Widget back({String fallback = '/profile', String label = 'My account'}) =>
+        Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+      onPressed: () => context.canPop() ? context.pop() : context.go(fallback),
+      icon: const Icon(Icons.arrow_back, size: 18), label: Text(tr(label))));
+    Widget settingsBack() => back(fallback: '/profile?section=business', label: 'Business settings');
+    final venueSection = const {'venue', 'venue-profile', 'venue-contact', 'venue-gallery'}
+        .contains(section);
 
     if (section == 'support' && c.canManageBusiness) {
       return MerchantSupport(controller: c, back: back());
     }
     if (section == 'personal' || section == 'identity' ||
-        (section == 'venue' && c.canManageBusiness && c.selectedBranchId != null)) {
-      return _Editor(controller: c, section: section!, back: back());
+        (venueSection && c.canManageBusiness && c.selectedBranchId != null)) {
+      return _Editor(controller: c, section: section!, back: venueSection ? settingsBack() : back());
     }
     if (section == 'recovery' && c.isBusinessOwner) {
-      return _Recovery(controller: c, back: back());
+      return _Recovery(controller: c, back: settingsBack());
+    }
+    if (section == 'business-settings-recovery' && c.isBusinessOwner) {
+      return BusinessRecovery(controller: c, back: settingsBack());
+    }
+    if (section == 'management-recovery') {
+      return BusinessRecovery(controller: c,
+        back: back(fallback: '/profile?section=management', label: 'Business Management'));
     }
     if (section == 'business-recovery') {
       return BusinessRecovery(controller: c, back: back());
     }
     if (section == 'verification' && c.hasBusinessScope) {
-      return BusinessVerification(controller: c, back: back());
+      return BusinessVerification(controller: c, back: settingsBack());
+    }
+    if (section == 'management') {
+      return BusinessManagementPage(controller: c, back: back(label: 'Back', fallback: '/dashboard'));
     }
     if (section == 'business') {
-      return PageBody(title: tr('Business settings'), subtitle: c.businessName, children: [
-        back(),
-        if ((c.account?.businessMemberships.length ?? 0) > 1) ...[
-          Text(tr('Switch business')),
-          group([for (final id in c.account!.businessMemberships)
-            ListTile(
-              title: Text(c.businessLabel(id)),
-              leading: const Icon(Icons.storefront_outlined),
-              trailing: id == c.businessId ? const Icon(Icons.check, color: brand) : null,
-              enabled: !c.busy,
-              onTap: () async {
-                if (id == c.businessId) return;
-                await c.selectBusiness(id);
-                if (context.mounted) context.go('/dashboard');
-              },
-            )]),
-        ],
-        group([
-          if (c.hasBusinessScope)
-            link(Icons.verified_outlined, 'Business verification', '/profile?section=verification'),
-          link(Icons.add_business_outlined, 'Register another business', '/business-setup?new=true'),
-          if (c.canManageBusiness && c.selectedBranchId != null)
-            link(Icons.storefront_outlined, 'Profile, contact & gallery', '/profile?section=venue'),
-          link(Icons.tune, 'Branch operations', '/operations'),
-          if (c.isBusinessOwner) link(Icons.restore, 'Delete or restore branches', '/profile?section=recovery'),
-          if (c.isBusinessOwner)
-            link(Icons.restore_outlined, 'Delete or restore a business', '/profile?section=business-recovery'),
-          if (c.canManageBusiness) link(Icons.people_outline, 'Staff & permissions', '/staff'),
-          if (c.canManageBusiness && c.canTransact) link(Icons.account_balance_wallet_outlined, 'Earnings', '/earnings'),
-          if (c.canManageBusiness) link(Icons.analytics_outlined, 'Reports', '/reports'),
-          link(Icons.star_border, 'Services', '/services'),
-        ]),
-        if (c.branches.isNotEmpty) ...[
-          Text(tr('Branches')),
-          group([for (final branch in c.branches)
-            ListTile(title: Text(branch.name), subtitle: branch.active ? null : Text(tr('Inactive')),
-              trailing: branch.id == c.selectedBranchId ? const Icon(Icons.check, color: brand) : null,
-              enabled: !c.busy && branch.active,
-              onTap: () => c.selectBranch(branch.id))]),
-        ],
-      ]);
+      return BusinessSettingsHub(controller: c, back: back(label: 'Back'));
     }
     return PageBody(title: tr('My account'), subtitle: c.businessName, children: [
       Text(tr('PERSONAL SETTINGS')),
@@ -348,9 +323,15 @@ class _EditorState extends State<_Editor> {
   Widget build(BuildContext context) {
     final info = data;
     final section = widget.section;
+    final venue = section.startsWith('venue');
+    final wholeVenue = section == 'venue';
     return PageBody(title: switch (section) {
-      'identity' => 'Identity verification', 'personal' => 'Personal profile', _ => 'Business profile',
-    }, subtitle: section == 'venue' ? c.businessName : '', children: [
+      'identity' => 'Identity verification',
+      'personal' => 'Personal profile',
+      'venue-contact' => 'Location & contact',
+      'venue-gallery' => 'Photos & Gallery',
+      _ => 'Business profile',
+    }, subtitle: venue ? (c.selectedBranch?.name ?? c.businessName) : '', children: [
       widget.back,
       if (busy) const LinearProgressIndicator(),
       if (error != null) Semantics(liveRegion: true, child: Text(context.businessText(error!),
@@ -372,22 +353,54 @@ class _EditorState extends State<_Editor> {
           FilledButton(onPressed: busy ? null : () => run(uploadId), child: Text(context.businessText('Upload government ID'))),
         OutlinedButton(onPressed: busy ? null : () => run(load), child: Text(context.businessText('Refresh'))),
       ],
-      if (info != null && section == 'venue') ...[
+      if (info != null && venue && (wholeVenue || section == 'venue-contact')) ...[
         Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${info['display_name'] ?? c.businessName}'),
           Text('${info['address'] ?? ''}'),
           Text(info['verified'] == true ? 'Verified location' : 'Location verification pending'),
         ])),
+      ],
+      if (info != null && venue && (wholeVenue || section == 'venue-profile')) ...[
+        if (!wholeVenue)
+          Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final row in <(String, Object?)>[
+              ('Business name', info['display_name'] ?? c.businessName),
+              ('Category', info['category']),
+              ('Registration number', info['registration']),
+              ('Registration contact', info['contact_name']),
+            ]) ...[
+              Text(context.businessText(row.$1), style: Theme.of(context).textTheme.labelLarge),
+              Text(row.$2?.toString() ?? context.businessText('Not supplied')),
+              const SizedBox(height: 8),
+            ],
+          ])),
         field('summary', 'Business description', 2000, lines: 4),
         field('established_year', 'Year established', 4),
         button('Save profile', profile),
-        const Divider(),
+      ],
+      if (info != null && venue && (wholeVenue || section == 'venue-contact')) ...[
         field('public_phone', 'Public phone', 40),
         field('public_email', 'Public email', 254),
         field('instagram', 'Instagram', 31),
         button('Save contact', contact),
+        if (!wholeVenue)
+          OutlinedButton.icon(
+            onPressed: busy || c.busy ? null : () async {
+              if (!await c.checkDraft(() => confirmDiscard(context)) || !current || !context.mounted) {
+                return;
+              }
+              for (final entry in fields.entries) {
+                entry.value.text = info[entry.key]?.toString() ?? '';
+              }
+              context.push('/operations?section=location');
+            },
+            icon: const Icon(Icons.edit_location_alt_outlined),
+            label: Text(context.businessText('Change branch location')),
+          ),
+      ],
+      if (info != null && venue && (wholeVenue || section == 'venue-gallery')) ...[
         Panel(child: Column(children: [
-          gallery('logo', 'Logo'), gallery('cover', 'Cover'),
+          gallery('cover', 'Cover'), gallery('logo', 'Logo'),
           for (var i = 1; i <= 6; i++) gallery('photo$i', 'Photo $i'),
         ])),
       ],

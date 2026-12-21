@@ -9,9 +9,10 @@ import '../shared/business_ui.dart';
 import 'business_location_picker.dart';
 
 class OperationsPage extends StatefulWidget {
-  const OperationsPage({super.key, required this.controller});
+  const OperationsPage({super.key, required this.controller, this.section});
 
   final BusinessController controller;
+  final String? section;
 
   @override
   State<OperationsPage> createState() => _OperationsPageState();
@@ -21,6 +22,7 @@ class _OperationsPageState extends State<OperationsPage> {
   List<BranchHour> _hours = const [];
   bool _loadingHours = false;
   bool _edited = false;
+  bool get _showHours => widget.section == null || widget.section == 'hours';
   bool hasDraft() => mounted && _loadedBranch == widget.controller.selectedBranchId &&
       (_edited || _invalidWeekdays.isNotEmpty);
   final _invalidWeekdays = <int>{};
@@ -44,12 +46,12 @@ class _OperationsPageState extends State<OperationsPage> {
 
   void _controllerChanged() {
     final branchId = widget.controller.selectedBranchId;
-    if (branchId != _requestedBranch && !_loadingHours) _loadHours();
+    if (_showHours && branchId != _requestedBranch && !_loadingHours) _loadHours();
   }
 
   Future<void> _loadHours() async {
     final branchId = widget.controller.selectedBranchId;
-    if (widget.controller.isSample) return;
+    if (widget.controller.isSample || !_showHours) return;
     setState(() {
       _requestedBranch = branchId;
       _loadedBranch = null;
@@ -83,6 +85,7 @@ class _OperationsPageState extends State<OperationsPage> {
     builder: (context, _) {
       final controller = widget.controller;
       final branch = controller.selectedBranch;
+      final section = widget.section;
       if (controller.isSample) {
         return const Scaffold(
           body: SafeArea(
@@ -103,17 +106,87 @@ class _OperationsPageState extends State<OperationsPage> {
       return Scaffold(
         body: SafeArea(
           child: PageBody(
-            title: 'Branch operations',
-            subtitle: branch == null
+            title: switch (section) {
+              'branches' => 'Manage branches',
+              'hours' => 'Operating hours',
+              'location' => 'Location & contact',
+              _ => 'Branch operations',
+            },
+            subtitle: section == 'branches'
+                ? (controller.businessName == branch?.name ? '' : controller.businessName)
+                : branch == null
                 ? 'Create a branch to configure its operating hours and availability.'
+                : section != null ? branch.name
                 : 'Manage settings and capacity for ${branch.name}.',
             children: [
+              if (section != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => context.canPop()
+                        ? context.pop() : context.go('/profile?section=business'),
+                    icon: const Icon(Icons.arrow_back, size: 18),
+                    label: Text(context.businessText('Back')),
+                  ),
+                ),
               if (controller.error != null)
                 _InfoNotice(
                   icon: Icons.error_outline,
                   title: 'Request failed',
                   message: controller.error!,
                 ),
+              if (section == 'branches') ...[
+                if (controller.canManageBusiness)
+                  OutlinedButton.icon(
+                    onPressed: controller.busy || controller.state == LoadState.loading
+                        ? null : _createBranch,
+                    icon: const Icon(Icons.add_business_outlined),
+                    label: Text(context.businessText('Add branch')),
+                  ),
+                for (final item in controller.branches
+                    .where((item) => item.active || controller.canManageBusiness))
+                  Panel(
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      leading: const Icon(Icons.storefront_outlined),
+                      title: Text(item.name),
+                      subtitle: Text(context.businessText(item.active
+                          ? item.id == branch?.id ? 'Selected branch' : 'Active'
+                          : 'Inactive')),
+                      onTap: item.active && !controller.busy
+                          ? () => controller.selectBranch(item.id) : null,
+                      trailing: controller.canManageBusiness
+                          ? IconButton(
+                              tooltip: context.businessText('Edit branch settings'),
+                              onPressed: controller.busy ? null : () => _editBranch(item),
+                              icon: const Icon(Icons.edit_outlined),
+                            )
+                          : item.id == branch?.id ? const Icon(Icons.check) : null,
+                    ),
+                  ),
+                if (!controller.branches.any((item) => item.active || controller.canManageBusiness))
+                  emptyState('No active branch'),
+              ] else if (section == 'hours' || section == 'location') ...[
+                if (!controller.canManageBusiness)
+                  emptyState('Only business owners and managers can change branch settings.')
+                else if (branch == null)
+                  emptyState('No active branch')
+                else if (section == 'hours')
+                  _hoursSection(controller)
+                else ...[
+                  Panel(child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.location_on_outlined),
+                    title: Text(branch.name),
+                    subtitle: branch.address == null ? null : Text(branch.address!),
+                  )),
+                  OutlinedButton.icon(
+                    onPressed: controller.busy ? null : _changeBranchLocation,
+                    icon: const Icon(Icons.edit_location_alt_outlined),
+                    label: Text(context.businessText('Change branch location')),
+                  ),
+                ],
+              ] else ...[
               if (branch != null && controller.canManageBusiness)
                 OutlinedButton.icon(onPressed: controller.busy ? null : _createBranch,
                   icon: const Icon(Icons.add_business_outlined), label: Text(context.businessText('Add branch'))),
@@ -172,6 +245,7 @@ class _OperationsPageState extends State<OperationsPage> {
                     label: Text(context.businessText('Manage staff access')),
                   ),
                 ],
+              ],
               ],
             ],
           ),

@@ -12,6 +12,23 @@ class BusinessLanguage extends InheritedWidget {
   bool updateShouldNotify(BusinessLanguage oldWidget) => oldWidget.code != code;
 
   static const labels = {
+    "Business Management": ["Manage businesses", "Ìṣàkóso ìṣòwò", "Njikwa azụmahịa", "Gudanar da kasuwanci"],
+    "Manage your businesses and locations from one place.": ["Manage all your businesses and locations for one place.", "Ṣàkóso àwọn ìṣòwò àti ibi iṣẹ́ rẹ láti ibì kan.", "Jikwaa azụmahịa na ebe ọrụ gị niile site n’otu ebe.", "Sarrafa kasuwancinka da wurarensa daga wuri guda."],
+    "Open business": ["Open business", "Ṣí ìṣòwò", "Mepee azụmahịa", "Buɗe kasuwanci"],
+    "Location & contact": ["Location & contact", "Ibi àti ìkànsí", "Ebe na kọntaktị", "Wuri da tuntuɓa"],
+    "Photos & Gallery": ["Photos & gallery", "Fọ́tò àti àkójọ fọ́tò", "Foto na nchịkọta foto", "Hotuna da ma’ajiyar hotuna"],
+    "Payouts & Bank": ["Payouts & bank", "Ìsanwó àti báńkì", "Mwepụ ego na ụlọ akụ", "Fitar da kuɗi da banki"],
+    "Manage branches": ["Manage branches", "Ṣàkóso àwọn ẹ̀ka", "Jikwaa alaka", "Sarrafa rassa"],
+    "Create or activate a branch in Manage branches to edit branch settings.": ["Create or activate branch for Manage branches before you change branch settings.", "Ṣẹ̀dá tàbí mú ẹ̀ka ṣiṣẹ́ ní Ṣàkóso àwọn ẹ̀ka láti ṣàtúnṣe ètò ẹ̀ka.", "Mepụta ma ọ bụ mee ka alaka rụọ ọrụ na Jikwaa alaka iji dezie ntọala ya.", "Ƙirƙiri ko kunna reshe a Sarrafa rassa kafin ka gyara saitunan reshe."],
+    "Financial balances become available after your business is approved.": ["You go see balance after dem approve your business.", "Ìyókù owó yóò hàn lẹ́yìn ìfọwọ́sí ìṣòwò rẹ.", "Ego fọdụrụ ga-apụta mgbe a kwadoro azụmahịa gị.", "Ma’aunin kuɗi zai bayyana bayan an amince da kasuwancinka."],
+    "Registration number": ["Registration number", "Nọ́ńbà ìforúkọsílẹ̀", "Nọmba ndebanye aha", "Lambar rajista"],
+    "Registration contact": ["Registration contact", "Ìkànsí ìforúkọsílẹ̀", "Kọntaktị ndebanye aha", "Tuntuɓar rajista"],
+    "Not supplied": ["Dem no provide am", "A kò pèsè rẹ̀", "E nyeghị ya", "Ba a bayar ba"],
+    "More tools": ["More tools", "Irinṣẹ́ míì", "Ngwa ndị ọzọ", "Ƙarin kayan aiki"],
+    "Delete & restore": ["Delete or bring back", "Pa rẹ́ tàbí mú padà", "Hichapụ ma ọ bụ weghachite", "Goge ko dawo da shi"],
+    "No active branch": ["No branch dey active", "Kò sí ẹ̀ka tó ń ṣiṣẹ́", "Enweghị alaka na-arụ ọrụ", "Babu reshe mai aiki"],
+    "Only business owners and managers can change branch settings.": ["Na only owners and managers fit change branch settings.", "Àwọn olówó ìṣòwò àti alábòójútó nìkan lè yí ètò ẹ̀ka padà.", "Naanị ndị nwe azụmahịa na ndị njikwa nwere ike ịgbanwe ntọala alaka.", "Masu kasuwanci da manajoji kaɗai ke iya canja saitunan reshe."],
+    "Edit branch settings": ["Change branch settings", "Ṣàtúnṣe ètò ẹ̀ka", "Dezie ntọala alaka", "Gyara saitunan reshe"],
     "Packages": ["Packages", "Àwọn àkójọpọ̀ iṣẹ́", "Ngwugwu ọrụ", "Fakitoci"],
     "Select a branch to view services.": ["Choose branch to see services.", "Yan ẹ̀ka kan láti wo iṣẹ́.", "Họrọ alaka ka ị hụ ọrụ.", "Zaɓi reshe don ganin ayyuka."],
     "FAJIFY BUSINESS SUITE": ["FAJIFY BUSINESS TOOLS", "ÀWỌN IRINṢẸ́ ÌṢÒWÒ FAJIFY", "NGWA AZỤMAHỊA FAJIFY", "KAYAN AIKIN KASUWANCIN FAJIFY"],

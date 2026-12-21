@@ -241,7 +241,16 @@ GoRouter businessRouter(
               onThemeChanged: onThemeChanged,
             ),
           ),
-          page('/operations', (_) => OperationsPage(controller: controller)),
+          page('/operations', (state) {
+            final requested = state.uri.queryParameters['section'];
+            final section = const {'branches', 'hours', 'location'}.contains(requested)
+                ? requested : null;
+            return OperationsPage(
+              key: ValueKey((controller.businessId, section)),
+              controller: controller,
+              section: section,
+            );
+          }),
           page('/reports', (_) => MerchantReports(
             key: ValueKey((controller.account?.subject, controller.businessId)),
             controller: controller,
@@ -681,6 +690,11 @@ class BusinessShell extends StatelessWidget {
           final nested = path.startsWith('/orders/') || path.startsWith('/menu/') ||
               path.startsWith('/reservations/');
           final handleBack = !controller.isSample && path != '/dashboard';
+          final launchedFromSettings = const {'/staff', '/earnings', '/reports', '/services'}.contains(path) &&
+              uri.queryParameters['from'] == 'business-settings';
+          final profileSection = path == '/profile' ? uri.queryParameters['section'] : null;
+          final focusedProfile = const {'venue', 'venue-profile', 'venue-contact', 'venue-gallery',
+            'verification', 'recovery', 'business-settings-recovery'}.contains(profileSection);
           return PopScope(
             canPop: !handleBack,
             onPopInvokedWithResult: (didPop, result) {
@@ -689,7 +703,14 @@ class BusinessShell extends StatelessWidget {
                 context.pop();
               } else if (nested) {
                 context.go('/${uri.pathSegments.first}');
-              } else if (path == '/profile' && uri.queryParameters.containsKey('section')) {
+              } else if (launchedFromSettings || focusedProfile ||
+                  (path == '/operations' && uri.queryParameters.containsKey('section'))) {
+                accountPage('/profile?section=business');
+              } else if (profileSection == 'management-recovery') {
+                accountPage('/profile?section=management');
+              } else if (profileSection == 'management') {
+                accountPage('/dashboard');
+              } else if (profileSection != null) {
                 accountPage('/profile');
               } else {
                 context.go('/dashboard');
@@ -895,7 +916,7 @@ class BusinessShell extends StatelessWidget {
                       ),
                       IconButton(
                 tooltip: controller.isSample ? 'Profile and settings' : 'Business Management',
-                    onPressed: () => accountPage(controller.isSample ? '/profile' : '/profile?section=business'),
+                    onPressed: () => accountPage(controller.isSample ? '/profile' : '/profile?section=management'),
                         style: IconButton.styleFrom(
                           backgroundColor: Theme.of(
                             context,
@@ -962,6 +983,24 @@ class BusinessShell extends StatelessWidget {
                               ],
                             ),
                           ),
+                      if (launchedFromSettings)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.only(start: 12),
+                            child: TextButton.icon(
+                              onPressed: () {
+                                if (context.canPop()) {
+                                  context.pop();
+                                } else {
+                                  accountPage('/profile?section=business');
+                                }
+                              },
+                              icon: const Icon(Icons.arrow_back, size: 18),
+                              label: Text(context.businessText('Business settings')),
+                            ),
+                          ),
+                        ),
                       if (controller.refreshFailed)
                         Material(color: theme.colorScheme.errorContainer,
                           child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
