@@ -237,3 +237,8 @@ html[data-dark=true] .customer-shell {
 .customer-receipt-details dl{display:grid;gap:12px;margin:12px 0 0}
 .customer-receipt-details dt{font-weight:700}
 .customer-receipt-details dd{margin:0;overflow-wrap:anywhere}
+
+.customer-section-placeholder{display:grid;gap:10px;width:min(100%,680px);min-width:0;padding:clamp(14px,3vw,22px);margin:0 auto}
+.customer-section-placeholder i{display:block;height:16px;border-radius:8px;background:var(--boot-bar,var(--app-line,#e7e3e3))}
+.customer-section-placeholder i:first-of-type{width:43%}.customer-section-placeholder i:last-of-type{height:64px}
+@media(prefers-reduced-motion:no-preference){.customer-section-placeholder{animation:load-breathe 1.6s ease-in-out infinite alternate}}

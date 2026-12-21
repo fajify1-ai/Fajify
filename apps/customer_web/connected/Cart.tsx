@@ -1,11 +1,11 @@
 'use client';
+import {CustomerState as State} from './LoadingFallback';
 import { useRef, useState } from 'react';
 import OrderPickup from './OrderPickup';
 import GlobalCartScreen from '../webapp/screens/GlobalCartScreen';
 import type { NavigateFn } from '../webapp/App';
 import type { CartItem } from '../webapp/store/cart';
 import {
-  State,
   Action,
   money,
   platform,

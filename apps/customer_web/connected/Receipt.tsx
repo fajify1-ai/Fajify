@@ -1,5 +1,6 @@
 'use client';
-import {Action,State,useResource,platform,money} from '@faji/web-ui/client';
+import {CustomerState as State} from './LoadingFallback';
+import {Action,useResource,platform,money} from '@faji/web-ui/client';
 import type {Schema} from '@faji/web-ui/types';
 
 type Receipt=Schema<'WebReceipt'>;

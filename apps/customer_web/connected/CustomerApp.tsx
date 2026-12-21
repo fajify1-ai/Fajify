@@ -1,6 +1,7 @@
 "use client";
+import {CustomerState as State} from './LoadingFallback';
 import { useEffect, useState } from 'react';
-import { Action, ComingSoon, State, money, platform, requestKey, useResource, usePages, More } from '@faji/web-ui/client';
+import { Action, ComingSoon, money, platform, requestKey, useResource, usePages, More } from '@faji/web-ui/client';
 import type { Schema } from '@faji/web-ui/types';
 import LandingScreen from '../webapp/screens/LandingScreen';
 import HomeScreen from '../webapp/screens/HomeScreen';

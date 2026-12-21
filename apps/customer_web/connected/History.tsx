@@ -1,11 +1,12 @@
 'use client';
+import {CustomerState as State} from './LoadingFallback';
 import {beforeCutoff,canChangeBooking} from './booking-window';
 import {useCallback,useEffect,useState} from 'react';
 import OrderPickup from './OrderPickup';
 import type {ReactNode} from 'react';
 import MyTicketsScreen,{type HistoryCard} from '../webapp/screens/MyTicketsScreen';
 import type {NavigateFn} from '../webapp/App';
-import {State,More,useResource,usePages,Action,platform,money} from '@faji/web-ui/client';
+import {More,useResource,usePages,Action,platform,money} from '@faji/web-ui/client';
 import type {Schema} from '@faji/web-ui/types';
 export default function History({navigate,payment,review}:{navigate:NavigateFn;payment:(hold:Schema<'M5HoldResponse'>,refresh:()=>void)=>ReactNode;review:(resource:string)=>ReactNode}){
  const reservations=usePages<Schema<'ReservationPage'>>('customer/reservations'),orders=usePages<Schema<'OrderPage'>>('customer/orders'),holds=usePages<Schema<'M5HoldPage'>>('customer/paid-holds'),tickets=usePages<Schema<'M5TicketPage'>>('customer/tickets');

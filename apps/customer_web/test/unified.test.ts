@@ -174,3 +174,14 @@ test('Customer workspace opens with a branded skeleton and screen-reader status'
  assert.match(html,/Opening Customer workspace/);
  assert.doesNotMatch(html,/Loading Fajify/);
 });
+
+test('Customer section placeholders preserve live errors and empty messages',async()=>{
+ const {CustomerState}=await import('../connected/LoadingFallback');
+ const html=renderToStaticMarkup(React.createElement(CustomerState,{loading:true,loadingLabel:'Opening reservations'}));
+ assert.match(html,/customer-section-placeholder/);
+ assert.match(html,/Opening reservations/);
+ const error=renderToStaticMarkup(React.createElement(CustomerState,{error:'Availability could not be checked.',retry(){}}));
+ assert.match(error,/Availability could not be checked/);
+ assert.match(error,/Try again/);
+ assert.doesNotMatch(error,/customer-section-placeholder/);
+});

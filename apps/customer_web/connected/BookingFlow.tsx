@@ -1,10 +1,11 @@
 'use client';
+import {CustomerState as State} from './LoadingFallback';
 import {useState,useEffect} from 'react';
 import {submitPayment} from './SimulatedPayment';
 import CheckoutScreen from '../webapp/screens/CheckoutScreen';
 import ReservationScreen from '../webapp/screens/ReservationScreen';
 import type {NavigateFn} from '../webapp/App';
-import {State,More,useResource,usePages,platform,requestKey,money} from '@faji/web-ui/client';
+import {More,useResource,usePages,platform,requestKey,money} from '@faji/web-ui/client';
 import type {Schema} from '@faji/web-ui/types';
 export default function BookingFlow({id,mode,navigate,open}:{id:string;mode:'reservation'|'checkout';navigate:NavigateFn;open:(screen:string,id?:string)=>void}){
  const item=useResource<Schema<'OfferingDetail'>>(`discovery/offerings/${id}`),slots=usePages<Schema<'SlotPage'>>(`discovery/offerings/${id}/availability`,false,50),profile=useResource<Schema<'ProfileView'>>('customer/profile');
