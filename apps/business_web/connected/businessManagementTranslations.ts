@@ -115,7 +115,7 @@ const businessManagementTranslations: Record<string, readonly [string, string, s
   "Saturday": ["Saturday", "Ọjọ́ Àbámẹ́ta", "Satọdee", "Asabar"],
   "Closed": ["Close", "A ti pa", "Emechiri", "A rufe"],
   "Open": ["Open", "Ṣí", "Mepee", "Buɗe"],
-  "Close": ["Close", "Tì", "Mechie", "Rufe"],
+  "Close": ["Close", "Pa á dé", "Mechie", "Rufe"],
   "Remove interval {count}": ["Remove time range {count}", "Yọ àkókò {count} kúrò", "Wepụ oge nke {count}", "Cire zangon lokaci na {count}"],
   "+ Add interval": ["+ Add time range", "+ Fi àkókò kún un", "+ Tinye oge ọzọ", "+ Ƙara zangon lokaci"],
   "Saving limits table reservations to open days and hours in Lagos. Days switched off are closed. Split overnight hours at 24:00 and start the next day at 00:00.": ["When you save, people fit book table only for the days and hours wey you open, for Lagos time. Days wey you off go close. If you open overnight, end one day for 24:00 and start the next day for 00:00.", "Tí o bá fi pamọ́, a lè fi tábìlì pamọ́ fún ọjọ́ àti wákàtí tí o ṣí nìkan, ní àkókò Èkó. Ọjọ́ tí o pa kò ní ṣí. Fún iṣẹ́ òru, parí ọjọ́ kan ní 24:00 kí ọjọ́ kejì bẹ̀rẹ̀ ní 00:00.", "Mgbe i chekwara, a ga-edobe tebụl naanị n’ụbọchị na n’oge i meghere, n’oge Lagos. Ụbọchị ndị ị gbanyụrụ ga-emechi. Maka oge gafere etiti abalị, mechie ụbọchị mbụ na 24:00 ma bido ụbọchị ọzọ na 00:00.", "Idan ka adana, za a iya ajiyar tebur ne kawai a ranaku da lokutan da ka buɗe, agogon Lagos. Ranakun da aka kashe a rufe suke. Idan aiki ya kai tsakar dare, ƙare ranar a 24:00 ka fara rana ta gaba a 00:00."],
