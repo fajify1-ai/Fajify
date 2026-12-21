@@ -23,7 +23,7 @@ function newestFirst(items:MerchantRow[]){
  });
 }
 
-export default function Overview({owner=false,overview,finance,businessStatus,businessStatusLoading,workspaceLoading=false,slots,reservations,orders,onTab}:{owner?:boolean;overview:Resource<BusinessOverview>;finance:Resource<Finance>;businessStatus?:string;businessStatusLoading:boolean;workspaceLoading?:boolean;slots:Resource<MerchantRow[]>;reservations:Resource<MerchantRow[]>;orders:Resource<MerchantRow[]>;onTab:(tab:Tab)=>void}){
+export default function Overview({owner=false,overview,finance,businessStatus,businessStatusLoading,workspaceLoading=false,slots,reservations,orders,onTab,stale=false,onRefresh}:{owner?:boolean;overview:Resource<BusinessOverview>;finance:Resource<Finance>;businessStatus?:string;businessStatusLoading:boolean;workspaceLoading?:boolean;slots:Resource<MerchantRow[]>;reservations:Resource<MerchantRow[]>;orders:Resource<MerchantRow[]>;onTab:(tab:Tab)=>void;stale?:boolean;onRefresh?:()=>void}){
 const { tr, locale } = useBusinessLanguage();
  const rowDate=(value?:string)=>{
   const date=value?new Date(value):undefined;
@@ -67,6 +67,8 @@ const { tr, locale } = useBusinessLanguage();
  }).join(' · ');
  if(pending)return <BusinessLoading variant="dashboard" label={tr("Loading dashboard…")}/>;
  return <section className="merchant-overview" aria-label={tr("Business overview")}>
+  {stale&&<div className="overview-stale"><p role="status">{tr('Some dashboard data could not be refreshed. Showing the last verified results.')}</p>
+   <button className="overview-link" type="button" onClick={onRefresh}>{tr('Retry dashboard refresh')}</button></div>}
   <article className="overview-card overview-revenue">
    <div className="overview-heading">
     <div>

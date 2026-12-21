@@ -14,10 +14,13 @@ export function cancellationSplit(gross:bigint,rates:Rates,missed:boolean){
 }
 
 // Caller holds the business finance lock and payment row in the cancellation transaction.
-export async function settleCancellation(c:PoolClient,ledger:FinanceLedger,p:FinanceIntent,missed:boolean,actor:string){
+export async function settleCancellation(c:PoolClient,ledger:FinanceLedger,p:FinanceIntent,missed:boolean,actor:string,businessCancelled=false){
  requireSimulatedPayments();
  const t=await ledger.terms(c,p);
- if(t.cancellation_kind)return;
+ if(t.cancellation_kind){
+  if(businessCancelled)throw new ConflictException('Payment cancellation has already been recorded');
+  return;
+ }
  if(p.status!=='succeeded'||p.environment!=='test'||t.resolution!=='confirmed'||!t.allocated_at||t.fulfilled_at||
     !(await c.query("SELECT 1 FROM payment_intents WHERE id=$1 AND execution_mode='simulated'",[p.id])).rowCount)
   throw new ConflictException('Only unused simulated purchases can be cancelled');
@@ -26,8 +29,11 @@ export async function settleCancellation(c:PoolClient,ledger:FinanceLedger,p:Fin
   UNION ALL SELECT FROM settlement_claims WHERE intent_id=$1
   UNION ALL SELECT FROM finance_reconciliation_cases WHERE intent_id=$1 AND state='open'`,[p.id]);
  if(blocked.rowCount)throw new ConflictException('Payment is under review');
- const {platform,business,refund}=cancellationSplit(BigInt(p.amount_minor),t,missed);
- const kind=missed?'missed':'advance';
+ const gross=BigInt(p.amount_minor);
+ const {platform,business,refund}=businessCancelled
+  ? {platform:0n,business:0n,refund:gross}
+  : cancellationSplit(gross,t,missed);
+ const kind=businessCancelled?'business':missed?'missed':'advance';
  const post=(key:string,from:string,to:string,n:bigint)=>ledger.post(c,p.id+':cancel:'+key,p.id,from,to,n);
  const merchant='merchant_payable:'+p.business_id;
  // Reverse the original booking allocation before applying the cancellation split.
@@ -39,7 +45,7 @@ export async function settleCancellation(c:PoolClient,ledger:FinanceLedger,p:Fin
   const id=randomUUID();
   await c.query(`INSERT INTO finance_refunds(id,intent_id,request_key,amount_minor,reason,state,created_by,decided_by,funding)
     VALUES($1,$2,'system-cancellation',$3,$4,'processed',$5,'system:simulator',$6::jsonb)`,
-   [id,p.id,refund.toString(),missed?'Missed Order cancellation':'Advance cancellation',actor,JSON.stringify([{account:'customer_funds',amount:String(refund)}])]);
+   [id,p.id,refund.toString(),businessCancelled?'Cancelled by the business':missed?'Missed Order cancellation':'Advance cancellation',actor,JSON.stringify([{account:'customer_funds',amount:String(refund)}])]);
   await post('refund','customer_funds','refund_reserve',refund);
   await ledger.post(c,id+':processed',p.id,'refund_reserve','gateway_clearing',refund);
   await ledger.event(c,'refund',id,'simulated_cancellation_refund',actor);

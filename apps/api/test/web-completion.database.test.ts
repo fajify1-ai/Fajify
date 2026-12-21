@@ -3,7 +3,7 @@ import 'reflect-metadata';
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
-import {randomUUID,createHmac} from 'node:crypto';
+import {randomUUID,createHmac,generateKeyPairSync} from 'node:crypto';
 import {Pool} from 'pg';
 import {Test} from '@nestjs/testing';
 import request from 'supertest';
@@ -17,6 +17,7 @@ import {BetterAuthService} from '../src/auth/better-auth.service';
 import {AdminOperationsModule} from '../src/admin/admin.module';
 import {BusinessModule} from '../src/business/business.module';
 import {WebCompletionModule} from '../src/web-completion/module';
+import {PaymentsModule} from '../src/payments/payments.module';
 import {WebCompletionService} from '../src/web-completion/service';
 import {DATABASE_POOL} from '../src/tokens';
 import {setupApi} from '../src/main';
@@ -34,7 +35,8 @@ const api=()=>request(app.getHttpServer());
 before(async()=>{
  await assertDisposable(owner);await applyMigrations(owner);await grantM7Runtime(owner,process.env.FAJI_RUNTIME_DATABASE_URL!);
  process.env.NODE_ENV='test';process.env.FAJI_TRUSTED_PROXY_CIDRS='127.0.0.1/32';process.env.BETTER_AUTH_SECRET='disposable-web-continuation-secret-over-thirty-two-characters';process.env.BETTER_AUTH_URL='http://localhost:3041';process.env.FAJI_WEB_ORIGINS='http://localhost:3000';process.env.FAJI_VERIFICATION_ENCRYPTION_KEY='12'.repeat(32);
- const module=await Test.createTestingModule({imports:[DatabaseModule,IdentityModule,WebCompletionModule,AdminOperationsModule,BusinessModule,LocationModule]}).overrideProvider(DATABASE_POOL).useValue(runtime).compile(); app=module.createNestApplication<NestExpressApplication>({bodyParser:false});app.use('/api/auth',(req:import('node:http').IncomingMessage,res:import('node:http').ServerResponse,next:(error?:unknown)=>void)=>{module.get(BetterAuthService).handle(req,res).catch(next);});app.useBodyParser('json',{limit:'8mb'});setupApi(app);await app.init();
+ delete process.env.FAJI_BUSINESS_FCM_SERVICE_ACCOUNT;
+ const module=await Test.createTestingModule({imports:[DatabaseModule,IdentityModule,WebCompletionModule,AdminOperationsModule,BusinessModule,LocationModule,PaymentsModule]}).overrideProvider(DATABASE_POOL).useValue(runtime).compile(); app=module.createNestApplication<NestExpressApplication>({bodyParser:false});app.use('/api/auth',(req:import('node:http').IncomingMessage,res:import('node:http').ServerResponse,next:(error?:unknown)=>void)=>{module.get(BetterAuthService).handle(req,res).catch(next);});app.useBodyParser('json',{limit:'8mb'});setupApi(app);await app.init();
  let signupIp=1;
  async function signup(accountType:'business'|'customer'='business'){const result=await api().post('/api/auth/sign-up/email').set('x-faji-client-ip',`198.51.100.${signupIp++}`).send({name:'Disposable Web Test',email:`web-${randomUUID()}@example.test`,password:'Disposable-web-test-password-2026!',termsAccepted:true,accountType});assert.equal(result.status,200);return {id:result.body.user.id as string,token:result.body.token as string,email:result.body.user.email as string};}
  a=await signup();b=await signup();customer=await signup('customer');otherCustomer=await signup('customer');
@@ -155,11 +157,11 @@ test('cart revisions and hosted invitations stay private, one-use and capacity b
  const invitation=await api().post(`/api/v1/customer/events/${id}/invitations`).set(auth(customer)).send({});const token=invitation.body.data.token;assert.equal((await api().post('/api/v1/customer/invitations/acceptance').set(auth(otherCustomer)).send({token})).status,200);assert.equal((await api().post('/api/v1/customer/invitations/acceptance').set(auth(customer)).send({token})).status,409);
  assert.equal((await api().get('/api/v1/customer/events').set(auth(otherCustomer))).body.data.items[0].id,id);assert.equal((await api().get(`/api/v1/customer/events/${id}`).set(auth(otherCustomer))).body.data.is_owner,false);
 });
-test('real receipts require owned verified capture and immutable receipt/journal evidence',async()=>{
+test('provider-test receipts require owned verified capture and immutable receipt/journal evidence',async()=>{
  const key=randomUUID(),reference='faji_'+randomUUID();const intent=(await owner.query("INSERT INTO payment_intents(customer_subject,business_id,request_key,provider_reference,environment,amount_minor,currency) VALUES($1,$2,$3,$4,'test',12500,'NGN') RETURNING id",[customer.id,business,key,reference])).rows[0].id;
  const path=`/api/v1/customer/payments/${intent}/receipt`;assert.equal((await api().get(path).set(auth(customer))).status,404);
  process.env.PAYSTACK_SECRET_KEY='sk_test_disposablefixture';const gateway=new PaystackGateway();gateway.verify=async()=>({id:BigInt('0x'+randomUUID().replaceAll('-','').slice(0,12)).toString(),reference,amountMinor:12500,currency:'NGN',environment:'test'});const ledger=new FinanceLedger(runtime),commerce=new CommerceLifecycle(ledger,new CustomerService(runtime)),operations=new FinancialOperations(ledger,commerce,gateway),payments=new PaymentsService(runtime,gateway,commerce,operations);const raw=Buffer.from(JSON.stringify({event:'charge.success',data:{reference}}));await payments.webhook(raw,createHmac('sha512',process.env.PAYSTACK_SECRET_KEY).update(raw).digest('hex'));
- const receipt=await api().get(path).set(auth(customer));assert.equal(receipt.status,200,JSON.stringify(receipt.body));assert.match(receipt.body.data.content,/FAJIFY PAYMENT RECEIPT/);assert.equal(receipt.body.data.amount_minor,'12500');assert.equal(receipt.headers['cache-control'],'no-store');assert.equal((await api().get(path).set(auth(otherCustomer))).status,404);assert.equal((await api().get(path)).status,401);if(process.env.FAJI_WEB_TEST_FIXTURE_FILE)writeFileSync(process.env.FAJI_WEB_TEST_FIXTURE_FILE,JSON.stringify({owner:{email:customer.email,password:'Disposable-web-test-password-2026!',subject:customer.id},other:{email:otherCustomer.email,password:'Disposable-web-test-password-2026!',subject:otherCustomer.id},business,receipt:intent}));
+ const receipt=await api().get(path).set(auth(customer));assert.equal(receipt.status,200,JSON.stringify(receipt.body));assert.match(receipt.body.data.content,/FAJIFY PAYMENT RECEIPT/);assert.equal(receipt.body.data.amount_minor,'12500');assert.equal(receipt.body.data.payment_mode,'test');assert.equal(receipt.body.data.environment,undefined);assert.equal(receipt.body.data.evidence_source,undefined);assert.equal(receipt.headers['cache-control'],'no-store');assert.equal((await api().get(path).set(auth(otherCustomer))).status,404);assert.equal((await api().get(path)).status,401);if(process.env.FAJI_WEB_TEST_FIXTURE_FILE)writeFileSync(process.env.FAJI_WEB_TEST_FIXTURE_FILE,JSON.stringify({owner:{email:customer.email,password:'Disposable-web-test-password-2026!',subject:customer.id},other:{email:otherCustomer.email,password:'Disposable-web-test-password-2026!',subject:otherCustomer.id},business,receipt:intent}));
 });
 
 test('new journey lists paginate, cap requests and do not expose foreign customer data',async()=>{await owner.query("INSERT INTO web_customer_events(subject,name,description,location,starts_at,ends_at,capacity) SELECT $1,'Paged event '||n,'Disposable pagination test','Local',now()+interval '2 days',now()+interval '3 days',10 FROM generate_series(1,21) AS n",[customer.id]);const first=await api().get('/api/v1/customer/events?limit=20&offset=0').set(auth(customer));assert.equal(first.status,200);assert.equal(first.body.data.items.length,20);assert.equal(first.body.data.nextOffset,20);const second=await api().get('/api/v1/customer/events?limit=20&offset=20').set(auth(customer));assert.ok(second.body.data.items.length>=2);assert.equal((await api().get('/api/v1/customer/events?limit=51').set(auth(customer))).status,400);assert.equal((await api().get('/api/v1/customer/events?offset=-1').set(auth(customer))).status,400);const other=await api().get('/api/v1/customer/events').set(auth(otherCustomer));assert.ok(other.body.data.items.every((item:{name:string})=>!item.name.startsWith('Paged event')));});
@@ -458,4 +460,87 @@ test('maps settings require scopes, encrypt keys and only expose browser key on 
  assert.deepEqual((await api().post('/api/v1/mapping/web-load').set(auth(a)).send({})).body,{allowed:true,browserKey:browser});
  assert.equal((await api().post(path).set(auth(actor)).send({enabled:false})).status,201);
  assert.equal((await api().post('/api/v1/mapping/web-load').set(auth(a)).send({})).status,503);
+});
+test('shared API keeps web cookie and mobile bearer sessions in sync without enabling provider payments or push',async()=>{
+ const signIn=()=>api().post('/api/auth/sign-in/email').set('x-faji-client-ip','198.51.100.220')
+  .set('x-faji-auth-audience','business').send({email:a.email,password:'Disposable-web-test-password-2026!'});
+ const phone=await signIn(),web=await signIn();
+ assert.equal(phone.status,200);assert.equal(web.status,200);
+ const cookie=(web.headers['set-cookie'] as unknown as string[]).find(value=>value.startsWith('better-auth.session_token='))?.split(';')[0];
+ assert.ok(cookie,'Business browser auth returns an actual session cookie');
+ const mobile=auth({token:phone.body.token});
+ const browser={Cookie:cookie,Origin:'http://localhost:3000'};
+ for(const headers of [mobile,browser]){
+  const identity=await api().get('/api/v1/auth/me').set(headers);
+  assert.equal(identity.status,200);assert.equal(identity.body.subject,a.id);
+ }
+ const root='/api/v1/businesses/'+business;
+ const freshBranch=await api().post(root+'/branches').set(browser).send({name:'Cross-client QA branch'});
+ assert.equal(freshBranch.status,201,JSON.stringify(freshBranch.body));
+ const branch=root+'/branches/'+freshBranch.body.id;
+ const product=await api().post(branch+'/catalogue').set(mobile).send({name:'Cross-client QA item',kind:'product',priceMinor:1250,published:true});
+ const service=await api().post(branch+'/catalogue').set(browser).send({name:'Cross-client QA service',kind:'service',priceMinor:1000,published:true});
+ assert.equal(product.status,201,JSON.stringify(product.body));
+ assert.equal(service.status,201,JSON.stringify(service.body));
+ const slot=await api().post(branch+'/availability').set(mobile).send({catalogueId:service.body.id,
+  startsAt:new Date(Date.now()+86400000).toISOString(),endsAt:new Date(Date.now()+90000000).toISOString(),capacity:8});
+ assert.equal(slot.status,201,JSON.stringify(slot.body));
+ const order=await api().post(branch+'/orders').set(mobile).send({requestKey:randomUUID(),customerSubject:customer.id,items:[{catalogueId:product.body.id,quantity:1}]});
+ assert.equal(order.status,201,JSON.stringify(order.body));
+ const booking=await api().post(branch+'/reservations').set(browser).send({requestKey:randomUUID(),availabilityId:slot.body.id,customerSubject:customer.id,guests:2});
+ assert.equal(booking.status,201,JSON.stringify(booking.body));
+ for(const [path,id] of [[branch+'/orders',order.body.id],[branch+'/reservations',booking.body.id],[root+'/overview',null],[root+'/finance',null]] as const){
+  const [left,right]=await Promise.all([api().get(path).set(mobile),api().get(path).set(browser)]);
+  assert.equal(left.status,200,JSON.stringify(left.body));
+  assert.equal(right.status,200,JSON.stringify(right.body));
+  assert.deepEqual(left.body,right.body,path);
+  if(id)assert.ok(left.body.some((row:{id:string})=>row.id===id),path);
+  assert.equal((await api().get(path).set(auth(b))).status,403);
+ }
+ const device='/api/v1/business/onboarding/account/notifications/device',installation=randomUUID(),token='synthetic-device-'+randomUUID();
+ assert.equal((await api().get(device)).status,401);
+ assert.equal((await api().get(device).set(auth(customer))).status,403);
+ const configuration=await api().get(device).set(mobile);
+ assert.equal(configuration.status,200);
+ assert.equal(configuration.headers['cache-control'],'no-store');
+ assert.deepEqual(configuration.body.data,{enabled:false,android:null});
+ assert.equal((await api().put(device).set(mobile).send({installation,enabled:true})).status,400);
+ assert.equal((await api().put(device).set(mobile).send({installation,enabled:true,token})).status,503);
+ const disable=await api().put(device).set(mobile).send({installation,enabled:false});
+ assert.equal(disable.status,200);assert.deepEqual(disable.body.data,{enabled:false});
+ const [mobileInbox,webInbox]=await Promise.all([api().get('/api/v1/business/onboarding/account/notifications').set(mobile),api().get('/api/v1/business/onboarding/account/notifications').set(browser)]);
+ assert.equal(mobileInbox.status,200);assert.equal(webInbox.status,200);assert.deepEqual(mobileInbox.body,webInbox.body);
+});
+
+test('legacy Firebase admin endpoints preserve the serving contract without enabling push',async()=>{
+ const route='/api/v1/admin/settings/firebase';
+ const initial={configured:false,androidConfigured:false,enabled:false,projectId:null,revision:'empty'};
+ assert.equal((await api().get(route)).status,401);
+ assert.equal((await api().get(route).set(auth(a))).status,403);
+ const actor=await scopedReviewer();
+ assert.equal((await api().get(route).set(auth(actor))).status,403);
+ await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,'integrations.read','disposable-operator')",[actor.id]);
+ const readable=await api().get(route).set(auth(actor));
+ assert.equal(readable.status,200,JSON.stringify(readable.body));
+ assert.equal(readable.headers['cache-control'],'no-store');
+ assert.deepEqual(readable.body,initial);
+ assert.equal((await api().post(route).set(auth(actor)).send({enabled:false,revision:'empty'})).status,403);
+ await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,'governance.write','disposable-operator')",[actor.id]);
+ const project='fixture-business-firebase',senderId='123456789';
+ const pair=generateKeyPairSync('rsa',{modulusLength:2048});
+ const service=JSON.stringify({type:'service_account',project_id:project,client_email:'local@fixture.iam.gserviceaccount.com',
+  private_key:pair.privateKey.export({type:'pkcs8',format:'pem'})});
+ const android=JSON.stringify({project_info:{project_id:project,project_number:senderId},client:[{client_info:{mobilesdk_app_id:'1:'+senderId+':android:1234',
+  android_client_info:{package_name:'dev.faji.faji_business'}},api_key:[{current_key:'AIza'+'L'.repeat(35)}]}]});
+ const result=await api().post(route).set(auth(actor)).send({enabled:false,revision:'empty',service,android});
+ assert.equal(result.status,201,JSON.stringify(result.body));
+ const saved={configured:true,androidConfigured:true,enabled:false,projectId:project,revision:result.body.revision};
+ assert.notEqual(saved.revision,'empty');
+ assert.deepEqual(result.body,saved);
+ assert.deepEqual((await api().get(route).set(auth(actor))).body,saved);
+ const mobile=await api().get('/api/v1/business/onboarding/account/notifications/device').set(auth(a));
+ assert.equal(mobile.status,200);assert.deepEqual(mobile.body.data,{enabled:false,android:null});
+ assert.equal((await api().post(route+'/test').set(auth(actor)).send({installation:randomUUID()})).status,400);
+ const state=(await owner.query('SELECT enabled,encrypted_config FROM business_firebase_settings')).rows[0];
+ assert.equal(state.enabled,false);assert.ok(!state.encrypted_config.includes('BEGIN PRIVATE KEY'));
 });

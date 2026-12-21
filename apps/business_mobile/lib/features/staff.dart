@@ -1,3 +1,4 @@
+import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 
 import '../core/business_api.dart';
@@ -37,20 +38,27 @@ class _StaffPageState extends State<StaffPage> {
   }
 
   Future<void> _load() async {
-    _businessId = widget.controller.businessId;
-    setState(() => _loading = true);
+    final business = widget.controller.businessId;
+    setState(() {
+      if (_businessId != business) _grants = const [];
+      _businessId = business;
+      _loading = true;
+    });
     try {
       final grants = await widget.controller.loadStaff();
-      if (mounted && _businessId == widget.controller.businessId) {
+      if (mounted && business == widget.controller.businessId) {
         setState(() {
           _grants = grants;
           _loadFailed = false;
         });
       }
     } on Exception {
-      _loadFailed = true;
+      if (business == widget.controller.businessId) _loadFailed = true;
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+        if (business != widget.controller.businessId) _load();
+      }
     }
   }
 
@@ -60,19 +68,21 @@ class _StaffPageState extends State<StaffPage> {
     builder: (context, _) {
       final controller = widget.controller;
       final visibleGrants = _grants
-          .where((grant) => grant.role != 'staff' || grant.resourceType == 'branch')
+          .where(
+            (grant) => grant.role != 'staff' || grant.resourceType == 'branch',
+          )
           .toList(growable: false);
-      if (controller.isSample || !controller.isBusinessOwner) {
+      if (controller.isSample || !controller.canManageBusiness) {
         return Scaffold(
           body: SafeArea(
             child: PageBody(
               title: 'Staff access',
-              subtitle: 'Staff grants are available to business owners.',
+              subtitle: 'Staff access is available to owners and managers.',
               children: [
                 _StaffNotice(
                   message: controller.isSample
                       ? 'Sample mode does not create identity or access grants.'
-                      : 'Your approved membership does not have owner permissions.',
+                      : 'Owner or manager access is required.',
                 ),
               ],
             ),
@@ -83,7 +93,9 @@ class _StaffPageState extends State<StaffPage> {
         body: SafeArea(
           child: PageBody(
             title: 'Staff access',
-            subtitle: 'Grant or revoke roles for existing identity subjects.',
+            subtitle: controller.isBusinessOwner
+                ? 'Manage access for existing Business accounts.'
+                : 'Only the business owner can change access.',
             children: [
               if (controller.error != null)
                 _StaffNotice(message: controller.error!),
@@ -91,32 +103,29 @@ class _StaffPageState extends State<StaffPage> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Access grants',
+                  context.businessText('Access grants'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Refresh staff',
+              tooltip: context.businessText('Refresh staff'),
                     onPressed: _loading ? null : _load,
                     icon: const Icon(Icons.refresh),
                   ),
-                  FilledButton.icon(
-                    onPressed: controller.busy ? null : _grant,
-                    icon: const Icon(Icons.person_add_alt_1),
-                    label: const Text('Grant access'),
-                  ),
+                  if (controller.isBusinessOwner && controller.canTransact)
+                    FilledButton.icon(
+                      onPressed: controller.busy ? null : _grant,
+                      icon: const Icon(Icons.person_add_alt_1),
+                      label: Text(context.businessText('Grant access')),
+                    ),
                 ],
               ),
               if (_loading)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: CircularProgressIndicator(),
-                  ),
-                )
+              const BusinessLoading()
               else if (_loadFailed)
                 const _StaffNotice(
-                  message: 'Staff grants could not be loaded. Retry after checking the error above.',
+                  message:
+                      'Staff grants could not be loaded. Retry after checking the error above.',
                 )
               else if (visibleGrants.isEmpty)
                 const _StaffNotice(
@@ -133,13 +142,14 @@ class _StaffPageState extends State<StaffPage> {
                               : Icons.person_off_outlined,
                         ),
                       ),
-                      title: Text(_shortSubject(grant.subject)),
+                      title: Text(grant.email ?? _shortSubject(grant.subject)),
                       subtitle: Text(
-                        '${grant.role} · ${grant.resourceType}'
-                        '${grant.resourceType == 'branch' ? ' · branch-specific' : ''}'
+                        '${grant.role} · ${_grantScope(grant)}'
                         '${grant.active ? '' : ' · revoked'}',
                       ),
-                      trailing: grant.active &&
+                      trailing:
+                          controller.isBusinessOwner &&
+                              grant.active &&
                               (grant.role == 'manager' ||
                                   grant.resourceType == 'branch')
                           ? IconButton(
@@ -152,11 +162,6 @@ class _StaffPageState extends State<StaffPage> {
                           : null,
                     ),
                   ),
-              const _StaffNotice(
-                message:
-                    'A grant targets an existing identity subject. The server validates '
-                    'the target and remains authoritative for all protected actions.',
-              ),
             ],
           ),
         ),
@@ -164,14 +169,26 @@ class _StaffPageState extends State<StaffPage> {
     },
   );
 
+  String _grantScope(MerchantStaffGrant grant) {
+    if (grant.resourceType != 'branch') return 'All branches';
+    return widget.controller.branches
+            .where((branch) => branch.id == grant.resourceId && branch.active)
+            .firstOrNull
+            ?.name ??
+        'Inactive branch';
+  }
+
   Future<void> _grant() async {
+    final business = widget.controller.businessId;
     final value = await showDialog<_GrantInput>(
       context: context,
       builder: (context) => _GrantDialog(branches: widget.controller.branches),
     );
-    if (value == null || !mounted) return;
+    if (value == null || !mounted || business != widget.controller.businessId) {
+      return;
+    }
     final saved = await widget.controller.grantStaff(
-      subject: value.subject,
+      email: value.email,
       role: value.role,
       branchId: value.branchId,
     );
@@ -184,26 +201,31 @@ class _StaffPageState extends State<StaffPage> {
   }
 
   Future<void> _revoke(MerchantStaffGrant grant) async {
+    final business = widget.controller.businessId;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Revoke staff access?'),
+        title: Text(context.businessText('Revoke staff access?')),
         content: Text(
           'Revoke the ${grant.role} grant for ${_shortSubject(grant.subject)}?',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep access'),
+            child: Text(context.businessText('Keep access')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Revoke'),
+            child: Text(context.businessText('Revoke')),
           ),
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true ||
+        !mounted ||
+        business != widget.controller.businessId) {
+      return;
+    }
     final saved = await widget.controller.revokeStaff(
       subject: grant.subject,
       role: grant.role,
@@ -227,9 +249,9 @@ class _StaffPageState extends State<StaffPage> {
 }
 
 class _GrantInput {
-  const _GrantInput(this.subject, this.role, this.branchId);
+  const _GrantInput(this.email, this.role, this.branchId);
 
-  final String subject;
+  final String email;
   final String role;
   final String? branchId;
 }
@@ -245,7 +267,7 @@ class _GrantDialog extends StatefulWidget {
 
 class _GrantDialogState extends State<_GrantDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _subject = TextEditingController();
+  final _email = TextEditingController();
   String _role = 'staff';
   String? _branchId;
 
@@ -254,33 +276,39 @@ class _GrantDialogState extends State<_GrantDialog> {
 
   @override
   void dispose() {
-    _subject.dispose();
+    _email.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Grant staff access'),
+    scrollable: true,
+    title: Text(context.businessText('Grant staff access')),
     content: Form(
       key: _formKey,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextFormField(
-            controller: _subject,
-            decoration: const InputDecoration(
-              labelText: 'Existing identity subject',
+            controller: _email,
+                decoration: InputDecoration(
+                  labelText: context.businessText('Verified Business account email'),
             ),
-            validator: (value) => value == null || value.trim().isEmpty
-                ? 'Enter the existing subject identifier.'
+            keyboardType: TextInputType.emailAddress,
+            maxLength: 254,
+            validator: (value) =>
+                !RegExp(
+                  r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                ).hasMatch(value?.trim() ?? '')
+                      ? context.businessText('Enter the verified Business account email.')
                 : null,
           ),
           DropdownButtonFormField<String>(
             initialValue: _role,
-            decoration: const InputDecoration(labelText: 'Role'),
-            items: const [
-              DropdownMenuItem(value: 'manager', child: Text('Manager')),
-              DropdownMenuItem(value: 'staff', child: Text('Staff')),
+                decoration: InputDecoration(labelText: context.businessText('Role')),
+                items: [
+                  DropdownMenuItem(value: 'manager', child: Text(context.businessText('Manager'))),
+                  DropdownMenuItem(value: 'staff', child: Text(context.businessText('Staff'))),
             ],
             onChanged: (value) {
               if (value != null) {
@@ -296,12 +324,13 @@ class _GrantDialogState extends State<_GrantDialog> {
           DropdownButtonFormField<String?>(
             key: ValueKey(_role),
             initialValue: _role == 'manager' ? null : _branchId,
-            decoration: const InputDecoration(labelText: 'Scope'),
+                isExpanded: true,
+                decoration: InputDecoration(labelText: context.businessText('Scope')),
             items: [
               if (_role == 'manager')
-                const DropdownMenuItem<String?>(
+                    DropdownMenuItem<String?>(
                   value: null,
-                  child: Text('Business-wide'),
+                      child: Text(context.businessText('Business-wide')),
                 ),
               if (_role == 'staff')
                 for (final branch in _activeBranches)
@@ -318,7 +347,9 @@ class _GrantDialogState extends State<_GrantDialog> {
           if (_role == 'staff' && _activeBranches.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 8),
-              child: Text('Create an active branch before granting staff access.'),
+              child: Text(
+                'Create an active branch before granting staff access.',
+              ),
             ),
         ],
       ),
@@ -326,17 +357,17 @@ class _GrantDialogState extends State<_GrantDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: Text(context.businessText('Cancel')),
       ),
       FilledButton(
         onPressed: () {
           if (!_formKey.currentState!.validate()) return;
           Navigator.pop(
             context,
-            _GrantInput(_subject.text.trim(), _role, _branchId),
+            _GrantInput(_email.text.trim(), _role, _branchId),
           );
         },
-        child: const Text('Grant'),
+        child: Text(context.businessText('Grant')),
       ),
     ],
   );
@@ -354,7 +385,7 @@ class _StaffNotice extends StatelessWidget {
       children: [
         const Icon(Icons.info_outline),
         const SizedBox(width: 12),
-        Expanded(child: Text(message)),
+          Expanded(child: Text(context.businessText(message))),
       ],
     ),
   );

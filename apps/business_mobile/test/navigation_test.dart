@@ -47,6 +47,24 @@ Future<BusinessController> merchant(
 }
 
 void main() {
+  testWidgets('menu editor retains typed content when leaving is cancelled', (tester) async {
+    final c = await merchant(tester, route: '/menu/new');
+    await tester.enterText(find.byType(TextFormField).first, 'Pepper soup');
+    expect(c.hasDraft, isTrue);
+    await tester.ensureVisible(find.text('Cancel'));
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pepper soup'), findsOneWidget);
+    await tester.ensureVisible(find.text('Cancel'));
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(c.hasDraft, isFalse);
+    expect(find.byKey(const ValueKey('add-menu')), findsOneWidget);
+  });
   testWidgets('mock configuration starts an offline sample session', (
     tester,
   ) async {
@@ -77,13 +95,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Welcome to Faji Business'), findsOneWidget);
+    expect(find.text('Welcome to Fajify Business'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('enter-demo')));
     await tester.pumpAndSettle();
     expect(find.text('Order details'), findsOneWidget);
     await c.logout();
     await tester.pumpAndSettle();
-    expect(find.text('Welcome to Faji Business'), findsOneWidget);
+    expect(find.text('Welcome to Fajify Business'), findsOneWidget);
     expect(find.text('Jollof Rice & Chicken'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     c.dispose();
@@ -105,7 +123,7 @@ void main() {
     expect(find.text('Merchant access required'), findsOneWidget);
     await tester.tap(find.text('Return to login'));
     await tester.pumpAndSettle();
-    expect(find.text('Welcome to Faji Business'), findsOneWidget);
+    expect(find.text('Welcome to Fajify Business'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     c.dispose();
   });
@@ -164,7 +182,7 @@ void main() {
     tester,
   ) async {
     final c = await merchant(tester, route: '/menu');
-    expect(find.text('6 Menu'), findsOneWidget);
+    expect(find.text('6 Menu items'), findsOneWidget);
     expect(find.byType(MenuThumbnail), findsNWidgets(6));
     expect(find.byType(Image), findsNWidgets(6));
     expect(find.text('₦22,000'), findsOneWidget);
@@ -200,8 +218,8 @@ void main() {
 
     expect(c.data.menu.length, 7);
     expect(c.data.menu.last.name, 'Soup');
-    expect(find.text('7 Menu'), findsOneWidget);
-    expect(find.text('Add Menu'), findsOneWidget);
+    expect(find.text('7 Menu items'), findsOneWidget);
+    expect(find.text('Add Menu Item'), findsOneWidget);
   });
 
   testWidgets('Add Menu sheet remains scrollable on compact screens', (
@@ -246,6 +264,15 @@ void main() {
     expect(find.text('Tacos'), findsOneWidget);
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsOneWidget);
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tacos'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save Item'), findsNothing);
   });
   testWidgets(
     'service confirmation can cancel or update derived active count',
@@ -292,24 +319,20 @@ void main() {
       expect(find.text('5 of 8 active'), findsOneWidget);
     },
   );
-  testWidgets('service bottom actions remain reachable and preserve behavior', (
+  testWidgets('standalone services keeps sign out in account settings', (
     tester,
   ) async {
     final c = await merchant(tester, route: '/services');
-    final customerAppButton = find.text('Switch to Customer App');
-    await tester.ensureVisible(customerAppButton);
-    await tester.tap(customerAppButton);
+    expect(find.text('Switch to Customer App'), findsNothing);
+    expect(find.text('Log Out'), findsNothing);
+    await tester.tap(find.byTooltip('Profile and settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Customer app handoff'), findsOneWidget);
-    await tester.tap(find.text('Got it'));
-    await tester.pumpAndSettle();
-
     final logout = find.text('Log Out');
     await tester.ensureVisible(logout);
     await tester.tap(logout);
     await tester.pumpAndSettle();
     expect(c.session, SessionStatus.signedOut);
-    expect(find.text('Welcome to Faji Business'), findsOneWidget);
+    expect(find.text('Welcome to Fajify Business'), findsOneWidget);
   });
   testWidgets('loading and error states do not expose stale page data', (
     tester,
@@ -317,7 +340,8 @@ void main() {
     final c = await merchant(tester);
     final loading = c.scenario(DemoScenario.error);
     await tester.pump();
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(BusinessLoading), findsOneWidget);
+    expect(find.text('Dashboard'), findsNothing);
     await tester.pump(const Duration(milliseconds: 1));
     await loading;
     await tester.pumpAndSettle();
@@ -404,13 +428,16 @@ void main() {
     }
   });
   testWidgets(
-    'service bottom actions remain reachable and logout clears merchant UI',
+    'account sign out clears merchant UI',
     (tester) async {
       await merchant(tester, route: '/services');
+      expect(find.text('Log Out'), findsNothing);
+      await tester.tap(find.byTooltip('Profile and settings'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Log Out'));
       await tester.tap(find.text('Log Out'));
       await tester.pumpAndSettle();
-      expect(find.text('Welcome to Faji Business'), findsOneWidget);
+      expect(find.text('Welcome to Fajify Business'), findsOneWidget);
       expect(find.text('FAJI BUSINESS SUITE'), findsNothing);
     },
   );

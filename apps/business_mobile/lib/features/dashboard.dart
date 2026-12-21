@@ -1,9 +1,12 @@
+import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/business_api.dart' show BusinessApiFailure, BusinessApiRepository, MerchantOverview;
 import '../core/business_controller.dart';
 import '../core/models.dart';
 import '../shared/business_ui.dart';
+import 'branch_scanner.dart';
 
 class DashboardPage extends StatelessWidget {
   const DashboardPage({
@@ -18,18 +21,34 @@ class DashboardPage extends StatelessWidget {
     final mutedColor = Theme.of(context).colorScheme.onSurfaceVariant;
     final data = controller.data;
     final live = !controller.isSample;
+    final metrics = controller.overview;
+    final hasBranch = controller.selectedBranchId != null;
+    final today = lagosClock(DateTime.now());
+    final grossToday = metrics?.revenue(today);
+    final rating = metrics?.rating;
+    final date = MaterialLocalizations.of(context).formatFullDate(today);
+    final slots = controller.availabilityRecords.where(
+      (s) => s.active && sameDay(lagosClock(s.startsAt), today),
+    );
+    final seats = slots.fold<int>(0, (n, s) => n + s.capacity);
+    final booked = slots.fold<int>(0, (n, s) => n + s.reserved);
+    final upcoming = data.reservations.where((r) => live
+        ? r.scheduleKnown && r.status == 'confirmed' && !r.date.isBefore(today)
+        : !r.date.isBefore(DateTime(2026, 8, 30))).toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
     if (!controller.hasBusinessScope) {
       return PageBody(
         title: 'Dashboard',
         subtitle: 'Welcome to your Business workspace',
         children: [
           const Panel(
-            child: Text(
-              'Link a business through Business Web using this account. '
-              'Publishing and transactions remain restricted until approval.',
-            ),
+            child: Text('Register your business to get started.'),
           ),
           FilledButton(
+            onPressed: () => context.go('/business-setup'),
+            child: const Text('Register business'),
+          ),
+          OutlinedButton(
             onPressed: controller.refreshWorkspace,
             child: const Text('Refresh business access'),
           ),
@@ -44,33 +63,37 @@ class DashboardPage extends StatelessWidget {
         ? Panel(
             child: Text(
               controller.businessApproval == 'rejected'
-                  ? 'Business approval was declined. Review your setup on Business Web. Transactions remain restricted.'
+                  ? 'Business approval was declined. Review your business verification.'
                   : 'Business under review. You can prepare your menu and services. Publishing and transactions are available after approval.',
             ),
           )
         : null;
-    if (controller.state == LoadState.empty) {
+    if (controller.state == LoadState.empty &&
+        (!live || !controller.canTransact)) {
       return PageBody(
         title: 'Dashboard',
-        subtitle: live
-            ? 'Server-confirmed business overview'
-            : 'Your business at a glance',
+        subtitle: live ? date : 'Your business at a glance',
         children: live
             ? [
                 if (approvalNotice != null) approvalNotice,
+                if (metrics != null) ...[
+                  _Performance(metrics),
+                  _Week(metrics, today),
+                ],
+                if (controller.canManageBusiness) TextButton(onPressed: () => context.go('/earnings'), child: Text(context.businessText('View balance'))),
                 Panel(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${controller.overview?.branches ?? 0} active branches',
+                        '${metrics?.branches ?? '—'} active branches',
                       ),
                       Text(
-                        '${controller.overview?.catalogueItems ?? 0} active catalogue items',
+                        '${metrics?.catalogueItems ?? '—'} active catalogue items',
                       ),
-                      Text('${controller.overview?.orders ?? 0} orders'),
+                      Text('${metrics?.orders ?? '—'} orders'),
                       Text(
-                        '${controller.overview?.reservations ?? 0} reservations',
+                        '${metrics?.reservations ?? '—'} reservations',
                       ),
                       const SizedBox(height: 8),
                       OutlinedButton(
@@ -92,21 +115,24 @@ class DashboardPage extends StatelessWidget {
       );
     }
     final active = data.orders
-        .where((o) => o.stage != OrderStage.completed)
+        .where((o) => o.stage != OrderStage.completed &&
+            o.stage != OrderStage.cancelled)
         .length;
     final completed = data.orders
         .where((order) => order.stage == OrderStage.completed)
         .length;
-    final pending = data.reservations.where((r) => !r.confirmed).length;
-    final handled = data.reservations.length - pending;
+    final pending = live ? upcoming.length :
+        data.reservations.where((r) => !r.confirmed).length;
+    final handled = live ? data.reservations.length :
+        data.reservations.length - pending;
     return PageBody(
       title: 'Dashboard',
       subtitle: live
-          ? 'Branch operations · ${controller.businessName}'
+          ? date
           : 'Sunday, 30 August 2026 · Sample data',
       children: [
         if (approvalNotice != null) approvalNotice,
-        Panel(
+        if (!live || controller.canManageBusiness) Panel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -114,13 +140,13 @@ class DashboardPage extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      live
-                          ? 'FULFILLED ORDER VALUE · NOT SETTLEMENT'
-                          : 'TODAY’S SAMPLE REVENUE',
+                      context.businessText(live
+                          ? 'Today’s revenue'
+                          : 'TODAY’S SAMPLE REVENUE'),
                       style: TextStyle(color: mutedColor, fontSize: 12),
                     ),
                   ),
-                  if (!live)
+                  if (controller.canManageBusiness)
                     TextButton(
                       onPressed: () => context.go('/earnings'),
                       style: TextButton.styleFrom(
@@ -134,20 +160,36 @@ class DashboardPage extends StatelessWidget {
                           borderRadius: BorderRadius.circular(20),
                         ),
                       ),
-                      child: const Text('View balance'),
+                      child: Text(context.businessText('View balance')),
                     ),
                 ],
               ),
-              Text(
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(
                 live
-                    ? money(controller.overview?.fulfilledOrderTotalMinor ?? 0)
+                    ? (grossToday == null ? '—' : money(grossToday))
                     : money(14000000),
-                style: const TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (!live) ...[
+                  style: const TextStyle(fontSize: 29, fontWeight: FontWeight.w500, letterSpacing: -.8),
+                )),
+              if (live)
+                  Text(context.businessText(grossToday == null
+                      ? 'Daily collections unavailable'
+                      : 'Before refunds and fees · all branches'),
+                    style: Theme.of(context).textTheme.bodySmall),
+                if (live && controller.canManageBusiness &&
+                    controller.canTransact && controller.repository is BusinessApiRepository) ...[
+                  const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider()),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: _Balance(
+                      key: ValueKey((controller.account?.subject, controller.businessId)),
+                      api: controller.repository as BusinessApiRepository,
+                      business: controller.businessId, snapshot: data,
+                    )),
+                    const SizedBox(width: 12),
+                    Expanded(child: _Metric('Customer rating', rating == null
+                        ? '—' : '${rating.toStringAsFixed(1)} ★')),
+                  ]),
+                ],
+                if (!live) ...[
                 const SizedBox(height: 8),
                 const Text(
                   '+18.4% from last week',
@@ -191,7 +233,8 @@ class DashboardPage extends StatelessWidget {
             ],
           ),
         ),
-        Panel(
+        if (live && metrics != null) _Performance(metrics),
+        if (!live) Panel(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -283,25 +326,41 @@ class DashboardPage extends StatelessWidget {
             ],
           ),
         ),
-        if (live)
+        if (live && hasBranch)
           Panel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Business operations'),
-                const SizedBox(height: 10),
-                Text('${controller.overview?.branches ?? 0} active branches'),
-                Text(
-                  '${controller.overview?.catalogueItems ?? 0} active catalogue items',
+                if (seats > 0) ...[
+                  Row(
+                    children: [
+                Expanded(child: Text(context.businessText('Today’s capacity'))),
+                      Text('$booked / $seats', style: const TextStyle(color: brand)),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                LinearProgressIndicator(
+                  value: (booked / seats).clamp(0, 1).toDouble(),
+                  minHeight: 8, borderRadius: BorderRadius.circular(8),
+                  backgroundColor: context.businessTokens.capacityTrack,
                 ),
-                OutlinedButton(
+                const SizedBox(height: 8),
+              SizedBox(width: double.infinity, child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 12, children: [
+                Text('${(booked * 100 / seats).round()}% ${context.businessText('booked')}', style: Theme.of(context).textTheme.bodySmall),
+                Text(context.businessText('{count} places available').replaceAll(
+                    '{count}', '${(seats - booked).clamp(0, seats)}'),
+                  style: Theme.of(context).textTheme.labelMedium),
+              ])),
+                ] else
+              Text(context.businessText('No seatings scheduled today.')),
+            if (seats == 0 && controller.canManageBusiness) TextButton(
                   onPressed: () => context.go('/operations'),
-                  child: const Text('Manage branch operations'),
+              child: Text(context.businessText('Manage branch operations')),
                 ),
               ],
             ),
           )
-        else
+        else if (!live)
           Panel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -353,9 +412,11 @@ class DashboardPage extends StatelessWidget {
                 width: (constraints.maxWidth - 12) / 2,
                 child: Panel(
                   child: _Metric(
-                    'RESERVATIONS',
-                    '$handled',
-                    detail: 'handled · $pending pending',
+                    live ? 'Reservations' : 'RESERVATIONS',
+                    live ? (metrics?.reservations.toString() ?? '—') : '$handled',
+                    detail: live
+                        ? context.businessText('Across all branches')
+                        : 'handled · $pending pending',
                   ),
                 ),
               ),
@@ -363,81 +424,106 @@ class DashboardPage extends StatelessWidget {
                 width: (constraints.maxWidth - 12) / 2,
                 child: Panel(
                   child: _Metric(
-                    'ORDERS',
-                    '$completed',
-                    detail: 'completed · $active active',
+                    live ? 'Orders' : 'ORDERS',
+                    live ? (metrics?.orders.toString() ?? '—') : '$completed',
+                    detail: live
+                        ? context.businessText('Across all branches')
+                        : '${context.businessText('completed')} · $active ${context.businessText('active')}',
                   ),
                 ),
               ),
             ],
           ),
         ),
-        SectionHeading(
-          'Next tasks',
-          action: StatusPill('${pending + active}', color: brand),
-        ),
-        Panel(
+        if (live && !hasBranch)
+          OutlinedButton(
+            onPressed: () => context.go('/operations'),
+            child: Text(context.businessText('Manage branch operations')),
+          ),
+        if (!live || hasBranch)
+          SectionHeading(
+            'Next tasks',
+            action: StatusPill('${pending + active}', color: brand),
+          ),
+        if (live && hasBranch)
+          Text(context.businessText('Selected branch'),
+            style: Theme.of(context).textTheme.bodySmall),
+        if (!live || hasBranch) Panel(
           padding: EdgeInsets.zero,
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.schedule, color: amber),
-                title: Text('$pending bookings awaiting confirmation'),
-                subtitle: const Text('Review your upcoming guests'),
+                leading: const _TaskIcon(Icons.schedule, Color(0xFFF59E0B)),
+                title: Text(live ? '$pending ${context.businessText('upcoming bookings')}' :
+                    '$pending bookings awaiting confirmation'),
+                subtitle: Text(context.businessText(live
+                    ? 'Review guest arrivals and check-ins' : 'Review your upcoming guests')),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.go('/reservations?pending=true'),
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.receipt_long_outlined, color: brand),
-                title: Text('$active active orders'),
-                subtitle: const Text('Keep your kitchen moving'),
+                leading: const _TaskIcon(Icons.receipt_long_outlined, brand),
+                title: Text('$active ${context.businessText('active orders')}'),
+                subtitle: Text(context.businessText('Keep your kitchen moving')),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.go('/orders'),
+                onTap: () {
+                  controller.orderFilter = 'Active';
+                  context.go('/orders');
+                },
               ),
             ],
           ),
         ),
-        const SectionHeading('Quick actions'),
-        Wrap(
+        if (!live || controller.canManageBusiness ||
+            (controller.canTransact && controller.selectedBranchId != null))
+          const SectionHeading('Quick actions'),
+        LayoutBuilder(builder: (context, box) => Wrap(
           spacing: 10,
           runSpacing: 10,
           children: [
-            if (!live)
-              _QuickAction(
+            if (!live || (controller.canTransact && controller.selectedBranchId != null))
+              SizedBox(width: (box.maxWidth - 20) / 3, child: _QuickAction(
                 Icons.qr_code_scanner,
                 'Scan QR',
-                () => context.go('/scan?type=reservation'),
-              ),
-            _QuickAction(Icons.add, 'Add item', () => context.go('/menu/new')),
-            if (!live)
-              _QuickAction(
+                 () {
+                  if (live) {
+                    scanBranch(context, controller, order: false);
+                  } else {
+                    context.go('/scan?type=reservation');
+                  }
+                },
+            )),
+            if (controller.canManageBusiness)
+            SizedBox(width: (box.maxWidth - 20) / 3, child: _QuickAction(Icons.add, 'Add item', () => context.go('/menu/new'))),
+            if (controller.isBusinessOwner)
+            SizedBox(width: (box.maxWidth - 20) / 3, child: _QuickAction(
                 Icons.account_balance_wallet_outlined,
                 'Withdraw',
                 () => context.go('/earnings?withdraw=true'),
-              ),
+            )),
           ],
-        ),
+        )),
         if (!live) const RevenueChart(),
-        Column(
+        if (live && metrics != null) _Week(metrics, today),
+        if (!live || hasBranch) Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SectionHeading(
               'Upcoming',
               action: TextButton(
                 onPressed: () => context.go('/reservations'),
-                child: const Text('View all'),
+                child: Text(context.businessText('View all')),
               ),
             ),
             Text(
-              'Your next confirmed bookings',
+              context.businessText('Your next confirmed bookings'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),
-        ...data.reservations
-            .where((r) => !r.date.isBefore(DateTime(2026, 8, 30)))
-            .take(2)
+        if (live && hasBranch && upcoming.isEmpty) emptyState('No upcoming bookings for this branch.'),
+        ...upcoming.take(3)
             .map((r) => ReservationTile(reservation: r)),
       ],
     );
@@ -454,17 +540,16 @@ class _Metric extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        label,
+        context.businessText(label),
         style: TextStyle(
           color: Theme.of(context).colorScheme.onSurfaceVariant,
           fontSize: 12,
         ),
       ),
-      const SizedBox(height: 6),
-      Text(
-        value,
-        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-      ),
+        const SizedBox(height: 6),
+        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(
+          value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
+        )),
       if (detail != null) ...[
         const SizedBox(height: 6),
         Text(
@@ -487,6 +572,11 @@ class _QuickAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OutlinedButton(
     onPressed: onTap,
+    style: OutlinedButton.styleFrom(
+      backgroundColor: context.businessTokens.surface,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Column(
@@ -503,7 +593,7 @@ class _QuickAction extends StatelessWidget {
             child: Icon(icon, color: brand),
           ),
           const SizedBox(height: 8),
-          Text(label),
+            Text(context.businessText(label), style: Theme.of(context).textTheme.labelMedium, textAlign: TextAlign.center),
         ],
       ),
     ),
@@ -520,7 +610,9 @@ class ReservationTile extends StatelessWidget {
     return Panel(
       padding: EdgeInsets.zero,
       child: ListTile(
-        leading: Container(
+        leading: !reservation.scheduleKnown
+            ? const SizedBox(width: 52, child: Icon(Icons.event_busy))
+            : Container(
           width: 52,
           height: 56,
           alignment: Alignment.center,
@@ -546,11 +638,12 @@ class ReservationTile extends StatelessWidget {
             ],
           ),
         ),
-        title: Text(reservation.guest),
-        subtitle: Text('${reservation.time} · ${reservation.party} guests'),
-        trailing: StatusPill(
-          reservation.confirmed ? 'Confirmed' : 'Pending',
-          color: reservation.confirmed ? good : amber,
+        title: Text(reservation.displayName),
+        subtitle: Text(reservation.summary(DateTime.now())),
+          trailing: StatusPill(
+          reservation.statusLabel,
+          color: reservation.status == 'cancelled' || reservation.status == 'missed_order'
+              ? amber : reservation.confirmed ? good : muted,
         ),
         onTap: () => context.go('/reservations/${reservation.id}'),
       ),
@@ -637,4 +730,140 @@ class RevenueChart extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Performance extends StatelessWidget {
+  const _Performance(this.metrics);
+  final MerchantOverview metrics;
+  @override
+  Widget build(BuildContext context) {
+    final score = metrics.health;
+    final theme = Theme.of(context);
+    return Panel(child: Row(children: [
+      SizedBox.square(dimension: 56, child: Stack(alignment: Alignment.center, children: [
+        Positioned.fill(child: CircularProgressIndicator(
+          value: score == null ? 0.0 : (score / 100).clamp(0.0,1.0).toDouble(),
+          color: context.businessTokens.success, strokeCap: StrokeCap.round, strokeWidth: 5,
+          backgroundColor: context.businessTokens.capacityTrack,
+        )),
+        FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(score == null ? '—' : '$score', style: Theme.of(context).textTheme.titleMedium),
+            if (score != null) Text('/100', style: Theme.of(context).textTheme.labelSmall),
+        ])),
+      ])),
+      const SizedBox(width: 14),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(context.businessText('Business health'), style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 6),
+        Text(context.businessText(score == null ? 'Insufficient activity' :
+            score >= 85 ? 'Excellent' : score >= 70 ? 'Good' : 'Needs attention'),
+          style: Theme.of(context).textTheme.bodySmall),
+      ])),
+      if (score != null) Flexible(child: Text('${metrics.reviews} ${context.businessText('reviews')}',
+          style: theme.textTheme.bodySmall)),
+    ]));
+  }
+}
+
+class _Week extends StatelessWidget {
+  const _Week(this.metrics, this.today);
+  final MerchantOverview metrics;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final values = metrics.week(today);
+    final complete = values.take(today.weekday).every((value) => value != null);
+    final total = values.whereType<int>().fold<int>(0, (sum, v) => sum + v);
+    final peak = values.whereType<int>().fold<int>(1, (n, v) => v > n ? v : n);
+    return Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _Metric('Revenue this week', complete ? money(total) : '—'),
+      const SizedBox(height: 16),
+      if (!complete) Text(context.businessText('Daily collections unavailable')) else
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          for (var i = 0; i < 7; i++)
+            Expanded(child: Tooltip(
+              message: values[i] == null ? 'Upcoming' : money(values[i]!),
+              child: Column(children: [
+                Container(
+                  height: 3 + 76 * (values[i] ?? 0) / peak,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(5),
+                    color: today.weekday == i + 1 ? brand : Theme.of(context).colorScheme.outline,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(RevenueChart.days[i], style: Theme.of(context).textTheme.labelSmall),
+              ]),
+            )),
+        ]),
+    ]));
+  }
+}
+
+class _TaskIcon extends StatelessWidget {
+  const _TaskIcon(this.icon, this.color);
+  final IconData icon;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 40, height: 40,
+    decoration: BoxDecoration(color: color.withValues(alpha: .1),
+        borderRadius: BorderRadius.circular(12)),
+    child: Icon(icon, size: 19, color: color),
+  );
+}
+
+class _Balance extends StatefulWidget {
+  const _Balance({super.key, required this.api, required this.business, required this.snapshot});
+  final BusinessApiRepository api;
+  final String business;
+  final BusinessSnapshot snapshot;
+  @override
+  State<_Balance> createState() => _BalanceState();
+}
+
+class _BalanceState extends State<_Balance> {
+  late Future<int?> amount = _loadBalance();
+
+  Future<int?> _loadBalance() async {
+    // Attach the failure handler when starting the request, before the next
+    // frame's FutureBuilder can subscribe (including on a fast failed retry).
+    try {
+      return await widget.api.dashboardPayableBalance(widget.business);
+    } on BusinessApiFailure {
+      return null;
+    }
+  }
+
+  @override
+  void didUpdateWidget(_Balance oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.snapshot, widget.snapshot)) {
+      amount = _loadBalance();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<int?>(
+    future: amount,
+    builder: (context, result) {
+      final done = result.connectionState == ConnectionState.done;
+      final payable = done ? result.data : null;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Metric('Available balance', payable == null ? '—' : money(payable)),
+          if (done && payable == null)
+            TextButton(
+              onPressed: () => setState(() {
+                amount = _loadBalance();
+              }),
+              child: Text(context.businessText('Retry')),
+            ),
+        ],
+      );
+    },
+  );
 }

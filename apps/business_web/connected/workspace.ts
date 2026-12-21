@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { platform, PlatformError } from '@faji/web-ui/client';
 import type { Identity, MerchantRow } from '@faji/web-ui/types';
+import { mayKeepHomeSnapshot } from './homeRefreshPolicy';
 
 export type Member = NonNullable<Identity['memberships']>[number];
 export function accessible(identity: Identity) {
@@ -39,36 +40,63 @@ export function save(key: string, value: string) {
   }
 }
 
-// Scope data synchronously. A previous response must never render under a new URL.
-export function useScoped<T>(path: string | null, version = 0) {
-  const [revision, setRevision] = useState(0);
-  const reload = useCallback(() => setRevision((n) => n + 1), []);
+// Scope both fresh and retained data synchronously. A result must never render under a new identity or URL.
+export function useScoped<T>(path: string | null, version = 0, homeScope?: string) {
+  const [attempt, setAttempt] = useState<{revision:number; background?:{path:string; scope:string; version:number}}>({revision:0});
+  const pending = useRef(false);
+  const reload = useCallback(() => setAttempt(value => ({revision:value.revision+1})), []);
+  const refreshIfIdle = useCallback(() => {
+    if (!path || pending.current) return;
+    pending.current = true;
+    setAttempt(value => ({revision:value.revision+1, background:homeScope?{path,scope:homeScope,version}:undefined}));
+  }, [homeScope, path, version]);
   const [result, set] = useState<{
     path: string;
+    homeScope?: string;
     data: T | null;
     error: string;
+    errorStatus: number | null;
+    stale: boolean;
   }>();
   useEffect(() => {
     let live = true;
-    if (path)
+    pending.current = !!path;
+    // Drop the former scope rather than retaining it if the user returns before the new read settles.
+    set(previous => previous?.path === path && previous.homeScope === homeScope ? previous : undefined);
+    if (path) {
+      const background = homeScope && attempt.background?.path === path &&
+        attempt.background.scope === homeScope && attempt.background.version === version;
       platform<T>(path)
         .then((data) => {
-          if (live) set({ path, data, error: '' });
+          if (live) set({path,homeScope,data,error:'',errorStatus:null,stale:false});
         })
-        .catch((error) => {
-          if (live) set({ path, data: null, error: error.message });
-        });
-    else set(undefined);
+        .catch((error: unknown) => {
+          if (!live) return;
+          const errorStatus = error instanceof PlatformError ? error.status : null;
+          const message = error instanceof Error ? error.message : 'Unable to load.';
+          set(previous => {
+            const keep = !!background && mayKeepHomeSnapshot(error) &&
+              previous?.path === path && previous.homeScope === homeScope && previous.data !== null;
+            return {path,homeScope,data:keep?previous.data:null,error:message,errorStatus,stale:keep};
+          });
+        })
+        .finally(() => { if (live) pending.current = false; });
+    }
     return () => {
       live = false;
+      pending.current = false;
     };
-  }, [path, revision, version]);
-  const current = result?.path === path ? result : null;
+  }, [path, attempt, version, homeScope]);
+  const current = result?.path === path && result.homeScope === homeScope ? result : null;
   return {
-    data: current?.data ?? null,
+    // A stale snapshot is display-only and only the Home view opts in. Workflow screens still see the real error.
+    data: current?.stale ? null : current?.data ?? null,
+    staleData: current?.stale ? current.data : null,
     error: current?.error ?? '',
+    errorStatus: current?.errorStatus ?? null,
     loading: !!path && !current,
     reload,
+    refreshIfIdle,
   };
 }
 
@@ -80,6 +108,8 @@ export function useWorkspace(initial: Identity) {
   const [choice, choose] = useState<{ business: string; id: string }>();
   const [light, setLight] = useState(false);
   const [ready, setReady] = useState(false);
+  const [accessLost, setAccessLost] = useState(false);
+  const invalidateAccess = useCallback(() => setAccessLost(true), []);
   useEffect(() => {
     setBusinessId(read(key) ?? '');
     const appearance=read(key + ':theme') === 'light'?'light':'dark';
@@ -94,7 +124,8 @@ export function useWorkspace(initial: Identity) {
       try {
         const next = await platform<Identity>('auth/me');
         if (current !== generation) return;
-        if (next.subject !== initial.subject) {
+        if (next.subject !== initial.subject || ('accountType' in next && next.accountType !== 'business')) {
+          invalidateAccess();
           location.reload();
           return;
         }
@@ -105,8 +136,10 @@ export function useWorkspace(initial: Identity) {
           current === generation &&
           error instanceof PlatformError &&
           [401, 403].includes(error.status)
-        )
+        ) {
+          invalidateAccess();
           location.reload();
+        }
       }
     }
     window.addEventListener('focus', sync);
@@ -116,9 +149,9 @@ export function useWorkspace(initial: Identity) {
       clearInterval(timer);
       window.removeEventListener('focus', sync);
     };
-  }, [key, initial.subject]);
+  }, [key, initial.subject, invalidateAccess]);
   const memberships = accessible(identity);
-  const businessId = ready
+  const businessId = ready && !accessLost
     ? valid(
         memberships.map((m) => m.resourceId),
         preferred,
@@ -152,6 +185,8 @@ export function useWorkspace(initial: Identity) {
   }
   return {
     ready,
+    accessLost,
+    invalidateAccess,
     identity,
     memberships,
     businessId,

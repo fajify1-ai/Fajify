@@ -34,6 +34,6 @@ void main() {
     );
     await tester.tap(find.text('Log Out'));
     await tester.pumpAndSettle();
-    expect(find.text('Welcome to Faji Business'), findsOneWidget);
+    expect(find.text('Welcome to Fajify Business'), findsOneWidget);
   });
 }

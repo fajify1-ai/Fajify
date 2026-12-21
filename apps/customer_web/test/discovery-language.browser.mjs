@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 // Playwright intercepts marketplace requests in this test. Never run against a live site.
@@ -30,7 +31,7 @@ try {
     const path=url.pathname.replace('/api/platform/','');
     const rows=(items)=>route.fulfill({json:{items,nextCursor:null,nextOffset:null}});
     if(path==='discovery/venues') return rows([branch]);
-    if(path==='discovery/categories') return rows([{id:'restaurant',name:'Restaurant'}]);
+    if(path==='discovery/categories') return rows(['product','service','package','event'].map((id,i)=>({id,name:['Products','Services','Packages','Events'][i]})));
     if(path==='discovery/venues/'+branch.id) return route.fulfill({json:branch});
     if(path==='discovery/offerings') return rows([offering]);
     if(path==='discovery/plans'){browseParams=url.searchParams;return rows([plan]);}
@@ -43,15 +44,17 @@ try {
       window.dispatchEvent(new Event('fajify:customer-language'));
     },code);
   }
-  await page.goto(origin+'/');
-  await page.getByRole('heading',{name:/We simplify the planning/}).waitFor();
-  for (const [code,,how] of localeRows){
-    await choose(code);
-    await page.getByRole('button',{name:code==='en'?'Toggle menu':({pcm:'Open or close menu',yo:'Ṣí tàbí pa àkójọ',ig:'Mepee ma ọ bụ mechie menu',ha:'Buɗe ko rufe menu',fr:'Ouvrir ou fermer le menu'})[code]}).click();
-    await page.getByRole('link',{name:how,exact:true}).filter({visible:true}).waitFor();
-    await page.getByRole('button',{name:code==='en'?'Toggle menu':({pcm:'Open or close menu',yo:'Ṣí tàbí pa àkójọ',ig:'Mepee ma ọ bụ mechie menu',ha:'Buɗe ko rufe menu',fr:'Ouvrir ou fermer le menu'})[code]}).click();
+  if(process.env.FAJI_FLOATING_PLANNER_ONLY!=='1'){
+    await page.goto(origin+'/');
+    await page.getByRole('heading',{name:/We simplify the planning/}).waitFor();
+    for (const [code,,how] of localeRows){
+      await choose(code);
+      await page.getByRole('button',{name:code==='en'?'Toggle menu':({pcm:'Open or close menu',yo:'Ṣí tàbí pa àkójọ',ig:'Mepee ma ọ bụ mechie menu',ha:'Buɗe ko rufe menu',fr:'Ouvrir ou fermer le menu'})[code]}).click();
+      await page.getByRole('link',{name:how,exact:true}).filter({visible:true}).waitFor();
+      await page.getByRole('button',{name:code==='en'?'Toggle menu':({pcm:'Open or close menu',yo:'Ṣí tàbí pa àkójọ',ig:'Mepee ma ọ bụ mechie menu',ha:'Buɗe ko rufe menu',fr:'Ouvrir ou fermer le menu'})[code]}).click();
+    }
+    await page.getByText(branch.name,{exact:true}).first().waitFor();
   }
-  await page.getByText(branch.name,{exact:true}).first().waitFor();
   await context.addCookies([{name:'better-auth.session_token',value:process.env.FAJI_DISCOVERY_LANGUAGE_SESSION ?? 'fajify-local-fixture',url:origin}]);
   await page.goto(origin+'/customer#home');
   for(const [code,heading] of localeRows){
@@ -68,6 +71,82 @@ try {
     }
     await page.setViewportSize({width:390,height:845});
   }
+  await choose('en');
+  const categories=page.getByRole('group',{name:'Filter by experience type'});
+  await categories.getByRole('button',{name:'Events',exact:true}).waitFor();
+  await page.setViewportSize({width:320,height:720});
+  const checkCategories=()=>categories.evaluate(el=>{
+    const chips=[...el.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
+    return {sameRow:chips.length===5&&chips.every(chip=>Math.abs(chip.top-chips[0].top)<1),
+      overflows:el.scrollWidth>el.clientWidth,
+      pageFits:document.documentElement.scrollWidth<=innerWidth+1};
+  });
+  assert.deepEqual(await checkCategories(),{sameRow:true,overflows:true,pageFits:true});
+  const events=categories.getByRole('button',{name:'Events',exact:true});
+  await categories.getByRole('button',{name:'All',exact:true}).focus();
+  for(let i=0;i<4;i++) await page.keyboard.press('Tab');
+  assert.equal(await events.evaluate(el=>document.activeElement===el),true);
+  assert.ok(await categories.evaluate(el=>el.scrollLeft>0),'keyboard focus reveals the last chip');
+  const eventFilter=page.waitForResponse(r=>new URL(r.url()).searchParams.get('category')==='event');
+  await page.keyboard.press('Enter');
+  await eventFilter;
+  assert.equal(await events.getAttribute('aria-pressed'),'true');
+  await categories.getByRole('button',{name:'All',exact:true}).click();
+  await page.setViewportSize({width:1440,height:900});
+  assert.deepEqual(await checkCategories(),{sameRow:true,overflows:false,pageFits:true});
+
+  const evidence=process.env.FAJI_PLANNING_EVIDENCE_DIR;
+  if(evidence) await mkdir(evidence,{recursive:true});
+  const planner=page.locator('.customer-planning');
+  const trigger=planner.locator('summary');
+  async function changeTheme(mode) {
+    await page.evaluate(value=>{
+      localStorage.setItem('fajify:customer-theme',value);
+      window.dispatchEvent(new StorageEvent('storage',{key:'fajify:customer-theme',newValue:value,storageArea:localStorage}));
+    },mode);
+    await page.waitForFunction(dark=>document.documentElement.dataset.dark===dark,String(mode==='dark'));
+  }
+  for(const mode of ['light','dark']){
+    await changeTheme(mode);
+    for(const [width,height] of [[320,480],[390,845],[600,800],[768,850],[1440,900]]){
+      await page.setViewportSize({width,height});
+      assert.equal(await planner.getByRole('button',{name:'Plan for me'}).isVisible(),false);
+      assert.equal(await planner.evaluate(el=>getComputedStyle(el,'::before').content),'none');
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+      const planAction=planner.getByRole('button',{name:'Plan for me',exact:true});
+      await planAction.waitFor();
+      assert.ok(await planner.evaluate(el=>{
+        const trigger=el.querySelector('summary').getBoundingClientRect();
+        const pairs=[...el.querySelectorAll('button')].map(button=>button.getBoundingClientRect());
+        const nav=document.querySelector('.customer-live-nav').getBoundingClientRect();
+        const outside=rect=>rect.right<=nav.left||rect.left>=nav.right||rect.bottom<=nav.top||rect.top>=nav.bottom;
+        return getComputedStyle(el).position==='fixed' && getComputedStyle(el,'::before').content!=='none' &&
+         [trigger,...pairs].every(rect=>rect.left>=0&&rect.top>=0&&rect.right<=innerWidth&&rect.bottom<=innerHeight&&outside(rect)) &&
+         pairs[0].bottom<pairs[1].top&&pairs[1].bottom<trigger.top&&
+         document.documentElement.scrollWidth<=innerWidth+1;
+      }),`Floating planning geometry: ${mode} ${width}×${height}`);
+      if(evidence&&[390,768,1440].includes(width))
+        await page.screenshot({path:`${evidence}/${mode}-${width}.png`,animations:'disabled'});
+      await planAction.focus();
+      await page.keyboard.press('Escape');
+      assert.equal(await planAction.isVisible(),false);
+      assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
+      await trigger.click();
+      await page.mouse.click(2,2);
+      assert.equal(await planAction.isVisible(),false);
+    }
+  }
+  await changeTheme('light');
+  await page.setViewportSize({width:390,height:845});
+  await trigger.click();
+  await planner.getByRole('button',{name:'Plan for me',exact:true}).click();
+  await heading('What are you planning?').waitFor();
+  assert.equal(new URL(page.url()).hash,'#planForMe');
+  await page.goto(origin+'/customer#home');
+  await heading('Recommended for you').waitFor();
+  await choose('fr');
+  await heading('Recommandé pour vous').waitFor();
   await responsive();
   await button('Carte').click();
   await button('Ouvrir la carte interactive').waitFor();

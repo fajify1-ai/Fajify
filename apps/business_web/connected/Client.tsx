@@ -1,6 +1,8 @@
 "use client";
 import { useBusinessLanguage } from './businessLanguage';
 import {save,useWorkspace,useScoped} from './workspace';
+import {subscribeHomeRefresh} from './homeRefresh';
+import {deniesWorkspaceAccess,homeSnapshotView} from './homeRefreshPolicy';
 import {SignOut} from '@faji/web-auth/form';
 import GuestScanner from './GuestScanner';
 import {Staff} from './Staff';
@@ -15,7 +17,7 @@ import "./business-brand.css";
 import {VenueSettings} from './VenueSettings';
 import {OpeningHours} from './OpeningHours';
 import {Payouts,type Finance} from './Payouts';
-import {useEffect,useState} from 'react';
+import {useCallback,useEffect,useState} from 'react';
 import {platform,useResource} from '@faji/web-ui/client';
 import {BusinessPageLoading,BusinessState as State} from './BusinessLoading';
 import type {BusinessOverview,Identity,MerchantRow} from '@faji/web-ui/types';
@@ -48,7 +50,7 @@ function replaceDashboardLocation(tab:Tab,hash=''){
 }
 export default function BusinessClient({identity:initial,experienceHref,initialTab='Home'}:{identity:Identity;experienceHref?:string;initialTab?:Tab}){
 const { tr, locale } = useBusinessLanguage();
-   const {ready,identity,memberships,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
+   const {ready,accessLost,invalidateAccess,identity,memberships,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
  const notificationCount=useUnreadNotifications(identity.subject);
  const kyc=useResource<{data:{status:'unverified'|'pending'|'verified'|'rejected';rejection_reason:string|null}}>('business/onboarding/account/kyc');
  const [tab,setTab]=useState<Tab>(initialTab),[register,setRegister]=useState(false),[submitting,setSubmitting]=useState(false);
@@ -68,11 +70,18 @@ const { tr, locale } = useBusinessLanguage();
   :branches.error?'Branch status unavailable':'No branch selected';
  const root=`businesses/${businessId}`,branch=`${root}/branches/${selectedBranch}`;
  const member=memberships.find(value=>value.resourceId===businessId),canManage=member?.role==='owner'||member?.role==='manager',isOwner=member?.role==='owner';
- const overview=useScoped<BusinessOverview>(businessId&&canManage?`${root}/overview`:null);
- const finance=useScoped<Finance>(businessId&&canManage&&business.data?.status==='approved'?`${root}/finance`:null);
- const canTransact=business.data?.status==='approved';
+ const businessScope=businessId&&!deniesWorkspaceAccess(business.errorStatus)?JSON.stringify([identity.subject,businessId,member?.role,member?.status]):undefined;
+ const branchScope=businessScope&&selectedBranch?JSON.stringify([businessScope,selectedBranch,verificationStatus]):undefined;
+ const overview=useScoped<BusinessOverview>(businessScope&&canManage?`${root}/overview`:null,0,businessScope);
+ const finance=useScoped<Finance>(businessScope&&canManage&&verificationStatus==='approved'?`${root}/finance`:null,0,businessScope);
+ const canTransact=verificationStatus==='approved';
  const catalogue=useScoped<MerchantRow[]>(selectedBranch?`${branch}/catalogue`:null);
- const reservations=useScoped<MerchantRow[]>(selectedBranch&&canTransact?`${branch}/reservations`:null),orders=useScoped<MerchantRow[]>(selectedBranch?`${branch}/orders`:null),slots=useScoped<MerchantRow[]>(selectedBranch?`${branch}/availability`:null);
+ const reservations=useScoped<MerchantRow[]>(branchScope&&canTransact?`${branch}/reservations`:null,0,branchScope),
+  orders=useScoped<MerchantRow[]>(branchScope?`${branch}/orders`:null,0,branchScope),
+  slots=useScoped<MerchantRow[]>(branchScope?`${branch}/availability`:null,0,branchScope);
+ const homeResources=[overview,finance,reservations,orders,slots];
+ const homeSessionDenied=tab==='Home'&&[business,branches,...homeResources].some(resource=>resource.errorStatus===401);
+ useEffect(()=>{if(homeSessionDenied)invalidateAccess();},[homeSessionDenied,invalidateAccess]);
  const signInHref=experienceHref?'/business/login':'/login';
  const dashboardHref=experienceHref?'/business/dashboard':'/dashboard';
  const [draftKind,setDraftKind]=useState<DraftKind>();
@@ -112,7 +121,19 @@ const { tr, locale } = useBusinessLanguage();
  const closeRegistration=()=>{replaceDashboardLocation(tab);setRegister(false);setCorrection(null);};
  const [requestError,setRequestError]=useState('');
  useEffect(()=>{setRequestError('');},[register,correction]);
- const chooseTab=(value:Tab)=>{replaceDashboardLocation(value);setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Reservations')catalogue.reload();if(value==='Reservations')slots.reload();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'){overview.reload();finance.reload();slots.reload();reservations.reload();orders.reload();}};
+ const {refreshIfIdle:refreshOverview}=overview,{refreshIfIdle:refreshFinance}=finance,
+  {refreshIfIdle:refreshSlots}=slots,{refreshIfIdle:refreshReservations}=reservations,{refreshIfIdle:refreshOrders}=orders;
+ const refreshHome=useCallback(()=>{
+  refreshOverview();refreshFinance();refreshSlots();refreshReservations();refreshOrders();
+ },[refreshOverview,refreshFinance,refreshSlots,refreshReservations,refreshOrders]);
+ useEffect(()=>{
+  if(!ready||!routeReady||tab!=='Home'||!businessId||register)return;
+  return subscribeHomeRefresh(refreshHome,window,document,(tick,delay)=>{
+   const timer=window.setInterval(tick,delay);
+   return ()=>window.clearInterval(timer);
+  });
+ },[ready,routeReady,tab,businessId,register,refreshHome]);
+ const chooseTab=(value:Tab)=>{replaceDashboardLocation(value);setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Reservations')catalogue.reload();if(value==='Reservations')slots.reload();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home')refreshHome();};
  const reviewNotification=(row:BusinessNotice)=>{
   if(row.businessId&&!memberships.some(value=>value.resourceId===row.businessId)){chooseTab('Business Management');return;}
   if(row.businessId){setBusinessId(row.businessId);setBranchId('');}
@@ -143,6 +164,7 @@ const { tr, locale } = useBusinessLanguage();
    window.location.replace(dashboardHref);
   }catch(e){setRequestError(e instanceof Error?e.message:'Application or evidence upload unavailable. Retry submission or complete the evidence in Verification.');}finally{setSubmitting(false);}
  }
+ if(accessLost||homeSessionDenied)return <main className="business-loading-page"><State error="Sign in to continue." signInHref={signInHref}/></main>;
  if(!ready||!routeReady||(startingSetup&&!correction&&kyc.loading&&!kyc.data))return <BusinessPageLoading/>;
  if(startingSetup&&!correction&&(setupOverview||!canStartDraft))return (
   <main className="connected onboarding-shell" data-theme={light?'light':'dark'}>
@@ -159,7 +181,7 @@ const { tr, locale } = useBusinessLanguage();
  if(register||startingSetup)return <div className="connected onboarding-shell" data-theme={light?'light':'dark'}><DraftOnboarding submissionError={tr(requestError)} light={light} application={correction??undefined} submitting={submitting} onComplete={apply} signInHref={startingSetup?signInHref:undefined} onBack={()=>{closeRegistration();if(startingSetup)setSetupOverview(true);}}/></div>;
  const special=['Branches','Support','Settings','My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch','QR'].includes(tab);
  const detail=!!memberships.length&&['Staff','Profile','Gallery','Location','Hours','Finance','Verification'].includes(tab);
- const titles:Partial<Record<Tab,string>>={QR:'Verify guest ticket',Staff:'Staff & permissions',Profile:'Business Profile',Gallery:'Photos & Gallery',Location:'Location & Contact',Hours:'Opening Hours',Finance:'Payouts & Bank',Verification:'Business verification'};
+ const titles:Partial<Record<Tab,string>>={QR:'Verify guest ticket',Staff:'Staff & permissions',Profile:'Business Profile',Gallery:'Photos & Gallery',Location:'Location & Contact',Hours:'Opening Hours',Finance:'Bank and payout',Verification:'Business verification'};
  const dashboard=detail||special||['Home','Reservations','Orders','Menu','Services','Notifications'].includes(tab);
  const home=dashboard||!memberships.length||tab==='Verification';
  return <div data-theme={light?'light':'dark'} className={`connected merchant-shell${home?' merchant-home':''}${dashboard&&memberships.length?' merchant-dashboard':''}`}><header className="merchant-topbar">
@@ -209,7 +231,7 @@ const { tr, locale } = useBusinessLanguage();
    <button className="faji-outline" onClick={()=>chooseTab('Services')}>{tr("Prepare services")}</button>
   </div>
  </section>}
- {tab==='Home'?<Overview overview={overview} finance={finance} businessStatus={business.data?.status} businessStatusLoading={business.loading} workspaceLoading={business.loading||branches.loading} slots={slots} reservations={reservations} orders={orders} owner={isOwner} onTab={value=>{if(value==='Menu'&&canManage&&selectedBranch)setDraftKind('product');chooseTab(value)}}/>:null}
+ {tab==='Home'?<Overview overview={homeSnapshotView(overview)} finance={homeSnapshotView(finance)} businessStatus={business.data?.status} businessStatusLoading={business.loading} workspaceLoading={business.loading||branches.loading} slots={homeSnapshotView(slots)} reservations={homeSnapshotView(reservations)} orders={homeSnapshotView(orders)} stale={homeResources.some(resource=>resource.staleData!==null)} onRefresh={refreshHome} owner={isOwner} onTab={value=>{if(value==='Menu'&&canManage&&selectedBranch)setDraftKind('product');chooseTab(value)}}/>:null}
  {tab==='Reservations'&&canManage&&canTransact&&selectedBranch&&catalogue.data&&<TableCalendar key={`TableCalendar:${branch}`} branch={branch} item={(catalogue.data as TableItem[]).find(i=>i.reservation_capacity)} refresh={()=>{catalogue.reload();slots.reload();}} hours={()=>chooseTab('Hours')}/>}
  {tab==='Reservations'?(canTransact?<ReservationsView canManage={canManage} key={`ReservationsView:${branch}`} reservations={reservations} slots={slots} catalogue={catalogue.data??[]} branch={selectedBranch?branch:''} onCheckIn={()=>chooseTab('QR')}/>:<p role="status">{tr("Reservations are available after business approval.")}</p>):null}
  {tab==='Orders'?<OrdersView catalogue={catalogue.data??[]} resource={orders} canTransact={canTransact} key={`OrdersView:${branch}`} branch={selectedBranch?branch:''}/>:null}

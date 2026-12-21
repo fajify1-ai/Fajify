@@ -1,0 +1,82 @@
+/* Finance presentation only: the merchant workspace and its navigation stay unchanged. */
+.merchant-shell .payout-page {
+  --payout-card: var(--business-card, var(--surface));
+  --payout-line: var(--business-edge, var(--line));
+  --payout-field: var(--business-field, var(--inset, var(--canvas)));
+  --payout-tint: color-mix(in srgb, var(--action) 8%, var(--payout-card));
+  --payout-success: #15754b;
+  --payout-warning: #765408;
+  display:grid;gap:clamp(12px,2.4vw,20px);min-width:0;
+}
+.merchant-shell[data-theme=dark] .payout-page {--payout-success:#80d7a4;--payout-warning:#efcd83}
+.payout-page :is(.payout-card,.payout-metric,.payout-history-row,.payout-review) {min-width:0;overflow-wrap:anywhere}
+.payout-page .payout-card {
+  display:grid;align-content:start;gap:12px;
+  background:var(--payout-card);border:1px solid var(--payout-line);
+  border-radius:clamp(16px,3vw,22px);padding:clamp(14px,3.4vw,26px);
+}
+.merchant-shell .payout-card :is(h2,h3) {margin:0;color:var(--ink);font-size:clamp(16px,2.3vw,20px);font-weight:650;letter-spacing:-.025em}
+.merchant-shell .payout-card h3 {font-size:15px}
+.merchant-shell .payout-card p {margin:0;font-size:.86rem;line-height:1.45;color:var(--subtle)}
+.payout-card-heading {display:flex;align-items:start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.payout-card-heading p {margin-top:3px!important}
+.payout-metrics,.payout-accounts {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.payout-metric {
+  display:grid;align-content:start;gap:6px;padding:clamp(12px,2.4vw,18px);
+  border:1px solid var(--payout-line);border-radius:14px;background:var(--payout-field);
+}
+.payout-metric.is-primary {background:var(--payout-tint);border-color:color-mix(in srgb,var(--action) 25%,var(--payout-line))}
+.payout-metric > span {color:var(--subtle);font-size:.82rem;font-weight:650}
+.payout-metric > strong {font-size:clamp(19px,3.7vw,30px);line-height:1.15;letter-spacing:-.04em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.payout-metric .connection-state {padding:12px 8px}
+@media(min-width:660px) {
+  .payout-metrics {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .payout-accounts {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.payout-account-line,.payout-review-actions,.payout-history-controls {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+}
+.payout-account-line {padding:10px 0;border-bottom:1px solid var(--payout-line);font-size:.89rem}
+.payout-tag {
+  align-self:start;display:inline-block;padding:4px 9px;border-radius:999px;background:var(--payout-field);
+  border:1px solid var(--payout-line);color:var(--ink);font-size:.73rem;font-weight:650;line-height:1.35;
+}
+.payout-tag[data-tone=success] {color:var(--payout-success)}
+.payout-tag[data-tone=danger] {color:var(--action)}
+.merchant-shell .payout-card .payout-warning {
+  background:color-mix(in srgb,var(--payout-warning) 9%,var(--payout-card));
+  border:1px solid color-mix(in srgb,var(--payout-warning) 28%,var(--payout-line));
+  border-radius:11px;padding:10px 12px;color:var(--payout-warning);font-weight:650;
+}
+.payout-review,.payout-amount {display:grid;gap:10px}
+.payout-review {padding:12px;border:1px solid var(--payout-line);background:var(--payout-field);border-radius:12px}
+.payout-review-actions {justify-content:flex-start}
+.merchant-shell .payout-page .payout-button,.payout-tabs button {
+  border-radius:11px;border:1px solid var(--payout-line);padding:9px 12px;min-height:44px;
+  max-width:100%;background:var(--payout-card);color:var(--ink);font-size:.85rem;font-weight:650;
+}
+.merchant-shell .payout-page .payout-button {justify-self:start}
+.merchant-shell .payout-page .payout-button.payout-primary {background:var(--accent-button,#d52b27);border-color:transparent;color:#fff}
+.merchant-shell .payout-page button:focus-visible,.merchant-shell .payout-page :is(summary,select,[role=tabpanel]):focus-visible {
+  outline:2px solid var(--action);outline-offset:2px;
+}
+.payout-tabs {display:flex;gap:4px;flex-wrap:wrap;padding:4px;border:1px solid var(--payout-line);border-radius:14px;background:var(--payout-field)}
+.merchant-shell .payout-tabs button {flex:1 1 auto;border-color:transparent;background:transparent;color:var(--subtle)}
+.merchant-shell .payout-tabs button:is([aria-selected=true],[aria-pressed=true]) {background:var(--payout-card);border-color:var(--payout-line);color:var(--ink)}
+.payout-disclosure {border-top:1px solid var(--payout-line);margin-top:3px}
+.payout-disclosure summary {font-weight:650;font-size:.86rem}
+.payout-request-list {display:grid;gap:6px;padding-inline-start:1.15rem;margin:0 0 8px;font-size:.85rem}
+.payout-amount label,.payout-status-filter {display:grid;gap:4px}
+.merchant-shell .payout-status-filter select {
+  min-height:44px;border:1px solid var(--payout-line);border-radius:11px;
+  padding:7px 12px;background:var(--payout-field);color:var(--ink);max-width:100%;
+}
+.payout-history [hidden] {display:none}
+.payout-history-list {display:grid;gap:0;padding:0;margin:0;list-style:none}
+.payout-history-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 14px;padding:12px 0;border-top:1px solid var(--payout-line)}
+.payout-history-reference,.payout-history-value {display:grid;align-content:start;gap:4px;font-size:.8rem;min-width:0}
+.payout-history-reference :is(span,time) {color:var(--subtle)}
+.payout-history-value {justify-items:end;text-align:end;max-width:132px;font-variant-numeric:tabular-nums}
+.payout-history-value strong {font-size:.92rem}
+.payout-row-detail {grid-column:1 / -1}
+.merchant-shell .payout-card .payout-history-empty {padding:20px 12px;text-align:center;border:1px dashed var(--payout-line);border-radius:12px}

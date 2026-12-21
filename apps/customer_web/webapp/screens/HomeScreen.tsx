@@ -367,6 +367,35 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
   const [search, setSearch] = useState(initialSearch)
   const [filterOpen, setFilterOpen] = useState(false)
   const [fabOpen, setFabOpen] = useState(false)
+  const planningRef = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (!live) return
+    function outside(event: PointerEvent) {
+      const planner = planningRef.current
+      if (!planner?.open || !(event.target instanceof Node) || planner.contains(event.target)) return
+      const ownedFocus = planner.contains(document.activeElement)
+      planner.open = false
+      if (ownedFocus) requestAnimationFrame(() => {
+        // Keep focus on any outside control the customer actually clicked.
+        if (planner.isConnected && document.activeElement === document.body) planner.querySelector('summary')?.focus()
+      })
+    }
+    function escape(event: KeyboardEvent) {
+      const planner = planningRef.current
+      if (event.key !== 'Escape' || event.defaultPrevented || !planner?.open) return
+      const active = document.activeElement
+      if (active?.closest('dialog[open]')) return
+      event.preventDefault()
+      planner.open = false
+      planner.querySelector('summary')?.focus()
+    }
+    document.addEventListener('pointerdown',outside)
+    document.addEventListener('keydown',escape)
+    return () => {
+      document.removeEventListener('pointerdown',outside)
+      document.removeEventListener('keydown',escape)
+    }
+  },[live])
   const dialogRef = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = dialogRef.current
@@ -545,13 +574,6 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
           <button type="button" aria-pressed={mapMode} onClick={()=>setMapMode(true)}>{tr("Map")}</button>
         </div>
         {hasActiveFilters && <button type="button" className="customer-inline-action" onClick={clearFilters}>{tr("Reset filters")}</button>}
-        <details className="customer-planning">
-          <summary><span aria-hidden="true">✦</span> {tr("Plan a visit")}</summary>
-          <div className="customer-planning-actions">
-            <button type="button" onClick={()=>navigate({name:'planForMe'})}>{tr("Plan for me")}</button>
-            <button type="button" onClick={()=>navigate({name:'browsePlans'})}>{tr("Browse plans")}</button>
-          </div>
-        </details>
       </div>}
       {mapMode && !loading && !error && filteredVenues.length > 0
         ? <VenueMap key={JSON.stringify([searchFilters,search,activeCategory])} venues={filteredVenues} onList={()=>setMapMode(false)} onOpen={id=>navigate({name:'restaurant',id})}/>
@@ -637,6 +659,22 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
         })}
       </section>}
       {pagination}
+
+      {live && <details className="customer-planning" ref={planningRef}>
+        <summary aria-label={tr("Planning actions")} title={tr("Plan a visit")}>
+          <span aria-hidden="true">+</span>
+        </summary>
+        <div className="customer-planning-actions">
+          <button type="button" onClick={()=>{
+            if (planningRef.current) planningRef.current.open = false
+            navigate({name:'planForMe'})
+          }}><span aria-hidden="true">✦</span> {tr("Plan for me")}</button>
+          <button type="button" onClick={()=>{
+            if (planningRef.current) planningRef.current.open = false
+            navigate({name:'browsePlans'})
+          }}>{tr("Browse plans")}</button>
+        </div>
+      </details>}
 
       {/* ── FAB ── */}
       {!live && fabOpen && (

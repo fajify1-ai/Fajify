@@ -223,7 +223,7 @@ void main() {
       expect(safeDestination(value), '/dashboard');
     }
   });
-  test('live and non-development configurations fail closed', () {
+  test('development live authentication requires an approved matching origin', () {
     expect(const BusinessConfig().problem, isNull);
     expect(const BusinessConfig(useMocks: false).problem, isNotNull);
     expect(
@@ -258,8 +258,39 @@ void main() {
       ).problem,
       isNotNull,
     );
-    expect(const BusinessConfig(environment: 'production').problem, isNotNull);
   });
+
+  test('production requires live services and the exact Fajify API', () {
+    const approvedOrigin = 'https://api.fajify.com';
+    const approvedApi = '$approvedOrigin/api/v1';
+    expect(const BusinessConfig(
+      environment: 'production',
+      useMocks: false,
+      apiBaseUrl: approvedApi,
+      allowedLiveAuthApiOrigin: approvedOrigin,
+    ).problem, isNull);
+
+    for (final config in [
+      const BusinessConfig(environment: 'production', allowedLiveAuthApiOrigin: approvedOrigin),
+      const BusinessConfig(environment: 'production', useMocks: false),
+      const BusinessConfig(environment: 'staging', useMocks: false, allowedLiveAuthApiOrigin: approvedOrigin),
+      const BusinessConfig(
+        environment: 'production', useMocks: false,
+        apiBaseUrl: 'http://localhost:3000/api/v1', allowedLiveAuthApiOrigin: 'http://localhost:3000',
+      ),
+      const BusinessConfig(
+        environment: 'production', useMocks: false,
+        apiBaseUrl: 'https://other.example.test/api/v1', allowedLiveAuthApiOrigin: 'https://other.example.test',
+      ),
+      const BusinessConfig(
+        environment: 'production', useMocks: false,
+        apiBaseUrl: '$approvedOrigin/unexpected', allowedLiveAuthApiOrigin: approvedOrigin,
+      ),
+    ]) {
+      expect(config.problem, isNotNull);
+    }
+  });
+
   test('sign-in failure leaves session signed out', () async {
     final controller = BusinessController(
       repository: repository,

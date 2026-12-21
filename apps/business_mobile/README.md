@@ -45,10 +45,10 @@ merchant account.
 
 `dev.faji.faji_business` is the **provisional development identifier** for Android
 and iOS. It is not an approved store identifier. Runners were generated using
-Flutter 3.47.7 with Android/iOS/web selected. Launch assets and original geometric
-B icons are included; regenerate the development icons using
-`python3 scripts/generate_development_icons.py` with Pillow installed. Final brand
-artwork and distribution identifiers need product-owner confirmation.
+Flutter 3.47.7 with Android/iOS/web selected. Regenerate the Business Android and
+iOS launcher icons from the supplied monogram with
+`python3 scripts/generate_launcher_icons.py` and Pillow installed. Distribution
+identifiers need product-owner confirmation.
 
 ## Demo walkthrough
 
@@ -92,7 +92,7 @@ compiled app and must never contain credentials.
 
 | Define | Setting |
 | --- | --- |
-| `APP_ENV` | `development` |
+| `APP_ENV` | `development` or `production` |
 | `USE_MOCK_SERVICES` | `true` for offline sample mode; `false` for Better Auth |
 | `API_BASE_URL` | HTTPS API endpoint, including `/api/v1` |
 | `ALLOW_LIVE_AUTH_API_ORIGIN` | Exact approved HTTPS API origin; loopback HTTP is allowed only for local development |
@@ -104,6 +104,25 @@ sessions are validated through `/api/v1/auth/me`. A Business account can open
 the dashboard without a membership or completed verification. The server checks
 active membership, approval state and role for business-scoped operations. Access is revalidated by the API, and an API `401`
 clears the local session.
+
+## Production builds
+
+Use the checked-in `config/production.json` from `apps/business_mobile`.
+It disables sample services and pins both the REST endpoint
+(`https://api.fajify.com/api/v1`) and the Better Auth origin
+(`https://api.fajify.com`). A production build rejects mismatched values.
+
+```bash
+flutter build appbundle --release --dart-define-from-file=config/production.json
+flutter build ipa --release --dart-define-from-file=config/production.json
+```
+
+Android requires the Business upload keystore for `dev.faji.faji_business`.
+Configure `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in the
+ignored `android/key.properties` through the approved signing environment.
+iOS requires macOS with Xcode, an authorized Apple Developer team and
+distribution signing for `dev.faji.fajiBusiness`. Keep credentials and
+private signing material outside the repository.
 
 ## Live Business operations (M3-P3)
 
@@ -124,15 +143,9 @@ actions remain restricted to server-authorized branch scopes. Branch hours use
 the server contract's weekday numbering (Sunday `0` through Saturday `6`) and
 minutes from midnight in the branch timezone.
 
-Sample mode remains deterministic and local. Earnings, profile/setup previews,
-QR scan previews and synthetic metrics are not live financial, identity,
-admission or fulfillment operations; QR routes explain that live verification
-is not available instead of simulating success. The client never connects
-directly to PostgreSQL and does not replace server-side authorization or
-business validation. Event/package writes and live authentication require the
-configured Better Auth API. Physical Android acceptance still requires an
-approved API environment and a device; this README does not claim that
-live-device acceptance has run.
+Sample mode uses local fixtures and previews. Live operations use the configured
+Better Auth API and its server-side authorization. Camera permissions and live
+scanning still require acceptance on a physical device.
 
 ## Customer workflow integration (M4-P3)
 
@@ -150,11 +163,15 @@ includes `items`, `order_lines`, or `lines`; it never fabricates private custome
 line data. When the contract omits line details, the order detail screen shows
 an explicit unavailable-state message instead.
 
-The current merchant order contract does not include approved cancellation
-reasons, commission amounts/rates, net earnings, or settlement details. Order
-cancellation uses the existing server-validated status transition; it does not
-initiate a refund. Live QR recipient verification is not exposed by the Business
-API, so scan outcomes remain restricted to clearly labelled demo simulations.
+Live QR scanning supports reservation guest check-in, event ticket redemption,
+and pickup or delivery recipient verification. The server checks each proof
+against the active business and branch. The scanner provides a manual-entry
+fallback when the camera is unavailable.
+
+Merchant order cancellation records a reason. Eligible paid reservations can
+be cancelled by an owner or manager with a full simulated refund. Financial
+details come from server-provided payment, commission, refund, and settlement
+records where available. Event ticket purchases create an in-app notification.
 
 ## Code boundaries
 
@@ -222,29 +239,24 @@ Generate visual review PNGs separately with
 [Execution guide](../../docs/engineering/DEVELOPER_3A_M1_BUSINESS_GUIDE.md) ·
 [Original screenshot index](../../docs/design/business-m1/README.md)
 
-## Current integration status — 7 December 2026
+## Release verification
 
-- Backend PR [#53](https://github.com/fajify1-ai/Fajify/pull/53) and follow-up
-  PR [#54](https://github.com/fajify1-ai/Fajify/pull/54) are merged. Current
-  `main` baseline: `b7135231c9b6cb484e829a1029b0346616c854c8`.
-- The Business Mobile integration is on
-  `feat/business-mobile-clean-integration`; draft technical-review PR
-  [#55](https://github.com/fajify1-ai/Fajify/pull/55) is open. It includes the
-  shared Better Auth response handling and the current `/api/v1/auth/me`
-  membership/KYC contract from `main`.
-- Verified on the integrated branch with Flutter 3.47.7 / Dart 3.13.5:
-  `flutter pub get`, `flutter analyze --no-pub` (zero issues), and
-  `flutter test --no-pub --reporter expanded
-  --dart-define=USE_MOCK_SERVICES=true` (70 tests passed).
-- Draft PR #55 GitHub CI `node` job passed on the current PR head.
-- Backend disposable database regression previously passed 25/25. No database
-  migrations are introduced by the Business Mobile PR.
-- Private HTTPS integration and physical Android/iOS acceptance remain
-  outstanding. Automated checks are not device acceptance. The original
-  blocked merchant account remains unconfirmed.
-- Remaining work: technical review of PR #55, then perform authorized device
-  acceptance against an approved test environment. No private environment or
-  production deployment is claimed.
+The Business Android direct-install test build uses
+`config/production.json` and the API at `https://api.fajify.com/api/v1`.
+Use the dedicated test signing key for direct-install tests and keep the
+keystore and signing properties outside Git.
+
+Authenticated checkout, fulfilment, cancellation, and refunds were verified
+with simulated payments in an isolated staging replica for pickup, merchant
+delivery, reservations, packages, and event tickets. A separate replica
+check verified that ticket payment creates one unread merchant inbox item
+and that retrying checkout does not duplicate it.
+
+The public API deployment passed readiness and authentication-gate checks.
+Physical-device camera, slow-network, and background push checks are pending.
+The inbox works independently. Background delivery requires an enabled
+Business Firebase configuration on the server and Android notification
+permission on the phone.
 
 ### Resume from a fresh clone
 
@@ -252,7 +264,7 @@ Generate visual review PNGs separately with
 git clone https://github.com/fajify1-ai/Fajify.git
 cd Fajify
 git fetch origin
-git switch --track origin/feat/business-mobile-clean-integration
+git switch --track origin/fix/business-flutter-workspace
 cd apps/business_mobile
 flutter pub get
 flutter analyze --no-pub

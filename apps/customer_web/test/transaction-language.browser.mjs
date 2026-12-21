@@ -5,7 +5,7 @@ import {chromium} from 'playwright';
 const origin=process.env.FAJI_WEB_TEST_ORIGIN??'http://127.0.0.1:49167';
 assert.ok(['127.0.0.1','localhost'].includes(new URL(origin).hostname),'Use an isolated local web server.');
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'/usr/bin/chromium',args:['--no-sandbox']});
-const branch='Eko Fixture Kitchen', item='Peppered Yam', orderId='fixture-order', paymentId='fixture-payment';
+const branch='Eko Fixture Kitchen', item='Peppered Yam', orderId='fixture-order', paymentId='3a4ff020-f0d8-45ba-beae-1c30fdd4345c';
 const order={id:orderId,totalMinor:'250000',currency:'NGN',status:'placed',createdAt:'2026-12-20T21:00:00Z',cancellationPenaltyMinor:null};
 const receiptText='FAJIFY PAYMENT RECEIPT\nSimulated at: 2026-12-20T21:00:00Z';
 const receipt={id:paymentId,verified_at:'2026-12-20T21:00:00Z',amount_minor:'250000',currency:'NGN',filename:'fixture-payment.txt',content:receiptText};
@@ -62,13 +62,15 @@ try{
  await page.getByRole('link',{name:'Voir le reçu de paiement',exact:true}).click();
  await heading('Reçu de paiement').waitFor();
  await exact(paymentId).waitFor();
+ await page.locator('.customer-receipt-scan figcaption').getByText('Scannez pour ouvrir le reçu',{exact:true}).waitFor();
+ await exact('Connectez-vous avec le compte qui a effectué ce paiement.').waitFor();
  const downloading=page.waitForEvent('download');
  await btn('Télécharger le reçu de paiement').click();
  const download=await downloading;
- assert.equal(download.suggestedFilename(),receipt.filename);
- let downloaded='';
- for await(const chunk of await download.createReadStream())downloaded+=chunk.toString();
- assert.equal(downloaded,receiptText);
+ assert.equal(download.suggestedFilename(),`fajify-receipt-${paymentId}.pdf`);
+ const chunks=[];
+ for await(const chunk of await download.createReadStream())chunks.push(chunk);
+ assert.equal(Buffer.concat(chunks).subarray(0,5).toString(),'%PDF-');
  await page.goto(origin+'/customer#notifications');
  await exact('Merchant-authored event invite').waitFor();
  await btn('Marquer comme lu').click();
@@ -98,5 +100,5 @@ try{
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), 'Horizontal overflow at '+width);
  }
  assert.deepEqual(errors,[]);
- console.log('PASS: six locale headings; French cart to simulated payment, history, unmodified receipt download, notification read, reservation count labels, and responsive saved places.');
+ console.log('PASS: six locale headings; French cart to simulated payment, history, branded PDF receipt download, notification read, reservation count labels, and responsive saved places.');
 }finally{await browser.close();}

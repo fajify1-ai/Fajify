@@ -1,3 +1,6 @@
+import 'package_public_options.dart';
+import 'catalogue_media.dart';
+import '../shared/business_language.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -27,6 +30,7 @@ bool isSupportedMenuImage(String name, Uint8List bytes) {
   return (isJpeg && hasJpegSignature) ||
       (extension == 'png' && hasPngSignature);
 }
+
 
 class MenuThumbnail extends StatelessWidget {
   const MenuThumbnail({super.key, required this.item});
@@ -85,11 +89,12 @@ class MenuPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.businessTokens;
     return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       key: const PageStorageKey('Menu'),
       padding: EdgeInsets.fromLTRB(
-        tokens.pageHorizontalPadding,
+        MediaQuery.sizeOf(context).width < 360 ? 14 : 20,
         tokens.pageTopPadding,
-        tokens.pageHorizontalPadding,
+        MediaQuery.sizeOf(context).width < 360 ? 14 : 20,
         tokens.pageBottomPadding,
       ),
       child: Align(
@@ -102,13 +107,13 @@ class MenuPage extends StatelessWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  'Menu',
+                  context.businessText('Menu'),
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
-                'Manage availability and pricing',
+                context.businessText('Manage menu items and pricing'),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 18),
@@ -118,7 +123,8 @@ class MenuPage extends StatelessWidget {
                     child: Semantics(
                       header: true,
                       child: Text(
-                        '${controller.data.menu.length} Menu',
+                          context.businessText('{count} Menu items').replaceAll(
+                            '{count}', '${controller.data.menu.length}'),
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
@@ -138,9 +144,9 @@ class MenuPage extends StatelessWidget {
                           shape: const StadiumBorder(),
                         ),
                         icon: const Icon(Icons.add, size: 17),
-                        label: const Text(
-                          'Add Menu',
-                          style: TextStyle(
+                          label: Text(
+                            context.businessText('Add Menu Item'),
+                            style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                           ),
@@ -152,7 +158,9 @@ class MenuPage extends StatelessWidget {
               const SizedBox(height: 10),
               if (controller.data.menu.isEmpty)
                 emptyState(
-                  'No menu items yet. Add a sample item to preview your catalogue.',
+                  controller.isSample
+                    ? 'No menu items yet. Add a sample item to preview your catalogue.'
+                    : 'No menu items yet.',
                 ),
               ...controller.data.menu.map(
                 (item) => Padding(
@@ -172,6 +180,7 @@ void _showAddMenuSheet(BuildContext context, BusinessController controller) {
   showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
+    enableDrag: false,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (_) => _AddMenuSheet(controller: controller),
@@ -186,14 +195,14 @@ class _MenuCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: surface,
+    color: context.businessTokens.surface,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-      side: BorderSide(color: Colors.white.withValues(alpha: .07)),
+      borderRadius: BorderRadius.circular(18),
+      side: BorderSide(color: context.businessTokens.border),
     ),
     clipBehavior: Clip.antiAlias,
     child: Padding(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(12),
       child: Row(
         children: [
           MenuThumbnail(item: item),
@@ -211,10 +220,10 @@ class _MenuCard extends StatelessWidget {
                       item.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -222,7 +231,7 @@ class _MenuCard extends StatelessWidget {
                       item.category,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: muted, fontSize: 11),
+                      style: TextStyle(color: context.businessTokens.mutedText, fontSize: 11),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -264,7 +273,7 @@ class _MenuCard extends StatelessWidget {
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       activeTrackColor: brand,
                       activeThumbColor: Colors.white,
-                      inactiveTrackColor: const Color(0xFF383838),
+                      inactiveTrackColor: context.businessTokens.statTileSurface,
                       inactiveThumbColor: Colors.white,
                       trackOutlineColor: WidgetStateProperty.all(
                         Colors.transparent,
@@ -303,6 +312,17 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
   late final List<String> _categories;
   String? _selectedCategory;
   Uint8List? _imageBytes;
+  String? _submissionKey;
+  (String, String, int, Uint8List?)? _previous;
+
+  String _photoRequest(String category) {
+    final draft = (_name.text.trim(), category, parsePrice(_price.text)!, _imageBytes);
+    if (_previous != draft) {
+      _previous = draft;
+      _submissionKey = merchantRequestKey();
+    }
+    return _submissionKey!;
+  }
   String? _imageName;
   bool _saving = false;
 
@@ -345,6 +365,14 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _close() async {
+    if (_saving) return;
+    final dirty = _name.text.isNotEmpty || _price.text.isNotEmpty ||
+        _selectedCategory != null || _imageBytes != null;
+    if (dirty && !await confirmDiscard(context)) return;
+    if (mounted) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
@@ -352,18 +380,24 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
         (media.size.height - media.viewInsets.bottom - media.padding.top - 8)
             .clamp(0.0, media.size.height * .92)
             .toDouble();
-    return AnimatedPadding(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _close();
+      },
+      child: AnimatedPadding(
       duration: const Duration(milliseconds: 180),
       padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxHeight),
         child: Material(
-          color: const Color(0xFF1B1B1B),
+          color: context.businessTokens.surface,
           clipBehavior: Clip.antiAlias,
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
           child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: EdgeInsets.fromLTRB(
               20,
               10,
@@ -377,17 +411,17 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
                 _sheetHeader(context),
                 const SizedBox(height: 4),
                 Text(
-                  'Add Menu',
+                  context.businessText('Add Menu Item'),
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: Colors.white,
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 if (_isDemo) ...[
                   const SizedBox(height: 3),
-                  const Text(
+                  Text(
                     'Demo only · changes stay on this device',
-                    style: TextStyle(color: muted, fontSize: 11),
+                    style: TextStyle(color: context.businessTokens.mutedText, fontSize: 11),
                   ),
                 ],
                 const SizedBox(height: 16),
@@ -403,16 +437,17 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
                       _fieldLabel('NAME'),
                       const SizedBox(height: 7),
                       TextFormField(
-                        controller: _name,
+                          controller: _name,
+                          textInputAction: TextInputAction.next,
                         maxLength: 80,
                         decoration: _inputDecoration(
                           hint: 'e.g. Grilled Snapper',
                         ).copyWith(counterText: ''),
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                         textCapitalization: TextCapitalization.words,
                         validator: (value) =>
                             value == null || value.trim().isEmpty
-                            ? 'Enter an item name'
+                            ? context.businessText('Enter an item name')
                             : null,
                       ),
                       const SizedBox(height: 14),
@@ -439,26 +474,26 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
                       DropdownButtonFormField<String>(
                         initialValue: _selectedCategory,
                         isExpanded: true,
-                        dropdownColor: const Color(0xFF292929),
-                        icon: const Icon(
+                        dropdownColor: context.businessTokens.surface,
+                          icon: Icon(
                           Icons.keyboard_arrow_down,
-                          color: muted,
+                          color: context.businessTokens.mutedText,
                           size: 20,
                         ),
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
                           fontSize: 14,
                         ),
                         decoration: _inputDecoration(),
-                        hint: const Text(
-                          'Select a category',
-                          style: TextStyle(color: muted, fontSize: 14),
+                          hint: Text(
+                            context.businessText('Select a category'),
+                          style: TextStyle(color: context.businessTokens.mutedText, fontSize: 14),
                         ),
                         items: _categories
                             .map(
                               (category) => DropdownMenuItem(
                                 value: category,
-                                child: Text(category),
+                                child: Text(_isDemo ? category : context.businessText(category)),
                               ),
                             )
                             .toList(),
@@ -466,7 +501,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
                           _selectedCategory = value;
                         }),
                         validator: (value) =>
-                            value == null ? 'Select a category' : null,
+                              value == null ? context.businessText('Select a category') : null,
                       ),
                       const SizedBox(height: 14),
                       _fieldLabel('PRICE'),
@@ -479,14 +514,14 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                         ],
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
                         decoration: _inputDecoration(hint: '0').copyWith(
-                          prefixIcon: const Padding(
-                            padding: EdgeInsets.only(left: 14, right: 8),
+                          prefixIcon: Padding(
+                            padding: const EdgeInsets.only(left: 14, right: 8),
                             child: Text(
                               '₦',
                               style: TextStyle(
-                                color: Colors.white,
+                                color: Theme.of(context).colorScheme.onSurface,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -498,13 +533,13 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
                           ),
                         ),
                         validator: (value) => parsePrice(value ?? '') == null
-                            ? 'Enter a positive price with up to two decimals'
+                            ? context.businessText('Enter a positive price with up to two decimals')
                             : null,
                       ),
                       const SizedBox(height: 5),
-                      const Text(
-                        'Enter the customer-facing price in Nigerian Naira.',
-                        style: TextStyle(color: muted, fontSize: 11),
+                        Text(
+                          context.businessText('Enter the customer-facing price in Nigerian Naira.'),
+                        style: TextStyle(color: context.businessTokens.mutedText, fontSize: 11),
                       ),
                       const SizedBox(height: 20),
                       SizedBox(
@@ -513,16 +548,16 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
                           onPressed: _canSave ? _save : null,
                           style: FilledButton.styleFrom(
                             backgroundColor: brand,
-                            disabledBackgroundColor: const Color(0xFF512321),
+                            disabledBackgroundColor: brand.withValues(alpha: .12),
                             foregroundColor: Colors.white,
-                            disabledForegroundColor: const Color(0xFF9A7775),
+                            disabledForegroundColor: context.businessTokens.mutedText,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
                           ),
-                          child: const Text(
-                            'Save Item',
-                            style: TextStyle(
+                            child: Text(
+                              context.businessText('Save Item'),
+                              style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 15,
                             ),
@@ -537,6 +572,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
           ),
         ),
       ),
+      ),
     );
   }
 
@@ -550,7 +586,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
           width: 36,
           height: 4,
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: .3),
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .3),
             borderRadius: BorderRadius.circular(4),
           ),
         ),
@@ -559,8 +595,8 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
           right: -12,
           child: IconButton(
             tooltip: 'Close',
-            onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.close, color: muted, size: 20),
+          onPressed: _saving ? null : _close,
+          icon: Icon(Icons.close, color: context.businessTokens.mutedText, size: 20),
             constraints: const BoxConstraints.tightFor(width: 42, height: 42),
             padding: EdgeInsets.zero,
           ),
@@ -570,9 +606,9 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
   );
 
   Widget _fieldLabel(String text) => Text(
-    text,
-    style: const TextStyle(
-      color: Colors.white,
+    context.businessText(text),
+    style: TextStyle(
+      color: Theme.of(context).colorScheme.onSurface,
       fontSize: 11,
       fontWeight: FontWeight.w700,
       letterSpacing: .7,
@@ -581,9 +617,9 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
 
   InputDecoration _inputDecoration({String? hint}) => InputDecoration(
     hintText: hint,
-    hintStyle: const TextStyle(color: muted, fontSize: 14),
+    hintStyle: TextStyle(color: context.businessTokens.mutedText, fontSize: 14),
     filled: true,
-    fillColor: const Color(0xFF242424),
+    fillColor: context.businessTokens.statTileSurface,
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
@@ -610,10 +646,10 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
   Widget _photoUploadArea() {
     final hasPhoto = _imageBytes != null;
     return GestureDetector(
-      onTap: _isDemo ? _pickPhoto : null,
+      onTap: _saving ? null : _pickPhoto,
       child: CustomPaint(
         foregroundPainter: _DashedRoundedBorderPainter(
-          color: Colors.white.withValues(alpha: .18),
+          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .18),
         ),
         child: SizedBox(
           height: 132,
@@ -659,7 +695,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
   }
 
   Widget _photoPlaceholder() => Container(
-    color: const Color(0xFF202020),
+    color: context.businessTokens.statTileSurface,
     alignment: Alignment.center,
     child: Column(
       mainAxisSize: MainAxisSize.min,
@@ -668,7 +704,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
         const SizedBox(height: 5),
         Text(
           _imageName ??
-              (_isDemo ? 'Tap to upload photo' : 'Photo upload unavailable'),
+                        context.businessText('Tap to upload photo'),
           style: const TextStyle(
             color: brand,
             fontSize: 13,
@@ -679,8 +715,8 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
         Text(
           _isDemo
               ? 'JPG, PNG — max 5MB'
-              : 'Production photo upload is not supported.',
-          style: const TextStyle(color: muted, fontSize: 10),
+              : 'JPG',
+          style: TextStyle(color: context.businessTokens.mutedText, fontSize: 10),
         ),
       ],
     ),
@@ -688,7 +724,12 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
 
   Future<void> _pickPhoto() async {
     try {
-      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: _isDemo ? null : 320,
+        maxHeight: _isDemo ? null : 320,
+        imageQuality: _isDemo ? null : 68,
+      );
       if (file == null || !mounted) return;
       final bytes = await file.readAsBytes();
       if (!mounted) return;
@@ -696,7 +737,11 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
         _showMessage('Choose an image smaller than 5MB.');
         return;
       }
-      if (!isSupportedMenuImage(file.name, bytes)) {
+      if (!_isDemo && (!isSupportedMenuImage('photo.jpg', bytes) || bytes.length > 41982)) {
+        _showMessage('Choose a smaller JPG photo.');
+        return;
+      }
+      if (_isDemo && !isSupportedMenuImage(file.name, bytes)) {
         _showMessage('Choose a valid JPG or PNG image.');
         return;
       }
@@ -730,6 +775,7 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
       return;
     }
     if (_saving || widget.controller.busy) return;
+    FocusScope.of(context).unfocus();
     setState(() => _saving = true);
     final category = _selectedCategory!;
     final item = MenuItem(
@@ -738,7 +784,8 @@ class _AddMenuSheetState extends State<_AddMenuSheet> {
       category,
       parsePrice(_price.text)!,
       available: true,
-      imageBytes: _isDemo ? _imageBytes : null,
+      imageBytes: _imageBytes,
+      photoRequest: !_isDemo && _imageBytes != null ? _photoRequest(category) : null,
       kind: _isDemo ? 'product' : category,
       currency: 'NGN',
       active: true,
@@ -781,20 +828,20 @@ class _CreateCategoryDialogState extends State<_CreateCategoryDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    backgroundColor: const Color(0xFF242424),
+    backgroundColor: context.businessTokens.surface,
     title: const Text('Create category'),
     content: TextField(
       key: const ValueKey('new-menu-category'),
       controller: _name,
       autofocus: true,
       textCapitalization: TextCapitalization.words,
-      style: const TextStyle(color: Colors.white),
+      style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
       decoration: InputDecoration(
         hintText: 'Category name',
-        hintStyle: const TextStyle(color: muted),
+        hintStyle: TextStyle(color: context.businessTokens.mutedText),
         errorText: _error,
         filled: true,
-        fillColor: const Color(0xFF202020),
+        fillColor: context.businessTokens.statTileSurface,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,
@@ -863,9 +910,10 @@ class _DashedRoundedBorderPainter extends CustomPainter {
 }
 
 class MenuFormPage extends StatefulWidget {
-  const MenuFormPage({super.key, required this.controller, this.id});
+  const MenuFormPage({super.key, required this.controller, this.id, this.initialKind});
   final BusinessController controller;
   final String? id;
+  final String? initialKind;
   @override
   State<MenuFormPage> createState() => _MenuFormPageState();
 }
@@ -878,23 +926,64 @@ class _MenuFormPageState extends State<MenuFormPage> {
   String kind = 'product';
   bool available = true;
   MenuItem? original;
+  Uint8List? editedPhoto;
+  bool photoChanged = false;
+  bool picking = false;
+  final requestKey = merchantRequestKey();
+
+  Future<void> selectPhoto() async {
+    if (picking) return;
+    setState(() => picking = true);
+    try {
+      final file = await ImagePicker().pickImage(source: ImageSource.gallery,
+        maxWidth: 320, maxHeight: 320, imageQuality: 68);
+      if (file == null || !mounted) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > 41982 || !isSupportedMenuImage('photo.jpg', bytes)) {
+        throw const FormatException();
+      }
+      editedPhoto = bytes;
+      photoChanged = true;
+    } on Exception {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Choose a smaller JPEG photo.')));
+      }
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
+  }
+  late final (String, String, String, String, bool) initial;
+  bool saved = false;
+  bool hasDraft() => mounted && !saved && (photoChanged ||
+      initial != (name.text, price.text, category, kind, available));
+
   @override
   void initState() {
     super.initState();
     available = widget.controller.canTransact;
+    final draftKind = widget.initialKind;
+    if (widget.id == null && draftKind != null &&
+        const {'product', 'service', 'event', 'package'}.contains(draftKind)) {
+      kind = draftKind;
+    }
     final matches = widget.controller.data.menu.where((m) => m.id == widget.id);
     if (matches.isNotEmpty) {
       original = matches.first;
+      editedPhoto = original!.imageBytes;
       name.text = original!.name;
       price.text = (original!.amount / 100).toStringAsFixed(2);
       category = original!.category;
       kind = original!.kind;
       available = original!.available;
     }
+    initial = (name.text, price.text, category, kind, available);
+    widget.controller.draftChecks.add(hasDraft);
   }
 
   @override
   void dispose() {
+    widget.controller.draftChecks.remove(hasDraft);
     name.dispose();
     price.dispose();
     super.dispose();
@@ -905,7 +994,7 @@ class _MenuFormPageState extends State<MenuFormPage> {
     if (widget.id != null && original == null) {
       return PageBody(
         title: 'Menu item not found',
-        subtitle: 'This sample item is unavailable.',
+        subtitle: widget.controller.isSample ? 'This sample item is unavailable.' : '',
         children: [
           TextButton(
             onPressed: () => context.go('/menu'),
@@ -918,53 +1007,72 @@ class _MenuFormPageState extends State<MenuFormPage> {
       title: widget.id == null
           ? (widget.controller.isSample
                 ? 'Add sample item'
-                : 'Add catalogue item')
+                : 'Add Menu Item')
           : (widget.controller.isSample
                 ? 'Edit sample item'
-                : 'Edit catalogue item'),
+                : 'Edit Menu Item'),
       subtitle: widget.controller.isSample
           ? 'Local demo preview · changes reset when you log out'
-          : 'Branch catalogue · server validation is authoritative',
+          : widget.controller.businessName,
       children: [
         Form(
           key: form,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (!widget.controller.isSample && widget.controller.canManageBusiness) ...[
+                if (editedPhoto != null)
+                  ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(
+                    editedPhoto!, height: 155, fit: BoxFit.cover,
+                    errorBuilder: (_, error, stack) => const Icon(Icons.broken_image_outlined))),
+                Wrap(children: [
+                  TextButton.icon(
+                    onPressed: picking || widget.controller.busy ? null : selectPhoto,
+                    icon: const Icon(Icons.photo_outlined),
+                    label: Text(context.businessText(editedPhoto == null ? 'Add photo' : 'Replace photo'))),
+                  if (editedPhoto != null)
+                    TextButton(onPressed: picking || widget.controller.busy ? null : () => setState(() {
+                      editedPhoto = null;
+                      photoChanged = true;
+                    }), child: Text(context.businessText('Remove photo'))),
+                ]),
+              ],
               TextFormField(
                 controller: name,
                 maxLength: 80,
-                decoration: const InputDecoration(labelText: 'Item name'),
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(labelText: context.businessText('Name')),
                 validator: (v) =>
-                    v == null || v.trim().isEmpty ? 'Enter an item name' : null,
+                    v == null || v.trim().isEmpty ? context.businessText('Enter an item name') : null,
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: price,
                 decoration: InputDecoration(
-                  labelText: 'Price in ${original?.currency ?? 'NGN'}',
+                  labelText: context.businessText('Price ({currency})').replaceAll('{currency}', original?.currency ?? 'NGN'),
                   hintText: '7000.00',
                 ),
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
                 validator: (v) => parsePrice(v ?? '') == null
-                    ? 'Enter a positive price with up to two decimals'
+                    ? context.businessText('Enter a positive price with up to two decimals')
                     : null,
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 initialValue: widget.controller.isSample ? category : kind,
+                isExpanded: true,
                 decoration: InputDecoration(
                   labelText: widget.controller.isSample
                       ? 'Category'
-                      : 'Catalogue type',
+                      : context.businessText('Type'),
                 ),
                 items:
                     (widget.controller.isSample
                             ? ['Mains', 'Starters', 'Drinks', 'Desserts']
                             : ['product', 'service', 'package', 'event'])
-                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                    .map((s) => DropdownMenuItem(value: s, child: Text(widget.controller.isSample ? s : context.businessText(s))))
                         .toList(),
                 onChanged: widget.id != null && !widget.controller.isSample
                     ? null
@@ -977,7 +1085,7 @@ class _MenuFormPageState extends State<MenuFormPage> {
                       }),
               ),
               SwitchListTile(
-                title: const Text('Available'),
+                title: Text(context.businessText('Available to customers')),
                 value: available,
                 subtitle: widget.controller.canTransact
                     ? null
@@ -991,8 +1099,9 @@ class _MenuFormPageState extends State<MenuFormPage> {
                 onPressed: widget.controller.busy
                     ? null
                     : () async {
-                        if (!form.currentState!.validate()) return;
-                        final c = widget.controller;
+                        if (picking || !form.currentState!.validate()) return;
+                      FocusScope.of(context).unfocus();
+                      final c = widget.controller;
                         final item = MenuItem(
                           widget.id ?? c.nextMenuId(),
                           name.text.trim(),
@@ -1000,7 +1109,9 @@ class _MenuFormPageState extends State<MenuFormPage> {
                           parsePrice(price.text)!,
                           available: available,
                           imageAsset: original?.imageAsset,
-                          imageBytes: original?.imageBytes,
+                          imageBytes: editedPhoto,
+                    description: original?.description,
+                    photoRequest: photoChanged ? requestKey : null,
                           kind: widget.controller.isSample ? 'product' : kind,
                           currency: original?.currency ?? 'NGN',
                           active: original?.active ?? true,
@@ -1008,25 +1119,28 @@ class _MenuFormPageState extends State<MenuFormPage> {
                         final ok = await c.saveMenu(item);
                         if (context.mounted) {
                           feedback(context, ok);
-                          if (ok) context.go('/menu');
+                        if (ok) {
+                          saved = true;
+                          context.go('/menu');
+                        }
                         }
                       },
                 child: Text(
-                  widget.controller.busy
+                  context.businessText(widget.controller.busy
                       ? 'Saving…'
                       : widget.controller.isSample
                       ? 'Save sample item'
-                      : 'Save catalogue item',
+                      : 'Save Item'),
                 ),
               ),
               TextButton(
                 onPressed: () => context.go('/menu'),
-                child: const Text('Cancel'),
+                child: Text(context.businessText('Cancel')),
               ),
             ],
           ),
         ),
-        if (!widget.controller.isSample &&
+        if (!widget.controller.isSample && widget.controller.canManageBusiness &&
             original != null &&
             (original!.kind == 'event' || original!.kind == 'package'))
           Panel(
@@ -1059,11 +1173,49 @@ class _MenuFormPageState extends State<MenuFormPage> {
                         : 'Configure components',
                   ),
                 ),
+                if (original!.kind == 'event' && widget.controller.canTransact)
+                  OutlinedButton.icon(
+                    onPressed: widget.controller.busy ? null : _configureTicketCapacity,
+                    icon: const Icon(Icons.confirmation_number_outlined),
+                    label: const Text('Set ticket capacity'),
+                  ),
               ],
             ),
           ),
+        if (!widget.controller.isSample && widget.controller.canManageBusiness &&
+            widget.controller.selectedBranchId != null && original?.kind == 'package')
+          PackagePublicOptions(itemId: original!.id, controller: widget.controller),
+        if (!widget.controller.isSample && widget.controller.canManageBusiness &&
+            widget.controller.selectedBranchId != null && original != null)
+          ExpansionTile(
+            title: const Text('Edit catalogue media'),
+            children: [CatalogueMedia(controller: widget.controller, itemId: original!.id)],
+          ),
       ],
     );
+  }
+
+  Future<void> _configureTicketCapacity() async {
+    final controller = widget.controller;
+    final scope = (controller.businessId, controller.selectedBranchId);
+    final item = original!.id;
+    final capacity = await showDialog<int>(
+      context: context,
+      builder: (_) => const _TicketCapacityDialog(),
+    );
+    if (capacity == null || !mounted ||
+        scope != (controller.businessId, controller.selectedBranchId)) {
+      return;
+    }
+    final saved = await controller.setTicketCapacity(item, capacity);
+    if (!mounted) return;
+    if (saved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ticket capacity saved.')),
+      );
+    } else {
+      _showFormError(controller.error ?? 'Could not save ticket capacity.');
+    }
   }
 
   Future<void> _configureEvent() async {
@@ -1402,3 +1554,39 @@ class _PackageLineInput {
 String _eventDateLabel(DateTime value) =>
     '${value.year}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')} '
     '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+
+class _TicketCapacityDialog extends StatelessWidget {
+  const _TicketCapacityDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    final form = GlobalKey<FormState>();
+    int? capacity;
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('Ticket inventory'),
+      content: Form(key: form, child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('Capacity cannot be lower than the tickets already held or issued.'),
+          TextFormField(
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Ticket capacity'),
+            validator: (value) {
+              final n = int.tryParse(value ?? '');
+              if (n == null || n < 1 || n > 1000000) return 'Enter 1–1,000,000';
+              capacity = n;
+              return null;
+            },
+          ),
+        ],
+      )),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: () {
+          if (form.currentState!.validate()) Navigator.pop(context, capacity);
+        }, child: const Text('Save capacity')),
+      ],
+    );
+  }
+}

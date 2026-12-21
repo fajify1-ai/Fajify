@@ -44,11 +44,12 @@ html[data-dark=true] .customer-shell {
 }
 .customer-discover .customer-category-row {
   margin-block:12px 22px;
-  flex-wrap:wrap;
+  flex-wrap:nowrap;
   gap:6px 8px;
-  overflow:visible;
+  min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scroll-padding-inline:var(--customer-gutter);
+  padding-block:4px;
 }
-.customer-discover .customer-category-row button {min-height:44px}
+.customer-discover .customer-category-row button {min-height:44px;flex:none;white-space:nowrap}
 .customer-discover .customer-discover-heading {margin-bottom:12px}
 .customer-discover .customer-discover-toolbar {
   display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 12px;padding-bottom:14px;
@@ -168,15 +169,10 @@ html[data-dark=true] .customer-shell {
 }
 @media(max-width:767px) {
   .customer-discover .customer-category-row {margin-block:6px 18px}
-  .customer-discover .customer-category-row button {min-width:44px;padding-inline:8px;font-size:12px}
+  .customer-discover .customer-category-row button {min-width:44px;padding-inline:12px;font-size:12px}
   .customer-discover .customer-venue-grid {padding-bottom:16px}
   .customer-shell .customer-live-nav {width:calc(100% - 30px)!important}
   .customer-shell .customer-history .customer-history-tabs button {padding-inline:6px!important}
-}
-
-@media(max-width:350px) {
-  .customer-discover .customer-category-row {column-gap:4px}
-  .customer-discover .customer-category-row button {padding-inline:6px;font-size:11px}
 }
 
 .customer-place :is(.customer-place-hero,.customer-place-avatar,.customer-offering-row) .customer-cover {
@@ -213,22 +209,52 @@ html[data-dark=true] .customer-shell {
   .customer-place .customer-offering-row>div:first-child {width:64px;height:64px}
 }
 
-.customer-discover .customer-planning {margin-inline-start:auto;min-width:0;max-width:100%}
+.customer-shell .customer-discover {padding-bottom:calc(max(16px,env(safe-area-inset-bottom)) + 154px)}
+.customer-discover .customer-planning {
+  --planning-bottom:calc(max(16px,env(safe-area-inset-bottom)) + 80px);
+  position:fixed;inset-inline-end:max(16px,env(safe-area-inset-right));bottom:var(--planning-bottom);
+  z-index:90;isolation:isolate;
+}
+.customer-discover .customer-planning[open]::before {
+  content:"";position:fixed;inset:0;z-index:-1;background:rgb(18 11 18 / 29%);pointer-events:none;
+}
 .customer-discover .customer-planning summary {
-  display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:6px 12px;
-  color:var(--customer-link);background:var(--customer-tint);cursor:pointer;list-style:none;
-  border:1px solid var(--customer-edge);border-radius:12px;font-size:13px;font-weight:700;
+  display:grid;place-items:center;width:56px;height:56px;
+  color:var(--customer-link);background:var(--customer-surface);cursor:pointer;list-style:none;
+  border:1px solid var(--customer-edge);border-radius:50%;box-shadow:var(--customer-shadow-hover);
+  font-size:30px;font-weight:550;line-height:1;
 }
 .customer-discover .customer-planning summary::-webkit-details-marker {display:none}
-.customer-discover .customer-planning summary:focus-visible {outline:2px solid var(--customer-focus);outline-offset:2px}
+.customer-discover .customer-planning summary span {transition:transform 180ms ease}
+.customer-discover .customer-planning[open] summary span {transform:rotate(45deg)}
+.customer-discover .customer-planning summary:focus-visible {outline:2px solid var(--customer-focus);outline-offset:3px}
 .customer-discover .customer-planning-actions {
-  display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;padding:4px;
-  border:1px solid var(--customer-edge);border-radius:12px;background:var(--customer-surface);
+  position:absolute;inset-inline-end:0;bottom:calc(100% + 12px);
+  display:grid;justify-items:end;gap:9px;width:max-content;
+  max-width:calc(100vw - 36px - env(safe-area-inset-right));
+  max-height:max(0px,calc(100dvh - var(--planning-bottom) - 88px));overflow-y:auto;
+  padding:4px;margin:-4px;overscroll-behavior:contain;
 }
 .customer-discover .customer-planning-actions button {
-  min-height:44px;padding:6px 10px;color:var(--customer-link);font-size:13px;font-weight:650;border-radius:8px;
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  max-width:100%;min-height:44px;padding:8px 18px;overflow-wrap:anywhere;
+  border:1px solid var(--customer-edge);border-radius:999px;box-shadow:var(--customer-shadow);
+  background:var(--customer-surface);color:var(--customer-ink);font-size:14px;font-weight:750;
 }
-.customer-discover .customer-planning-actions button:hover {background:var(--customer-tint)}
+.customer-discover .customer-planning-actions button:first-child {
+  border-color:transparent;background:var(--customer-fill);color:white;
+}
+.customer-discover .customer-planning-actions button:hover {filter:brightness(.92)}
+@media(min-width:768px){
+  .customer-shell .customer-discover {padding-bottom:104px}
+  .customer-discover .customer-planning {
+    --planning-bottom:max(24px,env(safe-area-inset-bottom));
+    inset-inline-end:max(28px,env(safe-area-inset-right));
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .customer-discover .customer-planning summary span {transition:none}
+}
 .customer-shell :is(.customer-browse-plans,.customer-plan-flow) :is(button,input,summary):focus-visible {
   outline:2px solid var(--customer-focus);outline-offset:2px;
 }

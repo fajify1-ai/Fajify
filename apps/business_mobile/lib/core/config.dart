@@ -1,8 +1,11 @@
 class BusinessConfig {
+  static const productionOrigin = 'https://api.fajify.com';
+  static const productionApiBaseUrl = '$productionOrigin/api/v1';
+
   const BusinessConfig({
     this.environment = 'development',
     this.useMocks = true,
-    this.apiBaseUrl = 'https://api.fajify.com/api/v1',
+    this.apiBaseUrl = productionApiBaseUrl,
     this.allowedLiveAuthApiOrigin = '',
   });
 
@@ -18,7 +21,7 @@ class BusinessConfig {
         'true',
     apiBaseUrl: String.fromEnvironment(
       'API_BASE_URL',
-      defaultValue: 'https://api.fajify.com/api/v1',
+      defaultValue: productionApiBaseUrl,
     ),
     allowedLiveAuthApiOrigin: String.fromEnvironment(
       'ALLOW_LIVE_AUTH_API_ORIGIN',
@@ -27,8 +30,16 @@ class BusinessConfig {
   );
 
   String? get problem {
+    if (environment == 'production') {
+      if (useMocks ||
+          apiBaseUrl != productionApiBaseUrl ||
+          allowedLiveAuthApiOrigin != productionOrigin) {
+        return 'Use the approved Business production configuration for this build.';
+      }
+      return null;
+    }
     if (environment != 'development') {
-      return 'Only the development environment is configured for this build.';
+      return 'This build has an unsupported Business environment.';
     }
     if (useMocks) return null;
 

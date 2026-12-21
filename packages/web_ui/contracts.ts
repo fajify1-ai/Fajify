@@ -4013,6 +4013,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/onboarding/account/notifications/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WebOnboardingController_deviceConfig_v1"];
+        put: operations["WebOnboardingController_device_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/firebase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FirebaseSettingsController_read_v1"];
+        put?: never;
+        post: operations["FirebaseSettingsController_save_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/firebase/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirebaseSettingsController_test_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4059,6 +4107,7 @@ export interface components {
         ReservationTransition: {
             /** @enum {string} */
             status: "checked_in" | "completed" | "cancelled" | "missed_order";
+            fullSimulatedRefund?: boolean;
         };
         OrderLine: {
             catalogueId: string;
@@ -4073,6 +4122,8 @@ export interface components {
         OrderTransition: {
             /** @enum {string} */
             status: "accepted" | "preparing" | "ready" | "fulfilled" | "cancelled";
+            /** @enum {string} */
+            cancellationReason?: "item_unavailable" | "unable_to_fulfil" | "other";
         };
         WeeklyHour: {
             weekday: number;
@@ -4637,6 +4688,8 @@ export interface components {
             filename: string;
             contentType: string;
             content: string;
+            /** @enum {string} */
+            payment_mode?: "simulated" | "test" | "live";
         };
         WebPackageAddon: {
             catalogueId: string;
@@ -5753,6 +5806,22 @@ export interface components {
             url: string;
             /** @description Empty when the adjacent venue name is sufficient. */
             alt: string;
+        };
+        DeviceInput: {
+            /** Format: uuid */
+            installation: string;
+            enabled: boolean;
+            token?: string;
+        };
+        FirebaseTestInput: {
+            /** Format: uuid */
+            installation: string;
+        };
+        FirebaseInput: {
+            enabled: boolean;
+            revision: string;
+            service?: string;
+            android?: string;
         };
     };
     responses: never;
@@ -8442,6 +8511,12 @@ export interface operations {
     M5MerchantController_financeView_v1: {
         parameters: {
             query?: {
+                /** @description Exclusive transaction creation time */
+                before?: string;
+                /** @description Inclusive transaction creation time */
+                from?: string;
+                search?: string;
+                kind?: "payments" | "withdrawals";
                 /** @description Page size, 1–50; default 20 */
                 limit?: number;
                 /** @description Zero-based row offset */
@@ -12863,6 +12938,103 @@ export interface operations {
                 content: {
                     "image/jpeg": string;
                 };
+            };
+        };
+    };
+    WebOnboardingController_deviceConfig_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WebOnboardingController_device_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FirebaseSettingsController_read_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FirebaseSettingsController_save_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirebaseInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FirebaseSettingsController_test_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirebaseTestInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

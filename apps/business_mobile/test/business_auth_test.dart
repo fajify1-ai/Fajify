@@ -16,6 +16,28 @@ const _baseUrl = 'https://api.example.test/api/v1';
 const _sessionKey = 'faji.better_auth.https://api.example.test.session';
 
 void main() {
+  testWidgets('auth tabs and password visibility work at 320 pixels', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 600);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final client = _authClient((_) async => http.Response('{}', 500));
+    await tester.pumpWidget(MaterialApp(home: BusinessAuthScreen(
+      client: client, onAuthenticated: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome back'), findsOneWidget);
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Hide password'), findsOneWidget);
+    await tester.ensureVisible(find.text('Register'));
+    await tester.tap(find.text('Register'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create a Business account'), findsOneWidget);
+    expect(find.byKey(const ValueKey('business-auth-confirm-password')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('registration requires consent and submits Business audience', (
     tester,
   ) async {
@@ -41,6 +63,7 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('business-auth-name')),
       'Demo Business',
@@ -240,6 +263,7 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('business-auth-email')),
       'owner@example.test',

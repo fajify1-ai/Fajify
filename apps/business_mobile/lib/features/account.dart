@@ -1,4 +1,4 @@
-import 'package:faji_flutter_core/security_screen.dart';
+import 'account_workspace.dart';
 import '../core/better_auth_identity_service.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -9,63 +9,9 @@ import '../core/services.dart';
 import '../shared/business_ui.dart';
 import 'business_auth_screen.dart';
 import 'dashboard.dart';
+import 'merchant_earnings.dart';
 
-class WelcomePage extends StatelessWidget {
-  const WelcomePage({super.key, this.onExit});
-  final VoidCallback? onExit;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(28),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              children: [
-                const Icon(Icons.storefront_outlined, size: 72, color: brand),
-                const SizedBox(height: 28),
-                const Text(
-                  'Faji Business',
-                  style: TextStyle(fontSize: 40, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Plan. Book. Enjoy.',
-                  style: TextStyle(fontSize: 24),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'A calmer way to manage your venue, guests and orders.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: muted),
-                ),
-                const SizedBox(height: 50),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () => context.go('/login'),
-                    child: const Text('Continue to Faji Business'),
-                  ),
-                ),
-                if (onExit != null)
-                  TextButton(
-                    onPressed: onExit,
-                    child: const Text('Back to role selection'),
-                  ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Secure identity sign-in · sample business workflows',
-                  style: TextStyle(color: muted, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
+export 'business_welcome_page.dart' show WelcomePage;
 
 class LoginPage extends StatelessWidget {
   const LoginPage({super.key, required this.controller, this.onExit});
@@ -78,82 +24,82 @@ class LoginPage extends StatelessWidget {
       return BusinessAuthScreen(
         client: identity.client,
         onAuthenticated: controller.signIn,
+        onClose: onExit ?? () => context.go('/onboarding'),
       );
     }
     final demoMode = identity is MockIdentityService;
-    return Scaffold(
-      body: SafeArea(
-        child: PageBody(
-          title: 'Welcome to Faji Business',
-          subtitle: 'Merchant workspace',
-          children: [
-            Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.storefront_outlined, color: brand, size: 40),
-                  const SizedBox(height: 18),
-                  const Text(
-                    'Your business, in one place',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    demoMode
-                        ? 'Explore sample business workflows. No live merchant data or account access is used.'
-                        : 'Sign in or create a Faji identity with Better Auth. Only backend-confirmed merchant accounts can continue.',
-                    style: const TextStyle(color: muted),
-                  ),
-                ],
+    return BusinessAuthPanel(
+      title: 'Welcome to Fajify Business',
+      onClose: onExit ?? () => context.go('/onboarding'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.storefront_outlined, color: brand, size: 40),
+                const SizedBox(height: 18),
+                const Text(
+                  'Your business, in one place',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  demoMode
+                      ? 'Explore sample business workflows. No live merchant data or account access is used.'
+                      : 'Sign in or create a Faji identity with Better Auth. Only backend-confirmed merchant accounts can continue.',
+                    style: TextStyle(color: context.businessTokens.mutedText),
+                ),
+              ],
+            ),
+          ),
+          if (controller.error != null)
+            Text(controller.error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          if (demoMode) ...[
+            FilledButton(
+              key: const ValueKey('enter-demo'),
+              onPressed: controller.signingIn ? null : controller.enterDemo,
+              child: Text(
+                controller.signingIn
+                    ? 'Opening sample…'
+                    : 'Enter sample merchant session',
               ),
             ),
-            if (controller.error != null)
-              Text(controller.error!, style: const TextStyle(color: amber)),
-            if (demoMode) ...[
-              FilledButton(
-                key: const ValueKey('enter-demo'),
-                onPressed: controller.signingIn ? null : controller.enterDemo,
-                child: Text(
-                  controller.signingIn
-                      ? 'Opening sample…'
-                      : 'Enter sample merchant session',
-                ),
+            OutlinedButton(
+              onPressed: controller.signingIn
+                  ? null
+                  : () => controller.enterDemo(merchant: false),
+              child: const Text('Test account without merchant access'),
+            ),
+          ] else ...[
+            FilledButton(
+              onPressed: controller.signingIn ? null : controller.signIn,
+              child: Text(
+                controller.signingIn ? 'Connecting…' : 'Sign In with Faji',
               ),
-              OutlinedButton(
-                onPressed: controller.signingIn
-                    ? null
-                    : () => controller.enterDemo(merchant: false),
-                child: const Text('Test account without merchant access'),
-              ),
-            ] else ...[
-              FilledButton(
-                onPressed: controller.signingIn ? null : controller.signIn,
-                child: Text(
-                  controller.signingIn ? 'Connecting…' : 'Sign In with Faji',
-                ),
-              ),
-              OutlinedButton(
-                onPressed: controller.signingIn
-                    ? null
-                    : () => context.go('/register'),
-                child: const Text('Register Your Business'),
-              ),
-              TextButton(
-                onPressed: controller.signingIn ? null : controller.signIn,
-                child: const Text('Forgot password? Continue to Better Auth'),
-              ),
-            ],
+            ),
+            OutlinedButton(
+              onPressed: controller.signingIn
+                  ? null
+                  : () => context.go('/register'),
+              child: const Text('Register Your Business'),
+            ),
             TextButton(
-              onPressed: () => context.go('/onboarding'),
-              child: const Text('Back to introduction'),
+              onPressed: controller.signingIn ? null : controller.signIn,
+              child: const Text('Forgot password? Continue to Better Auth'),
             ),
-            if (onExit != null)
-              TextButton(
-                onPressed: onExit,
-                child: const Text('Back to role selection'),
-              ),
           ],
-        ),
+          TextButton(
+            onPressed: () => context.go('/onboarding'),
+            child: const Text('Back to introduction'),
+          ),
+          if (onExit != null)
+            TextButton(
+              onPressed: onExit,
+              child: const Text('Back to role selection'),
+            ),
+        ],
       ),
     );
   }
@@ -172,48 +118,48 @@ class IdentityHandoffPage extends StatelessWidget {
       return BusinessAuthScreen(
         client: identity.client,
         onAuthenticated: controller.signIn,
+        onClose: onExit ?? () => context.go('/onboarding'),
         initialMode: 'register',
       );
     }
     final demoMode = identity is MockIdentityService;
-    return Scaffold(
-      body: SafeArea(
-        child: PageBody(
-          title: 'Register Your Business',
-          subtitle: 'Create or reuse a Faji identity',
-          children: [
-            const Panel(
+    return BusinessAuthPanel(
+      title: 'Register Your Business',
+      onClose: onExit ?? () => context.go('/login'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Panel(
+            child: Text(
+              'Continue to Better Auth to create or sign in to a Faji identity. '
+              'Identity registration does not register, approve, or grant access '
+              'to a business. Merchant onboarding and approval are handled separately.',
+            ),
+          ),
+          if (demoMode)
+            const Text(
+              'Identity registration is unavailable in sample mode. Use a configured Better Auth build.',
+              style: TextStyle(color: muted),
+            )
+          else
+            FilledButton(
+              onPressed: controller.signingIn ? null : controller.signIn,
               child: Text(
-                'Continue to Better Auth to create or sign in to a Faji identity. '
-                'Identity registration does not register, approve, or grant access '
-                'to a business. Merchant onboarding and approval are handled separately.',
+                controller.signingIn
+                    ? 'Connecting…'
+                    : 'Continue to secure identity',
               ),
             ),
-            if (demoMode)
-              const Text(
-                'Identity registration is unavailable in sample mode. Use a configured Better Auth build.',
-                style: TextStyle(color: muted),
-              )
-            else
-              FilledButton(
-                onPressed: controller.signingIn ? null : controller.signIn,
-                child: Text(
-                  controller.signingIn
-                      ? 'Connecting…'
-                      : 'Continue to secure identity',
-                ),
-              ),
+          TextButton(
+            onPressed: () => context.go('/login'),
+            child: const Text('Back to Sign In'),
+          ),
+          if (onExit != null)
             TextButton(
-              onPressed: () => context.go('/login'),
-              child: const Text('Back to Sign In'),
+              onPressed: onExit,
+              child: const Text('Back to role selection'),
             ),
-            if (onExit != null)
-              TextButton(
-                onPressed: onExit,
-                child: const Text('Back to role selection'),
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -322,25 +268,15 @@ class EarningsPage extends StatelessWidget {
   final bool withdraw;
   @override
   Widget build(BuildContext context) => !controller.isSample
-      ? const PageBody(
-          title: 'Earnings unavailable',
-          subtitle: 'No live payout or settlement API is connected.',
-          children: [
-            Panel(
-              child: Text(
-                'The fulfilled-order total is not settlement or withdrawable revenue.',
-              ),
-            ),
-          ],
-        )
+      ? MerchantEarnings(key: ValueKey(controller.businessId), controller: controller)
       : controller.state == LoadState.empty
       ? PageBody(
-          title: 'Earnings',
+          title: 'Bank and payout',
           subtitle: 'Sample financial overview',
           children: [emptyState('No sample financial activity.')],
         )
       : PageBody(
-          title: 'Earnings',
+          title: 'Bank and payout',
           subtitle: 'Sample financial overview · NGN',
           children: [
             const Panel(
@@ -396,7 +332,9 @@ class EarningsPage extends StatelessWidget {
 }
 
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key, required this.controller});
+  const ProfilePage({super.key, required this.controller, this.section, this.onThemeChanged});
+  final String? section;
+  final ValueChanged<bool>? onThemeChanged;
   final BusinessController controller;
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -421,45 +359,8 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     final controller = widget.controller;
     if (!controller.isSample) {
-      return PageBody(
-        title: 'Profile & settings',
-        subtitle: 'Authenticated business workspace',
-        children: [
-          if (controller.identity is BetterAuthIdentityService)
-            TextButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => FajiSecurityScreen(
-                    client: (controller.identity as BetterAuthIdentityService)
-                        .client,
-                  ),
-                ),
-              ),
-              child: const Text('Account security'),
-            ),
-          Panel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(controller.businessName),
-                const SizedBox(height: 8),
-                Text(
-                  'Membership role: ${controller.membershipRole ?? 'unavailable'}',
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Profile editing is not part of the Business API contract.',
-                  style: TextStyle(color: muted),
-                ),
-              ],
-            ),
-          ),
-          TextButton(
-            onPressed: controller.logout,
-            child: const Text('Log Out'),
-          ),
-        ],
-      );
+      return AccountWorkspace(controller: controller, section: widget.section,
+        onThemeChanged: widget.onThemeChanged);
     }
     return PageBody(
       title: 'Profile & settings',
@@ -508,7 +409,7 @@ class _ProfilePageState extends State<ProfilePage> {
           onPressed: () => context.go('/business-setup'),
           child: const Text('Business setup preview'),
         ),
-        TextButton(onPressed: controller.logout, child: const Text('Log Out')),
+        Center(child: TextButton(onPressed: controller.logout, child: const Text('Log Out'))),
       ],
     );
   }
@@ -665,7 +566,7 @@ class _OrderQrScannerPageState extends State<_OrderQrScannerPage>
                 result: 'Demo recipient verified locally.',
                 customer: 'DEMO · ${order.guest}',
                 detail:
-                    '${order.title} · ${money(order.amount, currency: order.currency)}',
+                    '${order.title} · ${orderAmount(order)}',
                 time: '${order.minutesAgo}m ago',
                 successful: true,
               ),
