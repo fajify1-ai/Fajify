@@ -172,7 +172,7 @@ const { tr, locale } = useBusinessLanguage();
  if(register||startingSetup)return <div className="connected onboarding-shell" data-theme={light?'light':'dark'}><DraftOnboarding submissionError={tr(requestError)} light={light} application={correction??undefined} submitting={submitting} onComplete={apply} signInHref={startingSetup?signInHref:undefined} onBack={()=>{closeRegistration();if(startingSetup)setSetupOverview(true);}}/></div>;
  const special=['Branches','Support','Settings','My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch','QR'].includes(tab);
  const detail=!!memberships.length&&['Staff','Profile','Gallery','Location','Hours','Finance','Verification'].includes(tab);
- const titles:Partial<Record<Tab,string>>={QR:'Verify guest ticket',Staff:'Staff & permissions',Profile:'Business Profile',Gallery:'Photos & Gallery',Location:'Location & Contact',Hours:'Opening Hours',Finance:'Payouts & Bank',Verification:'Business verification'};
+ const titles:Partial<Record<Tab,string>>={QR:'Verify guest ticket',Staff:'Staff & permissions',Profile:'Business Profile',Gallery:'Photos & Gallery',Location:'Location & Contact',Hours:'Opening Hours',Finance:'Bank and payout',Verification:'Business verification'};
  const dashboard=detail||special||['Home','Reservations','Orders','Menu','Services','Notifications'].includes(tab);
  const home=dashboard||!memberships.length||tab==='Verification';
  return <div data-theme={light?'light':'dark'} className={`connected merchant-shell${home?' merchant-home':''}${dashboard&&memberships.length?' merchant-dashboard':''}`}><header className="merchant-topbar">
