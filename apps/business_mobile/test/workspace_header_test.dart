@@ -150,6 +150,60 @@ Future<GoRouter> _mount(
 }
 
 void main() {
+  for (final viewport in [
+    (width: 320.0, scale: 1.0, inline: false, dark: false),
+    (width: 412.0, scale: 1.0, inline: false, dark: true),
+    (width: 599.0, scale: 1.0, inline: false, dark: true),
+    (width: 600.0, scale: 1.0, inline: true, dark: false),
+    (width: 712.0, scale: 1.0, inline: true, dark: true),
+    (width: 712.0, scale: 1.6, inline: false, dark: true),
+    (width: 759.0, scale: 1.0, inline: true, dark: false),
+    (width: 760.0, scale: 1.0, inline: true, dark: true),
+    (width: 1024.0, scale: 1.0, inline: true, dark: false),
+    (width: 1024.0, scale: 2.0, inline: false, dark: false),
+  ]) {
+    testWidgets('scope controls have a balanced layout at '
+        '${viewport.width} dp and ${viewport.scale}x text', (tester) async {
+      final c = _HeaderController();
+      await _mount(
+        tester,
+        c,
+        size: Size(viewport.width, 900),
+        dark: viewport.dark,
+        textScale: viewport.scale,
+      );
+      final business = find.byKey(_business);
+      final branch = find.byKey(_branch);
+      final businessBox = tester.getRect(business);
+      final branchBox = tester.getRect(branch);
+      for (final box in [businessBox, branchBox]) {
+        expect(box.height, greaterThanOrEqualTo(48));
+        expect(box.left, greaterThanOrEqualTo(16));
+        expect(box.right, lessThanOrEqualTo(viewport.width - 8));
+      }
+      if (viewport.inline) {
+        expect(businessBox.top, closeTo(branchBox.top, 1));
+        expect(businessBox.width, closeTo(branchBox.width, 1));
+        expect(branchBox.left, greaterThan(businessBox.right));
+        final bell = tester.getRect(find.byTooltip('Notifications'));
+        expect(branchBox.right, lessThanOrEqualTo(bell.left));
+      } else {
+        expect(branchBox.top, greaterThanOrEqualTo(businessBox.bottom));
+        expect(branchBox.left, closeTo(16, 1));
+        expect(branchBox.right, closeTo(viewport.width - 16, 1));
+      }
+      for (final trigger in [business, branch]) {
+        final surface = tester.widget<Material>(
+          find.descendant(of: trigger, matching: find.byType(Material)),
+        );
+        expect(surface.shape, isNull, reason: 'No high-contrast border');
+        expect(surface.borderRadius, isNotNull);
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('compact phone keeps business and branch choices separate', (
     tester,
   ) async {

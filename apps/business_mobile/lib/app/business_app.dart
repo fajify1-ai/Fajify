@@ -776,6 +776,11 @@ class BusinessShell extends StatelessWidget {
           final scaleExtra = (MediaQuery.textScalerOf(context).scale(28) - 28)
               .clamp(0.0, 74.0)
               .toDouble();
+          // The header can fit both scopes before a tablet has room for a rail.
+          // Larger text gets its own branch row rather than narrower buttons.
+          final inlineScopes = showBranch &&
+              constraints.maxWidth >= 600 &&
+              scaleExtra <= 8;
           final headerHeight = 64 + scaleExtra;
           final showsPageWithoutGate = const {
             '/profile',
@@ -959,9 +964,7 @@ class BusinessShell extends StatelessWidget {
                     backgroundColor: theme.colorScheme.surface,
                     scrolledUnderElevation: 0,
                     shape: Border(
-                      bottom: BorderSide(
-                        color: theme.colorScheme.outlineVariant,
-                      ),
+                      bottom: BorderSide(color: tokens.border),
                     ),
                     title: Row(
                       children: [
@@ -980,7 +983,9 @@ class BusinessShell extends StatelessWidget {
                               ),
                             ),
                             child: Text(
-                              businessName.characters.first.toUpperCase(),
+                              businessName.isEmpty
+                                  ? '–'
+                                  : businessName.characters.first.toUpperCase(),
                               style: theme.textTheme.titleSmall?.copyWith(
                                 color: theme.colorScheme.onPrimary,
                               ),
@@ -1007,30 +1012,26 @@ class BusinessShell extends StatelessWidget {
                                 : null,
                           ),
                         ),
-                        if (wide && showBranch) ...[
-                          const SizedBox(width: 10),
+                        if (inlineScopes) ...[
+                          SizedBox(width: tokens.spacing10),
                           Expanded(child: branchTrigger()),
                         ],
                       ],
                     ),
-                    bottom: !wide && showBranch
+                    bottom: showBranch && !inlineScopes
                         ? PreferredSize(
                             preferredSize: Size.fromHeight(56 + scaleExtra),
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
+                            child: SafeArea(
+                              top: false,
+                              bottom: false,
                               child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
+                                padding: EdgeInsets.fromLTRB(
+                                  tokens.toolbarTitleSpacing,
                                   0,
-                                  16,
+                                  tokens.toolbarTitleSpacing,
                                   8,
                                 ),
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 480,
-                                  ),
-                                  child: branchTrigger(),
-                                ),
+                                child: branchTrigger(),
                               ),
                             ),
                           )
@@ -1396,18 +1397,16 @@ class _WorkspaceTrigger extends StatelessWidget {
       message: [label, title, if (detail != null) detail!].join(' · '),
       excludeFromSemantics: true,
       child: Material(
-        color: colors.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: BorderSide(color: colors.outlineVariant),
-        ),
+        color: colors.surfaceContainerHighest,
+        borderRadius: radius,
         child: InkWell(
           borderRadius: radius,
+          focusColor: colors.primary.withValues(alpha: .18),
           onTap: onPressed,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(9, 4, 7, 4),
+              padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 10, 4),
               child: Row(
                 children: [
                   if (leading != null) ...[
