@@ -5,6 +5,7 @@ import {usePages} from '@faji/web-ui/client';
 import type {Schema} from '@faji/web-ui/types';
 import {legacyDestination} from './legacy-navigation';
 import LandingScreen from '../webapp/screens/LandingScreen';
+import {discoveryVenueCover} from '../webapp/venue-cover';
 
 export default function Entry(){
  useEffect(()=>{
@@ -22,7 +23,7 @@ export default function Entry(){
   location:venue.city||venue.address||'Location not published',
   rating:String(Number(venue.rating)),
   price:'View availability',
-  image:'/reference/13f31cdb447e3f83.jpg',
+  ...discoveryVenueCover(venue),
  }));
 
  return <LandingScreen

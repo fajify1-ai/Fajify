@@ -11,6 +11,8 @@ let count = 1,
   role = 'owner';
 const names = ['Shiro Lagos', 'Shiro Market', 'Shiro Beauty'];
 const statuses = ['approved', 'approved', 'pending'];
+const brandOnly=process.env.WEB_BRAND_ONLY==='1';
+let orderStatusWrites=0;
 const memberships = () =>
   names.slice(0, count).map((name, i) => ({
     resourceId: i===1&&submissions ? onboardingId : 'biz' + i,
@@ -99,6 +101,15 @@ const api = createServer(async (req, res) => {
       review_count: 27,
       customer_rating: 4.8,
     };
+  if(brandOnly&&path.endsWith('/orders'))body=[
+    {id:'qa-pending-order',status:'placed',payment_state:'pending',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Payment pending test order',quantity:1,unit_price_minor:'750000'}]},
+    {id:'qa-paid-order',status:'placed',payment_state:'simulated_paid',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Paid test order',quantity:1,unit_price_minor:'750000'}]},
+    {id:'qa-counter-order',status:'placed',payment_state:null,total_minor:'750000',currency:'NGN',items:[{name:'Counter sale test order',quantity:1,unit_price_minor:'750000'}]},
+    {id:'qa-unpaid-ready',status:'ready',payment_state:'pending',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Unpaid ready order',quantity:1,unit_price_minor:'750000'}]},
+    {id:'qa-paid-ready',status:'ready',payment_state:'paid',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Paid ready order',quantity:1,unit_price_minor:'750000'}]},
+    {id:'qa-preparing-order',status:'accepted',payment_state:'simulated_paid',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Accepted paid order',quantity:1,unit_price_minor:'750000'}]},
+  ];
+  if(brandOnly&&req.method==='PATCH'&&/\/orders\/[^/]+\/status$/.test(path)){orderStatusWrites++;body={status:'accepted'};}
   if (path.endsWith('/finance'))
     body = {
       payableMinor: '32000000',
@@ -317,7 +328,126 @@ async function reservationPublishing() {
   console.log('PASS reservation publishing, typed catalogue creation, Lagos time and pending/approved dark mode');
 }
 try {
-  if (process.env.WEB_QA_ONLY === '1') {
+  if (brandOnly) {
+    count=2;
+    locations=2;
+    await page.emulateMedia({reducedMotion:'reduce'});
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:900});
+      await load();
+      for(const mode of ['Dark','Light']){
+        await click('My account');
+        await page.getByRole('button',{name:new RegExp(mode+' mode')}).click();
+        await click('Home');
+        const shell=page.locator('.merchant-shell');
+        await shell.locator('.overview-revenue').waitFor();
+        assert.equal(await shell.getAttribute('data-theme'),mode.toLowerCase());
+        if(mode==='Light') assert.equal(await shell.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(240, 240, 244)');
+        const chrome=await shell.locator('.merchant-nav').evaluate(el=>{const box=el.getBoundingClientRect();return {left:box.left,right:box.right,top:box.top,direction:getComputedStyle(el).flexDirection,view:innerWidth}});
+        assert.ok(chrome.left>=0&&chrome.right<=chrome.view,JSON.stringify(chrome));
+        assert.equal(chrome.direction,width>=1100?'column':'row');
+        assert.equal(await shell.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        await page.getByRole('button',{name:'Select branch',exact:true}).waitFor();
+        await page.getByRole('button',{name:'Business Management',exact:true}).waitFor();
+        if(mode==='Light'){
+          await click('Reservations');
+          const calendar=shell.locator('.reservation-calendar');
+          const selected=calendar.locator('button[aria-pressed=true]');
+          await selected.waitFor();
+          const next=calendar.locator('button[aria-pressed=false]:not(.has-bookings)').first();
+          const nextLabel=await next.getAttribute('aria-label');
+          await next.click();
+          assert.equal(await selected.getAttribute('aria-label'),nextLabel);
+          const colors={fill:'rgb(252, 232, 231)',label:'rgb(150, 33, 29)',edge:'rgb(184, 43, 37)'};
+          await page.waitForFunction(({label,fill})=>{
+            const el=document.querySelector('.reservation-calendar button[aria-pressed=true]');
+            return el?.getAttribute('aria-label')===label&&getComputedStyle(el).backgroundColor===fill;
+          },{label:nextLabel,fill:colors.fill},{timeout:4000});
+          const style=await selected.evaluate(el=>({
+            fill:getComputedStyle(el).backgroundColor,
+            label:getComputedStyle(el.querySelector('strong')).color,
+            edge:getComputedStyle(el).borderColor
+          }));
+          assert.deepEqual(style,colors);
+          const tabs=shell.getByRole('group',{name:'Reservation view'});
+          assert.equal(await tabs.getByRole('button',{name:'Calendar',pressed:true}).evaluate(el=>getComputedStyle(el).color),'rgb(189, 37, 32)');
+          await tabs.getByRole('button',{name:'All Reservations',exact:true}).click();
+          assert.equal(await tabs.getByRole('button',{name:'All Reservations',pressed:true}).isVisible(),true);
+          assert.equal(await shell.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+          await tabs.getByRole('button',{name:'Calendar',exact:true}).click();
+          await selected.waitFor();
+          if(output) await page.screenshot({path:output+'/reservations-light-'+width+'.png',fullPage:false});
+        }
+        await click('Orders');
+        const row=(name)=>page.getByRole('article').filter({has:page.getByRole('heading',{name,exact:true})});
+        const pending=row('Payment pending test order');
+        await pending.getByText('Payment pending · Wait for confirmation',{exact:true}).waitFor();
+        assert.equal(await pending.getByRole('button',{name:'Accept',exact:true}).isEnabled(),false);
+        await pending.getByRole('button',{name:'View details',exact:true}).click();
+        assert.equal(await pending.getByRole('button',{name:'Cancel order',exact:true}).isEnabled(),true);
+        assert.equal(await row('Paid test order').getByRole('button',{name:'Accept',exact:true}).isEnabled(),true);
+        assert.equal(await row('Counter sale test order').getByRole('button',{name:'Accept',exact:true}).isEnabled(),true);
+        await button('Add order manually').waitFor();
+        await button('Scan QR to Verify Order Recipient').waitFor();
+        assert.equal(await shell.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        if(output) await page.screenshot({path:output+'/brand-'+mode+'-'+width+'.png',fullPage:false});
+      }
+      console.log('PASS Business branding, navigation, and pending/payment controls at '+width+'px in both themes');
+    }
+    const paidButton=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Paid test order',exact:true})}).getByRole('button',{name:'Accept',exact:true});
+    const write=page.waitForResponse(res=>res.request().method()==='PATCH'&&res.url().includes('/orders/qa-paid-order/status'));
+    await paidButton.click();
+    assert.equal((await write).ok(),true);
+    assert.equal(orderStatusWrites,1);
+    const orderArticle=(label)=>page.getByRole('article').filter({has:page.getByRole('heading',{name:label,exact:true})});
+    const counterAdvance=page.waitForResponse(res=>res.request().method()==='PATCH'&&res.url().includes('/orders/qa-counter-order/status'));
+    await orderArticle('Counter sale test order').getByRole('button',{name:'Accept',exact:true}).click();
+    assert.equal((await counterAdvance).ok(),true);
+    assert.equal(orderStatusWrites,2);
+    console.log('PASS paid online and exempt counter orders both advanced');
+
+    const locales=[
+      {code:'pcm',width:320,theme:'Dark',account:'My account',orders:'Orders',language:'Language',accept:'Accept',start:'Start to prepare am',verify:'Confirm pickup',payment:'Payment never confirm · Wait make e confirm',more:'See details',cancel:'Cancel order',scan:'Scan QR to confirm who go collect the order',ready:'Order wey ready',close:'Close pickup check',counter:'Add order by hand'},
+      {code:'yo',width:390,theme:'Light',account:'Àkọọ́lẹ̀ mi',orders:'Àwọn Ọ́dà',language:'Èdè',accept:'Gbà',start:'Bẹ̀rẹ̀ sí í pèsè',verify:'Jẹ́rìí gbígbà',payment:'Ìsanwó ṣì ń dúró · Dúró de ìmúdájú',more:'Wo àlàyé',cancel:'Fagilé ọ̀dà',scan:'Ṣàyẹ̀wò QR láti mọ ẹni tó máa gba ọ̀dà',ready:'Ọ̀dà tó ṣetán',close:'Pa ìmúdájú gbígbà dé',counter:'Fi ọ̀dà kún un lọ́wọ́'},
+      {code:'ig',width:768,theme:'Dark',account:'Akaụntụ m',orders:'Ọdà',language:'Asụsụ',accept:'Nabata',start:'Bido nkwadebe',verify:'Kwenye na e werela ya',payment:'Ịkwụ ụgwọ ka na-echere · Chere nkwenye',more:'Lee nkọwa',cancel:'Kagbuo ọ̀dà',scan:'Nyocha QR iji mata onye ga-anata ọ̀dà',ready:'Ọ̀dà dị njikere',close:'Mechie nkwenye nnata',counter:'Tinye ọ̀dà n’aka'},
+      {code:'ha',width:1440,theme:'Light',account:'Asusuna',orders:'Oda',language:'Harshe',accept:'Karɓa',start:'Fara shiryawa',verify:'Tabbatar da karɓa',payment:'Ana jiran biyan kuɗi · Jira tabbaci',more:'Duba bayani',cancel:'Soke oda',scan:'Duba QR don tabbatar da mai karɓar oda',ready:'Odar da ta shirya',close:'Rufe tabbatar da karɓa',counter:'Ƙara oda da hannu'},
+    ];
+    const nav=page.getByRole('navigation',{name:'Merchant navigation'});
+    const insideOrder=(article,name)=>orderArticle(article).getByRole('button',{name,exact:true});
+    for(const locale of locales){
+      await page.setViewportSize({width:locale.width,height:900});
+      await click('My account');
+      await page.getByRole('button',{name:new RegExp(locale.theme+' mode')}).click();
+      await page.getByRole('combobox',{name:'Language',exact:true}).selectOption(locale.code);
+      await nav.getByRole('button',{name:locale.orders,exact:true}).click();
+      await page.getByRole('heading',{name:locale.orders,exact:true}).waitFor();
+      await page.reload();
+      await page.getByRole('heading',{name:locale.orders,exact:true}).waitFor();
+      const pending=orderArticle('Payment pending test order');
+      await pending.getByText(locale.payment,{exact:true}).waitFor();
+      assert.equal(await insideOrder('Payment pending test order',locale.accept).isEnabled(),false);
+      assert.equal(await insideOrder('Paid test order',locale.accept).isEnabled(),true);
+      assert.equal(await insideOrder('Counter sale test order',locale.accept).isEnabled(),true);
+      assert.equal(await insideOrder('Accepted paid order',locale.start).isEnabled(),true);
+      assert.equal(await insideOrder('Unpaid ready order',locale.verify).isEnabled(),false);
+      await insideOrder('Payment pending test order',locale.more).click();
+      assert.equal(await insideOrder('Payment pending test order',locale.cancel).isEnabled(),true);
+      await button(locale.counter).waitFor();
+      await button(locale.scan).click();
+      const available=page.getByRole('combobox',{name:locale.ready,exact:true});
+      await available.waitFor();
+      assert.deepEqual(await available.locator('option').evaluateAll(options=>options.map(option=>option.value)),['','qa-paid-ready']);
+      assert.equal(await page.locator('.merchant-shell').getAttribute('data-theme'),locale.theme.toLowerCase());
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      await button(locale.close).click();
+      await click(locale.account);
+      await page.getByRole('combobox',{name:locale.language,exact:true}).selectOption('en');
+      await page.getByRole('combobox',{name:'Language',exact:true}).waitFor();
+      console.log('PASS Business '+locale.code+' locale persists in '+locale.theme.toLowerCase()+' mode with payment and pickup controls at '+locale.width+'px');
+    }
+    assert.equal(orderStatusWrites,2);
+    assert.deepEqual(errors,[]);
+  } else if (process.env.WEB_QA_ONLY === '1') {
     await load();
     await click('Menu');
     await page.reload();

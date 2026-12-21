@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { IconArrowRight, IconGlyph, IconMapPin, IconSearch, IconStar } from "../components/Icons"
+import CustomerCover from "../components/CustomerCover"
 
 type LandingVenue={
   id:string
@@ -10,6 +11,7 @@ type LandingVenue={
   rating:string|number
   price:string
   image:string
+  coverAlt?:string
 }
 
 type Props = {
@@ -26,7 +28,7 @@ type Props = {
   discovery?: {query:string;loading:boolean;error:boolean;retry:()=>void;clear:()=>void}
 }
 
-const experiences = [
+const experiences:LandingVenue[] = [
   {
     id: "v1",
     name: "Shiro Lagos",
@@ -258,7 +260,8 @@ export default function LandingScreen({ onExplore, onSearch, onGetStarted, onSig
               onClick={() => onVenue(experience.id)}
               className={`group relative min-h-[420px] overflow-hidden rounded-[28px] text-left shadow-[0_12px_35px_rgba(44,28,25,0.08)] ${index === 0 ? "md:col-span-2 lg:col-span-1" : ""}`}
             >
-              <img src={experience.image} alt="" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105" />
+              {live ? <CustomerCover className="customer-landing-cover" name={experience.name} src={experience.image} alt={experience.coverAlt} />
+                : <img src={experience.image} alt="" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105" />}
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-black/5" />
               <span className="absolute left-5 top-5 rounded-full bg-white/90 px-3 py-2 text-[10px] font-extrabold uppercase tracking-wider text-[#1A1A1A] backdrop-blur">
                 {experience.category ?? experience.cat ?? 'Experience'}

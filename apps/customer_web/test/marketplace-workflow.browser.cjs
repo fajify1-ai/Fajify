@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const {Pool}=require('../../api/node_modules/pg');
 const {randomUUID}=require('node:crypto');
-const {mkdir}=require('node:fs/promises');
+const {mkdir,readFile}=require('node:fs/promises');
 const {join}=require('node:path');
 
 // Real browser and API acceptance, with an explicitly marked PostgreSQL fixture.
@@ -90,9 +90,15 @@ async function main(){
  await sql.query("INSERT INTO resource_memberships(identity_subject,resource_type,resource_id,role,active) VALUES($1,'business',$2,'owner',true)",[ownerId,business]);
  const branch=(await api(owner,`businesses/${business}/branches`,{method:'POST',data:{name:'Victoria Island Test Branch',address:'12 Test Street, Lagos',contactEmail:ownerEmail,timezone:'Africa/Lagos'}})).id;
  const scope=`businesses/${business}/branches/${branch}`;
+ const coverApiPath=`/api/v1/discovery/venues/${branch}/cover`;
+ const coverWebPath=`/api/platform/discovery/venues/${branch}/cover`;
+ const encodedCover=(await readFile(join(__dirname,'fixtures/venue-cover.b64'),'utf8')).trim();
+ const coverBytes=Buffer.from(encodedCover,'base64');
+ await api(owner,scope+'/presentation',{method:'PATCH',data:{section:'cover',value:'data:image/jpeg;base64,'+encodedCover}});
  await owner.reload();
  await owner.locator('.merchant-topbar').getByText('Open For Business',{exact:true}).waitFor();
  assert.equal((await api(customer,'discovery/venues?q='+encodeURIComponent(fixtureName))).items.length,0);
+ assert.equal((await customer.request.get(origin+coverWebPath)).status(),404,'An unpublished venue cover must not be served');
  pass('approved test business created an active branch; a branch with nothing published stayed out of discovery');
 
  await click(owner,'Reservations');
@@ -134,6 +140,13 @@ async function main(){
  assert.equal(product.published,true);
  const discovery=await api(customer,'discovery/venues?q='+encodeURIComponent(fixtureName));
  assert.equal(discovery.items.length,1);
+ assert.equal(discovery.items[0].cover?.url,coverApiPath);
+ assert.doesNotMatch(JSON.stringify(discovery),/data:image\//);
+ const coverResponse=await customer.request.get(origin+coverWebPath);
+ assert.equal(coverResponse.status(),200);
+ assert.match(coverResponse.headers()['content-type'],/^image\/jpeg/);
+ assert.deepEqual(await coverResponse.body(),coverBytes);
+ pass('published cover uses the real Gallery bytes without embedding them in discovery JSON');
  await show(customer,'restaurant/'+branch);
  await customer.getByRole('heading',{name:'Victoria Island Test Branch',exact:true}).waitFor();
  await customer.getByText('Market Rice Bowl',{exact:true}).first().waitFor();
@@ -144,7 +157,7 @@ async function main(){
  await click(customer,'Share');
  await customer.getByText('Place link copied.',{exact:true}).waitFor();
  assert.equal(await customer.evaluate(()=>navigator.clipboard.readText()),origin+'/customer#restaurant/'+branch);
- assert.equal(await customer.locator('.customer-place-hero img').count(),0);
+ await customer.waitForFunction(()=>{const img=document.querySelector('.customer-place-hero img');return !!img&&img.complete&&img.naturalWidth>0});
  await button(customer,'Back to discovery').click();
  const discoverySearch=customer.getByRole('searchbox',{name:'Search places and experiences'});
  await discoverySearch.fill('Market Rice Bowl');
@@ -152,6 +165,10 @@ async function main(){
  const place=venueGrid.getByRole('article').filter({hasText:fixtureName})
   .getByRole('button',{name:'View place: Victoria Island Test Branch, '+fixtureName,exact:true});
  await place.waitFor();
+ const signedInCover=venueGrid.getByRole('article').filter({hasText:fixtureName}).locator('img[src="'+coverWebPath+'"]');
+ await signedInCover.waitFor();
+ await signedInCover.scrollIntoViewIfNeeded();
+ await customer.waitForFunction(src=>[...document.images].some(image=>image.getAttribute('src')===src&&image.complete&&image.naturalWidth>0),coverWebPath);
  assert.equal(await venueGrid.getByText('No places match that search',{exact:true}).count(),0);
  await click(customer,'Map');
  const map=customer.getByRole('region',{name:'Venue map'});
@@ -236,7 +253,10 @@ async function main(){
  await click(guest,'Explore Lagos');
  await guest.getByRole('heading',{name:/Results for/}).waitFor();
  await button(guest,new RegExp(fixtureName)).waitFor();
+ await button(guest,new RegExp(fixtureName)).scrollIntoViewIfNeeded();
+ await guest.waitForFunction(src=>[...document.images].some(image=>image.getAttribute('src')===src&&image.complete&&image.naturalWidth>0),coverWebPath);
  assert.equal(new URL(guest.url()).pathname,'/');
+ pass('signed-out and signed-in discovery both render the published venue cover');
  await search.fill('no-matching-venue-'+fixtureSuffix);
  await click(guest,'Explore Lagos');
  await guest.getByText('No matching experiences',{exact:true}).waitFor();
@@ -246,6 +266,14 @@ async function main(){
  await guest.waitForURL(url=>url.pathname==='/login',{waitUntil:'domcontentloaded'});
  await guest.close();
  pass('public discovery uses the guest query, distinguishes no matches, and clears without signing in');
+ await api(owner,scope+'/presentation',{method:'PATCH',data:{section:'cover',value:''}});
+ const afterRemoval=await api(customer,'discovery/venues?q='+encodeURIComponent(fixtureName));
+ assert.equal(afterRemoval.items[0].cover,null);
+ assert.equal((await customer.request.get(origin+coverWebPath)).status(),404);
+ await customer.reload();
+ await place.waitFor();
+ assert.equal(await venueGrid.getByRole('article').filter({hasText:fixtureName}).locator('img').count(),0);
+ pass('removing the cover restores the branded fallback without a broken image');
 
  await show(customer,'offering/'+product.id);
  await mutation(customer,'customer/wishlist/'+product.id,'PUT',()=>click(customer,'Save to wishlist'));
@@ -301,23 +329,46 @@ async function main(){
  const order=await mutation(customer,`customer/cart/${cart.revision}/orders`,'POST',()=>click(customer,/^Place order ·/));
  assert.equal(order.totalMinor,'350000');
  await customer.getByText(new RegExp('Order #'+order.id+' placed')).waitFor();
+ await click(owner,'Orders');
+ const card=(id)=>owner.getByRole('article').filter({hasText:'ORD#'+id.slice(0,12)});
+ const waiting=card(order.id);
+ await waiting.getByText('Payment pending · Wait for confirmation',{exact:true}).waitFor();
+ assert.equal(await waiting.getByRole('button',{name:'Accept',exact:true}).isEnabled(),false);
+ assert.equal((await api(owner,scope+'/orders')).find(row=>row.id===order.id).payment_state,'pending');
+ await waiting.getByRole('button',{name:'View details',exact:true}).click();
+ assert.equal(await waiting.getByRole('button',{name:'Cancel order',exact:true}).isEnabled(),true);
+ pass('online checkout is shown as unpaid before a payment attempt; merchant can view or cancel, not advance it');
  const prepare=await mutation(customer,`customer/orders/${order.id}/payment-intent`,'POST',()=>click(customer,/^Pay\b/));
  await customer.getByText('Payment confirmed · Simulation',{exact:true}).waitFor();
  assert.equal((await api(customer,`customer/payments/${prepare.paymentIntentId}`)).status,'succeeded');
- await click(owner,'Orders');
- for(const [label,state] of [['Accept','accepted'],['Start preparing','preparing'],['Mark Ready','ready']]){
-  await mutation(owner,`${scope}/orders/${order.id}/status`,'PATCH',()=>click(owner,label));
+ await owner.reload();
+ for(const [label,state] of [[/^Accept$/i,'accepted'],[/^Start prepar/i,'preparing'],[/^Mark ready$/i,'ready']]){
+  await mutation(owner,`${scope}/orders/${order.id}/status`,'PATCH',()=>card(order.id).getByRole('button',{name:label}).click());
   assert.equal((await api(owner,scope+'/orders')).find(x=>x.id===order.id).status,state);
  }
  await show(customer,'myTickets');
  await click(customer,'Orders');
  await click(customer,'Order details →');
  const proof=await mutation(customer,`customer/orders/${order.id}/pickup-code`,'POST',()=>click(customer,'Show pickup code'));
- await click(owner,'Verify pickup');
+ await card(order.id).getByRole('button',{name:'Verify pickup',exact:true}).click();
  await owner.getByLabel('Customer pickup code',{exact:true}).fill(proof.code);
  await mutation(owner,`${scope}/orders/${order.id}/pickup`,'POST',()=>click(owner,'Verify and complete'));
  assert.equal((await api(customer,`customer/orders/${order.id}`)).status,'fulfilled');
  pass('paid cart order reached owner inbox, completed preparation, and verified pickup with customer-issued code');
+
+ await click(owner,'Add order manually');
+ const manual=owner.locator('.counter-sale form');
+ await manual.getByLabel('Customer name (optional)').fill('Local walk-in fixture');
+ await manual.locator('summary').click();
+ await manual.getByRole('spinbutton',{name:/Market Rice Bowl/}).fill('1');
+ const counter=await mutation(owner,scope+'/orders','POST',()=>manual.getByRole('button',{name:'Add order',exact:true}).click());
+ for(const [label,state] of [[/^Accept$/i,'accepted'],[/^Start prepar/i,'preparing'],[/^Mark ready$/i,'ready'],[/^Complete$/i,'fulfilled']]){
+  await mutation(owner,`${scope}/orders/${counter.id}/status`,'PATCH',()=>card(counter.id).getByRole('button',{name:label}).click());
+ }
+ await click(owner,/^Completed \d+$/);
+ assert.equal((await api(owner,scope+'/orders')).find(row=>row.id===counter.id).status,'fulfilled');
+ pass('merchant-created walk-in can still complete without an online payment');
+
  await check('event quantity and paid tickets',async()=>{
   await click(owner,'Menu');
   await click(owner,'+ Add Menu Item');

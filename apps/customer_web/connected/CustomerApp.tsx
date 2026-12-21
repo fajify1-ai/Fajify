@@ -27,6 +27,7 @@ import OnboardingScreen from '../webapp/screens/OnboardingScreen';
 import {authClient} from '@faji/web-auth/client';
 import FajifyLogo from '../webapp/components/FajifyLogo';
 import CustomerCover from '../webapp/components/CustomerCover';
+import {discoveryVenueCover} from '../webapp/venue-cover';
 import {planningWindow} from '../webapp/planning-window';
 import type { Screen } from '../webapp/App';
 import { QRCodeSVG } from 'qrcode.react';
@@ -83,11 +84,10 @@ export default function CustomerApp({initial='landing'}:{initial?:string}) {
    people:`${answers.guests} guests`,price:money(item.totalMinor,item.currency),image:'',tag:index===0?'Best Match':'More'
   }));
  }
- const liveVenues=(venues.data?.items??[]).map(venue=>({id:venue.id,name:venue.name,address:venue.address,latitude:venue.latitude,longitude:venue.longitude,distanceKm:venue.distanceKm,cat:'Experience',location:venue.city||venue.address||'Location not published',tag:venue.businessName,rating:Number(venue.rating),reviewCount:venue.reviewCount,summary:venue.summary,price:'View prices',open:false,image:illustration}));
- const homeVenues=liveVenues.map(venue=>({...venue,image:''}));
+ const liveVenues=(venues.data?.items??[]).map(venue=>({id:venue.id,name:venue.name,address:venue.address,latitude:venue.latitude,longitude:venue.longitude,distanceKm:venue.distanceKm,cat:'Experience',location:venue.city||venue.address||'Location not published',tag:venue.businessName,rating:Number(venue.rating),reviewCount:venue.reviewCount,summary:venue.summary,price:'View prices',open:false,...discoveryVenueCover(venue)}));
  return <div className="connected customer-shell">
  {view.name==='landing'?<LandingScreen live venues={liveVenues} onExplore={()=>go('home')} onSearch={value=>{setQuery(value);go('home');}} onGetStarted={()=>location.assign('/register')} onSignIn={()=>location.assign('/login')} onBusiness={()=>location.assign('/business')} onRide={()=>go('comingSoon')} onVenue={id=>go('restaurant',id)} onPlan={()=>go('planForMe')}/>:null}
- {view.name==='home'?<><HomeScreen live initialSearch={query} initialCategory={category} venues={homeVenues} profileName={profile.data?.displayName} profileError={profile.error} loading={venues.loading} error={venues.error} onRetry={venues.reload} searchFilters={searchFilters} onFilters={setSearchFilters} categoryOptions={[{id:'All',name:'All'},...(categories.data?.items??[])]} onQuery={(value,category)=>{setQuery(value);setCategory(category);}} navigate={navigate} pagination={<More resource={venues}/>}/></>:null}
+ {view.name==='home'?<><HomeScreen live initialSearch={query} initialCategory={category} venues={liveVenues} profileName={profile.data?.displayName} profileError={profile.error} loading={venues.loading} error={venues.error} onRetry={venues.reload} searchFilters={searchFilters} onFilters={setSearchFilters} categoryOptions={[{id:'All',name:'All'},...(categories.data?.items??[])]} onQuery={(value,category)=>{setQuery(value);setCategory(category);}} navigate={navigate} pagination={<More resource={venues}/>}/></>:null}
  {view.name==='planForMe'?<PlanForMeScreen navigate={navigate} recommend={recommend} onBook={id=>go('offering',id)}/>:null}
  {view.name==='browsePlans'?<BrowsePlansScreen
   navigate={navigate}

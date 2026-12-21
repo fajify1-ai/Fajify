@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react';
 import { money, platform, requestKey } from '@faji/web-ui/client';
 import type { MerchantRow } from '@faji/web-ui/types';
+import { useBusinessLanguage } from './businessLanguage';
 
 export default function WalkIn({
   branch,
@@ -12,6 +13,7 @@ export default function WalkIn({
   items: MerchantRow[];
   done: (id: string) => void;
 }) {
+  const { tr } = useBusinessLanguage();
   const products = items.filter(
     (i) => i.published && i.active && i.kind === 'product',
   );
@@ -63,7 +65,7 @@ export default function WalkIn({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        Add order manually <span aria-hidden="true">{open?'−':'+'}</span>
+        {tr('Add order manually')} <span aria-hidden="true">{open?'−':'+'}</span>
       </button>
       {open && (
         <form

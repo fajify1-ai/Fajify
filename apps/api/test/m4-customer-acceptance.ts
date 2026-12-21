@@ -20,7 +20,7 @@ const runtime=new Pool({connectionString:process.env.FAJI_RUNTIME_DATABASE_URL,m
 const service=new CustomerService(runtime);
 const suffix=randomUUID();const owner='m4-owner-'+suffix,a='m4-A-'+suffix,b='m4-B-'+suffix;
 const identity=(subject:string):VerifiedIdentity=>({subject,issuer:'https://fixture.invalid',audience:['faji-api'],roles:['customer'],issuedAt:Math.floor(Date.now()/1000)-1,expiresAt:Math.floor(Date.now()/1000)+3600,sessionId:subject+'-session'});
-let business:string,branch:string,free:string,paid:string,product:string,foreign:string;
+let business:string,branch:string,free:string,paid:string,product:string,freeProduct:string,foreign:string;
 let merchant:BusinessService;
 before(async()=>{
  assert.match(process.env.FAJI_DISPOSABLE_DATABASE??'',/^fajify_m[345]_test_[a-z0-9_]+$/);
@@ -42,6 +42,7 @@ before(async()=>{
  free=(await merchant.createItem(owner,business,branch,{name:'M4 Free Service',kind:'service',priceMinor:0,published:true})).id;
  paid=(await merchant.createItem(owner,business,branch,{name:'M4 Paid Service',kind:'service',priceMinor:5000,published:true})).id;
  product=(await merchant.createItem(owner,business,branch,{name:'M4 Product',kind:'product',priceMinor:2500,published:true})).id;
+ freeProduct=(await merchant.createItem(owner,business,branch,{name:'M4 Complimentary Product',kind:'product',priceMinor:0,published:true})).id;
  const other=(await merchant.createBranch(owner,business,{name:'Other Branch'})).id;
  foreign=(await merchant.createItem(owner,business,other,{name:'Foreign Product',kind:'product',priceMinor:2500,published:true})).id;
 });
@@ -110,8 +111,10 @@ test('orders snapshot exact server totals, reject foreign products and stale pri
  await admin.query('UPDATE business_catalogue SET price_minor=3000 WHERE id=$1',[product]);
  await assert.rejects(()=>service.placeOrder(identity(a),{...request,requestKey:'stale-order'}),ConflictException);
  assert.equal((await service.orderDetail(a,first.id)).totalMinor,'5000');
- await merchant.orderStatus(owner,business,branch,first.id,'accepted');
- await assert.rejects(()=>service.cancelOrder(identity(a),first.id),ConflictException);
+ await assert.rejects(()=>merchant.orderStatus(owner,business,branch,first.id,'accepted'),{status:409,message:/payment confirmation/});
+ const accepted=await service.placeOrder(identity(a),{branchId:branch,requestKey:'order-complimentary',items:[{catalogueId:freeProduct,quantity:1,expectedPriceMinor:'0'}]});
+ await merchant.orderStatus(owner,business,branch,accepted.id,'accepted');
+ await assert.rejects(()=>service.cancelOrder(identity(a),accepted.id),ConflictException);
  await admin.query('UPDATE business_catalogue SET price_minor=2500 WHERE id=$1',[product]);
  const cancellable=await service.placeOrder(identity(a),{...request,requestKey:'cancel-order'});
  await Promise.all([service.cancelOrder(identity(a),cancellable.id),service.cancelOrder(identity(a),cancellable.id)]);
@@ -148,7 +151,7 @@ test('customer booking reaches the branch calendar, customer history and admin r
 });
 
 test('merchant delivery requires opt-in and hides the address after verified handoff',async()=>{
- const place=()=>service.placeOrder(identity(a),{branchId:branch,requestKey:'branch-delivery',deliveryAddress:'23 Fixture Street, Lagos',items:[{catalogueId:product,quantity:1,expectedPriceMinor:'2500'}]});
+ const place=()=>service.placeOrder(identity(a),{branchId:branch,requestKey:'branch-delivery',deliveryAddress:'23 Fixture Street, Lagos',items:[{catalogueId:freeProduct,quantity:1,expectedPriceMinor:'0'}]});
  await assert.rejects(place,ConflictException);
  const enable=(enabled:boolean)=>merchant.services(owner,business,branch,{key:'merchant_delivery',enabled});
  await enable(true);
@@ -163,7 +166,7 @@ test('merchant delivery requires opt-in and hides the address after verified han
  assert.equal((await row()).delivery_address,null);
 });
 test('pickup is owner-only, branch-bound, expiring and one-time even under concurrent scans',async()=>{
- const order=await service.placeOrder(identity(a),{branchId:branch,requestKey:'pickup-test',items:[{catalogueId:product,quantity:2,expectedPriceMinor:'2500'}]});
+ const order=await service.placeOrder(identity(a),{branchId:branch,requestKey:'pickup-test',items:[{catalogueId:freeProduct,quantity:2,expectedPriceMinor:'0'}]});
  const issue=()=>service.pickupCode(identity(a),order.id);
  const finish=(code?:string)=>merchant.orderStatus(owner,business,branch,order.id,'fulfilled',code);
  await assert.rejects(issue,NotFoundException);
@@ -175,7 +178,7 @@ test('pickup is owner-only, branch-bound, expiring and one-time even under concu
  await assert.rejects(()=>finish(first.code),ConflictException);
  const row=(await merchant.orders(owner,business,branch)).find(o=>o.id===order.id);
  assert.equal(row.pickup_required,true);
- assert.equal(row.items[0].unit_price_minor,'2500');
+ assert.equal(row.items[0].unit_price_minor,'0');
  assert.equal(row.items[0].quantity,2);
  assert.ok(!('pickup_digest' in row));
  assert.ok(!JSON.stringify(row).includes(replacement.code));

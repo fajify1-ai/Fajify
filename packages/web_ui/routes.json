@@ -1088,5 +1088,10 @@
     "path": "admin/governance/kyc/history",
     "method": "GET",
     "audience": "admin"
+  },
+  {
+    "path": "discovery/venues/{id}/cover",
+    "method": "GET",
+    "audience": "customer"
   }
 ]

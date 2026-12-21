@@ -19,6 +19,7 @@ type HomeVenue = {
   summary?: string
   price?: string
   open: boolean
+  coverAlt?: string
   image?: string
   address?: string|null
   latitude?: number|null
@@ -587,7 +588,7 @@ export default function HomeScreen({ navigate, onVendorSwitch, initialSearch = '
           return (
             <article key={venue.id} className="customer-venue-card group overflow-hidden rounded-[20px] border shadow-[0_8px_24px_rgba(0,0,0,.12)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_rgba(0,0,0,.18)]" style={{ background: surface, borderColor: border }}>
               <div className="relative">
-                {live ? <CustomerCover name={venue.name} src={venue.image} /> : venue.image ? (
+                {live ? <CustomerCover name={venue.name} src={venue.image} alt={venue.coverAlt} /> : venue.image ? (
                   <img src={venue.image} alt="" className="h-[156px] w-full object-cover md:h-[168px]" />
                 ) : (
                   <div aria-hidden="true" className="relative grid h-[156px] place-items-center overflow-hidden md:h-[168px]" style={{ background: 'linear-gradient(135deg, #291817, #522923 55%, #302018)' }}>

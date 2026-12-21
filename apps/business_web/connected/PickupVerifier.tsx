@@ -2,15 +2,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { money, platform } from '@faji/web-ui/client';
 import type { MerchantRow } from '@faji/web-ui/types';
+import { useBusinessLanguage } from './businessLanguage';
 
-export function paymentLabel(row:{payment_state?:string|null}){
+export function paymentLabel(row:{payment_state?:string|null;total_minor?:string}, historical = false){
  switch(row.payment_state){
   case 'simulated_paid':return 'Paid in simulation · No cash due';
   case 'paid':return 'Payment confirmed';
-  case 'pending':return 'Payment pending · Wait for confirmation';
-  case 'failed':case 'cancelled':return 'Payment unsuccessful · Retry before pickup';
-  case null:return 'No online payment · Confirm collection before handoff';
-  default:return 'Payment unknown · Check before handoff';
+  case 'pending':return historical ? 'Payment pending' : 'Payment pending · Wait for confirmation';
+  case 'failed':case 'cancelled':return historical ? 'Payment unsuccessful' : 'Payment unsuccessful · Retry before pickup';
+  case null:return row.total_minor==='0' ? 'No payment due' : historical ? 'No online payment' : 'No online payment · Confirm collection before handoff';
+  default:return historical ? 'Payment unknown' : 'Payment unknown · Check before handoff';
  }
 }
 type Ready = MerchantRow & { delivery?:boolean; payment_state?:string|null; items?: { name: string; quantity: number }[] };
@@ -105,6 +106,7 @@ export default function PickupVerifier({
   close: () => void;
   done: (id: string) => void;
 }) {
+  const { tr } = useBusinessLanguage();
   const [id, setId] = useState(initial),
     [code, setCode] = useState(''),
     [error, setError] = useState('');
@@ -167,14 +169,14 @@ export default function PickupVerifier({
     >
       <div className="order-heading">
         {!orders.length&&<span className="pickup-clock" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>}
-        <h2>{orders.length?(order?.delivery?'Verify delivery':'Verify pickup'):'No pickups ready'}</h2>
-        <button disabled={busy} type="button" onClick={close} aria-label="Close pickup verification">
-          {orders.length?"Close":"×"}
+        <h2>{tr(orders.length?(order?.delivery?'Verify delivery':'Verify pickup'):'No pickups ready')}</h2>
+        <button disabled={busy} type="button" onClick={close} aria-label={tr('Close pickup verification')}>
+          {orders.length?tr('Close'):'×'}
         </button>
       </div>
       {!orders.length ? (
         <p role="status">
-          Mark an order ready first. Then scan the customer’s QR code or enter their pickup code.
+          {tr('Mark an order ready first. Then scan the customer’s QR code or enter their pickup code.')}
         </p>
       ) : (
         <>
@@ -187,11 +189,11 @@ export default function PickupVerifier({
               setCode('');
             }}
           >
-            {camera ? 'Stop camera' : 'Scan customer QR'}
+            {tr(camera ? 'Stop camera' : 'Scan customer QR')}
           </button>
           {camera && <Camera result={setScan} />}
           <label>
-            Ready order
+            {tr('Ready order')}
             <select
               disabled={busy || (!!initial && !!order)}
               value={id}
@@ -202,7 +204,7 @@ export default function PickupVerifier({
                 setError('');
               }}
             >
-              <option value="">Select an order</option>
+              <option value="">{tr('Select an order')}</option>
               {orders.map((o) => (
                 <option key={o.id} value={o.id}>
                   #{o.id.slice(-8)} · {money(o.total_minor ?? '0', o.currency)}
@@ -221,13 +223,13 @@ export default function PickupVerifier({
             </div>
           )}
           <label>
-            {order?.delivery?'Delivery code':'Customer pickup code'}
+            {tr(order?.delivery?'Delivery code':'Customer pickup code')}
             <input
               required
               disabled={busy}
               autoComplete="off"
               spellCheck={false}
-              placeholder="16 characters"
+              placeholder={tr('16 characters')}
               value={code}
               onChange={(e) =>
                 setCode(
@@ -239,13 +241,13 @@ export default function PickupVerifier({
               }
             />
           </label>
-          <p role="status">{order && paymentLabel(order)}</p>
-          <p>Confirming handoff completes the order.</p>
+          <p role="status">{order && tr(paymentLabel(order))}</p>
+          <p>{tr('Confirming handoff completes the order.')}</p>
           <button
             className="faji-primary"
             disabled={!order || busy || !/^[A-F0-9]{16}$/.test(code)}
           >
-            {busy ? 'Verifying…' : 'Verify and complete'}
+            {tr(busy ? 'Verifying…' : 'Verify and complete')}
           </button>
         </>
       )}

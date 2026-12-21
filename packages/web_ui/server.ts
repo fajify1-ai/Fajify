@@ -23,6 +23,7 @@ function trustedWebOrigins(fallback:string) {
 export async function platformProxy(request:NextRequest,audience:'customer'|'business'|'unified'|'admin') {
  const responseHeaders={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'};
  const path=request.nextUrl.pathname.replace(/^\/api\/platform\//,'');
+ const publicVenueCover=request.method==='GET'&&/^discovery\/venues\/[0-9a-f-]{36}\/cover$/i.test(path);
  if(!allowedRoute(path,request.method,audience))return Response.json({message:'This operation is unavailable.'},{status:404,headers:responseHeaders});
  try {
   const {api,origin}=authConfiguration();
@@ -34,10 +35,12 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
   if(body&&new TextEncoder().encode(body).length>(/^business\/onboarding\/[^/]+\/verification-documents$/.test(path)||path==='business/onboarding/account/kyc/documents'?7_200_000:65_536))return new Response(null,{status:413,headers:responseHeaders});
   const target=new URL('/api/v1/'+path+request.nextUrl.search,api);
   const headers:Record<string,string>={'content-type':'application/json',origin:request.method==='GET'?origin:upstreamOrigin!};
-  if(path!=='waitlist'&&path!=='waitlist/business')headers.cookie=authCookies(request.headers.get('cookie')??'');
-  else if(process.env.FAJI_TRUSTED_INGRESS==='true'){
-   const clientIp=request.headers.get('x-faji-client-ip');
-   if(clientIp&&isIP(clientIp))headers['x-faji-client-ip']=clientIp;
+  if(!publicVenueCover){
+   if(path!=='waitlist'&&path!=='waitlist/business')headers.cookie=authCookies(request.headers.get('cookie')??'');
+   else if(process.env.FAJI_TRUSTED_INGRESS==='true'){
+    const clientIp=request.headers.get('x-faji-client-ip');
+    if(clientIp&&isIP(clientIp))headers['x-faji-client-ip']=clientIp;
+   }
   }
   const upstream=await fetch(target,{method:request.method,headers,body,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(10000)});
   if(upstream.status>=300&&upstream.status<400)throw Error('Redirect refused');
@@ -45,6 +48,13 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
   if(upstream.status===503&&path==='business/onboarding/location-search')return Response.json({message:'Address lookup is unavailable. You can still use GPS or enter coordinates.'},{status:503,headers:responseHeaders});
   if(upstream.status>=500)throw Error('Service unavailable');
   if(upstream.status===204)return new Response(null,{status:204,headers:responseHeaders});
+  if(publicVenueCover&&upstream.ok){
+   const limit=33000; // 44,000 base64 characters at most, before decoding.
+   if(upstream.headers.get('content-type')?.split(';')[0]!=='image/jpeg'||Number(upstream.headers.get('content-length'))>limit)throw Error('Invalid venue cover');
+   const body=await upstream.arrayBuffer();
+   if(!body.byteLength||body.byteLength>limit)throw Error('Invalid venue cover');
+   return new Response(body,{status:200,headers:{...responseHeaders,'content-type':'image/jpeg'}});
+  }
   const raw=await upstream.text();
   const privateDocument=/^(?:admin\/governance\/(?:approvals|kyc)\/[^/]+\/documents|business\/onboarding\/[^/]+\/verification-documents)\/[^/]+$/.test(path);
   if(raw.length>(privateDocument?7_200_000:2_000_000))throw Error('Response too large');

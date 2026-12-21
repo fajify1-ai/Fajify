@@ -3997,6 +3997,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery/venues/{id}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MarketplaceController_cover_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4049,6 +4065,7 @@ export interface components {
             quantity: number;
         };
         OrderInput: {
+            customerName?: string;
             requestKey?: string;
             customerSubject: string;
             items: components["schemas"]["OrderLine"][];
@@ -4282,6 +4299,7 @@ export interface components {
             /** @description Average of visible verified reviews, decimal string. */
             rating: string;
             reviewCount: number;
+            cover?: components["schemas"]["VenueCoverView"] | null;
         };
         VenuePage: {
             items: components["schemas"]["VenueView"][];
@@ -4308,6 +4326,7 @@ export interface components {
             /** @description Average of visible verified reviews, decimal string. */
             rating: string;
             reviewCount: number;
+            cover?: components["schemas"]["VenueCoverView"] | null;
             media: components["schemas"]["PublicMediaView"][];
             hours: components["schemas"]["BranchHoursView"][];
         };
@@ -5578,6 +5597,8 @@ export interface components {
         };
         PlaceResult: {
             address: string;
+            city: string;
+            area: string;
             latitude: number;
             longitude: number;
         };
@@ -5679,6 +5700,7 @@ export interface components {
             longitude: number;
             name: string;
             contactEmail: string;
+            timezone?: string;
         };
         ArchiveBranch: {
             confirmed: boolean;
@@ -5725,6 +5747,12 @@ export interface components {
         MoveSeating: {
             /** Format: uuid */
             availabilityId: string;
+        };
+        VenueCoverView: {
+            /** @description A same-origin discovery route or an approved public HTTPS photo URL. */
+            url: string;
+            /** @description Empty when the adjacent venue name is sufficient. */
+            alt: string;
         };
     };
     responses: never;
@@ -12814,6 +12842,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    MarketplaceController_cover_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
             };
         };
     };

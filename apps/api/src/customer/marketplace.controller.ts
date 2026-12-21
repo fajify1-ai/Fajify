@@ -1,5 +1,5 @@
-import {Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards} from '@nestjs/common';
-import {ApiBearerAuth, ApiBody, ApiOkResponse, ApiQuery, ApiTags} from '@nestjs/swagger';
+import {Body, Controller, Get, Header, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, Query, Req, StreamableFile, UseGuards} from '@nestjs/common';
+import {ApiBearerAuth, ApiBody, ApiOkResponse, ApiProduces, ApiQuery, ApiTags} from '@nestjs/swagger';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {RequireResource, ResourceGuard} from '../auth/resource.guard';
@@ -22,6 +22,12 @@ export class MarketplaceController {
  venues(@Query(validated(VenueQuery)) input:VenueQuery){return this.service.venues(input);}
  @Get('venues/:id') @ApiOkResponse({type:VenueDetail}) @resourceId()
  venue(@Param('id',new ParseUUIDPipe()) id:string){return this.service.venue(id);}
+ @Get('venues/:id/cover') @ApiProduces('image/jpeg') @resourceId()
+ @ApiOkResponse({schema:{type:'string',format:'binary'}})
+ @Header('Cache-Control','no-store') @Header('X-Content-Type-Options','nosniff')
+ async cover(@Param('id',new ParseUUIDPipe()) id:string){
+  return new StreamableFile(await this.service.venueCover(id),{type:'image/jpeg'});
+ }
  @Get('venues/:id/reviews') @ApiOkResponse({type:ReviewPage}) @resourceId() @pagination()
  reviews(@Param('id',new ParseUUIDPipe()) id:string,@Query(validated(PageQuery)) input:PageQuery){return this.service.reviews(id,input);}
  @Get('plans') @ApiOkResponse({type:PlanPage}) @pagination() @venueFilters()

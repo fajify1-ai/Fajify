@@ -1,4 +1,5 @@
 import {FinanceLedger} from '../payments/finance-ledger.service';
+import {currentOrderPayment,customerOrderOrigin,orderPaymentConfirmed,orderRequiresPayment} from '../payments/order-fulfilment';
 import {settleCancellation} from '../payments/cancellation';
 import {createHash,randomBytes} from 'node:crypto';
 import {BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException} from '@nestjs/common';
@@ -199,8 +200,8 @@ export class CustomerService {
     total+=BigInt(product.price_minor)*BigInt(line.quantity);
    }
    if(total>9223372036854775807n)throw new BadRequestException('Order total overflow');
-   const created=await c.query(`INSERT INTO business_orders(business_id,branch_id,customer_subject,total_minor,currency,delivery_address)
-    VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,[businessId,input.branchId,identity.subject,total.toString(),products.rows[0].currency,address??null]);
+   const created=await c.query(`INSERT INTO business_orders(business_id,branch_id,customer_subject,total_minor,currency,delivery_address,online_payment_required)
+    VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,[businessId,input.branchId,identity.subject,total.toString(),products.rows[0].currency,address??null,total>0n]);
    const id=created.rows[0].id as string;
    for(const line of input.items)await c.query(`INSERT INTO business_order_items(business_id,branch_id,order_id,catalogue_id,quantity,unit_price_minor)
     VALUES($1,$2,$3,$4,$5,$6)`,[businessId,input.branchId,id,line.catalogueId,line.quantity,byId.get(line.catalogueId)!.price_minor]);
@@ -237,12 +238,17 @@ export class CustomerService {
  async orderDetail(subject:string,id:string){return this.order(this.pool,subject,id);}
  async pickupCode(identity:VerifiedIdentity,id:string){
   return this.withAccountTransaction(identity,async c=>{
+   const known=(await c.query("SELECT business_id FROM business_orders WHERE id=$1 AND customer_subject=$2 AND status='ready'",
+    [id,identity.subject])).rows[0];
+   if(!known)throw new NotFoundException('No ready pickup for this account');
+   await new FinanceLedger(this.pool).lock(c,known.business_id);
    const code=randomBytes(8).toString('hex').toUpperCase();
-   const result=await c.query(`UPDATE business_orders o SET pickup_digest=$3,
+   const result=await c.query(`UPDATE business_orders target SET pickup_digest=$3,
      pickup_expires_at=clock_timestamp()+interval '5 minutes'
-     WHERE o.id=$1 AND o.customer_subject=$2 AND o.status='ready'
-       AND EXISTS(SELECT 1 FROM customer_request_keys k WHERE k.resource_id=o.id AND k.operation='order')
-     RETURNING pickup_expires_at AS "expiresAt"`,[id,identity.subject,createHash('sha256').update(code).digest()]);
+     FROM business_orders o ${currentOrderPayment}
+     WHERE target.id=o.id AND target.id=$1 AND target.customer_subject=$2 AND target.status='ready'
+       AND ${customerOrderOrigin} AND (NOT ${orderRequiresPayment} OR ${orderPaymentConfirmed})
+     RETURNING target.pickup_expires_at AS "expiresAt"`,[id,identity.subject,createHash('sha256').update(code).digest()]);
    if(!result.rowCount)throw new NotFoundException('No ready pickup for this account');
    return {code,expiresAt:result.rows[0].expiresAt};
   });
