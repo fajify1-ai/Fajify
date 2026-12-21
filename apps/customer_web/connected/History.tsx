@@ -67,7 +67,12 @@ export default function History({navigate,payment,review}:{navigate:NavigateFn;p
   }),
   ...(tickets.data?.items??[]).map(row=>({id:row.id,name:'Event ticket',venue:`Event ${row.eventId}`,date:new Date(row.startsAt).toLocaleString('en-NG',{timeZone:'Africa/Lagos',timeZoneName:'short'}),price:'See payment receipt',status:row.status,type:'ticket',group:row.status==='redeemed'?'Completed' as const:row.status==='revoked'?'Cancelled' as const:'Upcoming' as const,reference:row.id,qrToken:row.status==='issued'?row.qrToken:undefined})),
  ];
- return <MyTicketsScreen navigate={navigate} liveItems={items} status={<><button className="faji-outline" onClick={()=>{reservations.reload();orders.reload();holds.reload();tickets.reload();}}>Refresh bookings & tickets</button><State loading={reservations.loading||orders.loading||holds.loading||tickets.loading} error={reservations.error||orders.error||holds.error||tickets.error} retry={()=>{reservations.reload();orders.reload();holds.reload();tickets.reload();}}/></>} pagination={<><More resource={reservations}/><More resource={orders}/><More resource={holds}/><More resource={tickets}/></>}/>;
+ const loading=reservations.loading||orders.loading||holds.loading||tickets.loading;
+ const error=reservations.error||orders.error||holds.error||tickets.error;
+ const refresh=()=>{reservations.reload();orders.reload();holds.reload();tickets.reload();};
+ return <MyTicketsScreen navigate={navigate} liveItems={items} liveLoading={loading} liveError={!!error}
+  status={loading||error?<State loading={loading} loadingLabel="Checking bookings and orders" error={error} retry={refresh}/>:undefined}
+  pagination={<><More resource={reservations}/><More resource={orders}/><More resource={holds}/><More resource={tickets}/></>}/>;
 }
 
 function MoveBooking({now,row,refresh}:{now:number;row:Schema<'M5HoldResponse'>;refresh:()=>void}){

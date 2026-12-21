@@ -7,7 +7,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { useBookings } from '../store/bookings'
 
 export type HistoryCard={id:string;name:string;venue:string;date:string;image?:string;price:string;status:string;type:string;group:TabT;reference:string;qrToken?:string;actions?:ReactNode};
-type Props = { navigate: NavigateFn; liveItems?:HistoryCard[]; status?:ReactNode; pagination?:ReactNode }
+type Props = { navigate: NavigateFn; liveItems?:HistoryCard[]; liveLoading?:boolean; liveError?:boolean; status?:ReactNode; pagination?:ReactNode }
 type TabT = 'Missed' | 'Upcoming' | 'Orders' | 'Completed' | 'Cancelled'
 
 const RED = '#FA3F38'
@@ -111,7 +111,7 @@ function VenueMapSVG({ dark }: { dark: boolean }) {
   )
 }
 
-export default function MyTicketsScreen({ navigate, liveItems, status, pagination }: Props) {
+export default function MyTicketsScreen({ navigate, liveItems, liveLoading, liveError, status, pagination }: Props) {
   const [tab, setTab] = useState<TabT>('Upcoming')
   const liveBookings = useBookings()
   const [viewTicket, setViewTicket] = useState<typeof tickets.Upcoming[0] | HistoryCard | null>(null)
@@ -408,6 +408,7 @@ export default function MyTicketsScreen({ navigate, liveItems, status, paginatio
 
       {/* List */}
       <div className="flex w-full flex-col gap-4 px-4 pt-6 pb-28 md:px-10 lg:px-16">
+        {status}
         {allTickets.map(ticket => {
           const isOrder = ticket.type === 'food'
           return (
@@ -443,7 +444,7 @@ export default function MyTicketsScreen({ navigate, liveItems, status, paginatio
           )
         })}
 
-        {allTickets.length === 0 && (
+        {allTickets.length === 0 && !liveLoading && !liveError && (
           <div className="py-16 text-center">
             <p className="text-[32px] mb-3">🎟️</p>
             <p className="text-[15px] font-bold" style={{ color: ink }}>{tab==='Orders'?'No orders yet':`No ${tab.toLowerCase()} bookings or tickets`}</p>
