@@ -165,9 +165,15 @@ class _CustomerHostedEventFormState extends State<CustomerHostedEventForm> {
 
   Future<void> _pickTime(bool start) async {
     final selected = await showTimePicker(context: context, initialTime: start ? _start : _end);
-    if (selected != null && mounted) setState(() {
-      if (start) { _start = selected; } else { _end = selected; }
-    });
+    if (selected != null && mounted) {
+      setState(() {
+        if (start) {
+          _start = selected;
+        } else {
+          _end = selected;
+        }
+      });
+    }
   }
 
   String? _required(String? value, {int minimum = 1}) =>
@@ -308,10 +314,12 @@ class _CustomerHostedEventDetailState extends State<CustomerHostedEventDetail> {
         return const Center(child: Text('Sign in to view this event.'));
       }
       return FutureBuilder<CustomerHostedEvent>(future: _detail, builder: (context, snapshot) {
-        if (snapshot.hasError) return Center(child: TextButton(
-          onPressed: () => setState(() => _detail = widget.controller.repository.detail(widget.eventId)),
-          child: const Text('Unable to load event. Retry'),
-        ));
+        if (snapshot.hasError) {
+          return Center(child: TextButton(
+            onPressed: () => setState(() => _detail = widget.controller.repository.detail(widget.eventId)),
+            child: const Text('Unable to load event. Retry'),
+          ));
+        }
         final event = snapshot.data;
         if (event == null) return const Center(child: CircularProgressIndicator());
         return ListView(padding: const EdgeInsets.all(20), children: [

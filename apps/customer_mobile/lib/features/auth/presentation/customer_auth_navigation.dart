@@ -255,6 +255,7 @@ class CustomerSelectionHandoff {
     this.eventStartsAtRaw,
     this.eventEndsAtRaw,
     this.slotId,
+    this.remainingCapacity,
     this.startsAtRaw,
     this.endsAtRaw,
     this.priceMinor,
@@ -273,6 +274,7 @@ class CustomerSelectionHandoff {
   final String? eventStartsAtRaw;
   final String? eventEndsAtRaw;
   final String? slotId;
+  final int? remainingCapacity;
   final String? startsAtRaw;
   final String? endsAtRaw;
   final String? priceMinor;
@@ -305,6 +307,10 @@ class CustomerSelectionHandoff {
               (eventId == null || CustomerVenueDestination._isUuid(eventId!)) &&
               (slotId == null || CustomerVenueDestination._isUuid(slotId!));
     if (!identifiersValid || venueName.trim().isEmpty) return false;
+    if (remainingCapacity != null &&
+        (slotId == null || remainingCapacity! < 1)) {
+      return false;
+    }
     final hasInterval = startsAtRaw != null || endsAtRaw != null;
     if (hasInterval &&
         (slotId == null || startsAtRaw == null || endsAtRaw == null)) {

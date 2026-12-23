@@ -356,6 +356,7 @@ void main() {
     expect(opened?.offeringId, _offeringId);
     expect(opened?.branchId, _branchId);
     expect(opened?.slotId, '55555555-5555-4555-8555-555555555555');
+    expect(opened?.remainingCapacity, 4);
     expect(opened?.startsAtRaw, start.toIso8601String());
     expect(opened?.endsAtRaw, end.toIso8601String());
     expect(opened?.priceMinor, '1250');

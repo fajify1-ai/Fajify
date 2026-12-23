@@ -394,6 +394,7 @@ class _OfferingDetailScreenState extends State<OfferingDetailScreen> {
       eventStartsAtRaw: offering.event?.startsAtRaw,
       eventEndsAtRaw: offering.event?.endsAtRaw,
       slotId: slot?.id,
+      remainingCapacity: slot?.remaining,
       startsAtRaw: slot?.startsAtRaw ?? slot?.startsAt.toIso8601String(),
       endsAtRaw: slot?.endsAtRaw ?? slot?.endsAt.toIso8601String(),
       priceMinor: offering.priceMinor,

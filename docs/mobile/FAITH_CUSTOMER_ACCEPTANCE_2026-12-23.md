@@ -69,3 +69,10 @@ Configured Customer sessions now use owner-scoped `GET /api/v1/customer/events`,
 
 ## Real order tracking candidate
 Configured order detail opens a protected typed order-tracking destination and reads the current server order status. Figma-inspired summary and progress timeline reflect only documented business transition states (placed, accepted, preparing, ready, fulfilled; cancelled separate). Manual refresh and account guard; do not simulate a rider map, transit, ETA, delivery or paid status. Source API item names and imagery are absent, so show actual product ID suffix and quantity/price. Clear stale inline order details on account switch and keep payment/cancellation controls scoped to selected order. Fixture tests verify typed IDs, status refresh, no timer-based fake advance, cancelled and logout states; actual Flutter screenshot 10. Pending CI.
+
+
+Hosted-event run 51350994092 passed all functional tests (128 focused/1 skipped both modes; 358/370 full passes with 20/8 skipped, zero test failures). The analyzer reported exactly two curly-brace lint issues in the date/time picker and event detail error guard; corrected without changing behavior. Screenshot and APK steps will run after the corrected analyzer passes.
+
+
+## Free service reservation / real confirmation candidate
+Preserve server-revalidated slot capacity through the typed offering handoff, display the selected date/time and capped guest count, disable extra taps while submitting and guard both cart/reservation continuations against account changes. Free service confirmation now uses the actual confirmed reservation record (server reference and guests) and a Figma-shaped confirmation screen; no simulated paid reservation, QR, fee or success. Unconfirmed/ambiguous response must never show confirmation; same request key used for retry. Explicit guest/name confirmation remains. New fixture tests check typed capacity propagation and confirmed/cancelled screen behavior; screenshot 11. CI pending.

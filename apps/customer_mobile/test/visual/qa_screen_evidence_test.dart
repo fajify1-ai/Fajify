@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:faji_app/core/customer_api/customer_api.dart';
 import 'package:faji_app/core/theme/faji_theme.dart';
+import 'package:faji_app/features/bookings/data/models/customer_reservation.dart';
+import 'package:faji_app/features/bookings/presentation/screens/customer_reservation_confirmation_screen.dart';
 import 'package:faji_app/features/cart/application/cart_controller.dart';
 import 'package:faji_app/features/cart/data/cart_models.dart';
 import 'package:faji_app/features/cart/data/cart_repository.dart';
@@ -259,6 +261,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Current server status: Preparing'), findsOneWidget);
     await saveScreen(tester, key, '10-customer-order-tracking-widget-fixture');
+  }, skip: !captureEnabled);
+
+  testWidgets('capture confirmed free reservation server fixture', (tester) async {
+    phoneViewport(tester);
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: FajiTheme.light,
+        home: CustomerReservationConfirmationScreen(
+          record: ReservationRecord(
+            id: '11111111-1111-4111-8111-111111111111',
+            businessId: '22222222-2222-4222-8222-222222222222',
+            branchId: '33333333-3333-4333-8333-333333333333',
+            availabilityId: '44444444-4444-4444-8444-444444444444',
+            guests: 3, guestName: 'QA Guest',
+            status: ReservationStatus.confirmed, createdAt: DateTime.utc(2026, 12, 23),
+          ),
+          venueName: 'QA Venue', selectedTime: '1/1/2099 · 6:00 PM',
+          onBookings: () {}, onHome: () {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Reservation confirmed!'), findsOneWidget);
+    await saveScreen(tester, key, '11-customer-reservation-confirmation-widget-fixture');
   }, skip: !captureEnabled);
 
 }

@@ -17,10 +17,10 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 | ☐ | GlobalCartScreen | GlobalCartScreen; CustomerCartScreen | Configured route uses grouped server cart; full CI passed. |
 | ☐ | DeliveryCartScreen | DeliveryCartScreen; CustomerCartScreen | Configured route uses server cart totals; full CI passed. Delivery eligibility/provider remains unresolved. |
 | ☐ | CheckoutScreen | CheckoutScreen; CustomerSelectionHandoffScreen | Demo checkout and server handoffs separate; verify supported free/product paths; paid provider blocked. |
-| ☐ | ReservationScreen | ReservationScreen; BookingReservationScreen; selection handoff | Real availability/free reservations; date/time party count, unavailable slot, no fabricated paid reservation. |
+| ☐ | ReservationScreen | ReservationScreen; BookingReservationScreen; selection handoff | Candidate live slot capacity/guest controls, selected date/time, account and double-submit guards. No fabricated paid reservation; pending CI. |
 | ☐ | TransportationScreen | TransportationPrototypeScreen | Prototype; confirm provider/transport contract, safe empty and unavailable state. |
 | ☐ | CreateEventScreen | CustomerCreateEventScreen | Candidate account-scoped hosted event form and server-confirmed private hangout. No venue reservation/payment; pending CI. |
-| ☐ | ConfirmationScreen | ConfirmationScreen; BookingConfirmationScreen | Verify actual server confirmation only; never substitute QR/ticket or success. |
+| ☐ | ConfirmationScreen | ConfirmationScreen; BookingConfirmationScreen | Candidate confirmed-only backend free-reservation reference screen with server guest count; no fabricated ticket/payment; pending CI. |
 | ☐ | EventDetailScreen | CustomerDemoEventDetailScreen; OfferingDetailScreen | Open actual catalogue offering; separate event ID not inferred; ticket provider/availability remains blocked if missing. |
 | ☐ | WishlistScreen | WishlistScreen | Authenticated offering wishlist API; verify saved item open/remove, per-account isolation, no unsupported venue-only saves. |
 | ☐ | MyTicketsScreen | CustomerTicketsScreen; MyTicketsScreen | Verify API ticket ownership, server-issued QR and statuses; layout and no fabricated tickets. |
