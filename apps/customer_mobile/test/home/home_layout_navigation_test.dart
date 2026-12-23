@@ -8,6 +8,7 @@ import 'package:faji_app/features/auth/application/auth_controller.dart';
 import 'package:faji_app/features/auth/domain/auth_session.dart';
 import 'package:faji_app/features/auth/presentation/auth_scope.dart';
 import 'package:faji_app/features/auth/presentation/customer_access_gate.dart';
+import 'package:faji_app/features/auth/presentation/customer_auth_navigation.dart';
 import 'package:faji_app/features/auth/presentation/screens/user_home_screen.dart';
 import 'package:faji_app/features/home/data/models/discovery_presentations.dart';
 import 'package:faji_app/features/home/data/models/home_discovery_query.dart';
@@ -93,6 +94,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Server-authored offer'), findsOneWidget);
     expect(api.calls, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Home lists public event offerings and opens typed detail', (
+    tester,
+  ) async {
+    final repository = _FeaturedEventDiscovery();
+    CustomerOfferingDestination? opened;
+    await tester.pumpWidget(MaterialApp(
+      theme: FajiTheme.light,
+      onGenerateRoute: (settings) {
+        expect(settings.name, CustomerDestination.offeringDetail);
+        opened = settings.arguments! as CustomerOfferingDestination;
+        return MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('Event detail')),
+        );
+      },
+      home: UserHomeScreen(
+        repository: repository,
+        demoConfiguration: const DiscoveryDemoConfiguration(
+          requestedEnabled: false,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(repository.eventCalls, 1);
+    expect(find.text('Live concert'), findsOneWidget);
+    expect(find.text('Unrelated product'), findsNothing);
+    await tester.tap(find.text('View details'));
+    await tester.pumpAndSettle();
+    expect(opened?.offeringId, _FeaturedEventDiscovery.eventId);
+    expect(opened?.branchId, _FeaturedEventDiscovery.branchId);
+    expect(opened?.businessId, _FeaturedEventDiscovery.businessId);
+    expect(opened?.type, DiscoverySelectionType.event);
+    expect(opened?.eventId, isNull);
+    expect(opened?.isPlaceholder, isFalse);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('See all'));
+    await tester.pumpAndSettle();
+    expect(repository.eventCalls, 2);
+    expect(find.text('Live concert'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -592,5 +635,55 @@ class _HomePromotionsTransport implements AuthenticatedCustomerTransport {
       ],
       'nextOffset': null,
     });
+  }
+}
+
+class _FeaturedEventDiscovery extends _SuccessfulEmptyDiscoveryRepository {
+  static const eventId = '11111111-1111-4111-8111-111111111111';
+  static const branchId = '22222222-2222-4222-8222-222222222222';
+  static const businessId = '33333333-3333-4333-8333-333333333333';
+  int eventCalls = 0;
+
+  @override
+  Future<DiscoveryPage<OfferingSummary>> loadOfferings({
+    HomeDiscoveryQuery query = const HomeDiscoveryQuery(),
+    OfferingKind? category,
+    String? branchId,
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    expect(category, OfferingKind.event);
+    eventCalls++;
+    return const DiscoveryPage(
+      items: [
+        OfferingSummary(
+          id: eventId,
+          businessId: businessId,
+          branchId: _FeaturedEventDiscovery.branchId,
+          businessName: 'Published business',
+          branchName: 'Published venue',
+          address: null,
+          name: 'Live concert',
+          description: null,
+          kind: OfferingKind.event,
+          priceMinor: '100000',
+          currency: 'NGN',
+        ),
+        OfferingSummary(
+          id: '44444444-4444-4444-8444-444444444444',
+          businessId: businessId,
+          branchId: _FeaturedEventDiscovery.branchId,
+          businessName: 'Published business',
+          branchName: 'Published venue',
+          address: null,
+          name: 'Unrelated product',
+          description: null,
+          kind: OfferingKind.product,
+          priceMinor: '100',
+          currency: 'NGN',
+        ),
+      ],
+      nextOffset: null,
+    );
   }
 }

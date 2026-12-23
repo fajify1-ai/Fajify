@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:faji_flutter_api_client/faji_flutter_api_client.dart';
 
 import '../../../../core/theme/faji_colors.dart';
-import '../../../../core/theme/faji_tokens.dart';
 import '../../../../core/theme/faji_typography.dart';
 import '../auth_scope.dart';
 import '../../application/auth_controller.dart';
@@ -27,6 +26,7 @@ import '../../../home/presentation/widgets/home_search_bar.dart';
 import '../../../home/presentation/widgets/venue_card.dart';
 import '../../../home/presentation/widgets/promo_banner_carousel.dart';
 import '../../../home/presentation/widgets/whats_on_section.dart';
+import '../../../home/presentation/widgets/live_whats_on_section.dart';
 import '../../../home/presentation/screens/temporary_home_destinations.dart';
 import '../../../home/presentation/screens/plan_for_me_step_one_screen.dart';
 import '../../../home/presentation/screens/customer_prototype_screens.dart';
@@ -606,7 +606,7 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                                     onCtaPressed: _openWhatsOnItem,
                                     onSeeAll: _openDemoEvents,
                                   )
-                                : const _UnavailableFeaturedSection(),
+                                : LiveWhatsOnSection(repository: _repository),
                           ),
                         ),
                         SliverPadding(
@@ -1003,45 +1003,6 @@ class _WhatsOnLoadingState extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
             ),
           ),
-        ),
-      ),
-    ],
-  );
-}
-
-class _UnavailableFeaturedSection extends StatelessWidget {
-  const _UnavailableFeaturedSection();
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        "What's On",
-        style: Theme.of(context).textTheme.titleLarge
-            ?.copyWith(fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 10),
-      Container(
-        key: const ValueKey('home-whats-on-unavailable'),
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: FajiColors.surface,
-          borderRadius: BorderRadius.circular(FajiRadii.card),
-          border: Border.all(color: FajiColors.border),
-        ),
-        child: const Row(
-          children: [
-            Icon(Icons.event_busy_outlined, color: FajiColors.textSecondary),
-            SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                'Featured events and offers are not available yet.',
-                style: TextStyle(color: FajiColors.textSecondary, fontSize: 13),
-              ),
-            ),
-          ],
         ),
       ),
     ],

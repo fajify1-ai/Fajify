@@ -244,7 +244,7 @@ class _CustomerPromotionsScreenState extends State<CustomerPromotionsScreen> {
     return Scaffold(
       backgroundColor: FajiColors.background,
       appBar: AppBar(
-        title: const Text('Offers'),
+        title: const Text('Offers & Promos'),
         backgroundColor: FajiColors.background,
       ),
       body: controller == null
@@ -261,6 +261,11 @@ class _CustomerPromotionsScreenState extends State<CustomerPromotionsScreen> {
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(18),
                   children: [
+                    const Text(
+                      'Exclusive deals for unforgettable experiences',
+                      style: TextStyle(color: FajiColors.textSecondary),
+                    ),
+                    const SizedBox(height: 14),
                     if (controller.error != null)
                       _ActivityError(
                         message: controller.error!,
@@ -278,7 +283,7 @@ class _CustomerPromotionsScreenState extends State<CustomerPromotionsScreen> {
                     else
                       ...controller.promotions
                           .where((p) => !p.isExpired)
-                          .map(_promotionTile),
+                          .map((promotion) => _promotionTile(context, promotion)),
                     if (controller.nextOffset != null)
                       TextButton(
                         onPressed: controller.loading
@@ -293,20 +298,75 @@ class _CustomerPromotionsScreenState extends State<CustomerPromotionsScreen> {
     );
   }
 
-  Widget _promotionTile(CustomerPromotion promotion) => Card(
-    color: Colors.white,
-    child: ListTile(
-      leading: const Icon(
-        Icons.local_offer_outlined,
-        color: FajiColors.primary,
+  Widget _promotionTile(BuildContext context, CustomerPromotion promotion) {
+    final expiry = MaterialLocalizations.of(context).formatMediumDate(
+      promotion.expiresAt.toLocal(),
+    );
+    return Card(
+      margin: const EdgeInsets.only(bottom: 14),
+      color: FajiColors.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: FajiColors.border),
       ),
-      title: Text(promotion.title),
-      subtitle: Text(
-        '${promotion.description}\nExpires ${promotion.expiresAt.toLocal()}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [FajiColors.primary, Color(0xffa03a10)],
+              ),
+            ),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 12,
+              ),
+              title: Text(
+                promotion.title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              trailing: const Icon(
+                Icons.local_offer_outlined,
+                color: Colors.white,
+                size: 32,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  promotion.description,
+                  style: const TextStyle(
+                    color: FajiColors.textSecondary,
+                    fontSize: 13,
+                    height: 1.55,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Expires $expiry',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: FajiColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
-      isThreeLine: true,
-    ),
-  );
+    );
+  }
 }
 
 class _CustomerDemoPromotions extends StatefulWidget {

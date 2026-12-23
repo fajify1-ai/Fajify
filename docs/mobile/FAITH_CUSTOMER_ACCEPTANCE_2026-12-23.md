@@ -47,3 +47,8 @@ Run [51337841331](https://github.com/fajify1-ai/Fajify/actions/runs/51337841331)
 ## Home promotion integration candidate
 
 Home subscribes to the existing account-scoped server promotions controller, independent of venue loading/search. Active server offers are shown in the carousel, linking to the real Offers screen; without a server image or coupon/redemption field the card uses neutral fallback artwork and read-only action. Expired offers remain hidden, errors have independent retry, account switching removes previous offers, and configured sessions do not substitute demo campaigns. The explicit no-controller presentation preview remains separate. Added fixture regressions and Offers screenshot capture. Pending CI. What's On event offerings still require separate contract mapping.
+
+
+## What's On and Offers UI candidate
+
+Home What's On now reads published event catalogue offerings via `GET /api/v1/discovery/offerings?category=event`, filters incorrect categories and invalid typed destinations, links each card to the existing protected Offering Detail path, and opens a paginated full list. Authenticated catalogue wishlist saves use the true offering ID and do not fabricate a separate event ID, ticket price, event date, artwork or booking. Where the detail response omits a distinct event resource ID, live ticket availability remains unverified. Loading, empty and retry states stay separate from demo content. Offers cards now follow the November Make export's gradient header, rounded card and expiry typography using actual backend text; no promotional coupon code or discount invented. New event Home and updated Offers PNG fixtures are included in CI. Pending verification.

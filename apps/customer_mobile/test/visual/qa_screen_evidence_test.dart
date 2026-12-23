@@ -160,6 +160,29 @@ void main() {
     await saveScreen(tester, key, '04-customer-offers-widget-fixture');
   }, skip: !captureEnabled);
 
+  testWidgets('capture published event catalogue Home fixture', (tester) async {
+    phoneViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: FajiTheme.light,
+        home: UserHomeScreen(
+          repository: _QaEventDiscovery(),
+          profileRepository: const _QaProfile(),
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: false,
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('QA published concert'), findsOneWidget);
+    await saveScreen(tester, key, '05-customer-home-events-widget-fixture');
+  }, skip: !captureEnabled);
+
 }
 
 class _EmptyDiscovery extends CustomerDiscoveryRepository {
@@ -221,4 +244,32 @@ class _QaPromotions implements AuthenticatedCustomerTransport {
       ],
     });
   }
+}
+
+class _QaEventDiscovery extends _EmptyDiscovery {
+  @override
+  Future<DiscoveryPage<OfferingSummary>> loadOfferings({
+    HomeDiscoveryQuery query = const HomeDiscoveryQuery(),
+    OfferingKind? category,
+    String? branchId,
+    int offset = 0,
+    int limit = 20,
+  }) async => const DiscoveryPage(
+    items: [
+      OfferingSummary(
+        id: '11111111-1111-4111-8111-111111111111',
+        businessId: '22222222-2222-4222-8222-222222222222',
+        branchId: '33333333-3333-4333-8333-333333333333',
+        businessName: 'QA Business',
+        branchName: 'QA Venue',
+        address: null,
+        name: 'QA published concert',
+        description: null,
+        kind: OfferingKind.event,
+        priceMinor: '100000',
+        currency: 'NGN',
+      ),
+    ],
+    nextOffset: null,
+  );
 }
