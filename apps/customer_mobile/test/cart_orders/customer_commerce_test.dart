@@ -35,11 +35,12 @@ Map<String, dynamic> cartJson({
   int revision = 0,
   List<dynamic>? items,
   List<dynamic>? quotes,
+  bool checkoutEnabled = false,
 }) => {
   'revision': revision,
   'items': items ?? <dynamic>[],
   'quotes': quotes ?? <dynamic>[],
-  'checkoutEnabled': false,
+  'checkoutEnabled': checkoutEnabled,
 };
 Map<String, dynamic> orderJson({String status = 'placed'}) => {
   'id': orderId,
@@ -167,6 +168,7 @@ void main() {
         revision: 1,
         items: [{'catalogueId': product, 'quantity': 2}],
         quotes: [quote(product)],
+        checkoutEnabled: true,
       ));
     final orderRepo = FakeOrdersRepository();
     final api = _CheckoutPaymentTransport();
@@ -188,10 +190,14 @@ void main() {
     expect(find.text('Tea'), findsOneWidget);
     expect(find.text('NGN 2.50'), findsOneWidget);
     expect(orderRepo.createCount, 0);
+    await tester.scrollUntilVisible(find.text('Place order'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Place order'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Place order'));
     await tester.pumpAndSettle();
     expect(orderRepo.createCount, 1);
     expect(orderRepo.lastRequest!.items.single.expectedPriceMinor, '125');
+    expect(orderRepo.lastRequest!.cartRevision, 1);
     expect(find.text('Order recorded'), findsOneWidget);
     expect(find.text('No verified payment'), findsOneWidget);
     expect(api.methods, isEmpty);
@@ -401,6 +407,25 @@ void main() {
       expect(request.items.single.expectedPriceMinor, '125');
     },
   );
+
+  test('merchant delivery uses exact atomic cart revision order route and validates eligibility', () async {
+    final eligible = CustomerCart.fromJson(cartJson(revision: 9, checkoutEnabled: true,
+      items: [{'catalogueId': product, 'quantity': 2}],
+      quotes: [{...quote(product), 'merchant_delivery': true}]));
+    final input = CreateOrderRequest.fromBranchCart(eligible,
+      branchId: branch, requestKey: 'valid_delivery_01', deliveryAddress: 'QA complete address');
+    expect(input.cartRevision, 9);
+    expect(input.toJson()['deliveryAddress'], 'QA complete address');
+    expect(input.toJson().containsKey('cartRevision'), isFalse);
+    final transport = FakeTransport()..respond = (_, _, _) async => orderJson();
+    await ApiCustomerOrdersRepository(transport).create('account-a', input);
+    expect(transport.calls.single.path, '/api/v1/customer/cart/9/orders');
+    expect(transport.calls.single.body?['deliveryAddress'], 'QA complete address');
+    final ineligible = CustomerCart.fromJson(cartJson(
+      items: [{'catalogueId': product, 'quantity': 2}], quotes: [quote(product)]));
+    expect(() => CreateOrderRequest.fromBranchCart(ineligible, branchId: branch,
+      requestKey: 'valid_delivery_02', deliveryAddress: 'QA complete address'), throwsFormatException);
+  });
 
   test(
     'cart save sends revision; stale revision reloads and reapplies once',

@@ -39,15 +39,32 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
   PreparedPaymentIntent? _intent;
   PaymentStatusView? _payment;
   bool _busy = false;
+  bool _delivery = false;
+  final _address = TextEditingController();
   String? _error;
 
   bool get _active => widget.cart.subject == widget.subject &&
       widget.orders.subject == widget.subject;
 
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
   Future<void> _place() async {
     if (!_active || _busy || _placed != null) return;
     final cart = widget.cart.cart;
     if (cart == null) return;
+    if (widget.orders.pendingRequest == null && !cart.checkoutEnabled) {
+      setState(() => _error = 'Checkout is unavailable for this cart. Refresh before ordering.');
+      return;
+    }
+    if (widget.orders.pendingRequest == null && _delivery &&
+        (_address.text.trim().length < 8 || _address.text.trim().length > 300)) {
+      setState(() => _error = 'Enter a complete delivery address.');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -59,6 +76,7 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
       }
       final request = pending ?? CreateOrderRequest.fromBranchCart(
         cart, branchId: widget.branchId, requestKey: _orderKey,
+        deliveryAddress: _delivery ? _address.text : null,
       );
       final result = await widget.orders.submit(widget.subject, request);
       if (!mounted || !_active) return;
@@ -68,6 +86,7 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
       }
       setState(() => _placed = result);
       await widget.orders.loadHistory(widget.subject);
+      if (mounted && _active) await widget.cart.load(widget.subject);
     } catch (_) {
       if (mounted && _active) {
         if (widget.orders.pendingRequest == null) {
@@ -154,6 +173,8 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
           BigInt.zero,
           (sum, line) => sum + quotes[line.catalogueId]!.unitPriceMinor * BigInt.from(line.quantity),
         );
+        final offersDelivery = lines.isNotEmpty &&
+            lines.every((line) => quotes[line.catalogueId]!.merchantDelivery);
         final busy = _busy || widget.cart.state == CartLoadState.saving || widget.orders.busy;
         final hasConflict = pending != null && pending.branchId != widget.branchId;
         return ListView(padding: const EdgeInsets.all(20), children: [
@@ -168,6 +189,8 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
                   title: Text('Item ${line.catalogueId.substring(0, 8)}'),
                   subtitle: Text('${line.quantity} × ${line.expectedPriceMinor} minor units'),
                 ),
+              if (pending.deliveryAddress != null)
+                const ListTile(title: Text('Delivery address retained from the earlier request')),
               const ListTile(subtitle: Text('The server will reconcile this same request; no new order is constructed from the cart.')),
             ]))
           else
@@ -187,11 +210,34 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
             ),
           ])),
           const SizedBox(height: 14),
+          if (!retrying) Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Fulfilment', style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, children: [
+                ChoiceChip(label: const Text('Pickup'), selected: !_delivery,
+                  onSelected: busy ? null : (_) => setState(() { _delivery = false; _error = null; })),
+                ChoiceChip(label: const Text('Delivery'), selected: _delivery && offersDelivery,
+                  onSelected: busy || !offersDelivery ? null : (_) => setState(() { _delivery = true; _error = null; })),
+              ]),
+              if (!offersDelivery) const Text('Delivery is not offered by this branch.'),
+              if (_delivery && offersDelivery) TextField(
+                controller: _address, enabled: !busy, maxLength: 300,
+                decoration: const InputDecoration(labelText: 'Complete delivery address'),
+                maxLines: 2,
+              ),
+              if (_delivery && offersDelivery)
+                const Text('Delivery is arranged by this merchant. No courier location or added delivery fee is estimated here.'),
+            ],
+          ))),
+          const SizedBox(height: 14),
           const Card(child: ListTile(
             leading: Icon(Icons.credit_card_outlined),
             title: Text('Payment'),
             subtitle: Text('Payment collection is not enabled in this app build. Placing an order does not charge your account.'),
           )),
+          if (!retrying && !cart.checkoutEnabled)
+            const Text('Checkout is unavailable for this cart. Refresh before ordering.', style: TextStyle(color: FajiColors.primary)),
           if (hasConflict)
             const Text('Resolve the earlier order for another venue before placing this one.',
               style: TextStyle(color: FajiColors.primary)),
@@ -200,7 +246,7 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
             const Text('Retry will reuse the exact earlier request, not the changed cart.'),
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: busy || hasConflict ? null : _place,
+            onPressed: busy || hasConflict || (!retrying && !cart.checkoutEnabled) || (!retrying && _delivery && !offersDelivery) ? null : _place,
             child: Text(_busy ? 'Submitting…' : pending != null && !hasConflict
               ? 'Retry same order' : 'Place order'),
           ),

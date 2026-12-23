@@ -153,6 +153,8 @@ class OrdersController extends ChangeNotifier {
 
   bool _sameOperation(CreateOrderRequest a, CreateOrderRequest b) {
     if (a.branchId.toLowerCase() != b.branchId.toLowerCase() ||
+        a.cartRevision != b.cartRevision ||
+        a.deliveryAddress != b.deliveryAddress ||
         a.items.length != b.items.length) {
       return false;
     }

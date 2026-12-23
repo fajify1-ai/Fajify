@@ -344,6 +344,14 @@ void main() {
     expect(find.text('QA Central'), findsOneWidget);
     expect(find.text('QA West'), findsNothing);
     await saveScreen(tester, key, '12-customer-checkout-widget-fixture');
+    await tester.scrollUntilVisible(find.text('Delivery'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Delivery'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delivery'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Complete delivery address'), 160, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await saveScreen(tester, key, '33-customer-delivery-checkout-widget-fixture');
   }, skip: !captureEnabled);
 
   testWidgets('capture actual package quote screen fixture', (tester) async {
@@ -692,7 +700,7 @@ class _QaCartRepository implements CustomerCartRepository {
         catalogueId: '11111111-1111-4111-8111-111111111111',
         name: 'QA Meal', branchId: '33333333-3333-4333-8333-333333333333',
         branchName: 'QA Central', businessName: 'QA Business',
-        media: [], currency: 'NGN', priceMinor: '250000',
+        media: [], currency: 'NGN', priceMinor: '250000', merchantDelivery: true,
       ),
       CartQuote(
         catalogueId: '22222222-2222-4222-8222-222222222222',
@@ -701,7 +709,7 @@ class _QaCartRepository implements CustomerCartRepository {
         media: [], currency: 'NGN', priceMinor: '100000',
       ),
     ],
-    checkoutEnabled: false,
+    checkoutEnabled: true,
   );
 
   @override
