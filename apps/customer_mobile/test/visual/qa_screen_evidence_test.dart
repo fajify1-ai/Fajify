@@ -989,11 +989,13 @@ class _QaRideApi implements AuthenticatedCustomerTransport {
     String? requestKey,
     required CustomerJsonDecoder<T> decode,
   }) async {
-    if (pathSegments.last == 'quotes') return decode({
-      'id': '11111111-1111-4111-8111-111111111111',
-      'amountMinor': '450000', 'currency': 'NGN', 'distanceBasis': 'straight_line_estimate',
-      'category': 'standard', 'expiresAt': '2099-01-01T18:00:00Z',
-    });
+    if (pathSegments.last == 'quotes') {
+      return decode({
+        'id': '11111111-1111-4111-8111-111111111111',
+        'amountMinor': '450000', 'currency': 'NGN', 'distanceBasis': 'straight_line_estimate',
+        'category': 'standard', 'expiresAt': '2099-01-01T18:00:00Z',
+      });
+    }
     if (method == 'GET') return decode({'items': [], 'nextOffset': null});
     throw StateError('Visual fixture must not request a ride.');
   }

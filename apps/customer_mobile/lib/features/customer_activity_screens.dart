@@ -1188,8 +1188,10 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
       builder: (context) => AnimatedBuilder(
         animation: controller,
         builder: (context, _) {
-          if (controller.subject != owner) return const SafeArea(child: Padding(
-            padding: EdgeInsets.all(24), child: Text('Account changed. Reopen your support case.')));
+          if (controller.subject != owner) {
+            return const SafeArea(child: Padding(
+              padding: EdgeInsets.all(24), child: Text('Account changed. Reopen your support case.')));
+          }
           final currentCase = controller.cases.firstWhere(
             (candidate) => candidate.id == item.id,
             orElse: () => current,

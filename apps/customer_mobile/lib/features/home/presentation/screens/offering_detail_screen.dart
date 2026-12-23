@@ -230,7 +230,9 @@ class _OfferingDetailScreenState extends State<OfferingDetailScreen> {
     if (widget.destination.isPlaceholder) return _demo?.eventAvailability;
     final offering = _offering;
     if (offering == null || offering.kind != OfferingKind.event ||
-        offering.event == null) return null;
+        offering.event == null) {
+      return null;
+    }
     // WebDiscovery eventAvailability joins ticket_inventory.catalogue_id
     // against customer_catalogue.id; this is the verified offering ID,
     // not an invented or separately guessed event resource ID.
