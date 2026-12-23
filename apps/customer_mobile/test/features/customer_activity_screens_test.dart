@@ -240,11 +240,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(supportAction);
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(1), 'Account access');
-    await tester.enterText(
-      find.byType(TextField).at(2),
-      'Please help me sign in.',
-    );
+    final subjectField = find.byWidgetPredicate((widget) =>
+        widget is TextField && widget.decoration?.labelText == 'Subject');
+    final messageField = find.byWidgetPredicate((widget) =>
+        widget is TextField && widget.decoration?.labelText == 'How can we help?');
+    expect(subjectField, findsOneWidget);
+    expect(messageField, findsOneWidget);
+    await tester.enterText(subjectField, 'Account access');
+    await tester.enterText(messageField, 'Please help me sign in.');
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
 
@@ -265,7 +268,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(supportAction);
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(1), 'Private request');
+    final subjectField = find.byWidgetPredicate((widget) =>
+        widget is TextField && widget.decoration?.labelText == 'Subject');
+    await tester.enterText(subjectField, 'Private request');
     controller.switchAccount('another-account');
     await tester.pumpAndSettle();
     expect(find.text('Private request'), findsNothing);
