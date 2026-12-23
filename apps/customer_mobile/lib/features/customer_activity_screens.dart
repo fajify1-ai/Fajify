@@ -49,7 +49,9 @@ class _CustomerNotificationsScreenState
     return Scaffold(
       backgroundColor: FajiColors.background,
       appBar: AppBar(
-        title: const Text('Notifications'),
+        title: const Text('Notifications', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+        toolbarHeight: 64,
+        titleSpacing: 20,
         backgroundColor: FajiColors.background,
         actions: [
           IconButton(
@@ -73,7 +75,7 @@ class _CustomerNotificationsScreenState
                 },
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(20),
                   children: [
                     Row(
                       children: [
@@ -246,7 +248,9 @@ class _CustomerPromotionsScreenState extends State<CustomerPromotionsScreen> {
     return Scaffold(
       backgroundColor: FajiColors.background,
       appBar: AppBar(
-        title: const Text('Offers & Promos'),
+        title: const Text('Offers & Promos', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+        toolbarHeight: 64,
+        titleSpacing: 20,
         backgroundColor: FajiColors.background,
       ),
       body: controller == null
@@ -261,7 +265,7 @@ class _CustomerPromotionsScreenState extends State<CustomerPromotionsScreen> {
                 onRefresh: controller.load,
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(20),
                   children: [
                     const Text(
                       'Exclusive deals for unforgettable experiences',
@@ -413,7 +417,7 @@ class _CustomerDemoPromotionsState extends State<_CustomerDemoPromotions> {
 
   @override
   Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(18),
+    padding: const EdgeInsets.all(20),
     children: [
       const Text(
         'Exclusive deals for unforgettable experiences',
@@ -428,7 +432,7 @@ class _CustomerDemoPromotionsState extends State<_CustomerDemoPromotions> {
             children: [
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(18),
+                padding: const EdgeInsets.all(20),
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
                     colors: [FajiColors.primary, Color(0xffa03a10)],
@@ -525,7 +529,9 @@ class CustomerCartScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: FajiColors.background,
       appBar: AppBar(
-        title: const Text('My Cart'),
+        title: const Text('My Cart', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        toolbarHeight: 64,
+        titleSpacing: 20,
         backgroundColor: FajiColors.background,
       ),
       body: controller == null
@@ -591,7 +597,7 @@ class CustomerCartScreen extends StatelessWidget {
                   0, (total, line) => total + line.quantity,
                 );
                 return ListView(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(20),
                   children: [
                     Text(
                       '$quantity items from ${groups.keys.whereType<String>().length} places',
@@ -790,13 +796,15 @@ class _CustomerBrowsePlansScreenState extends State<CustomerBrowsePlansScreen> {
     return Scaffold(
       backgroundColor: FajiColors.background,
       appBar: AppBar(
-        title: const Text('Browse Plans'),
+        title: const Text('Browse Plans', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        toolbarHeight: 64,
+        titleSpacing: 20,
         backgroundColor: FajiColors.background,
       ),
       body: controller == null
           ? DiscoveryDemoConfiguration.development.isEnabled
                 ? ListView(
-                    padding: const EdgeInsets.all(18),
+                    padding: const EdgeInsets.all(20),
                     children: const [DemoBrowsePlansSection()],
                   )
                 : const _ActivityMessage(
@@ -807,7 +815,7 @@ class _CustomerBrowsePlansScreenState extends State<CustomerBrowsePlansScreen> {
               builder: (context, _) => RefreshIndicator(
                 onRefresh: _search,
                 child: ListView(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(20),
                   children: [
                     TextField(
                       controller: _query,
@@ -981,7 +989,9 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
     return Scaffold(
       backgroundColor: FajiColors.background,
       appBar: AppBar(
-        title: const Text('Help & Support'),
+        title: const Text('Help & Support', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+        toolbarHeight: 64,
+        titleSpacing: 20,
         backgroundColor: FajiColors.background,
       ),
       body: controller == null
@@ -998,7 +1008,7 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
 
   Widget _helpList(CustomerSupportController? controller) => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(18),
+    padding: const EdgeInsets.all(20),
     children: [
       const Text('How can we help you today?', style: TextStyle(color: FajiColors.textSecondary)),
       const SizedBox(height: 10),
@@ -1063,7 +1073,7 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
       if (controller != null) Container(
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(18),
           gradient: const LinearGradient(colors: [FajiColors.primary, FajiColors.accent])),
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(20),
         child: Column(children: [
           const Icon(Icons.chat_bubble_outline, color: Colors.white, size: 32),
           const Text('Still need help?', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),

@@ -13,7 +13,7 @@ class CustomerLiveSettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: FajiColors.background,
-    appBar: AppBar(title: const Text('Settings')),
+    appBar: AppBar(title: const Text('Settings', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)), toolbarHeight: 64, titleSpacing: 20),
     body: ListView(padding: const EdgeInsets.all(20), children: [
       const Text('Preferences', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
       const SizedBox(height: 10),
@@ -87,7 +87,7 @@ class CustomerLiveInviteFriendsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: FajiColors.background,
-    appBar: AppBar(title: const Text('Invite Friends')),
+    appBar: AppBar(title: const Text('Invite Friends', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)), toolbarHeight: 64, titleSpacing: 20),
     body: ListView(padding: const EdgeInsets.fromLTRB(24, 28, 24, 36), children: [
       Center(
         child: SizedBox(width: 200, height: 150, child: Stack(

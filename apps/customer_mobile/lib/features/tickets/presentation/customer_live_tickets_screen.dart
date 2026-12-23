@@ -74,7 +74,7 @@ class _CustomerLiveTicketsScreenState extends State<CustomerLiveTicketsScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: FajiColors.background,
-    appBar: AppBar(title: const Text('My Tickets')),
+    appBar: AppBar(title: const Text('My Tickets', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)), toolbarHeight: 64, titleSpacing: 20, backgroundColor: FajiColors.surface),
     body: AnimatedBuilder(animation: widget.accountChanges, builder: (context, _) {
       if (!_active) return const Center(child: Text('Sign in to view your tickets.'));
       return RefreshIndicator(
@@ -86,20 +86,36 @@ class _CustomerLiveTicketsScreenState extends State<CustomerLiveTicketsScreen> {
             const Text('Your server-issued event tickets',
               style: TextStyle(fontSize: 14, color: FajiColors.textSecondary)),
             const SizedBox(height: 12),
-            Wrap(spacing: 7, children: [
-              for (final tab in ['Upcoming', 'Orders', 'Completed', 'Cancelled'])
-                ChoiceChip(
-                  label: Text(tab),
-                  selected: _tab == tab,
-                  onSelected: (_) {
-                    if (tab == 'Orders') {
-                      Navigator.of(context).pushNamed<void>(CustomerDestination.orders);
-                    } else {
-                      setState(() => _tab = tab);
-                    }
-                  },
-                ),
-            ]),
+            Material(
+              color: FajiColors.surface,
+              child: Row(children: [
+                for (final tab in ['Upcoming', 'Orders', 'Completed', 'Cancelled'])
+                  Expanded(child: Semantics(
+                    selected: _tab == tab,
+                    button: true,
+                    child: InkWell(
+                      onTap: () {
+                        if (tab == 'Orders') {
+                          Navigator.of(context).pushNamed<void>(CustomerDestination.orders);
+                        } else {
+                          setState(() => _tab = tab);
+                        }
+                      },
+                      child: Container(
+                        alignment: Alignment.center,
+                        constraints: const BoxConstraints(minHeight: 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
+                        decoration: BoxDecoration(border: Border(bottom: BorderSide(
+                          color: _tab == tab ? FajiColors.primary : Colors.transparent, width: 2.5,
+                        ))),
+                        child: Text(tab, textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
+                            color: _tab == tab ? FajiColors.primary : FajiColors.textSecondary)),
+                      ),
+                    ),
+                  )),
+              ]),
+            ),
             const SizedBox(height: 14),
             if (_loading && _tickets.isEmpty)
               const Center(child: CircularProgressIndicator())
