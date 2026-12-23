@@ -76,3 +76,10 @@ Hosted-event run 51350994092 passed all functional tests (128 focused/1 skipped 
 
 ## Free service reservation / real confirmation candidate
 Preserve server-revalidated slot capacity through the typed offering handoff, display the selected date/time and capped guest count, disable extra taps while submitting and guard both cart/reservation continuations against account changes. Free service confirmation now uses the actual confirmed reservation record (server reference and guests) and a Figma-shaped confirmation screen; no simulated paid reservation, QR, fee or success. Unconfirmed/ambiguous response must never show confirmation; same request key used for retry. Explicit guest/name confirmation remains. New fixture tests check typed capacity propagation and confirmed/cancelled screen behavior; screenshot 11. CI pending.
+
+
+## Real checkout and payment-status candidate
+Configured cart now opens typed single-branch Checkout review rather than directly placing an order. Real quote lines/subtotal and explicit Place order use server expected-price contract, pending idempotent retry and account isolation. A successful order response is labelled recorded, not paid. Preparing an intent uses a stable request key, verifies order/amount/currency correlation, and refreshes server payment status; simulated status or unverified timestamps never produce payment success, and no card collection or provider activation is implemented. Fixture tests exercise quote review, order, intent, simulated/non-simulated verified status and sign-out; screenshot 12 captures review without writes. CI pending.
+
+
+The free confirmation test in run 51355966071 passed its reference/guest/confirmed-state assertions, but the Back to Home callback tap was outside the 800×600 test viewport because the ensure-visible scroll had not painted yet. Corrected the fixture to pump and settle the scroll before tapping both real buttons; callback assertions retained. Also corrected order tracking's sole additional curly-brace lint reported in run 51353007450 (functional matrix 360/372 passes, zero failures). Re-run includes the new real checkout batch.

@@ -14,7 +14,7 @@ import 'plans/application/plans_controller.dart';
 import 'plans/data/models/package_models.dart';
 import 'cart/application/cart_controller.dart';
 import 'cart/data/cart_models.dart';
-import 'orders/data/order_models.dart';
+import 'cart/presentation/cart_quote_thumbnail.dart';
 import 'home/data/development_discovery_placeholders.dart';
 import 'plans/presentation/screens/demo_browse_plans_section.dart';
 
@@ -652,14 +652,17 @@ class CustomerCartScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     const _ActivityMessage(
-                      'Checkout is currently unavailable. The server controls order eligibility and final pricing.',
+                      'Use the order review to confirm a venue’s server quote. Payment collection is not enabled.',
                     ),
                     if (services != null)
                       for (final branchId in groups.keys.whereType<String>())
-                        _PlaceBranchOrderButton(
-                          key: ValueKey((services.subject, branchId)),
-                          services: services,
-                          branchId: branchId,
+                        FilledButton(
+                          key: ValueKey('review-branch-$branchId'),
+                          onPressed: saving ? null : () => Navigator.of(context).pushNamed<void>(
+                            CustomerDestination.checkout,
+                            arguments: CustomerLiveCheckoutDestination(branchId: branchId),
+                          ),
+                          child: Text('Review order · ${quotes[groups[branchId]!.first.catalogueId]!.branchName}'),
                         ),
                     if (controller.state == CartLoadState.saving)
                       const LinearProgressIndicator(),
@@ -677,7 +680,7 @@ class CustomerCartScreen extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
       child: Row(
         children: [
-          const Icon(Icons.shopping_bag_outlined, color: FajiColors.textSecondary),
+          CartQuoteThumbnail(quote: quote),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -747,90 +750,6 @@ class CustomerCartScreen extends StatelessWidget {
     }
   }
 
-}
-
-class _PlaceBranchOrderButton extends StatefulWidget {
-  const _PlaceBranchOrderButton({
-    super.key,
-    required this.services,
-    required this.branchId,
-  });
-  final CustomerAppServices services;
-  final String branchId;
-  @override
-  State<_PlaceBranchOrderButton> createState() =>
-      _PlaceBranchOrderButtonState();
-}
-
-class _PlaceBranchOrderButtonState extends State<_PlaceBranchOrderButton> {
-  late final String _requestKey =
-      'order_${DateTime.now().microsecondsSinceEpoch}';
-  bool _busy = false;
-  bool _placed = false;
-  String? _message;
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      FilledButton(
-        onPressed: _busy || _placed
-            ? null
-            : () async {
-                final subject = widget.services.subject;
-                final cart = widget.services.cart.cart;
-                if (subject == null || cart == null) return;
-                setState(() {
-                  _busy = true;
-                  _message = null;
-                });
-                try {
-                  final pending = widget.services.orders.pendingRequest;
-                  if (pending != null && pending.branchId != widget.branchId) {
-                    throw StateError(
-                      'Retry the earlier order for branch ${pending.branchId} before starting another order.',
-                    );
-                  }
-                  final request =
-                      pending ??
-                      CreateOrderRequest.fromBranchCart(
-                        cart,
-                        branchId: widget.branchId,
-                        requestKey: _requestKey,
-                      );
-                  final created = await widget.services.orders.submit(
-                    subject,
-                    request,
-                  );
-                  if (created != null && mounted) {
-                    setState(() {
-                      _placed = true;
-                      _message =
-                          'Order ${created.order.id} · ${created.order.status.name}';
-                    });
-                    await widget.services.orders.loadHistory(subject);
-                  }
-                } catch (error) {
-                  if (mounted) {
-                    setState(
-                      () => _message =
-                          'Order was not confirmed. Retry uses the same request key. $error',
-                    );
-                  }
-                } finally {
-                  if (mounted) setState(() => _busy = false);
-                }
-              },
-        child: Text(
-          _busy
-              ? 'Submitting…'
-              : _placed
-              ? 'Order placed'
-              : 'Place order for ${widget.branchId.substring(0, 8)}',
-        ),
-      ),
-      if (_message != null) Text(_message!),
-    ],
-  );
 }
 
 class _CustomerBrowsePlansScreenState extends State<CustomerBrowsePlansScreen> {

@@ -126,7 +126,9 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
                         services: services,
                         onChanged: (updated) {
                           if (!mounted || services.subject != owner ||
-                              _detail?.order.id != updated.order.id) return;
+                              _detail?.order.id != updated.order.id) {
+                            return;
+                          }
                           setState(() => _detail = updated);
                           orders.loadHistory(owner);
                         },

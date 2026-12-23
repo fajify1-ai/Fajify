@@ -9,6 +9,9 @@ import 'package:faji_app/features/cart/application/cart_controller.dart';
 import 'package:faji_app/features/cart/data/cart_models.dart';
 import 'package:faji_app/features/cart/data/cart_repository.dart';
 import 'package:faji_app/features/orders/application/orders_controller.dart';
+import 'package:faji_app/features/payments/application/payment_controller.dart';
+import 'package:faji_app/features/payments/data/customer_payments_repository.dart' show CustomerPaymentsRepository;
+import 'package:faji_app/features/payments/presentation/customer_live_checkout_screen.dart';
 import 'package:faji_app/features/orders/data/order_models.dart';
 import 'package:faji_app/features/orders/data/orders_repository.dart';
 import 'package:faji_app/features/orders/presentation/customer_order_tracking_screen.dart';
@@ -290,6 +293,39 @@ void main() {
     await saveScreen(tester, key, '11-customer-reservation-confirmation-widget-fixture');
   }, skip: !captureEnabled);
 
+  testWidgets('capture live checkout review server fixture', (tester) async {
+    phoneViewport(tester);
+    final cart = CartController(_QaCartRepository());
+    final orders = OrdersController(_QaOrdersRepository());
+    final payments = PaymentController(CustomerPaymentsRepository(
+      request: _NoCheckoutPaymentTransport().request,
+      accountIdentity: () async => 'qa-customer',
+    ));
+    addTearDown(cart.dispose);
+    addTearDown(orders.dispose);
+    addTearDown(payments.dispose);
+    await cart.load('qa-customer');
+    await orders.loadHistory('qa-customer');
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: FajiTheme.light,
+        home: CustomerLiveCheckoutScreen(
+          cart: cart, orders: orders, payments: payments,
+          subject: 'qa-customer',
+          branchId: '33333333-3333-4333-8333-333333333333',
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Checkout'), findsOneWidget);
+    expect(find.text('QA Central'), findsOneWidget);
+    expect(find.text('QA West'), findsNothing);
+    await saveScreen(tester, key, '12-customer-checkout-widget-fixture');
+  }, skip: !captureEnabled);
+
 }
 
 class _EmptyDiscovery extends CustomerDiscoveryRepository {
@@ -468,4 +504,14 @@ class _QaOrdersRepository implements CustomerOrdersRepository {
   @override
   Future<CustomerOrderDetail> cancel(String subject, String orderId) =>
       throw StateError('Screenshot fixture does not cancel orders');
+}
+
+class _NoCheckoutPaymentTransport implements AuthenticatedCustomerTransport {
+  @override
+  Future<T> request<T>(String method, List<String> pathSegments, {
+    Map<String, String> queryParameters = const {},
+    Map<String, dynamic>? body,
+    String? requestKey,
+    required CustomerJsonDecoder<T> decode,
+  }) => throw StateError('Checkout screenshot does not send payments');
 }

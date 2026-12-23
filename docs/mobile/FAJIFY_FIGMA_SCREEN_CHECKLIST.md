@@ -16,7 +16,7 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 | ☐ | CartScreen | CartScreen; CustomerCartScreen | Server-backed grouping, quantity/removal and atomic branch clear passed full CI (353–365 per mode). Checkout routing remains. |
 | ☐ | GlobalCartScreen | GlobalCartScreen; CustomerCartScreen | Configured route uses grouped server cart; full CI passed. |
 | ☐ | DeliveryCartScreen | DeliveryCartScreen; CustomerCartScreen | Configured route uses server cart totals; full CI passed. Delivery eligibility/provider remains unresolved. |
-| ☐ | CheckoutScreen | CheckoutScreen; CustomerSelectionHandoffScreen | Demo checkout and server handoffs separate; verify supported free/product paths; paid provider blocked. |
+| ☐ | CheckoutScreen | CheckoutScreen; CustomerSelectionHandoffScreen | Candidate protected branch review uses live server quote, explicit order create, intent/status verification without charge; paid provider still blocked. |
 | ☐ | ReservationScreen | ReservationScreen; BookingReservationScreen; selection handoff | Candidate live slot capacity/guest controls, selected date/time, account and double-submit guards. No fabricated paid reservation; pending CI. |
 | ☐ | TransportationScreen | TransportationPrototypeScreen | Prototype; confirm provider/transport contract, safe empty and unavailable state. |
 | ☐ | CreateEventScreen | CustomerCreateEventScreen | Candidate account-scoped hosted event form and server-confirmed private hangout. No venue reservation/payment; pending CI. |

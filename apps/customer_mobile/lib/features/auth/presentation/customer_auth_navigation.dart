@@ -92,7 +92,8 @@ abstract final class CustomerDestination {
       ? arguments == null ||
           (arguments is CustomerOrderTrackingDestination && arguments.isValid)
       : route == checkout
-      ? CustomerCheckoutPreviewArguments.tryParse(arguments) != null
+      ? (arguments is CustomerLiveCheckoutDestination && arguments.isValid) ||
+          CustomerCheckoutPreviewArguments.tryParse(arguments) != null
       : allowed.contains(route) && arguments == null;
 }
 
@@ -102,6 +103,14 @@ class CustomerOrderTrackingDestination {
   const CustomerOrderTrackingDestination({required this.orderId});
   final String orderId;
   bool get isValid => CustomerVenueDestination._isUuid(orderId);
+}
+
+/// Checkout reads live branch cart quotes; no client-supplied total.
+@immutable
+class CustomerLiveCheckoutDestination {
+  const CustomerLiveCheckoutDestination({required this.branchId});
+  final String branchId;
+  bool get isValid => CustomerVenueDestination._isUuid(branchId);
 }
 
 /// Local preview parameters only. These prices and selections must never
