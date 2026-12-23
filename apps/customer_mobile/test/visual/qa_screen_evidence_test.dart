@@ -1165,8 +1165,10 @@ class _QaServiceDetails extends _QaDetails {
 
   @override
   Future<DiscoveryPage<OfferingAvailability>> loadOfferingAvailability(
-    String id, {int offset = 0, int limit = 20},
-  ) async {
+    String id, {
+    int offset = 0,
+    int limit = 20,
+  }) async {
     if (id != serviceId) throw StateError('Unexpected service identifier');
     final future = DateTime.now().add(const Duration(days: 2));
     final start = DateTime(future.year, future.month, future.day, 18).toUtc();
