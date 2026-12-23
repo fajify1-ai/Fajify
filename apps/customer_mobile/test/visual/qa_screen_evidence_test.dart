@@ -10,6 +10,9 @@ import 'package:faji_app/features/cart/data/cart_models.dart';
 import 'package:faji_app/features/cart/data/cart_repository.dart';
 import 'package:faji_app/features/orders/application/orders_controller.dart';
 import 'package:faji_app/features/plans/application/plans_controller.dart';
+import 'package:faji_app/features/plans/data/repositories/planning_repository.dart';
+import 'package:faji_app/features/plans/presentation/screens/customer_recommendation_card.dart';
+import 'package:faji_app/features/home/presentation/screens/plan_for_me_step_one_screen.dart';
 import 'package:faji_app/features/plans/data/models/package_models.dart';
 import 'package:faji_app/features/plans/data/repositories/package_discovery_repository.dart';
 import 'package:faji_app/features/plans/presentation/screens/customer_package_quote_screen.dart';
@@ -354,6 +357,68 @@ void main() {
       scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     await saveScreen(tester, key, '14-customer-package-quote-widget-fixture');
+  }, skip: !captureEnabled);
+
+  testWidgets('capture all six Plan For Me questionnaire screens', (tester) async {
+    phoneViewport(tester);
+    final flow = PlanForMeFlowState(planType: PlanType.birthday, exactPeopleCount: 4)
+      ..selectedLocation = 'Lekki'
+      ..selectedBudget = PlanBudget.fiftyTo100k
+      ..selectedDateOption = PlanDateOption.tomorrow
+      ..selectedDate = DateTime.now().add(const Duration(days: 1))
+      ..selectedTimeOfDay = PlanTimeOfDay.evening
+      ..selectedTimeRange = PlanTimeOfDay.evening.range
+      ..selectedVibes = {PlanVibe.fun, PlanVibe.chill};
+    final screens = <Widget>[
+      const PlanForMeStepOneScreen(),
+      PlanForMeStepTwoPlaceholderScreen(flowState: flow),
+      PlanForMeStepThreeScreen(flowState: flow),
+      PlanForMeStepFourScreen(flowState: flow),
+      PlanForMeStepFiveScreen(flowState: flow),
+      PlanForMeStepSixScreen(flowState: flow),
+    ];
+    for (var i = 0; i < screens.length; i++) {
+      final key = GlobalKey();
+      await tester.pumpWidget(RepaintBoundary(
+        key: key,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false, theme: FajiTheme.light,
+          home: screens[i],
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await saveScreen(tester, key, '${15+i}-customer-plan-step-${i+1}-widget-fixture');
+    }
+  }, skip: !captureEnabled);
+
+  testWidgets('capture server recommendation result widget fixture', (tester) async {
+    phoneViewport(tester);
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false, theme: FajiTheme.light,
+        home: Scaffold(
+          appBar: AppBar(title: const Text('Your Faji Plans')),
+          body: ListView(padding: const EdgeInsets.all(20), children: [
+            CustomerRecommendationCard(item: PlanRecommendation(
+              id: '11111111-1111-4111-8111-111111111111',
+              businessId: '22222222-2222-4222-8222-222222222222',
+              branchId: '33333333-3333-4333-8333-333333333333',
+              availabilityId: '44444444-4444-4444-8444-444444444444',
+              name: 'QA recommended hangout', category: 'service',
+              startsAt: DateTime.utc(2099, 1, 1, 18), totalMinor: BigInt.from(200000),
+              currency: 'NGN', score: 85, reasons: const ['Matches your chosen time', 'Within selected budget'],
+              bookingStatus: 'revalidation_required', bookingMethod: 'paid_hold',
+            )),
+          ]),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('View experience'), findsOneWidget);
+    await saveScreen(tester, key, '21-customer-plan-recommendation-widget-fixture');
   }, skip: !captureEnabled);
 
 }

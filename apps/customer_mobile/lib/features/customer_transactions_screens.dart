@@ -7,6 +7,7 @@ import 'auth/presentation/customer_auth_navigation.dart';
 import 'payments/data/payment_models.dart';
 import 'plans/application/planning_preferences.dart';
 import 'plans/data/repositories/planning_repository.dart';
+import 'plans/presentation/screens/customer_recommendation_card.dart';
 
 class CustomerOrdersScreen extends StatefulWidget {
   const CustomerOrdersScreen({super.key});
@@ -445,17 +446,28 @@ class CustomerExistingPlanRecommendationsScreen extends StatefulWidget {
 class _CustomerExistingPlanRecommendationsScreenState
     extends State<CustomerExistingPlanRecommendationsScreen> {
   Future<PlanRecommendationPage>? _future;
+  CustomerAppServices? _services;
+  String? _owner;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _future ??= CustomerServicesScope.maybeOf(context)!.planning
-        .recommendations(widget.planId);
+    final services = CustomerServicesScope.maybeOf(context);
+    if (_services == null && services != null && services.subject != null) {
+      _services = services;
+      _owner = services.subject;
+      _future = services.planning.recommendations(widget.planId);
+    }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Plan Recommendations')),
-    body: FutureBuilder<PlanRecommendationPage>(
+    body: _services == null ? const Center(child: Text('Sign in to view your saved plan.'))
+      : AnimatedBuilder(animation: _services!.orders, builder: (context, _) {
+      if (_services?.subject != _owner) {
+        return const Center(child: Text('Sign in to view your saved plan.'));
+      }
+      return FutureBuilder<PlanRecommendationPage>(
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
@@ -467,9 +479,7 @@ class _CustomerExistingPlanRecommendationsScreenState
                 TextButton(
                   onPressed: () => setState(
                     () =>
-                        _future = CustomerServicesScope.maybeOf(context)!
-                            .planning
-                            .recommendations(widget.planId),
+                        _future = _services!.planning.recommendations(widget.planId),
                   ),
                   child: const Text('Retry'),
                 ),
@@ -481,17 +491,10 @@ class _CustomerExistingPlanRecommendationsScreenState
           return const Center(child: CircularProgressIndicator());
         }
         return ListView(
+          padding: const EdgeInsets.all(20),
           children: [
             for (final item in snapshot.data!.items)
-              ListTile(
-                title: Text(item.name),
-                subtitle: Text(
-                  '${item.category} · ${item.bookingStatus} · ${item.bookingMethod}',
-                ),
-                trailing: Text(
-                  '${item.currency} ${_major(item.totalMinor.toString())}',
-                ),
-              ),
+              CustomerRecommendationCard(item: item),
             if (snapshot.data!.items.isEmpty)
               const ListTile(title: Text('No matching recommendations yet.')),
             for (final alt in snapshot.data!.alternatives)
@@ -499,7 +502,8 @@ class _CustomerExistingPlanRecommendationsScreenState
           ],
         );
       },
-    ),
+    );
+    }),
   );
 }
 
@@ -507,15 +511,27 @@ class _CustomerPlanRecommendationsScreenState
     extends State<CustomerPlanRecommendationsScreen> {
   Future<PlanRecommendationPage>? _future;
   String? _planId;
+  CustomerAppServices? _services;
+  String? _owner;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _future ??= _submit();
+    final services = CustomerServicesScope.maybeOf(context);
+    if (_services == null && services != null && services.subject != null) {
+      _services = services;
+      _owner = services.subject;
+      _future = _submit();
+    }
   }
 
   Future<PlanRecommendationPage> _submit() async {
-    final repo = CustomerServicesScope.maybeOf(context)!.planning;
+    final services = _services!;
+    final repo = services.planning;
+    final owner = _owner;
+    if (services.subject != owner) throw StateError('Account changed.');
     final id = _planId ?? (await repo.create(widget.preferences)).id;
+    if (services.subject != owner) throw StateError('Account changed.');
     _planId = id;
     return repo.recommendations(id);
   }
@@ -527,7 +543,12 @@ class _CustomerPlanRecommendationsScreenState
       title: const Text('Your Faji Plans'),
       backgroundColor: FajiColors.background,
     ),
-    body: FutureBuilder<PlanRecommendationPage>(
+    body: _services == null ? const Center(child: Text('Sign in to create your plan.'))
+      : AnimatedBuilder(animation: _services!.orders, builder: (context, _) {
+      if (_services?.subject != _owner) {
+        return const Center(child: Text('Sign in to view your recommendations.'));
+      }
+      return FutureBuilder<PlanRecommendationPage>(
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
@@ -557,24 +578,21 @@ class _CustomerPlanRecommendationsScreenState
           padding: const EdgeInsets.all(20),
           children: [
             Text(
-              'Saved plan ${_planId ?? ''} · evaluated ${page.evaluatedAt.toLocal()}',
+              'Your plan is saved. Choose an experience to review its current availability.',
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pushNamed<void>(CustomerDestination.savedPlans),
+              child: const Text('View saved plans'),
             ),
             for (final item in page.items)
-              Card(
-                child: ListTile(
-                  title: Text(item.name),
-                  subtitle: Text(
-                    '${item.category} · ${item.currency} ${_major(item.totalMinor.toString())} · ${item.bookingStatus}',
-                  ),
-                  trailing: Text('${item.score}'),
-                ),
-              ),
+              CustomerRecommendationCard(item: item),
             if (page.items.isEmpty) const Text('No matching plans yet.'),
             for (final alt in page.alternatives) Text('Alternative: $alt'),
           ],
         );
       },
-    ),
+    );
+    }),
   );
 }
 

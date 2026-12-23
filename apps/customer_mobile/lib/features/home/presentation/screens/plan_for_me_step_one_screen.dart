@@ -70,13 +70,31 @@ enum PlanTimeOfDay {
   morning('Morning', '7am – 12pm', '☀️'),
   afternoon('Afternoon', '12pm – 4pm', '🌤️'),
   evening('Evening', '4pm – 9pm', '🌆'),
-  night('Night', '9pm – late', '🌙');
+  night('Night', '9pm – midnight', '🌙');
 
   const PlanTimeOfDay(this.label, this.range, this.icon);
 
   final String label;
   final String range;
   final String icon;
+}
+
+/// Resolve the selected calendar day and time-of-day to a bounded future
+/// planning window, without spilling a same-day choice into tomorrow.
+({DateTime from, DateTime to})? planTimeWindow(
+  DateTime selectedDate, PlanTimeOfDay slot, DateTime now,
+) {
+  final (startHour, endHour) = switch (slot) {
+    PlanTimeOfDay.morning => (7, 12),
+    PlanTimeOfDay.afternoon => (12, 16),
+    PlanTimeOfDay.evening => (16, 21),
+    PlanTimeOfDay.night => (21, 24),
+  };
+  final start = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, startHour);
+  final end = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, endHour);
+  final earliest = now.add(const Duration(minutes: 2));
+  final from = start.isAfter(earliest) ? start : earliest;
+  return end.isAfter(from) ? (from: from, to: end) : null;
 }
 
 enum PlanVibe {
@@ -1777,6 +1795,7 @@ class PlanForMeStepSixScreen extends StatefulWidget {
 
 class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
   late final Set<PlanVibe> _selectedVibes;
+  bool _submittingPreferences = false;
 
   @override
   void initState() {
@@ -1794,52 +1813,117 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
     });
   }
 
-  void _showPlans() {
-    if (_selectedVibes.isEmpty) return;
+  Future<void> _showPlans() async {
+    if (_selectedVibes.isEmpty || _submittingPreferences) return;
     widget.flowState.selectedVibes = {..._selectedVibes};
     final services = CustomerServicesScope.maybeOf(context);
     final state = widget.flowState;
-    final selectedDate = state.selectedDate;
-    if (services != null && selectedDate != null) {
-      final day = DateTime(
-        selectedDate.year,
-        selectedDate.month,
-        selectedDate.day,
+    if (services == null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => PlanResultsScreen(flowState: state)),
       );
-      final guests = switch (state.peopleRange) {
-        PeopleRange.oneToTwo => 2,
-        PeopleRange.threeToFive => 5,
-        PeopleRange.sixToTen => 10,
-        PeopleRange.elevenToTwenty => 20,
-        PeopleRange.twentyPlus => 50,
-        null => state.exactPeopleCount ?? 6,
+      return;
+    }
+    final owner = services.subject;
+    final selectedDate = state.selectedDate;
+    final time = state.selectedTimeOfDay;
+    if (owner == null || selectedDate == null || time == null) return;
+    final window = planTimeWindow(selectedDate, time, DateTime.now());
+    if (window == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('The selected time has passed. Go back and choose another time.'),
+      ));
+      return;
+    }
+    setState(() => _submittingPreferences = true);
+    try {
+      final range = switch (state.peopleRange) {
+        PeopleRange.oneToTwo => (1, 2),
+        PeopleRange.threeToFive => (3, 5),
+        PeopleRange.sixToTen => (6, 10),
+        PeopleRange.elevenToTwenty => (11, 20),
+        PeopleRange.twentyPlus => (20, 50),
+        null => null,
       };
-      final maxMajor = state.selectedBudget?.max ?? 200000;
+      int? guests = state.exactPeopleCount;
+      int? budget = state.selectedBudget?.max;
+      if (range != null || guests == null || budget == null) {
+        final guestController = TextEditingController(
+          text: range != null ? '${range.$2}' : guests?.toString() ?? '',
+        );
+        final budgetController = TextEditingController(
+          text: budget?.toString() ?? '',
+        );
+        final form = GlobalKey<FormState>();
+        final accepted = await showDialog<bool>(context: context, builder: (dialogContext) =>
+          AlertDialog(
+            title: const Text('Confirm planning details'),
+            content: Form(
+              key: form,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('Live recommendations need an exact party size and maximum budget.'),
+                const SizedBox(height: 12),
+                if (range != null || guests == null)
+                  TextFormField(controller: guestController, keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Exact number of guests'),
+                    validator: (value) {
+                      final count = int.tryParse(value ?? '');
+                      if (count == null || count < (range?.$1 ?? 1) || count > (range?.$2 ?? 50)) {
+                        return 'Choose a guest count within your selected range.';
+                      }
+                      return null;
+                    }),
+                if (budget == null)
+                  TextFormField(controller: budgetController, keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Maximum budget (NGN)'),
+                    validator: (value) {
+                      final amount = int.tryParse(value ?? '');
+                      return amount == null || amount < (state.selectedBudget?.min ?? 1)
+                        ? 'Enter a valid maximum budget.' : null;
+                    }),
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+              FilledButton(onPressed: () {
+                if (form.currentState?.validate() ?? false) Navigator.pop(dialogContext, true);
+              }, child: const Text('Continue')),
+            ],
+          ));
+        if (accepted == true) {
+          guests = int.tryParse(guestController.text.trim());
+          budget = int.tryParse(budgetController.text.trim());
+        }
+        guestController.dispose();
+        budgetController.dispose();
+        if (accepted != true || !mounted || services.subject != owner) return;
+      }
+      if (guests == null || budget == null || !mounted || services.subject != owner) return;
       final preferences = PlanningPreferences(
         occasion: state.planType?.label ?? 'Plan',
-        budgetMinor: BigInt.from(maxMajor) * BigInt.from(100),
+        budgetMinor: BigInt.from(budget) * BigInt.from(100),
         currency: 'NGN',
         guests: guests,
-        startsAfter: day.isAfter(DateTime.now())
-            ? day
-            : DateTime.now().add(const Duration(hours: 1)),
-        startsBefore: day.isAfter(DateTime.now())
-            ? day.add(const Duration(days: 1))
-            : DateTime.now().add(const Duration(days: 1, hours: 1)),
+        startsAfter: window.from,
+        startsBefore: window.to,
         location: state.selectedLocation,
         categories: const [],
         activityPreferences: state.selectedVibes.map((v) => v.label).toList(),
       );
-      Navigator.of(context).push(
+      preferences.validate();
+      await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) =>
-              CustomerPlanRecommendationsScreen(preferences: preferences),
+          builder: (_) => CustomerPlanRecommendationsScreen(preferences: preferences),
         ),
       );
-    } else {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => PlanResultsScreen(flowState: state)),
-      );
+    } on ArgumentError {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Review the planning preferences and try again.'),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _submittingPreferences = false);
     }
   }
 
@@ -1927,7 +2011,7 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
                     width: double.infinity,
                     height: 56,
                     child: FilledButton(
-                      onPressed: _selectedVibes.isEmpty ? null : _showPlans,
+                      onPressed: _selectedVibes.isEmpty || _submittingPreferences ? null : _showPlans,
                       style: FilledButton.styleFrom(
                         backgroundColor: FajiColors.primary,
                         disabledBackgroundColor: const Color(0xffffaaa9),

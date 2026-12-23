@@ -87,3 +87,7 @@ The free confirmation test in run 51355966071 passed its reference/guest/confirm
 
 ## Browse Plans candidate
 Configured Browse Plans no longer mixes bundled demonstration packages with server listings. Budget filters cover all five design values; real package details open a full-screen selection with included items, guest range, optional date/time, permitted add-ons, and explicit server estimate refresh. Any selection change invalidates the prior quote. The package controller clears on account switch; no booking, payment or capacity claim from a non-binding quote. New widget tests cover guest/add-on selection and quote invalidation/refresh; screenshots 13 and 14.
+
+
+## Plan For Me recommendation candidate
+Configured Plan For Me now uses the chosen time-of-day on the selected calendar date, rejects elapsed time, and asks for an exact number of guests and finite maximum budget only when the design's range/open-ended choice cannot map directly to the backend. The server's recommendation exposes distinct catalogue/business/branch/availability IDs; decode and route the real result to protected Offering Detail for revalidation, never infer an event ID or initiate a reservation. Recommendation cards display server price, date, score and reasons, plus saved-plan navigation; fresh and saved-plan results hide old account data. New tests cover time ranges, typed destination and navigation; fixture screenshots 15–20 capture the actual six questionnaire screens and 21 captures real-format recommendation card. Pending CI.

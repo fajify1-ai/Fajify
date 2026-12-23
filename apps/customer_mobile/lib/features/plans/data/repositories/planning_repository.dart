@@ -53,6 +53,8 @@ class PlanRecommendation {
     required this.reasons,
     required this.bookingStatus,
     required this.bookingMethod,
+    this.businessId,
+    this.branchId,
   });
   final String id,
       availabilityId,
@@ -61,6 +63,7 @@ class PlanRecommendation {
       bookingStatus,
       bookingMethod,
       currency;
+  final String? businessId, branchId;
   final DateTime startsAt;
   final BigInt totalMinor;
   final int score;
@@ -84,6 +87,8 @@ class PlanRecommendation {
       reasons: _strings(m, 'reasons'),
       bookingStatus: _str(m, 'bookingStatus'),
       bookingMethod: _str(m, 'bookingMethod'),
+      businessId: m['businessId'] is String ? m['businessId'] as String : null,
+      branchId: m['branchId'] is String ? m['branchId'] as String : null,
     );
   }
 }

@@ -30,7 +30,7 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 | ☐ | HelpScreen | CustomerSupportScreen | Owner-scoped support case/message/closure; compare design and all error/empty states. |
 | ☐ | SettingsScreen | SettingsPrototypeScreen | Preferences demo-only; verify backend persistence contract before claiming functionality. |
 | ☐ | ProfileScreen | ProfileScreen; CustomerProfileContent | Profile read/display-name update; verify account info, menu, logout, settings, security and My Space. |
-| ☐ | PlanForMeScreen | PlanForMeStepOneScreen; PlanResultsScreen | Compare every question, recommendation, selection and saved plan; validate server requests/errors. |
+| ☐ | PlanForMeScreen | PlanForMeStepOneScreen; PlanResultsScreen | Candidate six-step fixture captures, exact live date/time window and explicit counts/caps, backend recommendation detail navigation with real IDs. Saved-plan editing still pending. |
 | ☐ | BrowsePlansScreen | CustomerBrowsePlansScreen | Candidate full package details and guest/date/add-on quote controls; matches backend non-binding estimate. Real budget filter expanded, demo separated; pending CI. |
 | ☐ | OrderTrackingScreen | OrderTrackingScreen; CustomerOrdersScreen | Candidate actual status timeline linked from real order detail; manual refresh and account guard. No fabricated location/ETA; pending CI. |
 | ☐ | FajiRideScreen | FajiRidePrototypeScreen | Ride role/presentation; live Ride contract/owner scope not established. |
