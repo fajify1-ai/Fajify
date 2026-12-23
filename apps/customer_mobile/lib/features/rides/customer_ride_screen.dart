@@ -170,8 +170,10 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                       shape: const StadiumBorder()),
                     onPressed: _busy || _uncertain ? null : () {
                       final anchor = _pickupAnchor.currentContext;
-                      if (anchor != null) Scrollable.ensureVisible(anchor,
-                        duration: const Duration(milliseconds: 250), alignment: .08);
+                      if (anchor != null) {
+                        Scrollable.ensureVisible(anchor,
+                          duration: const Duration(milliseconds: 250), alignment: .08);
+                      }
                     },
                     child: const Text('Yes, get fare', style: TextStyle(fontSize: 13)),
                   )),

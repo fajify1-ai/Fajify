@@ -46,10 +46,14 @@ void main() {
       await tester.enterText(find.byType(TextField).at(i), ['6.50', '3.38', '6.51', '3.39'][i]);
     }
     await tester.scrollUntilVisible(find.text('Get live fare'), 240, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Get live fare'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Get live fare'));
     await tester.pumpAndSettle();
     expect(api.requested, isFalse);
     await tester.scrollUntilVisible(find.text('Request ride'), 240, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Request ride'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Request ride'));
     await tester.pumpAndSettle();
     expect(api.requested, isTrue);

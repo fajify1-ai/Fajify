@@ -23,7 +23,6 @@ import 'package:faji_app/features/cart/data/cart_models.dart';
 import 'package:faji_app/features/cart/data/cart_repository.dart';
 import 'package:faji_app/features/orders/application/orders_controller.dart';
 import 'package:faji_app/features/plans/application/plans_controller.dart';
-import 'package:faji_app/features/plans/application/planning_preferences.dart';
 import 'package:faji_app/features/plans/data/repositories/planning_repository.dart';
 import 'package:faji_app/features/plans/presentation/screens/customer_recommendation_card.dart';
 import 'package:faji_app/features/plans/presentation/screens/customer_saved_plans_list.dart';
