@@ -4,6 +4,7 @@ import '../../../core/theme/faji_colors.dart';
 import '../../auth/presentation/customer_auth_navigation.dart';
 import '../../customer_app_services.dart';
 import '../../events/customer_hosted_events_screens.dart';
+import '../../legal/presentation/legal_routes.dart';
 
 /// The prototype layout is retained for preferences; options that lack
 /// persistence/permission/provider contracts are explicitly unavailable.
@@ -18,6 +19,12 @@ class CustomerLiveSettingsScreen extends StatelessWidget {
       const Text('ACCOUNT', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: FajiColors.textSecondary)),
       const SizedBox(height: 10),
       _card([
+        ListTile(
+          leading: const Icon(Icons.person_outline, color: FajiColors.primary),
+          title: const Text('Personal Information'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).pushNamed<void>(CustomerDestination.profile),
+        ),
         ListTile(
           leading: const Icon(Icons.security_outlined, color: FajiColors.primary),
           title: const Text('Account Security'),
@@ -50,7 +57,23 @@ class CustomerLiveSettingsScreen extends StatelessWidget {
       const SizedBox(height: 16),
       const Text('Preference changes are not supported by this app build. No choice here changes account data or device permissions.',
         style: TextStyle(color: FajiColors.textSecondary, fontSize: 12)),
-
+      const SizedBox(height: 20),
+      const Text('INFO', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: FajiColors.textSecondary)),
+      const SizedBox(height: 10),
+      _card([
+        ListTile(
+          leading: const Icon(Icons.description_outlined, color: FajiColors.primary),
+          title: const Text('Terms & Conditions'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).pushNamed<void>(LegalRoutes.terms),
+        ),
+        ListTile(
+          leading: const Icon(Icons.verified_user_outlined, color: FajiColors.primary),
+          title: const Text('Privacy Policy'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).pushNamed<void>(LegalRoutes.privacy),
+        ),
+      ]),
     ]),
   );
 

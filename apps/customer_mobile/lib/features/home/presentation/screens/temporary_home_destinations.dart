@@ -413,7 +413,7 @@ class _WishlistCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            height: 155,
+            height: 170,
             width: double.infinity,
             child: Stack(
               fit: StackFit.expand,
@@ -429,6 +429,13 @@ class _WishlistCard extends StatelessWidget {
                     ? Image.asset(item.imageUrl, fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => const _WishlistImageFallback())
                     : const _WishlistImageFallback(),
+                if (safeRemoteImage || (item.isPlaceholder && item.imageUrl.startsWith('assets/')))
+                  const IgnorePointer(child: DecoratedBox(
+                    decoration: BoxDecoration(gradient: LinearGradient(
+                      begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Colors.transparent, Color(0x66000000)],
+                    )),
+                  )),
                 Positioned(
                   left: 12,
                   bottom: 12,
@@ -520,36 +527,35 @@ class _WishlistCard extends StatelessWidget {
                     ),
                   )),
                 ]),
-                if (item.rating != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    '★ ${item.rating!.toStringAsFixed(1)}',
-                    style: const TextStyle(
-                      color: Color(0xffffb629),
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  height: 42,
-                  child: FilledButton(
-                    onPressed: onOpen,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: FajiColors.primary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                Row(
+                  children: [
+                    Expanded(child: item.rating == null ? const SizedBox.shrink() : Text(
+                      '★ ${item.rating!.toStringAsFixed(1)}',
+                      style: const TextStyle(color: Color(0xffffb629), fontSize: 13),
+                    )),
+                    Flexible(
+                      flex: 2,
+                      child: FilledButton(
+                        onPressed: onOpen,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: FajiColors.primary,
+                          minimumSize: const Size(48, 44),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          item.sourceType == WishlistSourceType.event
+                              ? 'View Event'
+                              : item.sourceType == WishlistSourceType.plan
+                              ? 'Book Now →'
+                              : 'View / Book',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
-                    child: Text(
-                      item.sourceType == WishlistSourceType.event
-                          ? 'View Event'
-                          : item.sourceType == WishlistSourceType.plan
-                          ? 'Book Now →'
-                          : 'View / Book',
-                    ),
-                  ),
+                  ],
                 ),
               ],
             ),

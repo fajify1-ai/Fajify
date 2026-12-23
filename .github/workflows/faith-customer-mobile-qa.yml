@@ -76,7 +76,7 @@ jobs:
           set -o pipefail
           mkdir -p build
           flutter test --no-pub --reporter expanded --dart-define=FAJIFY_CAPTURE_QA=true test/visual/qa_screen_evidence_test.dart 2>&1 | tee build/qa-screens.log
-          python -c "from pathlib import Path; files=list(Path('build/qa-screenshots').glob('*.png')); assert sorted(int(x.name.split('-')[0]) for x in files)==list(range(1,42)), 'Expected all 41 numbered Flutter captures'"
+          python -c "from pathlib import Path; files=list(Path('build/qa-screenshots').glob('*.png')); assert sorted(int(x.name.split('-')[0]) for x in files)==list(range(1,46)), 'Expected all 45 numbered Flutter captures'"
       - uses: actions/upload-artifact@v4
         if: ${{ always() && steps.qa_screens.outcome == 'failure' }}
         with:

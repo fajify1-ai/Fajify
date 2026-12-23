@@ -512,7 +512,8 @@ class CustomerSupportScreen extends StatefulWidget {
 }
 
 class CustomerBrowsePlansScreen extends StatefulWidget {
-  const CustomerBrowsePlansScreen({super.key});
+  const CustomerBrowsePlansScreen({super.key, this.controller});
+  final BrowsePlansController? controller;
   @override
   State<CustomerBrowsePlansScreen> createState() =>
       _CustomerBrowsePlansScreenState();
@@ -530,6 +531,7 @@ class CustomerCartScreen extends StatelessWidget {
       backgroundColor: FajiColors.background,
       appBar: AppBar(
         title: const Text('My Cart', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        centerTitle: true,
         toolbarHeight: 64,
         titleSpacing: 20,
         backgroundColor: FajiColors.background,
@@ -770,9 +772,11 @@ class _CustomerBrowsePlansScreenState extends State<CustomerBrowsePlansScreen> {
   final _query = TextEditingController();
   BigInt? _maximum = BigInt.from(10000000);
   bool _openingPackage = false;
+  BrowsePlansController? get _controller => widget.controller ?? _services?.browsePlans;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (widget.controller != null) return;
     final next = CustomerServicesScope.maybeOf(context);
     if (!identical(next, _services)) {
       _services = next;
@@ -781,7 +785,7 @@ class _CustomerBrowsePlansScreenState extends State<CustomerBrowsePlansScreen> {
   }
 
   Future<void> _search() async {
-    await _services?.browsePlans.search(
+    await _controller?.search(
       PlanSearchFilters(
         query: _query.text.trim().isEmpty ? null : _query.text.trim(),
         maximumBudgetMinor: _maximum,
@@ -798,7 +802,7 @@ class _CustomerBrowsePlansScreenState extends State<CustomerBrowsePlansScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final controller = _services?.browsePlans;
+    final controller = _controller;
     return Scaffold(
       backgroundColor: FajiColors.background,
       appBar: AppBar(

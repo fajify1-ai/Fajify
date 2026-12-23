@@ -700,6 +700,74 @@ void main() {
     }
   }, skip: !captureEnabled);
 
+
+  testWidgets('capture actual browse list with a server catalogue fixture', (tester) async {
+    phoneViewport(tester);
+    final controller = BrowsePlansController(_QaPackageRepository());
+    addTearDown(controller.dispose);
+    await controller.search(const PlanSearchFilters());
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      theme: FajiTheme.light, debugShowCheckedModeBanner: false,
+      home: CustomerBrowsePlansScreen(controller: controller),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('QA package'), findsOneWidget);
+    expect(find.text('View plan'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await saveScreen(tester, key, '42-customer-browse-plans-widget-fixture');
+  }, skip: !captureEnabled);
+
+  testWidgets('capture server backed reservation availability calendar', (tester) async {
+    phoneViewport(tester);
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      theme: FajiTheme.light, debugShowCheckedModeBanner: false,
+      home: OfferingDetailScreen(
+        destination: const CustomerOfferingDestination(
+          offeringId: _QaServiceDetails.serviceId, branchId: _QaDetails.branch,
+          businessId: _QaDetails.business, type: DiscoverySelectionType.service),
+        repository: _QaServiceDetails(),
+      ),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('QA available service'), findsWidgets);
+    final prepare = find.byKey(const ValueKey('offering-selection-prepare'));
+    await tester.scrollUntilVisible(prepare, 200, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(prepare);
+    await tester.pumpAndSettle();
+    expect(find.text('Pick a Date'), findsOneWidget);
+    final day = DateTime.now().add(const Duration(days: 2));
+    await tester.tap(find.byKey(ValueKey('availability-date-${day.year}-${day.month}-${day.day}')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await saveScreen(tester, key, '43-customer-availability-calendar-widget-fixture');
+    await tester.tap(find.byKey(const ValueKey('availability-calendar-continue-time')));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a time'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('availability-time-slot-66666666-6666-4666-8666-666666666666')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await saveScreen(tester, key, '45-customer-availability-time-widget-fixture');
+  }, skip: !captureEnabled);
+
+  testWidgets('capture confirmed empty server cart', (tester) async {
+    phoneViewport(tester);
+    final controller = CartController(_QaEmptyCartRepository());
+    addTearDown(controller.dispose);
+    await controller.load('qa-empty-cart');
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      theme: FajiTheme.light, debugShowCheckedModeBanner: false,
+      home: CustomerCartScreen(controller: controller),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Your cart is empty.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await saveScreen(tester, key, '44-customer-empty-cart-widget-fixture');
+  }, skip: !captureEnabled);
+
 }
 
 class _EmptyDiscovery extends CustomerDiscoveryRepository {
@@ -1069,5 +1137,42 @@ class _QaWishlistApi implements AuthenticatedCustomerTransport {
       'name': 'QA saved event', 'description': 'Sample saved event', 'category': 'event',
       'priceMinor': '250000', 'currency': 'NGN', 'media': [], 'savedAt': '2026-12-01T10:00:00Z',
     }], 'nextOffset': null});
+  }
+}
+
+
+class _QaEmptyCartRepository extends _QaCartRepository {
+  @override
+  Future<CustomerCart> load(String subject) async => const CustomerCart(
+    revision: 1, items: [], quotes: [], checkoutEnabled: false,
+  );
+}
+
+class _QaServiceDetails extends _QaDetails {
+  static const serviceId = '55555555-5555-4555-8555-555555555555';
+  @override
+  Future<OfferingDetail> loadOffering(String id) async {
+    if (id != serviceId) throw StateError('Unexpected service identifier');
+    return const OfferingDetail(
+      id: serviceId, businessId: _QaDetails.business, branchId: _QaDetails.branch,
+      businessName: 'QA Business', branchName: 'QA restaurant', address: 'QA location',
+      name: 'QA available service', description: 'Sample published service',
+      kind: OfferingKind.service, priceMinor: '0', currency: 'NGN',
+      media: [_QaDetails.venueMedia], event: null, package: null,
+      customerReservationEnabled: true, customerOrderEnabled: false,
+    );
+  }
+
+  @override
+  Future<DiscoveryPage<OfferingAvailability>> loadOfferingAvailability(
+    String id, {int offset = 0, int limit = 20},
+  ) async {
+    if (id != serviceId) throw StateError('Unexpected service identifier');
+    final future = DateTime.now().add(const Duration(days: 2));
+    final start = DateTime(future.year, future.month, future.day, 18).toUtc();
+    return DiscoveryPage(items: [OfferingAvailability(
+      id: '66666666-6666-4666-8666-666666666666', catalogueId: serviceId,
+      startsAt: start, endsAt: start.add(const Duration(hours: 2)), remaining: 4,
+    )], nextOffset: null);
   }
 }

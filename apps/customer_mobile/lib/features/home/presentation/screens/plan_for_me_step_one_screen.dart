@@ -150,7 +150,7 @@ class _PlanForMeStepOneScreenState extends State<PlanForMeStepOneScreen> {
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -175,9 +175,9 @@ class _PlanForMeStepOneScreenState extends State<PlanForMeStepOneScreen> {
                       'What are you\nplanning?',
                       style: TextStyle(
                         color: FajiColors.textPrimary,
-                        fontSize: 30,
+                        fontSize: 28,
                         height: 1.12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -185,8 +185,8 @@ class _PlanForMeStepOneScreenState extends State<PlanForMeStepOneScreen> {
                       'Pick what feels right.',
                       style: TextStyle(
                         color: FajiColors.textSecondary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 26),
@@ -441,7 +441,7 @@ class _PlanForMeStepTwoScreenState
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -466,9 +466,9 @@ class _PlanForMeStepTwoScreenState
                       'How many people\nare coming?',
                       style: TextStyle(
                         color: FajiColors.textPrimary,
-                        fontSize: 30,
+                        fontSize: 28,
                         height: 1.12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -476,8 +476,8 @@ class _PlanForMeStepTwoScreenState
                       'No typing needed.',
                       style: TextStyle(
                         color: FajiColors.textSecondary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 32),
@@ -691,7 +691,7 @@ class _PeopleRangeChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? FajiColors.primary : FajiColors.background,
+      color: selected ? FajiColors.primary : FajiColors.surface,
       borderRadius: BorderRadius.circular(24),
       child: InkWell(
         onTap: onTap,
@@ -699,19 +699,23 @@ class _PeopleRangeChip extends StatelessWidget {
         child: Container(
           height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 18),
-          alignment: Alignment.center,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
               color: selected ? FajiColors.primary : FajiColors.border,
+              width: 1.5,
             ),
           ),
-          child: Text(
-            range.label,
-            style: TextStyle(
-              color: selected ? Colors.white : FajiColors.textPrimary,
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
+          child: Align(
+            widthFactor: 1,
+            alignment: Alignment.center,
+            child: Text(
+              range.label,
+              style: TextStyle(
+                color: selected ? Colors.white : FajiColors.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ),
@@ -810,7 +814,7 @@ class _PlanForMeStepThreeScreenState extends State<PlanForMeStepThreeScreen> {
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -835,9 +839,9 @@ class _PlanForMeStepThreeScreenState extends State<PlanForMeStepThreeScreen> {
                       'Where do you\nwant to go?',
                       style: TextStyle(
                         color: FajiColors.textPrimary,
-                        fontSize: 30,
+                        fontSize: 28,
                         height: 1.12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -845,8 +849,8 @@ class _PlanForMeStepThreeScreenState extends State<PlanForMeStepThreeScreen> {
                       'Choose a place that works for you.',
                       style: TextStyle(
                         color: FajiColors.textSecondary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 26),
@@ -1157,7 +1161,7 @@ class _PlanForMeStepFourScreenState extends State<PlanForMeStepFourScreen> {
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1182,9 +1186,9 @@ class _PlanForMeStepFourScreenState extends State<PlanForMeStepFourScreen> {
                       'What feels\ncomfortable?',
                       style: TextStyle(
                         color: FajiColors.textPrimary,
-                        fontSize: 30,
+                        fontSize: 28,
                         height: 1.12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -1192,8 +1196,8 @@ class _PlanForMeStepFourScreenState extends State<PlanForMeStepFourScreen> {
                       "We'll find options around your range.",
                       style: TextStyle(
                         color: FajiColors.textSecondary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 26),
@@ -1291,8 +1295,8 @@ class _BudgetCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          height: 90,
-          padding: const EdgeInsets.symmetric(horizontal: 21),
+          constraints: const BoxConstraints(minHeight: 70),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
@@ -1313,8 +1317,8 @@ class _BudgetCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: FajiColors.textPrimary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -1324,7 +1328,7 @@ class _BudgetCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: FajiColors.textSecondary,
-                        fontSize: 14,
+                        fontSize: 12,
                       ),
                     ),
                   ],
@@ -1472,7 +1476,7 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1497,9 +1501,9 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
                       'When are\nyou going?',
                       style: TextStyle(
                         color: FajiColors.textPrimary,
-                        fontSize: 30,
+                        fontSize: 28,
                         height: 1.12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -1507,8 +1511,8 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
                       'Pick a date and time.',
                       style: TextStyle(
                         color: FajiColors.textSecondary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 27),
@@ -1651,7 +1655,7 @@ class _DateOptionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? FajiColors.primary : FajiColors.surface,
+      color: selected ? FajiColors.secondary : FajiColors.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
@@ -1669,9 +1673,9 @@ class _DateOptionCard extends StatelessWidget {
             label,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: selected ? Colors.white : FajiColors.textPrimary,
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
+              color: selected ? FajiColors.primary : FajiColors.textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
@@ -1943,7 +1947,7 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1968,9 +1972,9 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
                       "What's the vibe?",
                       style: TextStyle(
                         color: FajiColors.textPrimary,
-                        fontSize: 30,
+                        fontSize: 28,
                         height: 1.12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -1978,8 +1982,8 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
                       "Pick what you're feeling. Choose as many as you like.",
                       style: TextStyle(
                         color: FajiColors.textSecondary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 27),
