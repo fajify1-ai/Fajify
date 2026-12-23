@@ -1,0 +1,31 @@
+# Customer Mobile acceptance worklist — 2026-12-23
+
+Baseline: `943755d` (Dec 21 release). Work is isolated on the contributor QA branch. This is a source audit and a list of remaining verification, not a claim of full screen fidelity or production readiness.
+
+Reference: the published Make prototype and the November Make export. Treat sample merchant data as design examples only. Source-based comparison is separate from device screenshot acceptance.
+
+## Acceptance rule
+
+For every screen: compare layout against the reference, exercise each enabled control, check loading/empty/error and navigation behavior, verify real endpoints and account ownership where supported, run automated checks, and compare the actual Android rendering. Record unsupported actions honestly. No local confirmation or QR may be treated as a live transaction; no production credentials, customer records, or live payment actions are needed for QA.
+
+| Area | Existing code / backend contract (source review only) | Remaining acceptance and gaps |
+| --- | --- | --- |
+| Splash, onboarding, role selection | Customer composition in `main.dart`, startup restores Better Auth | Compare actual Android screens, light theme, login and session restore; verify lifecycle and role separation. |
+| Sign in, registration, recovery, account security | Better Auth, Customer identity and profile; recovery/MFA/OTP deferred by feature configuration | Login and role checks have CI evidence, but physical acceptance and production recovery/provider configuration remain. |
+| Home, search, filters, venues | `HomeBusinessRepository`, public `/api/v1/discovery/venues`, venue cover, detail, reviews and offerings | Verify actual Home renders after login, photos when cover exists, query/paging/retry, screen layout; real venues must not be mixed with fake merchant data. Venue category labels are not equivalent to offering taxonomy. |
+| Promotions, What's On, event details | Promotions and event offering queries exist; Home demo promotions/events are separate | Audit real Home sections and event selection; no fake coupon or fulfillment claims. |
+| Venue details, menus, delivery, offering details | Public detail, catalogue, review and availability reads; product/order and free service reservation handoffs | Test actual UI and quantities, public media, availability, real product cart and free service booking paths using isolated fixtures. |
+| Reservation, selection, checkout, confirmation | Customer reservation APIs, availability slots, paid-hold and payment state APIs; local checkout previews separately gated | Verify supported server-confirmed free booking. Paid provider enablement, real transaction authorization and signed payment confirmations require operations approval; no fake success. |
+| Cart, global cart, delivery cart, orders, tracking | Customer cart/order repository, history, details, payment state; some design-shaped local cart/checkout views remain demo-only | Map all tap paths to real supported order/cart services, show server state; never use demo totals for server requests. |
+| Tickets and QR | Customer tickets API; server-issued credential only | Verify owner-scoped real tickets and empty states; paid fulfillment/provider blocked. |
+| Plan for Me, Browse Plans, package detail | Planning/recommendation/saved-plan and public discovery/package quote APIs | Verify each question, selection, quote, saved plan and error/paging path; do not create ride or payment side effects. |
+| Wishlist | Customer offering-scoped wishlist API and debug-only venue/demo saves | Verify real offering save/remove and account isolation; venue-only backend saves are not supported. |
+| Notifications and offers | Owner-scoped notifications, unread count, individual read, read-all endpoint now present, promotions list | Verify notification details and read states, map remaining supported controls, compare groups/empty states; coupon redemption not established. |
+| Profile, edit, settings, invitations, support | Profile read/display-name patch; support case/message/closure; event-specific invitations | Confirm UI routes and supported actions, including display-name edit. Account preference persistence, referral rewards and account deletion not established; do not fake them. |
+| Transportation, Create Event, Ride, My Space | Prototype/local and extra routes; Ride/provider or user-created event contract needs confirmation | Inventory all visible screens and actions; wire only matching approved backend contracts. Do not create real bookings or events during QA. |
+
+## Verified so far
+
+- Baseline auth/Home CI: 44 normal and 36 demo checks passed; analyzer initially found two duplicate `accountType` set literals in tests. Corrected in `bc56b16`; rerun passed.
+- Venue covers: `94167fb` uses the backend-published `cover` object in cards/detail fallback, safely resolves the exact venue cover route on the API origin, and retains fallback for missing/invalid media. Focused CI run 51328943859: 46 normal, 38 demo, zero analyzer issues.
+- Remaining: physical device verification, every screen visual comparison, comprehensive regression test matrix and APK; additional source/contract gaps tracked above. Do not conflate successful unit/widget tests with verified device or production behavior.

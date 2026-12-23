@@ -12,7 +12,7 @@ jobs:
   customer:
     if: github.ref == 'refs/heads/faith/customer-mobile-qa-20261223'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: apps/customer_mobile
@@ -25,12 +25,57 @@ jobs:
         with:
           flutter-version: '3.47.7'
       - name: Resolve dependencies
+        id: dependencies
         run: flutter pub get
       - name: Auth and Home regression tests
         run: |
-          flutter test --no-pub --reporter expanded test/auth/customer_login_screen_test.dart test/auth/customer_access_gate_test.dart test/auth/customer_auth_navigation_test.dart test/home/home_layout_navigation_test.dart test/home/discovery_repository_test.dart
+          flutter test --no-pub --reporter expanded test/auth/customer_login_screen_test.dart test/auth/customer_access_gate_test.dart test/auth/customer_auth_navigation_test.dart test/home/home_layout_navigation_test.dart test/home/discovery_repository_test.dart test/auth/better_auth_repository_test.dart test/home/venue_detail_screen_test.dart
       - name: Repeat with debug demo enabled
         run: |
-          flutter test --no-pub --reporter expanded --dart-define=FAJIFY_DISCOVERY_DEMO=true test/auth/customer_login_screen_test.dart test/auth/customer_access_gate_test.dart test/home/home_layout_navigation_test.dart test/home/discovery_repository_test.dart
+          flutter test --no-pub --reporter expanded --dart-define=FAJIFY_DISCOVERY_DEMO=true test/auth/customer_login_screen_test.dart test/auth/customer_access_gate_test.dart test/auth/customer_auth_navigation_test.dart test/home/home_layout_navigation_test.dart test/home/discovery_repository_test.dart test/auth/better_auth_repository_test.dart test/home/venue_detail_screen_test.dart
       - name: Analyze Customer Mobile
         run: flutter analyze --no-pub
+      - name: Build debug APK for physical Customer acceptance
+        run: flutter build apk --debug --dart-define=API_BASE_URL=https://api.fajify.com --dart-define=FAJIFY_DISCOVERY_DEMO=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: customer-mobile-debug-apk
+          path: apps/customer_mobile/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 7
+          if-no-files-found: error
+      - name: Full Customer test matrix (no live transactions)
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
+        run: |
+          failures=0
+          for api in unset configured; do
+            for demo in false true; do
+              echo "== Customer suite: API=$api demo=$demo =="
+              args=(--dart-define=FAJIFY_DISCOVERY_DEMO=$demo)
+              if [ "$api" = configured ]; then args+=(--dart-define=API_BASE_URL=https://api.example.test); fi
+              flutter test --no-pub --reporter expanded "${args[@]}" || failures=1
+            done
+          done
+          exit "$failures"
+  shared-and-business:
+    if: github.ref == 'refs/heads/faith/customer-mobile-qa-20261223'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+      - name: Shared Flutter Core
+        working-directory: packages/flutter_core
+        run: |
+          flutter pub get
+          flutter analyze --no-pub
+          flutter test --no-pub --reporter expanded
+      - name: Business Mobile (mock services)
+        working-directory: apps/business_mobile
+        run: |
+          flutter pub get
+          flutter analyze --no-pub
+          flutter test --no-pub --reporter expanded --dart-define=USE_MOCK_SERVICES=true

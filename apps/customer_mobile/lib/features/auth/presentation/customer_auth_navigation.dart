@@ -89,8 +89,40 @@ abstract final class CustomerDestination {
       : route == selectionHandoff
       ? arguments is CustomerSelectionHandoff && arguments.isValid
       : route == checkout
-      ? arguments is int && arguments >= 0
+      ? CustomerCheckoutPreviewArguments.tryParse(arguments) != null
       : allowed.contains(route) && arguments == null;
+}
+
+/// Local preview parameters only. These prices and selections must never
+/// be used to authorize or confirm a live backend payment.
+@immutable
+class CustomerCheckoutPreviewArguments {
+  const CustomerCheckoutPreviewArguments({
+    required this.totalNaira,
+    this.bookingDate,
+    this.bookingTime,
+    this.guests,
+  });
+
+  final int totalNaira;
+  final DateTime? bookingDate;
+  final String? bookingTime;
+  final int? guests;
+
+  bool get isValid =>
+      totalNaira >= 0 &&
+      (bookingTime == null ||
+          (bookingTime!.trim().isNotEmpty && bookingTime!.length <= 32)) &&
+      (guests == null || (guests! >= 1 && guests! <= 20));
+
+  static CustomerCheckoutPreviewArguments? tryParse(Object? value) {
+    final parsed = switch (value) {
+      CustomerCheckoutPreviewArguments args => args,
+      int amount => CustomerCheckoutPreviewArguments(totalNaira: amount),
+      _ => null,
+    };
+    return parsed != null && parsed.isValid ? parsed : null;
+  }
 }
 
 /// A fixed internal destination carrying validated discovery identifiers.
