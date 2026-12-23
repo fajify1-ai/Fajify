@@ -137,6 +137,29 @@ void main() {
     );
   });
 
+  testWidgets('mark all read uses the backend and refreshes notification state', (
+    tester,
+  ) async {
+    final api = _NotificationTransport();
+    final controller = CustomerNotificationsController(
+      CustomerNotificationsRepository(api),
+    )..switchAccount('notification-customer');
+    addTearDown(controller.dispose);
+    await controller.load();
+    await controller.refreshUnread();
+    await tester.pumpWidget(MaterialApp(home: CustomerNotificationsScreen(controller: controller)));
+    await tester.pumpAndSettle();
+    expect(find.text('1 unread'), findsOneWidget);
+    expect(find.text('EARLIER'), findsOneWidget);
+    await tester.tap(find.text('Mark all read'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 unread'), findsOneWidget);
+    expect(controller.notifications.every((item) => item.readAt != null), isTrue);
+    expect(api.calls.where((call) => call.path.join('/') == 'customer/notifications/read-all').single.method, 'PUT');
+    expect(api.listCalls, 2);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('notification error has a retry that reloads the rows', (
     tester,
   ) async {
@@ -340,12 +363,19 @@ class _NotificationTransport implements AuthenticatedCustomerTransport {
         );
       }
       response = {
-        'items': [_reservationNotification, _orderNotification],
+        'items': [
+          {..._reservationNotification, if (unread == 0) 'readAt': '2026-01-01T10:05:00Z'},
+          _orderNotification,
+        ],
         'nextOffset': null,
       };
     } else if (method == 'GET' &&
         pathSegments.join('/') == 'customer/notifications/unread-count') {
       response = {'unread': unread};
+    } else if (method == 'PUT' && pathSegments.join('/') == 'customer/notifications/read-all') {
+      expect(body, isNull);
+      unread = 0;
+      response = {'unread': 0};
     } else if (method == 'PUT' && pathSegments.last == 'read') {
       unread = 0;
       response = {

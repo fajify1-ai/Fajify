@@ -73,9 +73,23 @@ class _CustomerNotificationsScreenState
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(18),
                   children: [
-                    Text(
-                      '${controller.unread ?? 0} unread',
-                      style: const TextStyle(color: FajiColors.textSecondary),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${controller.unread ?? 0} unread',
+                            style: const TextStyle(color: FajiColors.textSecondary),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: controller.writing ||
+                                  controller.loading ||
+                                  (controller.unread ?? 0) == 0
+                              ? null
+                              : controller.markAllRead,
+                          child: const Text('Mark all read'),
+                        ),
+                      ],
                     ),
                     if (controller.error != null)
                       _ActivityError(
@@ -92,9 +106,7 @@ class _CustomerNotificationsScreenState
                     else if (controller.notifications.isEmpty)
                       const _ActivityMessage('You’re all caught up.')
                     else
-                      ...controller.notifications.map(
-                        (item) => _notificationTile(controller, item),
-                      ),
+                      ..._notificationSections(controller),
                     if (controller.nextOffset != null)
                       TextButton(
                         onPressed: controller.loading
@@ -109,19 +121,72 @@ class _CustomerNotificationsScreenState
     );
   }
 
+  List<Widget> _notificationSections(
+    CustomerNotificationsController controller,
+  ) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    final groups = <String, List<CustomerNotification>>{
+      'Today': [],
+      'Yesterday': [],
+      'Earlier': [],
+    };
+    for (final item in controller.notifications) {
+      final local = item.createdAt.toLocal();
+      final day = DateTime(local.year, local.month, local.day);
+      final group = day == today ? 'Today' : day == yesterday ? 'Yesterday' : 'Earlier';
+      groups[group]!.add(item);
+    }
+    return [
+      for (final entry in groups.entries)
+        if (entry.value.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(0, 12, 0, 10),
+            child: Text(
+              entry.key.toUpperCase(),
+              style: const TextStyle(
+                color: FajiColors.textSecondary,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: .77,
+              ),
+            ),
+          ),
+          for (final item in entry.value) _notificationTile(controller, item),
+        ],
+    ];
+  }
+
   Widget _notificationTile(
     CustomerNotificationsController controller,
     CustomerNotification item,
   ) => Card(
     color: Colors.white,
+    margin: const EdgeInsets.only(bottom: 10),
+    elevation: 0,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+      side: const BorderSide(color: FajiColors.border),
+    ),
     child: ListTile(
-      leading: Icon(
-        item.readAt == null
-            ? Icons.notifications_active_outlined
-            : Icons.notifications_none,
-        color: FajiColors.primary,
+      contentPadding: const EdgeInsets.all(14),
+      leading: Container(
+        width: 42,
+        height: 42,
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          color: FajiColors.secondary,
+        ),
+        child: Icon(
+          item.readAt == null
+              ? Icons.notifications_active_outlined
+              : Icons.notifications_none,
+          color: FajiColors.primary,
+          size: 20,
+        ),
       ),
-      title: Text(item.title),
+      title: Text(item.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
       subtitle: Text(
         '${item.resourceType.name} · ${item.status} · ${item.createdAt.toLocal()}',
       ),
@@ -134,7 +199,9 @@ class _CustomerNotificationsScreenState
           ? IconButton(
               tooltip: 'Mark read',
               icon: const Icon(Icons.done),
-              onPressed: () => controller.markRead(item.id),
+              onPressed: controller.writing || controller.loading
+                  ? null
+                  : () => controller.markRead(item.id),
             )
           : null,
     ),

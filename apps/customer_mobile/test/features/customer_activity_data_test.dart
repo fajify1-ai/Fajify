@@ -202,6 +202,30 @@ void main() {
       ]);
       expect(api.calls.single.method, 'PUT');
     });
+    test('bulk notification read sends an empty authenticated PUT', () async {
+      final api = MockTransport()..handler = (_, _, _, _, _) => {'unread': 0};
+      final repo = CustomerNotificationsRepository(api);
+      expect(await repo.markAllRead(), 0);
+      expect(api.calls.single.method, 'PUT');
+      expect(api.calls.single.path, ['customer', 'notifications', 'read-all']);
+      expect(api.calls.single.body, isNull);
+      expect(api.calls.single.key, isNull);
+    });
+    test('bulk read response cannot refresh a switched account', () async {
+      final response = Completer<Object?>();
+      final api = MockTransport()..handler = (_, _, _, _, _) => response.future;
+      final controller = CustomerNotificationsController(CustomerNotificationsRepository(api))
+        ..switchAccount('customer-A');
+      addTearDown(controller.dispose);
+      final update = controller.markAllRead();
+      controller.switchAccount('customer-B');
+      response.complete({'unread': 0});
+      await update;
+      expect(controller.subject, 'customer-B');
+      expect(controller.unread, isNull);
+      expect(controller.notifications, isEmpty);
+      expect(api.calls, hasLength(1));
+    });
     test(
       'support case and replies carry backend request keys exactly once',
       () async {

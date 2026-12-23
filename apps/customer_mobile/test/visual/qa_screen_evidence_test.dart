@@ -1,0 +1,157 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:faji_app/core/customer_api/customer_api.dart';
+import 'package:faji_app/core/theme/faji_theme.dart';
+import 'package:faji_app/features/auth/application/auth_controller.dart';
+import 'package:faji_app/features/auth/presentation/screens/user_auth_screen.dart';
+import 'package:faji_app/features/auth/presentation/screens/user_home_screen.dart';
+import 'package:faji_app/features/customer_activity_screens.dart';
+import 'package:faji_app/features/home/data/development_discovery_placeholders.dart';
+import 'package:faji_app/features/home/data/models/discovery_presentations.dart';
+import 'package:faji_app/features/home/data/models/home_discovery_query.dart';
+import 'package:faji_app/features/home/data/repositories/customer_profile_repository.dart';
+import 'package:faji_app/features/home/data/repositories/home_business_repository.dart';
+import 'package:faji_app/features/notifications/application/customer_notifications_controller.dart';
+import 'package:faji_app/features/notifications/data/repositories/customer_notifications_repository.dart';
+import 'package:faji_app/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../auth/fake_auth_repository.dart';
+
+const captureEnabled = bool.fromEnvironment('FAJIFY_CAPTURE_QA');
+
+void phoneViewport(WidgetTester tester) {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Future<void> saveScreen(WidgetTester tester, GlobalKey key, String name) async {
+  final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  final path = await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 1);
+    try {
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (bytes == null) throw StateError('Unable to encode screenshot.');
+      final dir = await Directory('build/qa-screenshots').create(recursive: true);
+      final file = File('${dir.path}/$name.png');
+      await file.writeAsBytes(bytes.buffer.asUint8List(), flush: true);
+      return file.path;
+    } finally {
+      image.dispose();
+    }
+  });
+  expect(path, isNotNull);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    if (!captureEnabled) return;
+    final body = FontLoader('Montserrat')
+      ..addFont(rootBundle.load('assets/fonts/Montserrat-Regular.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/Montserrat-Medium.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/Montserrat-SemiBold.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/Montserrat-Bold.ttf'));
+    final heading = FontLoader('MontserratAlternates')
+      ..addFont(rootBundle.load('assets/fonts/MontserratAlternates-Bold.ttf'));
+    await body.load();
+    await heading.load();
+  });
+
+  testWidgets('capture Customer sign-in widget evidence', (tester) async {
+    phoneViewport(tester);
+    final repository = FakeAuthRepository();
+    final controller = AuthController(repository);
+    addTearDown(controller.dispose);
+    addTearDown(repository.changes.close);
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(key: key, child: FajiApp(authController: controller)));
+    await tester.pumpAndSettle();
+    navigatorKey.currentState!.pushNamed(FajiRoutes.userLogin);
+    await tester.pumpAndSettle();
+    expect(find.byType(UserAuthScreen), findsOneWidget);
+    await saveScreen(tester, key, '01-customer-sign-in-widget-fixture');
+  }, skip: !captureEnabled);
+
+  testWidgets('capture Home demo widget evidence', (tester) async {
+    phoneViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        theme: FajiTheme.light,
+        home: UserHomeScreen(
+          repository: _EmptyDiscovery(),
+          profileRepository: const _QaProfile(),
+          demoConfiguration: const DiscoveryDemoConfiguration(requestedEnabled: true),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-search-field')), findsOneWidget);
+    await saveScreen(tester, key, '02-customer-home-demo-widget-fixture');
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, skip: !captureEnabled);
+
+  testWidgets('capture Notifications backend-contract fixture', (tester) async {
+    phoneViewport(tester);
+    final controller = CustomerNotificationsController(CustomerNotificationsRepository(_QaNotifications()))
+      ..switchAccount('qa-customer');
+    addTearDown(controller.dispose);
+    await controller.load();
+    await controller.refreshUnread();
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      theme: FajiTheme.light,
+      home: CustomerNotificationsScreen(controller: controller),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('QA reservation confirmed'), findsOneWidget);
+    await saveScreen(tester, key, '03-customer-notifications-widget-fixture');
+  }, skip: !captureEnabled);
+}
+
+class _EmptyDiscovery extends CustomerDiscoveryRepository {
+  @override
+  Future<List<VenueSummary>> loadHomeBusinesses({HomeDiscoveryQuery query = const HomeDiscoveryQuery()}) async => const [];
+}
+
+class _QaProfile implements CustomerProfileRepository {
+  const _QaProfile();
+  @override
+  Future<CustomerProfile> loadCurrentProfile() async => const CustomerProfile(fullName: 'QA Customer');
+}
+
+class _QaNotifications implements AuthenticatedCustomerTransport {
+  @override
+  Future<T> request<T>(String method, List<String> pathSegments, {
+    Map<String, String> queryParameters = const {},
+    Map<String, dynamic>? body,
+    String? requestKey,
+    required CustomerJsonDecoder<T> decode,
+  }) async {
+    if (method == 'GET' && pathSegments.last == 'unread-count') return decode({'unread': 1});
+    if (method != 'GET' || pathSegments.last != 'notifications') throw StateError('Unexpected QA request');
+    return decode({'nextOffset': null, 'items': [
+      {
+        'id': '11111111-1111-4111-8111-111111111111',
+        'resourceType': 'reservation',
+        'resourceId': '22222222-2222-4222-8222-222222222222',
+        'status': 'confirmed',
+        'title': 'QA reservation confirmed',
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+        'readAt': null,
+      },
+    ]});
+  }
+}

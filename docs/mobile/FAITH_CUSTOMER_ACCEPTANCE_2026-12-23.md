@@ -29,3 +29,8 @@ For every screen: compare layout against the reference, exercise each enabled co
 - Baseline auth/Home CI: 44 normal and 36 demo checks passed; analyzer initially found two duplicate `accountType` set literals in tests. Corrected in `bc56b16`; rerun passed.
 - Venue covers: `94167fb` uses the backend-published `cover` object in cards/detail fallback, safely resolves the exact venue cover route on the API origin, and retains fallback for missing/invalid media. Focused CI run 51328943859: 46 normal, 38 demo, zero analyzer issues.
 - Remaining: physical device verification, every screen visual comparison, comprehensive regression test matrix and APK; additional source/contract gaps tracked above. Do not conflate successful unit/widget tests with verified device or production behavior.
+
+## Next verification batch
+
+- Notifications: use the backend's owner-scoped `PUT /api/v1/customer/notifications/read-all` and reload server timestamps/count; date-grouped cards use API records, not copied prototype messages. Added account-switch guard tests. Candidate, pending CI.
+- Visual evidence: the explicit `FAJIFY_CAPTURE_QA` widget test renders sign-in, Home demo and notification fixture screenshots (not physical-device acceptance or live data). CI uploads the PNGs separately so Faith can inspect them. Additional screens will be added as their checks are completed.

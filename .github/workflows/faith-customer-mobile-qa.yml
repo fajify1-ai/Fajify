@@ -7,7 +7,7 @@ permissions:
   contents: read
 concurrency:
   group: faith-customer-mobile-qa-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   customer:
     if: github.ref == 'refs/heads/faith/customer-mobile-qa-20261223'
@@ -29,12 +29,20 @@ jobs:
         run: flutter pub get
       - name: Auth and Home regression tests
         run: |
-          flutter test --no-pub --reporter expanded test/auth/customer_login_screen_test.dart test/auth/customer_access_gate_test.dart test/auth/customer_auth_navigation_test.dart test/home/home_layout_navigation_test.dart test/home/discovery_repository_test.dart test/auth/better_auth_repository_test.dart test/home/venue_detail_screen_test.dart
+          flutter test --no-pub --reporter expanded test/auth/customer_login_screen_test.dart test/auth/customer_access_gate_test.dart test/auth/customer_auth_navigation_test.dart test/home/home_layout_navigation_test.dart test/home/discovery_repository_test.dart test/auth/better_auth_repository_test.dart test/home/venue_detail_screen_test.dart test/features/customer_activity_data_test.dart test/features/customer_activity_screens_test.dart
       - name: Repeat with debug demo enabled
         run: |
-          flutter test --no-pub --reporter expanded --dart-define=FAJIFY_DISCOVERY_DEMO=true test/auth/customer_login_screen_test.dart test/auth/customer_access_gate_test.dart test/auth/customer_auth_navigation_test.dart test/home/home_layout_navigation_test.dart test/home/discovery_repository_test.dart test/auth/better_auth_repository_test.dart test/home/venue_detail_screen_test.dart
+          flutter test --no-pub --reporter expanded --dart-define=FAJIFY_DISCOVERY_DEMO=true test/auth/customer_login_screen_test.dart test/auth/customer_access_gate_test.dart test/auth/customer_auth_navigation_test.dart test/home/home_layout_navigation_test.dart test/home/discovery_repository_test.dart test/auth/better_auth_repository_test.dart test/home/venue_detail_screen_test.dart test/features/customer_activity_data_test.dart test/features/customer_activity_screens_test.dart
       - name: Analyze Customer Mobile
         run: flutter analyze --no-pub
+      - name: Render widget evidence (fixtures, not physical device)
+        run: flutter test --no-pub --reporter expanded --dart-define=FAJIFY_CAPTURE_QA=true test/visual/qa_screen_evidence_test.dart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: customer-widget-evidence-fixtures
+          path: apps/customer_mobile/build/qa-screenshots/*.png
+          retention-days: 7
+          if-no-files-found: error
       - name: Build debug APK for physical Customer acceptance
         run: flutter build apk --debug --dart-define=API_BASE_URL=https://api.fajify.com --dart-define=FAJIFY_DISCOVERY_DEMO=true
       - uses: actions/upload-artifact@v4
