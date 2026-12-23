@@ -16,23 +16,23 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 | ☐ | CartScreen | CartScreen; CustomerCartScreen | Server-backed grouping, quantity/removal and atomic branch clear passed full CI (353–365 per mode). Checkout routing remains. |
 | ☐ | GlobalCartScreen | GlobalCartScreen; CustomerCartScreen | Configured route uses grouped server cart; full CI passed. |
 | ☐ | DeliveryCartScreen | DeliveryCartScreen; CustomerCartScreen | Configured route uses server cart totals; full CI passed. Delivery eligibility/provider remains unresolved. |
-| ☐ | CheckoutScreen | CheckoutScreen; CustomerSelectionHandoffScreen | Candidate protected branch review uses live server quote, explicit order create, intent/status verification without charge; paid provider still blocked. |
-| ☐ | ReservationScreen | ReservationScreen; BookingReservationScreen; selection handoff | Candidate live slot capacity/guest controls, selected date/time, account and double-submit guards. No fabricated paid reservation; pending CI. |
+| ☐ | CheckoutScreen | CheckoutScreen; CustomerSelectionHandoffScreen | Live branch quote, explicit order creation, intent/status verification passed full CI; paid provider still blocked. |
+| ☐ | ReservationScreen | ReservationScreen; BookingReservationScreen; selection handoff | Candidate live slot capacity/guest controls, selected date/time, account and double-submit guards. No fabricated paid reservation; full CI passed. |
 | ☐ | TransportationScreen | TransportationPrototypeScreen | Prototype; confirm provider/transport contract, safe empty and unavailable state. |
-| ☐ | CreateEventScreen | CustomerCreateEventScreen | Candidate account-scoped hosted event form and server-confirmed private hangout. No venue reservation/payment; pending CI. |
-| ☐ | ConfirmationScreen | ConfirmationScreen; BookingConfirmationScreen | Candidate confirmed-only backend free-reservation reference screen with server guest count; no fabricated ticket/payment; pending CI. |
+| ☐ | CreateEventScreen | CustomerCreateEventScreen | Candidate account-scoped hosted event form and server-confirmed private hangout. No venue reservation/payment; full CI passed. |
+| ☐ | ConfirmationScreen | ConfirmationScreen; BookingConfirmationScreen | Candidate confirmed-only backend free-reservation reference screen with server guest count; no fabricated ticket/payment; full CI passed. |
 | ☐ | EventDetailScreen | CustomerDemoEventDetailScreen; OfferingDetailScreen | Open actual catalogue offering; separate event ID not inferred; ticket provider/availability remains blocked if missing. |
 | ☐ | WishlistScreen | WishlistScreen | Authenticated offering wishlist API; verify saved item open/remove, per-account isolation, no unsupported venue-only saves. |
 | ☐ | MyTicketsScreen | CustomerTicketsScreen; MyTicketsScreen | Candidate actual paginated owner-scoped ticket list, source-design tabs, detail refresh and local QR encoding of server-only token. No fake ticket; CI pending. |
 | ☐ | NotificationsScreen | CustomerNotificationsScreen | Bulk read and group/timestamp fixtures verified; actual notification navigation and visual/device acceptance. |
 | ☐ | OffersScreen | CustomerPromotionsScreen | Live API list, Home link and gradient card styling tests green; no fabricated coupon/redemption. |
-| ☐ | InviteFriendsScreen | InviteFriendsPrototypeScreen | Referral preview only; do not invent rewards; confirm supported event invitations vs generic referrals. |
+| ☐ | InviteFriendsScreen | InviteFriendsPrototypeScreen | Candidate live layout uses original two decorative photos; no invented referral code or reward. Real event invitations separate. |
 | ☐ | HelpScreen | CustomerSupportScreen | Owner-scoped support case/message/closure; compare design and all error/empty states. |
-| ☐ | SettingsScreen | SettingsPrototypeScreen | Preferences demo-only; verify backend persistence contract before claiming functionality. |
-| ☐ | ProfileScreen | ProfileScreen; CustomerProfileContent | Profile read/display-name update; verify account info, menu, logout, settings, security and My Space. |
-| ☐ | PlanForMeScreen | PlanForMeStepOneScreen; PlanResultsScreen | Candidate six-step fixture captures, exact live date/time window and explicit counts/caps, backend recommendation detail navigation with real IDs. Saved-plan editing still pending. |
-| ☐ | BrowsePlansScreen | CustomerBrowsePlansScreen | Candidate full package details and guest/date/add-on quote controls; matches backend non-binding estimate. Real budget filter expanded, demo separated; pending CI. |
-| ☐ | OrderTrackingScreen | OrderTrackingScreen; CustomerOrdersScreen | Candidate actual status timeline linked from real order detail; manual refresh and account guard. No fabricated location/ETA; pending CI. |
+| ☐ | SettingsScreen | SettingsPrototypeScreen | Candidate production Settings layout keeps unsupported preferences disabled; Account Security and Help navigate to actual routes. |
+| ☐ | ProfileScreen | ProfileScreen; CustomerProfileContent | Candidate member badge and activity strip; real account read/edit, bookings/events links, no fabricated counters. Pending account CI. |
+| ☐ | PlanForMeScreen | PlanForMeStepOneScreen; PlanResultsScreen | Candidate six-step fixture captures, exact live date/time window and explicit counts/caps, backend recommendation detail navigation with real IDs. Fixed screenshot-detected light-theme contrast and missing emoji glyphs using readable bundled icons; corrected capture pending. Saved Plans candidate adds typed pagination, current server revision edits, preserves location/geo filters and archives only after confirmation; CI pending. |
+| ☐ | BrowsePlansScreen | CustomerBrowsePlansScreen | Candidate full package details and guest/date/add-on quote controls; matches backend non-binding estimate. Real budget filter expanded, demo separated; two actual fixture screenshots delivered; full CI pending. |
+| ☐ | OrderTrackingScreen | OrderTrackingScreen; CustomerOrdersScreen | Candidate actual status timeline linked from real order detail; manual refresh and account guard. No fabricated location/ETA; full CI passed. |
 | ☐ | FajiRideScreen | FajiRidePrototypeScreen | Ride role/presentation; live Ride contract/owner scope not established. |
 | ☐ | RideOnboardingScreen | RideOnboardingPrototypeScreen; ride role login | Check role onboarding and provider contract; do not activate unapproved service. |
 | — | BusinessOnboardingScreen | Business Mobile (separate collaborator-owned product) | Inventory and shared Customer entry smoke checks only; do not redesign Business without scope. |
@@ -51,6 +51,7 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 - 622e42a: full Customer matrix 351/363 passed, zero failures; real offer API Home linkage and Offers widget fixture.
 - 5ae288d: What's On catalogue and Offers styling full matrix 352/364 passed, zero failures; fixture evidence delivered.
 - 48c8942: server grouped cart integration full matrix 353/365 passed, zero failures; Cart screenshot and APK delivered.
+- 8e364345: checkout/reservation/event/tracking customer matrix 364/376 passed; analyzer clean, screenshot fixtures and APK delivered.
 - Android physical test outstanding. User-provided latest published Figma source is the final visual authority, not an old export.
 
 

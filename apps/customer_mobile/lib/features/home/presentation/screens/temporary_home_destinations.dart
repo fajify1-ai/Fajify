@@ -1239,6 +1239,8 @@ class ProfileScreen extends StatelessWidget {
     backgroundColor: FajiColors.background,
     body: _withNavigation(
       CustomerProfileContent(
+        onBookings: () =>
+            Navigator.of(context).pushNamed(CustomerDestination.bookings),
         onTickets: () =>
             Navigator.of(context).pushNamed(CustomerDestination.myTickets),
         onOrders: () =>

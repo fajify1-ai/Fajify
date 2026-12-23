@@ -3,6 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:faji_app/core/customer_api/customer_api.dart';
 import 'package:faji_app/core/theme/faji_theme.dart';
+import 'package:faji_app/features/profile/presentation/customer_live_account_screens.dart';
+import 'package:faji_app/features/home/presentation/screens/temporary_home_destinations.dart' show ProfileScreen;
+import 'package:faji_app/features/auth/domain/auth_session.dart';
+import 'package:faji_app/features/auth/presentation/auth_scope.dart';
 import 'package:faji_app/features/bookings/data/models/customer_reservation.dart';
 import 'package:faji_app/features/bookings/presentation/screens/customer_reservation_confirmation_screen.dart';
 import 'package:faji_app/features/cart/application/cart_controller.dart';
@@ -15,6 +19,7 @@ import 'package:faji_app/features/orders/application/orders_controller.dart';
 import 'package:faji_app/features/plans/application/plans_controller.dart';
 import 'package:faji_app/features/plans/data/repositories/planning_repository.dart';
 import 'package:faji_app/features/plans/presentation/screens/customer_recommendation_card.dart';
+import 'package:faji_app/features/plans/presentation/screens/customer_saved_plans_list.dart';
 import 'package:faji_app/features/home/presentation/screens/plan_for_me_step_one_screen.dart';
 import 'package:faji_app/features/plans/data/models/package_models.dart';
 import 'package:faji_app/features/plans/data/repositories/package_discovery_repository.dart';
@@ -452,6 +457,65 @@ void main() {
     await saveScreen(tester, key, '23-customer-ticket-qa-only-qr-widget-fixture');
   }, skip: !captureEnabled);
 
+  testWidgets('capture real profile and account surfaces', (tester) async {
+    phoneViewport(tester);
+    final repository = FakeAuthRepository()
+      ..session = AuthSession(
+        subject: 'qa-profile', provider: IdentityProvider.betterAuth,
+        expiresAt: DateTime.now().add(const Duration(hours: 2)),
+        emailVerified: true, customerAccess: true,
+      );
+    final auth = AuthController(repository);
+    addTearDown(auth.dispose);
+    addTearDown(repository.changes.close);
+    await auth.restore();
+    final screens = <Widget>[
+      AuthScope(controller: auth, child: const ProfileScreen()),
+      const CustomerLiveSettingsScreen(),
+      const CustomerLiveInviteFriendsScreen(),
+    ];
+    final names = ['24-customer-profile', '25-customer-settings', '26-customer-invite'];
+    for (var i = 0; i < screens.length; i++) {
+      final key = GlobalKey();
+      await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+        theme: FajiTheme.light, debugShowCheckedModeBanner: false,
+        home: screens[i],
+      )));
+      if (i == 2) {
+        final context = tester.element(find.byType(CustomerLiveInviteFriendsScreen));
+        await tester.runAsync(() async {
+          for (final asset in [
+            'photo-1529156069898-49953e39b3ac.jpg',
+            'photo-1543269865-cbf427effbad.jpg',
+          ]) {
+            await precacheImage(AssetImage('assets/home_images/$asset'), context);
+          }
+        });
+      }
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await saveScreen(tester, key, '${names[i]}-widget-fixture');
+    }
+  }, skip: !captureEnabled);
+
+  testWidgets('capture saved plans list widget fixture', (tester) async {
+    phoneViewport(tester);
+    final key = GlobalKey();
+    final owner = ValueNotifier<String?>('qa-customer');
+    addTearDown(owner.dispose);
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      theme: FajiTheme.light, debugShowCheckedModeBanner: false,
+      home: CustomerSavedPlansList(
+        repository: CustomerPlanningRepository(_QaSavedPlans()),
+        subject: 'qa-customer', currentSubject: () => owner.value,
+        accountChanges: owner, onRecommendations: (_) {},
+      ),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('QA Birthday'), findsOneWidget);
+    await saveScreen(tester, key, '27-customer-saved-plans-widget-fixture');
+  }, skip: !captureEnabled);
+
 }
 
 class _EmptyDiscovery extends CustomerDiscoveryRepository {
@@ -699,4 +763,25 @@ class _QaTicketApi implements AuthenticatedCustomerTransport {
       ],
     });
   }
+}
+
+
+class _QaSavedPlans implements AuthenticatedCustomerTransport {
+  @override
+  Future<T> request<T>(String method, List<String> pathSegments, {
+    Map<String, String> queryParameters = const {},
+    Map<String, dynamic>? body,
+    String? requestKey,
+    required CustomerJsonDecoder<T> decode,
+  }) async => decode({
+    'items': [
+      {
+        'id': '11111111-1111-4111-8111-111111111111', 'revision': 4,
+        'status': 'draft', 'occasion': 'QA Birthday', 'budgetMinor': '5000000',
+        'currency': 'NGN', 'guests': 4, 'startsAfter': '2099-01-01T18:00:00Z',
+        'startsBefore': '2099-01-01T21:00:00Z', 'location': 'Lekki',
+        'categories': ['service'], 'attributes': ['fun'],
+      },
+    ], 'nextOffset': null,
+  });
 }

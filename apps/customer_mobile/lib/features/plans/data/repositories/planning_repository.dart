@@ -15,11 +15,14 @@ class SavedCustomerPlan {
     required this.location,
     required this.categories,
     required this.attributes,
+    this.latitude, this.longitude, this.radiusKm,
   });
   final String id, status, occasion, budgetMinor, currency;
   final int revision, guests;
   final DateTime startsAfter, startsBefore;
   final String? location;
+  final double? latitude, longitude;
+  final int? radiusKm;
   final List<String> categories, attributes;
   factory SavedCustomerPlan.fromJson(Object? value) {
     final m = _obj(value);
@@ -36,6 +39,9 @@ class SavedCustomerPlan {
       location: m['location'] as String?,
       categories: _strings(m, 'categories'),
       attributes: _strings(m, 'attributes'),
+      latitude: (m['latitude'] as num?)?.toDouble(),
+      longitude: (m['longitude'] as num?)?.toDouble(),
+      radiusKm: (m['radiusKm'] as num?)?.toInt(),
     );
   }
 }

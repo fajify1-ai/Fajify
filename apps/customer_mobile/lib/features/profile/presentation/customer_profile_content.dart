@@ -11,6 +11,7 @@ import '../domain/customer_profile.dart';
 class CustomerProfileContent extends StatefulWidget {
   const CustomerProfileContent({
     super.key,
+    this.onBookings,
     this.onTickets,
     this.onOrders,
     this.onSavedPlans,
@@ -22,6 +23,7 @@ class CustomerProfileContent extends StatefulWidget {
     this.onMySpace,
   });
 
+  final VoidCallback? onBookings;
   final VoidCallback? onTickets;
   final VoidCallback? onOrders;
   final VoidCallback? onSavedPlans;
@@ -71,6 +73,10 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 150),
           children: [
             _profileCard(profile, controller, onSettings: widget.onSettings),
+            if (profile != null) ...[
+              const SizedBox(height: 12),
+              _activityStrip(),
+            ],
             const SizedBox(height: 20),
             if (controller?.status == CustomerProfileStatus.loading)
               const _ProfileLoading()
@@ -163,6 +169,16 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
                   ),
                 ),
               ),
+              if (profile != null) ...[
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(color: FajiColors.primary,
+                    borderRadius: BorderRadius.circular(20)),
+                  child: const Text('fajify Member',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11)),
+                ),
+              ],
             ],
           ),
         ),
@@ -187,6 +203,37 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
           ),
         ),
       ],
+    ),
+  );
+
+  Widget _activityStrip() => _ProfileCard(
+    child: Column(children: [
+      Row(children: [
+        _activityCell('Bookings', widget.onBookings),
+        _activityCell('Events', widget.onMySpace),
+        _activityCell('Reviews', null),
+      ]),
+      const Padding(
+        padding: EdgeInsets.fromLTRB(12, 0, 12, 10),
+        child: Text('Account totals not provided by the server',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 11, color: FajiColors.textSecondary)),
+      ),
+    ]),
+  );
+
+  Widget _activityCell(String label, VoidCallback? action) => Expanded(
+    child: InkWell(
+      onTap: action,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+        child: Column(children: [
+          const Text('—', style: TextStyle(color: FajiColors.primary,
+            fontWeight: FontWeight.w900, fontSize: 24)),
+          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, color: FajiColors.textSecondary)),
+        ]),
+      ),
     ),
   );
 

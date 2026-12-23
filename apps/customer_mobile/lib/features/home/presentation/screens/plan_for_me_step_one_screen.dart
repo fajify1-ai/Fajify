@@ -333,7 +333,14 @@ class _PlanTypeCard extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(type.emoji, style: const TextStyle(fontSize: 31)),
+                    Icon(switch (type) {
+                      PlanType.date => Icons.favorite_outline,
+                      PlanType.birthday => Icons.cake_outlined,
+                      PlanType.friendsHangout => Icons.groups_outlined,
+                      PlanType.workCorporate => Icons.work_outline,
+                      PlanType.familyTime => Icons.family_restroom,
+                      PlanType.justVibes => Icons.auto_awesome,
+                    }, size: 31, color: FajiColors.primary),
                     const SizedBox(height: 8),
                     Text(
                       type.label,
@@ -579,7 +586,7 @@ class _PeopleCounterPanel extends StatelessWidget {
       height: 132,
       padding: const EdgeInsets.symmetric(horizontal: 28),
       decoration: BoxDecoration(
-        color: const Color(0xff2d0d0e),
+        color: FajiColors.secondary,
         borderRadius: BorderRadius.circular(17),
       ),
       child: Row(
@@ -651,7 +658,7 @@ class _CounterButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: primary ? FajiColors.primary : const Color(0xff181919),
+      color: primary ? FajiColors.primary : FajiColors.surface,
       shape: const CircleBorder(),
       child: InkWell(
         onTap: onTap,
@@ -662,7 +669,7 @@ class _CounterButton extends StatelessWidget {
           child: Icon(
             icon,
             size: 29,
-            color: onTap == null ? FajiColors.textSecondary : Colors.white,
+            color: onTap == null || !primary ? FajiColors.textSecondary : Colors.white,
           ),
         ),
       ),
@@ -1055,7 +1062,7 @@ class _LocationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? const Color(0xff292020) : FajiColors.surface,
+      color: selected ? FajiColors.secondary : FajiColors.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
@@ -1278,7 +1285,7 @@ class _BudgetCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? const Color(0xff292020) : FajiColors.surface,
+      color: selected ? FajiColors.secondary : FajiColors.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
@@ -1445,11 +1452,11 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
   }
 
   String _dateLabel() {
-    if (_selectedDate == null) return '📅 Choose a date';
+    if (_selectedDate == null) return 'Choose a date';
     if (_selectedDateOption == PlanDateOption.custom) {
-      return '📅 ${_formatDate(_selectedDate!)}';
+      return _formatDate(_selectedDate!);
     }
-    return '📅 Choose a date';
+    return 'Choose a date';
   }
 
   @override
@@ -1751,11 +1758,11 @@ class _TimeRangeCard extends StatelessWidget {
       height: 52,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: const Color(0xff2d0d0e),
+        color: FajiColors.secondary,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Text(
-        '${time.icon}  ${time.range}',
+        time.range,
         style: const TextStyle(
           color: FajiColors.primary,
           fontSize: 16,
@@ -2068,7 +2075,7 @@ class _VibeCard extends StatelessWidget {
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOut,
       decoration: BoxDecoration(
-        color: selected ? const Color(0xff292020) : FajiColors.surface,
+        color: selected ? FajiColors.secondary : FajiColors.surface,
         borderRadius: BorderRadius.circular(17),
         border: Border.all(
           color: selected ? FajiColors.primary : FajiColors.border,
@@ -2087,7 +2094,15 @@ class _VibeCard extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(vibe.emoji, style: const TextStyle(fontSize: 33)),
+                    Icon(switch (vibe) {
+                      PlanVibe.chill => Icons.spa_outlined,
+                      PlanVibe.romantic => Icons.favorite_outline,
+                      PlanVibe.fun => Icons.celebration_outlined,
+                      PlanVibe.lively => Icons.bolt,
+                      PlanVibe.classy => Icons.wine_bar_outlined,
+                      PlanVibe.adventurous => Icons.terrain,
+                      PlanVibe.casual => Icons.directions_walk,
+                    }, size: 33, color: FajiColors.primary),
                     const SizedBox(height: 8),
                     Text(
                       vibe.label,

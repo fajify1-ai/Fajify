@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../../core/theme/faji_colors.dart';
 import '../../../customer_activity_screens.dart';
 import '../../../customer_app_services.dart';
+import '../../../profile/presentation/customer_live_account_screens.dart';
 import '../../../events/customer_hosted_events_screens.dart';
 import '../../../auth/presentation/customer_auth_navigation.dart';
 import '../../data/models/discovery_presentations.dart';
@@ -947,9 +948,10 @@ class InviteFriendsPrototypeScreen extends StatelessWidget {
   const InviteFriendsPrototypeScreen({super.key});
   @override
   Widget build(BuildContext context) =>
+      CustomerServicesScope.maybeOf(context) == null &&
       DiscoveryDemoConfiguration.development.isEnabled
       ? _InvitePage()
-      : const _Unavailable(title: 'Referrals are unavailable');
+      : const CustomerLiveInviteFriendsScreen();
 }
 
 class HelpPrototypeScreen extends StatelessWidget {
@@ -1024,6 +1026,7 @@ class _SettingsPrototypeScreenState extends State<SettingsPrototypeScreen> {
 
   @override
   Widget build(BuildContext context) =>
+      CustomerServicesScope.maybeOf(context) == null &&
       DiscoveryDemoConfiguration.development.isEnabled
       ? Scaffold(
           backgroundColor: FajiColors.background,
@@ -1106,7 +1109,7 @@ class _SettingsPrototypeScreenState extends State<SettingsPrototypeScreen> {
             ],
           ),
         )
-      : const _Unavailable(title: 'Account preferences');
+      : const CustomerLiveSettingsScreen();
 }
 
 class TransportationPrototypeScreen extends StatelessWidget {

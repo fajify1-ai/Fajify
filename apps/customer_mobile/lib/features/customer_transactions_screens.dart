@@ -8,6 +8,7 @@ import 'payments/data/payment_models.dart';
 import 'plans/application/planning_preferences.dart';
 import 'plans/data/repositories/planning_repository.dart';
 import 'plans/presentation/screens/customer_recommendation_card.dart';
+import 'plans/presentation/screens/customer_saved_plans_list.dart';
 import 'tickets/presentation/customer_live_tickets_screen.dart';
 
 class CustomerOrdersScreen extends StatefulWidget {
@@ -352,85 +353,31 @@ class CustomerPlanRecommendationsScreen extends StatefulWidget {
       _CustomerPlanRecommendationsScreenState();
 }
 
-class CustomerSavedPlansScreen extends StatefulWidget {
+class CustomerSavedPlansScreen extends StatelessWidget {
   const CustomerSavedPlansScreen({super.key});
   @override
-  State<CustomerSavedPlansScreen> createState() =>
-      _CustomerSavedPlansScreenState();
-}
-
-class _CustomerSavedPlansScreenState extends State<CustomerSavedPlansScreen> {
-  Future<dynamic>? _future;
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _future ??= _load();
+  Widget build(BuildContext context) {
+    final services = CustomerServicesScope.maybeOf(context);
+    if (services == null) {
+      return Scaffold(appBar: AppBar(title: const Text('Saved Plans')),
+        body: const Center(child: Text('Saved plans are unavailable until the API is configured.')));
+    }
+    return AnimatedBuilder(animation: services.orders, builder: (context, _) {
+      final subject = services.subject;
+      if (subject == null) {
+        return Scaffold(appBar: AppBar(title: const Text('Saved Plans')),
+          body: const Center(child: Text('Sign in to view your saved plans.')));
+      }
+      return CustomerSavedPlansList(
+        key: ValueKey(subject), repository: services.planning,
+        subject: subject, currentSubject: () => services.subject,
+        accountChanges: services.orders,
+        onRecommendations: (id) => Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(builder: (_) => CustomerExistingPlanRecommendationsScreen(planId: id)),
+        ),
+      );
+    });
   }
-
-  Future<dynamic> _load() =>
-      CustomerServicesScope.maybeOf(context)!.planning.list();
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Saved Plans')),
-    body: FutureBuilder<dynamic>(
-      future: _future,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Saved plans are unavailable: ${snapshot.error}'),
-                TextButton(
-                  onPressed: () => setState(() => _future = _load()),
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
-          );
-        }
-        if (!snapshot.hasData) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final page = snapshot.data!;
-        if (page.items.isEmpty) {
-          return const Center(child: Text('No saved plans yet.'));
-        }
-        return ListView(
-          children: [
-            for (final plan in page.items)
-              Card(
-                child: ListTile(
-                  title: Text(plan.occasion),
-                  subtitle: Text(
-                    '${plan.status} · ${plan.guests} guests · ${plan.currency} ${_major(plan.budgetMinor)}',
-                  ),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => CustomerExistingPlanRecommendationsScreen(
-                        planId: plan.id,
-                      ),
-                    ),
-                  ),
-                  trailing: plan.status == 'archived'
-                      ? null
-                      : IconButton(
-                          tooltip: 'Archive plan',
-                          icon: const Icon(Icons.archive_outlined),
-                          onPressed: () async {
-                            await CustomerServicesScope.maybeOf(context)!
-                                .planning
-                                .archive(plan.id);
-                            if (mounted) setState(() => _future = _load());
-                          },
-                        ),
-                ),
-              ),
-          ],
-        );
-      },
-    ),
-  );
 }
 
 class CustomerExistingPlanRecommendationsScreen extends StatefulWidget {
