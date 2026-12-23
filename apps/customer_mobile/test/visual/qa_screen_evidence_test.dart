@@ -14,6 +14,8 @@ import 'package:faji_app/features/home/data/repositories/customer_profile_reposi
 import 'package:faji_app/features/home/data/repositories/home_business_repository.dart';
 import 'package:faji_app/features/notifications/application/customer_notifications_controller.dart';
 import 'package:faji_app/features/notifications/data/repositories/customer_notifications_repository.dart';
+import 'package:faji_app/features/offers/application/customer_promotions_controller.dart';
+import 'package:faji_app/features/offers/data/repositories/customer_promotions_repository.dart';
 import 'package:faji_app/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -136,6 +138,28 @@ void main() {
     expect(find.text('QA reservation confirmed'), findsOneWidget);
     await saveScreen(tester, key, '03-customer-notifications-widget-fixture');
   }, skip: !captureEnabled);
+
+  testWidgets('capture Offers backend-contract fixture', (tester) async {
+    phoneViewport(tester);
+    final controller = CustomerPromotionsController(
+      CustomerPromotionsRepository(_QaPromotions()),
+    )..switchAccount('qa-customer');
+    addTearDown(controller.dispose);
+    await controller.load();
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: FajiTheme.light,
+        home: CustomerPromotionsScreen(controller: controller),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('QA weekend offer'), findsOneWidget);
+    await saveScreen(tester, key, '04-customer-offers-widget-fixture');
+  }, skip: !captureEnabled);
+
 }
 
 class _EmptyDiscovery extends CustomerDiscoveryRepository {
@@ -170,5 +194,31 @@ class _QaNotifications implements AuthenticatedCustomerTransport {
         'readAt': null,
       },
     ]});
+  }
+}
+
+class _QaPromotions implements AuthenticatedCustomerTransport {
+  @override
+  Future<T> request<T>(String method, List<String> pathSegments, {
+    Map<String, String> queryParameters = const {},
+    Map<String, dynamic>? body,
+    String? requestKey,
+    required CustomerJsonDecoder<T> decode,
+  }) async {
+    if (method != 'GET' || pathSegments.join('/') != 'customer/promotions') {
+      throw StateError('Unexpected QA request');
+    }
+    return decode({
+      'nextOffset': null,
+      'items': [
+        {
+          'id': 'qa-offer',
+          'business_id': 'qa-business',
+          'title': 'QA weekend offer',
+          'description': 'Sample backend-authored information. No coupon or redemption action.',
+          'expires_at': '2099-01-01T00:00:00Z',
+        },
+      ],
+    });
   }
 }

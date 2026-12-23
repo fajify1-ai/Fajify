@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:faji_app/core/theme/faji_theme.dart';
+import 'package:faji_app/core/customer_api/customer_api.dart';
+import 'package:faji_app/features/offers/application/customer_promotions_controller.dart';
+import 'package:faji_app/features/offers/data/repositories/customer_promotions_repository.dart';
 import 'package:faji_app/features/auth/application/auth_controller.dart';
 import 'package:faji_app/features/auth/domain/auth_session.dart';
 import 'package:faji_app/features/auth/presentation/auth_scope.dart';
@@ -23,6 +26,75 @@ import '../auth/fake_auth_repository.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Home uses server offers, not demo campaigns, and opens Offers', (
+    tester,
+  ) async {
+    final api = _HomePromotionsTransport();
+    final controller = CustomerPromotionsController(
+      CustomerPromotionsRepository(api),
+    )..switchAccount('customer-one');
+    addTearDown(controller.dispose);
+    await controller.load();
+    await tester.pumpWidget(MaterialApp(
+      theme: FajiTheme.light,
+      home: UserHomeScreen(
+        repository: _SuccessfulEmptyDiscoveryRepository(),
+        promotionsController: controller,
+        demoConfiguration: const DiscoveryDemoConfiguration(
+          requestedEnabled: true,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Server-authored offer'), findsOneWidget);
+    expect(find.text('Expired offer'), findsNothing);
+    expect(find.text('Get 20% off your next reservation'), findsNothing);
+    expect(find.text('Claim Offer'), findsNothing);
+
+    await tester.tap(find.text('View offers'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Server offer description'), findsOneWidget);
+    expect(api.calls, 1);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    controller.switchAccount('customer-two');
+    await tester.pumpAndSettle();
+    expect(find.text('Server-authored offer'), findsNothing);
+    expect(find.byKey(const ValueKey('home-promotions-unavailable')), findsOneWidget);
+    expect(find.text('Get 20% off your next reservation'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Home offers errors can retry independently of the venue feed', (
+    tester,
+  ) async {
+    final api = _HomePromotionsTransport()..fail = true;
+    final controller = CustomerPromotionsController(
+      CustomerPromotionsRepository(api),
+    )..switchAccount('customer-one');
+    addTearDown(controller.dispose);
+    await controller.load();
+    await tester.pumpWidget(MaterialApp(
+      theme: FajiTheme.light,
+      home: UserHomeScreen(
+        repository: _SuccessfulVenueDiscoveryRepository(),
+        promotionsController: controller,
+        demoConfiguration: const DiscoveryDemoConfiguration(
+          requestedEnabled: false,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Unable to load offers.'), findsOneWidget);
+    api.fail = false;
+    await tester.tap(find.text('Retry offers'));
+    await tester.pumpAndSettle();
+    expect(find.text('Server-authored offer'), findsOneWidget);
+    expect(api.calls, 2);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Home keeps its sections and does not present sample venues', (
     tester,
@@ -481,4 +553,44 @@ class _SuccessfulVenueDiscoveryRepository extends CustomerDiscoveryRepository {
     ],
     nextOffset: null,
   );
+}
+
+
+class _HomePromotionsTransport implements AuthenticatedCustomerTransport {
+  int calls = 0;
+  bool fail = false;
+
+  @override
+  Future<T> request<T>(
+    String method,
+    List<String> pathSegments, {
+    Map<String, String> queryParameters = const {},
+    Map<String, dynamic>? body,
+    String? requestKey,
+    required CustomerJsonDecoder<T> decode,
+  }) async {
+    expect(method, 'GET');
+    expect(pathSegments, ['customer', 'promotions']);
+    calls++;
+    if (fail) throw StateError('QA failure');
+    return decode({
+      'items': [
+        {
+          'id': 'live-offer',
+          'business_id': 'business-one',
+          'title': 'Server-authored offer',
+          'description': 'Server offer description',
+          'expires_at': '2099-01-01T00:00:00Z',
+        },
+        {
+          'id': 'expired-offer',
+          'business_id': 'business-one',
+          'title': 'Expired offer',
+          'description': 'Past offer',
+          'expires_at': '2020-01-01T00:00:00Z',
+        },
+      ],
+      'nextOffset': null,
+    });
+  }
 }

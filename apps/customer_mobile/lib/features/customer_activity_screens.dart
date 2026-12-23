@@ -273,7 +273,7 @@ class _CustomerPromotionsScreenState extends State<CustomerPromotionsScreen> {
                           child: CircularProgressIndicator(),
                         ),
                       )
-                    else if (controller.promotions.isEmpty)
+                    else if (!controller.promotions.any((p) => !p.isExpired))
                       const _ActivityMessage('There are no current promotions.')
                     else
                       ...controller.promotions

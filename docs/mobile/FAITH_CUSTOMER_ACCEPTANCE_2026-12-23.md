@@ -38,3 +38,12 @@ For every screen: compare layout against the reference, exercise each enabled co
 ## Full matrix investigation
 
 The first complete Notification QA run 51330443618 passed 92 focused tests (one skipped) in both modes, analyzer, three widget screenshots, and debug APK build. Full matrix had four failures per run, all in the embedded Business entry tests (345 passed/16 skipped with demo disabled; 357 passed/4 skipped with demo enabled). The logs show `scripts/business_launcher_source.webp` missing from the Customer root asset namespace, Row overflow at the embedded auth header, and stale expected title `Welcome to Faji Business` vs actual `Welcome to Fajify Business`. Shared Core and standalone Business remained green. Candidate: resolve Business package assets only when embedded, align expected title with approved current branding without removing behavioral assertions, and add the host-widget tests to the focused gate. Improve widget evidence by loading Material icons and precaching bundled demo images; use explicit brand fonts in two animated text widgets and human-readable notification timestamps. Pending rerun; no live fulfillment or physical-device claims.
+
+
+## Regression gate resolved — 14:12 WAT
+
+Run [51337841331](https://github.com/fajify1-ai/Fajify/actions/runs/51337841331) on `3dcc5a4`: 98 passed/1 skipped in each focused mode, all four complete Customer modes green (349 passed/16 skipped demo off; 361 passed/4 skipped demo on), Shared Core 22 passed, Business 184 passed/1 skipped; all analyzers clean. Three actual widget captures regenerated with loaded fonts and demo image assets. Android debug APK built. Physical device acceptance still pending.
+
+## Home promotion integration candidate
+
+Home subscribes to the existing account-scoped server promotions controller, independent of venue loading/search. Active server offers are shown in the carousel, linking to the real Offers screen; without a server image or coupon/redemption field the card uses neutral fallback artwork and read-only action. Expired offers remain hidden, errors have independent retry, account switching removes previous offers, and configured sessions do not substitute demo campaigns. The explicit no-controller presentation preview remains separate. Added fixture regressions and Offers screenshot capture. Pending CI. What's On event offerings still require separate contract mapping.
