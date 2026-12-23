@@ -83,3 +83,7 @@ Configured cart now opens typed single-branch Checkout review rather than direct
 
 
 The free confirmation test in run 51355966071 passed its reference/guest/confirmed-state assertions, but the Back to Home callback tap was outside the 800×600 test viewport because the ensure-visible scroll had not painted yet. Corrected the fixture to pump and settle the scroll before tapping both real buttons; callback assertions retained. Also corrected order tracking's sole additional curly-brace lint reported in run 51353007450 (functional matrix 360/372 passes, zero failures). Re-run includes the new real checkout batch.
+
+
+## Browse Plans candidate
+Configured Browse Plans no longer mixes bundled demonstration packages with server listings. Budget filters cover all five design values; real package details open a full-screen selection with included items, guest range, optional date/time, permitted add-ons, and explicit server estimate refresh. Any selection change invalidates the prior quote. The package controller clears on account switch; no booking, payment or capacity claim from a non-binding quote. New widget tests cover guest/add-on selection and quote invalidation/refresh; screenshots 13 and 14.

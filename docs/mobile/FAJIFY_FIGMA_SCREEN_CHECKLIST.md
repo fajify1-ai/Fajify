@@ -31,7 +31,7 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 | ☐ | SettingsScreen | SettingsPrototypeScreen | Preferences demo-only; verify backend persistence contract before claiming functionality. |
 | ☐ | ProfileScreen | ProfileScreen; CustomerProfileContent | Profile read/display-name update; verify account info, menu, logout, settings, security and My Space. |
 | ☐ | PlanForMeScreen | PlanForMeStepOneScreen; PlanResultsScreen | Compare every question, recommendation, selection and saved plan; validate server requests/errors. |
-| ☐ | BrowsePlansScreen | CustomerBrowsePlansScreen | Live public package catalogue and quotes; verify listing, filter, detail, selection, saved plan. |
+| ☐ | BrowsePlansScreen | CustomerBrowsePlansScreen | Candidate full package details and guest/date/add-on quote controls; matches backend non-binding estimate. Real budget filter expanded, demo separated; pending CI. |
 | ☐ | OrderTrackingScreen | OrderTrackingScreen; CustomerOrdersScreen | Candidate actual status timeline linked from real order detail; manual refresh and account guard. No fabricated location/ETA; pending CI. |
 | ☐ | FajiRideScreen | FajiRidePrototypeScreen | Ride role/presentation; live Ride contract/owner scope not established. |
 | ☐ | RideOnboardingScreen | RideOnboardingPrototypeScreen; ride role login | Check role onboarding and provider contract; do not activate unapproved service. |

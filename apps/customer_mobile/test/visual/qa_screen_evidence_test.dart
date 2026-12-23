@@ -9,6 +9,10 @@ import 'package:faji_app/features/cart/application/cart_controller.dart';
 import 'package:faji_app/features/cart/data/cart_models.dart';
 import 'package:faji_app/features/cart/data/cart_repository.dart';
 import 'package:faji_app/features/orders/application/orders_controller.dart';
+import 'package:faji_app/features/plans/application/plans_controller.dart';
+import 'package:faji_app/features/plans/data/models/package_models.dart';
+import 'package:faji_app/features/plans/data/repositories/package_discovery_repository.dart';
+import 'package:faji_app/features/plans/presentation/screens/customer_package_quote_screen.dart';
 import 'package:faji_app/features/payments/application/payment_controller.dart';
 import 'package:faji_app/features/payments/data/customer_payments_repository.dart' show CustomerPaymentsRepository;
 import 'package:faji_app/features/payments/presentation/customer_live_checkout_screen.dart';
@@ -22,7 +26,8 @@ import 'package:faji_app/features/auth/presentation/screens/user_auth_screen.dar
 import 'package:faji_app/features/auth/presentation/screens/user_home_screen.dart';
 import 'package:faji_app/features/customer_activity_screens.dart';
 import 'package:faji_app/features/home/data/development_discovery_placeholders.dart';
-import 'package:faji_app/features/home/data/models/discovery_presentations.dart';
+import 'package:faji_app/features/home/data/models/discovery_presentations.dart'
+    hide PackagePricingModel, PackageAddon, PackageComponent;
 import 'package:faji_app/features/home/data/models/home_discovery_query.dart';
 import 'package:faji_app/features/home/data/repositories/customer_profile_repository.dart';
 import 'package:faji_app/features/home/data/repositories/home_business_repository.dart';
@@ -326,6 +331,31 @@ void main() {
     await saveScreen(tester, key, '12-customer-checkout-widget-fixture');
   }, skip: !captureEnabled);
 
+  testWidgets('capture actual package quote screen fixture', (tester) async {
+    phoneViewport(tester);
+    final repo = _QaPackageRepository();
+    final details = repo.fixture;
+    final selection = PackageSelectionController(repo)
+      ..selectPackage(details.package, addons: details.addOns);
+    addTearDown(selection.dispose);
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: FajiTheme.light,
+        home: CustomerPackageQuoteScreen(details: details, selection: selection),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('QA package'), findsOneWidget);
+    await saveScreen(tester, key, '13-customer-package-details-widget-fixture');
+    await tester.scrollUntilVisible(find.text('Update estimate'), 300,
+      scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await saveScreen(tester, key, '14-customer-package-quote-widget-fixture');
+  }, skip: !captureEnabled);
+
 }
 
 class _EmptyDiscovery extends CustomerDiscoveryRepository {
@@ -514,4 +544,34 @@ class _NoCheckoutPaymentTransport implements AuthenticatedCustomerTransport {
     String? requestKey,
     required CustomerJsonDecoder<T> decode,
   }) => throw StateError('Checkout screenshot does not send payments');
+}
+
+class _QaPackageRepository implements PackageDiscoveryRepository {
+  static const id = '11111111-1111-4111-8111-111111111111';
+  final fixture = PackageDetails(
+    package: PlanPackage(
+      id: id, businessId: id, branchId: id, businessName: 'QA Merchant',
+      branchName: 'QA Branch', address: null, name: 'QA package',
+      description: 'Sample published package', priceMinor: BigInt.from(1000000),
+      currency: 'NGN', pricingModel: PackagePricingModel.perGroup,
+      minGuests: 2, maxGuests: 6, groupTotalMinor: BigInt.from(1000000),
+    ),
+    components: const [PackageComponent(
+      catalogueId: id, name: 'QA experience', category: 'service', quantity: 1,
+    )],
+    addOns: [PackageAddon(catalogueId: id, name: 'QA add-on', category: 'product',
+      maxQuantity: 2, priceMinor: BigInt.from(10000), currency: 'NGN')],
+  );
+  @override
+  Future<PackagePage> search(PlanSearchFilters filters) async => PackagePage([fixture.package], null);
+  @override
+  Future<PackageDetails> details(String packageId) async => fixture;
+  @override
+  Future<PackageQuote> quote(String packageId, PackageQuoteRequest request, {
+    required PlanPackage package, required List<PackageAddon> availableAddons,
+  }) async => PackageQuote(
+    catalogueId: id, currency: 'NGN', guests: request.guests,
+    baseMinor: BigInt.from(1000000), totalMinor: BigInt.from(1000000), addOns: const [],
+    capacityHeld: false, checkoutEnabled: false,
+  );
 }

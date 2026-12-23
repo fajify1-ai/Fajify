@@ -17,6 +17,7 @@ import 'cart/data/cart_models.dart';
 import 'cart/presentation/cart_quote_thumbnail.dart';
 import 'home/data/development_discovery_placeholders.dart';
 import 'plans/presentation/screens/demo_browse_plans_section.dart';
+import 'plans/presentation/screens/customer_package_quote_screen.dart';
 
 class CustomerNotificationsScreen extends StatefulWidget {
   const CustomerNotificationsScreen({super.key, this.controller});
@@ -756,6 +757,7 @@ class _CustomerBrowsePlansScreenState extends State<CustomerBrowsePlansScreen> {
   CustomerAppServices? _services;
   final _query = TextEditingController();
   BigInt? _maximum = BigInt.from(10000000);
+  bool _openingPackage = false;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -826,14 +828,14 @@ class _CustomerBrowsePlansScreenState extends State<CustomerBrowsePlansScreen> {
                         ),
                       ),
                     ),
-                    if (DiscoveryDemoConfiguration.development.isEnabled)
-                      const DemoBrowsePlansSection(),
                     const SizedBox(height: 12),
                     Wrap(
                       spacing: 8,
                       children: [
+                        _budgetChip('Under ₦50k', BigInt.from(5000000)),
                         _budgetChip('Under ₦100k', BigInt.from(10000000)),
                         _budgetChip('Under ₦500k', BigInt.from(50000000)),
+                        _budgetChip('Under ₦1M', BigInt.from(100000000)),
                         _budgetChip('All plans', null),
                       ],
                     ),
@@ -895,71 +897,35 @@ class _CustomerBrowsePlansScreenState extends State<CustomerBrowsePlansScreen> {
           fontWeight: FontWeight.w700,
         ),
       ),
-      onTap: () => _showPackage(item),
+      onTap: _openingPackage ? null : () => _showPackage(item),
     ),
   );
   Future<void> _showPackage(PlanPackage item) async {
     final services = _services;
-    if (services == null) return;
+    final owner = services?.subject;
+    if (services == null || owner == null || _openingPackage) return;
+    setState(() => _openingPackage = true);
     final selection = services.packageSelection;
     try {
       final details = await services.packages.details(item.id);
+      if (!mounted || services.subject != owner) return;
       selection.selectPackage(details.package, addons: details.addOns);
-      await selection.refreshQuote();
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AnimatedBuilder(
-          animation: selection,
-          builder: (context, _) => AlertDialog(
-            title: Text(details.package.name),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(details.package.description ?? 'Package details'),
-                  const SizedBox(height: 12),
-                  Text(
-                    '${details.package.businessName} · ${details.package.branchName}',
-                  ),
-                  Text(
-                    'Guest range: ${details.package.minGuests}–${details.package.maxGuests}',
-                  ),
-                  const SizedBox(height: 12),
-                  if (selection.state == QuoteLoadState.loading)
-                    const LinearProgressIndicator(),
-                  if (selection.quote != null)
-                    Text(
-                      'Estimate: ${selection.quote!.currency} ${_majorAmount(selection.quote!.totalMinor)} · no capacity held; checkout unavailable.',
-                    ),
-                  if (selection.error != null)
-                    Text('Quote unavailable: ${selection.error}'),
-                ],
-              ),
-            ),
-            actions: [
-              if (selection.state == QuoteLoadState.error)
-                TextButton(
-                  onPressed: selection.refreshQuote,
-                  child: const Text('Retry quote'),
-                ),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Close'),
-              ),
-            ],
-          ),
-        ),
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => CustomerPackageQuoteScreen(
+          details: details, selection: selection,
+        )),
       );
-    } catch (error) {
-      if (mounted) {
+    } catch (_) {
+      if (mounted && services.subject == owner) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Package details are unavailable: $error')),
+          const SnackBar(content: Text('Package details are unavailable. Please retry.')),
         );
       }
+    } finally {
+      if (mounted) setState(() => _openingPackage = false);
     }
   }
+
 }
 
 String _majorAmount(BigInt minor) =>
