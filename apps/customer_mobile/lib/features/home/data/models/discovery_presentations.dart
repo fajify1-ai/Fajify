@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-/// Public media is present on detail responses, not venue or offering pages.
+/// Public, token-free media from discovery responses or local demo assets.
 @immutable
 class DiscoveryMedia {
   const DiscoveryMedia({
@@ -79,6 +79,7 @@ class VenueSummary {
     required this.distanceKm,
     required this.rating,
     required this.reviewCount,
+    this.cover,
   });
 
   /// A branch/venue identifier. It is distinct from [businessId].
@@ -98,6 +99,9 @@ class VenueSummary {
   /// Decimal string from the API; preserve it until a display value is needed.
   final String rating;
   final int reviewCount;
+
+  /// Backend-published cover; null for older responses or unavailable media.
+  final DiscoveryMedia? cover;
 
   double? get verifiedAverageRating {
     if (reviewCount <= 0) return null;
@@ -140,6 +144,7 @@ class VenueDetail extends VenueSummary {
     required super.distanceKm,
     required super.rating,
     required super.reviewCount,
+    super.cover,
     required this.media,
     required this.hours,
   });

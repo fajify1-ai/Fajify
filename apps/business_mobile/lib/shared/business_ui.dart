@@ -15,6 +15,21 @@ const availableLegendColor = brand;
 
 const businessThemeMode = ThemeMode.dark;
 
+/// Business assets are root assets in the standalone app and package assets
+/// when rendered by the unified Customer host.
+class EmbeddedBusinessAssets extends InheritedWidget {
+  const EmbeddedBusinessAssets({super.key, required super.child});
+
+  static String? packageOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<EmbeddedBusinessAssets>() == null
+      ? null
+      : 'faji_business';
+
+  @override
+  bool updateShouldNotify(EmbeddedBusinessAssets oldWidget) => false;
+}
+
+
 @immutable
 class BusinessUiTokens extends ThemeExtension<BusinessUiTokens> {
   const BusinessUiTokens({

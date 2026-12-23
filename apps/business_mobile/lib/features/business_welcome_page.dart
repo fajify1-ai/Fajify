@@ -115,6 +115,7 @@ class _WelcomeHero extends StatelessWidget {
                 borderRadius: BorderRadius.circular(13),
                 child: Image.asset(
                   'scripts/business_launcher_source.webp',
+                  package: EmbeddedBusinessAssets.packageOf(context),
                   width: compact ? 42 : 48,
                   height: compact ? 42 : 48,
                   excludeFromSemantics: true,

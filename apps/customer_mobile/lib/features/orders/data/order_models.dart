@@ -41,8 +41,12 @@ class CreateOrderRequest {
     required this.branchId,
     required this.requestKey,
     required this.items,
+    this.cartRevision,
+    this.deliveryAddress,
   });
   final String branchId, requestKey;
+  final int? cartRevision;
+  final String? deliveryAddress;
   final List<CreateOrderLine> items;
 
   /// Prepares only this branch's lines from the quoted server cart. Orders are
@@ -51,6 +55,7 @@ class CreateOrderRequest {
     CustomerCart cart, {
     required String branchId,
     required String requestKey,
+    String? deliveryAddress,
   }) {
     final quotes = {for (final quote in cart.quotes) quote.catalogueId: quote};
     final lines = <CreateOrderLine>[];
@@ -59,6 +64,9 @@ class CreateOrderRequest {
       final quote = quotes[line.catalogueId];
       if (quote?.branchId.toLowerCase() == branchId.toLowerCase()) {
         currencies.add(quote!.currency);
+        if (deliveryAddress != null && !quote.merchantDelivery) {
+          throw const FormatException('This branch does not offer delivery.');
+        }
         lines.add(
           CreateOrderLine(
             catalogueId: line.catalogueId,
@@ -77,6 +85,8 @@ class CreateOrderRequest {
       branchId: branchId,
       requestKey: requestKey,
       items: lines,
+      cartRevision: cart.revision,
+      deliveryAddress: deliveryAddress?.trim(),
     );
     request.validate();
     return request;
@@ -84,10 +94,13 @@ class CreateOrderRequest {
   Map<String, dynamic> toJson() => {
     'branchId': branchId,
     'requestKey': requestKey,
+    if (deliveryAddress != null) 'deliveryAddress': deliveryAddress,
     'items': items.map((e) => e.toJson()).toList(growable: false),
   };
   void validate() {
     if (!isUuid(branchId) ||
+        (cartRevision != null && cartRevision! < 0) ||
+        (deliveryAddress != null && (deliveryAddress!.trim().length < 8 || deliveryAddress!.length > 300)) ||
         !RegExp(r'^[A-Za-z0-9_-]{8,100}$').hasMatch(requestKey) ||
         items.isEmpty ||
         items.length > 100 ||

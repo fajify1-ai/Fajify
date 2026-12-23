@@ -1,16 +1,21 @@
 import 'dart:async';
 
 import 'package:faji_app/core/theme/faji_theme.dart';
+import 'package:faji_app/core/customer_api/customer_api.dart';
+import 'package:faji_app/features/offers/application/customer_promotions_controller.dart';
+import 'package:faji_app/features/offers/data/repositories/customer_promotions_repository.dart';
 import 'package:faji_app/features/auth/application/auth_controller.dart';
 import 'package:faji_app/features/auth/domain/auth_session.dart';
 import 'package:faji_app/features/auth/presentation/auth_scope.dart';
 import 'package:faji_app/features/auth/presentation/customer_access_gate.dart';
+import 'package:faji_app/features/auth/presentation/customer_auth_navigation.dart';
 import 'package:faji_app/features/auth/presentation/screens/user_home_screen.dart';
 import 'package:faji_app/features/home/data/models/discovery_presentations.dart';
 import 'package:faji_app/features/home/data/models/home_discovery_query.dart';
 import 'package:faji_app/features/home/data/development_discovery_placeholders.dart';
 import 'package:faji_app/features/home/data/repositories/customer_profile_repository.dart';
 import 'package:faji_app/features/home/data/repositories/home_business_repository.dart';
+import 'package:faji_app/features/home/presentation/widgets/discovery_media_image.dart';
 import 'package:faji_app/features/home/presentation/widgets/floating_home_nav.dart';
 import 'package:faji_app/features/home/presentation/widgets/home_header.dart';
 import 'package:faji_app/features/home/presentation/widgets/promo_banner_carousel.dart';
@@ -22,6 +27,120 @@ import '../auth/fake_auth_repository.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Home uses server offers, not demo campaigns, and opens Offers', (
+    tester,
+  ) async {
+    final api = _HomePromotionsTransport();
+    final controller = CustomerPromotionsController(
+      CustomerPromotionsRepository(api),
+    )..switchAccount('customer-one');
+    addTearDown(controller.dispose);
+    await controller.load();
+    await tester.pumpWidget(MaterialApp(
+      theme: FajiTheme.light,
+      home: UserHomeScreen(
+        repository: _SuccessfulEmptyDiscoveryRepository(),
+        promotionsController: controller,
+        demoConfiguration: const DiscoveryDemoConfiguration(
+          requestedEnabled: true,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Server-authored offer'), findsOneWidget);
+    expect(find.text('Expired offer'), findsNothing);
+    expect(find.text('Get 20% off your next reservation'), findsNothing);
+    expect(find.text('Claim Offer'), findsNothing);
+
+    await tester.tap(find.text('View offers'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Server offer description'), findsOneWidget);
+    expect(api.calls, 1);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    controller.switchAccount('customer-two');
+    await tester.pumpAndSettle();
+    expect(find.text('Server-authored offer'), findsNothing);
+    expect(find.byKey(const ValueKey('home-promotions-unavailable')), findsOneWidget);
+    expect(find.text('Get 20% off your next reservation'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Home offers errors can retry independently of the venue feed', (
+    tester,
+  ) async {
+    final api = _HomePromotionsTransport()..fail = true;
+    final controller = CustomerPromotionsController(
+      CustomerPromotionsRepository(api),
+    )..switchAccount('customer-one');
+    addTearDown(controller.dispose);
+    await controller.load();
+    await tester.pumpWidget(MaterialApp(
+      theme: FajiTheme.light,
+      home: UserHomeScreen(
+        repository: _SuccessfulVenueDiscoveryRepository(),
+        promotionsController: controller,
+        demoConfiguration: const DiscoveryDemoConfiguration(
+          requestedEnabled: false,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Unable to load offers.'), findsOneWidget);
+    api.fail = false;
+    await tester.tap(find.text('Retry offers'));
+    await tester.pumpAndSettle();
+    expect(find.text('Server-authored offer'), findsOneWidget);
+    expect(api.calls, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Home lists public event offerings and opens typed detail', (
+    tester,
+  ) async {
+    final repository = _FeaturedEventDiscovery();
+    CustomerOfferingDestination? opened;
+    await tester.pumpWidget(MaterialApp(
+      theme: FajiTheme.light,
+      onGenerateRoute: (settings) {
+        expect(settings.name, CustomerDestination.offeringDetail);
+        opened = settings.arguments! as CustomerOfferingDestination;
+        return MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Event detail')),
+            body: const Text('Event detail content'),
+          ),
+        );
+      },
+      home: UserHomeScreen(
+        repository: repository,
+        demoConfiguration: const DiscoveryDemoConfiguration(
+          requestedEnabled: false,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(repository.eventCalls, 1);
+    expect(find.text('Live concert'), findsOneWidget);
+    expect(find.text('Unrelated product'), findsNothing);
+    await tester.tap(find.text('View details'));
+    await tester.pumpAndSettle();
+    expect(opened?.offeringId, _FeaturedEventDiscovery.eventId);
+    expect(opened?.branchId, _FeaturedEventDiscovery.branchId);
+    expect(opened?.businessId, _FeaturedEventDiscovery.businessId);
+    expect(opened?.type, DiscoverySelectionType.event);
+    expect(opened?.eventId, isNull);
+    expect(opened?.isPlaceholder, isFalse);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('See all'));
+    await tester.pumpAndSettle();
+    expect(repository.eventCalls, 2);
+    expect(find.text('Live concert'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Home keeps its sections and does not present sample venues', (
     tester,
@@ -206,6 +325,8 @@ void main() {
       expect(find.byType(PromoBannerCarousel), findsNothing);
       expect(find.byType(WhatsOnSection), findsNothing);
       expect(find.text('Real venue from API'), findsOneWidget);
+      final image = tester.widget<DiscoveryMediaImage>(find.byType(DiscoveryMediaImage));
+      expect(image.media?.url, 'https://api.example.test/api/v1/discovery/venues/live-venue-id/cover');
       expect(find.textContaining('not live merchant inventory'), findsNothing);
       expect(tester.takeException(), isNull);
     },
@@ -468,8 +589,104 @@ class _SuccessfulVenueDiscoveryRepository extends CustomerDiscoveryRepository {
         distanceKm: null,
         rating: '4.2',
         reviewCount: 2,
+        cover: DiscoveryMedia(
+          id: 'venue-cover-live-venue-id',
+          url: 'https://api.example.test/api/v1/discovery/venues/live-venue-id/cover',
+          alt: 'Published venue cover',
+          position: 0,
+        ),
       ),
     ],
     nextOffset: null,
   );
+}
+
+
+class _HomePromotionsTransport implements AuthenticatedCustomerTransport {
+  int calls = 0;
+  bool fail = false;
+
+  @override
+  Future<T> request<T>(
+    String method,
+    List<String> pathSegments, {
+    Map<String, String> queryParameters = const {},
+    Map<String, dynamic>? body,
+    String? requestKey,
+    required CustomerJsonDecoder<T> decode,
+  }) async {
+    expect(method, 'GET');
+    expect(pathSegments, ['customer', 'promotions']);
+    calls++;
+    if (fail) throw StateError('QA failure');
+    return decode({
+      'items': [
+        {
+          'id': 'live-offer',
+          'business_id': 'business-one',
+          'title': 'Server-authored offer',
+          'description': 'Server offer description',
+          'expires_at': '2099-01-01T00:00:00Z',
+        },
+        {
+          'id': 'expired-offer',
+          'business_id': 'business-one',
+          'title': 'Expired offer',
+          'description': 'Past offer',
+          'expires_at': '2020-01-01T00:00:00Z',
+        },
+      ],
+      'nextOffset': null,
+    });
+  }
+}
+
+class _FeaturedEventDiscovery extends _SuccessfulEmptyDiscoveryRepository {
+  static const eventId = '11111111-1111-4111-8111-111111111111';
+  static const branchId = '22222222-2222-4222-8222-222222222222';
+  static const businessId = '33333333-3333-4333-8333-333333333333';
+  int eventCalls = 0;
+
+  @override
+  Future<DiscoveryPage<OfferingSummary>> loadOfferings({
+    HomeDiscoveryQuery query = const HomeDiscoveryQuery(),
+    OfferingKind? category,
+    String? branchId,
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    expect(category, OfferingKind.event);
+    eventCalls++;
+    return const DiscoveryPage(
+      items: [
+        OfferingSummary(
+          id: eventId,
+          businessId: businessId,
+          branchId: _FeaturedEventDiscovery.branchId,
+          businessName: 'Published business',
+          branchName: 'Published venue',
+          address: null,
+          name: 'Live concert',
+          description: null,
+          kind: OfferingKind.event,
+          priceMinor: '100000',
+          currency: 'NGN',
+        ),
+        OfferingSummary(
+          id: '44444444-4444-4444-8444-444444444444',
+          businessId: businessId,
+          branchId: _FeaturedEventDiscovery.branchId,
+          businessName: 'Published business',
+          branchName: 'Published venue',
+          address: null,
+          name: 'Unrelated product',
+          description: null,
+          kind: OfferingKind.product,
+          priceMinor: '100',
+          currency: 'NGN',
+        ),
+      ],
+      nextOffset: null,
+    );
+  }
 }

@@ -45,6 +45,8 @@ import 'features/commerce/presentation/screens/cart_screen.dart';
 import 'features/commerce/presentation/screens/global_cart_screen.dart';
 import 'features/customer_activity_screens.dart';
 import 'features/customer_transactions_screens.dart';
+import 'features/orders/presentation/customer_order_tracking_screen.dart';
+import 'features/payments/presentation/customer_live_checkout_screen.dart';
 import 'features/home/presentation/screens/customer_prototype_screens.dart';
 import 'features/customer_app_services.dart';
 import 'features/wishlist/data/repositories/wishlist_repository.dart';
@@ -321,7 +323,10 @@ class _FajiAppState extends State<FajiApp> with WidgetsBindingObserver {
                                       as CustomerSelectionHandoff,
                             )
                           : CustomerDestination.commerce.contains(settings.name)
-                          ? _customerCommerceDestination(settings.name!)
+                          ? _customerCommerceDestination(
+                              settings.name!,
+                              arguments: settings.arguments,
+                            )
                           : protected
                     : const _DestinationUnavailableScreen(),
                 deniedBuilder: (_) => const _CustomerAccessDeniedScreen(),
@@ -335,11 +340,43 @@ class _FajiAppState extends State<FajiApp> with WidgetsBindingObserver {
   );
 }
 
-Widget _customerCommerceDestination(String name) => Builder(
+Widget _customerCommerceDestination(String name, {Object? arguments}) => Builder(
   builder: (context) {
-    if (name == CustomerDestination.cart &&
+    if ((name == CustomerDestination.cart ||
+            name == CustomerDestination.globalCart ||
+            name == CustomerDestination.deliveryCart) &&
         CustomerServicesScope.maybeOf(context) != null) {
       return const CustomerCartScreen();
+    }
+    if (name == CustomerDestination.checkout &&
+        arguments is CustomerLiveCheckoutDestination) {
+      final services = CustomerServicesScope.maybeOf(context);
+      final subject = services?.subject;
+      if (services == null || subject == null || !arguments.isValid) {
+        return const _DestinationUnavailableScreen();
+      }
+      return CustomerLiveCheckoutScreen(
+        cart: services.cart, orders: services.orders, payments: services.payments,
+        subject: subject, branchId: arguments.branchId,
+      );
+    }
+    if (name == CustomerDestination.orderTracking) {
+      final services = CustomerServicesScope.maybeOf(context);
+      if (services != null) {
+        final subject = services.subject;
+        if (arguments is CustomerOrderTrackingDestination &&
+            arguments.isValid && subject != null) {
+          return CustomerOrderTrackingScreen(
+            controller: services.orders,
+            subject: subject,
+            orderId: arguments.orderId,
+          );
+        }
+        return const CustomerOrdersScreen();
+      }
+      if (arguments is CustomerOrderTrackingDestination) {
+        return const _DestinationUnavailableScreen();
+      }
     }
     if (name == CustomerDestination.orders) return const CustomerOrdersScreen();
     if (name == CustomerDestination.savedPlans) {
@@ -356,13 +393,27 @@ Widget _customerCommerceDestination(String name) => Builder(
     void openCheckout(int total, {DateTime? date, String? time, int? guests}) =>
         navigator.pushNamed<void>(
           CustomerDestination.checkout,
-          arguments: <String, Object>{
-            'total': total,
-            'date': ?date,
-            'time': ?time,
-            'guests': ?guests,
-          },
+          arguments: CustomerCheckoutPreviewArguments(
+            totalNaira: total,
+            bookingDate: date,
+            bookingTime: time,
+            guests: guests,
+          ),
         );
+    if (name == CustomerDestination.checkout) {
+      final preview = CustomerCheckoutPreviewArguments.tryParse(arguments);
+      if (preview == null) return const _DestinationUnavailableScreen();
+      return CheckoutScreen(
+        totalNaira: preview.totalNaira,
+        bookingDate: preview.bookingDate,
+        bookingTime: preview.bookingTime,
+        guests: preview.guests,
+        demoPreviewEnabled: DiscoveryDemoConfiguration.development.isEnabled,
+        onBack: () => navigator.maybePop(),
+        onPreviewConfirmation: (_) =>
+            navigator.pushNamed<void>(CustomerDestination.confirmation),
+      );
+    }
     return switch (name) {
       CustomerDestination.reservation => ReservationScreen(
         onBack: () => navigator.maybePop(),
@@ -383,16 +434,6 @@ Widget _customerCommerceDestination(String name) => Builder(
       CustomerDestination.deliveryCart => DeliveryCartScreen(
         onBack: () => navigator.maybePop(),
         onCheckout: () => openCheckout(cart.subtotalNaira + 500),
-      ),
-      CustomerDestination.checkout => CheckoutScreen(
-        totalNaira: settingsTotal(context),
-        bookingDate: settingsBookingDate(context),
-        bookingTime: settingsBookingTime(context),
-        guests: settingsGuests(context),
-        demoPreviewEnabled: DiscoveryDemoConfiguration.development.isEnabled,
-        onBack: () => navigator.maybePop(),
-        onPreviewConfirmation: (_) =>
-            navigator.pushNamed<void>(CustomerDestination.confirmation),
       ),
       CustomerDestination.confirmation => ConfirmationScreen(
         demoTicketPreviewEnabled:
@@ -422,37 +463,6 @@ Widget _offeringDestinationScreen(CustomerOfferingDestination destination) {
     return EventDetailParticipationScreen(destination: destination);
   }
   return OfferingDetailScreen(destination: destination);
-}
-
-int settingsTotal(BuildContext context) {
-  final route = ModalRoute.of(context);
-  final args = route?.settings.arguments;
-  return args is int
-      ? args
-      : args is Map<String, Object> && args['total'] is int
-      ? args['total']! as int
-      : CustomerDemoCommerceState.instance.subtotalNaira + 500;
-}
-
-DateTime? settingsBookingDate(BuildContext context) {
-  final args = ModalRoute.of(context)?.settings.arguments;
-  return args is Map<String, Object> && args['date'] is DateTime
-      ? args['date']! as DateTime
-      : null;
-}
-
-String? settingsBookingTime(BuildContext context) {
-  final args = ModalRoute.of(context)?.settings.arguments;
-  return args is Map<String, Object> && args['time'] is String
-      ? args['time']! as String
-      : null;
-}
-
-int? settingsGuests(BuildContext context) {
-  final args = ModalRoute.of(context)?.settings.arguments;
-  return args is Map<String, Object> && args['guests'] is int
-      ? args['guests']! as int
-      : null;
 }
 
 Widget _venueDestinationScreen(CustomerVenueDestination destination) {

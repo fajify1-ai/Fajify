@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/theme/faji_colors.dart';
 import '../../../../core/theme/faji_tokens.dart';
+import '../../../../core/theme/faji_typography.dart';
 
 class FloatingHomeNav extends StatefulWidget {
   const FloatingHomeNav({
@@ -343,6 +344,7 @@ class _NavigationBar extends StatelessWidget {
                                     ? Duration.zero
                                     : const Duration(milliseconds: 200),
                                 style: TextStyle(
+                                  fontFamily: FajiTypography.bodyFamily,
                                   color: color,
                                   fontSize: 10,
                                   fontWeight: selected

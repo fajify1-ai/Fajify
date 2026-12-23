@@ -73,6 +73,13 @@ void main() {
           )
           .flowState;
 
+      // The exported source has compact wrapping range chips, not five
+      // full-width rows. Confirm the first two share the same horizontal row.
+      final oneToTwo = tester.getCenter(find.text(PeopleRange.oneToTwo.label));
+      final threeToFive = tester.getCenter(find.text(PeopleRange.threeToFive.label));
+      expect((oneToTwo.dy - threeToFive.dy).abs(), lessThan(2));
+      expect(threeToFive.dx, greaterThan(oneToTwo.dx));
+
       // All ranges and the exact-count controls update the same questionnaire state.
       for (final range in PeopleRange.values) {
         await tapVisible(find.text(range.label));

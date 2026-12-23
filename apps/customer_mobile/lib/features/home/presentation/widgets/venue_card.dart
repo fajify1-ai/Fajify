@@ -29,8 +29,8 @@ class VenueCard extends StatelessWidget {
 
   final VenueSummary venue;
 
-  /// Venue list responses contain no media. Only pass media already available
-  /// to the caller; this card never requests a venue detail endpoint.
+  /// Optional explicit image; otherwise use the published venue cover.
+  /// This card never requests a venue detail endpoint.
   final DiscoveryMedia? image;
   final bool saved;
   final ValueChanged<bool>? onSaved;
@@ -118,7 +118,7 @@ class VenueCard extends StatelessWidget {
                       )
                     else
                       DiscoveryMediaImage(
-                        media: image,
+                        media: image ?? venue.cover,
                         semanticLabel: '${venue.name} image',
                         showLoadingIndicator: false,
                       ),

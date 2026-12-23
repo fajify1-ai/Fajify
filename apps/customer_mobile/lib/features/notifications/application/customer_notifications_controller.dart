@@ -11,6 +11,7 @@ class CustomerNotificationsController extends ChangeNotifier {
   final List<CustomerSupportNotice> supportNotices = [];
   String? subject;
   int _generation = 0;
+  int _unreadGeneration = 0;
   int? nextOffset;
   int? supportNextOffset;
   bool loading = false;
@@ -22,6 +23,7 @@ class CustomerNotificationsController extends ChangeNotifier {
     if (subject == newSubject) return;
     subject = newSubject;
     _generation++;
+    _unreadGeneration++;
     notifications.clear();
     supportNotices.clear();
     nextOffset = null;
@@ -35,7 +37,7 @@ class CustomerNotificationsController extends ChangeNotifier {
 
   Future<void> load({bool more = false}) async {
     final owner = subject;
-    if (owner == null || loading) return;
+    if (owner == null || loading || writing) return;
     final offset = more ? (nextOffset ?? 0) : 0;
     final generation = _generation;
     loading = true;
@@ -85,16 +87,17 @@ class CustomerNotificationsController extends ChangeNotifier {
 
   Future<void> refreshUnread() async {
     final owner = subject;
-    if (owner == null) return;
+    if (owner == null || writing) return;
     final generation = _generation;
+    final unreadGeneration = ++_unreadGeneration;
     try {
       final value = await repository.unreadCount();
-      if (_active(owner, generation)) {
+      if (_active(owner, generation) && unreadGeneration == _unreadGeneration) {
         unread = value;
         notifyListeners();
       }
     } catch (e) {
-      if (_active(owner, generation)) {
+      if (_active(owner, generation) && unreadGeneration == _unreadGeneration) {
         error = _error(e);
         notifyListeners();
       }
@@ -103,8 +106,9 @@ class CustomerNotificationsController extends ChangeNotifier {
 
   Future<void> markRead(String id) async {
     final owner = subject;
-    if (owner == null || writing) return;
+    if (owner == null || writing || loading) return;
     final generation = _generation;
+    _unreadGeneration++;
     writing = true;
     error = null;
     notifyListeners();
@@ -117,6 +121,39 @@ class CustomerNotificationsController extends ChangeNotifier {
       if (wasUnread && result.readAt != null && unread != null) {
         unread = unread! > 0 ? unread! - 1 : 0;
       }
+    } catch (e) {
+      if (_active(owner, generation)) error = _error(e);
+    } finally {
+      if (_active(owner, generation)) {
+        writing = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Uses the server bulk operation and reloads authoritative read timestamps.
+  /// No notification is optimistically marked read on a failed request.
+  Future<void> markAllRead() async {
+    final owner = subject;
+    if (owner == null || writing || loading) return;
+    final generation = _generation;
+    _unreadGeneration++;
+    writing = true;
+    error = null;
+    notifyListeners();
+    try {
+      final count = await repository.markAllRead();
+      if (!_active(owner, generation)) return;
+      unread = count;
+      final page = await repository.list();
+      if (!_active(owner, generation)) return;
+      final currentUnread = await repository.unreadCount();
+      if (!_active(owner, generation)) return;
+      notifications
+        ..clear()
+        ..addAll(page.items);
+      nextOffset = page.nextOffset;
+      unread = currentUnread;
     } catch (e) {
       if (_active(owner, generation)) error = _error(e);
     } finally {

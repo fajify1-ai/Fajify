@@ -3,6 +3,11 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/theme/faji_colors.dart';
 import '../../../customer_activity_screens.dart';
+import '../../../customer_app_services.dart';
+import '../../../profile/presentation/customer_live_account_screens.dart';
+import '../../../rides/customer_ride_screen.dart';
+import '../../../rides/customer_rides_repository.dart';
+import '../../../events/customer_hosted_events_screens.dart';
 import '../../../auth/presentation/customer_auth_navigation.dart';
 import '../../data/models/discovery_presentations.dart';
 import '../../data/models/whats_on_item.dart';
@@ -16,6 +21,22 @@ import '../../../wishlist/data/models/wishlist_item.dart';
 
 class CustomerMySpaceScreen extends StatelessWidget {
   const CustomerMySpaceScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final services = CustomerServicesScope.maybeOf(context);
+    if (services != null) {
+      return CustomerHostedEventsScreen(controller: services.hostedEvents);
+    }
+    if (!DiscoveryDemoConfiguration.development.isEnabled) {
+      return const Scaffold(body: Center(child: Text('My Space is unavailable until your account is connected.')));
+    }
+    return const _CustomerDemoMySpaceScreen();
+  }
+}
+
+class _CustomerDemoMySpaceScreen extends StatelessWidget {
+  const _CustomerDemoMySpaceScreen();
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -191,8 +212,12 @@ class _SpaceStat extends StatelessWidget {
 class CustomerCreateEventScreen extends StatelessWidget {
   const CustomerCreateEventScreen({super.key});
   @override
-  Widget build(BuildContext context) =>
-      DiscoveryDemoConfiguration.development.isEnabled
+  Widget build(BuildContext context) {
+    final services = CustomerServicesScope.maybeOf(context);
+    if (services != null) {
+      return CustomerHostedEventForm(controller: services.hostedEvents);
+    }
+    return DiscoveryDemoConfiguration.development.isEnabled
       ? ReservationScreen(
           heading: 'Plan a\nHangout',
           continueLabel: 'Continue to Checkout - ₦ 40,000  »',
@@ -228,6 +253,7 @@ class CustomerCreateEventScreen extends StatelessWidget {
       : const Scaffold(
           body: Center(child: Text('Event planning preview is disabled.')),
         );
+  }
 }
 
 class CustomerDemoEventsScreen extends StatelessWidget {
@@ -924,9 +950,10 @@ class InviteFriendsPrototypeScreen extends StatelessWidget {
   const InviteFriendsPrototypeScreen({super.key});
   @override
   Widget build(BuildContext context) =>
+      CustomerServicesScope.maybeOf(context) == null &&
       DiscoveryDemoConfiguration.development.isEnabled
       ? _InvitePage()
-      : const _Unavailable(title: 'Referrals are unavailable');
+      : const CustomerLiveInviteFriendsScreen();
 }
 
 class HelpPrototypeScreen extends StatelessWidget {
@@ -1001,6 +1028,7 @@ class _SettingsPrototypeScreenState extends State<SettingsPrototypeScreen> {
 
   @override
   Widget build(BuildContext context) =>
+      CustomerServicesScope.maybeOf(context) == null &&
       DiscoveryDemoConfiguration.development.isEnabled
       ? Scaffold(
           backgroundColor: FajiColors.background,
@@ -1083,7 +1111,7 @@ class _SettingsPrototypeScreenState extends State<SettingsPrototypeScreen> {
             ],
           ),
         )
-      : const _Unavailable(title: 'Account preferences');
+      : const CustomerLiveSettingsScreen();
 }
 
 class TransportationPrototypeScreen extends StatelessWidget {
@@ -1093,8 +1121,20 @@ class TransportationPrototypeScreen extends StatelessWidget {
   });
   final DiscoveryDemoConfiguration demoConfiguration;
   @override
-  Widget build(BuildContext context) =>
-      _TransportationDemo(demoConfiguration: demoConfiguration);
+  Widget build(BuildContext context) {
+    final services = CustomerServicesScope.maybeOf(context);
+    if (services != null) {
+      return AnimatedBuilder(animation: services.orders, builder: (context, _) {
+        final subject = services.subject;
+        if (subject == null) return const _Unavailable(title: 'Transportation');
+        return CustomerRideScreen(key: ValueKey(subject),
+          repository: CustomerRidesRepository(services.api),
+          subject: subject, currentSubject: () => services.subject,
+          accountChanges: services.orders);
+      });
+    }
+    return _TransportationDemo(demoConfiguration: demoConfiguration);
+  }
 }
 
 class _TransportationDemo extends StatefulWidget {
@@ -1445,7 +1485,10 @@ class _TransportationDemoState extends State<_TransportationDemo> {
 class RideOnboardingPrototypeScreen extends StatelessWidget {
   const RideOnboardingPrototypeScreen({super.key});
   @override
-  Widget build(BuildContext context) => const _RideOnboardingDemo();
+  Widget build(BuildContext context) =>
+      CustomerServicesScope.maybeOf(context) != null
+        ? const _Unavailable(title: 'Driver onboarding uses the separate Ride role')
+        : const _RideOnboardingDemo();
 }
 
 class _RideOnboardingDemo extends StatefulWidget {
@@ -1621,7 +1664,10 @@ class _RideOnboardingDemoState extends State<_RideOnboardingDemo> {
 class FajiRidePrototypeScreen extends StatelessWidget {
   const FajiRidePrototypeScreen({super.key});
   @override
-  Widget build(BuildContext context) => const _FajiRideDashboard();
+  Widget build(BuildContext context) =>
+      CustomerServicesScope.maybeOf(context) != null
+        ? const _Unavailable(title: 'Driver dashboard uses the separate Ride role')
+        : const _FajiRideDashboard();
 }
 
 class _FajiRideDashboard extends StatefulWidget {

@@ -15,11 +15,14 @@ class SavedCustomerPlan {
     required this.location,
     required this.categories,
     required this.attributes,
+    this.latitude, this.longitude, this.radiusKm,
   });
   final String id, status, occasion, budgetMinor, currency;
   final int revision, guests;
   final DateTime startsAfter, startsBefore;
   final String? location;
+  final double? latitude, longitude;
+  final int? radiusKm;
   final List<String> categories, attributes;
   factory SavedCustomerPlan.fromJson(Object? value) {
     final m = _obj(value);
@@ -36,6 +39,9 @@ class SavedCustomerPlan {
       location: m['location'] as String?,
       categories: _strings(m, 'categories'),
       attributes: _strings(m, 'attributes'),
+      latitude: (m['latitude'] as num?)?.toDouble(),
+      longitude: (m['longitude'] as num?)?.toDouble(),
+      radiusKm: (m['radiusKm'] as num?)?.toInt(),
     );
   }
 }
@@ -53,6 +59,8 @@ class PlanRecommendation {
     required this.reasons,
     required this.bookingStatus,
     required this.bookingMethod,
+    this.businessId,
+    this.branchId,
   });
   final String id,
       availabilityId,
@@ -61,6 +69,7 @@ class PlanRecommendation {
       bookingStatus,
       bookingMethod,
       currency;
+  final String? businessId, branchId;
   final DateTime startsAt;
   final BigInt totalMinor;
   final int score;
@@ -84,6 +93,8 @@ class PlanRecommendation {
       reasons: _strings(m, 'reasons'),
       bookingStatus: _str(m, 'bookingStatus'),
       bookingMethod: _str(m, 'bookingMethod'),
+      businessId: m['businessId'] is String ? m['businessId'] as String : null,
+      branchId: m['branchId'] is String ? m['branchId'] as String : null,
     );
   }
 }

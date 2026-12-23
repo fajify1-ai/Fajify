@@ -71,6 +71,9 @@ class _WishlistScreenState extends State<WishlistScreen> {
                   ? null
                   : WishlistRepository.instance.loadError,
               onRetry: _retry,
+              canLoadMore: WishlistRepository.instance.nextOffset != null,
+              loadingMore: WishlistRepository.instance.isLoading,
+              onLoadMore: WishlistRepository.instance.loadMore,
               onOpen: (item) => _openItem(context, item),
               onExplore: () => _replaceTopLevel(
                 context,
@@ -221,6 +224,9 @@ class _WishlistContent extends StatelessWidget {
     required this.loading,
     required this.error,
     required this.onRetry,
+    required this.canLoadMore,
+    required this.loadingMore,
+    required this.onLoadMore,
     required this.onOpen,
     required this.onExplore,
   });
@@ -228,6 +234,8 @@ class _WishlistContent extends StatelessWidget {
   final bool loading;
   final String? error;
   final VoidCallback onRetry;
+  final bool canLoadMore, loadingMore;
+  final Future<void> Function() onLoadMore;
   final ValueChanged<WishlistItem> onOpen;
   final VoidCallback onExplore;
 
@@ -276,6 +284,9 @@ class _WishlistContent extends StatelessWidget {
             child: _WishlistCard(item: item, onOpen: () => onOpen(item)),
           ),
         ),
+        if (canLoadMore)
+          TextButton(onPressed: loadingMore ? null : onLoadMore,
+            child: Text(loadingMore ? 'Loading…' : 'Load more saved places')),
       ],
     );
   }
@@ -385,7 +396,12 @@ class _WishlistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final price = item.price;
+    final priceLabel = item.isPlaceholder && item.price != null
+        ? _money(item.price!)
+        : item.livePrice?.formatted;
+    final imageUri = Uri.tryParse(item.imageUrl);
+    final safeRemoteImage = imageUri != null && imageUri.scheme == 'https' &&
+      imageUri.host.isNotEmpty && imageUri.userInfo.isEmpty;
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -397,24 +413,29 @@ class _WishlistCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            height: 155,
+            height: 170,
             width: double.infinity,
             child: Stack(
               fit: StackFit.expand,
               children: [
-                item.imageUrl.startsWith('http')
+                safeRemoteImage
                     ? Image.network(
                         item.imageUrl,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) =>
                             const _WishlistImageFallback(),
                       )
-                    : Image.asset(
-                        item.imageUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) =>
-                            const _WishlistImageFallback(),
-                      ),
+                    : item.isPlaceholder && item.imageUrl.startsWith('assets/')
+                    ? Image.asset(item.imageUrl, fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const _WishlistImageFallback())
+                    : const _WishlistImageFallback(),
+                if (safeRemoteImage || (item.isPlaceholder && item.imageUrl.startsWith('assets/')))
+                  const IgnorePointer(child: DecoratedBox(
+                    decoration: BoxDecoration(gradient: LinearGradient(
+                      begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Colors.transparent, Color(0x66000000)],
+                    )),
+                  )),
                 Positioned(
                   left: 12,
                   bottom: 12,
@@ -481,9 +502,9 @@ class _WishlistCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (price != null)
+                    if (priceLabel != null)
                       Text(
-                        _money(price),
+                        priceLabel,
                         style: const TextStyle(
                           color: FajiColors.primary,
                           fontSize: 14,
@@ -493,45 +514,48 @@ class _WishlistCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 5),
-                Text(
-                  '⌖ ${item.location}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: FajiColors.textSecondary,
-                    fontSize: 13,
-                  ),
-                ),
-                if (item.rating != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    '★ ${item.rating!.toStringAsFixed(1)}',
+                Row(children: [
+                  const Icon(Icons.location_on_outlined, size: 16, color: FajiColors.textSecondary),
+                  const SizedBox(width: 4),
+                  Expanded(child: Text(
+                    item.location,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Color(0xffffb629),
+                      color: FajiColors.textSecondary,
                       fontSize: 13,
                     ),
-                  ),
-                ],
+                  )),
+                ]),
                 const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  height: 42,
-                  child: FilledButton(
-                    onPressed: onOpen,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: FajiColors.primary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                Row(
+                  children: [
+                    Expanded(child: item.rating == null ? const SizedBox.shrink() : Text(
+                      '★ ${item.rating!.toStringAsFixed(1)}',
+                      style: const TextStyle(color: Color(0xffffb629), fontSize: 13),
+                    )),
+                    Flexible(
+                      flex: 2,
+                      child: FilledButton(
+                        onPressed: onOpen,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: FajiColors.primary,
+                          minimumSize: const Size(48, 44),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          item.sourceType == WishlistSourceType.event
+                              ? 'View Event'
+                              : item.sourceType == WishlistSourceType.plan
+                              ? 'Book Now →'
+                              : 'View / Book',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
-                    child: Text(
-                      item.sourceType == WishlistSourceType.event
-                          ? 'View Event'
-                          : item.sourceType == WishlistSourceType.plan
-                          ? 'Book Now →'
-                          : 'View / Book',
-                    ),
-                  ),
+                  ],
                 ),
               ],
             ),
@@ -1239,6 +1263,10 @@ class ProfileScreen extends StatelessWidget {
     backgroundColor: FajiColors.background,
     body: _withNavigation(
       CustomerProfileContent(
+        onBookings: () =>
+            Navigator.of(context).pushNamed(CustomerDestination.bookings),
+        onRide: () =>
+            Navigator.of(context).pushNamed(CustomerDestination.transportation),
         onTickets: () =>
             Navigator.of(context).pushNamed(CustomerDestination.myTickets),
         onOrders: () =>

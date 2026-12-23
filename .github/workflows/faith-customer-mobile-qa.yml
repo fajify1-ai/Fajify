@@ -1,0 +1,137 @@
+name: Faith Customer Mobile QA
+on:
+  push:
+    branches: [faith/customer-mobile-qa-20261223]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: faith-customer-mobile-qa-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  customer:
+    if: github.ref == 'refs/heads/faith/customer-mobile-qa-20261223'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/customer_mobile
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+      - name: Resolve dependencies
+        id: dependencies
+        run: flutter pub get
+      - uses: actions/upload-artifact@v4
+        with:
+          name: customer-resolved-dependency-lock
+          path: apps/customer_mobile/pubspec.lock
+          retention-days: 7
+          if-no-files-found: error
+      - name: Auth and Home regression tests
+        run: |
+          set -o pipefail
+          mkdir -p build
+          flutter test --no-pub --reporter expanded test/auth/customer_login_screen_test.dart test/auth/customer_access_gate_test.dart test/auth/customer_auth_navigation_test.dart test/home/home_layout_navigation_test.dart test/home/home_search_integration_test.dart test/home/discovery_repository_test.dart test/auth/better_auth_repository_test.dart test/home/venue_detail_screen_test.dart test/features/customer_activity_data_test.dart test/features/customer_activity_screens_test.dart test/cart_orders/customer_commerce_test.dart test/events/customer_hosted_events_test.dart test/bookings/customer_reservation_confirmation_test.dart test/home/catalogue_offering_flow_test.dart test/plans/package_models_test.dart test/plans/plan_live_recommendation_test.dart test/tickets/customer_live_tickets_test.dart test/profile/customer_profile_screen_test.dart test/plans/customer_saved_plans_list_test.dart test/rides/customer_rides_test.dart test/widget_test.dart 2>&1 | tee build/qa-focus.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: customer-focus-failure-log
+          path: apps/customer_mobile/build/qa-focus.log
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Repeat with debug demo enabled
+        run: |
+          set -o pipefail
+          mkdir -p build
+          flutter test --no-pub --reporter expanded --dart-define=FAJIFY_DISCOVERY_DEMO=true test/auth/customer_login_screen_test.dart test/auth/customer_access_gate_test.dart test/auth/customer_auth_navigation_test.dart test/home/home_layout_navigation_test.dart test/home/home_search_integration_test.dart test/home/discovery_repository_test.dart test/auth/better_auth_repository_test.dart test/home/venue_detail_screen_test.dart test/features/customer_activity_data_test.dart test/features/customer_activity_screens_test.dart test/cart_orders/customer_commerce_test.dart test/events/customer_hosted_events_test.dart test/bookings/customer_reservation_confirmation_test.dart test/home/catalogue_offering_flow_test.dart test/plans/package_models_test.dart test/plans/plan_live_recommendation_test.dart test/tickets/customer_live_tickets_test.dart test/profile/customer_profile_screen_test.dart test/plans/customer_saved_plans_list_test.dart test/rides/customer_rides_test.dart test/widget_test.dart 2>&1 | tee build/qa-focus-demo.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: customer-demo-focus-failure-log
+          path: apps/customer_mobile/build/qa-focus-demo.log
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Analyze Customer Mobile
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          mkdir -p build
+          flutter analyze --no-pub 2>&1 | tee build/qa-analyzer.log
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
+        with:
+          name: customer-analyzer-log
+          path: apps/customer_mobile/build/qa-analyzer.log
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Render widget evidence (fixtures, not physical device)
+        id: qa_screens
+        run: |
+          set -o pipefail
+          mkdir -p build
+          flutter test --no-pub --reporter expanded --dart-define=FAJIFY_CAPTURE_QA=true test/visual/qa_screen_evidence_test.dart 2>&1 | tee build/qa-screens.log
+          python -c "from pathlib import Path; files=list(Path('build/qa-screenshots').glob('*.png')); assert sorted(int(x.name.split('-')[0]) for x in files)==list(range(1,47)), 'Expected all 46 numbered Flutter captures'"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && steps.qa_screens.outcome == 'failure' }}
+        with:
+          name: customer-screenshot-failure-log
+          path: apps/customer_mobile/build/qa-screens.log
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && (steps.qa_screens.outcome == 'success' || steps.qa_screens.outcome == 'failure') }}
+        with:
+          name: customer-widget-evidence-fixtures
+          path: apps/customer_mobile/build/qa-screenshots/*.png
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Build debug APK for physical Customer acceptance
+        run: flutter build apk --debug --dart-define=API_BASE_URL=https://api.fajify.com --dart-define=FAJIFY_DISCOVERY_DEMO=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: customer-mobile-debug-apk
+          path: apps/customer_mobile/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 7
+          if-no-files-found: error
+      - name: Full Customer test matrix (no live transactions)
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
+        run: |
+          failures=0
+          for api in unset configured; do
+            for demo in false true; do
+              echo "== Customer suite: API=$api demo=$demo =="
+              args=(--dart-define=FAJIFY_DISCOVERY_DEMO=$demo)
+              if [ "$api" = configured ]; then args+=(--dart-define=API_BASE_URL=https://api.example.test); fi
+              flutter test --no-pub --reporter expanded "${args[@]}" || failures=1
+            done
+          done
+          exit "$failures"
+  shared-and-business:
+    if: github.ref == 'refs/heads/faith/customer-mobile-qa-20261223'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+      - name: Shared Flutter Core
+        working-directory: packages/flutter_core
+        run: |
+          flutter pub get
+          flutter analyze --no-pub
+          flutter test --no-pub --reporter expanded
+      - name: Business Mobile (mock services)
+        working-directory: apps/business_mobile
+        run: |
+          flutter pub get
+          flutter analyze --no-pub
+          flutter test --no-pub --reporter expanded --dart-define=USE_MOCK_SERVICES=true

@@ -8,6 +8,8 @@ import '../../../auth/presentation/customer_auth_navigation.dart';
 import '../../../customer_app_services.dart';
 import '../../../commerce/data/customer_demo_commerce_state.dart';
 import '../../../bookings/data/models/customer_reservation.dart';
+import '../../../bookings/presentation/screens/customer_reservation_confirmation_screen.dart';
+import '../../../cart/application/cart_controller.dart';
 import '../../../bookings/data/repositories/customer_reservation_repository.dart';
 import '../../data/models/discovery_presentations.dart';
 import '../../data/development_discovery_placeholders.dart';
@@ -36,6 +38,14 @@ class _CustomerSelectionHandoffScreenState
   DateTime _date = DateTime.now().add(const Duration(days: 1));
   String? _time = '6:00 PM';
   ReservationRequest? _pendingReservation;
+  String? _owner;
+  bool _busy = false;
+  int get _quantityLimit => !handoff.isPlaceholder &&
+      handoff.action == CustomerSelectionAction.eventTicket
+      ? (handoff.remainingCapacity ?? 1).clamp(1, 50) : 100;
+  int get _guestLimit => (handoff.remainingCapacity ?? 1).clamp(1, 10000);
+  bool get _sameOwner => _owner != null &&
+      CustomerServicesScope.maybeOf(context)?.subject == _owner;
 
   CustomerSelectionHandoff get handoff => widget.handoff;
   bool get _demoEnabled =>
@@ -49,23 +59,34 @@ class _CustomerSelectionHandoffScreenState
       handoff.action == CustomerSelectionAction.serviceReservation &&
       handoff.slotId != null &&
       handoff.priceMinor == '0' &&
-      CustomerServicesScope.maybeOf(context)?.subject != null;
+      DateTime.tryParse(handoff.startsAtRaw ?? handoff.eventStartsAtRaw ?? '') != null &&
+      DateTime.tryParse(handoff.endsAtRaw ?? '') != null &&
+      _sameOwner;
 
   bool get _liveProductOrder =>
       !handoff.isPlaceholder &&
       handoff.action == CustomerSelectionAction.productOrder &&
       handoff.offeringId != null &&
-      CustomerServicesScope.maybeOf(context)?.subject != null;
+      _sameOwner;
 
   @override
   void initState() {
     super.initState();
-    final start = DateTime.tryParse(handoff.startsAtRaw ?? '');
+    if (!handoff.isPlaceholder && _reservation) {
+      _guests = _guests.clamp(1, _guestLimit);
+    }
+    final start = DateTime.tryParse(handoff.startsAtRaw ?? handoff.eventStartsAtRaw ?? '');
     if (start != null) {
       final local = start.toLocal();
       _date = DateTime(local.year, local.month, local.day);
       _time = _formatTime(local);
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _owner ??= CustomerServicesScope.maybeOf(context)?.subject;
   }
 
   String get _title => switch (handoff.action) {
@@ -79,8 +100,9 @@ class _CustomerSelectionHandoffScreenState
   String get _action => switch (handoff.action) {
     CustomerSelectionAction.venueReservation => 'Continue to checkout',
     CustomerSelectionAction.productOrder => 'Add to cart',
-    CustomerSelectionAction.serviceReservation => 'Continue to checkout',
-    CustomerSelectionAction.eventTicket => 'Continue to tickets',
+    CustomerSelectionAction.serviceReservation =>
+      _liveFreeServiceReservation ? 'Confirm free reservation' : 'Continue to checkout',
+    CustomerSelectionAction.eventTicket => _demoEnabled ? 'Continue to tickets' : 'Ticket checkout unavailable',
     CustomerSelectionAction.packagePlanning => 'Continue with package',
   };
 
@@ -132,10 +154,12 @@ class _CustomerSelectionHandoffScreenState
                     handoff: handoff,
                     price: parsedPrice?.formatted,
                     quantity: _quantity,
-                    onDecrease: () => setState(
-                      () => _quantity = (_quantity - 1).clamp(1, 99),
+                    showQuantity: !_liveFreeServiceReservation,
+                    onDecrease: _busy ? null : () => setState(
+                      () => _quantity = (_quantity - 1).clamp(1, 100),
                     ),
-                    onIncrease: () => setState(() => _quantity++),
+                    onIncrease: _busy || _quantity >= _quantityLimit
+                        ? null : () => setState(() => _quantity++),
                   ),
                   if (_reservation && _demoEnabled) ...[
                     const SizedBox(height: 18),
@@ -150,17 +174,32 @@ class _CustomerSelectionHandoffScreenState
                       selected: _time,
                       onChoose: (value) => setState(() => _time = value),
                     ),
+                  ] else if (_liveFreeServiceReservation) ...[
+                    const SizedBox(height: 18),
+                    _GuestsCard(
+                      guests: _guests,
+                      maxGuests: _guestLimit,
+                      onChange: _busy || _pendingReservation != null
+                          ? null : (value) => setState(() => _guests = value),
+                    ),
+                    const SizedBox(height: 14),
+                    const _InformationCard(
+                      title: 'Selected availability',
+                      message: 'This time was selected from the venue’s live availability. The server rechecks it when you confirm. No payment is required.',
+                    ),
                   ] else if (_reservation) ...[
                     const _InformationCard(
                       title: 'Availability',
-                      message: 'Choose a confirmed time from the available booking flow to continue.',
+                      message: 'Select a published free service and its available time. Paid reservation checkout is not available yet.',
                     ),
                   ] else if (handoff.action ==
                       CustomerSelectionAction.eventTicket) ...[
                     const SizedBox(height: 18),
-                    const _InformationCard(
+                    _InformationCard(
                       title: 'Ticket selection',
-                      message: 'Choose the number of tickets above. Your selection will stay on this device for this preview.',
+                      message: _demoEnabled
+                        ? 'Choose the number of tickets above. Your selection will stay on this device for this preview.'
+                        : '${handoff.remainingCapacity ?? 0} places were available at the most recent server check. The selected quantity and price are for review; ticket payment and issuance are not enabled in this app build.',
                     ),
                   ],
                   const SizedBox(height: 18),
@@ -175,8 +214,9 @@ class _CustomerSelectionHandoffScreenState
               ),
             ),
             _BottomAction(
-              label: _action,
+              label: _busy ? 'Please wait…' : _action,
               enabled:
+                  !_busy &&
                   (_demoEnabled ||
                       _liveFreeServiceReservation ||
                       _liveProductOrder) &&
@@ -213,11 +253,11 @@ class _CustomerSelectionHandoffScreenState
 
   void _continue(String? price) {
     if (_liveProductOrder) {
-      unawaited(_addLiveProductToCart());
+      unawaited(_runLiveAction(_addLiveProductToCart));
       return;
     }
     if (_liveFreeServiceReservation) {
-      unawaited(_createLiveFreeReservation());
+      unawaited(_runLiveAction(_createLiveFreeReservation));
       return;
     }
     if (handoff.action == CustomerSelectionAction.productOrder) {
@@ -243,22 +283,37 @@ class _CustomerSelectionHandoffScreenState
     );
   }
 
+  Future<void> _runLiveAction(Future<void> Function() action) async {
+    if (_busy || !_sameOwner) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _addLiveProductToCart() async {
     final services = CustomerServicesScope.maybeOf(context);
     final subject = services?.subject;
-    if (services == null || subject == null) return;
+    if (services == null || subject == null || subject != _owner) return;
     try {
       if (services.cart.cart == null) {
         await services.cart.load(subject);
       }
-      if (services.cart.cart == null) {
+      if (!mounted || services.subject != subject ||
+          services.cart.subject != subject) {
+        return;
+      }
+      if (services.cart.cart == null ||
+          services.cart.state == CartLoadState.saving) {
         _showTransactionError(
           services.cart.errorMessage ?? 'Cart is still loading. Retry shortly.',
         );
         return;
       }
       await services.cart.add(handoff.offeringId!, quantity: _quantity);
-      if (!mounted) return;
+      if (!mounted || services.subject != subject) return;
       if (services.cart.errorMessage != null) {
         _showTransactionError(services.cart.errorMessage!);
         return;
@@ -277,7 +332,10 @@ class _CustomerSelectionHandoffScreenState
   Future<void> _createLiveFreeReservation() async {
     final services = CustomerServicesScope.maybeOf(context);
     final availabilityId = handoff.slotId;
-    if (services == null || availabilityId == null) return;
+    if (services == null || availabilityId == null ||
+        services.subject == null || services.subject != _owner) {
+      return;
+    }
     final pending = _pendingReservation;
     if (pending != null) {
       await _submitLiveFreeReservation(services, pending);
@@ -291,6 +349,7 @@ class _CustomerSelectionHandoffScreenState
         content: TextField(
           controller: name,
           autofocus: true,
+          maxLength: 120,
           decoration: const InputDecoration(labelText: 'Guest name'),
         ),
         actions: [
@@ -305,7 +364,7 @@ class _CustomerSelectionHandoffScreenState
         ],
       ),
     );
-    if (accepted != true || !mounted) {
+    if (accepted != true || !mounted || services.subject != _owner) {
       name.dispose();
       return;
     }
@@ -335,16 +394,35 @@ class _CustomerSelectionHandoffScreenState
   ) async {
     try {
       final record = await services.reservation.create(request);
-      if (!mounted) return;
+      if (!mounted || services.subject != _owner) return;
       if (!record.isConfirmed) {
         _showTransactionError('The server did not confirm this reservation.');
         return;
       }
       _pendingReservation = null;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Reservation confirmed · ${record.id}')),
+      final owner = _owner;
+      unawaited(services.reservation.refreshHistory());
+      Navigator.of(context).pushReplacement<void, void>(
+        MaterialPageRoute(builder: (_) => AnimatedBuilder(
+          animation: services.reservation,
+          builder: (confirmationContext, _) {
+            if (services.subject != owner) {
+              return const Scaffold(body: Center(child: Text('Sign in to view your booking.')));
+            }
+            return CustomerReservationConfirmationScreen(
+              record: record,
+              venueName: handoff.venueName,
+              selectedTime: '${_date.day}/${_date.month}/${_date.year} · ${_time ?? ""}',
+              onBookings: () => Navigator.of(confirmationContext)
+                  .pushNamedAndRemoveUntil(CustomerDestination.bookings, (route) => false),
+              onRide: () => Navigator.of(confirmationContext)
+                  .pushNamed<void>(CustomerDestination.transportation),
+              onHome: () => Navigator.of(confirmationContext)
+                  .pushNamedAndRemoveUntil(CustomerDestination.home, (route) => false),
+            );
+          },
+        )),
       );
-      Navigator.of(context).pop();
     } catch (error) {
       if (error is ReservationFailure && !error.ambiguous) {
         _pendingReservation = null;
@@ -702,12 +780,14 @@ class _SelectionCard extends StatelessWidget {
     required this.quantity,
     required this.onDecrease,
     required this.onIncrease,
+    this.showQuantity = true,
   });
   final CustomerSelectionHandoff handoff;
   final String? price;
   final int quantity;
-  final VoidCallback onDecrease;
-  final VoidCallback onIncrease;
+  final VoidCallback? onDecrease;
+  final VoidCallback? onIncrease;
+  final bool showQuantity;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -743,12 +823,14 @@ class _SelectionCard extends StatelessWidget {
                   ),
                 ),
               ),
-              _QuantityButton(icon: Icons.remove, onPressed: onDecrease),
-              SizedBox(
-                width: 42,
-                child: Text('$quantity', textAlign: TextAlign.center),
-              ),
-              _QuantityButton(icon: Icons.add, onPressed: onIncrease),
+              if (showQuantity) ...[
+                _QuantityButton(icon: Icons.remove, onPressed: onDecrease),
+                SizedBox(
+                  width: 42,
+                  child: Text('$quantity', textAlign: TextAlign.center),
+                ),
+                _QuantityButton(icon: Icons.add, onPressed: onIncrease),
+              ],
             ],
           ),
         ],
@@ -758,9 +840,11 @@ class _SelectionCard extends StatelessWidget {
 }
 
 class _GuestsCard extends StatelessWidget {
-  const _GuestsCard({required this.guests, required this.onChange});
-  final int guests;
-  final ValueChanged<int> onChange;
+  const _GuestsCard({
+    required this.guests, required this.onChange, this.maxGuests = 12,
+  });
+  final int guests, maxGuests;
+  final ValueChanged<int>? onChange;
   @override
   Widget build(BuildContext context) => _WhiteCard(
     title: 'Number of guests',
@@ -769,7 +853,8 @@ class _GuestsCard extends StatelessWidget {
         const Expanded(child: Text('Guests')),
         _QuantityButton(
           icon: Icons.remove,
-          onPressed: () => onChange((guests - 1).clamp(1, 12)),
+          onPressed: onChange == null || guests <= 1
+              ? null : () => onChange!((guests - 1).clamp(1, maxGuests)),
         ),
         SizedBox(
           width: 42,
@@ -777,7 +862,8 @@ class _GuestsCard extends StatelessWidget {
         ),
         _QuantityButton(
           icon: Icons.add,
-          onPressed: () => onChange((guests + 1).clamp(1, 12)),
+          onPressed: onChange == null || guests >= maxGuests
+              ? null : () => onChange!((guests + 1).clamp(1, maxGuests)),
         ),
       ],
     ),
@@ -981,7 +1067,7 @@ class _BottomAction extends StatelessWidget {
 class _QuantityButton extends StatelessWidget {
   const _QuantityButton({required this.icon, required this.onPressed});
   final IconData icon;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   @override
   Widget build(BuildContext context) => SizedBox(
     width: 34,

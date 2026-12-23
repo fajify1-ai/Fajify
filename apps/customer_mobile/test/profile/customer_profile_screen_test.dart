@@ -4,7 +4,10 @@ import 'package:faji_app/features/auth/domain/auth_session.dart';
 import 'package:faji_app/features/auth/presentation/auth_scope.dart';
 import 'package:faji_app/features/home/presentation/screens/temporary_home_destinations.dart';
 import 'package:faji_app/features/profile/presentation/customer_profile_content.dart';
+import 'package:faji_app/features/profile/presentation/customer_live_account_screens.dart';
+import 'package:faji_app/features/auth/presentation/customer_auth_navigation.dart';
 import 'package:faji_app/main.dart';
+import 'package:faji_app/features/legal/presentation/legal_routes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -41,6 +44,8 @@ void main() {
     expect(find.text('profile-customer@example.test'), findsNWidgets(2));
     expect(find.text('Customer since'), findsOneWidget);
     expect(find.text('12'), findsNothing);
+    expect(find.text('fajify Member'), findsOneWidget);
+    expect(find.text('—'), findsNWidgets(3));
 
     await tester.tap(find.byTooltip('Edit display name'));
     await tester.pumpAndSettle();
@@ -51,6 +56,57 @@ void main() {
     expect(repository.profileUpdateCalls, 1);
     expect(repository.updatedDisplayName, 'Confirmed Display Name');
     expect(find.text('Confirmed Display Name'), findsOneWidget);
+  });
+
+  testWidgets('live settings disables unsupported preferences and opens support', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: FajiTheme.light,
+      home: const CustomerLiveSettingsScreen(),
+      routes: {
+        CustomerDestination.help: (_) => const Scaffold(body: Text('QA Help Destination')),
+        CustomerDestination.accountSecurity: (_) => const Scaffold(body: Text('QA Security Destination')),
+      },
+    ));
+    final switches = tester.widgetList<SwitchListTile>(find.byType(SwitchListTile));
+    expect(switches, hasLength(3));
+    expect(switches.every((tile) => tile.onChanged == null && !tile.value), isTrue);
+    await tester.scrollUntilVisible(find.text('Help & Support'), 200);
+    await tester.tap(find.text('Help & Support'));
+    await tester.pumpAndSettle();
+    expect(find.text('QA Help Destination'), findsOneWidget);
+  });
+
+  testWidgets('live settings profile and legal links open existing routes', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: FajiTheme.light,
+      home: const CustomerLiveSettingsScreen(),
+      routes: {
+        CustomerDestination.profile: (_) => const Scaffold(body: Text('QA Profile Route')),
+        LegalRoutes.terms: (_) => const Scaffold(body: Text('QA Terms Route')),
+        LegalRoutes.privacy: (_) => const Scaffold(body: Text('QA Privacy Route')),
+      },
+    ));
+    for (final pair in [
+      ('Personal Information', 'QA Profile Route'),
+      ('Terms & Conditions', 'QA Terms Route'),
+      ('Privacy Policy', 'QA Privacy Route'),
+    ]) {
+      await tester.scrollUntilVisible(find.text(pair.$1), 200);
+      await tester.tap(find.text(pair.$1));
+      await tester.pumpAndSettle();
+      expect(find.text(pair.$2), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('live invite presents original artwork without invented code', (tester) async {
+    await tester.pumpWidget(MaterialApp(theme: FajiTheme.light,
+      home: const CustomerLiveInviteFriendsScreen()));
+    expect(find.text('Your referral code'), findsOneWidget);
+    expect(find.textContaining('Not issued'), findsOneWidget);
+    expect(find.text('LOVE1234'), findsNothing);
+    expect(find.byType(Image), findsNWidgets(2));
   });
 
   testWidgets('Account Security route and logout control are reachable', (

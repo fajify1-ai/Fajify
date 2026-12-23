@@ -5,9 +5,16 @@ import 'package:faji_app/features/cart/data/cart_models.dart';
 import 'package:faji_app/features/cart/data/cart_repository.dart';
 import 'package:faji_app/features/cart/data/customer_api_transport.dart';
 import 'package:faji_app/features/orders/application/orders_controller.dart';
+import 'package:faji_app/features/payments/application/payment_controller.dart';
+import 'package:faji_app/features/payments/data/customer_payments_repository.dart';
+import 'package:faji_app/features/payments/presentation/customer_live_checkout_screen.dart';
+import 'package:faji_app/features/orders/presentation/customer_order_tracking_screen.dart';
+import 'package:faji_app/features/auth/presentation/customer_auth_navigation.dart';
 import 'package:faji_app/features/orders/data/order_models.dart';
 import 'package:faji_app/features/orders/data/orders_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
+import 'package:faji_app/features/customer_activity_screens.dart';
 
 const branch = '2f1a9e8c-62c3-4dd2-9874-0fdc50123456';
 const business = '3f1a9e8c-62c3-4dd2-9874-0fdc50123456';
@@ -28,11 +35,12 @@ Map<String, dynamic> cartJson({
   int revision = 0,
   List<dynamic>? items,
   List<dynamic>? quotes,
+  bool checkoutEnabled = false,
 }) => {
   'revision': revision,
   'items': items ?? <dynamic>[],
   'quotes': quotes ?? <dynamic>[],
-  'checkoutEnabled': false,
+  'checkoutEnabled': checkoutEnabled,
 };
 Map<String, dynamic> orderJson({String status = 'placed'}) => {
   'id': orderId,
@@ -108,6 +116,8 @@ class FakeCartRepository implements CustomerCartRepository {
 
 class FakeOrdersRepository implements CustomerOrdersRepository {
   int createCount = 0;
+  int detailCalls = 0;
+  String detailStatus = 'placed';
   Completer<CustomerOrderDetail>? pending;
   CreateOrderRequest? lastRequest;
   @override
@@ -128,14 +138,206 @@ class FakeOrdersRepository implements CustomerOrdersRepository {
     int offset = 0,
   }) async => const CustomerOrderPage(items: [], nextOffset: null);
   @override
-  Future<CustomerOrderDetail> detail(String subject, String id) async =>
-      CustomerOrderDetail.fromJson(orderJson());
+  Future<CustomerOrderDetail> detail(String subject, String id) async {
+    expect(id, orderId);
+    detailCalls++;
+    return CustomerOrderDetail.fromJson(orderJson(status: detailStatus));
+  }
   @override
   Future<CustomerOrderDetail> cancel(String subject, String id) async =>
       CustomerOrderDetail.fromJson(orderJson(status: 'cancelled'));
 }
 
 void main() {
+  test('live checkout route validates the branch without accepting a price', () {
+    expect(CustomerDestination.validateArguments(
+      CustomerDestination.checkout,
+      const CustomerLiveCheckoutDestination(branchId: branch),
+    ), isTrue);
+    expect(CustomerDestination.validateArguments(
+      CustomerDestination.checkout,
+      const CustomerLiveCheckoutDestination(branchId: 'demo-venue'),
+    ), isFalse);
+  });
+
+  testWidgets('real checkout reviews branch quote and never trusts simulated payment', (
+    tester,
+  ) async {
+    final cartRepo = FakeCartRepository()
+      ..current = CustomerCart.fromJson(cartJson(
+        revision: 1,
+        items: [{'catalogueId': product, 'quantity': 2}],
+        quotes: [quote(product)],
+        checkoutEnabled: true,
+      ));
+    final orderRepo = FakeOrdersRepository();
+    final api = _CheckoutPaymentTransport();
+    final cart = CartController(cartRepo);
+    final orders = OrdersController(orderRepo);
+    final payments = PaymentController(CustomerPaymentsRepository(
+      request: api.request, accountIdentity: () async => 'account-a',
+    ));
+    addTearDown(cart.dispose);
+    addTearDown(orders.dispose);
+    addTearDown(payments.dispose);
+    await cart.load('account-a');
+    await orders.loadHistory('account-a');
+    await tester.pumpWidget(MaterialApp(home: CustomerLiveCheckoutScreen(
+      cart: cart, orders: orders, payments: payments,
+      subject: 'account-a', branchId: branch,
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Tea'), findsOneWidget);
+    expect(find.text('NGN 2.50'), findsOneWidget);
+    expect(orderRepo.createCount, 0);
+    await tester.scrollUntilVisible(find.text('Place order'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Place order'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Place order'));
+    await tester.pumpAndSettle();
+    expect(orderRepo.createCount, 1);
+    expect(orderRepo.lastRequest!.items.single.expectedPriceMinor, '125');
+    expect(orderRepo.lastRequest!.cartRevision, 1);
+    expect(find.text('Order recorded'), findsOneWidget);
+    expect(find.text('No verified payment'), findsOneWidget);
+    expect(api.methods, isEmpty);
+    await tester.ensureVisible(find.text('Prepare payment intent'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Prepare payment intent'));
+    await tester.pumpAndSettle();
+    expect(api.methods, ['POST']);
+    expect(find.text('No verified payment'), findsOneWidget);
+    await tester.ensureVisible(find.text('Refresh payment status'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh payment status'));
+    await tester.pumpAndSettle();
+    expect(api.methods, ['POST', 'GET']);
+    expect(find.text('Payment not verified'), findsOneWidget);
+    expect(find.text('Payment verified by server'), findsNothing);
+    api.simulated = false;
+    await tester.ensureVisible(find.text('Refresh payment status'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh payment status'));
+    await tester.pumpAndSettle();
+    expect(find.text('Payment verified by server'), findsOneWidget);
+    cart.clearAccount();
+    orders.clearAccount();
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in to review your checkout.'), findsOneWidget);
+    expect(find.text('Payment verified by server'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('tracking destination accepts only a real typed order ID', () {
+    expect(CustomerDestination.validateArguments(
+      CustomerDestination.orderTracking,
+      const CustomerOrderTrackingDestination(orderId: orderId),
+    ), isTrue);
+    expect(CustomerDestination.validateArguments(
+      CustomerDestination.orderTracking,
+      const CustomerOrderTrackingDestination(orderId: 'demo-order'),
+    ), isFalse);
+    expect(CustomerDestination.validateArguments(
+      CustomerDestination.orderTracking, {'orderId': orderId},
+    ), isFalse);
+  });
+
+  testWidgets('order tracking changes only when the server status changes', (
+    tester,
+  ) async {
+    final repository = FakeOrdersRepository()..detailStatus = 'preparing';
+    final controller = OrdersController(repository);
+    addTearDown(controller.dispose);
+    await controller.loadHistory('account-a');
+    await tester.pumpWidget(MaterialApp(
+      home: CustomerOrderTrackingScreen(
+        controller: controller, subject: 'account-a', orderId: orderId,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Current server status: Preparing'), findsOneWidget);
+    expect(repository.detailCalls, 1);
+    await tester.pump(const Duration(seconds: 30));
+    expect(find.text('Current server status: Preparing'), findsOneWidget);
+    repository.detailStatus = 'ready';
+    await tester.tap(find.byTooltip('Refresh server status'));
+    await tester.pumpAndSettle();
+    expect(find.text('Current server status: Ready'), findsOneWidget);
+    expect(repository.detailCalls, 2);
+    repository.detailStatus = 'cancelled';
+    await tester.tap(find.byTooltip('Refresh server status'));
+    await tester.pumpAndSettle();
+    expect(find.text('Current server status: Cancelled'), findsOneWidget);
+    expect(find.byKey(const ValueKey('order-stage-fulfilled')), findsNothing);
+    controller.clearAccount();
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in to view your order.'), findsOneWidget);
+    expect(find.text('Current server status: Cancelled'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('live cart groups branches and changes server-backed quantities', (
+    tester,
+  ) async {
+    const otherBranch = '6f1a9e8c-62c3-4dd2-9874-0fdc50123456';
+    const otherProduct = '7f1a9e8c-62c3-4dd2-9874-0fdc50123456';
+    final fake = FakeCartRepository()
+      ..current = CustomerCart.fromJson(cartJson(
+        revision: 2,
+        items: [
+          {'catalogueId': product, 'quantity': 2},
+          {'catalogueId': otherProduct, 'quantity': 1},
+        ],
+        quotes: [
+          quote(product),
+          {
+            ...quote(otherProduct, price: '400'),
+            'name': 'Coffee',
+            'branch_id': otherBranch,
+            'branch_name': 'West',
+          },
+        ],
+      ));
+    final controller = CartController(fake);
+    addTearDown(controller.dispose);
+    await controller.load('account-a');
+    await tester.pumpWidget(MaterialApp(
+      home: CustomerCartScreen(controller: controller),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Central'), findsOneWidget);
+    expect(find.text('West'), findsOneWidget);
+    expect(find.text('3 items from 2 places'), findsOneWidget);
+    final line = find.byKey(const ValueKey('cart-line-$product'));
+    await tester.tap(find.descendant(of: line, matching: find.byTooltip('Add one')));
+    await tester.pumpAndSettle();
+    expect(controller.cart!.items.first.quantity, 3);
+    expect(controller.cart!.revision, 3);
+    expect(fake.saves, 1);
+    final firstBranch = find.byKey(const ValueKey('cart-branch-$branch'));
+    await tester.tap(find.descendant(
+      of: firstBranch,
+      matching: find.byTooltip('Remove venue items'),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(fake.saves, 1);
+    await tester.tap(find.descendant(
+      of: firstBranch,
+      matching: find.byTooltip('Remove venue items'),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(fake.saves, 2);
+    expect(controller.cart!.items.single.catalogueId, otherProduct);
+    expect(controller.cart!.revision, 4);
+    expect(find.text('Central'), findsNothing);
+    expect(find.text('West'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test(
     'cart retrieval parses server quote, subtotal and disabled checkout',
     () async {
@@ -205,6 +407,25 @@ void main() {
       expect(request.items.single.expectedPriceMinor, '125');
     },
   );
+
+  test('merchant delivery uses exact atomic cart revision order route and validates eligibility', () async {
+    final eligible = CustomerCart.fromJson(cartJson(revision: 9, checkoutEnabled: true,
+      items: [{'catalogueId': product, 'quantity': 2}],
+      quotes: [{...quote(product), 'merchant_delivery': true}]));
+    final input = CreateOrderRequest.fromBranchCart(eligible,
+      branchId: branch, requestKey: 'valid_delivery_01', deliveryAddress: 'QA complete address');
+    expect(input.cartRevision, 9);
+    expect(input.toJson()['deliveryAddress'], 'QA complete address');
+    expect(input.toJson().containsKey('cartRevision'), isFalse);
+    final transport = FakeTransport()..respond = (_, _, _) async => orderJson();
+    await ApiCustomerOrdersRepository(transport).create('account-a', input);
+    expect(transport.calls.single.path, '/api/v1/customer/cart/9/orders');
+    expect(transport.calls.single.body?['deliveryAddress'], 'QA complete address');
+    final ineligible = CustomerCart.fromJson(cartJson(
+      items: [{'catalogueId': product, 'quantity': 2}], quotes: [quote(product)]));
+    expect(() => CreateOrderRequest.fromBranchCart(ineligible, branchId: branch,
+      requestKey: 'valid_delivery_02', deliveryAddress: 'QA complete address'), throwsFormatException);
+  });
 
   test(
     'cart save sends revision; stale revision reloads and reapplies once',
@@ -457,4 +678,44 @@ class _DelayedOrdersRepository implements CustomerOrdersRepository {
   @override
   Future<CustomerOrderDetail> cancel(String subject, String id) async =>
       CustomerOrderDetail.fromJson(orderJson(status: 'cancelled'));
+}
+
+class _CheckoutPaymentTransport {
+  static const intentId = '88888888-8888-4888-8888-888888888888';
+  final List<String> methods = [];
+  bool simulated = true;
+
+  Future<T> request<T>(
+    String method, List<String> pathSegments, {
+    Map<String, String> queryParameters = const {},
+    Map<String, dynamic>? body,
+    String? requestKey,
+    required CustomerJsonDecoder<T> decode,
+  }) async {
+    methods.add(method);
+    if (method == 'POST') {
+      expect(pathSegments, ['customer', 'orders', orderId, 'payment-intent']);
+      expect(body?['requestKey'], requestKey);
+      return decode({
+        'paymentIntentId': intentId, 'orderId': orderId,
+        'status': 'pending', 'amountMinor': '250', 'currency': 'NGN',
+        'checkoutEnabled': false,
+      });
+    }
+    expect(method, 'GET');
+    expect(pathSegments, ['customer', 'payments', intentId]);
+    return decode({
+      'paymentIntentId': intentId, 'status': 'succeeded',
+      'amountMinor': '250', 'currency': 'NGN',
+      'createdAt': '2026-12-23T10:00:00Z',
+      'verifiedAt': '2026-12-23T10:01:00Z',
+      'events': [
+        {
+          'type': simulated ? 'simulated_success' : 'provider_verified',
+          'previousStatus': 'pending', 'status': 'succeeded',
+          'createdAt': '2026-12-23T10:01:00Z',
+        },
+      ],
+    });
+  }
 }

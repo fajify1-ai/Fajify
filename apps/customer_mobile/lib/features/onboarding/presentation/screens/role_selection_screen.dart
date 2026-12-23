@@ -76,7 +76,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
             const _TopDecoration(),
             Positioned(
               left: 18,
-              top: screenConstraints.maxHeight * .34,
+              top: (screenConstraints.maxHeight * .294).clamp(140.0, 248.0).toDouble(),
               child: const ExcludeSemantics(child: _DotPattern()),
             ),
             SafeArea(
@@ -90,89 +90,90 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
                           opacity: _fade(.08, .62),
                           child: SlideTransition(
                             position: _slide(.08, .62),
-                            child: SingleChildScrollView(
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minHeight:
-                                      constraints.maxHeight - sheetMaxHeight,
-                                ),
-                                child: Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: FajiSpace.xl,
-                                      vertical: FajiSpace.md,
-                                    ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const FajiBrandLockup(),
-                                        const SizedBox(height: FajiSpace.md),
-                                        Text.rich(
-                                          TextSpan(
-                                            text: 'Plan. Book. Enjoy',
-                                            children: [
-                                              TextSpan(
-                                                text: '.',
-                                                style: TextStyle(
-                                                  color: FajiColors.primary,
-                                                  fontFamily: Theme.of(context)
-                                                      .textTheme
-                                                      .headlineSmall
-                                                      ?.fontFamily,
+                            child: LayoutBuilder(
+                              builder: (context, brandConstraints) => SingleChildScrollView(
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(minHeight: brandConstraints.maxHeight),
+                                  child: Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: FajiSpace.xl,
+                                        vertical: FajiSpace.md,
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const FajiBrandLockup(markSize: 110, fontSize: 60),
+                                          const SizedBox(height: FajiSpace.xs),
+                                          Text.rich(
+                                            TextSpan(
+                                              text: 'Plan. Book. Enjoy',
+                                              children: [
+                                                TextSpan(
+                                                  text: '.',
+                                                  style: TextStyle(
+                                                    color: FajiColors.primary,
+                                                    fontFamily: Theme.of(context)
+                                                        .textTheme
+                                                        .headlineSmall
+                                                        ?.fontFamily,
+                                                  ),
                                                 ),
-                                              ),
-                                            ],
+                                              ],
+                                            ),
+                                            textAlign: TextAlign.center,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .headlineSmall
+                                                ?.copyWith(
+                                                  color: FajiColors.ink,
+                                                  fontFamily: 'Montserrat',
+                                                  fontSize: 22,
+                                                  fontWeight: FontWeight.w700,
+                                                  letterSpacing: -.44,
+                                                ),
                                           ),
-                                          textAlign: TextAlign.center,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .headlineSmall
-                                              ?.copyWith(
-                                                color: FajiColors.ink,
-                                                fontWeight: FontWeight.w700,
-                                                letterSpacing: -.45,
-                                              ),
-                                        ),
-                                        const SizedBox(height: FajiSpace.xs),
-                                        const Text(
-                                          'Everything you need to make every\nmoment unforgettable.',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            color: FajiColors.mutedForeground,
-                                            fontSize: 13,
-                                            height: 1.45,
-                                          ),
-                                        ),
-                                        if (isCurrentRoute &&
-                                            (authState.failure != null ||
-                                                authState.status ==
-                                                    AuthStatus.signingOut ||
-                                                authState.status ==
-                                                    AuthStatus.expired ||
-                                                authState.status ==
-                                                    AuthStatus.accessDenied ||
-                                                authState.status ==
-                                                    AuthStatus.logoutUnconfirmed)) ...[
-                                          const SizedBox(height: FajiSpace.md),
-                                          AuthStatusView(
-                                            state: authState,
-                                            onRetrySecureLogout: () {
-                                              auth?.signOut();
-                                            },
-                                          ),
-                                        ],
-                                        const SizedBox(height: FajiSpace.md),
-                                        Container(
-                                          width: 40,
-                                          height: 3,
-                                          decoration: BoxDecoration(
-                                            color: FajiColors.primary,
-                                            borderRadius: BorderRadius.circular(
-                                              FajiRadii.pill,
+                                          const SizedBox(height: FajiSpace.xs),
+                                          const Text(
+                                            'Everything you need to make every\nmoment unforgettable.',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              color: FajiColors.mutedForeground,
+                                              fontSize: 13,
+                                              height: 1.45,
                                             ),
                                           ),
-                                        ),
-                                      ],
+                                          if (isCurrentRoute &&
+                                              (authState.failure != null ||
+                                                  authState.status ==
+                                                      AuthStatus.signingOut ||
+                                                  authState.status ==
+                                                      AuthStatus.expired ||
+                                                  authState.status ==
+                                                      AuthStatus.accessDenied ||
+                                                  authState.status ==
+                                                      AuthStatus.logoutUnconfirmed)) ...[
+                                            const SizedBox(height: FajiSpace.md),
+                                            AuthStatusView(
+                                              state: authState,
+                                              onRetrySecureLogout: () {
+                                                auth?.signOut();
+                                              },
+                                            ),
+                                          ],
+                                          const SizedBox(height: FajiSpace.md),
+                                          Container(
+                                            width: 40,
+                                            height: 3,
+                                            decoration: BoxDecoration(
+                                              color: FajiColors.primary,
+                                              borderRadius: BorderRadius.circular(
+                                                FajiRadii.pill,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -185,6 +186,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
                         constraints: BoxConstraints(maxHeight: sheetMaxHeight),
                         child: Align(
                           alignment: Alignment.bottomCenter,
+                          heightFactor: 1,
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 430),
                             child: _BottomSheet(
@@ -214,7 +216,7 @@ class _TopDecoration extends StatelessWidget {
   Widget build(BuildContext context) => Positioned(
     top: 0,
     right: 0,
-    width: MediaQuery.sizeOf(context).width * .395,
+    width: 170,
     height: 170,
     child: const DecoratedBox(
       decoration: BoxDecoration(
@@ -276,10 +278,10 @@ class _BottomSheet extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
-            FajiSpace.xl,
+            FajiSpace.lg,
             28,
-            FajiSpace.xl,
-            FajiSpace.xl,
+            FajiSpace.lg,
+            40,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,

@@ -210,11 +210,14 @@ void main() {
       'Account and verification',
       'Promotions',
     ];
+    await tester.scrollUntilVisible(find.text('Your support cases'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Your support cases'), findsOneWidget);
     expect(
       find.text('Sign in with API access to view support requests.'),
       findsOneWidget,
     );
+    await tester.drag(find.byType(ListView).first, const Offset(0, 1800));
+    await tester.pumpAndSettle();
     for (final topic in topics) {
       await tester.ensureVisible(find.text(topic));
       await tester.tap(find.text(topic));
@@ -224,6 +227,8 @@ void main() {
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
     }
+    await tester.drag(find.byType(ListView).first, const Offset(0, 1800));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'refund');
     await tester.pumpAndSettle();
     expect(find.text('Payments and refunds'), findsOneWidget);

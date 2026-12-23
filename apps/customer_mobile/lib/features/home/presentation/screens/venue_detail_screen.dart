@@ -14,6 +14,7 @@ import '../../../commerce/presentation/screens/confirmation_screen.dart';
 import '../../../commerce/data/customer_demo_commerce_state.dart';
 import '../../data/development_discovery_placeholders.dart';
 import '../../data/models/discovery_presentations.dart';
+import '../../data/models/home_discovery_query.dart';
 import '../../data/repositories/home_business_repository.dart';
 import '../widgets/discovery_media_image.dart';
 import '../widgets/offering_cards.dart';
@@ -55,6 +56,9 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
   int? _nextOfferingOffset;
   OfferingKind? _selectedOfferingKind;
   String? _selectedDemoCategory;
+  String? _offeringQuery;
+  final _catalogueKey = GlobalKey();
+  final _menuSearch = TextEditingController();
   bool _loadingOfferings = false;
   bool _loadingMoreOfferings = false;
   String? _offeringError;
@@ -102,6 +106,8 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
       _nextOfferingOffset = null;
       _selectedOfferingKind = null;
       _selectedDemoCategory = null;
+      _offeringQuery = null;
+      _menuSearch.clear();
       _offeringError = null;
       _loadingOfferings = false;
       _nextReviewOffset = null;
@@ -152,6 +158,7 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
 
   @override
   void dispose() {
+    _menuSearch.dispose();
     _detailGeneration++;
     _reviewGeneration++;
     super.dispose();
@@ -248,6 +255,7 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
     });
     try {
       final page = await _repository.loadOfferings(
+        query: HomeDiscoveryQuery(q: _offeringQuery),
         branchId: venue.id,
         category: _selectedOfferingKind,
         offset: offset,
@@ -454,7 +462,7 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
                               ),
                               const SizedBox(height: 16),
                               _VenueReservationAction(
-                                label: _demoPresentation?.actionLabel,
+                                label: _demoPresentation?.actionLabel ?? (_isDemoVenue ? null : 'Choose a published service'),
                                 onPressed: () =>
                                     _prepareVenueReservation(venue),
                               ),
@@ -477,6 +485,14 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                         child: _VenueCatalogue(
+                          key: _catalogueKey,
+                          searchController: _menuSearch,
+                          onSearch: (value) {
+                            final query = HomeDiscoveryQuery.normalize(value);
+                            if (query == _offeringQuery) return;
+                            setState(() => _offeringQuery = query);
+                            unawaited(_loadOfferings(reset: true));
+                          },
                           offerings: _offerings,
                           demoOfferings: _demoOfferings,
                           selectedKind: _selectedOfferingKind,
@@ -679,25 +695,27 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
       );
       return;
     }
-    final handoff = CustomerSelectionHandoff(
-      action: CustomerSelectionAction.venueReservation,
-      businessId: venue.businessId,
-      branchId: venue.id,
-      venueName: venue.name,
-      isPlaceholder: widget.destination.isPlaceholder,
-    );
-    final auth = AuthScope.maybeOf(context);
-    if (auth != null) {
-      openCustomerSelectionHandoff(context, auth, handoff);
-    } else if (handoff.isValid) {
-      Navigator.of(context)
-          .pushNamed(CustomerDestination.selectionHandoff, arguments: handoff);
+    if (!widget.destination.isPlaceholder) {
+      // A live reservation needs a published service/availability ID rather
+      // than a venue ID. Lead the customer to the real service catalogue.
+      _menuSearch.clear();
+      setState(() { _offeringQuery = null; _selectedOfferingKind = OfferingKind.service; });
+      unawaited(_loadOfferings(reset: true));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _catalogueKey.currentContext;
+        if (mounted && target != null) {
+          unawaited(Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 300), alignment: 0));
+        }
+      });
     }
   }
 }
 
 class _VenueCatalogue extends StatelessWidget {
   const _VenueCatalogue({
+    super.key,
+    required this.searchController,
+    required this.onSearch,
     required this.offerings,
     required this.demoOfferings,
     required this.selectedKind,
@@ -716,6 +734,8 @@ class _VenueCatalogue extends StatelessWidget {
     required this.onPrepareOffering,
   });
 
+  final TextEditingController searchController;
+  final ValueChanged<String> onSearch;
   final List<OfferingSummary> offerings;
   final List<DiscoveryDemoOffering> demoOfferings;
   final OfferingKind? selectedKind;
@@ -745,6 +765,23 @@ class _VenueCatalogue extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (!isDemo) ...[
+          const Text('Menu & experiences', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          TextField(
+            controller: searchController, textInputAction: TextInputAction.search,
+            onSubmitted: onSearch,
+            decoration: InputDecoration(
+              hintText: 'Search this menu',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: IconButton(tooltip: 'Search venue menu', icon: const Icon(Icons.arrow_forward),
+                onPressed: () => onSearch(searchController.text)),
+              filled: true, fillColor: FajiColors.surface,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(15)),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         SizedBox(
           height: 42,
           child: ListView(
@@ -1050,8 +1087,11 @@ class _VenueGalleryState extends State<_VenueGallery>
   int _index = 0;
   bool _active = true;
 
-  List<DiscoveryMedia> get _media =>
-      [...widget.venue.media]..sort((a, b) => a.position.compareTo(b.position));
+  List<DiscoveryMedia> get _media => [
+    ...widget.venue.media,
+    if (widget.venue.media.isEmpty && widget.venue.cover != null)
+      widget.venue.cover!,
+  ]..sort((a, b) => a.position.compareTo(b.position));
 
   bool _autoplayAllowed() {
     final query = MediaQuery.maybeOf(context);
@@ -1443,7 +1483,7 @@ class _VenueStatistics extends StatelessWidget {
     final rating = venue.verifiedAverageRating;
     final priceGuide =
         demoPresentation?.priceLabel.replaceFirst('Demo · ', '') ??
-        'Not published';
+        'Not set';
     return Container(
       width: double.infinity,
       key: const ValueKey('venue-detail-statistics'),
@@ -1495,7 +1535,7 @@ class _VenueStatistics extends StatelessWidget {
           Container(width: 1, height: 32, color: FajiColors.border),
           Expanded(
             child: _VenueStat(
-              value: demoPresentation?.reservationTimeValue ?? 'Not published',
+              value: demoPresentation?.reservationTimeValue ?? 'Not set',
               label: demoPresentation?.reservationTimeLabel ?? 'Reserve time',
             ),
           ),

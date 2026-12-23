@@ -70,13 +70,31 @@ enum PlanTimeOfDay {
   morning('Morning', '7am – 12pm', '☀️'),
   afternoon('Afternoon', '12pm – 4pm', '🌤️'),
   evening('Evening', '4pm – 9pm', '🌆'),
-  night('Night', '9pm – late', '🌙');
+  night('Night', '9pm – midnight', '🌙');
 
   const PlanTimeOfDay(this.label, this.range, this.icon);
 
   final String label;
   final String range;
   final String icon;
+}
+
+/// Resolve the selected calendar day and time-of-day to a bounded future
+/// planning window, without spilling a same-day choice into tomorrow.
+({DateTime from, DateTime to})? planTimeWindow(
+  DateTime selectedDate, PlanTimeOfDay slot, DateTime now,
+) {
+  final (startHour, endHour) = switch (slot) {
+    PlanTimeOfDay.morning => (7, 12),
+    PlanTimeOfDay.afternoon => (12, 16),
+    PlanTimeOfDay.evening => (16, 21),
+    PlanTimeOfDay.night => (21, 24),
+  };
+  final start = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, startHour);
+  final end = DateTime(selectedDate.year, selectedDate.month, selectedDate.day, endHour);
+  final earliest = now.add(const Duration(minutes: 2));
+  final from = start.isAfter(earliest) ? start : earliest;
+  return end.isAfter(from) ? (from: from, to: end) : null;
 }
 
 enum PlanVibe {
@@ -132,7 +150,7 @@ class _PlanForMeStepOneScreenState extends State<PlanForMeStepOneScreen> {
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -157,9 +175,9 @@ class _PlanForMeStepOneScreenState extends State<PlanForMeStepOneScreen> {
                       'What are you\nplanning?',
                       style: TextStyle(
                         color: FajiColors.textPrimary,
-                        fontSize: 30,
+                        fontSize: 28,
                         height: 1.12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -167,8 +185,8 @@ class _PlanForMeStepOneScreenState extends State<PlanForMeStepOneScreen> {
                       'Pick what feels right.',
                       style: TextStyle(
                         color: FajiColors.textSecondary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 26),
@@ -315,7 +333,14 @@ class _PlanTypeCard extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(type.emoji, style: const TextStyle(fontSize: 31)),
+                    Icon(switch (type) {
+                      PlanType.date => Icons.favorite_outline,
+                      PlanType.birthday => Icons.cake_outlined,
+                      PlanType.friendsHangout => Icons.groups_outlined,
+                      PlanType.workCorporate => Icons.work_outline,
+                      PlanType.familyTime => Icons.family_restroom,
+                      PlanType.justVibes => Icons.auto_awesome,
+                    }, size: 31, color: FajiColors.primary),
                     const SizedBox(height: 8),
                     Text(
                       type.label,
@@ -416,7 +441,7 @@ class _PlanForMeStepTwoScreenState
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -441,9 +466,9 @@ class _PlanForMeStepTwoScreenState
                       'How many people\nare coming?',
                       style: TextStyle(
                         color: FajiColors.textPrimary,
-                        fontSize: 30,
+                        fontSize: 28,
                         height: 1.12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -451,8 +476,8 @@ class _PlanForMeStepTwoScreenState
                       'No typing needed.',
                       style: TextStyle(
                         color: FajiColors.textSecondary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 32),
@@ -561,7 +586,7 @@ class _PeopleCounterPanel extends StatelessWidget {
       height: 132,
       padding: const EdgeInsets.symmetric(horizontal: 28),
       decoration: BoxDecoration(
-        color: const Color(0xff2d0d0e),
+        color: FajiColors.secondary,
         borderRadius: BorderRadius.circular(17),
       ),
       child: Row(
@@ -633,7 +658,7 @@ class _CounterButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: primary ? FajiColors.primary : const Color(0xff181919),
+      color: primary ? FajiColors.primary : FajiColors.surface,
       shape: const CircleBorder(),
       child: InkWell(
         onTap: onTap,
@@ -644,7 +669,7 @@ class _CounterButton extends StatelessWidget {
           child: Icon(
             icon,
             size: 29,
-            color: onTap == null ? FajiColors.textSecondary : Colors.white,
+            color: onTap == null || !primary ? FajiColors.textSecondary : Colors.white,
           ),
         ),
       ),
@@ -666,7 +691,7 @@ class _PeopleRangeChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? FajiColors.primary : FajiColors.background,
+      color: selected ? FajiColors.primary : FajiColors.surface,
       borderRadius: BorderRadius.circular(24),
       child: InkWell(
         onTap: onTap,
@@ -674,19 +699,23 @@ class _PeopleRangeChip extends StatelessWidget {
         child: Container(
           height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 18),
-          alignment: Alignment.center,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
               color: selected ? FajiColors.primary : FajiColors.border,
+              width: 1.5,
             ),
           ),
-          child: Text(
-            range.label,
-            style: TextStyle(
-              color: selected ? Colors.white : FajiColors.textPrimary,
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
+          child: Align(
+            widthFactor: 1,
+            alignment: Alignment.center,
+            child: Text(
+              range.label,
+              style: TextStyle(
+                color: selected ? Colors.white : FajiColors.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ),
@@ -785,7 +814,7 @@ class _PlanForMeStepThreeScreenState extends State<PlanForMeStepThreeScreen> {
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -810,9 +839,9 @@ class _PlanForMeStepThreeScreenState extends State<PlanForMeStepThreeScreen> {
                       'Where do you\nwant to go?',
                       style: TextStyle(
                         color: FajiColors.textPrimary,
-                        fontSize: 30,
+                        fontSize: 28,
                         height: 1.12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -820,8 +849,8 @@ class _PlanForMeStepThreeScreenState extends State<PlanForMeStepThreeScreen> {
                       'Choose a place that works for you.',
                       style: TextStyle(
                         color: FajiColors.textSecondary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 26),
@@ -1037,7 +1066,7 @@ class _LocationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? const Color(0xff292020) : FajiColors.surface,
+      color: selected ? FajiColors.secondary : FajiColors.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
@@ -1132,7 +1161,7 @@ class _PlanForMeStepFourScreenState extends State<PlanForMeStepFourScreen> {
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1157,9 +1186,9 @@ class _PlanForMeStepFourScreenState extends State<PlanForMeStepFourScreen> {
                       'What feels\ncomfortable?',
                       style: TextStyle(
                         color: FajiColors.textPrimary,
-                        fontSize: 30,
+                        fontSize: 28,
                         height: 1.12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -1167,8 +1196,8 @@ class _PlanForMeStepFourScreenState extends State<PlanForMeStepFourScreen> {
                       "We'll find options around your range.",
                       style: TextStyle(
                         color: FajiColors.textSecondary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 26),
@@ -1260,14 +1289,14 @@ class _BudgetCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? const Color(0xff292020) : FajiColors.surface,
+      color: selected ? FajiColors.secondary : FajiColors.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          height: 90,
-          padding: const EdgeInsets.symmetric(horizontal: 21),
+          constraints: const BoxConstraints(minHeight: 70),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
@@ -1288,8 +1317,8 @@ class _BudgetCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: FajiColors.textPrimary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -1299,7 +1328,7 @@ class _BudgetCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: FajiColors.textSecondary,
-                        fontSize: 14,
+                        fontSize: 12,
                       ),
                     ),
                   ],
@@ -1427,11 +1456,11 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
   }
 
   String _dateLabel() {
-    if (_selectedDate == null) return '📅 Choose a date';
+    if (_selectedDate == null) return 'Choose a date';
     if (_selectedDateOption == PlanDateOption.custom) {
-      return '📅 ${_formatDate(_selectedDate!)}';
+      return _formatDate(_selectedDate!);
     }
-    return '📅 Choose a date';
+    return 'Choose a date';
   }
 
   @override
@@ -1447,7 +1476,7 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1472,9 +1501,9 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
                       'When are\nyou going?',
                       style: TextStyle(
                         color: FajiColors.textPrimary,
-                        fontSize: 30,
+                        fontSize: 28,
                         height: 1.12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -1482,8 +1511,8 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
                       'Pick a date and time.',
                       style: TextStyle(
                         color: FajiColors.textSecondary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 27),
@@ -1626,7 +1655,7 @@ class _DateOptionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? FajiColors.primary : FajiColors.surface,
+      color: selected ? FajiColors.secondary : FajiColors.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
@@ -1644,9 +1673,9 @@ class _DateOptionCard extends StatelessWidget {
             label,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: selected ? Colors.white : FajiColors.textPrimary,
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
+              color: selected ? FajiColors.primary : FajiColors.textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
@@ -1733,11 +1762,11 @@ class _TimeRangeCard extends StatelessWidget {
       height: 52,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: const Color(0xff2d0d0e),
+        color: FajiColors.secondary,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Text(
-        '${time.icon}  ${time.range}',
+        time.range,
         style: const TextStyle(
           color: FajiColors.primary,
           fontSize: 16,
@@ -1777,6 +1806,7 @@ class PlanForMeStepSixScreen extends StatefulWidget {
 
 class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
   late final Set<PlanVibe> _selectedVibes;
+  bool _submittingPreferences = false;
 
   @override
   void initState() {
@@ -1794,52 +1824,117 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
     });
   }
 
-  void _showPlans() {
-    if (_selectedVibes.isEmpty) return;
+  Future<void> _showPlans() async {
+    if (_selectedVibes.isEmpty || _submittingPreferences) return;
     widget.flowState.selectedVibes = {..._selectedVibes};
     final services = CustomerServicesScope.maybeOf(context);
     final state = widget.flowState;
-    final selectedDate = state.selectedDate;
-    if (services != null && selectedDate != null) {
-      final day = DateTime(
-        selectedDate.year,
-        selectedDate.month,
-        selectedDate.day,
+    if (services == null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => PlanResultsScreen(flowState: state)),
       );
-      final guests = switch (state.peopleRange) {
-        PeopleRange.oneToTwo => 2,
-        PeopleRange.threeToFive => 5,
-        PeopleRange.sixToTen => 10,
-        PeopleRange.elevenToTwenty => 20,
-        PeopleRange.twentyPlus => 50,
-        null => state.exactPeopleCount ?? 6,
+      return;
+    }
+    final owner = services.subject;
+    final selectedDate = state.selectedDate;
+    final time = state.selectedTimeOfDay;
+    if (owner == null || selectedDate == null || time == null) return;
+    final window = planTimeWindow(selectedDate, time, DateTime.now());
+    if (window == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('The selected time has passed. Go back and choose another time.'),
+      ));
+      return;
+    }
+    setState(() => _submittingPreferences = true);
+    try {
+      final range = switch (state.peopleRange) {
+        PeopleRange.oneToTwo => (1, 2),
+        PeopleRange.threeToFive => (3, 5),
+        PeopleRange.sixToTen => (6, 10),
+        PeopleRange.elevenToTwenty => (11, 20),
+        PeopleRange.twentyPlus => (20, 50),
+        null => null,
       };
-      final maxMajor = state.selectedBudget?.max ?? 200000;
+      int? guests = state.exactPeopleCount;
+      int? budget = state.selectedBudget?.max;
+      if (range != null || guests == null || budget == null) {
+        final guestController = TextEditingController(
+          text: range != null ? '${range.$2}' : guests?.toString() ?? '',
+        );
+        final budgetController = TextEditingController(
+          text: budget?.toString() ?? '',
+        );
+        final form = GlobalKey<FormState>();
+        final accepted = await showDialog<bool>(context: context, builder: (dialogContext) =>
+          AlertDialog(
+            title: const Text('Confirm planning details'),
+            content: Form(
+              key: form,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('Live recommendations need an exact party size and maximum budget.'),
+                const SizedBox(height: 12),
+                if (range != null || guests == null)
+                  TextFormField(controller: guestController, keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Exact number of guests'),
+                    validator: (value) {
+                      final count = int.tryParse(value ?? '');
+                      if (count == null || count < (range?.$1 ?? 1) || count > (range?.$2 ?? 50)) {
+                        return 'Choose a guest count within your selected range.';
+                      }
+                      return null;
+                    }),
+                if (budget == null)
+                  TextFormField(controller: budgetController, keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Maximum budget (NGN)'),
+                    validator: (value) {
+                      final amount = int.tryParse(value ?? '');
+                      return amount == null || amount < (state.selectedBudget?.min ?? 1)
+                        ? 'Enter a valid maximum budget.' : null;
+                    }),
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+              FilledButton(onPressed: () {
+                if (form.currentState?.validate() ?? false) Navigator.pop(dialogContext, true);
+              }, child: const Text('Continue')),
+            ],
+          ));
+        if (accepted == true) {
+          guests = int.tryParse(guestController.text.trim());
+          budget = int.tryParse(budgetController.text.trim());
+        }
+        guestController.dispose();
+        budgetController.dispose();
+        if (accepted != true || !mounted || services.subject != owner) return;
+      }
+      if (guests == null || budget == null || !mounted || services.subject != owner) return;
       final preferences = PlanningPreferences(
         occasion: state.planType?.label ?? 'Plan',
-        budgetMinor: BigInt.from(maxMajor) * BigInt.from(100),
+        budgetMinor: BigInt.from(budget) * BigInt.from(100),
         currency: 'NGN',
         guests: guests,
-        startsAfter: day.isAfter(DateTime.now())
-            ? day
-            : DateTime.now().add(const Duration(hours: 1)),
-        startsBefore: day.isAfter(DateTime.now())
-            ? day.add(const Duration(days: 1))
-            : DateTime.now().add(const Duration(days: 1, hours: 1)),
+        startsAfter: window.from,
+        startsBefore: window.to,
         location: state.selectedLocation,
         categories: const [],
         activityPreferences: state.selectedVibes.map((v) => v.label).toList(),
       );
-      Navigator.of(context).push(
+      preferences.validate();
+      await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) =>
-              CustomerPlanRecommendationsScreen(preferences: preferences),
+          builder: (_) => CustomerPlanRecommendationsScreen(preferences: preferences),
         ),
       );
-    } else {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => PlanResultsScreen(flowState: state)),
-      );
+    } on ArgumentError {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Review the planning preferences and try again.'),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _submittingPreferences = false);
     }
   }
 
@@ -1852,7 +1947,7 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(26, 22, 26, 28),
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1877,9 +1972,9 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
                       "What's the vibe?",
                       style: TextStyle(
                         color: FajiColors.textPrimary,
-                        fontSize: 30,
+                        fontSize: 28,
                         height: 1.12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -1887,8 +1982,8 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
                       "Pick what you're feeling. Choose as many as you like.",
                       style: TextStyle(
                         color: FajiColors.textSecondary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 27),
@@ -1927,7 +2022,7 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
                     width: double.infinity,
                     height: 56,
                     child: FilledButton(
-                      onPressed: _selectedVibes.isEmpty ? null : _showPlans,
+                      onPressed: _selectedVibes.isEmpty || _submittingPreferences ? null : _showPlans,
                       style: FilledButton.styleFrom(
                         backgroundColor: FajiColors.primary,
                         disabledBackgroundColor: const Color(0xffffaaa9),
@@ -1984,7 +2079,7 @@ class _VibeCard extends StatelessWidget {
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOut,
       decoration: BoxDecoration(
-        color: selected ? const Color(0xff292020) : FajiColors.surface,
+        color: selected ? FajiColors.secondary : FajiColors.surface,
         borderRadius: BorderRadius.circular(17),
         border: Border.all(
           color: selected ? FajiColors.primary : FajiColors.border,
@@ -2003,7 +2098,15 @@ class _VibeCard extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(vibe.emoji, style: const TextStyle(fontSize: 33)),
+                    Icon(switch (vibe) {
+                      PlanVibe.chill => Icons.spa_outlined,
+                      PlanVibe.romantic => Icons.favorite_outline,
+                      PlanVibe.fun => Icons.celebration_outlined,
+                      PlanVibe.lively => Icons.bolt,
+                      PlanVibe.classy => Icons.wine_bar_outlined,
+                      PlanVibe.adventurous => Icons.terrain,
+                      PlanVibe.casual => Icons.directions_walk,
+                    }, size: 33, color: FajiColors.primary),
                     const SizedBox(height: 8),
                     Text(
                       vibe.label,

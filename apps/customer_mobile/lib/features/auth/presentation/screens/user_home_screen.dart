@@ -5,11 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:faji_flutter_api_client/faji_flutter_api_client.dart';
 
 import '../../../../core/theme/faji_colors.dart';
-import '../../../../core/theme/faji_tokens.dart';
 import '../../../../core/theme/faji_typography.dart';
 import '../auth_scope.dart';
 import '../../application/auth_controller.dart';
 import '../customer_auth_navigation.dart';
+import '../../../customer_activity_screens.dart';
+import '../../../customer_app_services.dart';
+import '../../../offers/application/customer_promotions_controller.dart';
 import '../../../home/data/models/discovery_presentations.dart';
 import '../../../home/data/models/home_discovery_query.dart';
 import '../../../home/data/models/home_promo.dart';
@@ -24,6 +26,7 @@ import '../../../home/presentation/widgets/home_search_bar.dart';
 import '../../../home/presentation/widgets/venue_card.dart';
 import '../../../home/presentation/widgets/promo_banner_carousel.dart';
 import '../../../home/presentation/widgets/whats_on_section.dart';
+import '../../../home/presentation/widgets/live_whats_on_section.dart';
 import '../../../home/presentation/screens/temporary_home_destinations.dart';
 import '../../../home/presentation/screens/plan_for_me_step_one_screen.dart';
 import '../../../home/presentation/screens/customer_prototype_screens.dart';
@@ -36,10 +39,12 @@ class UserHomeScreen extends StatefulWidget {
     super.key,
     this.repository,
     this.profileRepository,
+    this.promotionsController,
     this.demoConfiguration = DiscoveryDemoConfiguration.development,
   });
   final CustomerDiscoveryRepository? repository;
   final CustomerProfileRepository? profileRepository;
+  final CustomerPromotionsController? promotionsController;
   final DiscoveryDemoConfiguration demoConfiguration;
 
   @override
@@ -469,8 +474,68 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     );
   }
 
+  Widget _homePromotions(CustomerPromotionsController? controller) {
+    if (controller == null) {
+      if (!_defaultFeedResolved) return const _PromoLoadingState();
+      return _demoHomeContentEligible
+          ? PromoBannerCarousel(
+              items: DiscoveryDemoPlaceholders.promotions,
+              onCtaPressed: _openDemoPromotion,
+            )
+          : const _UnavailableHomeBanner();
+    }
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        if (controller.subject == null) return const _UnavailableHomeBanner();
+        final offers = controller.promotions
+            .where((offer) => !offer.isExpired)
+            .take(4)
+            .toList(growable: false);
+        if (offers.isEmpty) {
+          if (controller.loading) return const _PromoLoadingState();
+          if (controller.error != null) {
+            return Column(
+              key: const ValueKey('home-promotions-error'),
+              children: [
+                Text(controller.error!, textAlign: TextAlign.center),
+                TextButton(
+                  onPressed: () => controller.load(),
+                  child: const Text('Retry offers'),
+                ),
+              ],
+            );
+          }
+          return const _UnavailableHomeBanner();
+        }
+        // The promotion contract has no image or redemption action. Use a
+        // neutral fallback and link to the real read-only Offers screen.
+        return PromoBannerCarousel(
+          key: ValueKey((controller.subject, offers.map((o) => o.id).join(','))),
+          items: [
+            for (final offer in offers)
+              HomePromo(
+                id: offer.id,
+                imagePath: '',
+                eyebrow: 'Current offer',
+                title: offer.title,
+                ctaText: 'View offers',
+              ),
+          ],
+          onCtaPressed: (_) => _navigateCustomer(
+            context,
+            CustomerDestination.offers,
+            CustomerPromotionsScreen(controller: controller),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final promotions = widget.promotionsController ??
+        CustomerServicesScope.maybeOf(context)?.promotions;
     return AnimatedBuilder(
       animation: WishlistRepository.instance,
       builder: (context, _) {
@@ -524,15 +589,7 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                         SliverPadding(
                           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                           sliver: SliverToBoxAdapter(
-                            child: !_defaultFeedResolved
-                                ? const _PromoLoadingState()
-                                : _demoHomeContentEligible
-                                ? PromoBannerCarousel(
-                                    items: DiscoveryDemoPlaceholders.promotions,
-                                    autoplay: true,
-                                    onCtaPressed: _openDemoPromotion,
-                                  )
-                                : const _UnavailableHomeBanner(),
+                            child: _homePromotions(promotions),
                           ),
                         ),
                         SliverPadding(
@@ -549,7 +606,7 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                                     onCtaPressed: _openWhatsOnItem,
                                     onSeeAll: _openDemoEvents,
                                   )
-                                : const _UnavailableFeaturedSection(),
+                                : LiveWhatsOnSection(repository: _repository),
                           ),
                         ),
                         SliverPadding(
@@ -946,45 +1003,6 @@ class _WhatsOnLoadingState extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
             ),
           ),
-        ),
-      ),
-    ],
-  );
-}
-
-class _UnavailableFeaturedSection extends StatelessWidget {
-  const _UnavailableFeaturedSection();
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        "What's On",
-        style: Theme.of(context).textTheme.titleLarge
-            ?.copyWith(fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 10),
-      Container(
-        key: const ValueKey('home-whats-on-unavailable'),
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: FajiColors.surface,
-          borderRadius: BorderRadius.circular(FajiRadii.card),
-          border: Border.all(color: FajiColors.border),
-        ),
-        child: const Row(
-          children: [
-            Icon(Icons.event_busy_outlined, color: FajiColors.textSecondary),
-            SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                'Featured events and offers are not available yet.',
-                style: TextStyle(color: FajiColors.textSecondary, fontSize: 13),
-              ),
-            ),
-          ],
         ),
       ),
     ],

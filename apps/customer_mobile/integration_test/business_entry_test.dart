@@ -11,7 +11,7 @@ void main() {
     await app.main();
     await tester.pumpAndSettle();
     expect(find.text('Login as a user'), findsOneWidget);
-    await tester.tap(find.text('Faji Business'));
+    await tester.tap(find.text('fajify Business'));
     await tester.pumpAndSettle();
     expect(find.text('Grow your business with fajify'), findsOneWidget);
     await tester.tap(find.text('Register Your Business'));
@@ -21,7 +21,7 @@ void main() {
     await tester.ensureVisible(find.text('Sign In'));
     await tester.tap(find.text('Sign In'));
     await tester.pumpAndSettle();
-    expect(find.text('Welcome to Faji Business'), findsOneWidget);
+    expect(find.text('Welcome to Fajify Business'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('enter-demo')));
     await tester.pumpAndSettle();
     expect(find.text('Dashboard'), findsOneWidget);
@@ -36,12 +36,12 @@ void main() {
     await tester.ensureVisible(find.text('Log Out'));
     await tester.tap(find.text('Log Out'));
     await tester.pumpAndSettle();
-    expect(find.text('Welcome to Faji Business'), findsOneWidget);
+    expect(find.text('Welcome to Fajify Business'), findsOneWidget);
     expect(find.text('FAJI BUSINESS SUITE'), findsNothing);
     await tester.tap(find.text('Back to role selection'));
     await tester.pumpAndSettle();
     expect(find.text('Login as a user'), findsOneWidget);
-    await tester.tap(find.text('Faji Business'));
+    await tester.tap(find.text('fajify Business'));
     await tester.pumpAndSettle();
     expect(find.text('Dashboard'), findsNothing);
     await tester.tap(find.text('Sign In'));

@@ -88,9 +88,61 @@ abstract final class CustomerDestination {
       ? arguments is CustomerOfferingDestination && arguments.isValid
       : route == selectionHandoff
       ? arguments is CustomerSelectionHandoff && arguments.isValid
+      : route == orderTracking
+      ? arguments == null ||
+          (arguments is CustomerOrderTrackingDestination && arguments.isValid)
       : route == checkout
-      ? arguments is int && arguments >= 0
+      ? (arguments is CustomerLiveCheckoutDestination && arguments.isValid) ||
+          CustomerCheckoutPreviewArguments.tryParse(arguments) != null
       : allowed.contains(route) && arguments == null;
+}
+
+/// A real order identifier, never a demo price or simulated tracking state.
+@immutable
+class CustomerOrderTrackingDestination {
+  const CustomerOrderTrackingDestination({required this.orderId});
+  final String orderId;
+  bool get isValid => CustomerVenueDestination._isUuid(orderId);
+}
+
+/// Checkout reads live branch cart quotes; no client-supplied total.
+@immutable
+class CustomerLiveCheckoutDestination {
+  const CustomerLiveCheckoutDestination({required this.branchId});
+  final String branchId;
+  bool get isValid => CustomerVenueDestination._isUuid(branchId);
+}
+
+/// Local preview parameters only. These prices and selections must never
+/// be used to authorize or confirm a live backend payment.
+@immutable
+class CustomerCheckoutPreviewArguments {
+  const CustomerCheckoutPreviewArguments({
+    required this.totalNaira,
+    this.bookingDate,
+    this.bookingTime,
+    this.guests,
+  });
+
+  final int totalNaira;
+  final DateTime? bookingDate;
+  final String? bookingTime;
+  final int? guests;
+
+  bool get isValid =>
+      totalNaira >= 0 &&
+      (bookingTime == null ||
+          (bookingTime!.trim().isNotEmpty && bookingTime!.length <= 32)) &&
+      (guests == null || (guests! >= 1 && guests! <= 20));
+
+  static CustomerCheckoutPreviewArguments? tryParse(Object? value) {
+    final parsed = switch (value) {
+      CustomerCheckoutPreviewArguments args => args,
+      int amount => CustomerCheckoutPreviewArguments(totalNaira: amount),
+      _ => null,
+    };
+    return parsed != null && parsed.isValid ? parsed : null;
+  }
 }
 
 /// A fixed internal destination carrying validated discovery identifiers.
@@ -212,6 +264,7 @@ class CustomerSelectionHandoff {
     this.eventStartsAtRaw,
     this.eventEndsAtRaw,
     this.slotId,
+    this.remainingCapacity,
     this.startsAtRaw,
     this.endsAtRaw,
     this.priceMinor,
@@ -230,6 +283,7 @@ class CustomerSelectionHandoff {
   final String? eventStartsAtRaw;
   final String? eventEndsAtRaw;
   final String? slotId;
+  final int? remainingCapacity;
   final String? startsAtRaw;
   final String? endsAtRaw;
   final String? priceMinor;
@@ -262,6 +316,13 @@ class CustomerSelectionHandoff {
               (eventId == null || CustomerVenueDestination._isUuid(eventId!)) &&
               (slotId == null || CustomerVenueDestination._isUuid(slotId!));
     if (!identifiersValid || venueName.trim().isEmpty) return false;
+    if (remainingCapacity != null &&
+        (remainingCapacity! < 1 ||
+            (slotId == null &&
+                !(action == CustomerSelectionAction.eventTicket &&
+                    offeringId != null && eventId == offeringId)))) {
+      return false;
+    }
     final hasInterval = startsAtRaw != null || endsAtRaw != null;
     if (hasInterval &&
         (slotId == null || startsAtRaw == null || endsAtRaw == null)) {
