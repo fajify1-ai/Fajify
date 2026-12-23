@@ -6,6 +6,9 @@ import 'package:faji_app/core/theme/faji_theme.dart';
 import 'package:faji_app/features/bookings/data/models/customer_reservation.dart';
 import 'package:faji_app/features/bookings/presentation/screens/customer_reservation_confirmation_screen.dart';
 import 'package:faji_app/features/cart/application/cart_controller.dart';
+import 'package:faji_app/features/tickets/data/customer_tickets_repository.dart';
+import 'package:faji_app/features/tickets/presentation/customer_live_tickets_screen.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:faji_app/features/cart/data/cart_models.dart';
 import 'package:faji_app/features/cart/data/cart_repository.dart';
 import 'package:faji_app/features/orders/application/orders_controller.dart';
@@ -421,6 +424,34 @@ void main() {
     await saveScreen(tester, key, '21-customer-plan-recommendation-widget-fixture');
   }, skip: !captureEnabled);
 
+  testWidgets('capture server-format ticket list and QA-only QR code', (tester) async {
+    phoneViewport(tester);
+    final owner = ValueNotifier<String?>('qa-customer');
+    addTearDown(owner.dispose);
+    final repository = CustomerTicketsRepository(
+      request: _QaTicketApi().request, accountIdentity: () async => owner.value,
+    );
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false, theme: FajiTheme.light,
+        home: CustomerLiveTicketsScreen(
+          repository: repository, subject: 'qa-customer',
+          currentSubject: () => owner.value, accountChanges: owner,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Ticket 11111111'), findsOneWidget);
+    await saveScreen(tester, key, '22-customer-tickets-widget-fixture');
+    await tester.tap(find.text('Ticket 11111111'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QrImageView), findsOneWidget);
+    expect(tester.widget<ServerIssuedQr>(find.byType(ServerIssuedQr)).credential, 'QA_ONLY_NOT_REDEEMABLE');
+    await saveScreen(tester, key, '23-customer-ticket-qa-only-qr-widget-fixture');
+  }, skip: !captureEnabled);
+
 }
 
 class _EmptyDiscovery extends CustomerDiscoveryRepository {
@@ -639,4 +670,33 @@ class _QaPackageRepository implements PackageDiscoveryRepository {
     baseMinor: BigInt.from(1000000), totalMinor: BigInt.from(1000000), addOns: const [],
     capacityHeld: false, checkoutEnabled: false,
   );
+}
+
+class _QaTicketApi implements AuthenticatedCustomerTransport {
+  @override
+  Future<T> request<T>(String method, List<String> pathSegments, {
+    Map<String, String> queryParameters = const {},
+    Map<String, dynamic>? body,
+    String? requestKey,
+    required CustomerJsonDecoder<T> decode,
+  }) async {
+    if (method != 'GET' || pathSegments.join('/') != 'customer/tickets') {
+      throw StateError('Ticket screenshot does not submit transactions.');
+    }
+    return decode({
+      'nextOffset': null,
+      'items': [
+        {
+          'id': '11111111-1111-4111-8111-111111111111',
+          'holdId': '22222222-2222-4222-8222-222222222222',
+          'eventId': '33333333-3333-4333-8333-333333333333',
+          'status': 'issued',
+          'startsAt': '2099-01-01T18:00:00Z',
+          'endsAt': '2099-01-01T20:00:00Z',
+          'redeemedAt': null,
+          'qrToken': 'QA_ONLY_NOT_REDEEMABLE',
+        },
+      ],
+    });
+  }
 }

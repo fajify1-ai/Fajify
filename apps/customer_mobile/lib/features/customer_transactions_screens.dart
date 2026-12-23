@@ -8,6 +8,7 @@ import 'payments/data/payment_models.dart';
 import 'plans/application/planning_preferences.dart';
 import 'plans/data/repositories/planning_repository.dart';
 import 'plans/presentation/screens/customer_recommendation_card.dart';
+import 'tickets/presentation/customer_live_tickets_screen.dart';
 
 class CustomerOrdersScreen extends StatefulWidget {
   const CustomerOrdersScreen({super.key});
@@ -597,64 +598,21 @@ class _CustomerPlanRecommendationsScreenState
 }
 
 class _CustomerTicketsScreenState extends State<CustomerTicketsScreen> {
-  Future<void>? _loading;
-  List<dynamic> _tickets = const [];
-  String? _error;
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _loading ??= _load();
-  }
-
-  Future<void> _load() async {
-    final repo = CustomerServicesScope.maybeOf(context)?.tickets;
-    if (repo == null) return;
-    try {
-      final page = await repo.list();
-      if (mounted) {
-        setState(() {
-          _tickets = page.items;
-          _error = null;
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+  Widget build(BuildContext context) {
+    final services = CustomerServicesScope.maybeOf(context);
+    final subject = services?.subject;
+    if (services == null || subject == null) {
+      return const Scaffold(body: Center(child: Text('Sign in to view server-issued tickets.')));
     }
+    return CustomerLiveTicketsScreen(
+      key: ValueKey(subject),
+      repository: services.tickets,
+      subject: subject,
+      currentSubject: () => services.subject,
+      accountChanges: services.orders,
+    );
   }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('My Tickets')),
-    body: _error != null
-        ? Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(_error!),
-                TextButton(
-                  onPressed: () => setState(() => _loading = _load()),
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
-          )
-        : _tickets.isEmpty
-        ? const Center(child: Text('No server-issued tickets yet.'))
-        : ListView(
-            children: [
-              for (final ticket in _tickets)
-                ListTile(
-                  title: Text('Ticket ${ticket.id}'),
-                  subtitle: Text(
-                    '${ticket.status} · ${ticket.startsAt.toLocal()}',
-                  ),
-                  trailing: ticket.backendIssuedCredential == null
-                      ? null
-                      : const Icon(Icons.qr_code_2),
-                ),
-            ],
-          ),
-  );
 }
 
 String _major(String minor) {
