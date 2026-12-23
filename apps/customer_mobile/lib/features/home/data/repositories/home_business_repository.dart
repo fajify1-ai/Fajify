@@ -104,7 +104,10 @@ class HomeBusinessRepository extends CustomerDiscoveryRepository {
     final page = await _getPage(
       ['discovery', 'venues'],
       parameters,
-      decodeVenueSummary,
+      (json) => decodeVenueSummary(
+        json,
+        resolveVenueCover: _resolveVenueCover,
+      ),
       requestedOffset: offset,
     );
     return _deduplicatePage(page, (venue) => venue.id);
@@ -121,9 +124,15 @@ class HomeBusinessRepository extends CustomerDiscoveryRepository {
     _ensureLiveIdentifier(id);
     return _decode(
       () async =>
-          decodeVenueDetail(await _api.getJson(['discovery', 'venues', id])),
+          decodeVenueDetail(
+            await _api.getJson(['discovery', 'venues', id]),
+            resolveVenueCover: _resolveVenueCover,
+          ),
     );
   }
+
+  Uri _resolveVenueCover(String venueId) =>
+      _api.uri(['discovery', 'venues', venueId, 'cover']);
 
   @override
   Future<DiscoveryPage<VenueReview>> loadVenueReviews(

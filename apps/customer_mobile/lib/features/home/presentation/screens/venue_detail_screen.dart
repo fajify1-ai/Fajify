@@ -1050,8 +1050,11 @@ class _VenueGalleryState extends State<_VenueGallery>
   int _index = 0;
   bool _active = true;
 
-  List<DiscoveryMedia> get _media =>
-      [...widget.venue.media]..sort((a, b) => a.position.compareTo(b.position));
+  List<DiscoveryMedia> get _media => [
+    ...widget.venue.media,
+    if (widget.venue.media.isEmpty && widget.venue.cover != null)
+      widget.venue.cover!,
+  ]..sort((a, b) => a.position.compareTo(b.position));
 
   bool _autoplayAllowed() {
     final query = MediaQuery.maybeOf(context);

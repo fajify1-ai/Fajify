@@ -38,6 +38,55 @@ void main() {
     expect(page.nextOffset, 20);
   });
 
+  test('published venue covers resolve without extra discovery requests', () async {
+    const id = '11111111-1111-4111-8111-111111111111';
+    const path = '/api/v1/discovery/venues/$id/cover';
+    var requests = 0;
+    final repository = _repository((request) async {
+      requests++;
+      return _json({
+        'items': [
+          {..._venueJson(id: id), 'cover': {'url': path, 'alt': 'Dining room'}},
+          {
+            ..._venueJson(id: 'venue-b'),
+            'cover': {'url': 'https://cdn.fajify.com/photo.jpg', 'alt': ''},
+          },
+          {..._venueJson(id: 'venue-c'), 'cover': null},
+          _venueJson(id: 'venue-d'),
+        ],
+        'nextOffset': null,
+      });
+    });
+    final page = await repository.loadHomeVenuePage();
+    expect(requests, 1);
+    expect(page.items[0].cover?.url, 'https://api.fajify.com$path');
+    expect(page.items[0].cover?.alt, 'Dining room');
+    expect(page.items[1].cover?.url, 'https://cdn.fajify.com/photo.jpg');
+    expect(page.items[2].cover, isNull);
+    expect(page.items[3].cover, isNull);
+  });
+
+  test('unsafe or malformed optional covers do not hide valid venues', () async {
+    final covers = <Object?>[
+      {'url': '//untrusted.example.test/photo.jpg', 'alt': ''},
+      {'url': '/api/v1/discovery/venues/other/cover', 'alt': ''},
+      {'url': 'http://cdn.fajify.com/photo.jpg', 'alt': ''},
+      {'url': 'https://user:password@cdn.fajify.com/photo.jpg', 'alt': ''},
+      {'url': 'https://cdn.fajify.com/photo.jpg', 'alt': 5},
+      'unexpected cover',
+    ];
+    final repository = _repository((_) async => _json({
+      'items': [
+        for (var i = 0; i < covers.length; i++)
+          {..._venueJson(id: 'venue-$i'), 'cover': covers[i]},
+      ],
+      'nextOffset': null,
+    }));
+    final page = await repository.loadHomeVenuePage();
+    expect(page.items, hasLength(covers.length));
+    expect(page.items.every((venue) => venue.cover == null), isTrue);
+  });
+
   test(
     'venue detail, media, weekly hours and reviews decode separately',
     () async {
@@ -66,6 +115,10 @@ void main() {
                 'position': 0,
               },
             ],
+            'cover': {
+              'url': '/api/v1/discovery/venues/venue-a/cover',
+              'alt': 'Published cover',
+            },
             'hours': [
               {'weekday': 1, 'opensMinute': 540, 'closesMinute': 1320},
             ],
@@ -76,6 +129,7 @@ void main() {
       final detail = await repository.loadVenue('venue-a');
       expect(detail.id, 'venue-a');
       expect(detail.media.single.alt, 'Dining room');
+      expect(detail.cover?.url, 'https://api.fajify.com/api/v1/discovery/venues/venue-a/cover');
       expect(detail.hours.single.closesMinute, 1320);
       final reviews = await repository.loadVenueReviews('venue-a');
       expect(reviews.items.single.createdAt, '2026-01-02T11:00:00+01:00');

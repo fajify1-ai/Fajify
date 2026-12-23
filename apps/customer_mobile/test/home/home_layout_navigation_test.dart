@@ -11,6 +11,7 @@ import 'package:faji_app/features/home/data/models/home_discovery_query.dart';
 import 'package:faji_app/features/home/data/development_discovery_placeholders.dart';
 import 'package:faji_app/features/home/data/repositories/customer_profile_repository.dart';
 import 'package:faji_app/features/home/data/repositories/home_business_repository.dart';
+import 'package:faji_app/features/home/presentation/widgets/discovery_media_image.dart';
 import 'package:faji_app/features/home/presentation/widgets/floating_home_nav.dart';
 import 'package:faji_app/features/home/presentation/widgets/home_header.dart';
 import 'package:faji_app/features/home/presentation/widgets/promo_banner_carousel.dart';
@@ -206,6 +207,8 @@ void main() {
       expect(find.byType(PromoBannerCarousel), findsNothing);
       expect(find.byType(WhatsOnSection), findsNothing);
       expect(find.text('Real venue from API'), findsOneWidget);
+      final image = tester.widget<DiscoveryMediaImage>(find.byType(DiscoveryMediaImage));
+      expect(image.media?.url, 'https://api.example.test/api/v1/discovery/venues/live-venue-id/cover');
       expect(find.textContaining('not live merchant inventory'), findsNothing);
       expect(tester.takeException(), isNull);
     },
@@ -468,6 +471,12 @@ class _SuccessfulVenueDiscoveryRepository extends CustomerDiscoveryRepository {
         distanceKm: null,
         rating: '4.2',
         reviewCount: 2,
+        cover: DiscoveryMedia(
+          id: 'venue-cover-live-venue-id',
+          url: 'https://api.example.test/api/v1/discovery/venues/live-venue-id/cover',
+          alt: 'Published venue cover',
+          position: 0,
+        ),
       ),
     ],
     nextOffset: null,
