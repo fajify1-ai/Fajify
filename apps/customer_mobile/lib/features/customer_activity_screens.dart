@@ -187,8 +187,17 @@ class _CustomerNotificationsScreenState
         ),
       ),
       title: Text(item.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-      subtitle: Text(
-        '${item.resourceType.name} · ${item.status} · ${item.createdAt.toLocal()}',
+      subtitle: Builder(
+        builder: (context) {
+          final local = item.createdAt.toLocal();
+          final localization = MaterialLocalizations.of(context);
+          final date = localization.formatShortDate(local);
+          final time = localization.formatTimeOfDay(TimeOfDay.fromDateTime(local));
+          return Text(
+            '${item.resourceType.name} · ${item.status.replaceAll('_', ' ')}\n$date · $time',
+            style: const TextStyle(fontSize: 12, color: FajiColors.textSecondary),
+          );
+        },
       ),
       onTap: () => Navigator.of(context).pushNamed(
         item.resourceType == CustomerNotificationResourceType.reservation

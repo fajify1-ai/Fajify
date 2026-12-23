@@ -63,6 +63,9 @@ void main() {
       ..addFont(rootBundle.load('assets/fonts/MontserratAlternates-Bold.ttf'));
     await body.load();
     await heading.load();
+    final icons = FontLoader('MaterialIcons')
+      ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+    await icons.load();
   });
 
   testWidgets('capture Customer sign-in widget evidence', (tester) async {
@@ -84,9 +87,22 @@ void main() {
     phoneViewport(tester);
     SharedPreferences.setMockInitialValues({});
     final key = GlobalKey();
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox.shrink())));
+    final preloadContext = tester.element(find.byType(Scaffold));
+    final imagePaths = <String>{
+      ...DiscoveryDemoPlaceholders.promotions.map((promo) => promo.imagePath),
+      ...DiscoveryDemoPlaceholders.whatsOn.map((event) => event.image),
+      DiscoveryDemoPlaceholders.venues.first.presentation.imageAsset,
+    };
+    await tester.runAsync(() async {
+      for (final path in imagePaths.where((path) => path.startsWith('assets/'))) {
+        await precacheImage(AssetImage(path), preloadContext);
+      }
+    });
     await tester.pumpWidget(RepaintBoundary(
       key: key,
       child: MaterialApp(
+        debugShowCheckedModeBanner: false,
         theme: FajiTheme.light,
         home: UserHomeScreen(
           repository: _EmptyDiscovery(),
@@ -112,6 +128,7 @@ void main() {
     await controller.refreshUnread();
     final key = GlobalKey();
     await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      debugShowCheckedModeBanner: false,
       theme: FajiTheme.light,
       home: CustomerNotificationsScreen(controller: controller),
     )));

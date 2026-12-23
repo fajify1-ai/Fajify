@@ -37,7 +37,16 @@ Future<void> openBusiness(WidgetTester tester) async {
   expect(find.text('Register Your Business'), findsOneWidget);
   await tester.tap(find.text('Sign In'));
   await tester.pumpAndSettle();
-  expect(find.text('Welcome to Faji Business'), findsOneWidget);
+  expect(find.text('Welcome to Fajify Business'), findsOneWidget);
+  expect(
+    find.byWidgetPredicate((widget) =>
+      widget is Image &&
+      widget.image is AssetImage &&
+      (widget.image as AssetImage).assetName == 'scripts/business_launcher_source.webp' &&
+      (widget.image as AssetImage).package == 'faji_business'),
+    findsOneWidget,
+  );
+  expect(tester.takeException(), isNull);
 }
 
 void main() {
@@ -113,7 +122,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Login as a user'), findsOneWidget);
-    expect(find.text('Welcome to Faji Business'), findsNothing);
+    expect(find.text('Welcome to Fajify Business'), findsNothing);
   });
 
   testWidgets('Business choice closes without opening a merchant session', (
@@ -149,7 +158,7 @@ void main() {
     await tester.ensureVisible(find.text('Back to Sign In'));
     await tester.tap(find.text('Back to Sign In'));
     await tester.pumpAndSettle();
-    expect(find.text('Welcome to Faji Business'), findsOneWidget);
+    expect(find.text('Welcome to Fajify Business'), findsOneWidget);
   });
 
   testWidgets('Business choices fit a compact screen with enlarged text', (
