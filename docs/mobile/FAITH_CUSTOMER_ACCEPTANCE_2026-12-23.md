@@ -55,3 +55,8 @@ Home What's On now reads published event catalogue offerings via `GET /api/v1/di
 
 ### Event candidate test results
 Run 51344901742 failed on two fixture assertions in all configurations: a stubbed event detail route lacked the AppBar back button required by tester.pageBack; the venue pagination mock expected two requests while the new live event feed correctly added one published event GET. Update only these fixture expectations to preserve typed navigation and exact venue paging plus assert the new event request independently. Shared and Business checks passed. Added the separate all-screen checklist at [FAJIFY_FIGMA_SCREEN_CHECKLIST.md](FAJIFY_FIGMA_SCREEN_CHECKLIST.md).
+
+
+## Live cart candidate
+
+Configured sessions now route Customer cart, global cart and delivery cart to the same revisioned account-scoped server cart instead of demo-only global/delivery transitions. UI groups real quoted lines by branch, displays server totals, supports quantity and explicit item removal, and confirms atomic branch removal (preserves other branch IDs and unknown quotes). Order controls retain existing server checks and are separately keyed by account and branch. No invented promo/service/delivery charges, no provider activation. New widget checks exercise quantity changes, cancel and confirmed branch removal on fake server transport; 06 real widget PNG capture added to CI. Delivery-specific fulfillment and paid checkout remain unverified. Pending CI.

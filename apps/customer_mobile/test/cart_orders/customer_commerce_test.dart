@@ -8,6 +8,8 @@ import 'package:faji_app/features/orders/application/orders_controller.dart';
 import 'package:faji_app/features/orders/data/order_models.dart';
 import 'package:faji_app/features/orders/data/orders_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
+import 'package:faji_app/features/customer_activity_screens.dart';
 
 const branch = '2f1a9e8c-62c3-4dd2-9874-0fdc50123456';
 const business = '3f1a9e8c-62c3-4dd2-9874-0fdc50123456';
@@ -136,6 +138,68 @@ class FakeOrdersRepository implements CustomerOrdersRepository {
 }
 
 void main() {
+  testWidgets('live cart groups branches and changes server-backed quantities', (
+    tester,
+  ) async {
+    const otherBranch = '6f1a9e8c-62c3-4dd2-9874-0fdc50123456';
+    const otherProduct = '7f1a9e8c-62c3-4dd2-9874-0fdc50123456';
+    final fake = FakeCartRepository()
+      ..current = CustomerCart.fromJson(cartJson(
+        revision: 2,
+        items: [
+          {'catalogueId': product, 'quantity': 2},
+          {'catalogueId': otherProduct, 'quantity': 1},
+        ],
+        quotes: [
+          quote(product),
+          {
+            ...quote(otherProduct, price: '400'),
+            'name': 'Coffee',
+            'branch_id': otherBranch,
+            'branch_name': 'West',
+          },
+        ],
+      ));
+    final controller = CartController(fake);
+    addTearDown(controller.dispose);
+    await controller.load('account-a');
+    await tester.pumpWidget(MaterialApp(
+      home: CustomerCartScreen(controller: controller),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Central'), findsOneWidget);
+    expect(find.text('West'), findsOneWidget);
+    expect(find.text('3 items from 2 places'), findsOneWidget);
+    final line = find.byKey(const ValueKey('cart-line-$product'));
+    await tester.tap(find.descendant(of: line, matching: find.byTooltip('Add one')));
+    await tester.pumpAndSettle();
+    expect(controller.cart!.items.first.quantity, 3);
+    expect(controller.cart!.revision, 3);
+    expect(fake.saves, 1);
+    final firstBranch = find.byKey(const ValueKey('cart-branch-$branch'));
+    await tester.tap(find.descendant(
+      of: firstBranch,
+      matching: find.byTooltip('Remove venue items'),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(fake.saves, 1);
+    await tester.tap(find.descendant(
+      of: firstBranch,
+      matching: find.byTooltip('Remove venue items'),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(fake.saves, 2);
+    expect(controller.cart!.items.single.catalogueId, otherProduct);
+    expect(controller.cart!.revision, 4);
+    expect(find.text('Central'), findsNothing);
+    expect(find.text('West'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test(
     'cart retrieval parses server quote, subtotal and disabled checkout',
     () async {

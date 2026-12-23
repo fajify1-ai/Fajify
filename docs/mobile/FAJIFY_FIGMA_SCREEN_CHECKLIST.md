@@ -13,9 +13,9 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 | ☐ | HomeScreen | UserHomeScreen | Venue data/cover, notifications, offers tests passed; event listing candidate testing; category/filter/query, real device Home load and images. |
 | ☐ | RestaurantScreen | VenueDetailScreen + OfferingDetailScreen | Public catalogue, hours, reviews, cover, details; compare layout and menu/cart/reservation actions. |
 | ☐ | DeliveryRestaurantScreen | DeliveryRestaurantScreen; offering detail/handoff | Verify live product selection, quantities and cart; preview-only paths need linking to real cart. |
-| ☐ | CartScreen | CartScreen; CustomerCartScreen | Live server cart exists; map design rows, quantity/removal/empty and checkout routing. |
-| ☐ | GlobalCartScreen | GlobalCartScreen; CustomerCartScreen | Design wrapper currently demo; verify real grouped server carts and actions. |
-| ☐ | DeliveryCartScreen | DeliveryCartScreen; CustomerCartScreen | Preview currently uses local totals; integrate server-supported order totals and delivery eligibility. |
+| ☐ | CartScreen | CartScreen; CustomerCartScreen | Candidate server-backed grouping, quantity/removal and atomic branch clear; verification pending. Checkout routing remains. |
+| ☐ | GlobalCartScreen | GlobalCartScreen; CustomerCartScreen | Candidate configured route now uses grouped server cart; verification pending. |
+| ☐ | DeliveryCartScreen | DeliveryCartScreen; CustomerCartScreen | Candidate configured route uses real server cart totals; delivery eligibility/provider remains unresolved. |
 | ☐ | CheckoutScreen | CheckoutScreen; CustomerSelectionHandoffScreen | Demo checkout and server handoffs separate; verify supported free/product paths; paid provider blocked. |
 | ☐ | ReservationScreen | ReservationScreen; BookingReservationScreen; selection handoff | Real availability/free reservations; date/time party count, unavailable slot, no fabricated paid reservation. |
 | ☐ | TransportationScreen | TransportationPrototypeScreen | Prototype; confirm provider/transport contract, safe empty and unavailable state. |

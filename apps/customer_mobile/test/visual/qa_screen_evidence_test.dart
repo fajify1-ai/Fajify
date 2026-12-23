@@ -3,6 +3,9 @@ import 'dart:ui' as ui;
 
 import 'package:faji_app/core/customer_api/customer_api.dart';
 import 'package:faji_app/core/theme/faji_theme.dart';
+import 'package:faji_app/features/cart/application/cart_controller.dart';
+import 'package:faji_app/features/cart/data/cart_models.dart';
+import 'package:faji_app/features/cart/data/cart_repository.dart';
 import 'package:faji_app/features/auth/application/auth_controller.dart';
 import 'package:faji_app/features/auth/presentation/screens/user_auth_screen.dart';
 import 'package:faji_app/features/auth/presentation/screens/user_home_screen.dart';
@@ -183,6 +186,26 @@ void main() {
     await saveScreen(tester, key, '05-customer-home-events-widget-fixture');
   }, skip: !captureEnabled);
 
+  testWidgets('capture live cart grouped server-contract fixture', (tester) async {
+    phoneViewport(tester);
+    final controller = CartController(_QaCartRepository());
+    addTearDown(controller.dispose);
+    await controller.load('qa-customer');
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: FajiTheme.light,
+        home: CustomerCartScreen(controller: controller),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('QA Central'), findsOneWidget);
+    expect(find.text('QA West'), findsOneWidget);
+    await saveScreen(tester, key, '06-customer-cart-widget-fixture');
+  }, skip: !captureEnabled);
+
 }
 
 class _EmptyDiscovery extends CustomerDiscoveryRepository {
@@ -272,4 +295,36 @@ class _QaEventDiscovery extends _EmptyDiscovery {
     ],
     nextOffset: null,
   );
+}
+
+class _QaCartRepository implements CustomerCartRepository {
+  @override
+  Future<CustomerCart> load(String subject) async => const CustomerCart(
+    revision: 1,
+    items: [
+      CartLine(catalogueId: '11111111-1111-4111-8111-111111111111', quantity: 2),
+      CartLine(catalogueId: '22222222-2222-4222-8222-222222222222', quantity: 1),
+    ],
+    quotes: [
+      CartQuote(
+        catalogueId: '11111111-1111-4111-8111-111111111111',
+        name: 'QA Meal', branchId: '33333333-3333-4333-8333-333333333333',
+        branchName: 'QA Central', businessName: 'QA Business',
+        media: [], currency: 'NGN', priceMinor: '250000',
+      ),
+      CartQuote(
+        catalogueId: '22222222-2222-4222-8222-222222222222',
+        name: 'QA Coffee', branchId: '44444444-4444-4444-8444-444444444444',
+        branchName: 'QA West', businessName: 'QA Business',
+        media: [], currency: 'NGN', priceMinor: '100000',
+      ),
+    ],
+    checkoutEnabled: false,
+  );
+
+  @override
+  Future<CustomerCart> save(String subject, {
+    required int revision,
+    required List<CartLine> items,
+  }) => throw StateError('Screenshot fixture does not modify cart');
 }

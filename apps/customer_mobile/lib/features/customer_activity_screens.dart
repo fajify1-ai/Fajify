@@ -13,6 +13,7 @@ import 'support/application/customer_support_controller.dart';
 import 'plans/application/plans_controller.dart';
 import 'plans/data/models/package_models.dart';
 import 'cart/application/cart_controller.dart';
+import 'cart/data/cart_models.dart';
 import 'orders/data/order_models.dart';
 import 'home/data/development_discovery_placeholders.dart';
 import 'plans/presentation/screens/demo_browse_plans_section.dart';
@@ -513,11 +514,13 @@ class CustomerBrowsePlansScreen extends StatefulWidget {
 }
 
 class CustomerCartScreen extends StatelessWidget {
-  const CustomerCartScreen({super.key});
+  const CustomerCartScreen({super.key, this.controller});
+  final CartController? controller;
+
   @override
   Widget build(BuildContext context) {
     final services = CustomerServicesScope.maybeOf(context);
-    final controller = services?.cart;
+    final controller = this.controller ?? services?.cart;
     return Scaffold(
       backgroundColor: FajiColors.background,
       appBar: AppBar(
@@ -539,73 +542,106 @@ class CustomerCartScreen extends StatelessWidget {
                   return _ActivityError(
                     message: controller.errorMessage ?? 'Cart is unavailable.',
                     retry: ({bool more = false}) async {
-                      final subject = services?.subject;
+                      final subject = controller.subject;
                       if (subject != null) await controller.load(subject);
                     },
                   );
                 }
                 if (cart == null || cart.items.isEmpty) {
-                  return const _ActivityMessage('Your cart is empty.');
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.shopping_cart_outlined,
+                              size: 54, color: FajiColors.primary),
+                          const SizedBox(height: 12),
+                          const Text('Your cart is empty.',
+                            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text('Browse restaurants and add items to start your order.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: FajiColors.textSecondary)),
+                          if (services != null) ...[
+                            const SizedBox(height: 20),
+                            FilledButton(
+                              onPressed: () => Navigator.of(context)
+                                  .pushNamedAndRemoveUntil(CustomerDestination.home, (route) => false),
+                              child: const Text('Explore restaurants'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  );
                 }
                 final quotes = {
                   for (final quote in cart.quotes) quote.catalogueId: quote,
                 };
+                final groups = <String?, List<CartLine>>{};
+                for (final line in cart.items) {
+                  final branch = quotes[line.catalogueId]?.branchId;
+                  groups.putIfAbsent(branch, () => []).add(line);
+                }
+                final saving = controller.state == CartLoadState.saving;
+                final quantity = cart.items.fold<int>(
+                  0, (total, line) => total + line.quantity,
+                );
                 return ListView(
                   padding: const EdgeInsets.all(18),
                   children: [
-                    ...cart.items.map((line) {
-                      final quote = quotes[line.catalogueId];
-                      return Card(
-                        color: Colors.white,
-                        child: ListTile(
-                          title: Text(quote?.name ?? 'Item price unavailable'),
-                          subtitle: Text(
-                            quote == null
-                                ? 'Server has not returned a current quote.'
-                                : '${quote.branchName} · ${quote.currency} ${_majorAmount(BigInt.parse(quote.priceMinor) * BigInt.from(line.quantity))}',
-                          ),
-                          trailing: SizedBox(
-                            width: 130,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Remove one',
-                                  onPressed:
-                                      controller.state == CartLoadState.saving
-                                      ? null
-                                      : () => controller.setQuantity(
-                                          line.catalogueId,
-                                          line.quantity - 1,
-                                        ),
-                                  icon: const Icon(Icons.remove_circle_outline),
-                                ),
-                                Text('${line.quantity}'),
-                                IconButton(
-                                  tooltip: 'Add one',
-                                  onPressed:
-                                      controller.state == CartLoadState.saving
-                                      ? null
-                                      : () => controller.setQuantity(
-                                          line.catalogueId,
-                                          line.quantity + 1,
-                                        ),
-                                  icon: const Icon(Icons.add_circle_outline),
-                                ),
-                              ],
-                            ),
-                          ),
-                          onLongPress: controller.state == CartLoadState.saving
-                              ? null
-                              : () => controller.remove(line.catalogueId),
+                    Text(
+                      '$quantity items from ${groups.keys.whereType<String>().length} places',
+                      style: const TextStyle(color: FajiColors.textSecondary),
+                    ),
+                    const SizedBox(height: 12),
+                    for (final entry in groups.entries)
+                      Card(
+                        key: ValueKey('cart-branch-${entry.key ?? "unquoted"}'),
+                        margin: const EdgeInsets.only(bottom: 14),
+                        color: FajiColors.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                          side: const BorderSide(color: FajiColors.border),
                         ),
-                      );
-                    }),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ListTile(
+                              leading: const Icon(Icons.restaurant_outlined),
+                              title: Text(
+                                quotes[entry.value.first.catalogueId]?.branchName
+                                    ?? 'Items awaiting a quote',
+                                style: const TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                              subtitle: Text(
+                                '${entry.value.length} product(s)',
+                              ),
+                              trailing: entry.key == null ? null : IconButton(
+                                tooltip: 'Remove venue items',
+                                onPressed: saving
+                                    ? null
+                                    : () => _confirmRemoveBranch(
+                                        context, controller, entry.key!,
+                                      ),
+                                icon: const Icon(Icons.close, color: FajiColors.primary),
+                              ),
+                            ),
+                            const Divider(height: 1),
+                            for (final line in entry.value)
+                              _cartLine(
+                                controller, line, quotes[line.catalogueId],
+                              ),
+                          ],
+                        ),
+                      ),
                     if (controller.errorMessage != null)
                       _ActivityError(
                         message: controller.errorMessage!,
                         retry: ({bool more = false}) async {
-                          final subject = services?.subject;
+                          final subject = controller.subject;
                           if (subject != null) await controller.load(subject);
                         },
                       ),
@@ -618,12 +654,13 @@ class CustomerCartScreen extends StatelessWidget {
                     const _ActivityMessage(
                       'Checkout is currently unavailable. The server controls order eligibility and final pricing.',
                     ),
-                    for (final branchId
-                        in cart.quotes.map((q) => q.branchId).toSet())
-                      _PlaceBranchOrderButton(
-                        services: services!,
-                        branchId: branchId,
-                      ),
+                    if (services != null)
+                      for (final branchId in groups.keys.whereType<String>())
+                        _PlaceBranchOrderButton(
+                          key: ValueKey((services.subject, branchId)),
+                          services: services,
+                          branchId: branchId,
+                        ),
                     if (controller.state == CartLoadState.saving)
                       const LinearProgressIndicator(),
                   ],
@@ -632,10 +669,89 @@ class CustomerCartScreen extends StatelessWidget {
             ),
     );
   }
+
+  Widget _cartLine(CartController controller, CartLine line, CartQuote? quote) {
+    final saving = controller.state == CartLoadState.saving;
+    return Padding(
+      key: ValueKey('cart-line-${line.catalogueId}'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      child: Row(
+        children: [
+          const Icon(Icons.shopping_bag_outlined, color: FajiColors.textSecondary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(quote?.name ?? 'Item price unavailable',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(
+                  quote == null
+                      ? 'Awaiting a current server quote'
+                      : '${quote.currency} ${_majorAmount(quote.unitPriceMinor * BigInt.from(line.quantity))}',
+                  style: const TextStyle(color: FajiColors.primary),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Remove one',
+            onPressed: saving ? null : () => controller.setQuantity(
+              line.catalogueId, line.quantity - 1,
+            ),
+            icon: const Icon(Icons.remove_circle_outline),
+          ),
+          Text('${line.quantity}'),
+          IconButton(
+            tooltip: 'Add one',
+            onPressed: saving || line.quantity >= 100
+                ? null
+                : () => controller.setQuantity(line.catalogueId, line.quantity + 1),
+            icon: const Icon(Icons.add_circle, color: FajiColors.primary),
+          ),
+          IconButton(
+            tooltip: 'Remove item',
+            onPressed: saving ? null : () => controller.remove(line.catalogueId),
+            icon: const Icon(Icons.delete_outline),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmRemoveBranch(
+    BuildContext context,
+    CartController controller,
+    String branchId,
+  ) async {
+    final subject = controller.subject;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove these venue items?'),
+        content: const Text('Other venues in your cart will stay unchanged.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted && controller.subject == subject) {
+      await controller.removeBranch(branchId);
+    }
+  }
+
 }
 
 class _PlaceBranchOrderButton extends StatefulWidget {
   const _PlaceBranchOrderButton({
+    super.key,
     required this.services,
     required this.branchId,
   });

@@ -340,7 +340,9 @@ class _FajiAppState extends State<FajiApp> with WidgetsBindingObserver {
 
 Widget _customerCommerceDestination(String name, {Object? arguments}) => Builder(
   builder: (context) {
-    if (name == CustomerDestination.cart &&
+    if ((name == CustomerDestination.cart ||
+            name == CustomerDestination.globalCart ||
+            name == CustomerDestination.deliveryCart) &&
         CustomerServicesScope.maybeOf(context) != null) {
       return const CustomerCartScreen();
     }
