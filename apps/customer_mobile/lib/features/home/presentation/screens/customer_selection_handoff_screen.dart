@@ -40,6 +40,9 @@ class _CustomerSelectionHandoffScreenState
   ReservationRequest? _pendingReservation;
   String? _owner;
   bool _busy = false;
+  int get _quantityLimit => !handoff.isPlaceholder &&
+      handoff.action == CustomerSelectionAction.eventTicket
+      ? (handoff.remainingCapacity ?? 1).clamp(1, 50) : 100;
   int get _guestLimit => (handoff.remainingCapacity ?? 1).clamp(1, 10000);
   bool get _sameOwner => _owner != null &&
       CustomerServicesScope.maybeOf(context)?.subject == _owner;
@@ -56,7 +59,7 @@ class _CustomerSelectionHandoffScreenState
       handoff.action == CustomerSelectionAction.serviceReservation &&
       handoff.slotId != null &&
       handoff.priceMinor == '0' &&
-      DateTime.tryParse(handoff.startsAtRaw ?? '') != null &&
+      DateTime.tryParse(handoff.startsAtRaw ?? handoff.eventStartsAtRaw ?? '') != null &&
       DateTime.tryParse(handoff.endsAtRaw ?? '') != null &&
       _sameOwner;
 
@@ -72,7 +75,7 @@ class _CustomerSelectionHandoffScreenState
     if (!handoff.isPlaceholder && _reservation) {
       _guests = _guests.clamp(1, _guestLimit);
     }
-    final start = DateTime.tryParse(handoff.startsAtRaw ?? '');
+    final start = DateTime.tryParse(handoff.startsAtRaw ?? handoff.eventStartsAtRaw ?? '');
     if (start != null) {
       final local = start.toLocal();
       _date = DateTime(local.year, local.month, local.day);
@@ -99,7 +102,7 @@ class _CustomerSelectionHandoffScreenState
     CustomerSelectionAction.productOrder => 'Add to cart',
     CustomerSelectionAction.serviceReservation =>
       _liveFreeServiceReservation ? 'Confirm free reservation' : 'Continue to checkout',
-    CustomerSelectionAction.eventTicket => 'Continue to tickets',
+    CustomerSelectionAction.eventTicket => _demoEnabled ? 'Continue to tickets' : 'Ticket checkout unavailable',
     CustomerSelectionAction.packagePlanning => 'Continue with package',
   };
 
@@ -155,7 +158,7 @@ class _CustomerSelectionHandoffScreenState
                     onDecrease: _busy ? null : () => setState(
                       () => _quantity = (_quantity - 1).clamp(1, 100),
                     ),
-                    onIncrease: _busy || _quantity >= 100
+                    onIncrease: _busy || _quantity >= _quantityLimit
                         ? null : () => setState(() => _quantity++),
                   ),
                   if (_reservation && _demoEnabled) ...[
@@ -192,9 +195,11 @@ class _CustomerSelectionHandoffScreenState
                   ] else if (handoff.action ==
                       CustomerSelectionAction.eventTicket) ...[
                     const SizedBox(height: 18),
-                    const _InformationCard(
+                    _InformationCard(
                       title: 'Ticket selection',
-                      message: 'Choose the number of tickets above. Your selection will stay on this device for this preview.',
+                      message: _demoEnabled
+                        ? 'Choose the number of tickets above. Your selection will stay on this device for this preview.'
+                        : '${handoff.remainingCapacity ?? 0} places were available at the most recent server check. The selected quantity and price are for review; ticket payment and issuance are not enabled in this app build.',
                     ),
                   ],
                   const SizedBox(height: 18),
@@ -410,6 +415,8 @@ class _CustomerSelectionHandoffScreenState
               selectedTime: '${_date.day}/${_date.month}/${_date.year} · ${_time ?? ""}',
               onBookings: () => Navigator.of(confirmationContext)
                   .pushNamedAndRemoveUntil(CustomerDestination.bookings, (route) => false),
+              onRide: () => Navigator.of(confirmationContext)
+                  .pushNamed<void>(CustomerDestination.transportation),
               onHome: () => Navigator.of(confirmationContext)
                   .pushNamedAndRemoveUntil(CustomerDestination.home, (route) => false),
             );

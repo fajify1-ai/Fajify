@@ -58,6 +58,8 @@ class _CustomerHostedEventsScreenState extends State<CustomerHostedEventsScreen>
                     onPressed: () => Navigator.of(context).pushNamed(CustomerDestination.wishlist)),
                   ActionChip(label: const Text('Saved plans'),
                     onPressed: () => Navigator.of(context).pushNamed(CustomerDestination.savedPlans)),
+                  ActionChip(label: const Text('Transportation'),
+                    onPressed: () => Navigator.of(context).pushNamed(CustomerDestination.transportation)),
                   ActionChip(label: const Text('Join with invitation'),
                     onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
                       builder: (_) => CustomerJoinEventScreen(controller: controller),

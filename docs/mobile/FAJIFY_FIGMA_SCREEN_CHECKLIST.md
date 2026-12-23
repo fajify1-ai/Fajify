@@ -11,17 +11,17 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 | ☐ | PortalSelectScreen | RoleSelectionScreen | Shared role choice, account access boundaries; compare current portal screen. |
 | ☐ | OnboardingScreen | OnboardingScreen; UserAuthScreen | Walk onboarding, registration/sign-in, session restore. Fixture sign-in evidence already captured. |
 | ☐ | HomeScreen | UserHomeScreen | Venue data/cover, notifications, offers tests passed; event listing candidate testing; category/filter/query, real device Home load and images. |
-| ☐ | RestaurantScreen | VenueDetailScreen + OfferingDetailScreen | Public catalogue, hours, reviews, cover, details; compare layout and menu/cart/reservation actions. |
-| ☐ | DeliveryRestaurantScreen | DeliveryRestaurantScreen; offering detail/handoff | Verify live product selection, quantities and cart; preview-only paths need linking to real cart. |
+| ☐ | RestaurantScreen | VenueDetailScreen + OfferingDetailScreen | Public catalogue, hours, reviews, cover and details; live reservation CTA now selects server service listings, and menu search uses actual branch-scoped queries. |
+| ☐ | DeliveryRestaurantScreen | DeliveryRestaurantScreen; offering detail/handoff | Live product menu uses branch-scoped search and typed offerings to actual cart; delivery only if merchant flag confirms. Preview-only branded restaurant stays separate. |
 | ☐ | CartScreen | CartScreen; CustomerCartScreen | Server-backed grouping, quantity/removal and atomic branch clear passed full CI (353–365 per mode). Atomic revision-based order endpoint candidate consumes only selected branch; no cart clearing on uncertain response. |
 | ☐ | GlobalCartScreen | GlobalCartScreen; CustomerCartScreen | Configured route uses grouped server cart; full CI passed. |
 | ☐ | DeliveryCartScreen | DeliveryCartScreen; CustomerCartScreen | Configured route uses server cart totals; full CI passed. Real cart quote merchant-delivery flag and explicit address candidate added; no unverified courier/provider or fee. |
 | ☐ | CheckoutScreen | CheckoutScreen; CustomerSelectionHandoffScreen | Live branch quote, explicit order creation, intent/status verification passed full CI; candidate merchant delivery address and atomic cart checkout; paid provider still blocked. |
 | ☐ | ReservationScreen | ReservationScreen; BookingReservationScreen; selection handoff | Candidate live slot capacity/guest controls, selected date/time, account and double-submit guards. No fabricated paid reservation; full CI passed. |
-| ☐ | TransportationScreen | TransportationPrototypeScreen | Candidate first-party standard ride quote/create/history with exact coordinates and stable idempotency key. Real Uber/Bolt provider, map address search, ETA and operational readiness not verified; no fabricated price or ride. |
+| ☐ | TransportationScreen | TransportationPrototypeScreen | Candidate first-party standard ride quote/create/history with exact coordinates and stable idempotency key. Linked from confirmed reservations, My Space and Profile. Real Uber/Bolt provider, map address search, ETA and operational readiness not verified; no fabricated price or ride. |
 | ☐ | CreateEventScreen | CustomerCreateEventScreen | Candidate account-scoped hosted event form and server-confirmed private hangout. No venue reservation/payment; full CI passed. |
 | ☐ | ConfirmationScreen | ConfirmationScreen; BookingConfirmationScreen | Candidate confirmed-only backend free-reservation reference screen with server guest count; no fabricated ticket/payment; full CI passed. |
-| ☐ | EventDetailScreen | CustomerDemoEventDetailScreen; OfferingDetailScreen | Open actual catalogue offering; separate event ID not inferred; ticket provider/availability remains blocked if missing. |
+| ☐ | EventDetailScreen | CustomerDemoEventDetailScreen; OfferingDetailScreen | Verified backend joins ticket inventory by catalogue ID. Candidate loads real availability, revalidates capacity before review; payment and ticket issuance remain disabled. |
 | ☐ | WishlistScreen | WishlistScreen | Authenticated offering wishlist API; verify saved item open/remove, per-account isolation, no unsupported venue-only saves. |
 | ☐ | MyTicketsScreen | CustomerTicketsScreen; MyTicketsScreen | Candidate actual paginated owner-scoped ticket list, source-design tabs, detail refresh and local QR encoding of server-only token. No fake ticket; CI pending. |
 | ☐ | NotificationsScreen | CustomerNotificationsScreen | Bulk read and group/timestamp fixtures verified; actual notification navigation and visual/device acceptance. |
@@ -52,8 +52,41 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 - 5ae288d: What's On catalogue and Offers styling full matrix 352/364 passed, zero failures; fixture evidence delivered.
 - 48c8942: server grouped cart integration full matrix 353/365 passed, zero failures; Cart screenshot and APK delivered.
 - 8e364345: checkout/reservation/event/tracking customer matrix 364/376 passed; analyzer clean, screenshot fixtures and APK delivered.
+- f361788: full 368/380 passed per mode (26/14 skipped), analyzer clean; actual Browse Plans detail/estimate captures delivered, questionnaire contrast fixed next.
+- 5acebff: exactly one Saved Plans test source failed to compile in all four modes; 371/383 other tests passed. Corrected parenthesis, generated authentic dependency lock committed.
+- ba749a3: 173 focused passes and one skipped, one Help fixture hit-test missed offscreen row; corrected scroll/settle preserving reply/closure assertions.
+- b338ce6: atomic revision-based cart checkout and merchant-supported delivery address candidate; fresh CI pending.
 - Android physical test outstanding. User-provided latest published Figma source is the final visual authority, not an old export.
 
 
 ## Original artwork inventory
 96 of 104 distinct photo references in the November source match bundled Flutter photos; all 18 Home photo references match. Missing Customer URLs (five) return HTTP 404: photo-1535400255456-984e5f9c61fe, photo-1587138739292-b2c0f2a4e1f6, photo-1619740455993-9d9f9e6bf6a0, photo-1619531038896-5e0e29e52d64, photo-1517517883105-97f843e384ac. Three other unavailable references are Vendor-only. The export also includes image imports used as screenshot design references, not necessarily original independent assets. Use bundled art where appropriate; live catalogue imagery must reflect actual server-published merchant media.
+
+
+## Screen-by-screen evidence index (not pixel-match or device sign-off)
+
+Capture filenames use numbered real Flutter widget fixtures. Old screenshots are not proof of a later revision. Publication requires the candidate CI screenshot stage to pass and images to be inspected.
+
+| Screen | Actual capture numbers | Current limitation |
+|---|---|---|
+| Portal, onboarding, sign-in | 38, 37, 01, 40–41 | Role sign-in and approved account-provider behavior; physical device pending. |
+| Home & What's On | 02, 05 | Server-published listings only; explicit Home demo art is not live catalogue proof. |
+| Venue, delivery menu | 35, 39 | Real branch/catalogue queries; delivery eligibility is verified at checkout. |
+| Cart, global cart, delivery cart | 06, 33 | Grouped server cart; merchant delivery address only. |
+| Reservation and confirmation | 11 | Confirmed free-service record only; paid provider blocked. |
+| Checkout | 12, 33 | Single venue summary, address eligibility and atomic cart revision write. |
+| Transport | 32 | First-party server fare; no map/third-party provider or guaranteed ETA. |
+| Create Event, My Space | 07–09, 28–29 | Host event and one-use invitation; no copied referral code or merchant reservation. |
+| Event Detail | 34 | Catalogue inventory verified; payment/ticket issuing blocked. |
+| Wishlist | 36 | Saved published offering only, account-scoped. |
+| My Tickets | 22–23 | Server-issued QR only; capture dummy non-redeemable credential. |
+| Notifications & Offers | 03–04 | Real account-specific server data; fixtures do not prove real notifications. |
+| Invite Friends | 26, 28–29 | Source art, private attendance link, no referral reward service. |
+| Help & Support | 30–31 | Real request/message/closure; no promised response time. |
+| Settings & Profile | 25, 24 | Enabled account controls only, unverified preferences disabled and totals blank. |
+| Plan For Me | 15–21 | Six-step flow and actual server recommendations; revised contrast/icons. |
+| Browse Plans | 13–14 | Non-binding package quote, no package checkout. |
+| Order Tracking | 10 | Real server status only; no fake courier map. |
+| Saved Plans | 27 | Revisioned edit/archive and owner-scoped pages. |
+
+Driver onboarding/dashboard belong to the distinct Ride role, do not authorize sensitive driver-data collection using a Customer credential. Business screens remain separate collaborator scope.

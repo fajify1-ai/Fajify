@@ -12,6 +12,7 @@ class CustomerProfileContent extends StatefulWidget {
   const CustomerProfileContent({
     super.key,
     this.onBookings,
+    this.onRide,
     this.onTickets,
     this.onOrders,
     this.onSavedPlans,
@@ -24,6 +25,7 @@ class CustomerProfileContent extends StatefulWidget {
   });
 
   final VoidCallback? onBookings;
+  final VoidCallback? onRide;
   final VoidCallback? onTickets;
   final VoidCallback? onOrders;
   final VoidCallback? onSavedPlans;
@@ -258,6 +260,13 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
             active: widget.onOrders != null,
             onTap: widget.onOrders,
           ),
+          if (widget.onRide != null)
+            (
+              icon: Icons.directions_car_outlined,
+              label: 'Transportation',
+              active: true,
+              onTap: widget.onRide,
+            ),
           (
             icon: Icons.confirmation_number_outlined,
             label: 'My Tickets',

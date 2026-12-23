@@ -1241,6 +1241,8 @@ class ProfileScreen extends StatelessWidget {
       CustomerProfileContent(
         onBookings: () =>
             Navigator.of(context).pushNamed(CustomerDestination.bookings),
+        onRide: () =>
+            Navigator.of(context).pushNamed(CustomerDestination.transportation),
         onTickets: () =>
             Navigator.of(context).pushNamed(CustomerDestination.myTickets),
         onOrders: () =>

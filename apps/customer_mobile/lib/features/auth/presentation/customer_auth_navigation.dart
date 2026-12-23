@@ -317,7 +317,10 @@ class CustomerSelectionHandoff {
               (slotId == null || CustomerVenueDestination._isUuid(slotId!));
     if (!identifiersValid || venueName.trim().isEmpty) return false;
     if (remainingCapacity != null &&
-        (slotId == null || remainingCapacity! < 1)) {
+        (remainingCapacity! < 1 ||
+            (slotId == null &&
+                !(action == CustomerSelectionAction.eventTicket &&
+                    offeringId != null && eventId == offeringId)))) {
       return false;
     }
     final hasInterval = startsAtRaw != null || endsAtRaw != null;

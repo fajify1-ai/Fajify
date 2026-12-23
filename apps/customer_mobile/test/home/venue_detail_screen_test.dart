@@ -15,6 +15,31 @@ const venueId = '11111111-1111-4111-8111-111111111111';
 const businessId = '22222222-2222-4222-8222-222222222222';
 
 void main() {
+  testWidgets('live venue reservation CTA chooses actual service catalogue and supports menu search', (tester) async {
+    final repo = _VenueRepository(detail: _detail());
+    await tester.pumpWidget(MaterialApp(home: VenueDetailScreen(
+      destination: const CustomerVenueDestination(venueId: venueId, businessId: businessId),
+      repository: repo,
+    )));
+    await tester.pumpAndSettle();
+    final reserve = find.byKey(const ValueKey('venue-reservation-selection'));
+    await tester.scrollUntilVisible(reserve, 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(reserve);
+    await tester.pumpAndSettle();
+    await tester.tap(reserve);
+    await tester.pumpAndSettle();
+    expect(repo.offeringKinds.last, OfferingKind.service);
+    final search = find.byType(TextField);
+    await tester.scrollUntilVisible(search, 160, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(search);
+    await tester.pumpAndSettle();
+    await tester.enterText(search, 'table');
+    await tester.tap(find.byTooltip('Search venue menu'));
+    await tester.pumpAndSettle();
+    expect(repo.offeringQueries.last, 'table');
+    expect(repo.offeringBranchIds.last, venueId);
+  });
+
   testWidgets('demo venue uses the reference detail presentation safely', (
     tester,
   ) async {
@@ -697,6 +722,8 @@ class _VenueRepository extends CustomerDiscoveryRepository {
   final List<String> detailCalls = [];
   final List<int> reviewOffsets = [];
   final List<String?> offeringBranchIds = [];
+  final List<OfferingKind?> offeringKinds = [];
+  final List<String?> offeringQueries = [];
 
   @override
   Future<VenueDetail> loadVenue(String id) async {
@@ -719,6 +746,8 @@ class _VenueRepository extends CustomerDiscoveryRepository {
     int limit = 20,
   }) async {
     offeringBranchIds.add(branchId);
+    offeringKinds.add(category);
+    offeringQueries.add(query.q);
 
     if (offeringFailures > 0) {
       offeringFailures--;

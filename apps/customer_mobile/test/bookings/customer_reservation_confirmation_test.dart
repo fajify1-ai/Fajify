@@ -14,11 +14,11 @@ ReservationRecord _record(ReservationStatus status) => ReservationRecord(
 
 void main() {
   testWidgets('confirmed reservation shows the server reference and guests', (tester) async {
-    var bookings = 0, home = 0;
+    var bookings = 0, home = 0, rides = 0;
     await tester.pumpWidget(MaterialApp(home: CustomerReservationConfirmationScreen(
       record: _record(ReservationStatus.confirmed), venueName: 'QA Venue',
       selectedTime: '1/1/2099 · 6:00 PM',
-      onBookings: () => bookings++, onHome: () => home++,
+      onBookings: () => bookings++, onHome: () => home++, onRide: () => rides++,
     )));
     await tester.pumpAndSettle();
     expect(find.text('Reservation confirmed!'), findsOneWidget);
@@ -28,10 +28,14 @@ void main() {
     await tester.ensureVisible(find.text('View my bookings'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('View my bookings'));
+    await tester.ensureVisible(find.text('Arrange transportation'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Arrange transportation'));
     await tester.ensureVisible(find.text('Back to Home'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Back to Home'));
     expect(bookings, 1);
+    expect(rides, 1);
     expect(home, 1);
   });
 

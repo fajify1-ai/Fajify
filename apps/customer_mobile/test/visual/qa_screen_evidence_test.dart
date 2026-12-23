@@ -4,7 +4,13 @@ import 'dart:ui' as ui;
 import 'package:faji_app/core/customer_api/customer_api.dart';
 import 'package:faji_app/core/theme/faji_theme.dart';
 import 'package:faji_app/features/profile/presentation/customer_live_account_screens.dart';
-import 'package:faji_app/features/home/presentation/screens/temporary_home_destinations.dart' show ProfileScreen;
+import 'package:faji_app/features/home/presentation/screens/temporary_home_destinations.dart' show ProfileScreen, WishlistScreen;
+import 'package:faji_app/features/home/presentation/screens/venue_detail_screen.dart';
+import 'package:faji_app/features/home/presentation/screens/offering_detail_screen.dart';
+import 'package:faji_app/features/auth/presentation/customer_auth_navigation.dart';
+import 'package:faji_app/features/wishlist/data/repositories/wishlist_repository.dart';
+import 'package:faji_app/features/onboarding/presentation/screens/onboarding_screen.dart';
+import 'package:faji_app/features/onboarding/presentation/screens/role_selection_screen.dart';
 import 'package:faji_app/features/auth/domain/auth_session.dart';
 import 'package:faji_app/features/auth/presentation/auth_scope.dart';
 import 'package:faji_app/features/bookings/data/models/customer_reservation.dart';
@@ -117,6 +123,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(UserAuthScreen), findsOneWidget);
     await saveScreen(tester, key, '01-customer-sign-in-widget-fixture');
+    await tester.tap(find.text('Register'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create your account'), findsOneWidget);
+    await saveScreen(tester, key, '40-customer-register-widget-fixture');
+    await tester.tap(find.text('Sign In'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Password recovery is temporarily unavailable'), findsOneWidget);
+    await saveScreen(tester, key, '41-customer-password-recovery-gate-widget-fixture');
   }, skip: !captureEnabled);
 
   testWidgets('capture Home demo widget evidence', (tester) async {
@@ -304,7 +320,7 @@ void main() {
             status: ReservationStatus.confirmed, createdAt: DateTime.utc(2026, 12, 23),
           ),
           venueName: 'QA Venue', selectedTime: '1/1/2099 · 6:00 PM',
-          onBookings: () {}, onHome: () {},
+          onBookings: () {}, onHome: () {}, onRide: () {},
         ),
       ),
     ));
@@ -594,6 +610,88 @@ void main() {
       scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     await saveScreen(tester, key, '32-customer-ride-estimate-widget-fixture');
+  }, skip: !captureEnabled);
+
+  testWidgets('capture verified event and venue detail fixture screens', (tester) async {
+    phoneViewport(tester);
+    final discovery = _QaDetails();
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox.shrink())));
+    final preload = tester.element(find.byType(Scaffold));
+    await tester.runAsync(() async {
+      for (final media in [_QaDetails.eventMedia, _QaDetails.venueMedia]) {
+        await precacheImage(AssetImage(media.assetPath!), preload);
+      }
+    });
+    final screens = <Widget>[
+      OfferingDetailScreen(
+        destination: const CustomerOfferingDestination(
+          offeringId: _QaDetails.eventId, branchId: _QaDetails.branch,
+          businessId: _QaDetails.business, type: DiscoverySelectionType.event),
+        repository: discovery,
+      ),
+      VenueDetailScreen(destination: const CustomerVenueDestination(
+        venueId: _QaDetails.branch, businessId: _QaDetails.business, isPlaceholder: false),
+        repository: discovery),
+    ];
+    final names = ['34-customer-event-detail', '35-customer-venue-detail'];
+    for (var i = 0; i < screens.length; i++) {
+      final key = GlobalKey();
+      await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+        theme: FajiTheme.light, debugShowCheckedModeBanner: false, home: screens[i],
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text(i == 0 ? 'QA live event' : 'QA restaurant'), findsWidgets);
+      await saveScreen(tester, key, '${names[i]}-widget-fixture');
+      if (i == 1) {
+        await tester.scrollUntilVisible(find.text('QA menu item'), 300,
+          scrollable: find.byType(Scrollable).first);
+        await tester.pumpAndSettle();
+        await saveScreen(tester, key, '39-customer-venue-menu-widget-fixture');
+      }
+    }
+  }, skip: !captureEnabled);
+
+  testWidgets('capture saved catalogue wishlist fixture', (tester) async {
+    phoneViewport(tester);
+    final repo = WishlistRepository.instance;
+    repo.clearAccount();
+    repo.bind(api: _QaWishlistApi(), subject: 'qa-wishlist');
+    addTearDown(repo.clearAccount);
+    await repo.loadForCurrentUser();
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      theme: FajiTheme.light, debugShowCheckedModeBanner: false, home: const WishlistScreen(),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('QA saved event'), findsOneWidget);
+    await saveScreen(tester, key, '36-customer-wishlist-widget-fixture');
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, skip: !captureEnabled);
+
+  testWidgets('capture onboarding and role choice fixture screens', (tester) async {
+    phoneViewport(tester);
+    final repository = FakeAuthRepository();
+    final auth = AuthController(repository);
+    addTearDown(auth.dispose);
+    addTearDown(repository.changes.close);
+    await auth.restore();
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox.shrink())));
+    final preload = tester.element(find.byType(Scaffold));
+    await tester.runAsync(() => precacheImage(const AssetImage('assets/home_images/photo-1529156069898-49953e39b3ac.jpg'), preload));
+    final screens = <Widget>[
+      const OnboardingScreen(),
+      AuthScope(controller: auth, child: const RoleSelectionScreen()),
+    ];
+    final names = ['37-customer-onboarding', '38-customer-role-choice'];
+    for (var i = 0; i < screens.length; i++) {
+      final key = GlobalKey();
+      await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+        theme: FajiTheme.light, debugShowCheckedModeBanner: false, home: screens[i],
+      )));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await saveScreen(tester, key, '${names[i]}-widget-fixture');
+    }
   }, skip: !captureEnabled);
 
 }
@@ -898,5 +996,70 @@ class _QaRideApi implements AuthenticatedCustomerTransport {
     });
     if (method == 'GET') return decode({'items': [], 'nextOffset': null});
     throw StateError('Visual fixture must not request a ride.');
+  }
+}
+
+
+class _QaDetails extends _EmptyDiscovery {
+  static const eventId = '11111111-1111-4111-8111-111111111111';
+  static const branch = '22222222-2222-4222-8222-222222222222';
+  static const business = '33333333-3333-4333-8333-333333333333';
+  static const eventMedia = DiscoveryMedia(id: eventId, url: '', alt: 'QA illustration',
+    position: 0, assetPath: 'assets/home_images/photo-1529156069898-49953e39b3ac.jpg');
+  static const venueMedia = DiscoveryMedia(id: branch, url: '', alt: 'QA illustration',
+    position: 0, assetPath: 'assets/home_images/photo-1513104890138-7c749659a591.jpg');
+  @override
+  Future<OfferingDetail> loadOffering(String id) async => OfferingDetail(
+    id: eventId, businessId: business, branchId: branch,
+    businessName: 'QA Business', branchName: 'QA restaurant', address: 'QA location',
+    name: 'QA live event', description: 'Sample published event', kind: OfferingKind.event,
+    priceMinor: '250000', currency: 'NGN', media: const [eventMedia],
+    event: EventOfferingDetails(startsAt: DateTime.utc(2099, 1, 1, 18),
+      endsAt: DateTime.utc(2099, 1, 1, 20), maxGuests: 20,
+      startsAtRaw: '2099-01-01T18:00:00Z', endsAtRaw: '2099-01-01T20:00:00Z'),
+    package: null, customerReservationEnabled: false, customerOrderEnabled: false,
+  );
+  @override
+  Future<EventAvailability> loadEventAvailability(String id) async {
+    if (id != eventId) throw StateError('Unexpected event catalogue identifier');
+    return EventAvailability(capacity: 20, issued: 3, held: 1, remaining: 16,
+      startsAt: DateTime.utc(2099, 1, 1, 18), endsAt: DateTime.utc(2099, 1, 1, 20));
+  }
+  @override
+  Future<VenueDetail> loadVenue(String id) async => const VenueDetail(
+    id: branch, businessId: business, businessName: 'QA Business', name: 'QA restaurant',
+    address: 'QA location', timezone: 'Africa/Lagos', summary: 'Sample published restaurant',
+    city: 'Lagos', publicPhone: null, latitude: null, longitude: null, distanceKm: null,
+    rating: '4.5', reviewCount: 1, cover: venueMedia, media: [venueMedia], hours: [],
+  );
+  @override
+  Future<DiscoveryPage<VenueReview>> loadVenueReviews(String id, {int offset = 0, int limit = 20}) async =>
+    const DiscoveryPage(items: [VenueReview(id: 'qa-review', rating: 4,
+      body: 'QA review', createdAt: '2026-12-01T10:00:00Z', author: 'QA Customer')], nextOffset: null);
+  @override
+  Future<DiscoveryPage<OfferingSummary>> loadOfferings({
+    HomeDiscoveryQuery query = const HomeDiscoveryQuery(), OfferingKind? category,
+    String? branchId, int offset = 0, int limit = 20,
+  }) async => const DiscoveryPage(items: [OfferingSummary(
+      id: '44444444-4444-4444-8444-444444444444', businessId: business, branchId: branch,
+      businessName: 'QA Business', branchName: 'QA restaurant', address: 'QA location',
+      name: 'QA menu item', description: 'Sample product', kind: OfferingKind.product,
+      priceMinor: '250000', currency: 'NGN',
+    )], nextOffset: null);
+}
+
+class _QaWishlistApi implements AuthenticatedCustomerTransport {
+  @override
+  Future<T> request<T>(String method, List<String> pathSegments, {
+    Map<String, String> queryParameters = const {}, Map<String, dynamic>? body,
+    String? requestKey, required CustomerJsonDecoder<T> decode,
+  }) async {
+    if (method != 'GET') throw StateError('Screenshot fixture never writes saved items.');
+    return decode({'items': [{
+      'id': _QaDetails.eventId, 'businessId': _QaDetails.business, 'branchId': _QaDetails.branch,
+      'businessName': 'QA Business', 'branchName': 'QA restaurant', 'address': 'QA location',
+      'name': 'QA saved event', 'description': 'Sample saved event', 'category': 'event',
+      'priceMinor': '250000', 'currency': 'NGN', 'media': [], 'savedAt': '2026-12-01T10:00:00Z',
+    }], 'nextOffset': null});
   }
 }

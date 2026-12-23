@@ -228,9 +228,13 @@ class _OfferingDetailScreenState extends State<OfferingDetailScreen> {
   Future<EventAvailability?> _loadEventAvailability() async {
     if (!_isEvent) return null;
     if (widget.destination.isPlaceholder) return _demo?.eventAvailability;
-    final id = widget.destination.eventId;
-    if (id == null) return null;
-    return _repository.loadEventAvailability(id);
+    final offering = _offering;
+    if (offering == null || offering.kind != OfferingKind.event ||
+        offering.event == null) return null;
+    // WebDiscovery eventAvailability joins ticket_inventory.catalogue_id
+    // against customer_catalogue.id; this is the verified offering ID,
+    // not an invented or separately guessed event resource ID.
+    return _repository.loadEventAvailability(offering.id);
   }
 
   OfferingAvailability? get _selectedSlot {
@@ -295,6 +299,28 @@ class _OfferingDetailScreenState extends State<OfferingDetailScreen> {
       _ => null,
     };
     if (action == null) return;
+    EventAvailability? inventory;
+    if (action == CustomerSelectionAction.eventTicket && !demo) {
+      if (_validatingSelection) return;
+      setState(() => _validatingSelection = true);
+      final generation = _generation;
+      try {
+        inventory = await _loadEventAvailability();
+        if (!mounted || generation != _generation) return;
+        if (inventory == null || inventory.remaining < 1 ||
+            !inventory.endsAt.isAfter(DateTime.now())) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No current ticket availability.')));
+          return;
+        }
+      } catch (_) {
+        if (mounted && generation == _generation) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ticket inventory could not be verified.')));
+        }
+        return;
+      } finally {
+        if (mounted && generation == _generation) setState(() => _validatingSelection = false);
+      }
+    }
     var slot = _selectedSlot;
     if (slot != null && !_isEligible(slot)) {
       setState(() => _selectedSlotId = null);
@@ -389,12 +415,12 @@ class _OfferingDetailScreenState extends State<OfferingDetailScreen> {
         OfferingKind.package => DiscoverySelectionType.package,
       },
       eventId: offering.kind == OfferingKind.event
-          ? widget.destination.eventId
+          ? demo ? widget.destination.eventId : offering.id
           : null,
-      eventStartsAtRaw: offering.event?.startsAtRaw,
-      eventEndsAtRaw: offering.event?.endsAtRaw,
+      eventStartsAtRaw: inventory?.startsAtRaw ?? offering.event?.startsAtRaw,
+      eventEndsAtRaw: inventory?.endsAtRaw ?? offering.event?.endsAtRaw,
       slotId: slot?.id,
-      remainingCapacity: slot?.remaining,
+      remainingCapacity: inventory?.remaining ?? slot?.remaining,
       startsAtRaw: slot?.startsAtRaw ?? slot?.startsAt.toIso8601String(),
       endsAtRaw: slot?.endsAtRaw ?? slot?.endsAt.toIso8601String(),
       priceMinor: offering.priceMinor,
@@ -501,7 +527,7 @@ class _OfferingDetailScreenState extends State<OfferingDetailScreen> {
       bottomNavigationBar: offering?.kind == OfferingKind.event
           ? _EventBottomAction(
               offering: offering!,
-              onPressed: _prepareSelection,
+              onPressed: _validatingSelection ? null : _prepareSelection,
             )
           : null,
       body: SafeArea(
@@ -549,7 +575,7 @@ class _OfferingDetailScreenState extends State<OfferingDetailScreen> {
                         loadMore: _isEvent ? null : () => _loadAvailability(),
                         loadEventAvailability: _loadEventAvailability,
                         hasEventResourceId:
-                            widget.destination.eventId != null ||
+                            (!widget.destination.isPlaceholder && offering.event != null) ||
                             _demo?.eventAvailability != null,
                         onViewVenue: _openAssociatedVenue,
                         onBack: () => Navigator.of(context).maybePop(),
@@ -1095,7 +1121,7 @@ class _EventCapacityCardState extends State<_EventCapacityCard> {
     title: 'Availability',
     child: !widget.hasEventResourceId
         ? const Text(
-            'Event availability cannot be queried because the current detail response does not include a separate event identifier.',
+            'Ticket availability cannot be queried because no event schedule is published.',
           )
         : FutureBuilder<EventAvailability?>(
             future: _future,
@@ -1187,7 +1213,7 @@ class _EventCapacityCardState extends State<_EventCapacityCard> {
 class _EventBottomAction extends StatelessWidget {
   const _EventBottomAction({required this.offering, required this.onPressed});
   final OfferingDetail offering;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => Container(

@@ -12,12 +12,14 @@ class CustomerReservationConfirmationScreen extends StatelessWidget {
     required this.selectedTime,
     required this.onBookings,
     required this.onHome,
+    this.onRide,
     super.key,
   });
 
   final ReservationRecord record;
   final String venueName, selectedTime;
   final VoidCallback onBookings, onHome;
+  final VoidCallback? onRide;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -58,6 +60,7 @@ class CustomerReservationConfirmationScreen extends StatelessWidget {
               ),
               const SizedBox(height: 22),
               FilledButton(onPressed: onBookings, child: const Text('View my bookings')),
+              if (onRide != null) OutlinedButton(onPressed: onRide, child: const Text('Arrange transportation')),
               OutlinedButton(onPressed: onHome, child: const Text('Back to Home')),
             ],
           ),
