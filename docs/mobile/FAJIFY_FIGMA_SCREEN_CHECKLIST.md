@@ -19,7 +19,7 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 | ☐ | CheckoutScreen | CheckoutScreen; CustomerSelectionHandoffScreen | Demo checkout and server handoffs separate; verify supported free/product paths; paid provider blocked. |
 | ☐ | ReservationScreen | ReservationScreen; BookingReservationScreen; selection handoff | Real availability/free reservations; date/time party count, unavailable slot, no fabricated paid reservation. |
 | ☐ | TransportationScreen | TransportationPrototypeScreen | Prototype; confirm provider/transport contract, safe empty and unavailable state. |
-| ☐ | CreateEventScreen | CustomerCreateEventScreen | Demo-only design flow; source has customer event APIs but route/form/owner permissions need explicit mapping and tests. |
+| ☐ | CreateEventScreen | CustomerCreateEventScreen | Candidate account-scoped hosted event form and server-confirmed private hangout. No venue reservation/payment; pending CI. |
 | ☐ | ConfirmationScreen | ConfirmationScreen; BookingConfirmationScreen | Verify actual server confirmation only; never substitute QR/ticket or success. |
 | ☐ | EventDetailScreen | CustomerDemoEventDetailScreen; OfferingDetailScreen | Open actual catalogue offering; separate event ID not inferred; ticket provider/availability remains blocked if missing. |
 | ☐ | WishlistScreen | WishlistScreen | Authenticated offering wishlist API; verify saved item open/remove, per-account isolation, no unsupported venue-only saves. |
@@ -42,7 +42,7 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 
 ## Additional real-app screens and modal states
 - ☐ Splash / actual Customer sign-in / register / forgotten password / account-security / recovery and validation.
-- ☐ My Space (Flutter extra): real bookings, saved plans/events counts; existing prototype is local-only. 
+- ☐ My Space (Flutter extra): candidate live owner-scoped event list/detail and create form, links to real bookings/orders/wishlist/plans; no fabricated totals.
 - ☐ Bookings / orders / saved plans / offering selection handoff / booking details: verify server data and navigation in addition to Figma route names.
 - ☐ All modal and sub-screen states: Home filters, menu selections, availability, date/time selection, add payment card (provider-gated), QR detail, profile edit, support cases, preference pickers, legal documents, back/navigation, accessible error states.
 
@@ -51,3 +51,7 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 - 622e42a: full Customer matrix 351/363 passed, zero failures; real offer API Home linkage and Offers widget fixture.
 - 4bd7c1a: candidate What's On catalogue and Offers styling. Focused test failed; full matrix completing. Inspect exact logs, correct the failure, rerun before accepting.
 - Android physical test outstanding. User-provided latest published Figma source is the final visual authority, not an old export.
+
+
+## Original artwork inventory
+96 of 104 distinct photo references in the November source match bundled Flutter photos; all 18 Home photo references match. Missing Customer URLs (five) return HTTP 404: photo-1535400255456-984e5f9c61fe, photo-1587138739292-b2c0f2a4e1f6, photo-1619740455993-9d9f9e6bf6a0, photo-1619531038896-5e0e29e52d64, photo-1517517883105-97f843e384ac. Three other unavailable references are Vendor-only. The export also includes image imports used as screenshot design references, not necessarily original independent assets. Use bundled art where appropriate; live catalogue imagery must reflect actual server-published merchant media.

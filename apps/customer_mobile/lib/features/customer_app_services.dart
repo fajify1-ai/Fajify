@@ -21,6 +21,7 @@ import 'plans/data/repositories/planning_repository.dart';
 import 'notifications/application/customer_notifications_controller.dart';
 import 'notifications/data/repositories/customer_notifications_repository.dart';
 import 'offers/application/customer_promotions_controller.dart';
+import 'events/customer_hosted_events.dart';
 import 'offers/data/repositories/customer_promotions_repository.dart';
 import 'support/application/customer_support_controller.dart';
 import 'support/data/repositories/customer_support_repository.dart';
@@ -65,6 +66,9 @@ class CustomerAppServices {
       CustomerPromotionsRepository(api),
     );
     support = CustomerSupportController(CustomerSupportRepository(api));
+    hostedEvents = CustomerHostedEventsController(
+      CustomerHostedEventsRepository(api),
+    );
     wishlist = WishlistRepository.instance;
     tickets = CustomerTicketsRepository(
       request: api.request,
@@ -88,6 +92,7 @@ class CustomerAppServices {
   late final CustomerNotificationsController notifications;
   late final CustomerPromotionsController promotions;
   late final CustomerSupportController support;
+  late final CustomerHostedEventsController hostedEvents;
   late final WishlistRepository wishlist;
   late final CustomerTicketsRepository tickets;
   late final PackageDiscoveryRepository packages;
@@ -113,6 +118,7 @@ class CustomerAppServices {
     notifications.switchAccount(subject);
     promotions.switchAccount(subject);
     support.switchAccount(subject);
+    hostedEvents.switchAccount(subject);
     browsePlans.clearForAccountSwitch();
     packageSelection.clearForAccountSwitch();
     if (subject == null) {
@@ -135,6 +141,7 @@ class CustomerAppServices {
     notifications.dispose();
     promotions.dispose();
     support.dispose();
+    hostedEvents.dispose();
     browsePlans.dispose();
     packageSelection.dispose();
   }

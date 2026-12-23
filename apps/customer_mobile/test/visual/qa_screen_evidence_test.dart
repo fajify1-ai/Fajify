@@ -6,6 +6,8 @@ import 'package:faji_app/core/theme/faji_theme.dart';
 import 'package:faji_app/features/cart/application/cart_controller.dart';
 import 'package:faji_app/features/cart/data/cart_models.dart';
 import 'package:faji_app/features/cart/data/cart_repository.dart';
+import 'package:faji_app/features/events/customer_hosted_events.dart';
+import 'package:faji_app/features/events/customer_hosted_events_screens.dart';
 import 'package:faji_app/features/auth/application/auth_controller.dart';
 import 'package:faji_app/features/auth/presentation/screens/user_auth_screen.dart';
 import 'package:faji_app/features/auth/presentation/screens/user_home_screen.dart';
@@ -206,6 +208,34 @@ void main() {
     await saveScreen(tester, key, '06-customer-cart-widget-fixture');
   }, skip: !captureEnabled);
 
+  testWidgets('capture hosted events and My Space fixture', (tester) async {
+    phoneViewport(tester);
+    final controller = CustomerHostedEventsController(
+      CustomerHostedEventsRepository(_QaHostedEvents()),
+    )..switchAccount('qa-customer');
+    addTearDown(controller.dispose);
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: FajiTheme.light,
+        home: CustomerHostedEventsScreen(controller: controller),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('QA hosted hangout'), findsOneWidget);
+    await saveScreen(tester, key, '07-customer-my-space-widget-fixture');
+    await tester.tap(find.text('New'));
+    await tester.pumpAndSettle();
+    expect(find.text('Plan a\nHangout'), findsOneWidget);
+    await saveScreen(tester, key, '08-customer-create-event-widget-fixture');
+    await tester.scrollUntilVisible(find.text('Create hangout'), 300,
+      scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await saveScreen(tester, key, '09-customer-create-event-date-widget-fixture');
+  }, skip: !captureEnabled);
+
 }
 
 class _EmptyDiscovery extends CustomerDiscoveryRepository {
@@ -327,4 +357,33 @@ class _QaCartRepository implements CustomerCartRepository {
     required int revision,
     required List<CartLine> items,
   }) => throw StateError('Screenshot fixture does not modify cart');
+}
+
+class _QaHostedEvents implements AuthenticatedCustomerTransport {
+  @override
+  Future<T> request<T>(String method, List<String> pathSegments, {
+    Map<String, String> queryParameters = const {},
+    Map<String, dynamic>? body,
+    String? requestKey,
+    required CustomerJsonDecoder<T> decode,
+  }) async {
+    if (method != 'GET' || pathSegments.join('/') != 'customer/events') {
+      throw StateError('Screen capture does not create an event');
+    }
+    return decode({
+      'nextOffset': null,
+      'items': [
+        {
+          'id': '11111111-1111-4111-8111-111111111111',
+          'name': 'QA hosted hangout',
+          'description': 'Sample private event',
+          'location': 'QA Venue',
+          'starts_at': '2099-01-01T18:00:00Z',
+          'ends_at': '2099-01-01T20:00:00Z',
+          'capacity': 4,
+          'is_owner': true,
+        },
+      ],
+    });
+  }
 }
