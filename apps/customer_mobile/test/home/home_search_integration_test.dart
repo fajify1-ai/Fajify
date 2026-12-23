@@ -36,6 +36,18 @@ void main() {
           baseUrl: 'https://api.fajify.com',
           client: MockClient((request) async {
             requests.add(request);
+            if (request.url.path == '/api/v1/discovery/offerings') {
+              expect(request.url.queryParameters, {
+                'category': 'event',
+                'limit': '8',
+                'offset': '0',
+              });
+              return http.Response(
+                jsonEncode({'items': [], 'nextOffset': null}),
+                200,
+                headers: {'content-type': 'application/json'},
+              );
+            }
             final offset = request.url.queryParameters['offset'];
             final items = offset == '0'
                 ? [_venueResponse('venue-one', 'Venue One')]
@@ -67,18 +79,21 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(requests, hasLength(2));
+      expect(requests, hasLength(3));
       expect(requests.every((request) => request.method == 'GET'), isTrue);
-      expect(
-        requests.every(
-          (request) => request.url.path == '/api/v1/discovery/venues',
-        ),
-        isTrue,
+      final venueRequests = requests.where(
+        (request) => request.url.path == '/api/v1/discovery/venues',
       );
-      expect(requests.map((request) => request.url.queryParameters['offset']), [
-        '0',
-        '20',
-      ]);
+      final eventRequests = requests.where(
+        (request) => request.url.path == '/api/v1/discovery/offerings',
+      );
+      expect(venueRequests, hasLength(2));
+      expect(eventRequests, hasLength(1));
+      expect(eventRequests.single.url.queryParameters['category'], 'event');
+      expect(
+        venueRequests.map((request) => request.url.queryParameters['offset']),
+        ['0', '20'],
+      );
       expect(find.text('Venue One'), findsOneWidget);
       expect(find.text('Venue Two'), findsOneWidget);
       expect(find.text('Venue One duplicate'), findsNothing);

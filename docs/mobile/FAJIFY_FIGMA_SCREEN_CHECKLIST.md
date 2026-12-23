@@ -1,0 +1,53 @@
+# Fajify — Figma → Flutter screen acceptance checklist
+
+Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), compared with the Customer Flutter source as of 23 Dec 2026. The published current authenticated prototype has not yet been visually verified. This is the initial checklist, not a completion certificate.
+
+**31 exported screen files:** 24 Customer routes, one shared portal, two Ride mode screens, two routed Business screens, two unrouted source files. There are also Flutter-auth/booking/profile screens beyond this export. The user's primary assignment is Customer Mobile; Business-only work is tracked for scope rather than independently rewriting another contributor's product.
+
+**Finish rule:** per screen, confirm its route is reachable from the real app, visually compare with original/current Figma at phone size, exercise each control including errors/empty/loading states, verify supported backend behavior with server-contract tests, add a real Flutter screenshot, and test on Android. Only then tick the final box. No fake success or unapproved payments; list unsupported backend requirements explicitly. All final boxes are initially open.
+
+| Done | Design file / route | Flutter counterpart identified | Backend and acceptance remainder |
+|---|---|---|---|
+| ☐ | PortalSelectScreen | RoleSelectionScreen | Shared role choice, account access boundaries; compare current portal screen. |
+| ☐ | OnboardingScreen | OnboardingScreen; UserAuthScreen | Walk onboarding, registration/sign-in, session restore. Fixture sign-in evidence already captured. |
+| ☐ | HomeScreen | UserHomeScreen | Venue data/cover, notifications, offers tests passed; event listing candidate testing; category/filter/query, real device Home load and images. |
+| ☐ | RestaurantScreen | VenueDetailScreen + OfferingDetailScreen | Public catalogue, hours, reviews, cover, details; compare layout and menu/cart/reservation actions. |
+| ☐ | DeliveryRestaurantScreen | DeliveryRestaurantScreen; offering detail/handoff | Verify live product selection, quantities and cart; preview-only paths need linking to real cart. |
+| ☐ | CartScreen | CartScreen; CustomerCartScreen | Live server cart exists; map design rows, quantity/removal/empty and checkout routing. |
+| ☐ | GlobalCartScreen | GlobalCartScreen; CustomerCartScreen | Design wrapper currently demo; verify real grouped server carts and actions. |
+| ☐ | DeliveryCartScreen | DeliveryCartScreen; CustomerCartScreen | Preview currently uses local totals; integrate server-supported order totals and delivery eligibility. |
+| ☐ | CheckoutScreen | CheckoutScreen; CustomerSelectionHandoffScreen | Demo checkout and server handoffs separate; verify supported free/product paths; paid provider blocked. |
+| ☐ | ReservationScreen | ReservationScreen; BookingReservationScreen; selection handoff | Real availability/free reservations; date/time party count, unavailable slot, no fabricated paid reservation. |
+| ☐ | TransportationScreen | TransportationPrototypeScreen | Prototype; confirm provider/transport contract, safe empty and unavailable state. |
+| ☐ | CreateEventScreen | CustomerCreateEventScreen | Demo-only design flow; source has customer event APIs but route/form/owner permissions need explicit mapping and tests. |
+| ☐ | ConfirmationScreen | ConfirmationScreen; BookingConfirmationScreen | Verify actual server confirmation only; never substitute QR/ticket or success. |
+| ☐ | EventDetailScreen | CustomerDemoEventDetailScreen; OfferingDetailScreen | Open actual catalogue offering; separate event ID not inferred; ticket provider/availability remains blocked if missing. |
+| ☐ | WishlistScreen | WishlistScreen | Authenticated offering wishlist API; verify saved item open/remove, per-account isolation, no unsupported venue-only saves. |
+| ☐ | MyTicketsScreen | CustomerTicketsScreen; MyTicketsScreen | Verify API ticket ownership, server-issued QR and statuses; layout and no fabricated tickets. |
+| ☐ | NotificationsScreen | CustomerNotificationsScreen | Bulk read and group/timestamp fixtures verified; actual notification navigation and visual/device acceptance. |
+| ☐ | OffersScreen | CustomerPromotionsScreen | Live API list and Home link tests green; gradient design styling candidate, no fabricated coupon/redemption. |
+| ☐ | InviteFriendsScreen | InviteFriendsPrototypeScreen | Referral preview only; do not invent rewards; confirm supported event invitations vs generic referrals. |
+| ☐ | HelpScreen | CustomerSupportScreen | Owner-scoped support case/message/closure; compare design and all error/empty states. |
+| ☐ | SettingsScreen | SettingsPrototypeScreen | Preferences demo-only; verify backend persistence contract before claiming functionality. |
+| ☐ | ProfileScreen | ProfileScreen; CustomerProfileContent | Profile read/display-name update; verify account info, menu, logout, settings, security and My Space. |
+| ☐ | PlanForMeScreen | PlanForMeStepOneScreen; PlanResultsScreen | Compare every question, recommendation, selection and saved plan; validate server requests/errors. |
+| ☐ | BrowsePlansScreen | CustomerBrowsePlansScreen | Live public package catalogue and quotes; verify listing, filter, detail, selection, saved plan. |
+| ☐ | OrderTrackingScreen | OrderTrackingScreen; CustomerOrdersScreen | Tracking UI currently preview; render actual order statuses; no fabricated location/delivery. |
+| ☐ | FajiRideScreen | FajiRidePrototypeScreen | Ride role/presentation; live Ride contract/owner scope not established. |
+| ☐ | RideOnboardingScreen | RideOnboardingPrototypeScreen; ride role login | Check role onboarding and provider contract; do not activate unapproved service. |
+| — | BusinessOnboardingScreen | Business Mobile (separate collaborator-owned product) | Inventory and shared Customer entry smoke checks only; do not redesign Business without scope. |
+| — | VendorDashboardScreen | Business Mobile dashboard | Separate Business module; shared regression tests green. |
+| — | VendorOnboardingScreen | Export file, not routed in App.tsx | Determine whether current published design requires it; not count as missing Customer page by default. |
+| — | DashboardScreen | Unrouted in export | Determine whether current published design requires it; do not invent new navigation. |
+
+## Additional real-app screens and modal states
+- ☐ Splash / actual Customer sign-in / register / forgotten password / account-security / recovery and validation.
+- ☐ My Space (Flutter extra): real bookings, saved plans/events counts; existing prototype is local-only. 
+- ☐ Bookings / orders / saved plans / offering selection handoff / booking details: verify server data and navigation in addition to Figma route names.
+- ☐ All modal and sub-screen states: Home filters, menu selections, availability, date/time selection, add payment card (provider-gated), QR detail, profile edit, support cases, preference pickers, legal documents, back/navigation, accessible error states.
+
+## Existing test evidence (not full visual sign-off)
+- 3dcc5a4: full Customer matrix 349/361 passed, zero failures; Core 22, Business 184; APK and real fixture images for sign-in/Home/notifications.
+- 622e42a: full Customer matrix 351/363 passed, zero failures; real offer API Home linkage and Offers widget fixture.
+- 4bd7c1a: candidate What's On catalogue and Offers styling. Focused test failed; full matrix completing. Inspect exact logs, correct the failure, rerun before accepting.
+- Android physical test outstanding. User-provided latest published Figma source is the final visual authority, not an old export.

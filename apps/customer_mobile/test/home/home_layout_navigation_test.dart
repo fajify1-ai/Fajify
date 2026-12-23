@@ -108,7 +108,10 @@ void main() {
         expect(settings.name, CustomerDestination.offeringDetail);
         opened = settings.arguments! as CustomerOfferingDestination;
         return MaterialPageRoute<void>(
-          builder: (_) => const Scaffold(body: Text('Event detail')),
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Event detail')),
+            body: const Text('Event detail content'),
+          ),
         );
       },
       home: UserHomeScreen(
