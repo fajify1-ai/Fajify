@@ -14,7 +14,7 @@ class _Api implements AuthenticatedCustomerTransport {
   bool archived = false;
   Map<String, dynamic> item(String id) => {
     'id': id, 'revision': 4, 'status': archived && id == firstId ? 'archived' : 'draft',
-    'occasion': id == firstId ? updated?['occasion'] ?? 'Birthday' : 'Dinner',
+    'occasion': id == firstId ? (updated?['occasion'] ?? 'Birthday') : 'Dinner',
     'budgetMinor': '2500000', 'currency': 'NGN', 'guests': 3,
     'startsAfter': start.toIso8601String(),
     'startsBefore': start.add(const Duration(hours: 2)).toIso8601String(),

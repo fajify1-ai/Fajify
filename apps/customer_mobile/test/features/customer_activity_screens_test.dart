@@ -244,8 +244,25 @@ void main() {
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.text('Account access'), 240, scrollable: find.byType(Scrollable).first);
     expect(find.text('Account access'), findsOneWidget);
     expect(api.calls.any((call) => call.method == 'POST'), isTrue);
+  });
+
+  testWidgets('support dialog cannot submit a previous account request', (tester) async {
+    final api = _SupportTransport();
+    final controller = CustomerSupportController(CustomerSupportRepository(api))
+      ..switchAccount('support-customer');
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(home: CustomerSupportScreen(controller: controller)));
+    await tester.tap(find.text('New request'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(1), 'Private request');
+    controller.switchAccount('another-account');
+    await tester.pumpAndSettle();
+    expect(find.text('Private request'), findsNothing);
+    expect(find.text('Send'), findsNothing);
+    expect(api.calls.any((call) => call.method == 'POST'), isFalse);
   });
 
   testWidgets('Help case replies and closes through authenticated actions', (
@@ -261,6 +278,7 @@ void main() {
       MaterialApp(home: CustomerSupportScreen(controller: controller)),
     );
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Account question'), 240, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Account question'));
     await tester.pumpAndSettle();
     expect(find.text('Existing support message'), findsOneWidget);

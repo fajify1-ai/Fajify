@@ -25,8 +25,9 @@ CustomerOfferingDestination? recommendationDestination(PlanRecommendation item) 
 }
 
 class CustomerRecommendationCard extends StatelessWidget {
-  const CustomerRecommendationCard({required this.item, super.key});
+  const CustomerRecommendationCard({required this.item, this.bestMatch = false, super.key});
   final PlanRecommendation item;
+  final bool bestMatch;
 
   @override
   Widget build(BuildContext context) {
@@ -34,8 +35,27 @@ class CustomerRecommendationCard extends StatelessWidget {
     final date = item.startsAt.toLocal();
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: Padding(padding: const EdgeInsets.all(18), child: Column(
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          height: 146,
+          decoration: const BoxDecoration(gradient: LinearGradient(
+            colors: [FajiColors.mutedSurface, FajiColors.secondary])),
+          child: Stack(children: [
+            Center(child: Icon(switch (item.category) {
+              'event' => Icons.event_outlined,
+              'package' => Icons.card_giftcard,
+              'product' => Icons.shopping_bag_outlined,
+              _ => Icons.restaurant_outlined,
+            }, size: 62, color: FajiColors.primary)),
+            if (bestMatch) Positioned(left: 12, top: 12,
+              child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(color: FajiColors.primary, borderRadius: BorderRadius.circular(18)),
+                child: const Text('Best match', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)))),
+          ]),
+        ),
+        Padding(padding: const EdgeInsets.all(18), child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
@@ -57,16 +77,17 @@ class CustomerRecommendationCard extends StatelessWidget {
           const Text('Availability and price must be revalidated before booking.',
             style: TextStyle(fontSize: 12, color: FajiColors.textSecondary)),
           if (destination != null)
-            TextButton(
+            SizedBox(width: double.infinity, child: FilledButton(
               onPressed: () => Navigator.of(context).pushNamed<void>(
                 CustomerDestination.offeringDetail, arguments: destination,
               ),
               child: const Text('View experience'),
-            )
+            ))
           else
             const Text('Experience details are not available.', style: TextStyle(color: FajiColors.textSecondary)),
         ],
       )),
+      ]),
     );
   }
 }

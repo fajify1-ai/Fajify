@@ -504,7 +504,7 @@ class _CustomerPlanRecommendationsScreenState
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Plans could not be loaded: ${snapshot.error}'),
+                const Text('Plans could not be loaded. Please check your connection.'),
                 if (_planId != null)
                   TextButton(
                     onPressed: () => setState(() => _future = _submit()),
@@ -525,15 +525,25 @@ class _CustomerPlanRecommendationsScreenState
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            Text(
-              'Your plan is saved. Choose an experience to review its current availability.',
-            ),
+            const Text('We found some plans for you!', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            const Text('Your plan is saved. Choose an experience to review its current availability.'),
+            const SizedBox(height: 14),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              Chip(label: Text(widget.preferences.occasion)),
+              Chip(label: Text('${widget.preferences.guests} guests')),
+              Chip(label: Text('${widget.preferences.currency} ${_major(widget.preferences.budgetMinor.toString())}')),
+              if (widget.preferences.location != null) Chip(label: Text(widget.preferences.location!)),
+            ]),
             TextButton(
               onPressed: () => Navigator.of(context).pushNamed<void>(CustomerDestination.savedPlans),
               child: const Text('View saved plans'),
             ),
-            for (final item in page.items)
-              CustomerRecommendationCard(item: item),
+            if (page.items.isNotEmpty)
+              const Padding(padding: EdgeInsets.only(top: 12, bottom: 10),
+                child: Text('BEST MATCH FOR YOU', style: TextStyle(color: FajiColors.primary, fontWeight: FontWeight.w900))),
+            for (var i = 0; i < page.items.length; i++)
+              CustomerRecommendationCard(item: page.items[i], bestMatch: i == 0),
             if (page.items.isEmpty) const Text('No matching plans yet.'),
             for (final alt in page.alternatives) Text('Alternative: $alt'),
           ],

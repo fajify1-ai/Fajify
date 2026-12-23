@@ -36,6 +36,10 @@ import 'package:faji_app/features/auth/application/auth_controller.dart';
 import 'package:faji_app/features/auth/presentation/screens/user_auth_screen.dart';
 import 'package:faji_app/features/auth/presentation/screens/user_home_screen.dart';
 import 'package:faji_app/features/customer_activity_screens.dart';
+import 'package:faji_app/features/support/application/customer_support_controller.dart';
+import 'package:faji_app/features/support/data/repositories/customer_support_repository.dart';
+import 'package:faji_app/features/rides/customer_ride_screen.dart';
+import 'package:faji_app/features/rides/customer_rides_repository.dart';
 import 'package:faji_app/features/home/data/development_discovery_placeholders.dart';
 import 'package:faji_app/features/home/data/models/discovery_presentations.dart'
     hide PackagePricingModel, PackageAddon, PackageComponent;
@@ -516,6 +520,74 @@ void main() {
     await saveScreen(tester, key, '27-customer-saved-plans-widget-fixture');
   }, skip: !captureEnabled);
 
+  testWidgets('capture hosted invitation maker and join preview', (tester) async {
+    phoneViewport(tester);
+    final controller = CustomerHostedEventsController(
+      CustomerHostedEventsRepository(_QaHostedEvents()),
+    )..switchAccount('qa-customer');
+    addTearDown(controller.dispose);
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      theme: FajiTheme.light, debugShowCheckedModeBanner: false,
+      home: CustomerHostedEventsScreen(controller: controller),
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('QA hosted hangout'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create invitation link'), findsOneWidget);
+    await tester.tap(find.text('Create invitation link'));
+    await tester.pumpAndSettle();
+    expect(find.text('Copy private invitation'), findsOneWidget);
+    await saveScreen(tester, key, '28-customer-event-invite-widget-fixture');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Join with invitation'));
+    await tester.pumpAndSettle();
+    await saveScreen(tester, key, '29-customer-event-join-widget-fixture');
+  }, skip: !captureEnabled);
+
+  testWidgets('capture support help topics and actual request list', (tester) async {
+    phoneViewport(tester);
+    final controller = CustomerSupportController(CustomerSupportRepository(_QaSupport()))
+      ..switchAccount('qa-customer');
+    addTearDown(controller.dispose);
+    await controller.loadCases();
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      theme: FajiTheme.light, debugShowCheckedModeBanner: false,
+      home: CustomerSupportScreen(controller: controller),
+    )));
+    await tester.pumpAndSettle();
+    await saveScreen(tester, key, '30-customer-help-topics-widget-fixture');
+    await tester.scrollUntilVisible(find.text('QA support request'), 250,
+      scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await saveScreen(tester, key, '31-customer-help-requests-widget-fixture');
+  }, skip: !captureEnabled);
+
+  testWidgets('capture first-party ride quote fixture without requesting ride', (tester) async {
+    phoneViewport(tester);
+    final key = GlobalKey();
+    final owner = ValueNotifier<String?>('qa-customer');
+    addTearDown(owner.dispose);
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
+      theme: FajiTheme.light, debugShowCheckedModeBanner: false,
+      home: CustomerRideScreen(repository: CustomerRidesRepository(_QaRideApi()),
+        subject: 'qa-customer', currentSubject: () => owner.value, accountChanges: owner),
+    )));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 4; i++) {
+      await tester.enterText(find.byType(TextField).at(i), ['6.50', '3.38', '6.51', '3.39'][i]);
+    }
+    await tester.ensureVisible(find.text('Get live fare'));
+    await tester.tap(find.text('Get live fare'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Server fare estimate'), 160,
+      scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await saveScreen(tester, key, '32-customer-ride-estimate-widget-fixture');
+  }, skip: !captureEnabled);
+
 }
 
 class _EmptyDiscovery extends CustomerDiscoveryRepository {
@@ -647,24 +719,25 @@ class _QaHostedEvents implements AuthenticatedCustomerTransport {
     String? requestKey,
     required CustomerJsonDecoder<T> decode,
   }) async {
-    if (method != 'GET' || pathSegments.join('/') != 'customer/events') {
-      throw StateError('Screen capture does not create an event');
+    final event = {
+      'id': '11111111-1111-4111-8111-111111111111',
+      'name': 'QA hosted hangout', 'description': 'Sample private event',
+      'location': 'QA Venue', 'starts_at': '2099-01-01T18:00:00Z',
+      'ends_at': '2099-01-01T20:00:00Z', 'capacity': 4, 'is_owner': true,
+    };
+    if (method == 'GET' && pathSegments.length == 2) {
+      return decode({'nextOffset': null, 'items': [event]});
     }
-    return decode({
-      'nextOffset': null,
-      'items': [
-        {
-          'id': '11111111-1111-4111-8111-111111111111',
-          'name': 'QA hosted hangout',
-          'description': 'Sample private event',
-          'location': 'QA Venue',
-          'starts_at': '2099-01-01T18:00:00Z',
-          'ends_at': '2099-01-01T20:00:00Z',
-          'capacity': 4,
-          'is_owner': true,
-        },
-      ],
-    });
+    if (method == 'GET' && pathSegments.length == 3) return decode(event);
+    if (method == 'POST' && pathSegments.last == 'invitations') {
+      return decode({
+        'id': '22222222-2222-4222-8222-222222222222',
+        'token': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'expires_at': '2099-01-01T18:00:00Z', 'delivery': 'share_link',
+        'grants': 'event_attendance_only',
+      });
+    }
+    throw StateError('Screen capture does not create an actual event.');
   }
 }
 
@@ -784,4 +857,38 @@ class _QaSavedPlans implements AuthenticatedCustomerTransport {
       },
     ], 'nextOffset': null,
   });
+}
+
+
+class _QaSupport implements AuthenticatedCustomerTransport {
+  @override
+  Future<T> request<T>(String method, List<String> pathSegments, {
+    Map<String, String> queryParameters = const {},
+    Map<String, dynamic>? body,
+    String? requestKey,
+    required CustomerJsonDecoder<T> decode,
+  }) async => decode({'nextOffset': null, 'items': [{
+    'id': '123e4567-e89b-42d3-a456-426614174005',
+    'category': 'account', 'resourceId': null, 'subject': 'QA support request',
+    'status': 'open', 'createdAt': '2026-01-01T10:00:00Z', 'updatedAt': '2026-01-01T10:00:00Z',
+  }]});
+}
+
+
+class _QaRideApi implements AuthenticatedCustomerTransport {
+  @override
+  Future<T> request<T>(String method, List<String> pathSegments, {
+    Map<String, String> queryParameters = const {},
+    Map<String, dynamic>? body,
+    String? requestKey,
+    required CustomerJsonDecoder<T> decode,
+  }) async {
+    if (pathSegments.last == 'quotes') return decode({
+      'id': '11111111-1111-4111-8111-111111111111',
+      'amountMinor': '450000', 'currency': 'NGN', 'distanceBasis': 'straight_line_estimate',
+      'category': 'standard', 'expiresAt': '2099-01-01T18:00:00Z',
+    });
+    if (method == 'GET') return decode({'items': [], 'nextOffset': null});
+    throw StateError('Visual fixture must not request a ride.');
+  }
 }

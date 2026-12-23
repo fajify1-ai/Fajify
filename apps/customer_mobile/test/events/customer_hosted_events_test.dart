@@ -61,7 +61,83 @@ class _Transport implements AuthenticatedCustomerTransport {
   }
 }
 
+const fakeInvitationToken = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+class _InviteApi implements AuthenticatedCustomerTransport {
+  final calls = <String>[];
+  @override
+  Future<T> request<T>(String method, List<String> pathSegments, {
+    Map<String, String> queryParameters = const {},
+    Map<String, dynamic>? body,
+    String? requestKey,
+    required CustomerJsonDecoder<T> decode,
+  }) async {
+    calls.add('$method ${pathSegments.join('/')}');
+    if (pathSegments.last == 'invitations') {
+      expect(body, isEmpty);
+      return decode({'id': eventId, 'token': fakeInvitationToken,
+        'expires_at': '2099-01-01T18:00:00Z', 'delivery': 'share_link',
+        'grants': 'event_attendance_only'});
+    }
+    if (pathSegments.last == 'preview' || pathSegments.last == 'acceptance') {
+      expect(body, {'token': fakeInvitationToken});
+      if (pathSegments.last == 'acceptance') {
+        return decode({'eventId': eventId, 'status': 'accepted', 'bookingCreated': false});
+      }
+      return decode(_Transport().event());
+    }
+    return decode({'items': [_Transport().event()], 'nextOffset': null});
+  }
+}
+
 void main() {
+  test('invitation joins use exact private attendance contract and allowlisted links', () async {
+    final api = _InviteApi();
+    final repo = CustomerHostedEventsRepository(api);
+    final invite = await repo.invite(eventId);
+    expect(CustomerEventInvitation.parseToken(invite.shareLink!), fakeInvitationToken);
+    expect(CustomerEventInvitation.parseToken('https://evil.test/customer#inviteFriends/$fakeInvitationToken'), isNull);
+    expect(CustomerEventInvitation.parseToken(fakeInvitationToken), fakeInvitationToken);
+    expect((await repo.previewInvitation(fakeInvitationToken)).id, eventId);
+    expect(await repo.acceptInvitation(fakeInvitationToken), eventId);
+    expect(api.calls, [
+      'POST customer/events/$eventId/invitations',
+      'POST customer/invitations/preview',
+      'POST customer/invitations/acceptance',
+    ]);
+  });
+
+  testWidgets('join invitation previews first and cannot accept after account switch', (tester) async {
+    final api = _InviteApi();
+    final controller = CustomerHostedEventsController(CustomerHostedEventsRepository(api))..switchAccount('qa-account');
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(home: CustomerJoinEventScreen(controller: controller)));
+    await tester.enterText(find.byType(TextField), fakeInvitationToken);
+    await tester.tap(find.text('Preview invitation'));
+    await tester.pumpAndSettle();
+    expect(find.text('QA Hangout'), findsOneWidget);
+    expect(api.calls, ['POST customer/invitations/preview']);
+    controller.switchAccount('other-account');
+    await tester.pumpAndSettle();
+    expect(find.text('QA Hangout'), findsNothing);
+    expect(find.text('Accept invitation'), findsNothing);
+  });
+
+  testWidgets('join invitation confirms attendance only after explicit acceptance', (tester) async {
+    final api = _InviteApi();
+    final controller = CustomerHostedEventsController(CustomerHostedEventsRepository(api))..switchAccount('qa-account');
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(home: CustomerJoinEventScreen(controller: controller)));
+    await tester.enterText(find.byType(TextField), fakeInvitationToken);
+    await tester.tap(find.text('Preview invitation'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Accept invitation'));
+    await tester.tap(find.text('Accept invitation'));
+    await tester.pumpAndSettle();
+    expect(find.text('Attendance confirmed by Fajify.'), findsOneWidget);
+    expect(api.calls, ['POST customer/invitations/preview', 'POST customer/invitations/acceptance', 'GET customer/events']);
+  });
+
   test('hosted event uses the exact private-event API contract', () async {
     final api = _Transport();
     final controller = CustomerHostedEventsController(

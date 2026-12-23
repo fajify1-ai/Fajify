@@ -5,6 +5,8 @@ import '../../../../core/theme/faji_colors.dart';
 import '../../../customer_activity_screens.dart';
 import '../../../customer_app_services.dart';
 import '../../../profile/presentation/customer_live_account_screens.dart';
+import '../../../rides/customer_ride_screen.dart';
+import '../../../rides/customer_rides_repository.dart';
 import '../../../events/customer_hosted_events_screens.dart';
 import '../../../auth/presentation/customer_auth_navigation.dart';
 import '../../data/models/discovery_presentations.dart';
@@ -1119,8 +1121,20 @@ class TransportationPrototypeScreen extends StatelessWidget {
   });
   final DiscoveryDemoConfiguration demoConfiguration;
   @override
-  Widget build(BuildContext context) =>
-      _TransportationDemo(demoConfiguration: demoConfiguration);
+  Widget build(BuildContext context) {
+    final services = CustomerServicesScope.maybeOf(context);
+    if (services != null) {
+      return AnimatedBuilder(animation: services.orders, builder: (context, _) {
+        final subject = services.subject;
+        if (subject == null) return const _Unavailable(title: 'Transportation');
+        return CustomerRideScreen(key: ValueKey(subject),
+          repository: CustomerRidesRepository(services.api),
+          subject: subject, currentSubject: () => services.subject,
+          accountChanges: services.orders);
+      });
+    }
+    return _TransportationDemo(demoConfiguration: demoConfiguration);
+  }
 }
 
 class _TransportationDemo extends StatefulWidget {
@@ -1471,7 +1485,10 @@ class _TransportationDemoState extends State<_TransportationDemo> {
 class RideOnboardingPrototypeScreen extends StatelessWidget {
   const RideOnboardingPrototypeScreen({super.key});
   @override
-  Widget build(BuildContext context) => const _RideOnboardingDemo();
+  Widget build(BuildContext context) =>
+      CustomerServicesScope.maybeOf(context) != null
+        ? const _Unavailable(title: 'Driver onboarding uses the separate Ride role')
+        : const _RideOnboardingDemo();
 }
 
 class _RideOnboardingDemo extends StatefulWidget {
@@ -1647,7 +1664,10 @@ class _RideOnboardingDemoState extends State<_RideOnboardingDemo> {
 class FajiRidePrototypeScreen extends StatelessWidget {
   const FajiRidePrototypeScreen({super.key});
   @override
-  Widget build(BuildContext context) => const _FajiRideDashboard();
+  Widget build(BuildContext context) =>
+      CustomerServicesScope.maybeOf(context) != null
+        ? const _Unavailable(title: 'Driver dashboard uses the separate Ride role')
+        : const _FajiRideDashboard();
 }
 
 class _FajiRideDashboard extends StatefulWidget {

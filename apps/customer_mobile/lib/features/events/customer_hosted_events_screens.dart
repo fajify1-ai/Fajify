@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme/faji_colors.dart';
 import '../auth/presentation/customer_auth_navigation.dart';
@@ -57,6 +58,10 @@ class _CustomerHostedEventsScreenState extends State<CustomerHostedEventsScreen>
                     onPressed: () => Navigator.of(context).pushNamed(CustomerDestination.wishlist)),
                   ActionChip(label: const Text('Saved plans'),
                     onPressed: () => Navigator.of(context).pushNamed(CustomerDestination.savedPlans)),
+                  ActionChip(label: const Text('Join with invitation'),
+                    onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                      builder: (_) => CustomerJoinEventScreen(controller: controller),
+                    ))),
                 ]),
                 const SizedBox(height: 24),
                 Row(children: [
@@ -298,6 +303,49 @@ class CustomerHostedEventDetail extends StatefulWidget {
 class _CustomerHostedEventDetailState extends State<CustomerHostedEventDetail> {
   late final String? _owner;
   late Future<CustomerHostedEvent> _detail;
+  CustomerEventInvitation? _invitation;
+  bool _busy = false, _uncertain = false;
+  String? _inviteError;
+  bool get _active => mounted && _owner != null && widget.controller.subject == _owner;
+
+  Future<void> _createInvitation() async {
+    if (!_active || _busy || _uncertain) return;
+    setState(() { _busy = true; _inviteError = null; });
+    try {
+      final event = await widget.controller.repository.detail(widget.eventId);
+      if (!_active || event.isOwner != true || event.id != widget.eventId ||
+          !event.endsAt.isAfter(DateTime.now())) {
+        if (_active) setState(() => _inviteError = 'Only the host of an active event can create invitations.');
+        return;
+      }
+      final invite = await widget.controller.repository.invite(widget.eventId);
+      if (_active) {
+        setState(() => _invitation = invite);
+      }
+    } catch (_) {
+      if (_active) {
+        setState(() {
+          _uncertain = true;
+          _inviteError = 'Invitation creation was not confirmed. An unused link may already exist. No automatic retry.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _copy() async {
+    final invite = _invitation;
+    if (!_active || invite == null || !invite.expiresAt.isAfter(DateTime.now())) return;
+    try {
+      await Clipboard.setData(ClipboardData(text: invite.shareLink ?? invite.token));
+      if (mounted && _active) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invitation copied. Share it privately.')));
+      }
+    } catch (_) {
+      if (_active) setState(() => _inviteError = 'Could not copy the invitation on this device.');
+    }
+  }
 
   @override
   void initState() {
@@ -333,8 +381,114 @@ class _CustomerHostedEventDetailState extends State<CustomerHostedEventDetail> {
           Text('Maximum guests: ${event.capacity}'),
           const SizedBox(height: 15),
           const Text('This is a hosted hangout, not a venue booking or paid ticket.'),
+          if (event.isOwner == true && event.endsAt.isAfter(DateTime.now())) ...[
+            const SizedBox(height: 20),
+            const Text('Invite a friend', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const Text('Each link may be used by one guest. It grants attendance only.'),
+            if (_inviteError != null) Text(_inviteError!),
+            if (_uncertain) TextButton(onPressed: () => setState(() => _uncertain = false),
+              child: const Text('I understand; allow another invitation')),
+            FilledButton(onPressed: _busy || _uncertain ? null : _createInvitation,
+              child: Text(_busy ? 'Creating…' : 'Create invitation link')),
+            if (_invitation != null && _invitation!.expiresAt.isAfter(DateTime.now())) ...[
+              const Text('One-use invitation ready. Copy and send only to your intended guest.'),
+              OutlinedButton.icon(onPressed: _copy, icon: const Icon(Icons.copy), label: const Text('Copy private invitation')),
+            ],
+          ],
         ]);
       });
+    }),
+  );
+}
+
+
+/// A pasted link is parsed locally, previewed by the owner-scoped API and
+/// accepted only after a separate explicit button tap.
+class CustomerJoinEventScreen extends StatefulWidget {
+  const CustomerJoinEventScreen({super.key, required this.controller});
+  final CustomerHostedEventsController controller;
+  @override
+  State<CustomerJoinEventScreen> createState() => _CustomerJoinEventScreenState();
+}
+class _CustomerJoinEventScreenState extends State<CustomerJoinEventScreen> {
+  final _input = TextEditingController();
+  late final String? _owner;
+  @override
+  void initState() { super.initState(); _owner = widget.controller.subject; }
+  CustomerHostedEvent? _preview;
+  String? _token, _error, _accepted;
+  bool _busy = false;
+  bool get _active => mounted && _owner != null && _owner == widget.controller.subject;
+
+  @override
+  void dispose() { _input.dispose(); super.dispose(); }
+
+  Future<void> _previewInvite() async {
+    if (!_active || _busy) return;
+    final token = CustomerEventInvitation.parseToken(_input.text);
+    if (token == null) {
+      setState(() { _error = 'Enter a valid Fajify invitation link or code.'; _preview = null; _token = null; });
+      return;
+    }
+    setState(() { _busy = true; _error = null; _preview = null; _token = null; });
+    try {
+      final event = await widget.controller.repository.previewInvitation(token);
+      if (_active) setState(() { _preview = event; _token = token; });
+    } catch (_) {
+      if (_active) setState(() => _error = 'Invitation unavailable, expired or already used.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _accept() async {
+    final token = _token, preview = _preview;
+    if (!_active || _busy || token == null || preview == null || _accepted != null) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      final id = await widget.controller.repository.acceptInvitation(token);
+      if (!_active) return;
+      if (id != preview.id) throw StateError('Invitation target changed.');
+      setState(() => _accepted = id);
+      await widget.controller.load();
+    } catch (_) {
+      if (_active) setState(() { _error = 'Attendance was not confirmed. Check My Events before trying again.'; _preview = null; _token = null; });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Join an event')),
+    body: AnimatedBuilder(animation: widget.controller, builder: (context, _) {
+      if (!_active) return const Center(child: Text('Sign in to view an invitation.'));
+      return ListView(padding: const EdgeInsets.all(20), children: [
+        const Text('Paste your private event invitation.'),
+        TextField(controller: _input, enabled: !_busy && _accepted == null,
+          maxLines: 2, obscureText: false, autocorrect: false, enableSuggestions: false,
+          onChanged: (_) => setState(() { _preview = null; _token = null; _error = null; }),
+          decoration: const InputDecoration(labelText: 'Fajify invitation link or code')),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: _busy || _accepted != null ? null : _previewInvite,
+          child: const Text('Preview invitation')),
+        if (_busy) const LinearProgressIndicator(),
+        if (_error != null) Text(_error!),
+        if (_preview != null) ...[
+          const SizedBox(height: 16),
+          Text(_preview!.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          Text(_preview!.description), Text(_preview!.location),
+          Text(MaterialLocalizations.of(context).formatMediumDate(_preview!.startsAt.toLocal())),
+          const Text('Attendance only. This does not create a booking or paid ticket.'),
+          FilledButton(onPressed: _busy || _accepted != null ? null : _accept, child: const Text('Accept invitation')),
+        ],
+        if (_accepted != null) ...[
+          const Text('Attendance confirmed by Fajify.'),
+          OutlinedButton(onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+            builder: (_) => CustomerHostedEventDetail(controller: widget.controller, eventId: _accepted!),
+          )), child: const Text('View event')),
+        ],
+      ]);
     }),
   );
 }

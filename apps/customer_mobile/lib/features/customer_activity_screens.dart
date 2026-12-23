@@ -959,6 +959,10 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
       'You can view offers, but coupon redemption and referral rewards are not currently supported.',
     ),
   ];
+  static const _topicIcons = [
+    Icons.calendar_month_outlined, Icons.credit_card, Icons.local_shipping_outlined,
+    Icons.event_note_outlined, Icons.person_outline, Icons.local_offer_outlined,
+  ];
   CustomerAppServices? _services;
   @override
   void didChangeDependencies() {
@@ -983,7 +987,7 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
       floatingActionButton: controller == null
           ? null
           : FloatingActionButton.extended(
-              onPressed: controller.writing ? null : () => _newCase(controller),
+              onPressed: controller.writing || controller.subject == null ? null : () => _newCase(controller),
               icon: const Icon(Icons.add),
               label: const Text('New request'),
             ),
@@ -1003,16 +1007,21 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
     physics: const AlwaysScrollableScrollPhysics(),
     padding: const EdgeInsets.all(18),
     children: [
+      const Text('How can we help you today?', style: TextStyle(color: FajiColors.textSecondary)),
+      const SizedBox(height: 10),
       TextField(
         onChanged: (value) =>
             setState(() => _helpQuery = value.trim().toLowerCase()),
         decoration: const InputDecoration(
           prefixIcon: Icon(Icons.search),
-          hintText: 'Search help topics',
+          hintText: 'Search for help...',
           border: OutlineInputBorder(),
         ),
       ),
       const SizedBox(height: 12),
+      const Text('POPULAR TOPICS', style: TextStyle(fontWeight: FontWeight.w700,
+        fontSize: 12, color: FajiColors.textSecondary)),
+      const SizedBox(height: 8),
       ..._helpTopics
           .where(
             (topic) =>
@@ -1024,6 +1033,9 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
             (topic) => Card(
               color: Colors.white,
               child: ListTile(
+                leading: Container(width: 42, height: 42, alignment: Alignment.center,
+                  decoration: BoxDecoration(color: FajiColors.mutedSurface, borderRadius: BorderRadius.circular(12)),
+                  child: Icon(_topicIcons[_helpTopics.indexOf(topic)], color: FajiColors.primary)),
                 title: Text(topic.$1),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => showModalBottomSheet<void>(
@@ -1054,6 +1066,22 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
               ),
             ),
           ),
+      const SizedBox(height: 12),
+      if (controller != null) Container(
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(18),
+          gradient: const LinearGradient(colors: [FajiColors.primary, FajiColors.accent])),
+        padding: const EdgeInsets.all(18),
+        child: Column(children: [
+          const Icon(Icons.chat_bubble_outline, color: Colors.white, size: 32),
+          const Text('Still need help?', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),
+          const Text('Send a request to the support team. Response times may vary.',
+            textAlign: TextAlign.center, style: TextStyle(color: Colors.white)),
+          const SizedBox(height: 12),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: FajiColors.primary),
+            onPressed: controller.writing || controller.subject == null ? null : () => _newCase(controller),
+            child: const Text('Chat with Support')),
+        ]),
+      ),
       const SizedBox(height: 12),
       const Text(
         'Your support cases',
@@ -1089,15 +1117,24 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
             ),
           ),
         ),
+      if (controller != null && controller.nextOffset != null)
+        TextButton(onPressed: controller.loading ? null : () => controller.loadCases(more: true),
+          child: const Text('Load more requests')),
+      const SizedBox(height: 80),
     ],
   );
 
   Future<void> _newCase(CustomerSupportController controller) async {
+    final owner = controller.subject;
+    if (owner == null || controller.writing) return;
     final subject = TextEditingController();
     final message = TextEditingController();
     final accepted = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => AnimatedBuilder(animation: controller, builder: (context, _) =>
+        controller.subject != owner ? AlertDialog(title: const Text('Account changed'),
+          actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Close'))])
+        : AlertDialog(
         title: const Text('New support request'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1124,9 +1161,9 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
             child: const Text('Send'),
           ),
         ],
-      ),
+      )),
     );
-    if (accepted != true || !mounted) return;
+    if (accepted != true || !mounted || controller.subject != owner) return;
     final key = 'support_${DateTime.now().microsecondsSinceEpoch}';
     await controller.create(
       requestKey: key,
@@ -1138,9 +1175,12 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
 
   Future<void> _openCase(CustomerSupportCase item) async {
     final controller = widget.controller ?? _services!.support;
-    await controller.loadCaseDetail(item.id);
+    final owner = controller.subject;
+    if (owner == null) return;
+    final current = await controller.loadCaseDetail(item.id);
+    if (!mounted || controller.subject != owner || current == null) return;
     await controller.loadConversation(item.id);
-    if (!mounted) return;
+    if (!mounted || controller.subject != owner) return;
     final reply = TextEditingController();
     await showModalBottomSheet<void>(
       context: context,
@@ -1148,9 +1188,11 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
       builder: (context) => AnimatedBuilder(
         animation: controller,
         builder: (context, _) {
+          if (controller.subject != owner) return const SafeArea(child: Padding(
+            padding: EdgeInsets.all(24), child: Text('Account changed. Reopen your support case.')));
           final currentCase = controller.cases.firstWhere(
             (candidate) => candidate.id == item.id,
-            orElse: () => item,
+            orElse: () => current,
           );
           return SafeArea(
             child: Padding(
@@ -1191,7 +1233,7 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
                         ),
                         IconButton(
                           tooltip: 'Send reply',
-                          onPressed: controller.writing
+                          onPressed: controller.writing || controller.subject != owner
                               ? null
                               : () => controller.reply(
                                   item.id,
@@ -1204,7 +1246,7 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
                       ],
                     ),
                     TextButton.icon(
-                      onPressed: controller.writing
+                      onPressed: controller.writing || controller.subject != owner
                           ? null
                           : () => controller.close(item.id),
                       icon: const Icon(Icons.check_circle_outline),

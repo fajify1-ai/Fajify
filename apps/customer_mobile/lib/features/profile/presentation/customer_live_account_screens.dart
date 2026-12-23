@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/faji_colors.dart';
 import '../../auth/presentation/customer_auth_navigation.dart';
+import '../../customer_app_services.dart';
+import '../../events/customer_hosted_events_screens.dart';
 
 /// The prototype layout is retained for preferences; options that lack
 /// persistence/permission/provider contracts are explicitly unavailable.
@@ -125,6 +127,23 @@ class CustomerLiveInviteFriendsScreen extends StatelessWidget {
       const SizedBox(height: 16),
       const Text('Friends invited and rewards will appear when the referral program is connected.',
         textAlign: TextAlign.center, style: TextStyle(color: FajiColors.textSecondary)),
+      if (CustomerServicesScope.maybeOf(context)?.subject != null) ...[
+        const SizedBox(height: 24),
+        const Text('Event invitations', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+        const Text('Invite a guest to an event you host, or join an event using a private invitation.'),
+        FilledButton(onPressed: () {
+          final events = CustomerServicesScope.maybeOf(context)?.hostedEvents;
+          if (events?.subject == null) return;
+          Navigator.of(context).push<void>(MaterialPageRoute(
+            builder: (_) => CustomerHostedEventsScreen(controller: events!)));
+        }, child: const Text('My events')),
+        OutlinedButton(onPressed: () {
+          final events = CustomerServicesScope.maybeOf(context)?.hostedEvents;
+          if (events?.subject == null) return;
+          Navigator.of(context).push<void>(MaterialPageRoute(
+            builder: (_) => CustomerJoinEventScreen(controller: events!)));
+        }, child: const Text('Join with invitation')),
+      ],
     ]),
   );
 

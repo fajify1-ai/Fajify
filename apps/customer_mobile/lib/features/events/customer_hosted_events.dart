@@ -82,6 +82,50 @@ class CustomerHostedEventDraft {
   }
 }
 
+/// The one-use invitation grants attendance only and is never a ticket.
+class CustomerEventInvitation {
+  const CustomerEventInvitation({required this.token, required this.expiresAt});
+  final String token;
+  final DateTime expiresAt;
+  factory CustomerEventInvitation.fromJson(Object? value) {
+    if (value is! Map || value['id'] is! String ||
+        !isUuid(value['id'] as String) ||
+        value['token'] is! String ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(value['token'] as String) ||
+        value['delivery'] != 'share_link' ||
+        value['grants'] != 'event_attendance_only') {
+      throw const FormatException('Invalid attendance invitation.');
+    }
+    return CustomerEventInvitation(token: value['token'] as String,
+      expiresAt: parseApiDateTime(value['expires_at']));
+  }
+
+  // The public unified app owns these two exact origins. Never send private
+  // invitation tokens to an arbitrary hostname supplied by a pasted link.
+  static const _origins = {'https://preview.fajify.com', 'https://fajify.com'};
+  String? get shareLink {
+    const origin = String.fromEnvironment('FAJI_WEB_ORIGIN',
+      defaultValue: 'https://preview.fajify.com');
+    if (!_origins.contains(origin)) return null;
+    return '$origin/customer#inviteFriends/$token';
+  }
+
+  static String? parseToken(String input) {
+    final value = input.trim();
+    final valid = RegExp(r'^[a-f0-9]{64}$');
+    if (valid.hasMatch(value)) return value;
+    final uri = Uri.tryParse(value);
+    if (uri == null || !uri.hasAuthority || uri.userInfo.isNotEmpty ||
+        !_origins.contains('https://${uri.authority}') ||
+        uri.scheme != 'https' || uri.path != '/customer' || uri.hasQuery ||
+        !uri.fragment.startsWith('inviteFriends/')) {
+      return null;
+    }
+    final token = uri.fragment.substring('inviteFriends/'.length);
+    return valid.hasMatch(token) ? token : null;
+  }
+}
+
 class CustomerHostedEventsRepository {
   const CustomerHostedEventsRepository(this.api);
   final AuthenticatedCustomerTransport api;
@@ -108,6 +152,35 @@ class CustomerHostedEventsRepository {
         'POST', ['customer', 'events'],
         body: draft.toJson(), decode: CustomerHostedEvent.fromJson,
       );
+  Future<CustomerEventInvitation> invite(String id) {
+    if (!isUuid(id)) throw ArgumentError('Invalid event identifier.');
+    return api.request('POST', ['customer', 'events', id, 'invitations'],
+      body: const {}, decode: CustomerEventInvitation.fromJson);
+  }
+
+  Future<CustomerHostedEvent> previewInvitation(String token) {
+    if (CustomerEventInvitation.parseToken(token) != token) {
+      throw ArgumentError('Invalid invitation token.');
+    }
+    return api.request('POST', ['customer', 'invitations', 'preview'],
+      body: {'token': token}, decode: CustomerHostedEvent.fromJson);
+  }
+
+  Future<String> acceptInvitation(String token) {
+    if (CustomerEventInvitation.parseToken(token) != token) {
+      throw ArgumentError('Invalid invitation token.');
+    }
+    return api.request('POST', ['customer', 'invitations', 'acceptance'],
+      body: {'token': token}, decode: (value) {
+        if (value is! Map || value['eventId'] is! String ||
+            !isUuid(value['eventId'] as String) || value['status'] != 'accepted' ||
+            value['bookingCreated'] != false) {
+          throw const FormatException('Invalid invitation acceptance.');
+        }
+        return value['eventId'] as String;
+      });
+  }
+
 }
 
 class CustomerHostedEventsController extends ChangeNotifier {
