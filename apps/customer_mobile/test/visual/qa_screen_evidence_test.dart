@@ -494,8 +494,8 @@ void main() {
         emailVerified: true, customerAccess: true,
       );
     final auth = AuthController(repository);
-    addTearDown(auth.dispose);
     addTearDown(repository.changes.close);
+    try {
     await auth.restore();
     final screens = <Widget>[
       AuthScope(controller: auth, child: const ProfileScreen()),
@@ -523,6 +523,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await saveScreen(tester, key, '${names[i]}-widget-fixture');
+    }
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      auth.dispose();
     }
   }, skip: !captureEnabled);
 
@@ -664,6 +668,8 @@ void main() {
     )));
     await tester.pumpAndSettle();
     expect(find.text('QA saved event'), findsOneWidget);
+    expect(find.text('₦2,500.00'), findsOneWidget);
+    expect(find.textContaining('could not refresh'), findsNothing);
     await saveScreen(tester, key, '36-customer-wishlist-widget-fixture');
     await tester.pumpWidget(const SizedBox.shrink());
   }, skip: !captureEnabled);

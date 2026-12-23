@@ -148,7 +148,6 @@ class OnboardingScreen extends StatelessWidget {
                                     foregroundColor: Colors.white,
                                     textStyle: const TextStyle(
                                       fontWeight: FontWeight.w700,
-                                      decoration: TextDecoration.underline,
                                     ),
                                   ),
                                   child: const Text('Sign in'),

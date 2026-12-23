@@ -984,13 +984,6 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen> {
         title: const Text('Help & Support'),
         backgroundColor: FajiColors.background,
       ),
-      floatingActionButton: controller == null
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: controller.writing || controller.subject == null ? null : () => _newCase(controller),
-              icon: const Icon(Icons.add),
-              label: const Text('New request'),
-            ),
       body: controller == null
           ? _helpList(null)
           : AnimatedBuilder(

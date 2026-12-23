@@ -22,7 +22,7 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 | ☐ | CreateEventScreen | CustomerCreateEventScreen | Candidate account-scoped hosted event form and server-confirmed private hangout. No venue reservation/payment; full CI passed. |
 | ☐ | ConfirmationScreen | ConfirmationScreen; BookingConfirmationScreen | Candidate confirmed-only backend free-reservation reference screen with server guest count; no fabricated ticket/payment; full CI passed. |
 | ☐ | EventDetailScreen | CustomerDemoEventDetailScreen; OfferingDetailScreen | Verified backend joins ticket inventory by catalogue ID. Candidate loads real availability, revalidates capacity before review; payment and ticket issuance remain disabled. |
-| ☐ | WishlistScreen | WishlistScreen | Authenticated offering wishlist API; verify saved item open/remove, per-account isolation, no unsupported venue-only saves. |
+| ☐ | WishlistScreen | WishlistScreen | Authenticated offering wishlist; corrected server-minor-unit currency formatting, false error banner, and pagination. Saved-item open/remove remains account scoped. |
 | ☐ | MyTicketsScreen | CustomerTicketsScreen; MyTicketsScreen | Candidate actual paginated owner-scoped ticket list, source-design tabs, detail refresh and local QR encoding of server-only token. No fake ticket; CI pending. |
 | ☐ | NotificationsScreen | CustomerNotificationsScreen | Bulk read and group/timestamp fixtures verified; actual notification navigation and visual/device acceptance. |
 | ☐ | OffersScreen | CustomerPromotionsScreen | Live API list, Home link and gradient card styling tests green; no fabricated coupon/redemption. |

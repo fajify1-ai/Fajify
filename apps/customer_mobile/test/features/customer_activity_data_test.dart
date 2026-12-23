@@ -148,6 +148,9 @@ void main() {
         expect(api.calls.first.method, 'PUT');
         expect(api.calls.first.body, isNull);
         expect(repository.entries.single.id, uuid);
+        expect(repository.loadError, isNull);
+        expect(repository.items.single.livePrice?.formatted, '₦2.50');
+        expect(repository.items.single.price, isNull);
         await repository.remove(uuid);
         expect(api.calls.last.path, ['customer', 'wishlist', uuid]);
         expect(api.calls.last.method, 'DELETE');

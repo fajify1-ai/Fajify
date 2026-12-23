@@ -71,6 +71,9 @@ class _WishlistScreenState extends State<WishlistScreen> {
                   ? null
                   : WishlistRepository.instance.loadError,
               onRetry: _retry,
+              canLoadMore: WishlistRepository.instance.nextOffset != null,
+              loadingMore: WishlistRepository.instance.isLoading,
+              onLoadMore: WishlistRepository.instance.loadMore,
               onOpen: (item) => _openItem(context, item),
               onExplore: () => _replaceTopLevel(
                 context,
@@ -221,6 +224,9 @@ class _WishlistContent extends StatelessWidget {
     required this.loading,
     required this.error,
     required this.onRetry,
+    required this.canLoadMore,
+    required this.loadingMore,
+    required this.onLoadMore,
     required this.onOpen,
     required this.onExplore,
   });
@@ -228,6 +234,8 @@ class _WishlistContent extends StatelessWidget {
   final bool loading;
   final String? error;
   final VoidCallback onRetry;
+  final bool canLoadMore, loadingMore;
+  final Future<void> Function() onLoadMore;
   final ValueChanged<WishlistItem> onOpen;
   final VoidCallback onExplore;
 
@@ -276,6 +284,9 @@ class _WishlistContent extends StatelessWidget {
             child: _WishlistCard(item: item, onOpen: () => onOpen(item)),
           ),
         ),
+        if (canLoadMore)
+          TextButton(onPressed: loadingMore ? null : onLoadMore,
+            child: Text(loadingMore ? 'Loading…' : 'Load more saved places')),
       ],
     );
   }
@@ -385,7 +396,12 @@ class _WishlistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final price = item.price;
+    final priceLabel = item.isPlaceholder && item.price != null
+        ? _money(item.price!)
+        : item.livePrice?.formatted;
+    final imageUri = Uri.tryParse(item.imageUrl);
+    final safeRemoteImage = imageUri != null && imageUri.scheme == 'https' &&
+      imageUri.host.isNotEmpty && imageUri.userInfo.isEmpty;
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -402,19 +418,17 @@ class _WishlistCard extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                item.imageUrl.startsWith('http')
+                safeRemoteImage
                     ? Image.network(
                         item.imageUrl,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) =>
                             const _WishlistImageFallback(),
                       )
-                    : Image.asset(
-                        item.imageUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) =>
-                            const _WishlistImageFallback(),
-                      ),
+                    : item.isPlaceholder && item.imageUrl.startsWith('assets/')
+                    ? Image.asset(item.imageUrl, fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const _WishlistImageFallback())
+                    : const _WishlistImageFallback(),
                 Positioned(
                   left: 12,
                   bottom: 12,
@@ -481,9 +495,9 @@ class _WishlistCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (price != null)
+                    if (priceLabel != null)
                       Text(
-                        _money(price),
+                        priceLabel,
                         style: const TextStyle(
                           color: FajiColors.primary,
                           fontSize: 14,

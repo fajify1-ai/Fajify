@@ -234,7 +234,11 @@ void main() {
       MaterialApp(home: CustomerSupportScreen(controller: controller)),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New request'));
+    final supportAction = find.text('Chat with Support');
+    await tester.scrollUntilVisible(supportAction, 240, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(supportAction);
+    await tester.pumpAndSettle();
+    await tester.tap(supportAction);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(1), 'Account access');
     await tester.enterText(
@@ -255,7 +259,11 @@ void main() {
       ..switchAccount('support-customer');
     addTearDown(controller.dispose);
     await tester.pumpWidget(MaterialApp(home: CustomerSupportScreen(controller: controller)));
-    await tester.tap(find.text('New request'));
+    final supportAction = find.text('Chat with Support');
+    await tester.scrollUntilVisible(supportAction, 240, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(supportAction);
+    await tester.pumpAndSettle();
+    await tester.tap(supportAction);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(1), 'Private request');
     controller.switchAccount('another-account');

@@ -1483,7 +1483,7 @@ class _VenueStatistics extends StatelessWidget {
     final rating = venue.verifiedAverageRating;
     final priceGuide =
         demoPresentation?.priceLabel.replaceFirst('Demo · ', '') ??
-        'Not published';
+        'Not set';
     return Container(
       width: double.infinity,
       key: const ValueKey('venue-detail-statistics'),
@@ -1535,7 +1535,7 @@ class _VenueStatistics extends StatelessWidget {
           Container(width: 1, height: 32, color: FajiColors.border),
           Expanded(
             child: _VenueStat(
-              value: demoPresentation?.reservationTimeValue ?? 'Not published',
+              value: demoPresentation?.reservationTimeValue ?? 'Not set',
               label: demoPresentation?.reservationTimeLabel ?? 'Reserve time',
             ),
           ),
