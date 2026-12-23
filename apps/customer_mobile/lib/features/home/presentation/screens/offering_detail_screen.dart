@@ -256,15 +256,11 @@ class _OfferingDetailScreenState extends State<OfferingDetailScreen> {
   Future<void> _chooseAvailabilitySlot() async {
     final choices = _slots.where(_isEligible).toList(growable: false);
     if (choices.isEmpty) return;
-    final selected = await showModalBottomSheet<OfferingAvailability>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: .5),
-      builder: (_) => _AvailabilityCalendarSheet(
+    final selected = await Navigator.of(context).push<OfferingAvailability>(
+      MaterialPageRoute<OfferingAvailability>(builder: (_) => _AvailabilityCalendarSheet(
         slots: choices,
         initialSlotId: _selectedSlotId,
-      ),
+      )),
     );
     if (!mounted || selected == null) return;
     if (!_isEligible(selected)) {
@@ -1372,294 +1368,140 @@ class _AvailabilityCalendarSheetState
     final red = const Color(0xFFFA3F38);
     final month = _months[_monthIndex];
 
-    return SafeArea(
-      top: false,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * .92,
+    return Scaffold(
+      backgroundColor: background,
+      appBar: AppBar(
+        backgroundColor: background,
+        centerTitle: true,
+        toolbarHeight: 84,
+        leading: IconButton(
+          key: const ValueKey('availability-calendar-close'),
+          tooltip: 'Back',
+          onPressed: () => Navigator.of(context).pop(),
+          style: IconButton.styleFrom(backgroundColor: surface, foregroundColor: ink),
+          icon: const Icon(Icons.arrow_back),
         ),
-        child: Material(
-          color: surface,
-          clipBehavior: Clip.antiAlias,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 12, bottom: 8),
-                  child: Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: border,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 12, 16),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _timeStep ? 'Pick a Time' : 'Pick a Date',
-                              style: TextStyle(
-                                color: ink,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                            if (_timeStep && _date != null)
-                              Text(
-                                _friendlyDate(_date!),
-                                style: TextStyle(color: muted, fontSize: 12),
-                              ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        key: const ValueKey('availability-calendar-close'),
-                        tooltip: 'Close',
-                        onPressed: () => Navigator.of(context).pop(),
-                        style: IconButton.styleFrom(
-                          backgroundColor: background,
-                          foregroundColor: muted,
-                        ),
-                        icon: const Icon(Icons.close, size: 18),
-                      ),
-                    ],
-                  ),
-                ),
-                if (!_timeStep) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        _AvailabilityMonthArrow(
-                          enabled: _monthIndex > 0,
-                          icon: Icons.chevron_left,
-                          background: background,
-                          color: ink,
-                          onPressed: () => setState(() {
-                            _monthIndex--;
-                            _date = null;
-                            _slot = null;
-                          }),
-                        ),
-                        Expanded(
-                          child: Text(
-                            '${_monthName(month.month)} ${month.year}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: ink,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
-                        _AvailabilityMonthArrow(
-                          enabled: _monthIndex < _months.length - 1,
-                          icon: Icons.chevron_right,
-                          background: background,
-                          color: ink,
-                          onPressed: () => setState(() {
-                            _monthIndex++;
-                            _date = null;
-                            _slot = null;
-                          }),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        for (final day in const [
-                          'Su',
-                          'Mo',
-                          'Tu',
-                          'We',
-                          'Th',
-                          'Fr',
-                          'Sa',
-                        ])
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Text(
-                                day,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: muted,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  _AvailabilityDateGrid(
-                    key: ValueKey(
-                      'availability-calendar-${month.year}-${month.month}',
-                    ),
-                    month: month,
-                    border: border,
-                    ink: ink,
-                    red: red,
-                    selectedDate: _date,
-                    isAvailable: (date) => _forDay(date).isNotEmpty,
-                    onSelect: (date) => setState(() {
-                      _date = date;
-                      _slot = null;
+        title: const Text('Book your reservation here',
+          maxLines: 2, textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 23, height: 1.1, fontWeight: FontWeight.w800)),
+      ),
+      body: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 20), children: [
+        Row(children: [
+          for (var i = 0; i < 4; i++) Expanded(child: Column(children: [
+            Stack(alignment: Alignment.center, children: [
+              Container(height: 3, color: i <= 1 ? red : surface),
+              Container(
+                width: 24, height: 24,
+                decoration: BoxDecoration(color: i <= 1 ? red : surface,
+                  shape: BoxShape.circle),
+                child: i <= 1 ? Icon(i == 0 ? Icons.check : Icons.radio_button_checked,
+                  size: 13, color: Colors.white) : null,
+              ),
+            ]),
+            const SizedBox(height: 8),
+            Text(const ['Venue', 'Date and time', 'Review', 'Booked'][i],
+              style: TextStyle(color: ink, fontSize: 12, fontWeight: FontWeight.w600),
+              textAlign: TextAlign.center),
+          ])),
+        ]),
+        const SizedBox(height: 20),
+        Text(_timeStep ? 'Pick a Time' : 'Pick a Date',
+          style: TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 12),
+        if (!_timeStep)
+          Container(
+            decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(20)),
+            padding: const EdgeInsets.only(top: 12),
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: Row(children: [
+                  _AvailabilityMonthArrow(
+                    enabled: _monthIndex > 0,
+                    icon: Icons.chevron_left, background: background, color: ink,
+                    onPressed: () => setState(() {
+                      _monthIndex--; _date = null; _slot = null;
                     }),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-                    child: SizedBox(
-                      height: 52,
-                      child: FilledButton(
-                        key: const ValueKey(
-                          'availability-calendar-continue-time',
-                        ),
-                        onPressed: _date == null
-                            ? null
-                            : () => setState(() => _timeStep = true),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: red,
-                          foregroundColor: Colors.white,
-                          disabledBackgroundColor: red.withValues(alpha: .3),
-                          shape: const StadiumBorder(),
-                        ),
-                        child: Text(
-                          _date == null
-                              ? 'Select a date to continue'
-                              : 'Continue — ${_friendlyDate(_date!)}',
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ),
+                  Expanded(child: Text('${_monthName(month.month)} ${month.year}',
+                    textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w700))),
+                  _AvailabilityMonthArrow(
+                    enabled: _monthIndex < _months.length - 1,
+                    icon: Icons.chevron_right, background: background, color: ink,
+                    onPressed: () => setState(() {
+                      _monthIndex++; _date = null; _slot = null;
+                    }),
                   ),
-                ] else ...[
-                  TextButton.icon(
-                    key: const ValueKey('availability-calendar-back-date'),
-                    onPressed: () => setState(() => _timeStep = false),
-                    style: TextButton.styleFrom(
-                      alignment: Alignment.centerLeft,
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      foregroundColor: muted,
-                    ),
-                    icon: const Icon(Icons.chevron_left, size: 16),
-                    label: Text(_friendlyDate(_date!)),
-                  ),
-                  Container(
-                    margin: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: red.withValues(alpha: .08),
-                      border: Border.all(color: red, width: 1.5),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      _friendlyDate(_date!),
-                      style: TextStyle(
-                        color: red,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                    child: Text(
-                      'Choose a time',
-                      style: TextStyle(
-                        color: ink,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                    child: Column(
-                      children: [
-                        for (final slot in _forDay(_date!))
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: _AvailabilityTimeOption(
-                              slot: slot,
-                              selected: _slot?.id == slot.id,
-                              background: background,
-                              border: border,
-                              ink: ink,
-                              muted: muted,
-                              red: red,
-                              onPressed: () => setState(() => _slot = slot),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 36),
-                    child: SizedBox(
-                      height: 52,
-                      child: FilledButton(
-                        key: const ValueKey('availability-calendar-confirm'),
-                        onPressed: _slot == null
-                            ? null
-                            : () => Navigator.of(context).pop(_slot),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: red,
-                          foregroundColor: Colors.white,
-                          disabledBackgroundColor: red.withValues(alpha: .3),
-                          shape: const StadiumBorder(),
-                        ),
-                        child: Text(
-                          _slot == null
-                              ? 'Select a time to confirm'
-                              : 'Confirm — ${_timeLabel(_slot!.startsAt)}',
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(children: [
+                  for (final day in const ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'])
+                    Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Text(day, textAlign: TextAlign.center,
+                        style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w500)))),
+                ]),
+              ),
+              _AvailabilityDateGrid(
+                key: ValueKey('availability-calendar-${month.year}-${month.month}'),
+                month: month, border: border, ink: ink, red: red, selectedDate: _date,
+                isAvailable: (date) => _forDay(date).isNotEmpty,
+                onSelect: (date) => setState(() { _date = date; _slot = null; }),
+              ),
+            ]),
+          )
+        else ...[
+          TextButton.icon(
+            key: const ValueKey('availability-calendar-back-date'),
+            onPressed: () => setState(() => _timeStep = false),
+            style: TextButton.styleFrom(alignment: Alignment.centerLeft, foregroundColor: muted),
+            icon: const Icon(Icons.chevron_left, size: 16),
+            label: Text(_friendlyDate(_date!)),
           ),
-        ),
-      ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(color: red.withValues(alpha: .08),
+              border: Border.all(color: red, width: 1.5), borderRadius: BorderRadius.circular(16)),
+            child: Text(_friendlyDate(_date!),
+              style: TextStyle(color: red, fontSize: 13, fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(height: 20),
+          Text('Choose a time', style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          for (final slot in _forDay(_date!))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _AvailabilityTimeOption(
+                slot: slot, selected: _slot?.id == slot.id, background: surface,
+                border: border, ink: ink, muted: muted, red: red,
+                onPressed: () => setState(() => _slot = slot),
+              ),
+            ),
+        ],
+        const SizedBox(height: 12),
+        Text('Only dates and times currently offered by this venue can be selected.',
+          style: TextStyle(color: muted, fontSize: 12)),
+      ]),
+      bottomNavigationBar: SafeArea(top: false, child: Container(
+        color: surface,
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: SizedBox(height: 52, width: double.infinity, child: FilledButton(
+          key: ValueKey(_timeStep ? 'availability-calendar-confirm' : 'availability-calendar-continue-time'),
+          onPressed: _timeStep
+              ? (_slot == null ? null : () => Navigator.of(context).pop(_slot))
+              : (_date == null ? null : () => setState(() => _timeStep = true)),
+          style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white,
+            disabledBackgroundColor: red.withValues(alpha: .3),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+          child: Text(_timeStep
+              ? (_slot == null ? 'Select a time to confirm' : 'Confirm — ${_timeLabel(_slot!.startsAt)}')
+              : (_date == null ? 'Select a date to continue' : 'Continue — ${_friendlyDate(_date!)}'),
+            maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+        )),
+      )),
     );
   }
 }
@@ -1767,7 +1609,7 @@ class _AvailabilityDateGrid extends StatelessWidget {
                       : available
                       ? (isToday ? red : ink)
                       : border,
-                  shape: const CircleBorder(),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
                 ),
                 child: Text(
                   '$day',

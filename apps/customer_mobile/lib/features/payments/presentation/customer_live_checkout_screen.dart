@@ -152,7 +152,12 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: FajiColors.background,
-    appBar: AppBar(title: const Text('Checkout', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)), centerTitle: true, backgroundColor: FajiColors.surface),
+    appBar: AppBar(
+      title: const Text('Checkout', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+      centerTitle: true, toolbarHeight: 76, backgroundColor: FajiColors.surface,
+      bottom: const PreferredSize(preferredSize: Size.fromHeight(1),
+        child: Divider(height: 1, color: FajiColors.border)),
+    ),
     body: AnimatedBuilder(
       animation: Listenable.merge([widget.cart, widget.orders, widget.payments]),
       builder: (context, _) {
@@ -177,7 +182,8 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
             lines.every((line) => quotes[line.catalogueId]!.merchantDelivery);
         final busy = _busy || widget.cart.state == CartLoadState.saving || widget.orders.busy;
         final hasConflict = pending != null && pending.branchId != widget.branchId;
-        return ListView(padding: const EdgeInsets.all(20), children: [
+        return Column(children: [
+          Expanded(child: ListView(padding: const EdgeInsets.all(20), children: [
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -265,11 +271,34 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
           if (retrying)
             const Text('Retry will reuse the exact earlier request, not the changed cart.'),
           const SizedBox(height: 16),
-          FilledButton(
-            onPressed: busy || hasConflict || (!retrying && !cart.checkoutEnabled) || (!retrying && _delivery && !offersDelivery) ? null : _place,
-            style: FilledButton.styleFrom(minimumSize: const Size(48, 52), shape: const StadiumBorder()),
-            child: Text(_busy ? 'Submitting…' : pending != null && !hasConflict
-              ? 'Retry same order' : 'Place order'),
+          ])),
+          Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              color: FajiColors.surface,
+              border: Border(top: BorderSide(color: FajiColors.border)),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: SafeArea(top: false, child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('No payment is collected by this order.',
+                  style: TextStyle(fontSize: 12, color: FajiColors.textSecondary)),
+                const SizedBox(height: 8),
+                SizedBox(width: double.infinity, child: FilledButton(
+                  onPressed: busy || hasConflict || (!retrying && !cart.checkoutEnabled) || (!retrying && _delivery && !offersDelivery) ? null : _place,
+                  style: FilledButton.styleFrom(minimumSize: const Size(48, 56),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                  child: Row(children: [
+                    const Icon(Icons.receipt_long_outlined, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(_busy ? 'Submitting…' : pending != null && !hasConflict
+                      ? 'Retry same order' : 'Place order')),
+                    const Icon(Icons.chevron_right, size: 18),
+                  ]),
+                )),
+              ],
+            )),
           ),
         ]);
       },

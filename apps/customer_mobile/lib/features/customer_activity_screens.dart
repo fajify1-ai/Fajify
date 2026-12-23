@@ -520,8 +520,10 @@ class CustomerBrowsePlansScreen extends StatefulWidget {
 }
 
 class CustomerCartScreen extends StatelessWidget {
-  const CustomerCartScreen({super.key, this.controller});
+  const CustomerCartScreen({super.key, this.controller, this.onReviewBranch, this.onExplore});
   final CartController? controller;
+  final ValueChanged<String>? onReviewBranch;
+  final VoidCallback? onExplore;
 
   @override
   Widget build(BuildContext context) {
@@ -530,11 +532,30 @@ class CustomerCartScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: FajiColors.background,
       appBar: AppBar(
-        title: const Text('My Cart', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        title: controller == null
+            ? const Text('My Cart')
+            : AnimatedBuilder(
+                animation: controller,
+                builder: (context, _) {
+                  final cart = controller.cart;
+                  final itemIds = cart?.items.map((line) => line.catalogueId).toSet() ?? <String>{};
+                  final places = cart?.quotes.where((quote) => itemIds.contains(quote.catalogueId))
+                    .map((quote) => quote.branchId).toSet().length ?? 0;
+                  final count = cart?.items.fold<int>(0, (sum, line) => sum + line.quantity) ?? 0;
+                  return Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Text('My Cart', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                    if (count > 0)
+                      Text('$count items from $places places',
+                        style: const TextStyle(fontSize: 12, color: FajiColors.textSecondary)),
+                  ]);
+                },
+              ),
         centerTitle: true,
-        toolbarHeight: 64,
+        toolbarHeight: 76,
         titleSpacing: 20,
-        backgroundColor: FajiColors.background,
+        backgroundColor: FajiColors.surface,
+        bottom: const PreferredSize(preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: FajiColors.border)),
       ),
       body: controller == null
           ? const _ActivityMessage(
@@ -573,10 +594,10 @@ class CustomerCartScreen extends StatelessWidget {
                           const Text('Browse restaurants and add items to start your order.',
                               textAlign: TextAlign.center,
                               style: TextStyle(color: FajiColors.textSecondary)),
-                          if (services != null) ...[
+                          if (services != null || onExplore != null) ...[
                             const SizedBox(height: 20),
                             FilledButton(
-                              onPressed: () => Navigator.of(context)
+                              onPressed: onExplore ?? () => Navigator.of(context)
                                   .pushNamedAndRemoveUntil(CustomerDestination.home, (route) => false),
                               child: const Text('Explore restaurants'),
                             ),
@@ -595,17 +616,10 @@ class CustomerCartScreen extends StatelessWidget {
                   groups.putIfAbsent(branch, () => []).add(line);
                 }
                 final saving = controller.state == CartLoadState.saving;
-                final quantity = cart.items.fold<int>(
-                  0, (total, line) => total + line.quantity,
-                );
-                return ListView(
+                return Column(children: [
+                  Expanded(child: ListView(
                   padding: const EdgeInsets.all(20),
                   children: [
-                    Text(
-                      '$quantity items from ${groups.keys.whereType<String>().length} places',
-                      style: const TextStyle(color: FajiColors.textSecondary),
-                    ),
-                    const SizedBox(height: 12),
                     for (final entry in groups.entries)
                       Card(
                         key: ValueKey('cart-branch-${entry.key ?? "unquoted"}'),
@@ -627,10 +641,11 @@ class CustomerCartScreen extends StatelessWidget {
                               title: Text(
                                 quotes[entry.value.first.catalogueId]?.branchName
                                     ?? 'Items awaiting a quote',
-                                style: const TextStyle(fontWeight: FontWeight.w800),
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
                               ),
                               subtitle: Text(
-                                '${entry.value.length} product(s)',
+                                _branchSummary(entry.value, quotes),
+                                style: const TextStyle(fontSize: 12, color: FajiColors.textSecondary),
                               ),
                               trailing: entry.key == null ? null : IconButton(
                                 tooltip: 'Remove venue items',
@@ -643,10 +658,39 @@ class CustomerCartScreen extends StatelessWidget {
                               ),
                             ),
                             const Divider(height: 1),
-                            for (final line in entry.value)
-                              _cartLine(
-                                controller, line, quotes[line.catalogueId],
+                            for (final line in entry.value) ...[
+                              _cartLine(controller, line, quotes[line.catalogueId]),
+                              if (line != entry.value.last) const Divider(height: 1),
+                            ],
+                            if ((services != null || onReviewBranch != null) && entry.key != null) ...[
+                              const Divider(height: 1),
+                              Padding(padding: const EdgeInsets.fromLTRB(16, 4, 12, 8),
+                                child: TextButton(
+                                  key: ValueKey('review-branch-${entry.key}'),
+                                  onPressed: saving ? null : () {
+                                    final review = onReviewBranch;
+                                    if (review != null) {
+                                      review(entry.key!);
+                                    } else {
+                                      Navigator.of(context).pushNamed<void>(
+                                        CustomerDestination.checkout,
+                                        arguments: CustomerLiveCheckoutDestination(branchId: entry.key!),
+                                      );
+                                    }
+                                  },
+                                  style: TextButton.styleFrom(
+                                    alignment: Alignment.centerLeft, padding: const EdgeInsets.all(12),
+                                    backgroundColor: FajiColors.secondary,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                                  child: const Row(children: [
+                                    Icon(Icons.receipt_long_outlined, size: 18),
+                                    SizedBox(width: 10),
+                                    Expanded(child: Text('Review order')),
+                                    Icon(Icons.chevron_right),
+                                  ]),
+                                ),
                               ),
+                            ],
                           ],
                         ),
                       ),
@@ -658,34 +702,59 @@ class CustomerCartScreen extends StatelessWidget {
                           if (subject != null) await controller.load(subject);
                         },
                       ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Server subtotal: ${cart.currency ?? '—'} ${cart.subtotalMinor == null ? 'Unavailable' : _majorAmount(cart.subtotalMinor!)}',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 8),
-                    const _ActivityMessage(
-                      'Use the order review to confirm a venue’s server quote. Payment collection is not enabled.',
-                    ),
-                    if (services != null)
-                      for (final branchId in groups.keys.whereType<String>())
-                        FilledButton(
-                          key: ValueKey('review-branch-$branchId'),
-                          onPressed: saving ? null : () => Navigator.of(context).pushNamed<void>(
-                            CustomerDestination.checkout,
-                            arguments: CustomerLiveCheckoutDestination(branchId: branchId),
-                          ),
-                          style: FilledButton.styleFrom(minimumSize: const Size(48, 52),
-                            shape: const StadiumBorder()),
-                          child: Text('Review order · ${quotes[groups[branchId]!.first.catalogueId]!.branchName}'),
-                        ),
                     if (controller.state == CartLoadState.saving)
                       const LinearProgressIndicator(),
                   ],
-                );
+                  )),
+                  Container(
+                    decoration: const BoxDecoration(
+                      color: FajiColors.surface,
+                      border: Border(top: BorderSide(color: FajiColors.border)),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                    child: SafeArea(top: false, child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'Review each venue order. Payment collection is not enabled.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: FajiColors.textSecondary),
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          decoration: BoxDecoration(
+                            color: FajiColors.mutedSurface,
+                            borderRadius: BorderRadius.circular(28),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                          child: Row(children: [
+                            const Icon(Icons.shopping_bag_outlined, color: FajiColors.textSecondary, size: 20),
+                            const SizedBox(width: 8),
+                            const Expanded(child: Text('Server subtotal', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
+                            Flexible(child: Text('${cart.currency ?? '—'} ${cart.subtotalMinor == null ? 'Unavailable' : _majorAmount(cart.subtotalMinor!)}',
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: FajiColors.primary))),
+                          ]),
+                        ),
+                      ],
+                    )),
+                  ),
+                ]);
               },
             ),
     );
+  }
+
+  String _branchSummary(List<CartLine> lines, Map<String, CartQuote> quotes) {
+    final quantity = lines.fold<int>(0, (sum, line) => sum + line.quantity);
+    final label = '$quantity item${quantity == 1 ? '' : 's'}';
+    final branchQuotes = lines.map((line) => quotes[line.catalogueId]).toList();
+    if (branchQuotes.any((quote) => quote == null)) return label;
+    final currencies = branchQuotes.map((quote) => quote!.currency).toSet();
+    if (currencies.length != 1) return label;
+    final subtotal = lines.fold<BigInt>(BigInt.zero,
+      (sum, line) => sum + quotes[line.catalogueId]!.unitPriceMinor * BigInt.from(line.quantity));
+    return '$label · ${formatMinorUnitsBigInt(subtotal, currencies.single)}';
   }
 
   Widget _cartLine(CartController controller, CartLine line, CartQuote? quote) {
@@ -702,7 +771,7 @@ class CustomerCartScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(quote?.name ?? 'Item price unavailable',
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                 Text(
                   quote == null
                       ? 'Awaiting a current server quote'
@@ -717,7 +786,9 @@ class CustomerCartScreen extends StatelessWidget {
             onPressed: saving ? null : () => controller.setQuantity(
               line.catalogueId, line.quantity - 1,
             ),
-            icon: const Icon(Icons.remove_circle_outline),
+            icon: const Icon(Icons.remove_circle_outline, color: FajiColors.primary, size: 26),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+            padding: EdgeInsets.zero,
           ),
           Text('${line.quantity}'),
           IconButton(
@@ -725,12 +796,16 @@ class CustomerCartScreen extends StatelessWidget {
             onPressed: saving || line.quantity >= 100
                 ? null
                 : () => controller.setQuantity(line.catalogueId, line.quantity + 1),
-            icon: const Icon(Icons.add_circle, color: FajiColors.primary),
+            icon: const Icon(Icons.add_circle, color: FajiColors.primary, size: 28),
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+            padding: EdgeInsets.zero,
           ),
           IconButton(
             tooltip: 'Remove item',
             onPressed: saving ? null : () => controller.remove(line.catalogueId),
-            icon: const Icon(Icons.delete_outline),
+            icon: const Icon(Icons.delete_outline, size: 19),
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 44),
+            padding: EdgeInsets.zero,
           ),
         ],
       ),

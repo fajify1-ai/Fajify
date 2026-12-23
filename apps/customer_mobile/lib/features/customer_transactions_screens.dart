@@ -521,32 +521,10 @@ class _CustomerPlanRecommendationsScreenState
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
-        final page = snapshot.data!;
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            const Text('We found some plans for you!', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 8),
-            const Text('Your plan is saved. Choose an experience to review its current availability.'),
-            const SizedBox(height: 14),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              Chip(label: Text(widget.preferences.occasion)),
-              Chip(label: Text('${widget.preferences.guests} guests')),
-              Chip(label: Text('${widget.preferences.currency} ${_major(widget.preferences.budgetMinor.toString())}')),
-              if (widget.preferences.location != null) Chip(label: Text(widget.preferences.location!)),
-            ]),
-            TextButton(
-              onPressed: () => Navigator.of(context).pushNamed<void>(CustomerDestination.savedPlans),
-              child: const Text('View saved plans'),
-            ),
-            if (page.items.isNotEmpty)
-              const Padding(padding: EdgeInsets.only(top: 12, bottom: 10),
-                child: Text('BEST MATCH FOR YOU', style: TextStyle(color: FajiColors.primary, fontWeight: FontWeight.w900))),
-            for (var i = 0; i < page.items.length; i++)
-              CustomerRecommendationCard(item: page.items[i], bestMatch: i == 0),
-            if (page.items.isEmpty) const Text('No matching plans yet.'),
-            for (final alt in page.alternatives) Text('Alternative: $alt'),
-          ],
+        return CustomerPlanResultsBody(
+          preferences: widget.preferences,
+          page: snapshot.data!,
+          onSavedPlans: () => Navigator.of(context).pushNamed<void>(CustomerDestination.savedPlans),
         );
       },
     );

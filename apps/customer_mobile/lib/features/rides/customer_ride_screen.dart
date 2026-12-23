@@ -19,6 +19,7 @@ class CustomerRideScreen extends StatefulWidget {
 
 class _CustomerRideScreenState extends State<CustomerRideScreen> {
   final _fields = List.generate(4, (_) => TextEditingController());
+  final _pickupAnchor = GlobalKey();
   CustomerRideRoute? _route;
   CustomerRideQuote? _quote;
   String? _requestKey, _error, _rideId;
@@ -124,7 +125,15 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: FajiColors.background,
-    appBar: AppBar(title: const Text('Transportation', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)), centerTitle: true, backgroundColor: FajiColors.surface),
+    appBar: AppBar(
+      title: const Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text('Transportation', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        Text('Book a ride to your venue', style: TextStyle(fontSize: 12, color: FajiColors.textSecondary)),
+      ]),
+      toolbarHeight: 76, centerTitle: false, titleSpacing: 20, backgroundColor: FajiColors.surface,
+      bottom: const PreferredSize(preferredSize: Size.fromHeight(1),
+        child: Divider(height: 1, color: FajiColors.border)),
+    ),
     body: AnimatedBuilder(animation: widget.accountChanges, builder: (context, _) {
       if (!_active) return const Center(child: Text('Sign in to view your rides.'));
       final quote = _quote;
@@ -146,12 +155,27 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                 const SizedBox(height: 6),
                 const Text('Fajify Ride · Standard. Request a live fare below.', style: TextStyle(color: Colors.white70, fontSize: 12)),
                 const SizedBox(height: 14),
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(foregroundColor: Colors.white,
-                    side: const BorderSide(color: Colors.white54)),
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  child: const Text('No thanks'),
-                ),
+                Row(children: [
+                  Expanded(child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(foregroundColor: Colors.white,
+                      minimumSize: const Size(48, 46), shape: const StadiumBorder(),
+                      side: const BorderSide(color: Colors.white54)),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    child: const Text('No thanks'),
+                  )),
+                  const SizedBox(width: 12),
+                  Expanded(child: FilledButton(
+                    style: FilledButton.styleFrom(minimumSize: const Size(48, 46),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      shape: const StadiumBorder()),
+                    onPressed: _busy || _uncertain ? null : () {
+                      final anchor = _pickupAnchor.currentContext;
+                      if (anchor != null) Scrollable.ensureVisible(anchor,
+                        duration: const Duration(milliseconds: 250), alignment: .08);
+                    },
+                    child: const Text('Yes, get fare', style: TextStyle(fontSize: 13)),
+                  )),
+                ]),
               ]),
             ),
           ]),
@@ -161,7 +185,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
           style: TextStyle(color: FajiColors.textSecondary, fontSize: 12)),
         const SizedBox(height: 12),
         for (var i = 0; i < _fields.length; i++) ...[
-          TextField(controller: _fields[i], enabled: !_busy && !_uncertain,
+          TextField(key: i == 0 ? _pickupAnchor : null, controller: _fields[i], enabled: !_busy && !_uncertain,
             onChanged: (_) => _clearQuote(),
             keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
             decoration: InputDecoration(labelText: const [

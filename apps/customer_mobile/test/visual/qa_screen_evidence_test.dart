@@ -23,6 +23,7 @@ import 'package:faji_app/features/cart/data/cart_models.dart';
 import 'package:faji_app/features/cart/data/cart_repository.dart';
 import 'package:faji_app/features/orders/application/orders_controller.dart';
 import 'package:faji_app/features/plans/application/plans_controller.dart';
+import 'package:faji_app/features/plans/application/planning_preferences.dart';
 import 'package:faji_app/features/plans/data/repositories/planning_repository.dart';
 import 'package:faji_app/features/plans/presentation/screens/customer_recommendation_card.dart';
 import 'package:faji_app/features/plans/presentation/screens/customer_saved_plans_list.dart';
@@ -244,7 +245,7 @@ void main() {
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: FajiTheme.light,
-        home: CustomerCartScreen(controller: controller),
+        home: CustomerCartScreen(controller: controller, onReviewBranch: (_) {}, onExplore: () {}),
       ),
     ));
     await tester.pumpAndSettle();
@@ -437,8 +438,13 @@ void main() {
         debugShowCheckedModeBanner: false, theme: FajiTheme.light,
         home: Scaffold(
           appBar: AppBar(title: const Text('Your Faji Plans')),
-          body: ListView(padding: const EdgeInsets.all(20), children: [
-            CustomerRecommendationCard(item: PlanRecommendation(
+          body: CustomerPlanResultsBody(
+            preferences: PlanningPreferences(occasion: 'Hangout', guests: 4,
+              location: 'Lekki', budgetMinor: BigInt.from(10000000), currency: 'NGN',
+              startsAfter: DateTime.utc(2099, 1, 1, 18),
+              startsBefore: DateTime.utc(2099, 1, 2)),
+            onSavedPlans: () {},
+            page: PlanRecommendationPage([ PlanRecommendation(
               id: '11111111-1111-4111-8111-111111111111',
               businessId: '22222222-2222-4222-8222-222222222222',
               branchId: '33333333-3333-4333-8333-333333333333',
@@ -447,13 +453,15 @@ void main() {
               startsAt: DateTime.utc(2099, 1, 1, 18), totalMinor: BigInt.from(200000),
               currency: 'NGN', score: 85, reasons: const ['Matches your chosen time', 'Within selected budget'],
               bookingStatus: 'revalidation_required', bookingMethod: 'paid_hold',
-            )),
-          ]),
+            )], DateTime.utc(2099, 1, 1), const []),
+          ),
         ),
       ),
     ));
     await tester.pumpAndSettle();
+    expect(find.text('We found some plans for you!'), findsOneWidget);
     expect(find.text('View experience'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await saveScreen(tester, key, '21-customer-plan-recommendation-widget-fixture');
   }, skip: !captureEnabled);
 
@@ -604,6 +612,15 @@ void main() {
         subject: 'qa-customer', currentSubject: () => owner.value, accountChanges: owner),
     )));
     await tester.pumpAndSettle();
+    // The initial reference is the unscrolled offer state, not the later quote.
+    // Load the actual bundled hero image before saving the first viewport.
+    await tester.runAsync(() => precacheImage(
+      const AssetImage('assets/home_images/photo-1494976388531-d1058494cdd8.jpg'),
+      tester.element(find.byType(CustomerRideScreen))));
+    await tester.pumpAndSettle();
+    expect(find.text('Need a ride to the venue?'), findsOneWidget);
+    expect(find.text('Yes, get fare'), findsOneWidget);
+    await saveScreen(tester, key, '46-customer-ride-offer-widget-fixture');
     for (var i = 0; i < 4; i++) {
       await tester.enterText(find.byType(TextField).at(i), ['6.50', '3.38', '6.51', '3.39'][i]);
     }
@@ -760,7 +777,7 @@ void main() {
     final key = GlobalKey();
     await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(
       theme: FajiTheme.light, debugShowCheckedModeBanner: false,
-      home: CustomerCartScreen(controller: controller),
+      home: CustomerCartScreen(controller: controller, onReviewBranch: (_) {}, onExplore: () {}),
     )));
     await tester.pumpAndSettle();
     expect(find.text('Your cart is empty.'), findsOneWidget);
