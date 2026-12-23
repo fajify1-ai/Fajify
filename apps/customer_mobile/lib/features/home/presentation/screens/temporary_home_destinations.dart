@@ -507,15 +507,19 @@ class _WishlistCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 5),
-                Text(
-                  '⌖ ${item.location}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: FajiColors.textSecondary,
-                    fontSize: 13,
-                  ),
-                ),
+                Row(children: [
+                  const Icon(Icons.location_on_outlined, size: 16, color: FajiColors.textSecondary),
+                  const SizedBox(width: 4),
+                  Expanded(child: Text(
+                    item.location,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: FajiColors.textSecondary,
+                      fontSize: 13,
+                    ),
+                  )),
+                ]),
                 if (item.rating != null) ...[
                   const SizedBox(height: 8),
                   Text(
