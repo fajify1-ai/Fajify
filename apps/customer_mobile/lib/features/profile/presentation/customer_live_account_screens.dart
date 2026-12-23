@@ -15,26 +15,7 @@ class CustomerLiveSettingsScreen extends StatelessWidget {
     backgroundColor: FajiColors.background,
     appBar: AppBar(title: const Text('Settings', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)), toolbarHeight: 64, titleSpacing: 20),
     body: ListView(padding: const EdgeInsets.all(20), children: [
-      const Text('Preferences', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-      const SizedBox(height: 10),
-      _card([
-        _disabledSwitch(Icons.notifications_outlined, 'Push notifications'),
-        _disabledSwitch(Icons.email_outlined, 'Email updates'),
-        _disabledSwitch(Icons.location_on_outlined, 'Location Services'),
-      ]),
-      const SizedBox(height: 20),
-      const Text('App', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-      const SizedBox(height: 10),
-      _card([
-        _fixed(Icons.language, 'Language', 'English'),
-        _fixed(Icons.payments_outlined, 'Currency', 'NGN ₦'),
-        _fixed(Icons.palette_outlined, 'Theme', 'Light'),
-      ]),
-      const SizedBox(height: 16),
-      const Text('Preference changes are not supported by this app build. No choice here changes account data or device permissions.',
-        style: TextStyle(color: FajiColors.textSecondary, fontSize: 12)),
-      const SizedBox(height: 20),
-      const Text('Account', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+      const Text('ACCOUNT', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: FajiColors.textSecondary)),
       const SizedBox(height: 10),
       _card([
         ListTile(
@@ -50,6 +31,26 @@ class CustomerLiveSettingsScreen extends StatelessWidget {
           onTap: () => Navigator.of(context).pushNamed<void>(CustomerDestination.help),
         ),
       ]),
+      const SizedBox(height: 20),
+      const Text('NOTIFICATIONS', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: FajiColors.textSecondary)),
+      const SizedBox(height: 10),
+      _card([
+        _disabledSwitch(Icons.notifications_outlined, 'Push notifications'),
+        _disabledSwitch(Icons.email_outlined, 'Email updates'),
+        _disabledSwitch(Icons.location_on_outlined, 'Location Services'),
+      ]),
+      const SizedBox(height: 20),
+      const Text('PREFERENCES', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: FajiColors.textSecondary)),
+      const SizedBox(height: 10),
+      _card([
+        _fixed(Icons.language, 'Language', 'English'),
+        _fixed(Icons.payments_outlined, 'Currency', 'NGN ₦'),
+        _fixed(Icons.palette_outlined, 'Theme', 'Light'),
+      ]),
+      const SizedBox(height: 16),
+      const Text('Preference changes are not supported by this app build. No choice here changes account data or device permissions.',
+        style: TextStyle(color: FajiColors.textSecondary, fontSize: 12)),
+
     ]),
   );
 

@@ -617,7 +617,11 @@ class CustomerCartScreen extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             ListTile(
-                              leading: const Icon(Icons.restaurant_outlined),
+                              leading: Container(
+                                width: 44, height: 44,
+                                decoration: BoxDecoration(color: FajiColors.secondary, borderRadius: BorderRadius.circular(12)),
+                                child: const Icon(Icons.restaurant_outlined, color: FajiColors.primary),
+                              ),
                               title: Text(
                                 quotes[entry.value.first.catalogueId]?.branchName
                                     ?? 'Items awaiting a quote',
@@ -669,6 +673,8 @@ class CustomerCartScreen extends StatelessWidget {
                             CustomerDestination.checkout,
                             arguments: CustomerLiveCheckoutDestination(branchId: branchId),
                           ),
+                          style: FilledButton.styleFrom(minimumSize: const Size(48, 52),
+                            shape: const StadiumBorder()),
                           child: Text('Review order · ${quotes[groups[branchId]!.first.catalogueId]!.branchName}'),
                         ),
                     if (controller.state == CartLoadState.saving)
@@ -687,7 +693,7 @@ class CustomerCartScreen extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
       child: Row(
         children: [
-          CartQuoteThumbnail(quote: quote),
+          CartQuoteThumbnail(quote: quote, size: 58),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -889,24 +895,45 @@ class _CustomerBrowsePlansScreenState extends State<CustomerBrowsePlansScreen> {
   Widget _packageCard(PlanPackage item) => Card(
     color: Colors.white,
     margin: const EdgeInsets.only(top: 12),
-    child: ListTile(
-      title: Text(
-        item.name,
-        style: const TextStyle(fontWeight: FontWeight.w700),
+    clipBehavior: Clip.antiAlias,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20),
+      side: const BorderSide(color: FajiColors.border)),
+    child: InkWell(onTap: _openingPackage ? null : () => _showPackage(item),
+      child: IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // The public package contract has no image. Reserve the source's artwork
+      // column with a neutral illustration until the merchant provides media.
+      Container(
+        width: 104,
+        color: FajiColors.secondary,
+        alignment: Alignment.center,
+        child: const Icon(Icons.celebration_outlined, size: 36, color: FajiColors.primary),
       ),
-      subtitle: Text(
-        '${item.businessName} · ${item.branchName}\n${item.minGuests}–${item.maxGuests} guests',
-      ),
-      isThreeLine: true,
-      trailing: Text(
-        '${item.currency} ${_majorAmount(item.priceMinor)}',
-        style: const TextStyle(
-          color: FajiColors.primary,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      onTap: _openingPackage ? null : () => _showPackage(item),
-    ),
+      Expanded(child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(item.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+          const SizedBox(height: 8),
+          Text(item.businessName, style: const TextStyle(fontSize: 12, color: FajiColors.textSecondary)),
+          Text(item.branchName, style: const TextStyle(fontSize: 12, color: FajiColors.textSecondary)),
+          if (item.description != null && item.description!.isNotEmpty)
+            Text(item.description!, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: FajiColors.textSecondary)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 9, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text('${item.minGuests}–${item.maxGuests} guests', style: const TextStyle(fontSize: 11)),
+            Text('${item.currency} ${_majorAmount(item.priceMinor)}',
+              style: const TextStyle(color: FajiColors.primary, fontWeight: FontWeight.w800, fontSize: 15)),
+          ]),
+          const SizedBox(height: 8),
+          SizedBox(width: double.infinity, child: FilledButton(
+            onPressed: _openingPackage ? null : () => _showPackage(item),
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 44),
+              shape: const StadiumBorder()),
+            child: const Text('View plan', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+          )),
+        ]),
+      )),
+    ]))),
   );
   Future<void> _showPackage(PlanPackage item) async {
     final services = _services;

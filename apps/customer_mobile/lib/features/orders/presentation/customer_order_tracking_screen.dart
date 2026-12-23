@@ -69,7 +69,7 @@ class _CustomerOrderTrackingScreenState extends State<CustomerOrderTrackingScree
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: FajiColors.background,
-    appBar: AppBar(title: const Text('Order tracking'), actions: [
+    appBar: AppBar(title: const Text('Order tracking', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)), centerTitle: true, backgroundColor: FajiColors.surface, actions: [
       IconButton(tooltip: 'Refresh server status', onPressed: _loading ? null : _load,
         icon: const Icon(Icons.refresh)),
     ]),
@@ -88,7 +88,7 @@ class _CustomerOrderTrackingScreenState extends State<CustomerOrderTrackingScree
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(20),
           children: [
             if (_loading) const LinearProgressIndicator(),
             if (_error != null) Text(_error!, style: const TextStyle(color: FajiColors.primary)),
@@ -105,22 +105,22 @@ class _CustomerOrderTrackingScreenState extends State<CustomerOrderTrackingScree
               ]),
             )),
             const SizedBox(height: 12),
-            const Text('Order progress', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-            Card(child: Column(children: [
-              if (cancelled)
-                const ListTile(leading: Icon(Icons.cancel_outlined, color: FajiColors.primary), title: Text('Cancelled'),
-                  subtitle: Text('The server reports that this order is cancelled.'))
-              else
-                for (var i = 0; i < _stages.length; i++)
-                  ListTile(
-                    key: ValueKey('order-stage-${_stages[i].$1.name}'),
-                    leading: Icon(_stages[i].$3,
-                      color: i <= index ? FajiColors.primary : FajiColors.textSecondary),
-                    title: Text(_stages[i].$2),
-                    subtitle: Text(i < index ? 'Previous stage' : i == index ? 'Current status' : 'Pending'),
-                    trailing: i < index ? const Icon(Icons.check) : null,
-                  ),
-            ])),
+            Card(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: FajiColors.border)),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('Order progress', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 16),
+                  if (cancelled)
+                    const ListTile(leading: Icon(Icons.cancel_outlined, color: FajiColors.primary), title: Text('Cancelled'),
+                      subtitle: Text('The server reports that this order is cancelled.'))
+                  else
+                    for (var i = 0; i < _stages.length; i++)
+                      _timelineStage(i, index),
+                ]),
+              ),
+            ),
             const SizedBox(height: 12),
             const Text('Order items', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
             Card(child: Column(children: [
@@ -138,4 +138,45 @@ class _CustomerOrderTrackingScreenState extends State<CustomerOrderTrackingScree
       );
     }),
   );
+
+  Widget _timelineStage(int i, int index) {
+    final active = i <= index;
+    final current = i == index;
+    final color = active ? FajiColors.primary : FajiColors.textSecondary;
+    return IntrinsicHeight(
+      key: ValueKey('order-stage-${_stages[i].$1.name}'),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(width: 44, child: Column(children: [
+          Container(
+            width: 40, height: 40,
+            decoration: BoxDecoration(
+              color: current ? FajiColors.primary : active ? FajiColors.secondary : FajiColors.background,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(i < index ? Icons.check : _stages[i].$3,
+              size: 20, color: current ? Colors.white : color),
+          ),
+          if (i < _stages.length - 1)
+            Expanded(child: Container(width: 2,
+              color: i < index ? FajiColors.primary : FajiColors.border)),
+        ])),
+        const SizedBox(width: 12),
+        Expanded(child: Padding(
+          padding: const EdgeInsets.only(top: 5, bottom: 18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_stages[i].$2, style: TextStyle(fontSize: 14,
+              fontWeight: FontWeight.w700, color: active ? FajiColors.ink : FajiColors.textSecondary)),
+            const SizedBox(height: 4),
+            Text(i < index ? 'Previous stage' : current ? 'Current status' : 'Pending',
+              style: TextStyle(fontSize: 12, color: current ? FajiColors.primary : FajiColors.textSecondary)),
+          ]),
+        )),
+        if (current) const Padding(
+          padding: EdgeInsets.only(top: 12),
+          child: Icon(Icons.circle, size: 8, color: FajiColors.primary),
+        ),
+      ]),
+    );
+  }
+
 }

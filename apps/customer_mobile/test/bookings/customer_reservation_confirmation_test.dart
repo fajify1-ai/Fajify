@@ -25,13 +25,15 @@ void main() {
     expect(find.text('3'), findsOneWidget);
     expect(find.text('11111111-1111-4111-8111-111111111111'), findsOneWidget);
     expect(find.text('No payment or ticket was issued.'), findsOneWidget);
-    await tester.ensureVisible(find.text('View my bookings'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('View my bookings'));
-    await tester.ensureVisible(find.text('Arrange transportation'));
+    // In the source layout the next actions sit below the summary.
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.text('Arrange transportation'), 150, scrollable: scrollable);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Arrange transportation'));
-    await tester.ensureVisible(find.text('Back to Home'));
+    await tester.scrollUntilVisible(find.text('View my bookings'), 150, scrollable: scrollable);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View my bookings'));
+    await tester.scrollUntilVisible(find.text('Back to Home'), 150, scrollable: scrollable);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Back to Home'));
     expect(bookings, 1);

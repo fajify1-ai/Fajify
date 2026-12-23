@@ -152,7 +152,7 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: FajiColors.background,
-    appBar: AppBar(title: const Text('Checkout')),
+    appBar: AppBar(title: const Text('Checkout', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)), centerTitle: true, backgroundColor: FajiColors.surface),
     body: AnimatedBuilder(
       animation: Listenable.merge([widget.cart, widget.orders, widget.payments]),
       builder: (context, _) {
@@ -178,8 +178,28 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
         final busy = _busy || widget.cart.state == CartLoadState.saving || widget.orders.busy;
         final hasConflict = pending != null && pending.branchId != widget.branchId;
         return ListView(padding: const EdgeInsets.all(20), children: [
-          Text(retrying ? 'Review earlier order' : quotes[lines.first.catalogueId]!.branchName,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: FajiColors.surface, border: Border.all(color: FajiColors.border),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(children: [
+              Container(
+                width: 52, height: 52,
+                decoration: BoxDecoration(color: FajiColors.secondary, borderRadius: BorderRadius.circular(14)),
+                child: const Icon(Icons.restaurant_outlined, color: FajiColors.primary, size: 26),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(retrying ? 'Review earlier order' : quotes[lines.first.catalogueId]!.branchName,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                if (!retrying)
+                  Text(quotes[lines.first.catalogueId]!.businessName,
+                    style: const TextStyle(fontSize: 12, color: FajiColors.textSecondary)),
+              ])),
+            ]),
+          ),
           const SizedBox(height: 12),
           if (pending != null && pending.branchId == widget.branchId)
             Card(child: Column(children: [
@@ -195,10 +215,10 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
             ]))
           else
           Card(child: Column(children: [
-            const ListTile(title: Text('Order summary')),
+            const ListTile(title: Text('Order summary', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
             for (final line in lines)
               ListTile(
-                leading: CartQuoteThumbnail(quote: quotes[line.catalogueId]),
+                leading: CartQuoteThumbnail(quote: quotes[line.catalogueId], size: 58),
                 title: Text(quotes[line.catalogueId]!.name),
                 subtitle: Text('${line.quantity} × ${formatMinorUnitsBigInt(quotes[line.catalogueId]!.unitPriceMinor, currencies.single)}'),
               ),
@@ -206,7 +226,7 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
             ListTile(
               title: const Text('Server quoted subtotal'),
               trailing: Text(formatMinorUnitsBigInt(subtotal, currencies.single),
-                style: const TextStyle(fontWeight: FontWeight.w800)),
+                style: const TextStyle(fontWeight: FontWeight.w800, color: FajiColors.primary)),
             ),
           ])),
           const SizedBox(height: 14),
@@ -247,6 +267,7 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
           const SizedBox(height: 16),
           FilledButton(
             onPressed: busy || hasConflict || (!retrying && !cart.checkoutEnabled) || (!retrying && _delivery && !offersDelivery) ? null : _place,
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 52), shape: const StadiumBorder()),
             child: Text(_busy ? 'Submitting…' : pending != null && !hasConflict
               ? 'Retry same order' : 'Place order'),
           ),

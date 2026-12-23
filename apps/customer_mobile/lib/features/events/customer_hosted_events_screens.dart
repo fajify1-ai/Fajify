@@ -233,7 +233,7 @@ class _CustomerHostedEventFormState extends State<CustomerHostedEventForm> {
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 30),
               children: [
                 const Text('Plan a\nHangout', textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, height: 1.08)),
                 const SizedBox(height: 18),
                 const Text('Create a private event. This does not reserve a venue or make a payment.',
                   style: TextStyle(color: FajiColors.textSecondary), textAlign: TextAlign.center),
@@ -254,13 +254,43 @@ class _CustomerHostedEventFormState extends State<CustomerHostedEventForm> {
                         ? 'Enter a number from 1 to 10000' : null;
                   }),
                 const SizedBox(height: 14),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.calendar_today_outlined),
-                  title: const Text('Date'),
-                  subtitle: Text(MaterialLocalizations.of(context).formatFullDate(_date)),
-                  onTap: disabled ? null : _pickDate,
+                const Text('Date', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                Card(
+                  color: FajiColors.surface,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18),
+                    side: const BorderSide(color: FajiColors.border)),
+                  child: Column(children: [
+                    ListTile(
+                      leading: const Icon(Icons.calendar_today_outlined, color: FajiColors.primary),
+                      title: Text(MaterialLocalizations.of(context).formatFullDate(_date),
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: disabled ? null : _pickDate,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: IgnorePointer(
+                        ignoring: disabled,
+                        child: CalendarDatePicker(
+                          key: ValueKey(DateUtils.dateOnly(_date)),
+                          initialDate: DateUtils.dateOnly(_date).isBefore(DateUtils.dateOnly(DateTime.now()))
+                            ? DateUtils.dateOnly(DateTime.now())
+                            : DateUtils.dateOnly(_date).isAfter(DateUtils.dateOnly(DateTime.now()).add(const Duration(days: 365 * 5)))
+                              ? DateUtils.dateOnly(DateTime.now()).add(const Duration(days: 365 * 5))
+                              : DateUtils.dateOnly(_date),
+                          firstDate: DateUtils.dateOnly(DateTime.now()),
+                          lastDate: DateUtils.dateOnly(DateTime.now()).add(const Duration(days: 365 * 5)),
+                          onDateChanged: (selected) {
+                            if (!disabled) setState(() => _date = selected);
+                          },
+                        ),
+                      ),
+                    ),
+                  ]),
                 ),
+                const SizedBox(height: 20),
+                const Text('Time', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
                 Row(children: [
                   Expanded(child: OutlinedButton(
                     onPressed: disabled ? null : () => _pickTime(true),
@@ -280,6 +310,7 @@ class _CustomerHostedEventFormState extends State<CustomerHostedEventForm> {
                 const SizedBox(height: 24),
                 FilledButton(
                   onPressed: disabled ? null : _submit,
+                  style: FilledButton.styleFrom(minimumSize: const Size(48, 52), shape: const StadiumBorder()),
                   child: Text(controller.creating ? 'Creating…' : 'Create hangout'),
                 ),
                 if (controller.uncertain)

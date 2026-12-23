@@ -8,8 +8,9 @@ import '../data/cart_models.dart';
 /// Only published media from the live quote; never substitute an unrelated
 /// demonstration merchant photo when the server has not supplied one.
 class CartQuoteThumbnail extends StatelessWidget {
-  const CartQuoteThumbnail({required this.quote, super.key});
+  const CartQuoteThumbnail({required this.quote, this.size = 46, super.key});
   final CartQuote? quote;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +20,7 @@ class CartQuoteThumbnail extends StatelessWidget {
           uri.userInfo.isEmpty && uri.host.isNotEmpty;
     }).firstOrNull;
     return SizedBox(
-      width: 46, height: 46,
+      width: size, height: size,
       child: media == null
           ? DecoratedBox(
               decoration: BoxDecoration(
