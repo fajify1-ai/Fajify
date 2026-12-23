@@ -45,6 +45,7 @@ import 'features/commerce/presentation/screens/cart_screen.dart';
 import 'features/commerce/presentation/screens/global_cart_screen.dart';
 import 'features/customer_activity_screens.dart';
 import 'features/customer_transactions_screens.dart';
+import 'features/orders/presentation/customer_order_tracking_screen.dart';
 import 'features/home/presentation/screens/customer_prototype_screens.dart';
 import 'features/customer_app_services.dart';
 import 'features/wishlist/data/repositories/wishlist_repository.dart';
@@ -345,6 +346,24 @@ Widget _customerCommerceDestination(String name, {Object? arguments}) => Builder
             name == CustomerDestination.deliveryCart) &&
         CustomerServicesScope.maybeOf(context) != null) {
       return const CustomerCartScreen();
+    }
+    if (name == CustomerDestination.orderTracking) {
+      final services = CustomerServicesScope.maybeOf(context);
+      if (services != null) {
+        final subject = services.subject;
+        if (arguments is CustomerOrderTrackingDestination &&
+            arguments.isValid && subject != null) {
+          return CustomerOrderTrackingScreen(
+            controller: services.orders,
+            subject: subject,
+            orderId: arguments.orderId,
+          );
+        }
+        return const CustomerOrdersScreen();
+      }
+      if (arguments is CustomerOrderTrackingDestination) {
+        return const _DestinationUnavailableScreen();
+      }
     }
     if (name == CustomerDestination.orders) return const CustomerOrdersScreen();
     if (name == CustomerDestination.savedPlans) {

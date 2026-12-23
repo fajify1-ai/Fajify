@@ -88,9 +88,20 @@ abstract final class CustomerDestination {
       ? arguments is CustomerOfferingDestination && arguments.isValid
       : route == selectionHandoff
       ? arguments is CustomerSelectionHandoff && arguments.isValid
+      : route == orderTracking
+      ? arguments == null ||
+          (arguments is CustomerOrderTrackingDestination && arguments.isValid)
       : route == checkout
       ? CustomerCheckoutPreviewArguments.tryParse(arguments) != null
       : allowed.contains(route) && arguments == null;
+}
+
+/// A real order identifier, never a demo price or simulated tracking state.
+@immutable
+class CustomerOrderTrackingDestination {
+  const CustomerOrderTrackingDestination({required this.orderId});
+  final String orderId;
+  bool get isValid => CustomerVenueDestination._isUuid(orderId);
 }
 
 /// Local preview parameters only. These prices and selections must never

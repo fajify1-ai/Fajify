@@ -6,6 +6,10 @@ import 'package:faji_app/core/theme/faji_theme.dart';
 import 'package:faji_app/features/cart/application/cart_controller.dart';
 import 'package:faji_app/features/cart/data/cart_models.dart';
 import 'package:faji_app/features/cart/data/cart_repository.dart';
+import 'package:faji_app/features/orders/application/orders_controller.dart';
+import 'package:faji_app/features/orders/data/order_models.dart';
+import 'package:faji_app/features/orders/data/orders_repository.dart';
+import 'package:faji_app/features/orders/presentation/customer_order_tracking_screen.dart';
 import 'package:faji_app/features/events/customer_hosted_events.dart';
 import 'package:faji_app/features/events/customer_hosted_events_screens.dart';
 import 'package:faji_app/features/auth/application/auth_controller.dart';
@@ -236,6 +240,27 @@ void main() {
     await saveScreen(tester, key, '09-customer-create-event-date-widget-fixture');
   }, skip: !captureEnabled);
 
+  testWidgets('capture real order status widget fixture', (tester) async {
+    phoneViewport(tester);
+    final controller = OrdersController(_QaOrdersRepository());
+    addTearDown(controller.dispose);
+    await controller.loadHistory('qa-customer');
+    final key = GlobalKey();
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: FajiTheme.light,
+        home: CustomerOrderTrackingScreen(
+          controller: controller, subject: 'qa-customer', orderId: _QaOrdersRepository.id,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Current server status: Preparing'), findsOneWidget);
+    await saveScreen(tester, key, '10-customer-order-tracking-widget-fixture');
+  }, skip: !captureEnabled);
+
 }
 
 class _EmptyDiscovery extends CustomerDiscoveryRepository {
@@ -386,4 +411,32 @@ class _QaHostedEvents implements AuthenticatedCustomerTransport {
       ],
     });
   }
+}
+
+class _QaOrdersRepository implements CustomerOrdersRepository {
+  static const id = '11111111-1111-4111-8111-111111111111';
+  @override
+  Future<CustomerOrderPage> history(String subject, {int limit = 20, int offset = 0}) async =>
+      const CustomerOrderPage(items: [], nextOffset: null);
+  @override
+  Future<CustomerOrderDetail> detail(String subject, String orderId) async => CustomerOrderDetail(
+    order: CustomerOrder(
+      id: id, businessId: '22222222-2222-4222-8222-222222222222',
+      branchId: '33333333-3333-4333-8333-333333333333',
+      status: CustomerOrderStatus.preparing, totalMinor: '500000',
+      currency: 'NGN', createdAt: DateTime.utc(2026, 12, 23),
+    ),
+    items: const [
+      CustomerOrderItem(
+        catalogueId: '44444444-4444-4444-8444-444444444444',
+        quantity: 2, unitPriceMinor: '250000',
+      ),
+    ],
+  );
+  @override
+  Future<CustomerOrderDetail> create(String subject, CreateOrderRequest request) =>
+      throw StateError('Screenshot fixture does not submit orders');
+  @override
+  Future<CustomerOrderDetail> cancel(String subject, String orderId) =>
+      throw StateError('Screenshot fixture does not cancel orders');
 }

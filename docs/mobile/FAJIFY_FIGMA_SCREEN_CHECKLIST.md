@@ -13,9 +13,9 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 | ☐ | HomeScreen | UserHomeScreen | Venue data/cover, notifications, offers tests passed; event listing candidate testing; category/filter/query, real device Home load and images. |
 | ☐ | RestaurantScreen | VenueDetailScreen + OfferingDetailScreen | Public catalogue, hours, reviews, cover, details; compare layout and menu/cart/reservation actions. |
 | ☐ | DeliveryRestaurantScreen | DeliveryRestaurantScreen; offering detail/handoff | Verify live product selection, quantities and cart; preview-only paths need linking to real cart. |
-| ☐ | CartScreen | CartScreen; CustomerCartScreen | Candidate server-backed grouping, quantity/removal and atomic branch clear; verification pending. Checkout routing remains. |
-| ☐ | GlobalCartScreen | GlobalCartScreen; CustomerCartScreen | Candidate configured route now uses grouped server cart; verification pending. |
-| ☐ | DeliveryCartScreen | DeliveryCartScreen; CustomerCartScreen | Candidate configured route uses real server cart totals; delivery eligibility/provider remains unresolved. |
+| ☐ | CartScreen | CartScreen; CustomerCartScreen | Server-backed grouping, quantity/removal and atomic branch clear passed full CI (353–365 per mode). Checkout routing remains. |
+| ☐ | GlobalCartScreen | GlobalCartScreen; CustomerCartScreen | Configured route uses grouped server cart; full CI passed. |
+| ☐ | DeliveryCartScreen | DeliveryCartScreen; CustomerCartScreen | Configured route uses server cart totals; full CI passed. Delivery eligibility/provider remains unresolved. |
 | ☐ | CheckoutScreen | CheckoutScreen; CustomerSelectionHandoffScreen | Demo checkout and server handoffs separate; verify supported free/product paths; paid provider blocked. |
 | ☐ | ReservationScreen | ReservationScreen; BookingReservationScreen; selection handoff | Real availability/free reservations; date/time party count, unavailable slot, no fabricated paid reservation. |
 | ☐ | TransportationScreen | TransportationPrototypeScreen | Prototype; confirm provider/transport contract, safe empty and unavailable state. |
@@ -25,14 +25,14 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 | ☐ | WishlistScreen | WishlistScreen | Authenticated offering wishlist API; verify saved item open/remove, per-account isolation, no unsupported venue-only saves. |
 | ☐ | MyTicketsScreen | CustomerTicketsScreen; MyTicketsScreen | Verify API ticket ownership, server-issued QR and statuses; layout and no fabricated tickets. |
 | ☐ | NotificationsScreen | CustomerNotificationsScreen | Bulk read and group/timestamp fixtures verified; actual notification navigation and visual/device acceptance. |
-| ☐ | OffersScreen | CustomerPromotionsScreen | Live API list and Home link tests green; gradient design styling candidate, no fabricated coupon/redemption. |
+| ☐ | OffersScreen | CustomerPromotionsScreen | Live API list, Home link and gradient card styling tests green; no fabricated coupon/redemption. |
 | ☐ | InviteFriendsScreen | InviteFriendsPrototypeScreen | Referral preview only; do not invent rewards; confirm supported event invitations vs generic referrals. |
 | ☐ | HelpScreen | CustomerSupportScreen | Owner-scoped support case/message/closure; compare design and all error/empty states. |
 | ☐ | SettingsScreen | SettingsPrototypeScreen | Preferences demo-only; verify backend persistence contract before claiming functionality. |
 | ☐ | ProfileScreen | ProfileScreen; CustomerProfileContent | Profile read/display-name update; verify account info, menu, logout, settings, security and My Space. |
 | ☐ | PlanForMeScreen | PlanForMeStepOneScreen; PlanResultsScreen | Compare every question, recommendation, selection and saved plan; validate server requests/errors. |
 | ☐ | BrowsePlansScreen | CustomerBrowsePlansScreen | Live public package catalogue and quotes; verify listing, filter, detail, selection, saved plan. |
-| ☐ | OrderTrackingScreen | OrderTrackingScreen; CustomerOrdersScreen | Tracking UI currently preview; render actual order statuses; no fabricated location/delivery. |
+| ☐ | OrderTrackingScreen | OrderTrackingScreen; CustomerOrdersScreen | Candidate actual status timeline linked from real order detail; manual refresh and account guard. No fabricated location/ETA; pending CI. |
 | ☐ | FajiRideScreen | FajiRidePrototypeScreen | Ride role/presentation; live Ride contract/owner scope not established. |
 | ☐ | RideOnboardingScreen | RideOnboardingPrototypeScreen; ride role login | Check role onboarding and provider contract; do not activate unapproved service. |
 | — | BusinessOnboardingScreen | Business Mobile (separate collaborator-owned product) | Inventory and shared Customer entry smoke checks only; do not redesign Business without scope. |
@@ -49,7 +49,8 @@ Source inventory: November Figma Make export (`src/App.tsx`, `src/screens`), com
 ## Existing test evidence (not full visual sign-off)
 - 3dcc5a4: full Customer matrix 349/361 passed, zero failures; Core 22, Business 184; APK and real fixture images for sign-in/Home/notifications.
 - 622e42a: full Customer matrix 351/363 passed, zero failures; real offer API Home linkage and Offers widget fixture.
-- 4bd7c1a: candidate What's On catalogue and Offers styling. Focused test failed; full matrix completing. Inspect exact logs, correct the failure, rerun before accepting.
+- 5ae288d: What's On catalogue and Offers styling full matrix 352/364 passed, zero failures; fixture evidence delivered.
+- 48c8942: server grouped cart integration full matrix 353/365 passed, zero failures; Cart screenshot and APK delivered.
 - Android physical test outstanding. User-provided latest published Figma source is the final visual authority, not an old export.
 
 

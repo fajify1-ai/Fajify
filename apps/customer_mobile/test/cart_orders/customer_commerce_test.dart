@@ -5,6 +5,8 @@ import 'package:faji_app/features/cart/data/cart_models.dart';
 import 'package:faji_app/features/cart/data/cart_repository.dart';
 import 'package:faji_app/features/cart/data/customer_api_transport.dart';
 import 'package:faji_app/features/orders/application/orders_controller.dart';
+import 'package:faji_app/features/orders/presentation/customer_order_tracking_screen.dart';
+import 'package:faji_app/features/auth/presentation/customer_auth_navigation.dart';
 import 'package:faji_app/features/orders/data/order_models.dart';
 import 'package:faji_app/features/orders/data/orders_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -110,6 +112,8 @@ class FakeCartRepository implements CustomerCartRepository {
 
 class FakeOrdersRepository implements CustomerOrdersRepository {
   int createCount = 0;
+  int detailCalls = 0;
+  String detailStatus = 'placed';
   Completer<CustomerOrderDetail>? pending;
   CreateOrderRequest? lastRequest;
   @override
@@ -130,14 +134,65 @@ class FakeOrdersRepository implements CustomerOrdersRepository {
     int offset = 0,
   }) async => const CustomerOrderPage(items: [], nextOffset: null);
   @override
-  Future<CustomerOrderDetail> detail(String subject, String id) async =>
-      CustomerOrderDetail.fromJson(orderJson());
+  Future<CustomerOrderDetail> detail(String subject, String id) async {
+    expect(id, orderId);
+    detailCalls++;
+    return CustomerOrderDetail.fromJson(orderJson(status: detailStatus));
+  }
   @override
   Future<CustomerOrderDetail> cancel(String subject, String id) async =>
       CustomerOrderDetail.fromJson(orderJson(status: 'cancelled'));
 }
 
 void main() {
+  test('tracking destination accepts only a real typed order ID', () {
+    expect(CustomerDestination.validateArguments(
+      CustomerDestination.orderTracking,
+      const CustomerOrderTrackingDestination(orderId: orderId),
+    ), isTrue);
+    expect(CustomerDestination.validateArguments(
+      CustomerDestination.orderTracking,
+      const CustomerOrderTrackingDestination(orderId: 'demo-order'),
+    ), isFalse);
+    expect(CustomerDestination.validateArguments(
+      CustomerDestination.orderTracking, {'orderId': orderId},
+    ), isFalse);
+  });
+
+  testWidgets('order tracking changes only when the server status changes', (
+    tester,
+  ) async {
+    final repository = FakeOrdersRepository()..detailStatus = 'preparing';
+    final controller = OrdersController(repository);
+    addTearDown(controller.dispose);
+    await controller.loadHistory('account-a');
+    await tester.pumpWidget(MaterialApp(
+      home: CustomerOrderTrackingScreen(
+        controller: controller, subject: 'account-a', orderId: orderId,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Current server status: Preparing'), findsOneWidget);
+    expect(repository.detailCalls, 1);
+    await tester.pump(const Duration(seconds: 30));
+    expect(find.text('Current server status: Preparing'), findsOneWidget);
+    repository.detailStatus = 'ready';
+    await tester.tap(find.byTooltip('Refresh server status'));
+    await tester.pumpAndSettle();
+    expect(find.text('Current server status: Ready'), findsOneWidget);
+    expect(repository.detailCalls, 2);
+    repository.detailStatus = 'cancelled';
+    await tester.tap(find.byTooltip('Refresh server status'));
+    await tester.pumpAndSettle();
+    expect(find.text('Current server status: Cancelled'), findsOneWidget);
+    expect(find.byKey(const ValueKey('order-stage-fulfilled')), findsNothing);
+    controller.clearAccount();
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in to view your order.'), findsOneWidget);
+    expect(find.text('Current server status: Cancelled'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('live cart groups branches and changes server-backed quantities', (
     tester,
   ) async {

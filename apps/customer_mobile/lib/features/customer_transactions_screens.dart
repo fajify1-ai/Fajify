@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/faji_colors.dart';
 import 'customer_app_services.dart';
 import 'orders/data/order_models.dart';
+import 'auth/presentation/customer_auth_navigation.dart';
 import 'payments/data/payment_models.dart';
 import 'plans/application/planning_preferences.dart';
 import 'plans/data/repositories/planning_repository.dart';
@@ -15,6 +16,8 @@ class CustomerOrdersScreen extends StatefulWidget {
 
 class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
   CustomerOrderDetail? _detail;
+  String? _owner;
+  int _detailGeneration = 0;
   bool _busy = false;
   String? _error;
   @override
@@ -36,6 +39,17 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
           : AnimatedBuilder(
               animation: orders,
               builder: (context, _) {
+                final owner = services.subject;
+                if (_owner != owner) {
+                  _owner = owner;
+                  _detailGeneration++;
+                  _detail = null;
+                  _busy = false;
+                  _error = null;
+                }
+                if (owner == null) {
+                  return const Center(child: Text('Sign in to view your orders.'));
+                }
                 if (orders.busy && orders.history.isEmpty) {
                   return const Center(child: CircularProgressIndicator());
                 }
@@ -68,20 +82,27 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
                             '${order.status.name} · ${order.currency} ${_major(order.totalMinor)}',
                           ),
                           onTap: () async {
+                            final generation = ++_detailGeneration;
                             setState(() {
                               _busy = true;
                               _error = null;
+                              _detail = null;
                             });
                             try {
-                              final detail = await orders.detail(
-                                services.subject!,
-                                order.id,
-                              );
-                              if (mounted) setState(() => _detail = detail);
-                            } catch (e) {
-                              if (mounted) setState(() => _error = '$e');
+                              final detail = await orders.detail(owner, order.id);
+                              if (mounted && services.subject == owner &&
+                                  generation == _detailGeneration) {
+                                setState(() => _detail = detail);
+                              }
+                            } catch (_) {
+                              if (mounted && services.subject == owner &&
+                                  generation == _detailGeneration) {
+                                setState(() => _error = 'Unable to load order details.');
+                              }
                             } finally {
-                              if (mounted) setState(() => _busy = false);
+                              if (mounted && generation == _detailGeneration) {
+                                setState(() => _busy = false);
+                              }
                             }
                           },
                         ),
@@ -100,11 +121,14 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
                     if (_error != null) Text(_error!),
                     if (_detail != null)
                       _OrderDetailCard(
+                        key: ValueKey((owner, _detail!.order.id)),
                         detail: _detail!,
                         services: services,
                         onChanged: (updated) {
+                          if (!mounted || services.subject != owner ||
+                              _detail?.order.id != updated.order.id) return;
                           setState(() => _detail = updated);
-                          orders.loadHistory(services.subject!);
+                          orders.loadHistory(owner);
                         },
                       ),
                   ],
@@ -117,6 +141,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
 
 class _OrderDetailCard extends StatefulWidget {
   const _OrderDetailCard({
+    super.key,
     required this.detail,
     required this.services,
     required this.onChanged,
@@ -151,6 +176,14 @@ class _OrderDetailCardState extends State<_OrderDetailCard> {
               Text(
                 '${item.quantity} × ${item.catalogueId} · ${order.currency} ${_major(item.unitPriceMinor)}',
               ),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).pushNamed<void>(
+                CustomerDestination.orderTracking,
+                arguments: CustomerOrderTrackingDestination(orderId: order.id),
+              ),
+              icon: const Icon(Icons.track_changes),
+              label: const Text('Track order'),
+            ),
             if (order.status == CustomerOrderStatus.placed)
               TextButton(
                 onPressed: _busy
