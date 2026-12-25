@@ -307,3 +307,80 @@ test('public venue cover bridge preserves bounded JPEG bytes without session coo
   globalThis.fetch=async()=>upstream();assert.equal((await platformProxy(req(path),'unified')).status,503);
  }
 });
+
+test('Firebase settings and test routes are Admin-only with exact methods',async()=>{
+ setup();
+ const routes=[['admin/settings/firebase','GET'],['admin/settings/firebase','POST'],['admin/settings/firebase/test','POST']] as const;
+ globalThis.fetch=async()=>{throw Error('Forbidden request reached upstream');};
+ for(const [path,method] of routes){
+  assert.ok(allowedRoute(path,method,'admin'));
+  for(const audience of ['customer','business','unified'] as const){
+   assert.equal(allowedRoute(path,method,audience),false);
+   assert.equal((await platformProxy(req(path,method,'https://customer.test',method==='POST'?'{}':undefined),audience)).status,404);
+  }
+ }
+ assert.equal(allowedRoute('admin/settings/firebase/test','GET','admin'),false);
+ assert.equal(allowedRoute('admin/settings/firebase','DELETE','admin'),false);
+ assert.equal((await platformProxy(req('admin/settings/firebase','POST','https://evil.test','{}'),'admin')).status,403);
+ assert.equal((await platformProxy(req('admin/settings/firebase','POST','https://customer.test','x'.repeat(65537)),'admin')).status,413);
+});
+
+test('Firebase bridge forwards the revision and explicit settings but returns only status fields',async()=>{
+ setup();
+ const status={configured:true,androidConfigured:true,enabled:false,projectId:'faji-test',revision:'01234567-89ab-4cde-8fab-0123456789ab'};
+ const payload={revision:'empty',enabled:false,android:'synthetic android config',service:'synthetic private key'};
+ let calls=0;
+ globalThis.fetch=async(input,init)=>{
+  calls++;
+  assert.equal(String(input),'http://127.0.0.1:3001/api/v1/admin/settings/firebase');
+  assert.equal(new Headers(init?.headers).get('cookie'),'__Secure-better-auth.session_token=opaque');
+  assert.equal(new Headers(init?.headers).get('authorization'),null);
+  assert.equal(init?.redirect,'manual');
+  if(init?.method==='POST')assert.deepEqual(JSON.parse(String(init.body)),payload);
+  return Response.json({...status,service:payload.service,token:'synthetic device token'});
+ };
+ for(const method of ['GET','POST'] as const){
+  const response=await platformProxy(req('admin/settings/firebase',method,'https://customer.test',method==='POST'?JSON.stringify(payload):undefined),'admin');
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  assert.deepEqual(await response.json(),status);
+ }
+ assert.equal(calls,2);
+});
+
+test('Firebase bridge keeps known validation messages and suppresses unexpected secret text',async()=>{
+ setup();
+ const path='admin/settings/firebase';
+ const known='Both files must belong to the same Firebase project.';
+ globalThis.fetch=async()=>Response.json({error:{message:known}},{status:400});
+ const response=await platformProxy(req(path,'POST','https://customer.test','{}'),'admin');
+ assert.deepEqual(await response.json(),{message:known});
+ globalThis.fetch=async()=>Response.json({message:'PRIVATE KEY synthetic-secret'},{status:400});
+ const unexpected=await platformProxy(req(path,'POST','https://customer.test','{}'),'admin');
+ assert.equal(unexpected.status,400);
+ assert.ok(!(await unexpected.text()).includes('synthetic-secret'));
+ globalThis.fetch=async()=>Response.json({configured:true,androidConfigured:true,enabled:true,projectId:'faji-test',revision:'synthetic-secret'});
+ const malformed=await platformProxy(req(path),'admin');
+ assert.equal(malformed.status,503);
+ assert.ok(!(await malformed.text()).includes('synthetic-secret'));
+});
+
+test('Firebase test acceptance does not disclose token or claim device delivery',async()=>{
+ setup();
+ const path='admin/settings/firebase/test';
+ const installation='01234567-89ab-4cde-8fab-0123456789ab';
+ globalThis.fetch=async(input,init)=>{
+  assert.equal(String(input),'http://127.0.0.1:3001/api/v1/'+path);
+  assert.deepEqual(JSON.parse(String(init?.body)),{installation});
+  return Response.json({accepted:true,token:'synthetic device token',delivered:true});
+ };
+ const response=await platformProxy(req(path,'POST','https://customer.test',JSON.stringify({installation})),'admin');
+ assert.deepEqual(await response.json(),{accepted:true});
+ globalThis.fetch=async()=>Response.json({message:'sensitive provider response'},{status:503});
+ const rejected=await platformProxy(req(path,'POST','https://customer.test',JSON.stringify({installation})),'admin');
+ assert.equal(rejected.status,503);
+ assert.deepEqual(await rejected.json(),{message:'Firebase could not accept the test notification. Check the sender settings and try again.'});
+ globalThis.fetch=async()=>Response.json({accepted:false});
+ const invalid=await platformProxy(req(path,'POST','https://customer.test',JSON.stringify({installation})),'admin');
+ assert.equal(invalid.status,503);
+});

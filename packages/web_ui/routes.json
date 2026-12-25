@@ -1093,5 +1093,20 @@
     "path": "discovery/venues/{id}/cover",
     "method": "GET",
     "audience": "customer"
+  },
+  {
+    "path": "admin/settings/firebase",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/firebase",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/firebase/test",
+    "method": "POST",
+    "audience": "admin"
   }
 ]
