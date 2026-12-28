@@ -4061,6 +4061,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/access/admins/{subject}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminAccessController_setStaffStatus_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access/staff-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminAccessController_staffInvitations_v1"];
+        put?: never;
+        post: operations["AdminAccessController_inviteStaff_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access/staff-invitations/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminAccessController_revokeStaffInvitation_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/faji/accept-staff-invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AcceptAdminInvitationController_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access/admins/{subject}/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminAccessController_requireStaffPasswordReset_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/faji/complete-staff-password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CompleteStaffPasswordResetController_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminDirectoryController_customers_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/businesses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminDirectoryController_businesses_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/businesses/{id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminDirectoryController_businessActivity_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/operations/attention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminAttentionController_attention_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5822,6 +5982,125 @@ export interface components {
             revision: string;
             service?: string;
             android?: string;
+        };
+        AdminStaffStatusInput: {
+            suspended: boolean;
+            reason: string;
+            requestKey: string;
+        };
+        AdminInvitationView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            name: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @enum {string} */
+            status: "pending" | "accepted" | "revoked" | "expired";
+        };
+        AdminInvitationInput: {
+            reason: string;
+            requestKey: string;
+            /** Format: email */
+            email: string;
+            name: string;
+            scopes: ("operations.read" | "audit.read" | "governance.read" | "governance.write" | "identity.write" | "finance.read" | "finance.write" | "support.read" | "support.write" | "integrations.read" | "reports.read" | "monitoring.read" | "incidents.write" | "waitlist.read" | "business_waitlist.read")[];
+        };
+        AdminInvitationIssuedView: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            delivery: "sent" | "unconfirmed" | "inactive";
+        };
+        AdminInvitationCommandInput: {
+            reason: string;
+            requestKey: string;
+        };
+        AcceptAdminInvitationInput: {
+            token: string;
+            /** Format: password */
+            password: string;
+        };
+        StaffPasswordResetInput: {
+            reason: string;
+            requestKey: string;
+        };
+        StaffPasswordResetIssuedView: {
+            /** @enum {string} */
+            delivery: "sent" | "unconfirmed" | "inactive";
+        };
+        CompleteStaffPasswordResetInput: {
+            token: string;
+            /** Format: password */
+            password: string;
+        };
+        CustomerDirectoryEntry: {
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            /** Format: email */
+            email: string;
+            /** @enum {string} */
+            status: "active" | "suspended";
+            emailVerified: boolean;
+        };
+        CustomerDirectoryTotals: {
+            total: number;
+            active: number;
+            suspended: number;
+        };
+        CustomerDirectoryPage: {
+            matchingTotal: number;
+            nextCursor: string | null;
+            items: components["schemas"]["CustomerDirectoryEntry"][];
+            totals: components["schemas"]["CustomerDirectoryTotals"];
+        };
+        BusinessDirectoryEntry: {
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected" | "inactive" | "deleted";
+        };
+        BusinessDirectoryTotals: {
+            total: number;
+            pending: number;
+            approved: number;
+            rejected: number;
+            inactive: number;
+            deleted: number;
+        };
+        BusinessDirectoryPage: {
+            matchingTotal: number;
+            nextCursor: string | null;
+            items: components["schemas"]["BusinessDirectoryEntry"][];
+            totals: components["schemas"]["BusinessDirectoryTotals"];
+        };
+        BusinessActivityEntry: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "order" | "reservation";
+            status: string;
+            /** Format: date-time */
+            createdAt: string;
+            branchName: string;
+        };
+        BusinessActivityPage: {
+            items: components["schemas"]["BusinessActivityEntry"][];
+            nextOffset: number | null;
+        };
+        AdminAttentionQueueView: {
+            /** @enum {string} */
+            queue: "business_approvals" | "account_kyc" | "location_reviews" | "support_cases" | "incidents";
+            count: number;
+            /** Format: date-time */
+            oldestAt: string | null;
+            urgentCount: number;
         };
     };
     responses: never;
@@ -10931,6 +11210,7 @@ export interface operations {
                     "application/json": {
                         canManageAdmins?: boolean;
                         managerSubject?: string | null;
+                        scopes?: string[];
                     };
                 };
             };
@@ -13035,6 +13315,270 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AdminAccessController_setStaffStatus_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subject: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminStaffStatusInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        changed?: boolean;
+                        previousSuspended?: boolean;
+                        suspended?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminAccessController_staffInvitations_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInvitationView"][];
+                };
+            };
+        };
+    };
+    AdminAccessController_inviteStaff_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminInvitationInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInvitationIssuedView"];
+                };
+            };
+        };
+    };
+    AdminAccessController_revokeStaffInvitation_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminInvitationCommandInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        changed: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AcceptAdminInvitationController_accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptAdminInvitationInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        accepted: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminAccessController_requireStaffPasswordReset_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subject: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffPasswordResetInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffPasswordResetIssuedView"];
+                };
+            };
+        };
+    };
+    CompleteStaffPasswordResetController_complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteStaffPasswordResetInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        completed: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminDirectoryController_customers_v1: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                status?: "active" | "suspended";
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerDirectoryPage"];
+                };
+            };
+        };
+    };
+    AdminDirectoryController_businesses_v1: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                status?: "pending" | "approved" | "rejected" | "inactive" | "deleted";
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessDirectoryPage"];
+                };
+            };
+        };
+    };
+    AdminDirectoryController_businessActivity_v1: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessActivityPage"];
+                };
+            };
+        };
+    };
+    AdminAttentionController_attention_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAttentionQueueView"][];
+                };
             };
         };
     };

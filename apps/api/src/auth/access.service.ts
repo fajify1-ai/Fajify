@@ -1,4 +1,4 @@
-import {Inject,Injectable} from '@nestjs/common';
+import {ForbiddenException,Inject,Injectable} from '@nestjs/common';
 import {Pool} from 'pg';
 import {DATABASE_POOL} from '../tokens';
 export type ResourceType='business'|'branch'|'dispatch_area';
@@ -86,8 +86,12 @@ export class AccessService {
   const client=await this.pool.connect();
   try{
    await client.query('BEGIN');
-   const updated=await client.query('UPDATE account_access SET suspended=$2,revoked_after=CASE WHEN $2 THEN now() ELSE revoked_after END,updated_at=now() WHERE identity_subject=$1',[subject,suspended]);
-   if(updated.rowCount!==1)throw Error('Account not provisioned');
+   const updated=await client.query(`UPDATE account_access SET suspended=$2,
+    revoked_after=CASE WHEN $2 THEN now() ELSE revoked_after END,updated_at=now()
+    WHERE identity_subject=$1 AND account_type IS DISTINCT FROM 'admin'
+      AND NOT EXISTS (SELECT 1 FROM auth_user WHERE id=$1 AND account_type='admin')
+      AND NOT EXISTS (SELECT 1 FROM platform_admin_owner WHERE identity_subject=$1)`,[subject,suspended]);
+   if(updated.rowCount!==1)throw new ForbiddenException('Account unavailable for suspension through this workspace');
    await client.query('UPDATE user_profiles SET suspended=$2,updated_at=now() WHERE identity_subject=$1',[subject,suspended]);
    await client.query('INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,$2,$3)',[actor,suspended?'account_suspended':'account_reinstated',subject]);
    await client.query('COMMIT');

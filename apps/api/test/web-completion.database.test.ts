@@ -49,6 +49,8 @@ before(async()=>{
  await verification.decideKyc('synthetic-admin',a.id,'verified');
 });
 after(async()=>{await app?.close();await owner.end();});
+const cookies=(r:request.Response)=>(r.headers['set-cookie'] as unknown as string[]??[]).map(c=>c.split(';')[0]).join('; ');
+function totp(uri:string){const secret=new URL(uri).searchParams.get('secret')!;let bits='';for(const c of secret.replace(/=+$/,''))bits+='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c.toUpperCase()).toString(2).padStart(5,'0');const key=Buffer.from(bits.match(/.{8}/g)!.map(b=>parseInt(b,2)));const counter=Buffer.alloc(8);counter.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));const hash=createHmac('sha1',key).update(counter).digest();return String((hash.readUInt32BE(hash[19]&15)&0x7fffffff)%1000000).padStart(6,'0');}
 let reviewerIp=50;
 async function scopedReviewer(){
  const actorId=randomUUID(),email=`review-${actorId}@example.test`,password='Disposable-web-test-password-2026!';
@@ -57,7 +59,17 @@ async function scopedReviewer(){
  await owner.query("INSERT INTO auth_account(id,account_id,provider_id,user_id,password) VALUES($1,$1,'credential',$1,$2)",[actorId,passwordHash]);
  await owner.query("INSERT INTO application_roles(identity_subject,role) VALUES($1,'platform-admin')",[actorId]);
  const reviewer=await api().post('/api/auth/sign-in/email').set('x-faji-client-ip',`198.51.100.${reviewerIp++}`).set('x-faji-auth-audience','admin').send({email,password});assert.equal(reviewer.status,200);
- const actor={id:actorId,token:reviewer.body.token};await owner.query('UPDATE auth_session SET step_up_at=now() WHERE user_id=$1',[actor.id]);
+ // Exercise enrollment and session-bound MFA instead of writing a password-only timestamp.
+ const post=(path:string)=>api().post('/api/auth/'+path).set('x-faji-client-ip',`198.51.100.${reviewerIp++}`);
+ const setup=await post('two-factor/enable').set(auth(reviewer.body)).send({password}).expect(200);
+ await post('two-factor/verify-totp').set(auth(reviewer.body)).send({code:totp(setup.body.totpURI)}).expect(200);
+ const login=await post('sign-in/email').set('x-faji-auth-audience','admin').send({email,password}).expect(200);
+ assert.equal(login.body.twoFactorRedirect,true);
+ const completed=await post('two-factor/verify-backup-code').set('Cookie',cookies(login))
+  .send({code:setup.body.backupCodes[0]}).expect(200);
+ const actor={id:actorId,token:completed.body.token??completed.headers['set-auth-token']};
+ assert.ok(actor.token);
+ await app.get(BetterAuthService).stepUp(new Headers({...auth(actor),'x-faji-client-ip':'198.51.100.'+reviewerIp++}),password,undefined,setup.body.backupCodes[1]);
  return actor;
 }
 test('onboarding drafts persist privately, reject stale revisions and credentials, recover only own applications',async()=>{
@@ -525,6 +537,7 @@ test('legacy Firebase admin endpoints preserve the serving contract without enab
  assert.equal(readable.headers['cache-control'],'no-store');
  assert.deepEqual(readable.body,initial);
  assert.equal((await api().post(route).set(auth(actor)).send({enabled:false,revision:'empty'})).status,403);
+ assert.equal((await api().post(route+'/test').set(auth(actor)).send({installation:randomUUID()})).status,403);
  await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,'governance.write','disposable-operator')",[actor.id]);
  const project='fixture-business-firebase',senderId='123456789';
  const pair=generateKeyPairSync('rsa',{modulusLength:2048});

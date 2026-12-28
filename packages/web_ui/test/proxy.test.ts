@@ -190,6 +190,7 @@ test('Admin bridge exposes only reviewed admin workflows and preserves the stric
   ['admin/access/manager','GET'],
   ['admin/access/admins','GET'],
   ['admin/access/grants','POST'],
+  ['admin/access/admins/staff-id/status','POST'],
   ['admin/waitlist','GET'],
   ['admin/waitlist/business','GET'],
   ['admin/operations/audit','GET'],
@@ -232,6 +233,7 @@ test('Admin bridge exposes only reviewed admin workflows and preserves the stric
  ] as const)assert.equal(allowedRoute(path,method,'admin'),false,`${method} ${path}`);
  assert.equal(allowedRoute('admin/finance/simulations','GET','unified'),false);
  assert.equal(allowedRoute('admin/access/grants','POST','unified'),false);
+ assert.equal(allowedRoute('admin/access/admins/staff-id/status','POST','unified'),false);
  setup();let target='';
  globalThis.fetch=async(input)=>{target=String(input);return Response.json({items:[],nextOffset:null});};
  const response=await platformProxy(req('admin/finance/simulations?limit=20&offset=0'),'admin');
@@ -383,4 +385,39 @@ test('Firebase test acceptance does not disclose token or claim device delivery'
  globalThis.fetch=async()=>Response.json({accepted:false});
  const invalid=await platformProxy(req(path,'POST','https://customer.test',JSON.stringify({installation})),'admin');
  assert.equal(invalid.status,503);
+});
+
+test('staff invitation management is only available through the Admin platform bridge',()=>{
+ for(const [path,method] of [
+  ['admin/access/staff-invitations','GET'],['admin/access/staff-invitations','POST'],
+  ['admin/access/staff-invitations/invite-one/revoke','POST']
+ ]){
+  assert.equal(allowedRoute(path,method,'admin'),true);
+  for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,method,audience),false);
+ }
+});
+test('staff password reset issuance is isolated to the Admin platform bridge',()=>{
+ const path='admin/access/admins/staff-fixture/password-reset';
+ assert.equal(allowedRoute(path,'POST','admin'),true);
+ for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,'POST',audience),false);
+});
+test('customer and business directories and business activity are private Admin reads',()=>{
+ for(const path of ['admin/directory/customers','admin/directory/businesses','admin/directory/businesses/fixture/activity']){
+  assert.equal(allowedRoute(path,'GET','admin'),true);
+  assert.equal(allowedRoute(path,'POST','admin'),false);
+  for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,'GET',audience),false);
+ }
+});
+test('the attention summary is a private Admin read',()=>{
+ const path='admin/operations/attention';
+ assert.equal(allowedRoute(path,'GET','admin'),true);
+ assert.equal(allowedRoute(path,'POST','admin'),false);
+ for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,'GET',audience),false);
+});
+
+test('staff suspension and restoration route is private Admin-only',()=>{
+ const path='admin/access/admins/staff-fixture/status';
+ assert.equal(allowedRoute(path,'POST','admin'),true);
+ assert.equal(allowedRoute(path,'GET','admin'),false);
+ for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,'POST',audience),false);
 });

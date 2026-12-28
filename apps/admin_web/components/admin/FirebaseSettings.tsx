@@ -16,7 +16,7 @@ async function file(data:FormData,key:string,limit:number){
  return raw;
 }
 
-export default function FirebaseSettings(){
+export default function FirebaseSettings({canWrite}:{canWrite:boolean}){
  const [status,setStatus]=useState<Status|null>(null);
  const [error,setError]=useState(''),[message,setMessage]=useState('');
  const [busy,setBusy]=useState(false),[reload,setReload]=useState(0);
@@ -28,7 +28,7 @@ export default function FirebaseSettings(){
  },[reload]);
  async function save(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
-  if(!status||busy)return;
+  if(!canWrite||!status||busy)return;
   const form=event.currentTarget,data=new FormData(form);
   setBusy(true);setError('');setMessage('');
   try{
@@ -46,7 +46,7 @@ export default function FirebaseSettings(){
  }
  async function sendTest(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
-  if(busy||!status?.enabled)return;
+  if(!canWrite||busy||!status?.enabled)return;
   const form=event.currentTarget;
   const installation=String(new FormData(form).get('installation')??'').trim();
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(installation)){
@@ -64,7 +64,7 @@ export default function FirebaseSettings(){
  return <section className="mx-auto grid w-full max-w-xl gap-4 rounded-2xl border bg-card p-5 sm:p-7">
   <h2 className="text-xl font-semibold">Firebase Cloud Messaging</h2>
   <p className="text-sm text-muted-foreground">Business app · Android{status?.projectId?' · '+status.projectId:''}</p>
-  {status?<form key={status.revision} onSubmit={save} className="grid gap-5">
+  {status&&!canWrite?<p className="text-sm">{status.configured?(status.enabled?'Enabled':'Off'):'Not configured'} · Read-only access</p>:status?<form key={status.revision} onSubmit={save} className="grid gap-5">
    <p className="text-sm">{status.configured?(status.enabled?'Enabled':'Off')+' · Leave saved files blank to keep them.':'Select both files from the same Firebase project.'}</p>
    <label className="grid gap-2 text-sm font-medium">Android configuration{status.androidConfigured?' · Saved':''}
     <Input type="file" name="android" accept=".json,application/json" disabled={busy} required={!status.configured}/>
@@ -78,7 +78,7 @@ export default function FirebaseSettings(){
    <p className="text-xs text-muted-foreground">Saving with push enabled validates sender permissions without delivering a test notification. Only enable after approval for this environment.</p>
    <Button disabled={busy}>{busy?'Checking settings…':'Save push settings'}</Button>
   </form>:!error?<p>Checking settings…</p>:null}
-  {status?.enabled&&<form onSubmit={sendTest} className="grid gap-3 border-t pt-4">
+  {canWrite&&status?.enabled&&<form onSubmit={sendTest} className="grid gap-3 border-t pt-4">
    <h3 className="font-semibold">Send a test notification</h3>
    <label className="grid gap-2 text-sm font-medium">Business app device ID
     <Input name="installation" required maxLength={36} disabled={busy} autoComplete="off"/>
