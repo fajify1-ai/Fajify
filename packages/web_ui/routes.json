@@ -1093,5 +1093,65 @@
     "path": "discovery/venues/{id}/cover",
     "method": "GET",
     "audience": "customer"
+  },
+  {
+    "path": "admin/settings/firebase",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/firebase",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/firebase/test",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/access/admins/{subject}/status",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/access/staff-invitations",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/access/staff-invitations",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/access/staff-invitations/{id}/revoke",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/access/admins/{subject}/password-reset",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/directory/customers",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/directory/businesses",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/directory/businesses/{id}/activity",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/operations/attention",
+    "method": "GET",
+    "audience": "admin"
   }
 ]

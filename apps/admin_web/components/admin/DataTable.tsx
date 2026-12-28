@@ -39,7 +39,7 @@ export function DataTable<T>({
  searchText:(row:T)=>string;
  emptyTitle:string;
  emptyDescription:string;
- actions?:(row:T)=>ReactNode;
+ actions?:(row:T,following:()=>T[])=>ReactNode;
  filter?:TableFilter<T>;
 }){
  const [query,setQuery]=useState('');
@@ -157,12 +157,12 @@ export function DataTable<T>({
       </TableRow>
      </TableHeader>
      <TableBody>
-      {pageRows.map(row=>{
+      {pageRows.map((row,index)=>{
        const id=rowKey(row),checked=selected.has(id);
        return <TableRow key={id} data-state={checked?'selected':undefined}>
         <TableCell className="pl-4"><Checkbox aria-label={`Select row ${id}`} checked={checked} onChange={()=>toggleRow(id)}/></TableCell>
         {columns.map(column=><TableCell key={column.id} className={cn('max-w-[360px]',column.className)}>{column.cell(row)}</TableCell>)}
-        {actions&&<TableCell className="text-right">{actions(row)}</TableCell>}
+        {actions&&<TableCell className="text-right">{actions(row,()=>filteredRows.slice(page*pageSize+index+1))}</TableCell>}
        </TableRow>;
       })}
      </TableBody>

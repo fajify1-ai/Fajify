@@ -1,4 +1,4 @@
-import {Inject, Injectable, OnModuleInit, UnauthorizedException, ForbiddenException, BadRequestException} from '@nestjs/common';
+import {Inject, Injectable, OnModuleInit, UnauthorizedException, ForbiddenException, BadRequestException, ServiceUnavailableException} from '@nestjs/common';
 import {Pool} from 'pg';
 import {drizzle} from 'drizzle-orm/node-postgres';
 import nodemailer from 'nodemailer';
@@ -15,6 +15,7 @@ const load = new Function('specifier','return import(specifier)') as <T>(specifi
 @Injectable()
 export class BetterAuthService implements IdentityVerifier, OnModuleInit {
  private proxies=trustedProxies();
+ private mail:ReturnType<typeof nodemailer.createTransport>|null=null;
  private baseURL!:string;
  private auth!: ReturnType<typeof import('better-auth')['betterAuth']>;
  private handler!: (req:IncomingMessage,res:ServerResponse)=>Promise<void>;
@@ -32,6 +33,7 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
   const emailEnabled=process.env.FAJI_EMAIL_DELIVERY_ENABLED!=='false';
   if(emailEnabled&&['production','staging'].includes(process.env.NODE_ENV??'')&&(!process.env.SMTP_URL||!process.env.AUTH_EMAIL_FROM))throw new Error('Configure authentication email delivery');
   const mail=emailEnabled?nodemailer.createTransport(process.env.SMTP_URL??'smtp://127.0.0.1:1025',{disableFileAccess:true,disableUrlAccess:true}):null;
+  this.mail=mail;
   const sendSms=async({phoneNumber,code}:{phoneNumber:string;code:string},purpose:string)=>{
      const budget=await this.pool.query<{attempts:number}>(`INSERT INTO auth_sms_budgets(phone_hash,attempts) VALUES($1,1) ON CONFLICT(phone_hash) DO UPDATE SET attempts=CASE WHEN auth_sms_budgets.window_started<now()-interval '1 hour' THEN 1 ELSE auth_sms_budgets.attempts+1 END,window_started=CASE WHEN auth_sms_budgets.window_started<now()-interval '1 hour' THEN now() ELSE auth_sms_budgets.window_started END RETURNING attempts`,[createHash('sha256').update(phoneNumber).digest('hex')]);
      if(budget.rows[0].attempts>3)throw new APIError('TOO_MANY_REQUESTS',{message:'Phone verification rate limited'});
@@ -62,8 +64,20 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
     homeAddress:{type:'string',required:false,validator:{input:z.string().min(3).max(500)}},
     termsAccepted:{type:'boolean',required:false,defaultValue:false},
    }},
-   emailAndPassword:{enabled:true,minPasswordLength:12,revokeSessionsOnPasswordReset:true,
-    sendResetPassword:async({user,url,token})=>{if(!mail)throw new APIError('SERVICE_UNAVAILABLE',{message:'Password recovery email is temporarily unavailable'});await mail.sendMail({from:process.env.AUTH_EMAIL_FROM??'Faji <auth@localhost>',to:user.email,subject:'Reset your Faji password',text:`Your password recovery token is: ${token}\nPaste it into the recovery form in your Faji app. Or reset on the Faji website: ${url}`});}},
+   emailAndPassword:{
+    enabled:true,minPasswordLength:12,revokeSessionsOnPasswordReset:true,
+    sendResetPassword:async({user,url,token})=>{
+     const required=await this.pool.query(`SELECT 1 FROM admin_staff_password_resets
+      WHERE staff_subject=$1 AND superseded_at IS NULL AND completed_at IS NULL`,[user.id]);
+     if(required.rowCount)return;
+     if(!mail)throw new APIError('SERVICE_UNAVAILABLE',{message:'Password recovery email is temporarily unavailable'});
+     await mail.sendMail({
+      from:process.env.AUTH_EMAIL_FROM??'Faji <auth@localhost>',to:user.email,
+      subject:'Reset your Faji password',
+      text:`Your password recovery token is: ${token}\nPaste it into the recovery form in your Faji app. Or reset on the Faji website: ${url}`
+     });
+    }
+   },
    session:{expiresIn:60*60*24*7,updateAge:60*60*24,cookieCache:{enabled:false}},
    advanced:{ipAddress:{ipAddressHeaders:['x-faji-client-ip']},useSecureCookies:this.baseURL.startsWith('https://'),defaultCookieAttributes:{httpOnly:true,sameSite:'lax'}},
    rateLimit:{enabled:true,storage:'database',customRules:{'/phone-number/*':{window:60,max:3},'/two-factor/*':{window:60,max:5}}},
@@ -88,7 +102,9 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
      const account=await this.pool.query<{account_type:string|null}>(
       `SELECT a.account_type FROM auth_user u JOIN account_access a ON a.identity_subject=u.id
        JOIN user_profiles p ON p.identity_subject=u.id
-       WHERE lower(u.email)=lower($1) AND u.account_type=a.account_type AND NOT a.suspended AND NOT p.suspended`,
+       WHERE lower(u.email)=lower($1) AND u.account_type=a.account_type AND NOT a.suspended AND NOT p.suspended
+       AND NOT EXISTS(SELECT 1 FROM admin_staff_password_resets
+         WHERE staff_subject=u.id AND superseded_at IS NULL AND completed_at IS NULL)`,
       [email]);
      if(account.rowCount!==1||!['customer','business','admin'].includes(selectedType??'')||account.rows[0].account_type!==selectedType)
       throw new APIError('UNAUTHORIZED',{message:'Invalid email or password for this experience'});
@@ -156,6 +172,33 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
   req.headers['x-faji-client-ip']=requestIp(req,this.proxies);
   return this.handler(req,res);
  }
+ canSendStaffEmail(){return this.mail!==null;}
+ async sendStaffInvitation(email:string,url:string){
+  if(!this.mail)throw new ServiceUnavailableException('Staff invitation email is unavailable');
+  await this.mail.sendMail({
+   from:process.env.AUTH_EMAIL_FROM??'Faji <auth@localhost>',
+   to:email,
+   subject:'Your invitation to Fajify Admin',
+   text:['The Head Administrator has invited you to set up a Fajify staff account.','','Set your password using this single-use link within 24 hours:',url,'','If you were not expecting this invitation, you can ignore this message.'].join('\n')
+  });
+ }
+ async sendStaffPasswordReset(email:string,url:string){
+  if(!this.mail)throw new ServiceUnavailableException('Staff password reset email is unavailable');
+  await this.mail.sendMail({
+   from:process.env.AUTH_EMAIL_FROM??'Faji <auth@localhost>',
+   to:email,
+   subject:'Password reset required for Fajify Admin',
+   text:['The Head Administrator has required a password reset for your Fajify staff account.','','Choose a new password using this single-use link within 24 hours:',url,'','Contact the Head Administrator if you were not expecting this message.'].join('\n')
+  });
+ }
+ async verifyStaffPassword(password:string,hash:string){
+  const {verifyPassword}=await load<typeof import('better-auth/crypto')>('better-auth/crypto');
+  return verifyPassword({hash,password});
+ }
+ async hashStaffPassword(password:string){
+  const {hashPassword}=await load<typeof import('better-auth/crypto')>('better-auth/crypto');
+  return hashPassword(password);
+ }
  async verifyHeaders(headers:Headers):Promise<VerifiedIdentity>{
   const result=await this.auth.api.getSession({headers});
   if(!result)throw new UnauthorizedException();
@@ -172,8 +215,8 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
    expiresAt:Math.floor(result.session.expiresAt.getTime()/1000),issuedAt:Math.floor(result.session.createdAt.getTime()/1000),
    authTime:proof.rows[0]?.step_up_at?Math.floor(proof.rows[0].step_up_at.getTime()/1000):undefined,sessionId:result.session.id,roles:roles.rows.map(r=>r.role),accountType:accountType.rows[0].account_type};
  }
- async requireStepUp(sessionId:string,userId:string){
-  const r=await this.pool.query(`SELECT 1 FROM auth_session s JOIN auth_user u ON u.id=s.user_id WHERE s.id=$1 AND s.user_id=$2 AND s.expires_at>now() AND s.step_up_at>now()-interval '5 minutes' AND (NOT u.two_factor_enabled OR s.mfa_verified_at>now()-interval '5 minutes')`,[sessionId,userId]);
+ async requireStepUp(sessionId:string,userId:string,requireMfa=false){
+  const r=await this.pool.query(`SELECT 1 FROM auth_session s JOIN auth_user u ON u.id=s.user_id WHERE s.id=$1 AND s.user_id=$2 AND s.expires_at>now() AND s.step_up_at>now()-interval '5 minutes' AND ((NOT u.two_factor_enabled AND NOT $3::boolean) OR (u.two_factor_enabled AND s.mfa_verified_at>now()-interval '5 minutes'))`,[sessionId,userId,requireMfa]);
   if(r.rowCount!==1)throw new ForbiddenException('Reauthenticate with password and your enrolled factor');
  }
  async stepUp(headers:Headers,password:string,code?:string,backupCode?:string){

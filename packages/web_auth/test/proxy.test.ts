@@ -108,3 +108,39 @@ test('Business and Rider auth proxies accept their own origin and issue host-onl
   assert.doesNotMatch(cookies[0],/;\s*domain=/i);
  }
 });
+test('staff invitation acceptance is only forwarded by the Admin auth bridge',async()=>{
+ setup();
+ const request=new NextRequest('https://app.example.test/api/auth/faji/accept-staff-invitation',{
+  method:'POST',headers:{origin:'https://app.example.test','content-type':'application/json'},body:'{}'
+ });
+ let forwarded=0;
+ globalThis.fetch=async()=>{
+  forwarded++;
+  return Response.json({error:{message:'do not expose auth details'}},{status:409});
+ };
+ assert.equal((await proxyAuth(request)).status,404);
+ assert.equal((await proxyAuth(request,'business')).status,404);
+ assert.equal(forwarded,0);
+ const response=await proxyAuth(request,'admin');
+ assert.equal(response.status,409);
+ assert.deepEqual(await response.json(),{message:'This invitation is no longer available. Ask the Head Administrator for a new link.'});
+ assert.equal(forwarded,1);
+});
+test('staff password replacement is only forwarded by the Admin auth bridge',async()=>{
+ setup();
+ const request=new NextRequest('https://app.example.test/api/auth/faji/complete-staff-password-reset',{
+  method:'POST',headers:{origin:'https://app.example.test','content-type':'application/json'},body:'{}'
+ });
+ let calls=0;
+ globalThis.fetch=async()=>{
+  calls++;
+  return Response.json({error:{message:'unexpected upstream detail'}},{status:409});
+ };
+ assert.equal((await proxyAuth(request)).status,404);
+ assert.equal((await proxyAuth(request,'business')).status,404);
+ assert.equal(calls,0);
+ const response=await proxyAuth(request,'admin');
+ assert.equal(response.status,409);
+ assert.deepEqual(await response.json(),{message:'This reset link is no longer available. Ask the Head Administrator for a new link.'});
+ assert.equal(calls,1);
+});
