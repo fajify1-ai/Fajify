@@ -4125,6 +4125,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/head-bootstrap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["HeadBootstrapController_status_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/head-bootstrap/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["HeadBootstrapController_request_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/head-bootstrap/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["HeadBootstrapController_verify_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5953,6 +6001,17 @@ export interface components {
         BusinessActivityPage: {
             items: components["schemas"]["BusinessActivityEntry"][];
             nextOffset: number | null;
+        };
+        HeadEmailInput: {
+            region: string;
+            /** @enum {number} */
+            port: 465 | 587;
+            sender: string;
+            username: string;
+            password: string;
+        };
+        HeadCodeInput: {
+            code: string;
         };
     };
     responses: never;
@@ -13257,6 +13316,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BusinessActivityPage"];
+                };
+            };
+        };
+    };
+    HeadBootstrapController_status_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        email?: string;
+                        emailVerified?: boolean;
+                        mfaEnrolled?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    HeadBootstrapController_request_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeadEmailInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        accepted?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    HeadBootstrapController_verify_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeadCodeInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        verified?: boolean;
+                    };
                 };
             };
         };

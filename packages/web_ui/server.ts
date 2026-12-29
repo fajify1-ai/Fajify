@@ -23,6 +23,7 @@ function trustedWebOrigins(fallback:string) {
 export async function platformProxy(request:NextRequest,audience:'customer'|'business'|'unified'|'admin') {
  const responseHeaders={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'};
  const path=request.nextUrl.pathname.replace(/^\/api\/platform\//,'');
+ const headSetup=['admin/head-bootstrap','admin/head-bootstrap/request','admin/head-bootstrap/verify'].includes(path);
  const publicVenueCover=request.method==='GET'&&/^discovery\/venues\/[0-9a-f-]{36}\/cover$/i.test(path);
  if(!allowedRoute(path,request.method,audience))return Response.json({message:'This operation is unavailable.'},{status:404,headers:responseHeaders});
  try {
@@ -42,7 +43,7 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
     if(clientIp&&isIP(clientIp))headers['x-faji-client-ip']=clientIp;
    }
   }
-  const upstream=await fetch(target,{method:request.method,headers,body,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(path==='admin/settings/firebase/test'?18000:10000)});
+  const upstream=await fetch(target,{method:request.method,headers,body,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(path==='admin/head-bootstrap/request'?30000:path==='admin/settings/firebase/test'?18000:10000)});
   if(upstream.status>=300&&upstream.status<400)throw Error('Redirect refused');
   if(upstream.status===503&&path==='mapping/web-load')return Response.json({message:'The interactive map is unavailable. You can still use the location details on this page.'},{status:503,headers:responseHeaders});
   if(upstream.status===503&&path==='business/onboarding/location-search')return Response.json({message:'Address lookup is unavailable. You can still use GPS or enter coordinates.'},{status:503,headers:responseHeaders});
@@ -126,6 +127,17 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
     }catch{message='The request could not be completed. Check your details and try again.';}
    }
    return Response.json({message},{status:upstream.status,headers:responseHeaders});
+  }
+  // The bootstrap never forwards provider diagnostics or submitted credentials.
+  if(headSetup){
+   const value=JSON.parse(raw);
+   if(path==='admin/head-bootstrap'){
+    if(!value||typeof value.email!=='string'||value.email.length>254||typeof value.emailVerified!=='boolean'||typeof value.mfaEnrolled!=='boolean')throw Error('Invalid Head setup response');
+    return Response.json({email:value.email,emailVerified:value.emailVerified,mfaEnrolled:value.mfaEnrolled},{status:upstream.status,headers:responseHeaders});
+   }
+   const field=path.endsWith('/request')?'accepted':'verified';
+   if(value?.[field]!==true)throw Error('Invalid Head setup result');
+   return Response.json({[field]:true},{status:upstream.status,headers:responseHeaders});
   }
   // The Firebase browser bridge must never echo uploaded service credentials, tokens or provider responses.
   if(path==='admin/settings/firebase'){

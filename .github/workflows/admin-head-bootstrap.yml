@@ -1,0 +1,111 @@
+name: Locked Head setup isolated acceptance and artifacts
+on:
+  push:
+    branches: [fix/admin-head-bootstrap]
+permissions:
+  contents: read
+jobs:
+  build-admin-pair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4-alpine
+        env:
+          POSTGRES_PASSWORD: synthetic-disposable-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 15
+      mailpit:
+        image: axllent/mailpit:v1.27
+        ports:
+          - 1025:1025
+          - 8025:8025
+    env:
+      SMTP_URL: smtp://127.0.0.1:1025
+      FAJI_TEST_MAILPIT_URL: http://127.0.0.1:8025
+      FAJI_DATABASE_URL: postgresql://faji_migrator:synthetic-only@localhost:5432/fajify_m8_test_admin_no_schema
+      FAJI_RUNTIME_DATABASE_URL: postgresql://faji_runtime:synthetic-only@localhost:5432/fajify_m8_test_admin_no_schema
+      FAJI_DISPOSABLE_DATABASE: fajify_m8_test_admin_no_schema
+      FAJI_PAYMENT_MODE: simulated
+      FAJI_EMAIL_DELIVERY_ENABLED: 'false'
+      FAJI_BACKGROUND_JOBS_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm --filter @faji/api... --filter @faji/database... --filter @faji/admin-web... install --frozen-lockfile
+      - name: Verify the dashboard on the 77-migration schema with runtime grants
+        run: |
+          set -euo pipefail
+          psql_admin() { docker exec -i '${{ job.services.postgres.id }}' psql -X -v ON_ERROR_STOP=1 -U postgres "$@"; }
+          psql_admin -d postgres <<'SQL'
+          CREATE ROLE faji_migrator LOGIN PASSWORD 'synthetic-only';
+          CREATE ROLE faji_runtime LOGIN PASSWORD 'synthetic-only';
+          CREATE DATABASE fajify_m8_test_admin_no_schema OWNER faji_migrator;
+          COMMENT ON DATABASE fajify_m8_test_admin_no_schema IS 'fajify:m8:disposable';
+          SQL
+          psql_admin -d fajify_m8_test_admin_no_schema <<'SQL'
+          CREATE EXTENSION IF NOT EXISTS postgis;
+          CREATE EXTENSION IF NOT EXISTS pg_trgm;
+          SQL
+          pnpm --filter @faji/database migrate
+          psql_admin -d fajify_m8_test_admin_no_schema -Atc 'SELECT count(*) FROM _faji_migrations' | grep -Fx 77
+          pnpm --filter @faji/database exec tsx scripts/grant-m7-runtime.ts
+          pnpm --filter @faji/api exec node --import tsx --test test/admin-directory-acceptance.ts
+          for n in $(seq 1 30); do if curl -fsS "$FAJI_TEST_MAILPIT_URL/api/v1/messages" >/dev/null; then break; fi; sleep 1; done
+          pnpm --filter @faji/api exec node --import tsx --test test/head-bootstrap-acceptance.ts
+          pnpm --filter @faji/api test
+          pnpm --filter @faji/web-ui test
+          pnpm --filter @faji/web-ui check:routes
+      - name: Build immutable API and Admin images
+        run: |
+          set -euo pipefail
+          docker build --target runtime -f infrastructure/deployment/staging/api.Dockerfile --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-api:$GITHUB_SHA" .
+          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=admin_web --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-dashboard:$GITHUB_SHA" .
+      - name: Package with source and immutable image identities
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          printf '%s\n' "$GITHUB_SHA" > release/revision
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" > release/images
+          docker save "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" | gzip -1 > release/admin-images.tar.gz
+          (cd release && sha256sum revision images admin-images.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: admin-compatible-pair-${{ github.sha }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/admin-web build
+      - name: Locked Head setup browser over loopback TLS and synthetic API
+        run: |
+          set -euo pipefail
+          export FAJI_BROWSER_CERT_DIR="$(mktemp -d)"
+          trap 'rm -rf "$FAJI_BROWSER_CERT_DIR"' EXIT
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$FAJI_BROWSER_CERT_DIR/tls.key" -out "$FAJI_BROWSER_CERT_DIR/tls.crt" -subj '/CN=127.0.0.1' -days 1 >/dev/null 2>&1
+          export FAJI_BROWSER_EXECUTABLE="$(command -v google-chrome || command -v chromium || true)"
+          if [[ -z "$FAJI_BROWSER_EXECUTABLE" ]]; then
+            pnpm --filter @faji/customer-web exec playwright install --with-deps chromium
+            unset FAJI_BROWSER_EXECUTABLE
+          fi
+          node tooling/head-bootstrap-browser.cjs
