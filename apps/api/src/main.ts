@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import {DATABASE_POOL} from './tokens';
+import {requireAdminBaselineSchema} from './admin/admin-baseline-schema';
 import {BetterAuthService} from './auth/better-auth.service';
 import {NestFactory} from '@nestjs/core';
 import {DocumentBuilder,SwaggerModule} from '@nestjs/swagger';
@@ -24,6 +26,7 @@ async function bootstrap(){
  app.useBodyParser('urlencoded',{extended:true});
  setupApi(app);
  if(process.env.NODE_ENV!=='production') SwaggerModule.setup('api/docs',app,apiDocument(app));
+ await requireAdminBaselineSchema(app.get(DATABASE_POOL));
  app.enableShutdownHooks();
  await app.listen(Number(process.env.PORT??3001),'0.0.0.0');
 }

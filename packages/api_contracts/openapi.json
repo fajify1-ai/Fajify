@@ -8811,6 +8811,12 @@
                     "managerSubject": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   }
                 }
@@ -12501,6 +12507,232 @@
         ],
         "tags": [
           "firebase-settings"
+        ]
+      }
+    },
+    "/api/v1/admin/operations/attention": {
+      "get": {
+        "operationId": "AdminAttentionController_attention_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminAttentionQueueView"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-operations"
+        ]
+      }
+    },
+    "/api/v1/admin/directory/customers": {
+      "get": {
+        "operationId": "AdminDirectoryController_customers_v1",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "active",
+                "suspended"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerDirectoryPage"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-directory"
+        ]
+      }
+    },
+    "/api/v1/admin/directory/businesses": {
+      "get": {
+        "operationId": "AdminDirectoryController_businesses_v1",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "inactive",
+                "deleted"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessDirectoryPage"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-directory"
+        ]
+      }
+    },
+    "/api/v1/admin/directory/businesses/{id}/activity": {
+      "get": {
+        "operationId": "AdminDirectoryController_businessActivity_v1",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessActivityPage"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-directory"
         ]
       }
     }
@@ -19313,6 +19545,263 @@
         "required": [
           "enabled",
           "revision"
+        ]
+      },
+      "AdminAttentionQueueView": {
+        "type": "object",
+        "properties": {
+          "queue": {
+            "type": "string",
+            "enum": [
+              "business_approvals",
+              "account_kyc",
+              "location_reviews",
+              "support_cases",
+              "incidents"
+            ]
+          },
+          "count": {
+            "type": "number"
+          },
+          "oldestAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "urgentCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "queue",
+          "count",
+          "oldestAt",
+          "urgentCount"
+        ]
+      },
+      "CustomerDirectoryEntry": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "suspended"
+            ]
+          },
+          "emailVerified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "createdAt",
+          "id",
+          "email",
+          "status",
+          "emailVerified"
+        ]
+      },
+      "CustomerDirectoryTotals": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "active": {
+            "type": "number"
+          },
+          "suspended": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "active",
+          "suspended"
+        ]
+      },
+      "CustomerDirectoryPage": {
+        "type": "object",
+        "properties": {
+          "matchingTotal": {
+            "type": "number"
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerDirectoryEntry"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/CustomerDirectoryTotals"
+          }
+        },
+        "required": [
+          "matchingTotal",
+          "nextCursor",
+          "items",
+          "totals"
+        ]
+      },
+      "BusinessDirectoryEntry": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "inactive",
+              "deleted"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "createdAt",
+          "id",
+          "status"
+        ]
+      },
+      "BusinessDirectoryTotals": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "approved": {
+            "type": "number"
+          },
+          "rejected": {
+            "type": "number"
+          },
+          "inactive": {
+            "type": "number"
+          },
+          "deleted": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "pending",
+          "approved",
+          "rejected",
+          "inactive",
+          "deleted"
+        ]
+      },
+      "BusinessDirectoryPage": {
+        "type": "object",
+        "properties": {
+          "matchingTotal": {
+            "type": "number"
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessDirectoryEntry"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/BusinessDirectoryTotals"
+          }
+        },
+        "required": [
+          "matchingTotal",
+          "nextCursor",
+          "items",
+          "totals"
+        ]
+      },
+      "BusinessActivityEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "order",
+              "reservation"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "branchName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "createdAt",
+          "branchName"
+        ]
+      },
+      "BusinessActivityPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessActivityEntry"
+            }
+          },
+          "nextOffset": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "nextOffset"
         ]
       }
     }

@@ -10,6 +10,7 @@ export const environmentSchema = z.object({
   FAJI_WEB_ORIGINS: z.string().min(1),
   FAJI_PLATFORM_ADMIN_OWNER_EMAIL: z.string().email().max(254).optional(),
   FAJI_EMAIL_DELIVERY_ENABLED: z.enum(['true','false']).default('true'),
+  FAJI_BACKGROUND_JOBS_ENABLED: z.enum(['true','false']).default('true'),
   FAJI_RIDE_STORAGE_ENABLED: z.enum(['true','false']).default('true'),
   S3_ENDPOINT: z.url().optional(),
   S3_BUCKET: z.string().min(1).optional()

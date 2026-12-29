@@ -54,7 +54,7 @@ test('admin access management resolves verified email and invokes the audited da
  const queries:Array<{sql:string;params:unknown[]|undefined}>=[];
  const pool={query:async(sql:string,params?:unknown[])=>{
   queries.push({sql,params});
-  return {rows:[{id:'target-subject',email_verified:true}],rowCount:1};
+  return {rows:[{id:'target-subject',email_verified:true,user_type:'admin',access_type:'admin'}],rowCount:1};
  }} as unknown as Pool;
  let command:Record<string,unknown>|undefined;
  const commands={
@@ -81,10 +81,16 @@ test('admin access management resolves verified email and invokes the audited da
 test('admin access management prevents self-change and rejects unverified accounts',async()=>{
  const pool={query:async(_sql:string,params?:unknown[])=>{
   if(params?.[0]==='owner@example.com')return {rows:[{id:identity.subject,email_verified:true}],rowCount:1};
-  return {rows:[{id:'unverified-subject',email_verified:false}],rowCount:1};
+  return {rows:[{id:'unverified-subject',email_verified:false,user_type:'admin',access_type:'admin'}],rowCount:1};
  }} as unknown as Pool;
  const commands={execute:async()=>{throw new Error('must not execute');}} as unknown as AdminCommandService;
  const service=new AdminAccessService(pool,commands);
  await assert.rejects(service.setAccess(identity,{...input,email:'owner@example.com'}),ConflictException);
  await assert.rejects(service.setAccess(identity,input),ConflictException);
+});
+
+test('existing schema release refuses promotion of a Customer or Business identity',async()=>{
+ const pool={query:async()=>({rows:[{id:'customer-subject',email_verified:true,user_type:'customer',access_type:'customer'}],rowCount:1})} as unknown as Pool;
+ const commands={execute:async()=>{throw new Error('must not execute');}} as unknown as AdminCommandService;
+ await assert.rejects(new AdminAccessService(pool,commands).setAccess(identity,input),/dedicated staff account/);
 });

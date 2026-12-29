@@ -178,8 +178,15 @@ async function run(){
   const oldOnboarding=JSON.parse(JSON.stringify(previous.paths['/api/v1/business/onboarding']));delete oldOnboarding.post.requestBody;
   if(!isDeepStrictEqual(onboarding,oldOnboarding))throw new Error('Legacy onboarding operation changed');
   const retiredProviderRoutes=new Set(['/api/v1/payments/webhooks/paystack','/api/v1/admin/finance/payments/{id}/provider-recheck']);
+  const managerPath='/api/v1/admin/access/manager';
+  const manager=JSON.parse(JSON.stringify(doc.paths[managerPath]));
+  const oldManager=JSON.parse(JSON.stringify(previous.paths[managerPath]));
+  const response=(shape:typeof manager)=>shape.get.responses['200'].content['application/json'].schema.properties;
+  if(response(manager).scopes?.type!=='array'||response(manager).scopes?.items?.type!=='string')throw new Error('Missing exact manager scopes response');
+  delete response(manager).scopes;delete response(oldManager).scopes;
+  if(!isDeepStrictEqual(manager,oldManager))throw new Error('Existing access manager contract changed beyond scopes');
   for(const [path,operation] of Object.entries(previous.paths))
-   if(path!=='/api/v1/business/onboarding'&&!retiredProviderRoutes.has(path)&&!path.startsWith('/api/auth/faji/')&&!path.startsWith('/api/v1/auth/')&&!M5_OPERATIONS.some(([owned])=>owned===path)&&!path.startsWith('/api/v1/customer/')&&!path.startsWith('/api/v1/discovery/')&&!WEB_COMPLETION_PATHS.includes(path)&&!isDeepStrictEqual(doc.paths[path],operation))
+   if(path!==managerPath&&path!=='/api/v1/business/onboarding'&&!retiredProviderRoutes.has(path)&&!path.startsWith('/api/auth/faji/')&&!path.startsWith('/api/v1/auth/')&&!M5_OPERATIONS.some(([owned])=>owned===path)&&!path.startsWith('/api/v1/customer/')&&!path.startsWith('/api/v1/discovery/')&&!WEB_COMPLETION_PATHS.includes(path)&&!isDeepStrictEqual(doc.paths[path],operation))
     throw new Error('Existing identity/merchant contract changed: '+path);
   for(const [name,schema] of Object.entries(previous.components?.schemas??{})){
    if(name==='CustomerOrderInput'||name==='ServiceSetting'){

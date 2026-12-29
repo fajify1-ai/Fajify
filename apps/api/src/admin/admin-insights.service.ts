@@ -72,7 +72,8 @@ export class AdminInsightsService {
   const c=await this.pool.connect();
   try{
    await c.query('BEGIN');
-   const found=await c.query('SELECT 1 FROM user_profiles WHERE identity_subject=$1',[subject]);
+   const found=await c.query(`SELECT 1 FROM user_profiles p JOIN account_access a USING(identity_subject)
+    JOIN auth_user u ON u.id=p.identity_subject WHERE p.identity_subject=$1 AND a.account_type='customer' AND u.account_type='customer'`,[subject]);
    if(!found.rowCount)throw new NotFoundException('Customer not found');
    const events=await c.query(`
     SELECT id,'order'::text AS kind,status::text AS status,created_at AS "createdAt" FROM business_orders WHERE customer_subject=$1
