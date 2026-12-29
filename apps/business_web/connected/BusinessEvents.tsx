@@ -17,13 +17,13 @@ type Resource=ReturnType<typeof useResource<EventItem[]>>;
 
 function EventHero({item,branch,back,subtitle,badge}:{item:EventItem;branch:string;back?:()=>void;subtitle?:string;badge?:string}){
  const {tr}=useBusinessLanguage();
- const media=useResource<{data:{items:{url:string;alt:string}[]}}>(item.menu_photo?null:branch+'/catalogue/'+item.id+'/media');
+ const media=useResource<{data:{items:{url:string;alt:string}[]}}>(item.menu_photo||!branch?null:branch+'/catalogue/'+item.id+'/media');
  const src=item.menu_photo||media.data?.data?.items?.[0]?.url;
- const [failed,setFailed]=useState(false);
- return <div className="v2-event-hero">{src&&!failed&&<img src={src} alt="" onError={()=>setFailed(true)} referrerPolicy="no-referrer"/>}{back&&<button className="v2-hero-back" onClick={back} aria-label={tr("Back")}>←</button>}{badge&&<span className="v2-featured-badge">{badge}</span>}<div className="v2-event-hero-copy"><h2>{item.name}</h2>{subtitle&&<p>{subtitle}</p>}</div></div>;
+ const [failed,setFailed]=useState<string|null>(null);
+ return <div className="v2-event-hero">{src&&failed!==src&&<img src={src} alt="" onError={()=>setFailed(src)} referrerPolicy="no-referrer"/>}{back&&<button className="v2-hero-back" onClick={back} aria-label={tr("Back")}>←</button>}{badge&&<span className="v2-featured-badge">{badge}</span>}<div className="v2-event-hero-copy"><h2>{item.name}</h2>{subtitle&&<p>{subtitle}</p>}</div></div>;
 }
 
-export default function BusinessEvents({branch,resource,slots,canManage,canTransact,onScan,initialEventId,initialCreate=false}:{initialEventId?:string;initialCreate?:boolean;branch:string;resource:Resource;slots:ReturnType<typeof useResource<MerchantRow[]>>;canManage:boolean;canTransact:boolean;onScan:()=>void}){
+export default function BusinessEvents({branch,resource,slots,canManage,canTransact,onScan,initialEventId,initialCreate=false}:{initialEventId?:string;initialCreate?:boolean;branch:string;resource:Resource;slots:ReturnType<typeof useResource<MerchantRow[]>>;canManage:boolean;canTransact:boolean;onScan:(id:string)=>void}){
  const {tr,locale}=useBusinessLanguage();
  const [filter,setFilter]=useState<'published'|'drafts'|'all'>('published');
  const [selected,select]=useState<string|undefined>(initialEventId);
@@ -46,7 +46,7 @@ export default function BusinessEvents({branch,resource,slots,canManage,canTrans
   {message&&<p role="status" className="v2-event-notice">{message}</p>}
   {canManage&&section!=='overview'&&<div className="v2-event-tabs" role="group" aria-label={tr('Event setup')} >{(['overview','schedule','tickets'] as const).map((part,i)=><button key={part} aria-pressed={section===part} onClick={()=>setSection(part)}><span>{i+1}</span>{tr(part==='overview'?'Overview':part==='schedule'?'When and where':'Tickets')}</button>)}</div>}
   {section==='overview'&&<div className="v2-event-detail-columns"><div className="v2-event-detail-left">
-   <article className="faji-card v2-event-capacity"><div className="overview-heading"><h2>{tr('Tickets')}</h2><strong>{entry?.capacity!=null&&entry.reserved!=null?entry.reserved+' / '+entry.capacity:'—'}</strong></div>
+   <article className="faji-card v2-event-capacity"><div className="overview-heading"><h2>{tr(entry&&entry.sessions>1?'Tickets · remaining sessions':'Tickets')}</h2><strong>{entry?.capacity!=null&&entry.reserved!=null?entry.reserved+' / '+entry.capacity:'—'}</strong></div>
     {entry?.capacity!=null&&entry.reserved!=null&&<div className="overview-capacity" role="progressbar" aria-label={tr('Reserved capacity')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={entry.capacity?Math.min(100,Math.round(entry.reserved/entry.capacity*100)):0}><span style={{width:(entry.capacity?Math.min(100,entry.reserved/entry.capacity*100):0)+'%'}}/></div>}
     <div className="v2-event-data-row"><span>{tr('Ticket price')}</span><strong>{item.price_minor!=null?money(item.price_minor,item.currency):tr('Price unavailable')}</strong></div>
     {canManage&&<State error={config.errorStatus===404?'':config.error} loading={config.loading} retry={config.reload}>
@@ -57,7 +57,7 @@ export default function BusinessEvents({branch,resource,slots,canManage,canTrans
    </article>
    <div className="v2-event-detail-actions">
     {canManage&&<button className="overview-card" onClick={()=>setEditor({item})}><span><DashboardIcon name="Menu"/></span>{tr('Edit event')}</button>}
-    {canTransact&&<button className="overview-card v2-scan-action" onClick={onScan}><span><DashboardIcon name="QR"/></span>{tr('Scan QR')}</button>}
+    {canTransact&&<button className="overview-card v2-scan-action" onClick={()=>onScan(item.id)}><span><DashboardIcon name="QR"/></span>{tr('Scan QR')}</button>}
     {canManage&&<button className="overview-card" onClick={()=>setSection('tickets')}><span><DashboardIcon name="order"/></span>{tr('Tickets')}</button>}
    </div>
   </div>
@@ -72,7 +72,7 @@ export default function BusinessEvents({branch,resource,slots,canManage,canTrans
  </section>:<>
   <div className="v2-event-actions"><div className="v2-branch-pills" role="group" aria-label={tr('Event list filter')}>{(['published','drafts','all'] as const).map(v=><button key={v} aria-pressed={filter===v} onClick={()=>setFilter(v)}>{tr(v==='published'?'Published':v==='drafts'?'Drafts':'All')} ({events.filter(i=>v==='all'||Boolean(i.published)===(v==='published')).length})</button>)}</div>{canManage&&<button className="faji-primary" onClick={()=>setEditor({item:null})}>＋ {tr('Create event')}</button>}</div>
   {message&&<p role="status">{message}</p>}
-  <div className="v2-event-cards">{displayed.map(event=>{const entry=eventEntries.get(event.id);const valid=entry?.capacity!=null&&entry.reserved!=null;const percent=valid&&entry.capacity?Math.min(100,Math.round(entry.reserved!/entry.capacity*100)):0;return <article key={event.id} className="v2-event-card"><button className="v2-event-card-cover" onClick={()=>open(event.id)} aria-label={tr('Open')+' '+event.name}><EventHero item={event} branch={branch}/></button><div className="v2-event-info"><div className="v2-event-card-meta"><small>{date(entry?.slot?.starts_at)}</small><span className={'v2-event-card-status'+(event.published&&!event.service_paused?' is-published':'')}>{tr(event.published&&!event.service_paused?'Available':event.service_paused?'Paused':'Draft')}</span></div>{valid&&<div className="overview-capacity" role="progressbar" aria-label={tr('Reserved capacity')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:percent+'%'}}/></div>}<div className="v2-event-card-meta"><small>{valid?entry.reserved+' / '+entry.capacity+' '+tr('Booked'):event.price_minor!=null?money(event.price_minor,event.currency):tr('Price unavailable')}</small><button onClick={()=>open(event.id)}>{tr('Open')} ›</button></div></div></article>})}</div>
+  <div className="v2-event-cards">{displayed.map(event=>{const entry=eventEntries.get(event.id);const valid=entry?.capacity!=null&&entry.reserved!=null;const percent=valid&&entry.capacity?Math.min(100,Math.round(entry.reserved!/entry.capacity*100)):0;return <article key={event.id} className="v2-event-card"><button className="v2-event-card-cover" onClick={()=>open(event.id)} aria-label={tr('Open')+' '+event.name}><EventHero item={event} branch={branch}/></button><div className="v2-event-info"><div className="v2-event-card-meta"><small>{entry?.slot?.starts_at?tr(entry.phase==='current'?'Current availability':'Next availability')+' · '+date(entry.slot.starts_at):date(undefined)}</small><span className={'v2-event-card-status'+(event.published&&!event.service_paused?' is-published':'')}>{tr(event.published&&!event.service_paused?'Available':event.service_paused?'Paused':'Draft')}</span></div>{valid&&<div className="overview-capacity" role="progressbar" aria-label={tr('Reserved capacity')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:percent+'%'}}/></div>}<div className="v2-event-card-meta"><small>{valid?entry.reserved+' / '+entry.capacity+' '+tr(entry.sessions>1?'Booked · remaining sessions':'Booked'):event.price_minor!=null?money(event.price_minor,event.currency):tr('Price unavailable')}</small><button onClick={()=>open(event.id)}>{tr('Open')} ›</button></div></div></article>})}</div>
   {!displayed.length&&<article className="faji-card"><p>{tr('No events in this view.')}</p></article>}
  </>}
  </State>}

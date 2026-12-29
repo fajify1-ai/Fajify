@@ -21,7 +21,7 @@ export default function BusinessWelcome({unified=false}:{unified?:boolean}){
     <div className="v2-welcome-shade" aria-hidden="true"/>
     <header className="v2-onboard-logo"><img src="/reference/v2/logo-white.svg" alt="Fajify"/><span>Business</span></header>
     <section className="v2-welcome-body" aria-label={tr('Welcome')}>
-      <div className="v2-welcome-copy" key={slide}><h1>{tr(slides[slide].title)}</h1><p>{tr(slides[slide].description)}</p></div>
+      <div className="v2-welcome-copy" key={slide} aria-live="polite" aria-atomic="true"><h1>{tr(slides[slide].title)}</h1><p>{tr(slides[slide].description)}</p></div>
       <div className="v2-slide-dots">{slides.map((item,i)=><button key={item.image} aria-label={tr('Slide')+' '+(i+1)} aria-pressed={slide===i} type="button" onClick={()=>setSlide(i)}/>)}</div>
       {slide<slides.length-1?<button type="button" className="v2-welcome-primary" onClick={()=>setSlide(v=>v+1)}>{tr('Next')}</button>:<a className="v2-welcome-primary" href={prefix+'/register'}>{tr('Create an account')}</a>}
       <a className="v2-welcome-login" href={prefix+'/login'}>{tr('Log in')}</a>

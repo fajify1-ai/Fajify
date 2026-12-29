@@ -595,3 +595,116 @@ main[data-connected-auth][data-account=business] [aria-label="Apple, coming soon
  .business-v2[data-business-tab=Home] .merchant-topbar{flex-wrap:nowrap}
  .business-v2[data-business-tab=Home] .merchant-topbar .workspace-name{max-width:56vw}
 }
+
+/* Final cross-screen finish: theme-safe separators, touch targets and compact workspace navigation. */
+.business-v2.merchant-shell[data-theme] .content :is(.reservation-filters,.order-filters,.reservation-tabs,.payout-tabs){border-color:var(--v2-edge)!important;box-shadow:none}
+.business-v2.merchant-shell[data-theme] .content :is(.reservation-filters,.order-filters){scrollbar-width:thin;scrollbar-color:var(--v2-edge) transparent;scroll-padding-inline:4px;overscroll-behavior-inline:contain}
+.business-v2.merchant-shell[data-theme] .content :is(.reservation-filters,.order-filters) button{border-color:var(--v2-edge);font-weight:500}
+.business-v2.merchant-shell[data-theme] .content :is(.reservation-filters,.order-filters,.reservation-tabs,.payout-tabs) button:is([aria-pressed=true],[aria-selected=true]){background:#e52f2a;color:#fff;border-color:transparent}
+.business-v2 .v2-arrival-note{padding:12px 14px;border-radius:12px;background:var(--v2-field);color:var(--v2-muted);font-size:12px;line-height:1.55;margin:0}
+.business-v2 .v2-event-home-side:empty{display:none}
+.business-v2 .v2-event-home-main:not(:has(.v2-event-home-side>*)){grid-template-columns:minmax(0,1fr)}
+.business-v2 .overview-actions:has(>button:only-child){grid-template-columns:minmax(0,1fr)}
+.business-v2 .overview-actions:has(>button:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+.business-v2 .merchant-nav button:focus-visible,.business-v2 .merchant-topbar button:focus-visible{outline:2px solid var(--v2-link);outline-offset:2px}
+.business-v2 .merchant-nav button{touch-action:manipulation}
+.business-v2 .workspace-name,.business-v2 .workspace-location{overflow-wrap:anywhere}
+.business-v2 .v2-account-links button>svg{flex:none}
+.business-v2 .v2-account-links button{overflow-wrap:anywhere;min-width:0}
+.business-v2 .merchant-page-heading h1,.business-v2 .v2-event-detail-title h2,.business-v2 .v2-booking-detail h1{overflow-wrap:anywhere}
+.business-v2 .v2-featured-title strong,.business-v2 .v2-event-hero h2{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.business-v2 .v2-event-hero-copy{min-width:0}
+@media(max-width:640px){
+ .business-v2:is([data-business-tab=Reservations],[data-business-tab=Events],[data-business-tab=Menu],[data-business-tab=Orders]):not(:has(.v2-booking-detail,.v2-event-detail)) .merchant-topbar .workspace-location{display:none}
+ .business-v2:is([data-business-tab=Reservations],[data-business-tab=Events],[data-business-tab=Menu],[data-business-tab=Orders]):not(:has(.v2-booking-detail,.v2-event-detail)) .merchant-topbar{flex-wrap:nowrap}
+ .business-v2 .merchant-topbar .workspace-location{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:30px;padding:5px 9px}
+ .business-v2 .merchant-topbar .workspace-location span{margin-left:5px;flex:none}
+ .business-v2 .v2-booking-detail .reservation-heading{align-items:start}
+}
+@media(prefers-reduced-motion:reduce){
+ .business-v2 .v2-featured-cover,.business-v2 .v2-event-card,.business-v2 .v2-booking-detail,.business-v2 .overview-actions button{animation:none;transition:none}
+}
+.business-v2 .v2-notification-panel{display:grid;gap:10px;min-width:0}
+.business-v2 .v2-notification-panel:focus-visible{outline:2px solid var(--v2-link);outline-offset:3px;border-radius:18px}
+.business-v2 .reservation-actions:empty{display:none}
+.business-v2 .v2-report-table table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums;min-width:280px}
+.business-v2 .v2-report-table caption{text-align:left;font-size:12px;color:var(--v2-muted);margin-bottom:12px}
+.business-v2 .v2-report-table :is(th,td){padding:12px 8px;border-bottom:1px solid var(--v2-edge);text-align:left;overflow-wrap:anywhere}
+.business-v2 .v2-report-table tr:last-child td{border-bottom:0}
+.business-v2 .v2-report-table th{font-weight:600;color:var(--v2-muted)}
+.business-v2 .v2-empty-state{text-align:center;color:var(--v2-muted);padding:28px!important;font-size:13px}
+/* Auth header shares the same geometry in standalone and unified builds. */
+.business-v2-auth-shell.auth-design .auth-body,
+main[data-connected-auth][data-account=business]>section:last-child{width:min(100%,548px);max-width:548px}
+.business-v2-auth-shell .v2-auth-glass,
+main[data-connected-auth][data-account=business]>section:last-child>div:last-child{max-width:508px!important}
+.business-v2-auth-shell .v2-auth-header,
+main[data-connected-auth][data-account=business] .v2-auth-header{display:flex!important;flex-wrap:nowrap!important;min-width:0;gap:8px!important;align-items:center}
+.business-v2-auth-shell .v2-auth-header .v2-auth-brand,
+main[data-connected-auth][data-account=business] .v2-auth-header .v2-auth-brand{flex:0 1 auto;min-width:0;white-space:nowrap}
+.business-v2-auth-shell .v2-auth-header label,
+main[data-connected-auth][data-account=business] .v2-auth-header>label{min-width:0;flex:0 1 auto;margin-inline-start:auto}
+.business-v2-auth-shell .v2-auth-header select,
+main[data-connected-auth][data-account=business] .v2-auth-header select{min-width:0;max-width:100%;text-overflow:ellipsis;font-weight:500}
+.business-v2-auth-shell .v2-auth-glass input::placeholder,
+main[data-connected-auth][data-account=business] input::placeholder{font-weight:400;opacity:.88}
+.business-v2-auth-shell .v2-auth-glass :is(a,button):focus-visible,
+main[data-connected-auth][data-account=business] :is(a,button,select):focus-visible{outline:2px solid #ff7771;outline-offset:3px}
+@media(max-width:480px){
+ .business-v2-auth-shell.auth-design .auth-body,
+ main[data-connected-auth][data-account=business]>section:last-child{padding:14px!important;gap:12px!important}
+ .business-v2-auth-shell .v2-auth-header label,
+ main[data-connected-auth][data-account=business] .v2-auth-header>label{max-width:112px;min-width:75px;flex:1 1 0;display:flex!important;padding:0!important;border:0!important;background:transparent!important}
+ .business-v2-auth-shell .v2-auth-header label>span,
+ main[data-connected-auth][data-account=business] .v2-auth-header>label>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .business-v2-auth-shell .v2-auth-header select,
+ main[data-connected-auth][data-account=business] .v2-auth-header select{width:100%;max-width:100%;min-height:40px}
+ .business-v2-auth-shell .v2-auth-header .v2-auth-brand,
+ main[data-connected-auth][data-account=business] .v2-auth-header .v2-auth-brand{gap:6px;font-size:12px}
+ .business-v2-auth-shell .v2-auth-header .v2-auth-brand img,
+ main[data-connected-auth][data-account=business] .v2-auth-header .v2-auth-brand img{height:26px}
+ .business-v2-auth-shell .v2-auth-header .v2-auth-back,
+ main[data-connected-auth][data-account=business] .v2-auth-header>button{width:38px!important;height:38px!important;min-height:38px!important;flex:none}
+ .business-v2-auth-shell .v2-auth-glass,
+ main[data-connected-auth][data-account=business]>section:last-child>div:last-child{padding:22px 18px!important;border-radius:24px!important}
+}
+.business-v2 .v2-account-grid .business-portfolio{grid-template-columns:minmax(0,1fr)!important}
+.business-v2 .v2-account-grid .business-portfolio>article{grid-column:1/-1!important}
+.business-v2 .v2-account-grid .business-portfolio>article>div{min-width:0}
+.business-v2.merchant-shell[data-theme] .content :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden]),textarea,select){padding-inline:12px}
+.business-v2 .v2-report-table{overflow-x:auto;max-width:100%}
+.business-v2 .verification-section-heading>div{min-width:0}
+.business-v2[data-business-tab=Verification] .verification-section-heading h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:640px){
+ .business-v2 .merchant-topbar .workspace-location{margin-inline-start:auto}
+}
+/* Authenticated account security retains the real security API operations, with grouped controls. */
+.business-v2-auth-shell:has(.v2-security-page) .v2-auth-glass{margin:0 auto}
+.business-v2-auth-shell .v2-security-page{display:grid;gap:14px;padding:0;min-width:0;color:var(--text);font-size:13px}
+.business-v2-auth-shell .v2-security-page header{display:grid;gap:8px}
+.business-v2-auth-shell .v2-security-page header h1{margin:0}
+.business-v2-auth-shell .v2-security-page p{font-size:12px;line-height:1.5;color:var(--muted);margin:0}
+.business-v2-auth-shell .v2-security-group{display:grid;gap:12px;padding:15px;border:1px solid var(--line);border-radius:17px;min-width:0;background:var(--field)}
+.business-v2-auth-shell .v2-security-group h2{font-size:15px;font-weight:650;line-height:1.3;margin:0}
+.business-v2-auth-shell .v2-security-group label{display:grid;gap:6px;font-size:12px;font-weight:500;color:var(--text);min-width:0}
+.business-v2-auth-shell .v2-security-group input{display:block;width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--line)!important;border-radius:12px!important;color:var(--text)!important}
+.business-v2-auth-shell .v2-security-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.business-v2-auth-shell .v2-security-action{display:grid;place-items:center;text-align:center;min-height:44px;padding:9px 8px;font-size:12px;font-weight:600;line-height:1.3;border:1px solid var(--line);border-radius:12px;color:var(--text);background:var(--field);overflow-wrap:anywhere}
+.business-v2-auth-shell .v2-security-action.primary{background:#e52f2a;color:#fff;border-color:transparent;border-radius:999px}
+.business-v2-auth-shell .v2-security-action.danger{color:#ff8d88;border-color:#ff8d8850}
+html[data-merchant=light] .business-v2-auth-shell .v2-security-action.danger{color:#b92d28;border-color:#b92d2850}
+.business-v2-auth-shell .v2-security-action:disabled{opacity:.5;cursor:not-allowed}
+.business-v2-auth-shell .v2-security-result{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px;overflow-wrap:anywhere}
+.business-v2-auth-shell .v2-security-result :is(code,pre){white-space:pre-wrap;overflow-wrap:anywhere}
+.business-v2-auth-shell .v2-security-status:empty{display:none}
+.business-v2-auth-shell .v2-security-status:not(:empty){padding:12px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+.business-v2-auth-shell .v2-security-return{font-size:13px;font-weight:600;color:var(--action);text-align:center;padding:10px;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:360px){.business-v2-auth-shell .v2-security-group{padding:12px}.business-v2-auth-shell .v2-security-actions{gap:6px}.business-v2-auth-shell .v2-security-action{font-size:11px}}
+html[data-merchant=light] .business-v2-auth-shell .v2-auth-glass{
+ --line:#d5d2ce;--field:#f8f7f5;--surface:#fffdf9e8;
+}
+html[data-merchant=light] main[data-connected-auth][data-account=business]{
+ --edge:#d5d2ce;--field:#fffdf9;--paper:#fffdf9e8;
+}
+html[data-merchant=light] .business-v2-auth-shell .v2-security-group input{background:#fff!important;border-color:#c9c7c3!important}
+html[data-merchant=light] .business-v2-auth-shell .v2-security-action.secondary{background:white;border-color:#c9c7c3}

@@ -8,5 +8,5 @@ export default function LocalizedSecurity({business}:{business:boolean}){
  const merchant=useBusinessLanguage(),customer=useCustomerLanguage();
  const {locale,tr}=business?merchant:customer;
  useEffect(()=>{document.documentElement.lang=locale;},[locale]);
- return <SecuritySettings deliveryDeferred translate={tr} workspaceHref={business?'/business/dashboard':'/customer#profile'}/>;
+ return <SecuritySettings businessLayout={business} deliveryDeferred translate={tr} workspaceHref={business?'/business/dashboard':'/customer#profile'}/>;
 }

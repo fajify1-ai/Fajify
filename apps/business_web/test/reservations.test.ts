@@ -69,3 +69,18 @@ test('calendar groups guests by Lagos date and distinguishes bookings from occup
   assert.match(html, />Check in</);
   assert.doesNotMatch(html, /Mark done|Pre-order details unavailable/);
 });
+
+test('a future paid reservation explains the admission window instead of offering a premature check-in',(t)=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-29T12:00:00Z')});
+ const start='2026-12-29T16:00:00Z',end='2026-12-29T17:00:00Z';
+ const shared={loading:false,error:'',reload(){}};
+ const future=[{id:'r',availability_id:'s',status:'confirmed',guest_name:'Future guest',paid:true}];
+ const html=renderToStaticMarkup(React.createElement(ReservationsView,{
+  reservations:{...shared,data:future},
+  slots:{...shared,data:[{id:'s',starts_at:start,ends_at:end,active:true,capacity:4,reserved:1},{id:'broken',starts_at:'not-a-date',active:true}]},
+  catalogue:[],branch:'test',onCheckIn(){},
+ }));
+ assert.match(html,/Future guest/);
+ assert.match(html,/Check-in opens 30 minutes before the reservation/);
+ assert.doesNotMatch(html,/>Check in<|RangeError|Invalid Date/);
+});

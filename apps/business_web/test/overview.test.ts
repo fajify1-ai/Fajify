@@ -101,3 +101,24 @@ test('dashboard uses Lagos collections and orders bookings by arrival, excluding
  assert.match(html,/No seatings scheduled today/);
  assert.match(html,/Guest 25[\s\S]*Guest 26/);
 });
+
+test('front desk dashboard presents branch operations without exposing unavailable privileged shortcuts',()=>{
+ const resource=<T,>(data:T|null)=>({data,loading:false,error:'',reload(){}});
+ const html=renderToStaticMarkup(React.createElement(Overview,{
+  overview:resource(null),finance:resource(null),businessStatus:'approved',businessStatusLoading:false,
+  canManage:false,branchSelected:true,slots:resource([]),reservations:resource([{id:'r',status:'confirmed'}]),orders:resource([{id:'o',status:'ready'}]),onTab(){},
+ }));
+ assert.match(html,/Scan QR/);assert.match(html,/Selected branch/);
+ assert.doesNotMatch(html,/Today’s revenue|View balance|View finances|Withdraw|Add item|Business health|Revenue this week/);
+});
+test('malformed collection data does not crash the dashboard, and ledger display stays exact',()=>{
+ const resource=<T,>(data:T)=>({data,loading:false,error:'',reload(){}});
+ const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const html=renderToStaticMarkup(React.createElement(Overview,{
+  overview:resource({branches:1,catalogue_items:1,reservations:0,orders:0,fulfilled_order_total_minor:'0',collections_available:true,daily_collections:[{date,amount_minor:'not-a-number'}],customer_rating:NaN,health_score:103}),
+  finance:resource({payableMinor:'900719925474099399',recoveryDebtMinor:'0'}),businessStatus:'approved',businessStatusLoading:false,
+  slots:resource([{id:'slot',active:true,starts_at:new Date().toISOString(),capacity:8}]),reservations:resource([]),orders:resource([]),onTab(){},
+ }));
+ assert.match(html,/Daily collections unavailable/);assert.match(html,/₦9,007,199,254,740,993\.99/);assert.match(html,/Capacity unavailable/);
+ assert.doesNotMatch(html,/NaN|103 out of 100/);
+});

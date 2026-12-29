@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react';
 import { Action, platform } from '@faji/web-ui/client';
 import type { MerchantRow } from '@faji/web-ui/types';
 import { BusinessState } from './BusinessLoading';
+import {knownCapacity,reservationArrivalDisplay} from './arrivalDisplay';
+import {formatPayoutMinor,readPayoutMinor} from './payoutAmounts';
 type Resource = {
   data: MerchantRow[] | null;
   loading: boolean;
@@ -77,16 +79,15 @@ export default function ReservationsView({
     { total: number; reserved: number; known: boolean }
   >();
   for (const slot of slots.data ?? []) {
-    if (!slot.active || !slot.starts_at) continue;
+    if (!slot.active || !slot.starts_at||!Number.isFinite(Date.parse(slot.starts_at))) continue;
     const key = dateKey(slot.starts_at),
       c = totals.get(key) ?? { total: 0, reserved: 0, known: true };
-    c.total += slot.capacity ?? 0;
-    c.reserved += slot.reserved ?? 0;
+    if(knownCapacity(slot.capacity,slot.reserved)){c.total += slot.capacity!;c.reserved += slot.reserved!;}else c.known=false;
     totals.set(key, c);
   }
   for (const row of rows) {
     const start = slotFor(row)?.starts_at;
-    if (!start) continue;
+    if (!start||!Number.isFinite(Date.parse(start))) continue;
     const key = dateKey(start),
       list = days.get(key) ?? [];
     list.push(row);
@@ -136,7 +137,10 @@ export default function ReservationsView({
       item = catalogue.find((item) => item.id === slot?.catalogue_id),
       status = row.status ?? 'unknown',
       name = row.guest_name?.trim() || tr('Guest reservation');
-    const ended=!!slot?.ends_at&&Date.parse(slot.ends_at)<=Date.now();
+    const arrival=reservationArrivalDisplay(slot?.starts_at,slot?.ends_at);
+    const ended=arrival==='ended';
+    const bookingMinor=readPayoutMinor(row.total_minor);
+    const bookingAmount=bookingMinor===null?'—':row.currency&&row.currency!=='NGN'?row.currency+' '+(bookingMinor/BigInt(100)).toString()+'.'+(bookingMinor%BigInt(100)).toString().padStart(2,'0'):formatPayoutMinor(bookingMinor);
     const late=!!slot?.starts_at&&Date.parse(slot.starts_at)<(row.checked_in_at?Date.parse(row.checked_in_at):Date.now());
     return (
       <article className={"reservation-card reservation-booking"+(detail?" v2-booking-detail-card":"")} key={row.id}>
@@ -149,8 +153,8 @@ export default function ReservationsView({
             <p>{item?.name ?? tr("Booking details unavailable")}</p>
             <small>REF #{row.id}</small>
             {status==='confirmed'&&late&&<p>{ended?tr("Seating ended · Verify attendance"):tr("Late arrival · Check-in still open")}</p>}
-            {row.checked_in_at&&<p>{late?tr("Arrived late"):tr("Checked in")} · {format(row.checked_in_at,{hour:'2-digit',minute:'2-digit'})}</p>}
-            {row.paid&&<p>{status==='missed_order'?tr("Payment held · Awaiting customer decision"):status==='cancelled'?tr("Cancelled · Check refund status"):tr("Payment confirmed")}</p>}
+            {row.checked_in_at&&Number.isFinite(Date.parse(row.checked_in_at))&&<p>{late?tr("Arrived late"):tr("Checked in")} · {format(row.checked_in_at,{hour:'2-digit',minute:'2-digit'})}</p>}
+            {!detail&&row.paid&&<p>{status==='missed_order'?tr("Payment held · Awaiting customer decision"):status==='cancelled'?tr("Cancelled · Check refund status"):tr("Payment confirmed")}</p>}
           </div>
           <span className={'reservation-status is-' + status}>
             {tr(statusLabel(status))}
@@ -160,7 +164,7 @@ export default function ReservationsView({
           <div>
             <small>{tr("Date")}</small>
             <strong>
-              {slot?.starts_at
+              {slot?.starts_at&&Number.isFinite(Date.parse(slot.starts_at))
                 ? format(slot.starts_at, {
                     weekday: 'short',
                     day: 'numeric',
@@ -172,7 +176,7 @@ export default function ReservationsView({
           <div>
             <small>{tr("Time")}</small>
             <strong>
-              {slot?.starts_at
+              {slot?.starts_at&&Number.isFinite(Date.parse(slot.starts_at))
                 ? format(slot.starts_at, { hour: '2-digit', minute: '2-digit', hour12:true })
                 : '—'}
             </strong>
@@ -182,11 +186,12 @@ export default function ReservationsView({
             <strong>{row.guests ?? '—'}</strong>
           </div>
         </div>
-        {detail&&<div className="v2-booking-money"><small>{tr("Booking total")}</small>{row.total_minor&&/^\d+$/.test(row.total_minor)?<strong>{new Intl.NumberFormat(locale,{style:"currency",currency:row.currency||"NGN"}).format(Number(row.total_minor)/100)}</strong>:<strong>—</strong>}<p>{row.paid?tr(status==="cancelled"?"Cancelled · Check refund status":status==="missed_order"?"Payment held · Awaiting customer decision":"Payment confirmed"):tr("Payment status unavailable")}</p></div>}
+        {detail&&<div className="v2-booking-money"><small>{tr("Booking total")}</small><strong>{bookingAmount}</strong><p>{row.paid?tr(status==="cancelled"?"Cancelled · Check refund status":status==="missed_order"?"Payment held · Awaiting customer decision":"Payment confirmed"):tr("Payment status unavailable")}</p></div>}
+        {status==='confirmed'&&arrival==='early'&&<p className="v2-arrival-note" role="status">{tr("Check-in opens 30 minutes before the reservation and closes at the end of the slot.")}</p>}
         <div className="reservation-actions">
-          {!detail&&row.total_minor && /^\d+$/.test(row.total_minor) && <strong>{new Intl.NumberFormat(locale,{style:'currency',currency:row.currency||'NGN',minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(row.total_minor)/100)}</strong>}
+          {!detail&&bookingMinor!==null&&<strong>{bookingAmount.replace(/\.00$/,'')}</strong>}
           {(status === 'confirmed'
-            ? ended ? ['missed_order'] : (row.paid ? ['checked_in'] : ['cancelled', 'checked_in'])
+            ? ended ? ['missed_order'] : arrival==='early'?(row.paid?[]:['cancelled']):(row.paid ? ['checked_in'] : ['cancelled', 'checked_in'])
             : status === 'checked_in'
               ? ['completed']
               : []
@@ -243,8 +248,8 @@ export default function ReservationsView({
               role="progressbar"
               aria-label={tr("Guest capacity")}
               aria-valuemin={0}
-              aria-valuemax={c.total}
-              aria-valuenow={c.reserved}
+              aria-valuemax={100}
+              aria-valuenow={Math.min(100,Math.round(c.reserved/Math.max(1,c.total)*100))}
             >
               <span
                 style={{
@@ -266,12 +271,12 @@ export default function ReservationsView({
             </div>
           </>
         ) : (
-          <p>{tr("No seatings scheduled for this date.")}</p>
+          <p>{tr(totals.has(day)?"Capacity unavailable.":"No seatings scheduled for this date.")}</p>
         )}
       </section>
     );
   };
-  if(detailId)return <section className="v2-booking-detail" aria-label={tr("Booking details")}><button type="button" className="v2-back" onClick={()=>setDetailId(null)}>← {tr("Reservations")}</button><h1>{tr("Booking details")}</h1><BusinessState loading={reservations.loading||slots.loading} error={reservations.error||slots.error} retry={refresh}>{detailRow?card(detailRow,true):<p role="status">{tr("Booking details unavailable")}</p>}</BusinessState><button type="button" className="faji-outline" disabled={!branch} onClick={onCheckIn}>{tr("Scan Guest QR — Check-in")}</button></section>;
+  if(detailId)return <section className="v2-booking-detail" aria-label={tr("Booking details")}><button type="button" className="v2-back" onClick={()=>{setDetailId(null);window.scrollTo(0,0)}}>← {tr("Reservations")}</button><h1>{tr("Booking details")}</h1><BusinessState loading={reservations.loading||slots.loading} error={reservations.error||slots.error} retry={refresh}>{detailRow?card(detailRow,true):<p role="status">{tr("Booking details unavailable")}</p>}</BusinessState><button type="button" className="faji-outline" disabled={!branch} onClick={onCheckIn}>{tr("Scan Guest QR — Check-in")}</button></section>;
   return (
     <section className="reservation-page" data-view={view}>
       <button
@@ -402,7 +407,7 @@ export default function ReservationsView({
                   <div className="day-agenda">
                     {summary(selected)}
                     <div className="table-seats" aria-label={tr("Remaining seats by time")}>
-                      {slots.data.filter(s=>s.starts_at&&dateKey(s.starts_at)===selected&&Date.parse(s.starts_at)>Date.now()).map(s=>{
+                      {slots.data.filter(s=>s.starts_at&&Number.isFinite(Date.parse(s.starts_at))&&dateKey(s.starts_at)===selected&&Date.parse(s.starts_at)>Date.now()).map(s=>{
                         const item=catalogue.find(i=>i.id===s.catalogue_id);
                         const clock={hour:'2-digit',minute:'2-digit'} as const;
                         return <div className="seating" key={s.id}>

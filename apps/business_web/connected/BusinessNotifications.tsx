@@ -40,7 +40,8 @@ export function NotificationBell({unread,onOpen}:{unread:number|null;onOpen:()=>
 }
 export default function BusinessNotifications({onRead,onReview}:{onRead:()=>void;onReview:(row:BusinessNotice)=>void}){
   const { tr, locale } = useBusinessLanguage();
- const [filter,setFilter]=useState<'all'|'unread'|'read'>('all');
+ const filters=['all','unread','read'] as const;
+ const [filter,setFilter]=useState<(typeof filters)[number]>('all');
  const [markAllBusy,setMarkAllBusy]=useState(false);
  const [markAllError,setMarkAllError]=useState('');
  const resource=usePages<{items:BusinessNotice[];nextOffset:number|null}>(`${inboxPath}?state=${filter}`,true);
@@ -76,12 +77,12 @@ export default function BusinessNotifications({onRead,onReview}:{onRead:()=>void
   </div>
   <div className="merchant-notification-toolbar">
    <div className="merchant-notification-filters" role="tablist" aria-label={tr("Notification filter")}>
-    {(['all','unread','read'] as const).map(value=><button key={value} type="button" role="tab" aria-selected={filter===value} className={filter===value?'is-active':''} onClick={()=>setFilter(value)}>{tr({all:'All',unread:'Unread',read:'Read'}[value])}</button>)}
+    {filters.map((value,index)=><button key={value} type="button" role="tab" id={'notice-filter-'+value} aria-controls="notice-panel" tabIndex={filter===value?0:-1} aria-selected={filter===value} className={filter===value?'is-active':''} onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?filters.length-1:(index+(event.key==='ArrowRight'?1:-1)+filters.length)%filters.length;setFilter(filters[next]);event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('#notice-filter-'+filters[next])?.focus();}} onClick={()=>setFilter(value)}>{tr({all:'All',unread:'Unread',read:'Read'}[value])}</button>)}
    </div>
    <button type="button" className="merchant-notification-text-button" disabled={markAllBusy} onClick={markAll}>{markAllBusy?tr("Marking…"):tr("Mark all as read")}</button>
   </div>
   {markAllError&&<p className="merchant-notification-error" role="alert">{markAllError}</p>}
-  <State loading={resource.loading} error={resource.error} retry={resource.reload}>
+  <div role="tabpanel" id="notice-panel" aria-labelledby={`notice-filter-${filter}`} tabIndex={0} className="v2-notification-panel"><State loading={resource.loading} error={resource.error} retry={resource.reload}>
    {resource.data?.items.length===0&&<div className="merchant-notification-empty"><span aria-hidden="true">•</span><p>{filter==='unread'?tr("No unread notifications."):filter==='read'?tr("No read notifications yet."):tr("No notifications yet.")}</p></div>}
    {resource.data?.items.map(row=>{
     const isRead=row.read||confirmed.has(row.id);
@@ -102,6 +103,6 @@ export default function BusinessNotifications({onRead,onReview}:{onRead:()=>void
      </div>
     </article>;
    })}
-  </State><More translate={tr} resource={resource}/>
+  </State><More translate={tr} resource={resource}/></div>
  </section>;
 }

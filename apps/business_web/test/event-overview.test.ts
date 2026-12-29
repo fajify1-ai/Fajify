@@ -18,3 +18,12 @@ test('event dashboard retains zero but does not fabricate missing ticket capacit
  assert.equal(eventOverviewEntries(items,[base],now)[0].reserved,undefined);
  assert.equal(eventOverviewEntries(items,[{...base,reserved:0}],now)[0].reserved,0);
 });
+test('current session is distinct from upcoming while remaining-session capacity stays explicit',()=>{
+ const now=Date.parse('2026-12-29T12:00:00Z');
+ const [entry]=eventOverviewEntries([{id:'event',kind:'event',published:true}],[
+  {id:'current',catalogue_id:'event',starts_at:'2026-12-29T11:00Z',ends_at:'2026-12-29T13:00Z',capacity:20,reserved:12},
+  {id:'next',catalogue_id:'event',starts_at:'2026-12-30T11:00Z',ends_at:'2026-12-30T13:00Z',capacity:30,reserved:20},
+  {id:'invalid',catalogue_id:'event',starts_at:'2026-12-31T11:00Z',ends_at:'2026-12-30T13:00Z',capacity:99,reserved:99}
+ ],now);
+ assert.equal(entry.phase,'current');assert.equal(entry.sessions,2);assert.equal(entry.slot?.id,'current');assert.equal(entry.capacity,50);assert.equal(entry.reserved,32);
+});

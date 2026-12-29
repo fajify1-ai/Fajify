@@ -4,6 +4,8 @@ import DashboardIcon from './DashboardIcon';
 import {money} from '@faji/web-ui/client';
 import {BusinessState as State,BusinessLoading} from './BusinessLoading';
 import type {BusinessOverview,MerchantRow} from '@faji/web-ui/types';
+import {formatPayoutMinor,readPayoutMinor} from './payoutAmounts';
+import {knownCapacity,validRating,validScore} from './arrivalDisplay';
 
 type Resource<T>={data:T|null;loading:boolean;error:string;reload:()=>void};
 type Finance={payableMinor:string;recoveryDebtMinor:string};
@@ -12,7 +14,7 @@ type Tab='Reservations'|'Orders'|'Menu'|'Events'|'Health'|'QR'|'Finance';
 type Booking=MerchantRow & {availability_id?:string;guest_name?:string|null};
 const zone='Africa/Lagos';
 const dayKey=(date:Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
-const amount=(minor:string)=>money(minor).replace(/\.00$/,'');
+const amount=(minor:string)=>{const parsed=readPayoutMinor(minor,true);return parsed===null?'—':formatPayoutMinor(parsed).replace(/\.00$/,'');};
 
 
 function newestFirst(items:MerchantRow[]){
@@ -23,7 +25,7 @@ function newestFirst(items:MerchantRow[]){
  });
 }
 
-export default function Overview({owner=false,overview,finance,businessStatus,businessStatusLoading,workspaceLoading=false,slots,reservations,orders,onTab,stale=false,onRefresh,eventFocused=false,eventItems=[],canViewHealth=false}:{owner?:boolean;canViewHealth?:boolean;eventFocused?:boolean;eventItems?:MerchantRow[];overview:Resource<BusinessOverview>;finance:Resource<Finance>;businessStatus?:string;businessStatusLoading:boolean;workspaceLoading?:boolean;slots:Resource<MerchantRow[]>;reservations:Resource<MerchantRow[]>;orders:Resource<MerchantRow[]>;onTab:(tab:Tab)=>void;stale?:boolean;onRefresh?:()=>void}){
+export default function Overview({owner=false,overview,finance,businessStatus,businessStatusLoading,workspaceLoading=false,slots,reservations,orders,onTab,stale=false,onRefresh,eventFocused=false,eventItems=[],canViewHealth=false,canManage=true,branchSelected=true}:{canManage?:boolean;branchSelected?:boolean;owner?:boolean;canViewHealth?:boolean;eventFocused?:boolean;eventItems?:MerchantRow[];overview:Resource<BusinessOverview>;finance:Resource<Finance>;businessStatus?:string;businessStatusLoading:boolean;workspaceLoading?:boolean;slots:Resource<MerchantRow[]>;reservations:Resource<MerchantRow[]>;orders:Resource<MerchantRow[]>;onTab:(tab:Tab)=>void;stale?:boolean;onRefresh?:()=>void}){
 const { tr, locale } = useBusinessLanguage();
  const rowDate=(value?:string)=>{
   const date=value?new Date(value):undefined;
@@ -38,7 +40,7 @@ const { tr, locale } = useBusinessLanguage();
  const today=dayKey(now);
  const monday=new Date(today+'T00:00:00Z');
  monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
- const payments=new Map((data?.collections_available?data.daily_collections??[]:[]).map(d=>[d.date,d.amount_minor]));
+ const payments=new Map((data?.collections_available?data.daily_collections??[]:[]).filter(d=>typeof d.date==='string'&&d.date<=today&&readPayoutMinor(d.amount_minor)!==null).map(d=>[d.date,d.amount_minor]));
  const days=Array.from({length:7},(_,i)=>{
   const date=new Date(monday.getTime()+i*86400000).toISOString().slice(0,10);
   return {date,amount_minor:payments.get(date)??'0'};
@@ -46,9 +48,11 @@ const { tr, locale } = useBusinessLanguage();
  const weekAvailable=days.every(d=>d.date>today||payments.has(d.date));
  const total=days.reduce((sum,day)=>sum+BigInt(day.amount_minor),BigInt(0));
  const max=days.reduce((highest,day)=>BigInt(day.amount_minor)>highest?BigInt(day.amount_minor):highest,BigInt(0));
- const score=data?.health_score;
+ const score=validScore(data?.health_score);
+ const rating=validRating(data?.customer_rating);
  const activeEventIds=new Set(eventItems.filter(item=>item.kind==='event'&&item.active!==false).map(item=>item.id));
  const activeSlots=(slots.data??[]).filter(slot=>(!eventFocused||activeEventIds.has(slot.catalogue_id??''))&&slot.active!==false&&!!slot.starts_at&&Number.isFinite(Date.parse(slot.starts_at))&&dayKey(new Date(slot.starts_at))===today);
+ const capacityKnown=activeSlots.length>0&&activeSlots.every(slot=>knownCapacity(slot.capacity,slot.reserved));
  const capacity=activeSlots.reduce((total,slot)=>total+(Number.isFinite(slot.capacity)?Math.max(0,slot.capacity??0):0),0);
  const reserved=activeSlots.reduce((total,slot)=>total+(Number.isFinite(slot.reserved)?Math.max(0,slot.reserved??0):0),0);
  const percent=capacity?Math.min(100,Math.round(reserved/capacity*100)):0;
@@ -71,7 +75,7 @@ const { tr, locale } = useBusinessLanguage();
   {stale&&<div className="overview-stale"><p role="status">{tr('Some dashboard data could not be refreshed. Showing the last verified results.')}</p>
    <button className="overview-link" type="button" onClick={onRefresh}>{tr('Retry dashboard refresh')}</button></div>}
   <div className="v2-restaurant-columns"><div className="v2-restaurant-column">
-  <article className="overview-card overview-revenue">
+  {canManage&&<article className="overview-card overview-revenue">
    <div className="overview-heading">
     <div>
      <p className="overview-eyebrow">{tr('Today’s revenue')}</p>
@@ -86,12 +90,12 @@ const { tr, locale } = useBusinessLanguage();
     :businessStatus!=='approved'?<p className="overview-finance-note" role="status">{tr("Financial balances become available after your business is approved.")}</p>
     :finance.error?<State error={finance.error} retry={finance.reload}/>
     :<div className="overview-pair overview-balances">
-      <div><p className="overview-caption">{tr('Available balance')}</p><State variant="metric" loading={finance.loading}>{finance.data&&<strong>{amount(finance.data.payableMinor)}</strong>}</State></div>
-      <div><p className="overview-caption">{tr('Customer rating')}</p><strong>{data?.customer_rating!=null?<>{data.customer_rating.toFixed(1)} <DashboardIcon name="star"/></>:'—'}</strong></div>
+      <div><p className="overview-caption">{tr('Available balance')}</p><State variant="metric" loading={finance.loading}><strong>{finance.data?amount(finance.data.payableMinor):'—'}</strong></State></div>
+      <div><p className="overview-caption">{tr('Customer rating')}</p><strong>{rating!=null?<>{rating.toFixed(1)} <DashboardIcon name="star"/></>:'—'}</strong></div>
      </div>}
-  </article>
+  </article>}
 
-  <article className="overview-card overview-health">
+  {canManage&&<article className="overview-card overview-health">
    <div className="overview-health-ring" aria-label={score==null?tr('Score unavailable'):tr('{score} out of 100',{score})}>
     <svg aria-hidden="true" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/>{score!=null&&<circle cx="32" cy="32" r="28" pathLength="100" strokeDasharray={score+' 100'} stroke={score>=85?'#20b66a':score>=70?'#e6a32b':'#ef4444'}/>}</svg>
     <span>{score??'—'}{score!=null&&<small>/100</small>}</span>
@@ -100,17 +104,17 @@ const { tr, locale } = useBusinessLanguage();
     <p className="overview-caption">{score!=null?tr("Based on customer reviews and order completion over the last 30 days."):tr("Requires at least five recent reviews and five completed or cancelled orders.")}</p>
     {canViewHealth&&<button type="button" className="v2-health-link" onClick={()=>onTab('Health')}>{tr('View business health')} <span aria-hidden="true">›</span></button>}
    </div>
-  </article>
+  </article>}
 
   <article className="overview-card overview-capacity-card">
    <div className="overview-heading">
     <div><h2>{tr("Today’s capacity")}</h2><p className="overview-caption">{tr(eventFocused?'Ticket capacity · this branch':'Seating capacity · this branch')}</p></div>
-    <span className="overview-accent">{slots.data?`${reserved} / ${capacity}`:'—'}</span>
+    <span className="overview-accent">{capacityKnown?`${reserved} / ${capacity}`:'—'}</span>
    </div>
    <State loading={slots.loading} error={slots.error} retry={slots.reload}>
     {!slots.data?<div className="overview-empty">{tr("Capacity unavailable.")}</div>:activeSlots.length===0
      ? <div className="overview-empty">{tr(eventFocused?'No ticket availability scheduled today.':'No seatings scheduled today.')}</div>
-     : <>
+     : !capacityKnown?<div className="overview-empty">{tr("Capacity unavailable.")}</div>: <>
         <div className="overview-capacity" role="progressbar" aria-label={tr("Reserved capacity")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:`${percent}%`}}/></div>
         <div className="overview-heading overview-caption"><span>{tr('{count}% booked',{count:percent})}</span><strong>{tr('{count} places available',{count:Math.max(0,capacity-reserved)})}</strong></div>
        </>}
@@ -120,10 +124,10 @@ const { tr, locale } = useBusinessLanguage();
   </div><div className="v2-restaurant-column">
   <section className="overview-panel overview-metrics" aria-label={tr("Operational totals")}>
    <button className="overview-card overview-metric" onClick={()=>onTab(eventFocused?'Events':'Reservations')}>
-    <span className="overview-eyebrow">{tr(eventFocused?'Events':'Reservations')}</span><strong className="overview-value">{eventFocused?activeEventIds.size:overview.loading?'—':overview.data?.reservations??'—'}</strong><span className="overview-caption">{tr(eventFocused?'Selected branch':'Across all branches')}</span>
+    <span className="overview-eyebrow">{tr(eventFocused?'Events':'Reservations')}</span><strong className="overview-value">{eventFocused?activeEventIds.size:overview.loading?'—':(canManage?overview.data?.reservations:reservations.data?.length)??'—'}</strong><span className="overview-caption">{tr(eventFocused||!canManage?'Selected branch':'Across all branches')}</span>
    </button>
    <button className="overview-card overview-metric" onClick={()=>onTab('Orders')}>
-    <span className="overview-eyebrow">{tr('Orders')}</span><strong className="overview-value">{overview.loading?'—':overview.data?.orders??'—'}</strong><span className="overview-caption">{tr("Across all branches")}</span>
+    <span className="overview-eyebrow">{tr('Orders')}</span><strong className="overview-value">{overview.loading?'—':(canManage?overview.data?.orders:orders.data?.length)??'—'}</strong><span className="overview-caption">{tr(canManage?"Across all branches":"Selected branch")}</span>
    </button>
   </section>
 
@@ -139,15 +143,15 @@ const { tr, locale } = useBusinessLanguage();
    </State>
   </section>
 
-  <section className="overview-panel overview-quick-actions">
+  {(canManage||branchSelected&&businessStatus==='approved')&&<section className="overview-panel overview-quick-actions">
    <h2>{tr('Quick actions')}</h2>
    <div className="overview-actions">
-    {([{tab:'QR',label:'Scan QR'},{tab:'Menu',label:eventFocused?'Create event':'Add item'},{tab:'Finance',label:owner?'Withdraw':'View finances'}] as {tab:'QR'|'Menu'|'Finance';label:string}[]).map(item=><button className="overview-card" key={item.tab} onClick={()=>onTab(item.tab)}><span aria-hidden="true"><DashboardIcon name={item.tab}/></span>{tr(item.label)}</button>)}
+    {([{tab:'QR',label:'Scan QR'},{tab:'Menu',label:eventFocused?'Create event':'Add item'},{tab:'Finance',label:owner?'Withdraw':'View finances'}] as {tab:'QR'|'Menu'|'Finance';label:string}[]).filter(item=>item.tab==='Finance'?canManage:item.tab==='Menu'?canManage&&branchSelected:branchSelected&&businessStatus==='approved').map(item=><button className="overview-card" key={item.tab} onClick={()=>onTab(item.tab)}><span aria-hidden="true"><DashboardIcon name={item.tab}/></span>{tr(item.label)}</button>)}
    </div>
-  </section>
+  </section>}
 
   </div></div>
-  <section className="overview-card overview-week">
+  {canManage&&<section className="overview-card overview-week">
    <h2>{tr('Revenue this week')}</h2>
    <p className="overview-value">{weekAvailable?amount(total.toString()):'—'}</p>
    {!weekAvailable?<p className="overview-caption">{tr("Daily collections unavailable")}</p>:
@@ -157,7 +161,7 @@ const { tr, locale } = useBusinessLanguage();
       <span>{new Intl.DateTimeFormat(locale,{weekday:'short',timeZone:'UTC'}).format(new Date(day.date))}</span>
       <span className="sr-only">{day.date>today?tr("Upcoming"):amount(day.amount_minor)}</span>
      </div>)}</div>}
-  </section>
+  </section>}
 
   <section className="overview-panel overview-list-panel">
    <div className="overview-heading"><div><h2>{tr('Upcoming')}</h2><p className="overview-caption">{tr("Your next confirmed bookings")}</p></div><button className="overview-link" onClick={()=>onTab('Reservations')}>{tr('View all')}</button></div>

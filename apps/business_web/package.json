@@ -38,6 +38,7 @@
   "exports": {
     "./connected/businessLanguage": "./connected/businessLanguage.ts",
     "./connected/client": "./connected/Client.tsx",
+    "./connected/AuthPage": "./connected/AuthPage.tsx",
     "./connected/welcome": "./connected/BusinessWelcome.tsx",
     "./connected/business-v2.css": "./connected/business-v2.css",
     "./webapp/*": "./webapp/*.tsx",
