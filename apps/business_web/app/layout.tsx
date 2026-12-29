@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import {BusinessDocumentLanguage} from '../connected/businessLanguage';
 import '../webapp/styles.css';
 import '../connected/styles.css';
+import '../connected/business-v2.css';
 export const metadata = {
  title: 'Fajify Business',
  icons:{icon:'/icon.svg',shortcut:'/icon.svg',apple:'/icon.svg'}

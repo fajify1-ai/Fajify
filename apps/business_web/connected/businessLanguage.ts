@@ -9,6 +9,21 @@ export const languages = { en: 'English', pcm: 'Nigerian Pidgin', yo: 'Yorùbá'
 type Language = keyof typeof languages;
 const index = { pcm: 0, yo: 1, ig: 2, ha: 3 };
 const messages: Record<string, [string, string, string, string]> = {
+    'Account': ['Account', 'Àkọọ́lẹ̀', 'Akaụntụ', 'Asusu'],
+    'Events': ['Events', 'Àwọn ìṣẹ̀lẹ̀', 'Mmemme', 'Abubuwan da za su faru'],
+    'Create event': ['Create event', 'Ṣẹ̀dá ìṣẹ̀lẹ̀', 'Mepụta mmemme', 'Ƙirƙiri taro'],
+    'Edit event': ['Edit event', 'Ṣàtúnṣe ìṣẹ̀lẹ̀', 'Dezie mmemme', 'Gyara taro'],
+    'Event details': ['Event details', 'Àlàyé ìṣẹ̀lẹ̀', 'Nkọwa mmemme', 'Bayanin taro'],
+    'Drafts': ['Drafts', 'Àwọn àkọ́kọ́', 'Ndebanye na-emeghị', 'Tsare-tsare'],
+    'Published': ['Published', 'Tí a tẹ̀ jáde', 'E bipụtara', 'An wallafa'],
+    'You, your business and settings': ['You, your business and settings', 'Ìwọ, ìṣòwò rẹ àti ètò', 'Gị, azụmahịa na ntọala gị', 'Kai, kasuwancinka da saituna'],
+    'Everything you are selling': ['Everything wey you dey sell', 'Gbogbo ohun tí o ń tà', 'Ihe niile ị na-ere', 'Duk abin da kake sayarwa'],
+    'Your sales and payouts': ['Your sales and money', 'Títà àti ìsanwó rẹ', 'Ahịa na ịkwụ ụgwọ gị', 'Tallace-tallace da kuɗin fita'],
+    'MY BUSINESSES': ['MY BUSINESSES', 'ÀWỌN ÌṢÒWÒ MI', 'AZỤMAHỊA M', 'KASUWANCINA'],
+    'THIS BUSINESS': ['THIS BUSINESS', 'ÌṢÒWÒ YÌÍ', 'AZỤMAHỊA A', 'WANNAN KASUWANCIN'],
+    'SETTINGS': ['SETTINGS', 'ÈTÒ', 'NTOALA', 'SAITUNA'],
+    'Create your business account': ['Create your business account', 'Ṣẹ̀dá àkọọ́lẹ̀ ìṣòwò rẹ', 'Mepụta akaụntụ azụmahịa gị', 'Ƙirƙiri asusun kasuwancinka'],
+    'Log in to manage your bookings, tickets and payouts.': ['Log in to manage your bookings, tickets and payouts.', 'Wọlé láti ṣàkóso ìfipamọ́, tíkẹ́ẹ̀tì àti ìsanwó rẹ.', 'Banye ijikwa ndebanye, tiketi na ịkwụ ụgwọ gị.', 'Shiga don sarrafa ajiyar wuri, tikiti da biyan kuɗi.'],
     'Home': ['Home', 'Ilé', 'Ụlọ', 'Gida'],
     'Reservations': ['Bookings', 'Ìfipamọ́', 'Ndebanye', 'Ajiyar wuri'],
     'Orders': ['Orders', 'Àwọn Ọ́dà', 'Ọdà', 'Oda'],

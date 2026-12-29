@@ -136,7 +136,7 @@ export function Payouts({ root, owner, finance }: {
   const amount=custom?parseWithdrawalAmount(value):eligible?.toString()??null;
   const amountValid=amount!==null&&eligible!==null&&BigInt(amount)>BigInt(0)&&BigInt(amount)<=eligible;
   const bankStatus=simulated?'Simulation account':s?.environment==='live'&&s.recipient?'Verified recipient ✓':s?.environment==='live'?'Setup required':'Live payouts unavailable';
-  const recent=requests.data?.data.items.filter(row=>['Settlement account review','Payout review'].includes(row.title))??[];
+  const recent=requests.data?.data?.items?.filter(row=>['Settlement account review','Payout review'].includes(row.title))??[];
   const openReview=(next:Review|null)=>{setError('');setReview(next);};
   async function submitReview() {
     if (!owner||busy||!review||!s||!financeReady) return;

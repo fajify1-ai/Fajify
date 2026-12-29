@@ -29,7 +29,7 @@ async function signIn(page) {
   await page.goto(new URL('/business/login', origin).href);
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await button(page, 'Sign in to Business').click();
+  await button(page, 'Log in').click();
 }
 
 async function main() {

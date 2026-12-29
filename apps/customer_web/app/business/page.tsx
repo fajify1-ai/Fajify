@@ -1,3 +1,5 @@
+import BusinessWelcome from '@faji/business-web/connected/welcome';
+import {optionalIdentity} from '@faji/web-auth/server';
 import {redirect} from 'next/navigation';
-
-export default function Page(){redirect('/business/login');}
+export const dynamic='force-dynamic';
+export default async function Page(){const identity=await optionalIdentity();if(identity)redirect(identity.accountType==='business'?'/business/dashboard':identity.accountType==='customer'?'/customer#home':'/access-denied');return <BusinessWelcome unified/>;}

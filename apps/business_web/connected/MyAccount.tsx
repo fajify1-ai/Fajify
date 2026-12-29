@@ -2,21 +2,18 @@ import { languages, useBusinessLanguage } from './businessLanguage';
 import { authClient } from '@faji/web-auth/client';
 import { SignOut } from '@faji/web-auth/form';
 
-export function PersonalProfile() {
+export function PersonalProfile({summary=false,role}:{summary?:boolean;role?:string}={}) {
   const { tr } = useBusinessLanguage();
   const { data, isPending, error } = authClient.useSession();
   return (
     <section className="workspace-list">
       {isPending ? (
         tr('Loading…')
-      ) : error || !data ? (
+      ) : error || !data?.user ? (
         tr('Profile unavailable')
       ) : (
-        <article>
-          <p>{tr("Name")}</p>
-          {data.user.name}
-          <p>{tr("Email")}</p>
-          {data.user.email}
+        <article className={summary?'v2-profile-summary':undefined}>
+          {summary?<><span className="v2-profile-avatar" aria-hidden="true">{(data.user.name||data.user.email).split(/\s+/).map(word=>word.charAt(0).toUpperCase()).slice(0,2).join('')}</span><div><strong>{data.user.name||data.user.email}</strong><p>{role?tr(role.charAt(0).toUpperCase()+role.slice(1))+' · ':''}{data.user.email}</p></div></>:<><p>{tr("Name")}</p>{data.user.name}<p>{tr("Email")}</p>{data.user.email}</>}
         </article>
       )}
     </section>

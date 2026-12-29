@@ -420,7 +420,7 @@ export function MenuSheet({
             name="publish"
             type="checkbox"
             disabled={!canTransact}
-            defaultChecked={canTransact && (item?.published ?? true)}
+            defaultChecked={canTransact && (item?.published ?? initialKind!=='event')}
           />
           {tr("Available to customers")}
         </label>}

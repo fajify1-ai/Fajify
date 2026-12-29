@@ -5,6 +5,11 @@ import { useScoped } from './workspace';
 import { BusinessState } from './BusinessLoading';
 const options = [
   [
+    'Branches',
+    'Manage branches',
+    'M2 21h20M5 21V3l9 3v15m0-11h6v11M9 8v1m0 4v1',
+  ],
+  [
     'Profile',
     'Business profile',
     'M3 10l3-6h12l3 6H3m2 2v8h14v-8M10 20v-6h4v6',
@@ -31,11 +36,7 @@ const options = [
   ],
   ['Gallery', 'Photos & Gallery', 'M3 3h18v18H3zM3 17l6-6 5 5 3-3 4 4M16 7v2'],
   ['Finance', 'Bank and payout', 'M3 6v13h18V7H3q0-3 3-3h12M21 11h-6v4h6'],
-  [
-    'Branches',
-    'Manage branches',
-    'M2 21h20M5 21V3l9 3v15m0-11h6v11M9 8v1m0 4v1',
-  ],
+
 ] as const;
 function refreshPortfolio() {
   history.replaceState(

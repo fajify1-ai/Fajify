@@ -38,6 +38,8 @@
   "exports": {
     "./connected/businessLanguage": "./connected/businessLanguage.ts",
     "./connected/client": "./connected/Client.tsx",
+    "./connected/welcome": "./connected/BusinessWelcome.tsx",
+    "./connected/business-v2.css": "./connected/business-v2.css",
     "./webapp/*": "./webapp/*.tsx",
     "./styles.css": "./webapp/styles.css",
     "./connected/styles.css": "./connected/styles.css",

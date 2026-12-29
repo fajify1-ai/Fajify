@@ -10,6 +10,14 @@ export default function NavIcon({
   color: string
 }): ReactElement {
   const s = { stroke: color, fill: "none", strokeWidth: "1.8" }
+  if(id==='event'||id==='wallet'||id==='account'||id==='bell') {
+    return <svg width="22" height="22" viewBox="0 0 24 24" {...s} strokeLinecap="round" strokeLinejoin="round">
+      {id==='event'?<path d="M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM12 6v3m0 3v2m0 3v1"/>:
+      id==='wallet'?<path d="M4 5h14v3H5a2 2 0 0 1 0-4h13M3 8v12h18v-7h-6v4h6M17 15h1"/>:
+      id==='account'?<><circle cx="12" cy="7" r="4"/><path d="M4 22v-2a8 7 0 0 1 16 0v2"/></>:
+      <path d="M18 9a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9M10 21h4"/>}
+    </svg>;
+  }
   if (id === "overview")
     return (
       <svg width="22" height="22" viewBox="0 0 24 24" {...s}>

@@ -70,7 +70,7 @@ const out=process.env.FAJI_BROWSER_EVIDENCE_DIR??path.resolve(__dirname,'../../.
  await page.goto(base+'/business/login');
  await page.getByLabel('Email address').fill(customerEmail);
  await page.getByLabel('Password',{exact:true}).fill(password);
- await page.getByRole('button',{name:'Sign in to Business'}).click();
+ await page.getByRole('button',{name:'Log in'}).click();
  await page.getByRole('alert').getByText(/cannot sign in to this experience|invalid email or password/i).waitFor();
  console.log('PASS Customer credentials are rejected by Business login');
 
@@ -96,7 +96,7 @@ const out=process.env.FAJI_BROWSER_EVIDENCE_DIR??path.resolve(__dirname,'../../.
  await page.goto(base+'/business/login');
  await page.getByLabel('Email address').fill(businessEmail);
  await page.getByLabel('Password',{exact:true}).fill(password);
- await page.getByRole('button',{name:'Sign in to Business'}).click();
+ await page.getByRole('button',{name:'Log in'}).click();
  await page.waitForURL('**/business/onboarding');
  console.log('PASS Business credentials authenticate in Business and restore its session');
 
