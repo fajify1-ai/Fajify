@@ -1,0 +1,38 @@
+name: Isolated Admin deployment artifacts
+on:
+  push:
+    branches: [fix/admin-vps-isolated]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-admin-pair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Rehearse exact atomic schema and legacy writer compatibility
+        run: bash tooling/rehearse-admin-vps-migration.sh
+      - name: Build immutable API and Admin images
+        run: |
+          set -euo pipefail
+          docker build --target runtime -f infrastructure/deployment/staging/api.Dockerfile --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-api:$GITHUB_SHA" .
+          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=admin_web --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-dashboard:$GITHUB_SHA" .
+      - name: Package with source and immutable image identities
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          printf '%s\n' "$GITHUB_SHA" > release/revision
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" > release/images
+          docker save "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" | gzip -1 > release/admin-images.tar.gz
+          node tooling/prepare-admin-vps-migration.mjs > release/admin-migration.sql
+          (cd release && sha256sum revision images admin-images.tar.gz admin-migration.sql > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: admin-pair-${{ github.sha }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
