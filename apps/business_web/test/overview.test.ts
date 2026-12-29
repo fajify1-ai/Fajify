@@ -26,7 +26,7 @@ test('business dashboard shows real operational values without invented trends o
  assert.match(html,/1 confirmed reservation/);
  assert.match(html,/1 active order/);
  assert.match(html,/Upcoming/);
- assert.match(html,/Orders in progress/);
+ assert.doesNotMatch(html,/Orders in progress|Work through these/);
  assert.match(html,/Customer rating<\/p><strong>—<\/strong>/);
  assert.match(html,/Requires at least five recent reviews/);
  assert.match(html,/Daily collections unavailable/);
@@ -47,10 +47,10 @@ test('business dashboard empty states do not present unavailable data as zeroed 
  assert.match(html,/No seatings scheduled today/);
  assert.match(html,/You’re all caught up/);
  assert.match(html,/No upcoming bookings for this branch/);
- assert.match(html,/No active orders for this branch right now/);
+ assert.doesNotMatch(html,/Orders in progress/);
 });
 
-test('recent reservations and orders are sorted newest-first and capacity stays non-negative',()=>{
+test('recent reservations are sorted newest-first and capacity stays non-negative',()=>{
  const resource=<T,>(data:T|null)=>({data,loading:false,error:'',reload(){}});
  const html=renderToStaticMarkup(React.createElement(Overview,{
   overview:resource({branches:1,catalogue_items:0,reservations:2,orders:2,fulfilled_order_total_minor:'0'}),
@@ -68,7 +68,7 @@ test('recent reservations and orders are sorted newest-first and capacity stays 
   onTab(){},
  }));
  assert.ok(html.indexOf('Received 27 Nov')<html.indexOf('Received 20 Nov'));
- assert.ok(html.indexOf('newer-or')<html.indexOf('older-or'));
+ assert.match(html,/2 active orders/);
  assert.match(html,/0 places available/);
 });
 

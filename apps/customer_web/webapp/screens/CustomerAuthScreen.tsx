@@ -4,7 +4,7 @@ import { useState } from "react"
 import { passwordsMatch } from "@faji/web-auth/password"
 import FajifyLogo from "../components/FajifyLogo"
 import { customerLanguages, useCustomerLanguage } from '../store/customerLanguage'
-import { languages as businessLanguages, useBusinessLanguage } from "@faji/business-web/connected/businessLanguage"
+import { useBusinessLanguage } from "@faji/business-web/connected/businessLanguage"
 
 type AuthMode = "signin" | "register"
 
@@ -21,9 +21,6 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
   const { code, choose, tr } = useCustomerLanguage()
   const business = useBusinessLanguage()
   const t = businessExperience ? business.tr : tr
-  const languageOptions = businessExperience ? businessLanguages : customerLanguages
-  const languageCode = businessExperience ? business.code : code
-  const setLanguage = businessExperience ? business.choose : choose
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
   const [mode, setMode] = useState<AuthMode>(initialMode)
@@ -76,16 +73,16 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
           {businessExperience?<span className="sr-only">{t("Back")}</span>:t("Back")}
         </button>
         {businessExperience&&<div className="v2-auth-brand"><img src="/reference/v2/logo-white.svg" alt="Fajify"/><span>Business</span></div>}
-        <label className="flex w-fit items-center gap-2 rounded-full px-3 py-2 text-sm font-bold text-[#5F5A5B]">
+        {!businessExperience&&<label className="flex w-fit items-center gap-2 rounded-full px-3 py-2 text-sm font-bold text-[#5F5A5B]">
           <span>{t('Language')}</span>
           <select
             className="max-w-full rounded-lg border border-[#E4E4E4] bg-white px-2 py-1.5 text-[#1A1A1A]"
-            value={languageCode}
-            onChange={event=>setLanguage(event.target.value)}
+            value={code}
+            onChange={event=>choose(event.target.value)}
           >
-            {Object.entries(languageOptions).map(([value, label]) => <option key={value} value={value} lang={value}>{label}</option>)}
+            {Object.entries(customerLanguages).map(([value, label]) => <option key={value} value={value} lang={value}>{label}</option>)}
           </select>
-        </label>
+        </label>}
         </div>
 
         <div className="mx-auto flex w-full max-w-[364px] flex-1 flex-col justify-center py-10">
@@ -134,6 +131,21 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
               </label>
             )}
 
+            {mode === "register" && businessExperience && (
+              <label className="flex flex-col gap-2">
+                <span className="text-xs font-bold text-[#4F4A4B]">{t("Phone number")}</span>
+                <input
+                  type="tel"
+                  required={!!authenticate}
+                  pattern="\+[1-9][0-9]{6,14}"
+                  value={form.phone}
+                  onChange={(event) => update("phone", event.target.value.replace(/\s/g,""))}
+                  autoComplete="tel" title={t("Include country code, for example +2348012345678")} placeholder="+2348012345678"
+                  className="h-14 rounded-2xl border border-[#E4E4E4] bg-[#FAFAFA] px-4 text-sm font-medium outline-none focus:border-[#FA3F38]"
+                />
+              </label>
+            )}
+
             <label className="flex flex-col gap-2">
               <span className="text-xs font-bold text-[#4F4A4B]">{t("Email address")}</span>
               <input
@@ -147,7 +159,9 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
               />
             </label>
 
-            {mode === "register" && (
+
+
+            {mode === "register" && !businessExperience && (
               <label className="flex flex-col gap-2">
                 <span className="text-xs font-bold text-[#4F4A4B]">{t("Phone number")}</span>
                 <input
@@ -208,12 +222,12 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
             )}
 
             {mode === "signin" && (
-              <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2 text-xs font-semibold text-[#6F696A]">
+              <div className={businessExperience?"flex items-center justify-end":"flex items-center justify-between"}>
+                {!businessExperience&&<label className="flex items-center gap-2 text-xs font-semibold text-[#6F696A]">
                   <input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)} className="h-4 w-4 accent-[#FA3F38]" />
                   {t("Remember me")}
-                </label>
-                {onRecovery&&<button type="button" onClick={onRecovery} className="text-xs font-bold text-[#FA3F38]">{t("Forgot password?")}</button>}
+                </label>}
+                {onRecovery&&<button type="button" onClick={onRecovery} className="text-xs font-bold text-[#FA3F38]">{t(businessExperience?"Forgotten password?":"Forgot password?")}</button>}
               </div>
             )}
 
@@ -230,15 +244,16 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
               </label>
             )}
 
+            {businessExperience&&mode==="register"&&<p className="v2-auth-policy">{t("Publishing, bookings and payouts stay locked until your business verification is approved.")}</p>}
             <button type="submit" disabled={busy} className="mt-2 h-14 rounded-2xl bg-[#FA3F38] text-sm font-black text-white transition hover:bg-[#E9352F]">
-              {busy?t("Please wait…"):mode === "signin" ? businessExperience?t("Log in"):t("Sign in") : t("Create account")}
+              {busy?t("Please wait…"):mode === "signin" ? businessExperience?t("Log in"):t("Sign in") : t(businessExperience?"Continue":"Create account")}
             </button>
             {error&&<p role="alert" className="text-sm text-red-700">{t(error)}</p>}
           </form>
           {authenticate && <SocialOptions translate={t} register={mode === "register"} />}
 
           <p className="mt-6 text-center text-sm font-medium text-[#777477]">
-            {mode === "signin" ? t("New to fajify?") : t("Already have an account?")}
+            {mode === "signin" ? t(businessExperience?"New to Fajify Business?":"New to fajify?") : t("Already have an account?")}
             <button
               type="button" disabled={busy} onClick={() => {
                 if(authenticate)window.location.assign((businessExperience?"/business":"")+(mode==="signin"?"/register":"/login"))
@@ -246,7 +261,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
               }}
               className="ml-1.5 font-black text-[#FA3F38]"
             >
-              {mode === "signin" ? businessExperience?t("Register your business"):t("Create an account") : t("Sign in")}
+              {mode === "signin" ? businessExperience?t("Create an account"):t("Create an account") : t(businessExperience?"Log in":"Sign in")}
             </button>
           </p>
 

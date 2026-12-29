@@ -23,7 +23,9 @@ export default function Layout({children}:{children:ReactNode}) { return <html l
   root.lang=region[code];
  }
  if(merchant){
-  root.dataset.merchant=read('fajify:merchant-theme')==='light'?'light':'dark';
+  const selected=read('fajify:merchant-theme');
+  const signedOutAuth=['login','register','recover','reset-password','phone-login','phone-recovery'].includes(location.pathname.split('/').pop());
+  root.dataset.merchant=selected==='light'||(selected!=='dark'&&signedOutAuth)?'light':'dark';
  }else if(['/login','/register','/recover','/reset-password','/phone-login','/phone-recovery'].includes(location.pathname)||location.pathname.startsWith('/customer')||location.pathname.startsWith('/dashboard')||location.pathname.startsWith('/receipts')||location.pathname==='/account-security'){
   const mode=read('fajify:customer-theme');
   root.dataset.dark=String(mode==='dark');

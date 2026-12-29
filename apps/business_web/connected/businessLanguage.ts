@@ -9,6 +9,18 @@ export const languages = { en: 'English', pcm: 'Nigerian Pidgin', yo: 'Yorùbá'
 type Language = keyof typeof languages;
 const index = { pcm: 0, yo: 1, ig: 2, ha: 3 };
 const messages: Record<string, [string, string, string, string]> = {
+    'Password and security': ['Password and safety','Ọ̀rọ̀ aṣínà àti ààbò','Okwuntughe na nchekwa','Kalmar sirri da tsaro'],
+    'Appearance': ['Appearance','Ìrísí','Ọdịdị','Kamanni'],
+    'Dark': ['Dark','Dúdú','Ọchịchịrị','Duhu'],
+    'Light': ['Light','Ìmọ́lẹ̀','Ìhè','Haske'],
+    'FINANCE': ['MONEY','ÌṢÚNÁ','EGO','KUƊI'],
+    '{count} new': ['{count} new','{count} tuntun','{count} ọhụrụ','{count} sababbi'],
+    'Forgotten password?': ['You forget password?','Ṣé o gbàgbé ọ̀rọ̀ aṣínà?','Ị chefuru okwuntughe?','Ka manta kalmar sirri?'],
+    'New to Fajify Business?': ['New for Fajify Business?','Ṣé o tuntun sí Fajify Business?','Ị bụ onye ọhụrụ na Fajify Business?','Sabon zuwa Fajify Business?'],
+    'Change password': ['Change password','Yí ọ̀rọ̀ aṣínà padà','Gbanwee okwuntughe','Canza kalmar sirri'],
+    'New password': ['New password','Ọ̀rọ̀ aṣínà tuntun','Okwuntughe ọhụrụ','Sabuwar kalmar sirri'],
+    'Second factor (if enabled)': ['Second factor (if e dey on)','Ìfàṣẹ̀sí kejì (bí ó bá wà)','Nkwenye nke abụọ (ọ bụrụ na agbanyere ya)','Tabbaci na biyu (idan an kunna)'],
+    'Publishing, bookings and payouts stay locked until your business verification is approved.': ['Publishing, bookings and payouts dey locked until dem approve your business verification.','Títẹ̀ jáde, ìfipamọ́ àti ìsanwó wà ní títìpa títí ìjẹ́rìí ìṣòwò rẹ fi gba ìfọwọ́sí.','Mbipụta, ndebanye na ịkwụ ụgwọ ga-adị mkpọchi ruo mgbe akwadoro nkwenye azụmahịa gị.','Wallafawa, ajiyar wuri da biyan kuɗi suna kulle har sai an amince da tabbatar da kasuwancinka.'],
     'View business health': ['See how business dey go','Wo ìlera ìṣòwò','Lee ọnọdụ azụmahịa','Duba yanayin kasuwanci'],
     'WHAT COUNTS': ['WETIN MATTER','OHUN TÓ ṢE PÀTÀKÌ','IHE DỊ MKPA','ABIN DA YAKE DA MUHIMMANCI'],
     'Recent reviews': ['Recent reviews','Àwọn àyẹ̀wò àìpẹ́','Nyocha ndị ọhụrụ','Sabbin sharhi'],

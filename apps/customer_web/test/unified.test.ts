@@ -14,7 +14,7 @@ test('restored real credential forms require credentials and keep fixture bypass
  const customer=renderToStaticMarkup(React.createElement(CustomerAuthScreen,{initialMode:'register',onBack(){},onComplete(){},authenticate:async()=>{}}));
  assert.match(customer,/We simplify the planning/);assert.match(customer,/minLength="12"/);assert.match(customer,/autocomplete="new-password"/i);assert.match(customer,/Confirm password/);assert.doesNotMatch(customer,/Visual preview only/);
  const businessRegistration=renderToStaticMarkup(React.createElement(CustomerAuthScreen,{initialMode:'register',businessExperience:true,onBack(){},onComplete(){},authenticate:async()=>{}}));
- assert.match(businessRegistration,/fajify Business/);assert.match(businessRegistration,/Your operation, clearly managed/);assert.match(businessRegistration,/Create your business account/);assert.match(businessRegistration,/reference\/v2\/bottles.jpg/);assert.doesNotMatch(customer,/reference\/v2\//);assert.match(businessRegistration,/Confirm password/);assert.match(businessRegistration,/minLength="12"/);assert.match(businessRegistration,/Terms &amp; Conditions/);assert.doesNotMatch(businessRegistration,/We simplify the planning/);
+ assert.match(businessRegistration,/fajify Business/);assert.match(businessRegistration,/Your operation, clearly managed/);assert.match(businessRegistration,/Create your business account/);assert.match(businessRegistration,/reference\/v2\/bottles.jpg/);assert.doesNotMatch(customer,/reference\/v2\//);assert.match(businessRegistration,/Confirm password/);assert.match(businessRegistration,/minLength="12"/);assert.match(businessRegistration,/Terms &amp; Conditions/);assert.doesNotMatch(businessRegistration,/We simplify the planning|<select/);assert.match(customer,/<select/);
  const merchant=renderToStaticMarkup(React.createElement(BusinessSignInScreen,{onBack(){},onSignIn(){},onRegister(){},authenticate:async()=>{}}));
  assert.match(merchant,/Your operation/);assert.match(merchant,/autocomplete="current-password"/i);assert.match(merchant,/required/);assert.match(merchant,/max-w-\[364px\]/);
 });
@@ -24,7 +24,7 @@ test('Customer and Business login screens do not offer resend verification',()=>
  const customer=renderToStaticMarkup(React.createElement(CustomerAuthScreen,{initialMode:'signin',onBack(){},onComplete(){},authenticate:async()=>{}}));
  const business=renderToStaticMarkup(React.createElement(BusinessSignInScreen,{onBack(){},onSignIn(){},onRegister(){},authenticate:async()=>{}}));
  for(const html of [shared,customer,business])assert.doesNotMatch(html,/Resend verification email/);
- assert.match(shared,/Forgot password\?/);assert.match(shared,/Show password/);assert.match(businessConnected,/Sign in to manage your business workspace/);assert.match(businessConnected,/you@business\.com/);
+ assert.match(shared,/Forgot password\?/);assert.match(shared,/Show password/);assert.match(businessConnected,/Log in to manage your bookings, tickets and payouts/);assert.match(businessConnected,/you@business\.com/);
 });
 test('password confirmation requires an exact match before account creation',()=>{
  assert.equal(passwordsMatch('StrongPassword12!','StrongPassword12!'),true);

@@ -1,7 +1,6 @@
 'use client';
 import { useBusinessLanguage } from './businessLanguage';
 import DashboardIcon from './DashboardIcon';
-import {money} from '@faji/web-ui/client';
 import {BusinessState as State,BusinessLoading} from './BusinessLoading';
 import type {BusinessOverview,MerchantRow} from '@faji/web-ui/types';
 import {formatPayoutMinor,readPayoutMinor} from './payoutAmounts';
@@ -16,14 +15,6 @@ const zone='Africa/Lagos';
 const dayKey=(date:Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
 const amount=(minor:string)=>{const parsed=readPayoutMinor(minor,true);return parsed===null?'—':formatPayoutMinor(parsed).replace(/\.00$/,'');};
 
-
-function newestFirst(items:MerchantRow[]){
- return [...items].sort((a,b)=>{
-  const aTime=a.created_at?new Date(a.created_at).getTime():Number.NEGATIVE_INFINITY;
-  const bTime=b.created_at?new Date(b.created_at).getTime():Number.NEGATIVE_INFINITY;
-  return (Number.isNaN(bTime)?Number.NEGATIVE_INFINITY:bTime)-(Number.isNaN(aTime)?Number.NEGATIVE_INFINITY:aTime);
- });
-}
 
 export default function Overview({owner=false,overview,finance,businessStatus,businessStatusLoading,workspaceLoading=false,slots,reservations,orders,onTab,stale=false,onRefresh,eventFocused=false,eventItems=[],canViewHealth=false,canManage=true,branchSelected=true}:{canManage?:boolean;branchSelected?:boolean;owner?:boolean;canViewHealth?:boolean;eventFocused?:boolean;eventItems?:MerchantRow[];overview:Resource<BusinessOverview>;finance:Resource<Finance>;businessStatus?:string;businessStatusLoading:boolean;workspaceLoading?:boolean;slots:Resource<MerchantRow[]>;reservations:Resource<MerchantRow[]>;orders:Resource<MerchantRow[]>;onTab:(tab:Tab)=>void;stale?:boolean;onRefresh?:()=>void}){
 const { tr, locale } = useBusinessLanguage();
@@ -64,7 +55,6 @@ const { tr, locale } = useBusinessLanguage();
  }).filter(row=>!Number.isFinite(row.end)||row.end>now.getTime());
  const activeOrders=(orders.data??[]).filter(item=>['placed','accepted','preparing','ready'].includes(item.status??''));
  const recentReservations=[...confirmed].sort((a,b)=>(Number.isFinite(a.time)?a.time:Infinity)-(Number.isFinite(b.time)?b.time:Infinity)||Date.parse(b.created_at??'')-Date.parse(a.created_at??'')).slice(0,3);
- const recentOrders=newestFirst(activeOrders).slice(0,3);
 
  const breakdown=(Object.keys(activeLabels) as (keyof typeof activeLabels)[]).flatMap(status=>{
   const count=activeOrders.filter(order=>order.status===status).length;
@@ -121,6 +111,19 @@ const { tr, locale } = useBusinessLanguage();
    </State>
   </article>
 
+  {canManage&&<section className="overview-card overview-week">
+   <h2>{tr('Revenue this week')}</h2>
+   <p className="overview-value">{weekAvailable?amount(total.toString()):'—'}</p>
+   {!weekAvailable?<p className="overview-caption">{tr("Daily collections unavailable")}</p>:
+    <div className="overview-week-days">{days.map(day=>
+     <div key={day.date} className="overview-day" aria-current={day.date===today?'date':undefined}>
+      <div className="overview-bar-track"><span style={{height:(max?Number(BigInt(day.amount_minor)*BigInt(100)/max):0)+'%'}}/></div>
+      <span>{new Intl.DateTimeFormat(locale,{weekday:'short',timeZone:'UTC'}).format(new Date(day.date))}</span>
+      <span className="sr-only">{day.date>today?tr("Upcoming"):amount(day.amount_minor)}</span>
+     </div>)}</div>}
+  </section>}
+
+
   </div><div className="v2-restaurant-column">
   <section className="overview-panel overview-metrics" aria-label={tr("Operational totals")}>
    <button className="overview-card overview-metric" onClick={()=>onTab(eventFocused?'Events':'Reservations')}>
@@ -132,7 +135,6 @@ const { tr, locale } = useBusinessLanguage();
   </section>
 
   <section className="overview-panel overview-tasks">
-   <div className="overview-heading v2-task-heading"><div><h2>{tr('Next tasks')}</h2><p className="overview-caption">{tr("Work through these to keep operations moving")}</p></div><span className="overview-count">{tasksPending||tasksUnavailable?'—':confirmed.length+activeOrders.length}</span></div>
    <State loading={tasksPending} error={reservations.error||orders.error} retry={()=>{reservations.reload();orders.reload();}}>
     {tasksUnavailable?<div className="overview-empty">{tr("Branch tasks unavailable.")}</div>:confirmed.length+activeOrders.length===0
      ? <div className="overview-empty">{tr("You’re all caught up. New reservations and orders will appear here.")}</div>
@@ -148,19 +150,6 @@ const { tr, locale } = useBusinessLanguage();
    <div className="overview-actions">
     {([{tab:'QR',label:'Scan QR'},{tab:'Menu',label:eventFocused?'Create event':'Add item'},{tab:'Finance',label:owner?'Withdraw':'View finances'}] as {tab:'QR'|'Menu'|'Finance';label:string}[]).filter(item=>item.tab==='Finance'?canManage:item.tab==='Menu'?canManage&&branchSelected:branchSelected&&businessStatus==='approved').map(item=><button className="overview-card" key={item.tab} onClick={()=>onTab(item.tab)}><span aria-hidden="true"><DashboardIcon name={item.tab}/></span>{tr(item.label)}</button>)}
    </div>
-  </section>}
-
-  </div></div>
-  {canManage&&<section className="overview-card overview-week">
-   <h2>{tr('Revenue this week')}</h2>
-   <p className="overview-value">{weekAvailable?amount(total.toString()):'—'}</p>
-   {!weekAvailable?<p className="overview-caption">{tr("Daily collections unavailable")}</p>:
-    <div className="overview-week-days">{days.map(day=>
-     <div key={day.date} className="overview-day" aria-current={day.date===today?'date':undefined}>
-      <div className="overview-bar-track"><span style={{height:(max?Number(BigInt(day.amount_minor)*BigInt(100)/max):0)+'%'}}/></div>
-      <span>{new Intl.DateTimeFormat(locale,{weekday:'short',timeZone:'UTC'}).format(new Date(day.date))}</span>
-      <span className="sr-only">{day.date>today?tr("Upcoming"):amount(day.amount_minor)}</span>
-     </div>)}</div>}
   </section>}
 
   <section className="overview-panel overview-list-panel">
@@ -180,13 +169,6 @@ const { tr, locale } = useBusinessLanguage();
    </State>
   </section>
 
-  <section className="overview-panel overview-list-panel">
-   <div className="overview-heading"><div><h2>{tr("Orders in progress")}</h2><p className="overview-caption">{tr("Selected branch")}</p></div><button className="overview-link" onClick={()=>onTab('Orders')}>{tr('View all')}</button></div>
-   <State loading={orders.loading} error={orders.error} retry={orders.reload}>
-    {!orders.data?<div className="overview-empty">{tr("Orders unavailable.")}</div>:recentOrders.length===0
-     ? <div className="overview-empty">{tr("No active orders for this branch right now.")}</div>
-     : recentOrders.map(item=><div className="overview-task overview-list-row" key={item.id}><span className="overview-task-mark" aria-hidden="true"><DashboardIcon name="order"/></span><span><strong>{tr('Order #{id}',{id:item.id.slice(0,8)})}</strong><small>{item.total_minor?money(item.total_minor,item.currency):tr("Amount unavailable")}</small></span><span className="overview-status overview-order-status">{locale==='en-NG'?item.status?.replaceAll('_',' '):tr(activeLabels[item.status as keyof typeof activeLabels]??'Unknown')}</span></div>)}
-   </State>
-  </section>
+  </div></div>
  </section>;
 }

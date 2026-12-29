@@ -9,6 +9,7 @@ import {Staff} from './Staff';
 import {Branches,BranchEditor} from './Branches';
 import {Portfolio,BranchPicker,Store} from './Portfolio';
 import {MyAccount,PersonalProfile} from './MyAccount';
+import LocalizedSecurity from './LocalizedSecurity';
 import './workspace.css';
 import './reservations.css';
 import './orders.css';
@@ -42,9 +43,9 @@ import {AccountVerification,ApplicationRecovery} from './ApplicationRecovery';
 import BusinessNotifications,{NotificationBell,useUnreadNotifications,type BusinessNotice} from './BusinessNotifications';
 import {ExperienceSettings as ExperienceEditor,SlotControls,Reports,MerchantTools} from './Features';
 
-const tabs=['My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch','Home','Health','Reservations','Orders','Menu','Events','Services','Settings','Finance','Location','Branches','Profile','Gallery','Staff','Hours','Packages','Reports','Notifications','Support','QR','Verification'] as const;
+const tabs=['My account','Identity verification','Personal profile','Password and security','Business Management','Switch business','Select branch','Add branch','Home','Health','Reservations','Orders','Menu','Events','Services','Settings','Finance','Location','Branches','Profile','Gallery','Staff','Hours','Packages','Reports','Notifications','Support','QR','Verification'] as const;
 type Tab=(typeof tabs)[number];
-const accountTabs:readonly Tab[]=['My account','Identity verification','Personal profile','Business Management','Switch business','Notifications','Support','Settings'];
+const accountTabs:readonly Tab[]=['My account','Identity verification','Personal profile','Password and security','Business Management','Switch business','Notifications','Support','Settings'];
 
 function replaceDashboardLocation(tab:Tab,hash=''){
  const url=new URL(location.href);
@@ -187,14 +188,14 @@ const { tr, locale } = useBusinessLanguage();
   </main>
  );
  if(register||startingSetup)return <div className="connected onboarding-shell business-v2-onboarding" data-theme={light?'light':'dark'}><DraftOnboarding submissionError={tr(requestError)} light={light} application={correction??undefined} submitting={submitting} onComplete={apply} signInHref={startingSetup?signInHref:undefined} onBack={()=>{closeRegistration();if(startingSetup)setSetupOverview(true);}}/></div>;
- const special=['Branches','Support','Settings','My account','Identity verification','Personal profile','Business Management','Switch business','Select branch','Add branch','QR','Health'].includes(tab);
+ const special=['Branches','Support','Settings','My account','Identity verification','Personal profile','Password and security','Business Management','Switch business','Select branch','Add branch','QR','Health'].includes(tab);
  const detail=!!memberships.length&&['Staff','Profile','Gallery','Location','Hours','Verification'].includes(tab);
  const titles:Partial<Record<Tab,string>>={Health:'Business health',QR:'Verify guest ticket',Staff:'Staff & permissions',Profile:'Business Profile',Gallery:'Photos & Gallery',Location:'Location & Contact',Hours:'Opening Hours',Finance:'Bank and payout',Verification:'Business verification'};
  const dashboard=detail||special||['Home','Reservations','Orders','Menu','Events','Services','Finance','Notifications','Reports','Packages'].includes(tab);
  const focusedItems=tab==='Home'?homeCatalogue.data:catalogue.data;
  const eventFocused=!!focusedItems?.some(item=>item.kind==='event')&&focusedItems.every(item=>item.kind==='event'||item.kind==='package');
  const primaryTabs:Tab[]=(eventFocused?['Home','Events','Finance','My account'] as Tab[]:['Home','Reservations','Menu','Finance','My account'] as Tab[]).filter(value=>value!=='Finance'||canManage);
- const navActive=(value:Tab)=>tab===value||(value==='My account'&&['Settings','Business Management','Notifications','Personal profile','Identity verification','Support','Staff','Branches','Location','Hours','Gallery','Profile','Verification','Switch business','Select branch','Add branch','Services','Orders','Reports','Packages'].includes(tab))||(value==='Home'&&tab==='Health')||(value===scannerReturn&&tab==='QR');
+ const navActive=(value:Tab)=>tab===value||(value==='My account'&&['Settings','Business Management','Notifications','Personal profile','Identity verification','Password and security','Support','Staff','Branches','Location','Hours','Gallery','Profile','Verification','Switch business','Select branch','Add branch','Services','Orders','Reports','Packages'].includes(tab))||(value==='Home'&&tab==='Health')||(value===scannerReturn&&tab==='QR');
  const home=dashboard||!memberships.length||tab==='Verification';
  return <div data-theme={light?'light':'dark'} data-business-tab={tab} data-event-workspace={eventFocused} className={`connected merchant-shell business-v2${home?' merchant-home':''}${dashboard&&memberships.length?' merchant-dashboard':''}`}><header className="merchant-topbar">
  {memberships.length?<>
@@ -207,27 +208,27 @@ const { tr, locale } = useBusinessLanguage();
   </div>
   <div className="merchant-topbar-actions">
    <NotificationBell unread={notificationCount.unread} onOpen={()=>chooseTab('Notifications')}/>
-   <button className="merchant-icon-button" aria-label={tr("Business Management")} onClick={()=>chooseTab('Business Management')}><Store/></button>
   </div>
   {available.length>1&&<button className="workspace-location" aria-label={tr("Select branch")} onClick={()=>chooseTab('Select branch')}>{selectedBranchData?.name}<span>⌄</span></button>}
  </>:<><FajifyLogo suffix="Business"/><button className="merchant-icon-button" aria-label={tr("Business Management")} onClick={()=>chooseTab("Business Management")}><Store/></button>{experienceHref&&<a className="faji-outline" href={experienceHref}>{tr("All experiences")}</a>}<div className="merchant-topbar-actions"><NotificationBell unread={notificationCount.unread} onOpen={()=>chooseTab('Notifications')}/><button className="workspace-name" onClick={()=>chooseTab('My account')}>{tr("My account")}</button></div></>}
  </header>
  <div className={detail?"content venue-settings":tab==="Home"?"content dashboard-home":tab==="Reservations"?"content bookings-page":tab==="Orders"?"content orders-workspace":"content"} key={special&&tab!=='Settings'?tab:businessId+':'+selectedBranch+':'+member?.role}><State error={memberships.length?business.error||branches.error:''} loading={Boolean(tab!=='Home'&&memberships.length&&(business.loading||branches.loading))} retry={()=>{business.reload();branches.reload();}}/>
  <nav className="merchant-nav" aria-label={tr("Merchant navigation")}>{primaryTabs.map(value=><button key={value} aria-current={navActive(value)?'page':undefined} onClick={()=>chooseTab(value)}><NavIcon id={value==='Home'?'overview':value==='Reservations'?'tab2':value==='Events'?'event':value==='Finance'?'wallet':value==='My account'?'account':'tab4'} active={navActive(value)} color="currentColor"/>{tr(value==='Finance'?'Earnings':value==='My account'?'Account':value)}</button>)}</nav>
- <div className="merchant-page-heading"><div>{detail&&<small className="venue-title">{businessName}</small>}<h1>{(special||detail)&&tab!=='My account'&&<button className="workspace-back" aria-label={tr("Back")} onClick={()=>tab==='QR'?closeScanner():chooseTab(tab==='Add branch'?'Branches':detail||tab==='Branches'?'Settings':tab==='Settings'?'Business Management':['Identity verification','Personal profile','Support'].includes(tab)?'My account':'Home')}>←</button>}{tr(tab==='Support'?'Help & Support':tab==='Settings'?'Business settings':tab==='Home'?'Dashboard':tab==='My account'?'Account':titles[tab]??tab)}</h1>{tab==='My account'&&<p>{tr('You, your business and settings')}</p>}{tab==='Events'&&<p>{tr('Everything you are selling')}</p>}{tab==='Finance'&&<p>{tr('Your sales and payouts')}</p>}{tab==='Services'&&<p>{tr('Choose which fajify tools your business uses')}</p>}{tab==='Menu'&&<p>{tr('Manage menu items and pricing')}</p>}{tab==='Orders'&&<p>{tr('Track every order from new to completed')}</p>}{tab==='Reservations'&&<p>{tr('Review and manage guest bookings')}</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat(locale,{weekday:'long',day:'numeric',month:'long',timeZone:'Africa/Lagos'}).format(new Date())}</p>}</div></div>
+ <div className="merchant-page-heading"><div>{detail&&<small className="venue-title">{businessName}</small>}<h1>{(special||detail)&&tab!=='My account'&&<button className="workspace-back" aria-label={tr("Back")} onClick={()=>tab==='QR'?closeScanner():chooseTab(tab==='Add branch'?'Branches':detail||tab==='Branches'?'Settings':tab==='Settings'?'Business Management':['Identity verification','Personal profile','Password and security','Support'].includes(tab)?'My account':'Home')}>←</button>}{tr(tab==='Support'?'Help & Support':tab==='Settings'?'Business settings':tab==='Home'?'Dashboard':tab==='My account'?'Account':titles[tab]??tab)}</h1>{tab==='My account'&&<p>{tr('You, your business and settings')}</p>}{tab==='Events'&&<p>{tr('Everything you are selling')}</p>}{tab==='Finance'&&<p>{tr('Your sales and payouts')}</p>}{tab==='Services'&&<p>{tr('Choose which fajify tools your business uses')}</p>}{tab==='Menu'&&<p>{tr('Manage menu items and pricing')}</p>}{tab==='Orders'&&<p>{tr('Track every order from new to completed')}</p>}{tab==='Reservations'&&<p>{tr('Review and manage guest bookings')}</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat(locale,{weekday:'long',day:'numeric',month:'long',timeZone:'Africa/Lagos'}).format(new Date())}</p>}</div></div>
 
  {available.length>1&&['Home','Reservations','Menu','Events','Orders'].includes(tab)&&<div className="v2-branch-pills" role="group" aria-label={tr("Select branch")}>{available.map(row=><button key={row.id} aria-pressed={row.id===selectedBranch} onClick={()=>setBranchId(row.id)}>{row.name}</button>)}</div>}
  {tab==='Notifications'&&<BusinessNotifications key={identity.subject} onRead={()=>void notificationCount.refresh()} onReview={reviewNotification}/>}
  {tab==='Settings'&&business.data&&member&&<BusinessOptions key={businessId} id={businessId} name={businessName} owner={isOwner} manage={canManage} branch={!!selectedBranch} open={chooseTab}/>}
  {tab==='My account'&&<div className="v2-account-grid">
-  <section className="v2-account-column"><PersonalProfile summary role={member?.role}/><h2 className="v2-account-label">{tr('MY BUSINESSES')}</h2>
+  <section className="v2-account-column"><PersonalProfile summary role={member?.role} onOpen={()=>chooseTab('Personal profile')}/><h2 className="v2-account-label">{tr('MY BUSINESSES')}</h2>
    <Portfolio members={memberships} version={version} current={businessId} switching={false} register={()=>{if(['pending','verified'].includes(kyc.data?.data.status??'')){location.hash='#onboarding';setRegister(true)}else chooseTab('Identity verification')}} open={(id,page)=>{setBusinessId(id);setBranchId('');chooseTab(page)}}/>
    {memberships.length>0&&<><h2 className="v2-account-label">{tr('THIS BUSINESS')}</h2><div className="v2-account-links">
-    {(['Orders','Events','Services','Reservations','Menu','Settings','Finance','Branches','Reports','Packages','Staff'] as Tab[]).filter(value=>value==='Finance'||!primaryTabs.includes(value)).filter(value=>canManage||!['Finance','Reports','Packages','Staff','Settings'].includes(value)).map(value=><button key={value} onClick={()=>chooseTab(value)}><NavIcon id={value==='Finance'?'wallet':value==='Events'?'event':value==='Reservations'?'tab2':value==='Menu'?'tab4':value.toLowerCase()} active={false} color="currentColor"/>{tr(value==='Settings'?'Business settings':value==='Finance'?'Bank and payout':value)}<span aria-hidden="true">›</span></button>)}
+    {(['Orders','Events','Services','Reservations','Menu','Settings','Branches','Reports','Packages','Staff'] as Tab[]).filter(value=>value==='Finance'||!primaryTabs.includes(value)).filter(value=>canManage||!['Finance','Reports','Packages','Staff','Settings'].includes(value)).map(value=><button key={value} onClick={()=>chooseTab(value)}><NavIcon id={value==='Finance'?'wallet':value==='Events'?'event':value==='Reservations'?'tab2':value==='Menu'?'tab4':value.toLowerCase()} active={false} color="currentColor"/>{tr(value==='Settings'?'Business settings':value==='Finance'?'Bank and payout':value)}<span aria-hidden="true">›</span></button>)}
    </div></>}
+  <h2 className="v2-account-label">{tr('FINANCE')}</h2><div className="v2-account-links">{canManage&&<button onClick={()=>chooseTab('Finance')}><NavIcon id="wallet" active={false} color="currentColor"/>{tr('Bank and payout')}<span aria-hidden="true">›</span></button>}<button onClick={()=>chooseTab('Identity verification')}><NavIcon id="account" active={false} color="currentColor"/>{tr('Identity verification')}<span aria-hidden="true">›</span></button></div>
   </section>
-  <section className="v2-account-column"><h2 className="v2-account-label">{tr('SETTINGS')}</h2><div className="v2-account-links"><button onClick={()=>chooseTab('Notifications')}><NavIcon id="bell" color="currentColor" active={false}/>{tr('Notifications')}<span aria-hidden="true">›</span></button></div>
-   <MyAccount support={()=>chooseTab('Support')} light={light} theme={theme} unified={!!experienceHref} profile={()=>chooseTab('Personal profile')} verify={()=>chooseTab('Identity verification')}/>
+  <section className="v2-account-column"><h2 className="v2-account-label">{tr('SETTINGS')}</h2>
+   <MyAccount support={()=>chooseTab('Support')} light={light} theme={theme} unified={!!experienceHref} security={()=>chooseTab('Password and security')} notifications={()=>chooseTab('Notifications')} unread={notificationCount.unread}/>
   </section>
  </div>}
  {tab==='Support'&&<section className="workspace-list account-help">
@@ -239,6 +240,7 @@ const { tr, locale } = useBusinessLanguage();
   {canManage&&businessId?<div key={root}><h2>{tr('Support requests · {name}',{name:businessName})}</h2><MerchantTools root={root} tab="Support"/></div>:<article><p>{tr("Business support requests are available to owners and managers. Select a business you manage to view its requests.")}</p></article>}
  </section>}
  {tab==='Personal profile'&&<PersonalProfile/>}
+ {tab==='Password and security'&&<LocalizedSecurity deliveryDeferred={!!experienceHref} workspace/>}
  {tab==='Identity verification'&&<AccountVerification onSubmitted={()=>{kyc.reload();void notificationCount.refresh()}}/>}
  {(tab==='Business Management'||tab==='Switch business')&&<Portfolio key={tab+JSON.stringify(memberships)} members={memberships} version={version} current={businessId} switching={tab==='Switch business'} register={()=>{if(['pending','verified'].includes(kyc.data?.data.status??'')){location.hash='#onboarding';setRegister(true)}else chooseTab('Identity verification')}} open={(id,page)=>{setBusinessId(id);setBranchId('');chooseTab(page)}}/>}
  {tab==='Select branch'&&<BranchPicker key={businessId} rows={available} current={selectedBranch} select={id=>{setBranchId(id);chooseTab('Home')}} manage={()=>chooseTab('Branches')}/>}

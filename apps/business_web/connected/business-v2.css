@@ -680,31 +680,99 @@ main[data-connected-auth][data-account=business] :is(a,button,select):focus-visi
 }
 /* Authenticated account security retains the real security API operations, with grouped controls. */
 .business-v2-auth-shell:has(.v2-security-page) .v2-auth-glass{margin:0 auto}
-.business-v2-auth-shell .v2-security-page{display:grid;gap:14px;padding:0;min-width:0;color:var(--text);font-size:13px}
-.business-v2-auth-shell .v2-security-page header{display:grid;gap:8px}
-.business-v2-auth-shell .v2-security-page header h1{margin:0}
-.business-v2-auth-shell .v2-security-page p{font-size:12px;line-height:1.5;color:var(--muted);margin:0}
-.business-v2-auth-shell .v2-security-group{display:grid;gap:12px;padding:15px;border:1px solid var(--line);border-radius:17px;min-width:0;background:var(--field)}
-.business-v2-auth-shell .v2-security-group h2{font-size:15px;font-weight:650;line-height:1.3;margin:0}
-.business-v2-auth-shell .v2-security-group label{display:grid;gap:6px;font-size:12px;font-weight:500;color:var(--text);min-width:0}
-.business-v2-auth-shell .v2-security-group input{display:block;width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--line)!important;border-radius:12px!important;color:var(--text)!important}
-.business-v2-auth-shell .v2-security-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.business-v2-auth-shell .v2-security-action{display:grid;place-items:center;text-align:center;min-height:44px;padding:9px 8px;font-size:12px;font-weight:600;line-height:1.3;border:1px solid var(--line);border-radius:12px;color:var(--text);background:var(--field);overflow-wrap:anywhere}
-.business-v2-auth-shell .v2-security-action.primary{background:#e52f2a;color:#fff;border-color:transparent;border-radius:999px}
-.business-v2-auth-shell .v2-security-action.danger{color:#ff8d88;border-color:#ff8d8850}
-html[data-merchant=light] .business-v2-auth-shell .v2-security-action.danger{color:#b92d28;border-color:#b92d2850}
-.business-v2-auth-shell .v2-security-action:disabled{opacity:.5;cursor:not-allowed}
-.business-v2-auth-shell .v2-security-result{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px;overflow-wrap:anywhere}
-.business-v2-auth-shell .v2-security-result :is(code,pre){white-space:pre-wrap;overflow-wrap:anywhere}
-.business-v2-auth-shell .v2-security-status:empty{display:none}
-.business-v2-auth-shell .v2-security-status:not(:empty){padding:12px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
-.business-v2-auth-shell .v2-security-return{font-size:13px;font-weight:600;color:var(--action);text-align:center;padding:10px;text-decoration:underline;text-underline-offset:3px}
-@media(max-width:360px){.business-v2-auth-shell .v2-security-group{padding:12px}.business-v2-auth-shell .v2-security-actions{gap:6px}.business-v2-auth-shell .v2-security-action{font-size:11px}}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-page{display:grid;gap:14px;padding:0;min-width:0;color:var(--text);font-size:13px}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-page header{display:grid;gap:8px}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-page header h1{margin:0}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-page p{font-size:12px;line-height:1.5;color:var(--muted);margin:0}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-group{display:grid;gap:12px;padding:15px;border:1px solid var(--line);border-radius:17px;min-width:0;background:var(--field)}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-group h2{font-size:15px;font-weight:650;line-height:1.3;margin:0}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-group label{display:grid;gap:6px;font-size:12px;font-weight:500;color:var(--text);min-width:0}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-group input{display:block;width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--line)!important;border-radius:12px!important;color:var(--text)!important}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-action{display:grid;place-items:center;text-align:center;min-height:44px;padding:9px 8px;font-size:12px;font-weight:600;line-height:1.3;border:1px solid var(--line);border-radius:12px;color:var(--text);background:var(--field);overflow-wrap:anywhere}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-action.primary{background:#e52f2a;color:#fff;border-color:transparent;border-radius:999px}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-action.danger{color:#ff8d88;border-color:#ff8d8850}
+html[data-merchant=light] :is(.business-v2-auth-shell,.business-v2) .v2-security-action.danger{color:#b92d28;border-color:#b92d2850}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-action:disabled{opacity:.5;cursor:not-allowed}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-result{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px;overflow-wrap:anywhere}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-result :is(code,pre){white-space:pre-wrap;overflow-wrap:anywhere}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-status:empty{display:none}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-status:not(:empty){padding:12px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-return{font-size:13px;font-weight:600;color:var(--action);text-align:center;padding:10px;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:360px){:is(.business-v2-auth-shell,.business-v2) .v2-security-group{padding:12px}:is(.business-v2-auth-shell,.business-v2) .v2-security-actions{gap:6px}:is(.business-v2-auth-shell,.business-v2) .v2-security-action{font-size:11px}}
 html[data-merchant=light] .business-v2-auth-shell .v2-auth-glass{
  --line:#d5d2ce;--field:#f8f7f5;--surface:#fffdf9e8;
 }
 html[data-merchant=light] main[data-connected-auth][data-account=business]{
  --edge:#d5d2ce;--field:#fffdf9;--paper:#fffdf9e8;
 }
-html[data-merchant=light] .business-v2-auth-shell .v2-security-group input{background:#fff!important;border-color:#c9c7c3!important}
-html[data-merchant=light] .business-v2-auth-shell .v2-security-action.secondary{background:white;border-color:#c9c7c3}
+html[data-merchant=light] :is(.business-v2-auth-shell,.business-v2) .v2-security-group input{background:#fff!important;border-color:#c9c7c3!important}
+html[data-merchant=light] :is(.business-v2-auth-shell,.business-v2) .v2-security-action.secondary{background:white;border-color:#c9c7c3}
+
+/* Reference auth: one 620px frosted panel, not an opaque card or extra header controls. */
+.business-v2-auth-shell.auth-design .auth-body,
+main[data-connected-auth][data-account=business]>section:last-child{width:min(100%,660px);max-width:660px;padding:18px 20px 24px!important}
+.business-v2-auth-shell .v2-auth-glass,
+main[data-connected-auth][data-account=business]>section:last-child>div:last-child{max-width:620px!important;width:100%;border-radius:28px!important;padding:24px 20px 28px!important;border:1px solid rgba(255,255,255,.48)!important;backdrop-filter:blur(30px) saturate(115%);-webkit-backdrop-filter:blur(30px) saturate(115%);box-shadow:none!important}
+html[data-merchant=light] .business-v2-auth-shell .v2-auth-glass{--surface:rgba(250,247,241,.70);--field:rgba(255,255,255,.88);--line:rgba(255,255,255,.60);--text:#191919;--muted:#45413f;--action:#222}
+html[data-merchant=light] main[data-connected-auth][data-account=business]{--paper:rgba(250,247,241,.70);--field:rgba(255,255,255,.88);--edge:rgba(255,255,255,.60);--ink:#191919;--sub:#45413f;--link:#222}
+.business-v2-auth-shell .v2-auth-glass .auth-form-page{max-width:none!important;padding:0!important;margin:0!important}
+.business-v2-auth-shell[data-form=register] .v2-auth-glass{margin:0 auto}
+.business-v2-auth-shell .v2-auth-glass .auth-form-intro{margin:0 0 20px;line-height:1.5}
+.business-v2-auth-shell .v2-auth-glass .auth-form>p{margin:0 0 14px}
+.business-v2-auth-shell .v2-auth-glass .auth-form>p>label{font-size:13px;font-weight:500;color:var(--muted);gap:6px}
+.business-v2-auth-shell .v2-auth-glass .auth-form>p.v2-auth-terms>label{display:flex;align-items:flex-start;gap:10px;font-size:12px;line-height:1.6}
+.business-v2-auth-shell .v2-auth-glass .auth-form>p.v2-auth-terms input{flex:none}
+.business-v2-auth-shell .v2-auth-glass .auth-form [role=status]:empty{display:none}
+.business-v2-auth-shell .v2-auth-glass .auth-form-options{display:flex;justify-content:flex-end;margin:0 0 18px}
+.business-v2-auth-shell .v2-auth-glass .auth-form-options a,
+.business-v2-auth-shell .v2-auth-switch a,
+main[data-connected-auth][data-account=business] .auth-credentials button[type=button]:not([aria-label]),
+main[data-connected-auth][data-account=business] .faji-social+p button{color:var(--link,var(--action))!important;font-weight:500;text-decoration:underline;text-decoration-color:#ff3d37;text-underline-offset:4px}
+.business-v2-auth-shell .v2-auth-switch{text-align:center;font-size:12px;line-height:1.55;color:var(--muted);margin:20px 0 0}
+.business-v2-auth-shell .faji-social,main[data-connected-auth][data-account=business] .faji-social{margin:18px 0 0}
+.business-v2-auth-shell .faji-social>div,main[data-connected-auth][data-account=business] .faji-social>div{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.business-v2-auth-shell .faji-social>div>button[type=button]:disabled,main[data-connected-auth][data-account=business] .faji-social>div>button[type=button]:disabled{border-radius:999px!important;font-size:13px;background:#fff!important;color:#121212!important;border:0}
+.business-v2-auth-shell .faji-social>div>button[type=button]:disabled:last-child,main[data-connected-auth][data-account=business] .faji-social>div>button[type=button]:disabled:last-child{background:#080808!important;color:white!important}
+main[data-connected-auth][data-account=business]>section:last-child>div:last-child>div:first-child{margin-bottom:0}
+main[data-connected-auth][data-account=business] .auth-credentials>label{gap:6px}
+main[data-connected-auth][data-account=business] .auth-credentials input{font-size:15px}
+main[data-connected-auth][data-account=business] .auth-credentials>label:has(input[type=checkbox]){color:var(--sub);font-weight:500}
+main[data-connected-auth][data-account=business] .faji-social+p{margin:20px 0 0;font-size:12px}
+@media(max-width:480px){.business-v2-auth-shell.auth-design .auth-body,main[data-connected-auth][data-account=business]>section:last-child{padding:16px!important}.business-v2-auth-shell .v2-auth-glass,main[data-connected-auth][data-account=business]>section:last-child>div:last-child{padding:22px 18px!important;border-radius:24px!important}}
+
+/* Password/security belongs to Account, not the photographic sign-in surface. */
+.business-v2.merchant-shell[data-theme][data-business-tab="Password and security"] .content{max-width:540px!important}
+.business-v2 .v2-security-page{--text:var(--v2-ink);--muted:var(--v2-muted);--field:var(--v2-card);--line:var(--v2-edge);--action:var(--v2-link);gap:12px}
+.business-v2 .v2-security-page header{padding:0 4px}
+.business-v2 .v2-security-group{padding:17px;background:var(--v2-card);border-radius:20px;box-shadow:var(--v2-elev)}
+.business-v2 .v2-security-group input{border-radius:10px!important;background:var(--v2-field)!important}
+.business-v2 .v2-security-group label{font-weight:500;color:var(--v2-muted);font-size:12px}
+.business-v2 .v2-security-group summary{cursor:pointer;font-size:14px;font-weight:600;min-height:34px;line-height:34px}
+.business-v2 details.v2-security-group:not([open])>*:not(summary){display:none}
+.business-v2 .v2-security-group[open]>summary{margin-bottom:8px}
+.business-v2 .v2-security-action.secondary{background:var(--v2-card);color:var(--v2-ink)}
+.business-v2[data-theme=light] .v2-security-action.danger{color:#ba2825}
+.business-v2 .v2-security-password-form{display:grid;gap:12px}
+.business-v2 .v2-security-password-form input{min-height:42px}
+.business-v2 .v2-security-password-form .v2-security-action.primary{min-height:50px;background:#ff3d37;width:100%}
+.business-v2 .v2-security-factor summary{font-size:12px;font-weight:500;min-height:28px;line-height:28px;color:var(--v2-muted)}
+.business-v2 .v2-security-factor[open]{display:grid;gap:10px}
+/* Match the reference's single settings list and independent restaurant columns. */
+.business-v2 .v2-reference-settings>.v2-setting-row,.business-v2 .v2-reference-settings>button{min-height:56px;display:flex;align-items:center;gap:12px;padding:10px 16px!important;text-align:left;font-size:14px;font-weight:500;border-bottom:1px solid var(--v2-edge);color:var(--v2-ink)}
+.business-v2 .v2-reference-settings>:last-child{border-bottom:0}
+.business-v2 .v2-reference-settings>.v2-setting-row>svg,.business-v2 .v2-reference-settings>button>svg{width:19px;height:19px;flex:none}
+.business-v2 .v2-setting-tail{margin-inline-start:auto;font-size:12px;color:var(--v2-muted)}
+.business-v2 .v2-setting-row select{margin-inline-start:auto;width:min(42%,150px);min-width:0;border-radius:14px;font-size:12px;background:var(--v2-field);color:var(--v2-ink)}
+.business-v2 .v2-appearance-toggle{margin-inline-start:auto;display:flex;align-items:center;padding:3px;gap:2px;border:1px solid var(--v2-edge);border-radius:999px}
+.business-v2 .v2-appearance-toggle>button{min-height:32px!important;width:auto!important;border:0!important;border-radius:999px;padding:5px 12px!important;font-size:11px;background:none;color:var(--v2-muted)}
+.business-v2 .v2-appearance-toggle>button[aria-pressed=true]{background:#ff3d37;color:#fff}
+.business-v2 .v2-account-grid .account-settings .account-exit{border-radius:999px;background:var(--v2-card);margin-top:8px}
+.business-v2 .v2-restaurant-column .overview-tasks{padding:0!important;margin:0!important}
+.business-v2 .v2-restaurant-column .overview-list-panel,.business-v2 .v2-restaurant-column .overview-week{grid-area:auto!important}
+.business-v2 .account-settings .v2-reference-settings{padding:0!important;overflow:hidden}
+.business-v2 .account-settings .v2-reference-settings>*::after{content:none!important;display:none!important}
+.business-v2 .account-settings .v2-reference-settings>*+*{border-top:0!important}
+.business-v2 .v2-profile-summary .v2-profile-open{display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-width:0;color:var(--v2-ink);padding:0;background:transparent;border:0}
+.business-v2 .v2-profile-open>div{min-width:0;overflow-wrap:anywhere}
+.business-v2-auth-shell .v2-auth-policy,main[data-connected-auth][data-account=business] .v2-auth-policy{font-size:12px;color:var(--muted,var(--sub));line-height:1.5}

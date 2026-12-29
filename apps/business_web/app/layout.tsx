@@ -11,7 +11,9 @@ export default function Layout({children}:{children:ReactNode}) { return <html l
  const root=document.documentElement;
  const read=k=>{try{return localStorage.getItem(k)}catch{return null}};
  if(true){
-  root.dataset.merchant=read('fajify:merchant-theme')==='light'?'light':'dark';
+  const selected=read('fajify:merchant-theme');
+  const signedOutAuth=['login','register','recover','reset-password','phone-login','phone-recovery'].includes(location.pathname.split('/').pop());
+  root.dataset.merchant=selected==='light'||(selected!=='dark'&&signedOutAuth)?'light':'dark';
   const code=read('fajify.business.language');
   const region={en:'en-NG',pcm:'pcm-NG',yo:'yo-NG',ig:'ig-NG',ha:'ha-NG'};
   if(Object.prototype.hasOwnProperty.call(region,code))root.lang=region[code];
