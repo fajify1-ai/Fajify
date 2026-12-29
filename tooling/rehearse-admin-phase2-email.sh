@@ -39,7 +39,7 @@ SQL
  export FAJI_RUNTIME_DATABASE_URL="postgresql://phase2_runtime:synthetic-runtime-password@127.0.0.1:$pg_port/$FAJI_DISPOSABLE_DATABASE"
  pnpm --filter @faji/database migrate
  pnpm --filter @faji/database migrate
- pnpm --filter @faji/database exec tsx scripts/grant-m5-runtime.ts
+ pnpm --filter @faji/database exec tsx scripts/grant-m7-runtime.ts
  psql_admin -d "$FAJI_DISPOSABLE_DATABASE" -Atc 'SELECT count(*) FROM _faji_migrations' | grep -Fx 83
  case "$suite" in
  managed) pnpm --filter @faji/api exec tsx --test test/admin-email-settings-acceptance.ts ;;
