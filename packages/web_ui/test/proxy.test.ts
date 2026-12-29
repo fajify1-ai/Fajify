@@ -457,7 +457,7 @@ test('Email configuration routes are Admin-only and redact all nested SMTP crede
   }
  }
  assert.equal((await platformProxy(req(base,'POST','https://evil.test','{}'),'admin')).status,403);
- const clean={region:'eu-west-1',port:587,sender:'auth@fajify.test'};
+ const clean={region:'eu-north-1',port:2465,sender:'auth@fajify.test'};
  const status={managed:true,configured:true,revision:'01234567-89ab-4cde-8fab-0123456789ab',draft:clean,active:clean,testedAt:'2026-01-01T00:00:00.000Z',canActivate:true};
  globalThis.fetch=async()=>Response.json({...status,username:'secret',password:'secret',active:{...clean,password:'secret'},draft:{...clean,username:'secret'}});
  for(const [path,method] of paths){
@@ -467,4 +467,14 @@ test('Email configuration routes are Admin-only and redact all nested SMTP crede
  globalThis.fetch=async()=>Response.json({error:{message:'secret credentials'}},{status:400});
  const failure=await platformProxy(req(base,'POST','https://customer.test','{}'),'admin');
  assert.equal(failure.status,400);assert.doesNotMatch(await failure.text(),/secret credentials/);
+});
+
+test('Managed test returns only fixed SES failure categories, never provider response text',async()=>{
+ setup();
+ globalThis.fetch=async()=>Response.json({error:{code:'SMTP_PERMISSION_DENIED',message:'sensitive-raw-provider-text'}},{status:503});
+ const response=await platformProxy(req('admin/settings/email/test','POST','https://customer.test','{}'),'admin');
+ assert.equal(response.status,503);assert.deepEqual(await response.json(),{message:'SES denied permission to send. Check the SMTP user SendRawEmail policy.'});
+ globalThis.fetch=async()=>Response.json({error:{code:'sensitive-raw-provider-text',message:'sensitive-raw-provider-text'}},{status:503});
+ const unknown=await platformProxy(req('admin/settings/email/test','POST','https://customer.test','{}'),'admin');
+ assert.equal(unknown.status,503);assert.doesNotMatch(await unknown.text(),/sensitive-raw-provider-text/);
 });

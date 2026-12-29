@@ -6192,7 +6192,7 @@ export interface components {
             revision: string;
             region: string;
             /** @enum {number} */
-            port: 465 | 587;
+            port: 465 | 587 | 2465 | 2587;
             sender: string;
             username: string;
             password: string;
@@ -13753,13 +13753,13 @@ export interface operations {
                         draft?: {
                             region?: string;
                             /** @enum {number} */
-                            port?: 465 | 587;
+                            port?: 465 | 587 | 2465 | 2587;
                             sender?: string;
                         } | null;
                         active?: {
                             region?: string;
                             /** @enum {number} */
-                            port?: 465 | 587;
+                            port?: 465 | 587 | 2465 | 2587;
                             sender?: string;
                         } | null;
                         testedAt?: string | null;
@@ -13794,13 +13794,13 @@ export interface operations {
                         draft?: {
                             region?: string;
                             /** @enum {number} */
-                            port?: 465 | 587;
+                            port?: 465 | 587 | 2465 | 2587;
                             sender?: string;
                         } | null;
                         active?: {
                             region?: string;
                             /** @enum {number} */
-                            port?: 465 | 587;
+                            port?: 465 | 587 | 2465 | 2587;
                             sender?: string;
                         } | null;
                         testedAt?: string | null;
@@ -13835,13 +13835,13 @@ export interface operations {
                         draft?: {
                             region?: string;
                             /** @enum {number} */
-                            port?: 465 | 587;
+                            port?: 465 | 587 | 2465 | 2587;
                             sender?: string;
                         } | null;
                         active?: {
                             region?: string;
                             /** @enum {number} */
-                            port?: 465 | 587;
+                            port?: 465 | 587 | 2465 | 2587;
                             sender?: string;
                         } | null;
                         testedAt?: string | null;
@@ -13876,13 +13876,13 @@ export interface operations {
                         draft?: {
                             region?: string;
                             /** @enum {number} */
-                            port?: 465 | 587;
+                            port?: 465 | 587 | 2465 | 2587;
                             sender?: string;
                         } | null;
                         active?: {
                             region?: string;
                             /** @enum {number} */
-                            port?: 465 | 587;
+                            port?: 465 | 587 | 2465 | 2587;
                             sender?: string;
                         } | null;
                         testedAt?: string | null;

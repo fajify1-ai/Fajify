@@ -25,7 +25,7 @@ const backend=createServer(async(req,res)=>{
   assert.equal(data.revision,status.revision);
   if(path.endsWith('/test')){assert.deepEqual(Object.keys(data),['revision']);status.testedAt='2026-01-01T00:00:00.000Z';status.canActivate=true;status.revision=revisions[2];}
   else if(path.endsWith('/activation')){assert.equal(data.enabled,true);status.active=status.draft;status.revision=revisions[3];}
-  else {assert.equal(data.region,'eu-west-1');assert.equal(data.port,587);assert.equal(data.sender,'auth@fixture.test');assert.equal(data.username,'SYNTHETICUSERNAME123');assert.equal(data.password,'SyntheticPassword123+/=');status.configured=true;status.draft={region:data.region,port:data.port,sender:data.sender};status.revision=revisions[1];}
+  else {assert.equal(data.region,'eu-north-1');assert.equal(data.port,2465);assert.equal(data.sender,'auth@fixture.test');assert.equal(data.username,'SYNTHETICUSERNAME123');assert.equal(data.password,'SyntheticPassword123+/=');status.configured=true;status.draft={region:data.region,port:data.port,sender:data.sender};status.revision=revisions[1];}
   return json(res,200,{...status,password:'unexpected-secret-redacted',draft:{...status.draft,password:'unexpected-secret-redacted'}});
  }
  return json(res,200,{items:[],nextOffset:null});
@@ -48,7 +48,10 @@ const listen=(s,p)=>new Promise(resolve=>s.listen(p,'127.0.0.1',resolve));
   await page.goto(origin+'/dashboard?view=settings');
   await page.getByRole('heading',{name:'Email configuration'}).waitFor();
   await page.getByRole('button',{name:'Save draft'}).waitFor();
-  for(const [label,value] of [['SES region','eu-west-1'],['Verified sender address','auth@fixture.test'],['SMTP username','SYNTHETICUSERNAME123'],['SMTP password','SyntheticPassword123+/=']])await page.getByLabel(label,{exact:true}).fill(value);
+  for(const [label,value] of [['SES region','eu-north-1'],['Verified sender address','auth@fixture.test'],['SMTP username','SYNTHETICUSERNAME123'],['SMTP password','SyntheticPassword123+/=']])await page.getByLabel(label,{exact:true}).fill(value);
+  const port=page.locator('select[name="port"]');await port.waitFor({state:'visible'});
+  assert.deepEqual(await port.locator('option').evaluateAll(options=>options.map(o=>o.value)),['2465','2587','587','465']);assert.equal(await port.inputValue(),'2465');
+  await port.selectOption('2587');await port.selectOption('2465');
   const proof=async()=>{await page.getByLabel('Account password',{exact:true}).fill('synthetic-account-password');await page.getByLabel('Authenticator code',{exact:true}).fill('123456')};
   await proof();await page.getByRole('button',{name:'Save draft'}).click();await page.getByText('Draft saved securely. Current delivery is unchanged.').waitFor();
   assert.equal(await page.getByLabel('SMTP password',{exact:true}).inputValue(),'');

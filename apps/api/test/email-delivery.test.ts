@@ -11,7 +11,7 @@ test('SES SMTP config restricts host, TLS, sender and credential format',()=>{
  const c=validateSes(fixture);assert.deepEqual(c,fixture);
  const options=sesOptions(c);
  assert.equal(options.host,'email-smtp.eu-west-1.amazonaws.com');assert.equal(options.secure,false);assert.equal(options.requireTLS,true);assert.equal(options.tls.rejectUnauthorized,true);
- assert.equal(sesOptions({...fixture,port:465}).secure,true);
+ for(const port of [465,587,2465,2587] as const){const config=validateSes({...fixture,port});const opts=sesOptions(config);assert.equal(opts.port,port);assert.equal(opts.secure,port===465||port===2465);assert.equal(opts.requireTLS,true);assert.equal(opts.tls.rejectUnauthorized,true);assert.equal(opts.tls.minVersion,'TLSv1.2');}
  for(const invalid of [{...fixture,region:'127.0.0.1'},{...fixture,region:'eu-west-1.attacker.test'},{...fixture,sender:'auth@elsewhere.test'},{...fixture,sender:'auth@example.test\r\nBcc:x@elsewhere.test'},{...fixture,password:'bad'},{...fixture,port:25}]){
   assert.throws(()=>validateSes(invalid as SesSettings),{status:400});
  }
@@ -30,7 +30,7 @@ test('branded transactional templates preserve native token and exact links with
  for(const kind of ['verification','recovery','invitation','staff-reset'] as const){
   const mail=emailTemplate(kind,url,kind==='recovery'?'test-native-token':undefined);
   assert.ok(mail.text.includes(url));
-  assert.ok(mail.html.includes('Fajify'));
+  assert.ok(mail.html.includes('Fajify'));assert.match(mail.html,/cid:fajify-brand-logo@fajify.com/);assert.equal(mail.attachments[0].contentType,'image/png');assert.equal(mail.attachments[0].cid,'fajify-brand-logo@fajify.com');assert.equal(mail.attachments[0].content.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   assert.ok(mail.html.includes('&amp;x=&lt;tag&gt;'));
   assert.doesNotMatch(mail.html,/<tag>/);
   if(kind==='recovery')assert.match(mail.text,/Your password recovery token is: test-native-token/);

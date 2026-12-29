@@ -47,7 +47,28 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
   if(upstream.status>=300&&upstream.status<400)throw Error('Redirect refused');
   if(upstream.status===503&&path==='mapping/web-load')return Response.json({message:'The interactive map is unavailable. You can still use the location details on this page.'},{status:503,headers:responseHeaders});
   if(upstream.status===503&&path==='business/onboarding/location-search')return Response.json({message:'Address lookup is unavailable. You can still use GPS or enter coordinates.'},{status:503,headers:responseHeaders});
-  if(upstream.status===503&&emailSettings)return Response.json({message:'Email configuration or delivery is unavailable. Reload settings before retrying.'},{status:503,headers:responseHeaders});
+  if(upstream.status===503&&emailSettings){
+   let message='Email configuration or delivery is unavailable. Reload settings before retrying.';
+   if(path==='admin/settings/email/test'&&request.method==='POST'&&audience==='admin'){
+    const safe:Readonly<Record<string,string>>={
+     SMTP_AUTH_REJECTED:'SES rejected SMTP authentication. Check the region-specific SMTP credentials.',
+     SMTP_AUTH_REQUIRED:'SES reports authentication was not completed.',
+     SMTP_ACCOUNT_NOT_SUBSCRIBED:'SES reports the SMTP account is not subscribed in this region.',
+     SMTP_AUTH_FAILED:'SMTP authentication could not complete.',
+     SMTP_TEMPORARY:'SES returned a temporary failure. Wait before retrying.',
+     SMTP_PERMISSION_DENIED:'SES denied permission to send. Check the SMTP user SendRawEmail policy.',
+     SMTP_IDENTITY_UNVERIFIED:'SES reports an unverified identity or recipient restriction.',
+     SMTP_SENDER_REJECTED:'SES rejected the sender. Check its verified identity and permissions.',
+     SMTP_RECIPIENT_REJECTED:'SES rejected the recipient. Check sending permissions and restrictions.',
+     SMTP_MESSAGE_REJECTED:'SES rejected the submitted message. Check sending authorization and account status.',
+     SMTP_TLS_FAILED:'SMTP TLS verification or negotiation failed.',
+     SMTP_CONNECTION_FAILED:'SMTP connection failed. Check the chosen region and port.',
+     SMTP_UNKNOWN:'SMTP acceptance could not be confirmed.',
+    };
+    try{const body=await upstream.text();if(body.length<=4096){const code=JSON.parse(body)?.error?.code;if(typeof code==='string'&&Object.hasOwn(safe,code))message=safe[code];}}catch{/* No raw provider information. */}
+   }
+   return Response.json({message},{status:503,headers:responseHeaders});
+  }
   if(upstream.status===503&&path==='admin/settings/firebase/test')return Response.json({message:'Firebase could not accept the test notification. Check the sender settings and try again.'},{status:503,headers:responseHeaders});
   if(upstream.status>=500)throw Error('Service unavailable');
   if(upstream.status===204){
@@ -152,7 +173,7 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
     if(!config||typeof config!=='object')throw Error('Invalid email provider');
     const {region,port,sender}=config as Record<string,unknown>;
     if(typeof region!=='string'||!/^(?:us|eu|ap|sa|ca|me|af|il|mx)-[a-z]+(?:-[a-z]+)?-[1-9][0-9]?$/.test(region)||
-     (port!==465&&port!==587)||typeof sender!=='string'||sender.length>254||!/^[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9.-]+$/i.test(sender))throw Error('Invalid email provider');
+     (port!==465&&port!==587&&port!==2465&&port!==2587)||typeof sender!=='string'||sender.length>254||!/^[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9.-]+$/i.test(sender))throw Error('Invalid email provider');
     return {region,port,sender};
    }
    return Response.json({managed:value.managed,configured:value.configured,revision:value.revision,draft:provider(value.draft),active:provider(value.active),testedAt:value.testedAt,canActivate:value.canActivate},{status:upstream.status,headers:responseHeaders});

@@ -4,10 +4,13 @@ import type {Pool,PoolClient} from 'pg';
 import nodemailer from 'nodemailer';
 import {DATABASE_POOL} from '../tokens';
 import {emailTemplate,type EmailKind} from './email-templates';
+import {SesTestFailureException} from './ses-diagnostics';
 
-export type SesSettings={region:string;port:465|587;sender:string;username:string;password:string};
+export const SES_TLS_PORTS=[465,587,2465,2587] as const;
+export type SesTlsPort=(typeof SES_TLS_PORTS)[number];
+export type SesSettings={region:string;port:SesTlsPort;sender:string;username:string;password:string};
 type Row={revision:string;draft_config:Buffer|null;active_config:Buffer|null;tested_at:Date|null;last_test_at:Date|null};
-type PublicConfig={region:string;port:465|587;sender:string};
+type PublicConfig={region:string;port:SesTlsPort;sender:string};
 type PublicStatus={managed:boolean;configured:boolean;revision:string|null;draft:PublicConfig|null;active:PublicConfig|null;testedAt:string|null;canActivate:boolean};
 type Mail=ReturnType<typeof emailTemplate>&{from:string|{name:string;address:string};to:string};
 type Sender=(config:SesSettings,message:Mail)=>Promise<void>;
@@ -24,7 +27,7 @@ function key(){
  return Buffer.from(hkdfSync('sha256',Buffer.from(raw,'hex'),'fajify','platform-email-v1',32));
 }
 export function validateSes(config:SesSettings):SesSettings{
- if(!regionPattern.test(config.region)||![465,587].includes(config.port)||config.sender.length>254||
+ if(!regionPattern.test(config.region)||!SES_TLS_PORTS.includes(config.port)||config.sender.length>254||
  !/^[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9.-]+$/i.test(config.sender)||
  config.sender.split('@')[1].toLowerCase()!==domain()||
  !/^[A-Za-z0-9]{16,128}$/.test(config.username)||!/^[A-Za-z0-9+/=]{16,256}$/.test(config.password))
@@ -46,7 +49,7 @@ export function openSes(bytes:Buffer):SesSettings{
 }
 export function sesOptions(config:SesSettings){
  const host='email-smtp.'+config.region+'.amazonaws.com';
- return {host,port:config.port,secure:config.port===465,requireTLS:true,tls:{minVersion:'TLSv1.2' as const,servername:host,rejectUnauthorized:true},
+ return {host,port:config.port,secure:config.port===465||config.port===2465,requireTLS:true,tls:{minVersion:'TLSv1.2' as const,servername:host,rejectUnauthorized:true},
   auth:{user:config.username,pass:config.password},disableFileAccess:true,disableUrlAccess:true,connectionTimeout:5000,greetingTimeout:5000,socketTimeout:10000,logger:false,debug:false};
 }
 export async function smtpSend(config:SesSettings,message:Mail){
@@ -109,7 +112,7 @@ export class EmailDeliveryService {
    await this.audit(c,actor,'email.test_requested');return {config,revision:(await this.row(c)).revision};
   });
   try{await this.sender(claimed.config,{from:{name:'Fajify',address:claimed.config.sender},to:recipient,...emailTemplate('test')});}
-  catch{await this.tx(async c=>{await this.audit(c,actor,'email.test_failed');});throw serviceUnavailable();}
+  catch(error){await this.tx(async c=>{await this.audit(c,actor,'email.test_failed');});throw new SesTestFailureException(error);}
   return this.tx(async c=>{
    this.revision(await this.row(c,true),claimed.revision);
    await c.query('UPDATE platform_email_settings SET tested_at=now(),revision=gen_random_uuid() WHERE singleton');

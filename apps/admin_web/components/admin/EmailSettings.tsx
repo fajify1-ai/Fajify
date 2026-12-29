@@ -5,7 +5,7 @@ import {adminRequest} from '../../lib/admin-api';
 import {Button} from '../ui/button';
 import {Input} from '../ui/input';
 
-type Provider={region:string;port:465|587;sender:string};
+type Provider={region:string;port:465|587|2465|2587;sender:string};
 type Status={managed:boolean;configured:boolean;revision:string|null;draft:Provider|null;active:Provider|null;testedAt:string|null;canActivate:boolean};
 const path='admin/settings/email';
 type Action='save'|'test'|'activate'|'disable';
@@ -42,9 +42,9 @@ export default function EmailSettings(){
   {status&&!status.managed?<p className="text-sm">Dashboard-managed delivery is not enabled in this environment. Existing mail configuration is unchanged.</p>:status?<form key={status.revision??'initial'} onSubmit={submit} className="grid gap-4" autoComplete="off">
    <p className="text-sm"><strong>{status.active?'Delivery active':'Delivery disabled'}</strong>{status.active?' · '+status.active.sender+' · '+status.active.region:''}</p>
    <p className="text-sm text-muted-foreground">Save and test a new draft before activating. A new draft does not interrupt active mail. Credentials are encrypted and never shown again.</p>
-   <label className="grid gap-2 text-sm font-medium">SES region<Input name="region" maxLength={32} defaultValue={status.draft?.region??''} placeholder="eu-west-1" disabled={busy}/></label>
-   <label className="grid gap-2 text-sm font-medium">TLS port<select name="port" className="rounded-md border bg-background p-2" defaultValue={status.draft?.port??587} disabled={busy}><option value={587}>587 (STARTTLS required)</option><option value={465}>465 (TLS)</option></select></label>
-   <label className="grid gap-2 text-sm font-medium">Verified sender address<Input name="sender" type="email" maxLength={254} defaultValue={status.draft?.sender??''} placeholder="auth@example.com" disabled={busy}/></label>
+   <label className="grid gap-2 text-sm font-medium">SES region<Input name="region" maxLength={32} defaultValue={status.draft?.region??''} placeholder="eu-north-1" disabled={busy}/></label>
+   <label className="grid gap-2 text-sm font-medium">TLS port<select name="port" className="rounded-md border bg-background p-2" defaultValue={status.draft?.port??2465} disabled={busy}><option value={2465}>2465 (TLS)</option><option value={2587}>2587 (STARTTLS required)</option><option value={587}>587 (STARTTLS required)</option><option value={465}>465 (TLS)</option></select></label>
+   <label className="grid gap-2 text-sm font-medium">Verified sender address<Input name="sender" type="email" maxLength={254} defaultValue={status.draft?.sender??''} placeholder="auth@fajify.com" disabled={busy}/></label>
    <label className="grid gap-2 text-sm font-medium">SMTP username<Input name="username" type="password" autoComplete="new-password" maxLength={128} disabled={busy}/></label>
    <label className="grid gap-2 text-sm font-medium">SMTP password<Input name="smtpPassword" type="password" autoComplete="new-password" maxLength={256} disabled={busy}/></label>
    <p className="text-xs text-muted-foreground">Use SES SMTP credentials, not an AWS console password or general AWS API secret. Both credential fields are required when saving or rotating.</p>

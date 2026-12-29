@@ -20,13 +20,13 @@ const owner=new Pool({connectionString:process.env.FAJI_DATABASE_URL});
 const runtime=new Pool({connectionString:process.env.FAJI_RUNTIME_DATABASE_URL});
 const path='/api/v1/admin/settings/email';
 const origin='http://127.0.0.1:3002',head='email-head',headEmail='head-email@fixture.test',password='synthetic-head-password-123';
-const draft:SesSettings={region:'eu-west-1',port:587,sender:'auth@fixture.test',username:'SYNTHETICUSERNAME123',password:'SyntheticPassword123+/='};
+const draft:SesSettings={region:'eu-north-1',port:2465,sender:'auth@fixture.test',username:'SYNTHETICUSERNAME123',password:'SyntheticPassword123+/='};
 let app:NestExpressApplication,service:EmailDeliveryService,otherService:EmailDeliveryService,mail:URL;
 let reject=false;
 const delivered: {sender:string;recipient:string}[]=[];
 type Mail=Parameters<ReturnType<typeof nodemailer.createTransport>['sendMail']>[0];
 const loopbackSender=async(config:SesSettings,message:Mail)=>{
- if(reject)throw Error('synthetic provider failure containing '+config.password);
+ if(reject)throw Object.assign(Error('synthetic provider failure containing '+config.password),{code:'EAUTH',command:'AUTH PLAIN',responseCode:535,response:'535 synthetic '+config.password});
  const smtp=new URL(process.env.SMTP_URL??'');
  assert.equal(smtp.protocol,'smtp:');assert.equal(smtp.hostname,'127.0.0.1');
  const transport=nodemailer.createTransport(smtp.href,{disableFileAccess:true,disableUrlAccess:true});
@@ -155,7 +155,7 @@ test('managed settings: Head MFA, encrypted draft/active, SMTP inbox, rotation a
  assert.equal(status.active.sender,draft.sender);assert.equal(status.draft.sender,replacement.sender);assert.equal(status.canActivate,false);
  await otherService.send('test','isolation@fixture.test');assert.equal((await inbox('isolation@fixture.test','Fajify email configuration test')).From.Address,draft.sender);
  await owner.query("UPDATE platform_email_settings SET last_test_at=now()-interval '61 seconds'");
- reject=true;const failed=await post('/test',{revision:status.revision});assert.equal(failed.status,503);assert.ok(!JSON.stringify(failed.body).includes(replacement.password));reject=false;
+ reject=true;const failed=await post('/test',{revision:status.revision});assert.equal(failed.status,503);assert.equal(failed.body.error.code,'SMTP_AUTH_REJECTED');assert.ok(!JSON.stringify(failed.body).includes(replacement.password));reject=false;
  status=(await get()).body;assert.equal(status.active.sender,draft.sender);assert.equal(status.canActivate,false);
  await owner.query("UPDATE platform_email_settings SET last_test_at=now()-interval '61 seconds'");
  const retest=await post('/test',{revision:status.revision});assert.equal(retest.status,200);status=retest.body;
