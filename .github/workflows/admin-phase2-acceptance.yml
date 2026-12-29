@@ -9,6 +9,7 @@ on:
       - 'apps/business_web/**'
       - 'packages/**'
       - 'tooling/rehearse-admin-phase2-email.sh'
+      - 'tooling/phase2-admin-browser.cjs'
       - 'tooling/rehearse-admin-vps-migration.sh'
       - 'tooling/prepare-admin-vps-migration.mjs'
       - '.github/workflows/admin-phase2-acceptance.yml'
@@ -33,3 +34,29 @@ jobs:
         run: bash tooling/rehearse-admin-vps-migration.sh
       - name: Fresh schema, isolated SMTP inbox, staff and MFA acceptance
         run: bash tooling/rehearse-admin-phase2-email.sh
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/admin-web build
+      - name: Production Admin UI over loopback TLS and synthetic API
+        run: |
+          set -euo pipefail
+          export FAJI_BROWSER_CERT_DIR="$(mktemp -d)"
+          trap 'rm -rf "$FAJI_BROWSER_CERT_DIR"' EXIT
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$FAJI_BROWSER_CERT_DIR/tls.key" -out "$FAJI_BROWSER_CERT_DIR/tls.crt" -subj '/CN=127.0.0.1' -days 1 >/dev/null 2>&1
+          export FAJI_BROWSER_EXECUTABLE="$(command -v google-chrome || command -v chromium || true)"
+          if [[ -z "$FAJI_BROWSER_EXECUTABLE" ]]; then
+            pnpm --filter @faji/customer-web exec playwright install --with-deps chromium
+            unset FAJI_BROWSER_EXECUTABLE
+          fi
+          node tooling/phase2-admin-browser.cjs

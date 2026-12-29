@@ -22,7 +22,7 @@ SQL
 export NODE_ENV=test FAJI_RIDE_STORAGE_ENABLED=false FAJI_BACKGROUND_JOBS_ENABLED=false FAJI_REGISTRATION_ENABLED=true FAJI_EMAIL_DELIVERY_ENABLED=true
 export BETTER_AUTH_URL=http://127.0.0.1:3001 BETTER_AUTH_SECRET=disposable-test-secret-over-thirty-two-characters FAJI_WEB_ORIGINS=http://127.0.0.1:3002
 export REDIS_URL=redis://127.0.0.1:1 AUTH_EMAIL_FROM='Fajify Fixture <auth@fixture.test>'
-for suite in managed staff security; do
+for suite in managed staff security directory staff_status business_suspension; do
  export FAJI_DISPOSABLE_DATABASE="fajify_m8_test_phase2_$suite"
  psql_admin -d postgres -v db="$FAJI_DISPOSABLE_DATABASE" <<'SQL'
 CREATE DATABASE :"db" OWNER phase2_migrator;
@@ -45,5 +45,8 @@ SQL
  managed) pnpm --filter @faji/api exec tsx --test test/admin-email-settings-acceptance.ts ;;
  staff) pnpm --filter @faji/api exec tsx --test test/admin-invitations-acceptance.ts ;;
  security) pnpm --filter @faji/api exec tsx --test test/auth-security-acceptance.ts ;;
+ directory) pnpm --filter @faji/api exec tsx --test test/admin-directory-acceptance.ts ;;
+ staff_status) pnpm --filter @faji/api exec tsx --test test/admin-staff-status-acceptance.ts ;;
+ business_suspension) pnpm --filter @faji/api exec tsx --test test/admin-business-suspension-acceptance.ts ;;
  esac
 done
