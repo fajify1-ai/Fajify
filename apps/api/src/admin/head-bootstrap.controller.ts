@@ -9,6 +9,7 @@ import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import type {VerifiedIdentity} from '../auth/identity.types';
 import {validated} from '../customer/customer-http';
+import {HeadSmtpFailureException} from './head-smtp-diagnostics';
 
 export const HEAD_BOOTSTRAP_SENDER='FAJI_HEAD_BOOTSTRAP_SENDER';
 const SES_TLS_PORTS=[465,587,2465,2587] as const;
@@ -100,9 +101,9 @@ export class HeadBootstrapController{
    await c.query("INSERT INTO identity_security_events(actor_subject,event_type) VALUES($1,'head_email_code_requested')",[who.subject]);
    return s.email;
   });
-  try{await this.sender(config,recipient,code);}catch{
+  try{await this.sender(config,recipient,code);}catch(error){
    await this.pool.query('DELETE FROM auth_verification WHERE id=$1 AND identifier=$2',[id,key(who.subject)]);
-   throw new ServiceUnavailableException('SMTP could not confirm acceptance. Check sender configuration before retrying.');
+   throw new HeadSmtpFailureException(error);
   }
   const marked=await this.pool.query("UPDATE auth_verification SET value=$1,updated_at=now() WHERE id=$2 AND identifier=$3 AND expires_at>now()",[JSON.stringify({...challenge,ready:true}),id,key(who.subject)]);
   if(marked.rowCount!==1)throw new ConflictException('Verification request changed. Request a new code.');

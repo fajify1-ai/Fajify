@@ -48,6 +48,16 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
   if(upstream.status===503&&path==='mapping/web-load')return Response.json({message:'The interactive map is unavailable. You can still use the location details on this page.'},{status:503,headers:responseHeaders});
   if(upstream.status===503&&path==='business/onboarding/location-search')return Response.json({message:'Address lookup is unavailable. You can still use GPS or enter coordinates.'},{status:503,headers:responseHeaders});
   if(upstream.status===503&&path==='admin/settings/firebase/test')return Response.json({message:'Firebase could not accept the test notification. Check the sender settings and try again.'},{status:503,headers:responseHeaders});
+  if(upstream.status===503&&audience==='admin'&&path==='admin/head-bootstrap/request'&&request.method==='POST'){
+   // Provider text and upstream error details are never reflected. Only known codes.
+   const codes=['SMTP_AUTH_REJECTED','SMTP_AUTH_REQUIRED','SMTP_ACCOUNT_NOT_SUBSCRIBED','SMTP_PERMISSION_DENIED','SMTP_IDENTITY_UNVERIFIED','SMTP_AUTH_FAILED','SMTP_TEMPORARY','SMTP_SENDER_REJECTED','SMTP_RECIPIENT_REJECTED','SMTP_MESSAGE_REJECTED','SMTP_TLS_FAILED','SMTP_CONNECTION_FAILED','SMTP_UNKNOWN'];
+   try{
+    const raw=await upstream.text();if(raw.length>4096)throw Error('Unexpected error response');
+    const code=JSON.parse(raw)?.error?.code;
+    if(typeof code==='string'&&codes.includes(code))return Response.json({diagnostic:code},{status:503,headers:responseHeaders});
+   }catch{/* Preserve the generic fallback. */}
+   throw Error('Service unavailable');
+  }
   if(upstream.status>=500)throw Error('Service unavailable');
   if(upstream.status===204){
    if(path==='admin/settings/firebase'||path==='admin/settings/firebase/test')throw Error('Missing Firebase response');
@@ -128,7 +138,7 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
    }
    return Response.json({message},{status:upstream.status,headers:responseHeaders});
   }
-  // The bootstrap never forwards provider diagnostics or submitted credentials.
+  // The bootstrap never forwards raw provider diagnostics or submitted credentials.
   if(headSetup){
    const value=JSON.parse(raw);
    if(path==='admin/head-bootstrap'){

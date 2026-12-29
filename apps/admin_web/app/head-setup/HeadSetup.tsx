@@ -6,8 +6,31 @@ import {Input} from '../../components/ui/input';
 
 type Status={email:string;emailVerified:boolean;mfaEnrolled:boolean};
 const path='/api/platform/admin/head-bootstrap';
+const smtpMessages:Readonly<Record<string,string>>={
+ SMTP_AUTH_REJECTED:'SES rejected SMTP authentication. Check the region-specific SMTP username and password (not AWS console credentials).',
+ SMTP_AUTH_REQUIRED:'SES reports that SMTP authentication was required but not completed. Contact the operator.',
+ SMTP_ACCOUNT_NOT_SUBSCRIBED:'SES reports that the AWS account associated with these SMTP credentials is not subscribed to SES. Check the account and region.',
+ SMTP_PERMISSION_DENIED:'SES denied the SMTP user permission to send mail. Check its ses:SendRawEmail permission and sending identity policy.',
+ SMTP_IDENTITY_UNVERIFIED:'SES reports an unverified sending identity or recipient restriction. Check the verified domain and production access in this region.',
+ SMTP_AUTH_FAILED:'SMTP authentication could not complete. Check the SES SMTP credentials and authentication method.',
+ SMTP_TEMPORARY:'SES returned a temporary SMTP failure. Wait before retrying; no verification code was confirmed.',
+ SMTP_SENDER_REJECTED:'SES rejected the sender address. Check the verified domain and sending permissions in this region.',
+ SMTP_RECIPIENT_REJECTED:'SES rejected the mailbox recipient. Check SES sending permissions and account restrictions.',
+ SMTP_MESSAGE_REJECTED:'SES rejected the message. Check the sending identity, SES account status and SMTP user sending permissions.',
+ SMTP_TLS_FAILED:'SMTP TLS verification or negotiation failed. Check the selected region and TLS port.',
+ SMTP_CONNECTION_FAILED:'The SMTP connection could not complete. Check the region, port and network connectivity.',
+ SMTP_UNKNOWN:'SMTP delivery could not be confirmed. No verification code was confirmed; contact the operator.',
+};
 async function request<T>(suffix='',data?:unknown){
  const response=await fetch(path+suffix,{method:data===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json'},...(data===undefined?{}:{body:JSON.stringify(data)})});
+ if(response.status===503&&suffix==='/request'){
+  let diagnostic:string|undefined;
+  try{
+   const body=await response.json();
+   if(typeof body?.diagnostic==='string'&&Object.hasOwn(smtpMessages,body.diagnostic))diagnostic=body.diagnostic;
+  }catch{/* Never render arbitrary provider messages. */}
+  if(diagnostic)throw Error(smtpMessages[diagnostic]);
+ }
  if(!response.ok)throw Error(response.status===401?'Sign in to continue.':response.status===403?'Head setup is unavailable for this account or requires fresh MFA.':response.status===429?'Please wait before trying again.':'The request could not be confirmed. Check your details and retry.');
  return await response.json() as T;
 }

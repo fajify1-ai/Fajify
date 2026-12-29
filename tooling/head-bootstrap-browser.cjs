@@ -4,7 +4,7 @@ const root=require('node:path').resolve(__dirname,'../apps/admin_web'),certDir=p
 if(!certDir||process.env.GITHUB_ACTIONS!=='true')throw Error('Hosted disposable browser only');
 const origin='https://127.0.0.1:3343',api='http://127.0.0.1:3341';
 const status={email:'head@fixture.test',emailVerified:false,mfaEnrolled:false};
-let proof=false,requested=false;
+let proof=false,requested=false,failedOnce=false;
 function json(res,status,body,headers={}){res.writeHead(status,{'content-type':'application/json',...headers});res.end(JSON.stringify(body));}
 const backend=createServer(async(req,res)=>{
  const path=new URL(req.url,api).pathname;let raw='';for await(const chunk of req)raw+=chunk;
@@ -22,6 +22,7 @@ const backend=createServer(async(req,res)=>{
  if(path==='/api/auth/faji/step-up'){assert.equal(body.code,'123456');proof=true;return json(res,201,{verified:true});}
  if(path==='/api/v1/admin/head-bootstrap/request'){
   assert.ok(proof);proof=false;assert.equal(body.username,'SYNTHETICUSERNAME123');assert.equal(body.password,'SyntheticPassword123+/=');assert.equal(body.sender,'auth@fixture.test');assert.equal(body.region,'eu-north-1');assert.equal(body.port,2465);assert.equal('recipient' in body,false);
+  if(!failedOnce){failedOnce=true;return json(res,503,{error:{code:'SMTP_AUTH_REJECTED',message:'must-not-render',password:'must-not-render'}});}
   requested=true;return json(res,200,{accepted:true,password:'must-not-render'});
  }
  if(path==='/api/v1/admin/head-bootstrap/verify'){
@@ -61,12 +62,20 @@ const listen=(s,p)=>new Promise(resolve=>s.listen(p,'127.0.0.1',resolve));
   assert.deepEqual(await port.locator('option').evaluateAll(options=>options.map(o=>o.value)),['2465','2587','587','465']);
   assert.equal(await port.inputValue(),'2465');
   await port.selectOption('2587');await port.selectOption('2465');
-  await send.getByLabel('Verified sender address',{exact:true}).fill('auth@fixture.test');
-  await send.getByLabel('SES SMTP username',{exact:true}).fill('SYNTHETICUSERNAME123');
-  await send.getByLabel('SES SMTP password',{exact:true}).fill('SyntheticPassword123+/=');
-  await send.getByLabel('Account password',{exact:true}).fill('synthetic-head-password');
-  await send.getByLabel('Fresh authenticator code',{exact:true}).fill('123456');
-  await send.getByRole('button',{name:'Send verification code to my mailbox'}).click();
+  async function attempt(){
+    await send.getByLabel('SES region',{exact:true}).fill('eu-north-1');
+    await send.getByLabel('Verified sender address',{exact:true}).fill('auth@fixture.test');
+    await send.getByLabel('SES SMTP username',{exact:true}).fill('SYNTHETICUSERNAME123');
+    await send.getByLabel('SES SMTP password',{exact:true}).fill('SyntheticPassword123+/=');
+    await send.getByLabel('Account password',{exact:true}).fill('synthetic-head-password');
+    await send.getByLabel('Fresh authenticator code',{exact:true}).fill('123456');
+    await send.getByRole('button',{name:'Send verification code to my mailbox'}).click();
+  }
+  await attempt();
+  await page.getByRole('alert').filter({hasText:'SES rejected SMTP authentication.'}).waitFor();
+  assert.equal(await send.getByLabel('SES SMTP password',{exact:true}).inputValue(),'');
+  assert.equal(await page.getByText('must-not-render').count(),0);
+  await attempt();
   await page.getByText('SES accepted the verification message. Check your Head Administrator Gmail inbox.').waitFor();
   assert.equal(await send.getByLabel('SES SMTP password',{exact:true}).inputValue(),'');
   const verify=page.locator('form').filter({has:page.getByRole('heading',{name:'3. Confirm the email code'})});

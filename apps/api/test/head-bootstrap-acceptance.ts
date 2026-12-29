@@ -21,7 +21,9 @@ const path='/api/v1/admin/head-bootstrap',origin='http://127.0.0.1:3002',head='p
 const smtp={region:'eu-north-1',port:2465,sender:'auth@fixture.test',username:'SYNTHETICUSERNAME123',password:'SyntheticPassword123+/='};
 let app:NestExpressApplication,mail:URL,deliveries=0;
 async function loopback(config:BootstrapSmtp,recipient:string,code:string){
- assert.equal(recipient,email);assert.equal(config.sender,smtp.sender);assert.equal(config.password,smtp.password);
+ assert.equal(config.sender,smtp.sender);assert.equal(config.password,smtp.password);
+ if(config.username==='SYNTHETICREJECTEDUSER')throw Object.assign(Error('Synthetic secret MUST_NOT_LEAK'),{code:'EAUTH',command:'AUTH PLAIN',responseCode:535,response:'535 MUST_NOT_LEAK '+config.password});
+ assert.equal(recipient,email);
  const url=new URL(process.env.SMTP_URL??'');assert.equal(url.protocol,'smtp:');assert.equal(url.hostname,'127.0.0.1');
  const transport=nodemailer.createTransport(url.href,{disableFileAccess:true,disableUrlAccess:true});
  try{const result=await transport.sendMail({from:config.sender,to:recipient,subject:'Head verification fixture',text:'Verification code: '+code});assert.equal(result.accepted.length,1);deliveries++;}
@@ -94,4 +96,27 @@ test('pending Head can prove password, MFA and actual mailbox receipt without pr
  assert.equal((await http.get('/api/v1/auth/admin-session').set('Authorization',auth)).status,403);
  assert.equal((await post('/request',smtp)).status,409);
  process.env.FAJI_HEAD_BOOTSTRAP_ENABLED='false';assert.equal((await get()).status,503);
+});
+
+test('actual guarded controller returns only the safe SMTP category and removes rejected code without granting privileges',async()=>{
+ const id='different-admin-fixture',address='other-admin@fixture.test';
+ Object.assign(process.env,{FAJI_HEAD_BOOTSTRAP_ENABLED:'true',FAJI_HEAD_BOOTSTRAP_SUBJECT:id,FAJI_PLATFORM_ADMIN_OWNER_EMAIL:address});
+ const http=request(app.getHttpServer());
+ const login=await http.post('/api/auth/sign-in/email').set('x-faji-auth-audience','admin').send({email:address,password});assert.equal(login.status,200);
+ let auth='Bearer '+login.body.token;
+ const factor=await http.post('/api/auth/two-factor/enable').set('Authorization',auth).send({password});assert.equal(factor.status,200);
+ const verified=await http.post('/api/auth/two-factor/verify-totp').set('Authorization',auth).send({code:totp(factor.body.totpURI)});assert.equal(verified.status,200);auth='Bearer '+(verified.headers['set-auth-token']??verified.body.token);
+ await owner.query('DELETE FROM auth_rate_limit');
+ assert.equal((await http.post('/api/auth/faji/step-up').set('Authorization',auth).send({password,backupCode:factor.body.backupCodes[0]})).status,201);
+ const rejected=await http.post(path+'/request').set('Authorization',auth).set('Origin',origin).send({...smtp,username:'SYNTHETICREJECTEDUSER'});
+ assert.equal(rejected.status,503);assert.equal(rejected.body.error.code,'SMTP_AUTH_REJECTED');assert.equal(rejected.body.error.message,'Service unavailable');
+ assert.ok(!JSON.stringify(rejected.body).includes('MUST_NOT_LEAK')&&!JSON.stringify(rejected.body).includes(smtp.password));
+ assert.equal((await owner.query('SELECT 1 FROM auth_verification WHERE identifier=$1',['fajify-head-email-bootstrap:'+id])).rowCount,0);
+ const status=await http.get(path).set('Authorization',auth);
+ assert.deepEqual(status.body,{email:address,emailVerified:false,mfaEnrolled:true});
+ assert.equal((await owner.query('SELECT 1 FROM application_roles WHERE identity_subject=$1',[id])).rowCount,0);
+ assert.equal((await owner.query('SELECT 1 FROM platform_admin_owner')).rowCount,0);
+ assert.equal(deliveries,1);
+ // Existing rate limits continue to apply to failed SMTP attempts.
+ assert.equal((await http.post(path+'/request').set('Authorization',auth).set('Origin',origin).send({...smtp,username:'SYNTHETICREJECTEDUSER'})).status,429);
 });

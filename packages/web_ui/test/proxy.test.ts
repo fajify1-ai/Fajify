@@ -415,3 +415,19 @@ test('Head setup remains Admin-only and credential-bearing responses are indepen
   assert.equal(response.status,200);assert.deepEqual(await response.json(),method==='GET'?status:path.endsWith('/request')?{accepted:true}:{verified:true});
  }
 });
+
+test('Head setup passes only fixed SMTP failure codes to the protected Admin request',async()=>{
+ setup();
+ const r=req('admin/head-bootstrap/request','POST','https://customer.test','{}');
+ globalThis.fetch=async()=>Response.json({error:{code:'SMTP_AUTH_REJECTED',message:'MUST_NOT_LEAK',password:'MUST_NOT_LEAK'},response:'MUST_NOT_LEAK'},{status:503});
+ const rejected=await platformProxy(r,'admin');
+ assert.equal(rejected.status,503);assert.deepEqual(await rejected.json(),{diagnostic:'SMTP_AUTH_REJECTED'});
+ for(const bad of ['MUST_NOT_LEAK','SERVICE_UNAVAILABLE','__proto__']){
+  globalThis.fetch=async()=>Response.json({error:{code:bad,message:'MUST_NOT_LEAK',password:'MUST_NOT_LEAK'}},{status:503});
+  const response=await platformProxy(req('admin/head-bootstrap/request','POST','https://customer.test','{}'),'admin');
+  assert.equal(response.status,503);assert.deepEqual(await response.json(),{message:'The service is currently unavailable. No action has been confirmed.'});
+ }
+ globalThis.fetch=async()=>Response.json({error:{code:'SMTP_AUTH_REJECTED',message:'MUST_NOT_LEAK'}},{status:503});
+ const other=await platformProxy(req('admin/head-bootstrap/verify','POST','https://customer.test','{}'),'admin');
+ assert.equal(other.status,503);assert.deepEqual(await other.json(),{message:'The service is currently unavailable. No action has been confirmed.'});
+});
