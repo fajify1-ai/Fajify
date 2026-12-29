@@ -1,6 +1,7 @@
 'use client';
 
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {authPost} from '@faji/web-auth/client';
 import {Activity,AlertTriangle,Check,ChevronLeft,ChevronRight,RefreshCw,Search,ShieldAlert} from 'lucide-react';
 import {toast} from 'sonner';
 import {Badge} from '../ui/badge';
@@ -359,12 +360,12 @@ type DirectoryEntry=components['schemas']['CustomerDirectoryEntry']|components['
 type DirectoryPage=components['schemas']['CustomerDirectoryPage']|components['schemas']['BusinessDirectoryPage'];
 
 const customerDirectoryStatuses={active:'Active',suspended:'Suspended'};
-const businessDirectoryStatuses={approved:'Approved',pending:'Pending review',rejected:'Rejected',inactive:'Inactive',deleted:'Deleted'};
-const directoryStatusLabels={...customerDirectoryStatuses,...businessDirectoryStatuses};
+const businessDirectoryStatuses={approved:'Approved',pending:'Pending review',rejected:'Rejected',inactive:'Inactive',deleted:'Deleted',suspended:'Sales paused'};
+
 const directoryNumber=new Intl.NumberFormat('en-NG');
 const directoryDate=new Intl.DateTimeFormat('en-NG',{dateStyle:'medium',timeZone:'Africa/Lagos'});
 
-function DirectoryWorkspace({view,canReadReports}:{view:DirectoryView;canReadReports:boolean}){
+function DirectoryWorkspace({view,canReadReports,canSuspendBusiness}:{view:DirectoryView;canReadReports:boolean;canSuspendBusiness:boolean}){
  const isCustomer=view==='customers';
  const statuses=isCustomer?customerDirectoryStatuses:businessDirectoryStatuses;
  const [mode,setMode]=useState<'directory'|'report'>('directory');
@@ -373,6 +374,7 @@ function DirectoryWorkspace({view,canReadReports}:{view:DirectoryView;canReadRep
  const [status,setStatus]=useState('');
  const [cursors,setCursors]=useState<string[]>([]);
  const [selected,setSelected]=useState<DirectoryEntry|null>(null);
+ const [revision,setRevision]=useState(0);
  const parameters=new URLSearchParams();
  if(submitted)parameters.set('q',submitted);
  if(status)parameters.set('status',status);
@@ -410,7 +412,7 @@ function DirectoryWorkspace({view,canReadReports}:{view:DirectoryView;canReadRep
      </form>
     </CardContent>
    </Card>
-   <DirectoryResults key={path} path={path} view={view} statuses={statuses} pageNumber={cursors.length+1}
+   <DirectoryResults key={path+':'+revision} path={path} view={view} statuses={statuses} pageNumber={cursors.length+1}
     select={setSelected} previous={()=>setCursors(current=>current.slice(0,-1))}
     next={value=>setCursors(current=>[...current,value])}/>
   </>}
@@ -420,10 +422,61 @@ function DirectoryWorkspace({view,canReadReports}:{view:DirectoryView;canReadRep
      <DialogTitle>{selected.name}</DialogTitle>
      <DialogDescription>{'email'in selected?selected.email:selected.id}</DialogDescription>
     </DialogHeader>
+    {!isCustomer&&canSuspendBusiness&&['approved','suspended'].includes(selected.status)&&
+     <BusinessSuspension key={selected.id} id={selected.id} onChanged={()=>{setSelected(null);setCursors([]);setRevision(value=>value+1);}}/>}
+    {!isCustomer&&selected.status==='suspended'&&<p className="text-sm text-muted-foreground">New sales are paused; existing paid and confirmed commitments remain available at eligible branches.</p>}
     <DirectoryActivity key={selected.id} entry={selected} view={view}/>
    </DialogContent>}
   </Dialog>
  </div>;
+}
+
+function BusinessSuspension({id,onChanged}:{id:string;onChanged:()=>void}){
+ const path='admin/directory/businesses/'+encodeURIComponent(id)+'/suspension';
+ const state=useResource<components['schemas']['BusinessSuspensionPreview']>(path);
+ const command=useAdminCommand();
+ const [reason,setReason]=useState('');
+ const [ack,setAck]=useState(false);
+ const [busy,setBusy]=useState(false);
+ const [useRecovery,setUseRecovery]=useState(false);
+ const [error,setError]=useState('');
+ const preview=state.data;
+ async function decide(event:FormEvent<HTMLFormElement>){
+  event.preventDefault();
+  const form=event.currentTarget,values=new FormData(form);
+  if(!preview||state.loading||state.error||busy||!ack||reason.trim().length<8)return;
+  setBusy(true);setError('');
+  try{
+   const password=String(values.get('password')??''),code=String(values.get('code')??'').trim();
+   await authPost('faji/step-up',{password,...(useRecovery?{backupCode:code}:{code})});
+   await command<components['schemas']['BusinessSuspensionResult']>(path,{suspended:!preview.suspended,preview:preview.preview,reason:reason.trim()});
+   toast.success(preview.suspended?'Business sales restored':'Business sales paused');
+   onChanged();
+  }catch(e){
+   setError(e instanceof Error?e.message:'Could not update business sales.');
+   setAck(false);state.refresh();
+  }finally{for(const input of form.querySelectorAll<HTMLInputElement>('input[name=password],input[name=code]'))input.value='';setBusy(false);}
+ }
+ return <section className="grid gap-3 rounded-xl border bg-card p-4">
+  <h3 className="font-semibold">Business-wide sales pause</h3>
+  <p className="text-sm text-muted-foreground">Pause new orders, bookings and unpaid checkout without disabling branches, changing approval, or blocking existing eligible tickets and reservations. Restoration preserves individual branch restrictions.</p>
+  {state.error?<p role="alert" className="text-sm text-destructive">{state.error}</p>:state.loading?<p className="text-sm">Reviewing current impact…</p>:null}
+  {preview&&<form className="grid gap-3" onSubmit={decide}><p className="text-sm font-medium">{preview.suspended?'Sales are paused':'Sales are not paused'}</p>
+   <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+    {([['Branches',preview.branches],['Active branches',preview.activeBranches],['Open orders',preview.openOrders],['Open reservations',preview.openReservations],['Unpaid holds',preview.unpaidHolds],['Issued unused tickets',preview.issuedTickets]] as const).map(([label,count])=><div key={label} className="rounded border p-2"><dt className="text-muted-foreground">{label}</dt><dd className="font-semibold">{directoryNumber.format(count)}</dd></div>)}
+   </dl>
+   <label className="grid gap-1 text-sm font-medium">Audit reason
+    <textarea value={reason} onChange={event=>{setReason(event.target.value);setAck(false);}} maxLength={500} className="min-h-20 rounded border bg-background p-2" placeholder="Explain the decision (at least eight characters)" disabled={busy}/>
+   </label>
+   <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={ack} onChange={event=>setAck(event.target.checked)} disabled={busy||state.loading||!!state.error}/>I reviewed the impact and understand {preview.suspended?'only otherwise eligible offerings can accept new sales':'existing eligible commitments remain accessible and unpaid checkout is blocked'}.</label>
+   <label className="grid gap-1 text-sm font-medium">Confirm your password<Input name="password" required type="password" autoComplete="current-password" disabled={busy}/></label>
+   <label className="grid gap-1 text-sm font-medium">{useRecovery?'Recovery code':'Authenticator code'}<Input name="code" required type="password" autoComplete="one-time-code" maxLength={useRecovery?128:6} minLength={6} disabled={busy}/></label>
+   <label className="flex gap-2 text-sm"><input type="checkbox" checked={useRecovery} onChange={event=>setUseRecovery(event.target.checked)} disabled={busy}/>Use recovery code instead</label>
+   <Button type="submit" variant={preview.suspended?'default':'destructive'} disabled={busy||state.loading||!!state.error||!ack||reason.trim().length<8}>{busy?'Saving…':preview.suspended?'Restore business sales':'Pause business sales'}</Button>
+  </form>}
+  {error&&<p role="alert" className="text-sm text-destructive">{error} Review the refreshed impact before retrying.</p>}
+  <Button type="button" variant="outline" size="sm" disabled={busy||state.loading} onClick={()=>{setAck(false);state.refresh();}}>Refresh impact</Button>
+ </section>;
 }
 
 function DirectoryResults({path,view,statuses,pageNumber,select,previous,next}:{
@@ -451,7 +504,7 @@ function DirectoryResults({path,view,statuses,pageNumber,select,previous,next}:{
       <div className="flex flex-wrap items-center gap-2">
        <h3 className="break-words text-sm font-semibold">{entry.name}</h3>
        <Badge variant={entry.status==='active'||entry.status==='approved'?'success':entry.status==='pending'||entry.status==='suspended'?'warning':'outline'}>
-        {directoryStatusLabels[entry.status]}
+        {statuses[entry.status]}
        </Badge>
        {'emailVerified'in entry&&!entry.emailVerified&&<Badge variant="outline">Email unverified</Badge>}
       </div>
@@ -570,7 +623,7 @@ function PendingKyc(){
  </PageFrame>;
 }
 
-export default function AdminBackendViews({view,canReadReports}:{view:AdminViewWithApi;canReadReports:boolean}){
+export default function AdminBackendViews({view,canReadReports,canSuspendBusiness}:{view:AdminViewWithApi;canReadReports:boolean;canSuspendBusiness:boolean}){
  if(view==='waitlist')return <WaitlistWorkspace/>;
  if(view==='business-waitlist')return <WaitlistWorkspace business/>;
  if(view==='reviews'||view==='restrictions')return <GovernanceWorkspace view={view}/>;
@@ -578,7 +631,7 @@ export default function AdminBackendViews({view,canReadReports}:{view:AdminViewW
  if(view==='support')return <SupportWorkspace/>;
  if(view==='incidents')return <IncidentsWorkspace/>;
  if(view==='monitoring')return <MonitoringWorkspace/>;
- if(view==='customers'||view==='businesses')return <DirectoryWorkspace key={view} view={view} canReadReports={canReadReports}/>;
+ if(view==='customers'||view==='businesses')return <DirectoryWorkspace key={view} view={view} canReadReports={canReadReports} canSuspendBusiness={canSuspendBusiness}/>;
  if(view==='rides'||view==='reports'||view==='audit'||view==='integrations')return <InsightsWorkspace view={view}/>;
  return <Card><CardContent className="p-6"><AlertTriangle className="size-5 text-muted-foreground"/><p className="mt-2 text-sm text-muted-foreground">No admin API is connected to this section yet.</p></CardContent></Card>;
 }

@@ -82,6 +82,12 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
      if(safe.includes(detail))message=detail;
     }catch{/* Never reflect uploaded data. */}
    }
+   if(upstream.status===409){
+    try{
+     const detail=JSON.parse(raw)?.error?.message;
+     if(detail==='Business sales are paused'||detail==='Business sales are paused or unavailable')message=detail;
+    }catch{/* Keep the safe fallback. */}
+   }
    if(upstream.status===409&&path==='admin/access/staff-invitations'){
     try{
      if(JSON.parse(raw)?.error?.message==='That email already belongs to a Fajify account. Use a dedicated staff email.')

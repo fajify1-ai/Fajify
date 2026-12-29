@@ -4221,6 +4221,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/directory/businesses/{id}/suspension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminDirectoryController_suspensionPreview_v1"];
+        put?: never;
+        post: operations["AdminDirectoryController_suspension_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6064,7 +6080,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            status: "pending" | "approved" | "rejected" | "inactive" | "deleted";
+            status: "pending" | "approved" | "rejected" | "inactive" | "deleted" | "suspended";
         };
         BusinessDirectoryTotals: {
             total: number;
@@ -6073,6 +6089,7 @@ export interface components {
             rejected: number;
             inactive: number;
             deleted: number;
+            suspended: number;
         };
         BusinessDirectoryPage: {
             matchingTotal: number;
@@ -6101,6 +6118,26 @@ export interface components {
             /** Format: date-time */
             oldestAt: string | null;
             urgentCount: number;
+        };
+        BusinessSuspensionPreview: {
+            suspended: boolean;
+            branches: number;
+            activeBranches: number;
+            openOrders: number;
+            openReservations: number;
+            unpaidHolds: number;
+            issuedTickets: number;
+            preview: string;
+        };
+        BusinessSuspensionInput: {
+            suspended: boolean;
+            reason: string;
+            preview: string;
+            requestKey: string;
+        };
+        BusinessSuspensionResult: {
+            changed: boolean;
+            suspended: boolean;
         };
     };
     responses: never;
@@ -13519,7 +13556,7 @@ export interface operations {
         parameters: {
             query?: {
                 cursor?: string;
-                status?: "pending" | "approved" | "rejected" | "inactive" | "deleted";
+                status?: "pending" | "approved" | "rejected" | "inactive" | "deleted" | "suspended";
                 q?: string;
                 limit?: number;
             };
@@ -13578,6 +13615,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminAttentionQueueView"][];
+                };
+            };
+        };
+    };
+    AdminDirectoryController_suspensionPreview_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessSuspensionPreview"];
+                };
+            };
+        };
+    };
+    AdminDirectoryController_suspension_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BusinessSuspensionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessSuspensionResult"];
                 };
             };
         };

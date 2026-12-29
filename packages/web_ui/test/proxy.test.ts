@@ -421,3 +421,25 @@ test('staff suspension and restoration route is private Admin-only',()=>{
  assert.equal(allowedRoute(path,'GET','admin'),false);
  for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,'POST',audience),false);
 });
+
+test('business-wide sales pause preview and command are Admin-only',()=>{
+ const path='admin/directory/businesses/fixture/suspension';
+ for(const method of ['GET','POST']){
+  assert.equal(allowedRoute(path,method,'admin'),true);
+  for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,method,audience),false);
+ }
+ assert.equal(allowedRoute(path,'DELETE','admin'),false);
+});
+
+test('sales-pause conflict exposes only the known safe message',async()=>{
+ setup();
+ const path='businesses/fixture/branches/fixture/orders';
+ globalThis.fetch=async()=>Response.json({error:{message:'Business sales are paused'}},{status:409});
+ const response=await platformProxy(req(path,'POST','https://customer.test','{}'),'business');
+ assert.equal(response.status,409);
+ assert.deepEqual(await response.json(),{message:'Business sales are paused'});
+ globalThis.fetch=async()=>Response.json({error:{message:'Business sales are paused: private details'}},{status:409});
+ const rejected=await platformProxy(req(path,'POST','https://customer.test','{}'),'business');
+ assert.equal(rejected.status,409);
+ assert.ok(!(await rejected.text()).includes('private details'));
+});

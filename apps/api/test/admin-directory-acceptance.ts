@@ -120,7 +120,7 @@ test('directories enforce their read scopes and provide accurate totals, stable 
 
  const businessFirst=await get(businesses+'?limit=2',businessAdmin);
  assert.equal(businessFirst.status,200,JSON.stringify(businessFirst.body));
- assert.deepEqual(businessFirst.body.totals,{total:5,approved:1,pending:1,rejected:1,inactive:1,deleted:1});
+ assert.deepEqual(businessFirst.body.totals,{total:5,approved:1,pending:1,rejected:1,inactive:1,deleted:1,suspended:0});
  const businessNext=await get(businesses+'?limit=3&cursor='+businessFirst.body.nextCursor,businessAdmin);
  assert.equal(businessNext.body.nextCursor,null);
  assert.equal(new Set([...businessFirst.body.items,...businessNext.body.items].map((row:{id:string})=>row.id)).size,5);

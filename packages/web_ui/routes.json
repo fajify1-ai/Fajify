@@ -1153,5 +1153,15 @@
     "path": "admin/operations/attention",
     "method": "GET",
     "audience": "admin"
+  },
+  {
+    "path": "admin/directory/businesses/{id}/suspension",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/directory/businesses/{id}/suspension",
+    "method": "POST",
+    "audience": "admin"
   }
 ]

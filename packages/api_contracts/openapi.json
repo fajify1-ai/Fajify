@@ -12898,7 +12898,8 @@
                 "approved",
                 "rejected",
                 "inactive",
-                "deleted"
+                "deleted",
+                "suspended"
               ],
               "type": "string"
             }
@@ -13030,6 +13031,86 @@
         ],
         "tags": [
           "admin-operations"
+        ]
+      }
+    },
+    "/api/v1/admin/directory/businesses/{id}/suspension": {
+      "get": {
+        "operationId": "AdminDirectoryController_suspensionPreview_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessSuspensionPreview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-directory"
+        ]
+      },
+      "post": {
+        "operationId": "AdminDirectoryController_suspension_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessSuspensionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessSuspensionResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-directory"
         ]
       }
     }
@@ -20174,7 +20255,8 @@
               "approved",
               "rejected",
               "inactive",
-              "deleted"
+              "deleted",
+              "suspended"
             ]
           }
         },
@@ -20205,6 +20287,9 @@
           },
           "deleted": {
             "type": "number"
+          },
+          "suspended": {
+            "type": "number"
           }
         },
         "required": [
@@ -20213,7 +20298,8 @@
           "approved",
           "rejected",
           "inactive",
-          "deleted"
+          "deleted",
+          "suspended"
         ]
       },
       "BusinessDirectoryPage": {
@@ -20325,6 +20411,88 @@
           "count",
           "oldestAt",
           "urgentCount"
+        ]
+      },
+      "BusinessSuspensionPreview": {
+        "type": "object",
+        "properties": {
+          "suspended": {
+            "type": "boolean"
+          },
+          "branches": {
+            "type": "number"
+          },
+          "activeBranches": {
+            "type": "number"
+          },
+          "openOrders": {
+            "type": "number"
+          },
+          "openReservations": {
+            "type": "number"
+          },
+          "unpaidHolds": {
+            "type": "number"
+          },
+          "issuedTickets": {
+            "type": "number"
+          },
+          "preview": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "suspended",
+          "branches",
+          "activeBranches",
+          "openOrders",
+          "openReservations",
+          "unpaidHolds",
+          "issuedTickets",
+          "preview"
+        ]
+      },
+      "BusinessSuspensionInput": {
+        "type": "object",
+        "properties": {
+          "suspended": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "preview": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$"
+          }
+        },
+        "required": [
+          "suspended",
+          "reason",
+          "preview",
+          "requestKey"
+        ]
+      },
+      "BusinessSuspensionResult": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "suspended": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "changed",
+          "suspended"
         ]
       }
     }

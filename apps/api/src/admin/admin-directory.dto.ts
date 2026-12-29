@@ -1,9 +1,9 @@
 import {Type} from 'class-transformer';
 import {ApiProperty,ApiPropertyOptional} from '@nestjs/swagger';
-import {IsIn,IsInt,IsOptional,IsString,IsUUID,Length,Max,Min} from 'class-validator';
+import {IsBoolean,IsIn,IsInt,IsOptional,IsString,IsUUID,Length,Matches,Max,Min} from 'class-validator';
 
 const customerStatuses=['active','suspended'] as const;
-const businessStatuses=['pending','approved','rejected','inactive','deleted'] as const;
+const businessStatuses=['pending','approved','rejected','inactive','deleted','suspended'] as const;
 export type CustomerDirectoryStatus=typeof customerStatuses[number];
 export type BusinessDirectoryStatus=typeof businessStatuses[number];
 
@@ -60,6 +60,7 @@ class BusinessDirectoryTotals extends DirectoryTotals {
  @ApiProperty({type:Number}) rejected!:number;
  @ApiProperty({type:Number}) inactive!:number;
  @ApiProperty({type:Number}) deleted!:number;
+ @ApiProperty({type:Number}) suspended!:number;
 }
 
 class DirectoryPage {
@@ -88,4 +89,26 @@ class BusinessActivityEntry {
 export class BusinessActivityPage {
  @ApiProperty({type:[BusinessActivityEntry]}) items!:BusinessActivityEntry[];
  @ApiProperty({type:Number,nullable:true}) nextOffset!:number|null;
+}
+
+export class BusinessSuspensionPreview {
+ @ApiProperty({type:Boolean}) suspended!:boolean;
+ @ApiProperty({type:Number}) branches!:number;
+ @ApiProperty({type:Number}) activeBranches!:number;
+ @ApiProperty({type:Number}) openOrders!:number;
+ @ApiProperty({type:Number}) openReservations!:number;
+ @ApiProperty({type:Number}) unpaidHolds!:number;
+ @ApiProperty({type:Number}) issuedTickets!:number;
+ @ApiProperty({type:String,pattern:'^[a-f0-9]{64}$'}) preview!:string;
+}
+
+export class BusinessSuspensionInput {
+ @ApiProperty({type:Boolean}) @IsBoolean() suspended!:boolean;
+ @ApiProperty({type:String,minLength:8,maxLength:500}) @IsString() @Length(8,500) reason!:string;
+ @ApiProperty({type:String,pattern:'^[a-f0-9]{64}$'}) @Matches(/^[a-f0-9]{64}$/) preview!:string;
+ @ApiProperty({type:String,pattern:'^[A-Za-z0-9_-]{8,100}$'}) @Matches(/^[A-Za-z0-9_-]{8,100}$/) requestKey!:string;
+}
+export class BusinessSuspensionResult {
+ @ApiProperty({type:Boolean}) changed!:boolean;
+ @ApiProperty({type:Boolean}) suspended!:boolean;
 }

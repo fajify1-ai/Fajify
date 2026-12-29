@@ -40,7 +40,7 @@ export class CustomerAccountService {
   return this.customer.withAccountTransaction(identity,async c=>{
    await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['wishlist:'+identity.subject]);
    const exists=await c.query(`SELECT 1 FROM business_catalogue i JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
-    JOIN active_businesses m ON m.id=i.business_id WHERE NOT (i.kind=ANY(b.paused_services)) AND i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved' FOR SHARE OF i,b,m`,[id]);
+    JOIN active_businesses m ON m.id=i.business_id WHERE i.id IN (SELECT id FROM customer_catalogue) AND i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved' FOR SHARE OF i,b,m`,[id]);
    if(!exists.rowCount)throw new NotFoundException('Offering unavailable');
    if((await c.query('SELECT 1 FROM customer_wishlist WHERE customer_subject=$1 AND catalogue_id=$2',[identity.subject,id])).rowCount)return {changed:false};
    const count=await c.query('SELECT count(*)::int AS count FROM customer_wishlist WHERE customer_subject=$1',[identity.subject]);

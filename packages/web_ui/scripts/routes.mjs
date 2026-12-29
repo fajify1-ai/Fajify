@@ -66,6 +66,8 @@ const adminRoutes=new Set([
  'GET /api/v1/admin/directory/customers',
  'GET /api/v1/admin/directory/businesses',
  'GET /api/v1/admin/directory/businesses/{id}/activity',
+ 'GET /api/v1/admin/directory/businesses/{id}/suspension',
+ 'POST /api/v1/admin/directory/businesses/{id}/suspension',
 ]);
 for(const [path,operations] of Object.entries(paths)){
  // Native clients register devices directly; the browser bridge deliberately does not proxy this route.

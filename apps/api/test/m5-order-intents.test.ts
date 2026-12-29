@@ -8,12 +8,13 @@ import type {VerifiedIdentity} from '../src/auth/identity.types';
 import {OrderIntentsService} from '../src/payments/order-intents.service';
 const id='ae5d7bce-c422-4eae-bf45-e68e46c06c11',other='ae5d7bce-c422-4eae-bf45-e68e46c06c12';
 const identity={subject:'customer'} as VerifiedIdentity;
-function fixture(options:{missing?:boolean;eligible?:boolean;amount?:string;currency?:string;status?:string;linked?:boolean;priorOrder?:string|null;priorEnvironment?:string}={}){
+function fixture(options:{missing?:boolean;eligible?:boolean;paused?:boolean;amount?:string;currency?:string;status?:string;linked?:boolean;priorOrder?:string|null;priorEnvironment?:string}={}){
  const queries:Array<{sql:string;args?:unknown[]}>=[];
  const client={query:async(sql:string,args?:unknown[])=>{
   queries.push({sql,args});
   if(sql.includes('LEFT JOIN payment_order_links'))return {rows:options.priorOrder!==undefined?[{id:other,order_id:options.priorOrder,amount_minor:'12500',currency:'NGN',environment:options.priorEnvironment??'test',status:'pending',request_key:'retry_key'}]:[],rowCount:options.priorOrder!==undefined?1:0};
   if(sql.startsWith('SELECT business_id,branch_id'))return {rows:options.missing?[]:[{business_id:other,branch_id:id}]};
+  if(sql.startsWith('SELECT admin_suspended')){assert.ok(sql.includes('FOR SHARE'));assert.deepEqual(args,[other]);return {rows:[{admin_suspended:options.paused??false}],rowCount:1};}
   if(sql.includes('JOIN active_businesses'))return {rows:[],rowCount:options.eligible===false?0:1};
   if(sql.startsWith('SELECT business_id,total_minor'))return {rows:[{business_id:other,total_minor:options.amount??'12500',currency:options.currency??'NGN',status:options.status??'placed'}]};
   if(sql.startsWith('SELECT intent_id'))return {rows:[],rowCount:options.linked?1:0};
@@ -45,7 +46,7 @@ test('M5 order intents: key conflict, unbound legacy intent and environment chan
  }
 });
 test('M5 order intents: absent/foreign orders and unavailable merchants cannot create intents',async()=>{
- for(const opts of [{missing:true},{eligible:false}]){
+ for(const opts of [{missing:true},{eligible:false},{paused:true}]){
   const f=fixture(opts);await assert.rejects(()=>f.service.prepare(identity,id,'retry_key'),opts.missing?NotFoundException:ConflictException);
   assert.ok(!f.queries.some(q=>q.sql.startsWith('INSERT')));
  }

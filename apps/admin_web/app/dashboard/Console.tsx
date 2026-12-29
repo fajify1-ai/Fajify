@@ -375,7 +375,7 @@ export default function Console({initialView}:{initialView:AdminView}){
    <DataTable rows={payments.items} columns={paymentColumns} rowKey={row=>row.id} searchText={row=>`${row.id} ${row.amountMinor} ${row.currency} ${row.createdAt}`} emptyTitle="No pending payment simulations" emptyDescription="The finance simulation endpoint currently has no pending test outcomes." filter={{label:'Filter by status',options:[{label:'Pending simulation',value:'pending'}],getValue:()=> 'pending'}} actions={payment=><PaymentActions onChoose={outcome=>openPaymentAction(payment,outcome)}/>}/>
   </QueueSection>}
 
-  {isBackendView(activeView)&&<AdminBackendViews view={activeView} canReadReports={allowedViews.has('reports')}/>}
+  {isBackendView(activeView)&&<AdminBackendViews view={activeView} canReadReports={allowedViews.has('reports')} canSuspendBusiness={access?.scopes.includes('governance.write')??false}/>}
   {activeView==='access'&&<AdminAccessWorkspace managerSubject={access?.managerSubject??null}/>}
   {activeView==='settings'&&<div className="grid gap-6"><MapSettings canWrite={access?.scopes.includes('governance.write')??false}/><FirebaseSettings canWrite={access?.scopes.includes('governance.write')??false}/></div>}
 
