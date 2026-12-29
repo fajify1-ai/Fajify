@@ -1,0 +1,35 @@
+name: Admin Phase 2 isolated acceptance
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - 'apps/admin_web/**'
+      - 'apps/customer_web/**'
+      - 'apps/business_web/**'
+      - 'packages/**'
+      - 'tooling/rehearse-admin-phase2-email.sh'
+      - 'tooling/rehearse-admin-vps-migration.sh'
+      - 'tooling/prepare-admin-vps-migration.mjs'
+      - '.github/workflows/admin-phase2-acceptance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Exact 77 to 83 upgrade and old writer compatibility
+        run: bash tooling/rehearse-admin-vps-migration.sh
+      - name: Fresh schema, isolated SMTP inbox, staff and MFA acceptance
+        run: bash tooling/rehearse-admin-phase2-email.sh

@@ -13113,6 +13113,366 @@
           "admin-directory"
         ]
       }
+    },
+    "/api/v1/admin/settings/email": {
+      "get": {
+        "operationId": "AdminEmailSettingsController_status_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "managed": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "revision": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "draft": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "active": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "testedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "canActivate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-email-settings"
+        ]
+      },
+      "post": {
+        "operationId": "AdminEmailSettingsController_draft_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "managed": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "revision": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "draft": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "active": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "testedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "canActivate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-email-settings"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/email/test": {
+      "post": {
+        "operationId": "AdminEmailSettingsController_test_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRevision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "managed": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "revision": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "draft": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "active": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "testedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "canActivate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-email-settings"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/email/activation": {
+      "post": {
+        "operationId": "AdminEmailSettingsController_activate_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailActivation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "managed": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "revision": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "draft": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "active": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "testedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "canActivate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-email-settings"
+        ]
+      }
     }
   },
   "info": {
@@ -20493,6 +20853,72 @@
         "required": [
           "changed",
           "suspended"
+        ]
+      },
+      "EmailDraft": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "region": {
+            "type": "string"
+          },
+          "port": {
+            "type": "number",
+            "enum": [
+              465,
+              587
+            ]
+          },
+          "sender": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "password": {
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "revision",
+          "region",
+          "port",
+          "sender",
+          "username",
+          "password"
+        ]
+      },
+      "EmailRevision": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "revision"
+        ]
+      },
+      "EmailActivation": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision",
+          "enabled"
         ]
       }
     }

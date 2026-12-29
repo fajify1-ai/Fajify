@@ -22,7 +22,7 @@ export class AdminStaffPasswordsService {
   const reason=input.reason.trim();
   if(reason.length<8)throw new BadRequestException('Enter a reason of at least eight characters');
   if(!subject||subject.length>255||subject===actor)throw new ConflictException('Choose a different staff account');
-  if(!this.auth.canSendStaffEmail())throw new ServiceUnavailableException('Staff password reset email is unavailable');
+  if(!await this.auth.canSendStaffEmail())throw new ServiceUnavailableException('Staff password reset email is unavailable');
 
   const result=await this.commands.execute({
    actor,requestKey:input.requestKey,operation:'admin.staff.password_reset_required',

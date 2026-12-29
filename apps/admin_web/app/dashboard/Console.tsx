@@ -27,6 +27,7 @@ import {Badge} from '../../components/ui/badge';
 import {Button} from '../../components/ui/button';
 import {Card,CardContent,CardDescription,CardHeader,CardTitle} from '../../components/ui/card';
 import {Checkbox} from '../../components/ui/checkbox';
+import EmailSettings from '../../components/admin/EmailSettings';
 import FirebaseSettings from '../../components/admin/FirebaseSettings';
 import MapSettings from '../../components/admin/MapSettings';
 import LocationReviews from '../../components/admin/LocationReviews';
@@ -377,7 +378,7 @@ export default function Console({initialView}:{initialView:AdminView}){
 
   {isBackendView(activeView)&&<AdminBackendViews view={activeView} canReadReports={allowedViews.has('reports')} canSuspendBusiness={access?.scopes.includes('governance.write')??false}/>}
   {activeView==='access'&&<AdminAccessWorkspace managerSubject={access?.managerSubject??null}/>}
-  {activeView==='settings'&&<div className="grid gap-6"><MapSettings canWrite={access?.scopes.includes('governance.write')??false}/><FirebaseSettings canWrite={access?.scopes.includes('governance.write')??false}/></div>}
+  {activeView==='settings'&&<div className="grid gap-6">{access?.canManageAdmins&&<EmailSettings/>}{access?.scopes.includes('integrations.read')&&<><MapSettings canWrite={access?.scopes.includes('governance.write')??false}/><FirebaseSettings canWrite={access?.scopes.includes('governance.write')??false}/></>}</div>}
 
 
   <Dialog open={selectedApplication!==null&&!inlineReview} onOpenChange={open=>{if(!open)setSelectedApplication(null);}}>

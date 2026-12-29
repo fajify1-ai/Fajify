@@ -26,5 +26,5 @@ const viewScopes:Record<Exclude<AdminView,'access'>,readonly string[]>={
 export function availableAdminViews(scopes:readonly string[],canManageAdmins:boolean):ReadonlySet<AdminView>{
  return new Set(adminViews.filter(view=>view==='access'
   ?canManageAdmins
-  :viewScopes[view].every(scope=>scopes.includes(scope))));
+  :(view==='settings'&&canManageAdmins)||viewScopes[view].every(scope=>scopes.includes(scope))));
 }

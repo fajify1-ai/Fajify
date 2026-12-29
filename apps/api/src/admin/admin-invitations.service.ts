@@ -38,7 +38,7 @@ export class AdminInvitationsService {
   const reason=commandReason(input.reason);
   const email=input.email.trim().toLowerCase(),name=input.name.trim(),scopes=[...input.scopes].sort();
   if(name.length<2)throw new BadRequestException('Enter the staff member’s name');
-  if(!this.auth.canSendStaffEmail())throw new ServiceUnavailableException('Staff invitation email is unavailable');
+  if(!await this.auth.canSendStaffEmail())throw new ServiceUnavailableException('Staff invitation email is unavailable');
   const result=await this.commands.execute({
    actor,requestKey:input.requestKey,operation:'admin.staff.invite',resourceType:'admin_invitation',resourceId:email,
    payload:{email,name,scopes,origin,reason},reason

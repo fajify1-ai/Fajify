@@ -30,6 +30,7 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
  const [platformAdmin,setPlatformAdmin]=useState(true);
  const [selectedScopes,setSelectedScopes]=useState<Scope[]>([]);
  const [reason,setReason]=useState('');
+ const [grantPassword,setGrantPassword]=useState(''),[grantCode,setGrantCode]=useState(''),[grantRecovery,setGrantRecovery]=useState(false);
  const [staffAction,setStaffAction]=useState<{admin:AdminRecord;kind:'status'|'password'}|null>(null);
  const [statusBusy,setStatusBusy]=useState(false);
  const [statusError,setStatusError]=useState('');
@@ -59,13 +60,14 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
   if(!platformAdmin&&selectedScopes.length){toast.error('Remove all scopes before revoking Platform Admin status.');return;}
   setBusy(true);
   try{
+   await authPost('faji/step-up',{password:grantPassword,...(grantRecovery?{backupCode:grantCode.trim()}:{code:grantCode.trim()})});
    const result=await run<{changed:boolean}>('admin/access/grants',{
     email:email.trim(),platformAdmin,scopes:platformAdmin?selectedScopes:[],reason:reason.trim()
    });
    toast.success(result.changed?'Admin access updated.':'Admin access is already up to date.');
    await refresh();
   }catch(error){toast.error(error instanceof Error?error.message:'Admin access could not be updated.');}
-  finally{setBusy(false);}
+  finally{setGrantPassword('');setGrantCode('');setBusy(false);}
  }
 
  function openStaffAction(admin:AdminRecord,kind:'status'|'password'){
@@ -117,7 +119,7 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
    <CardHeader>
     <div className="flex items-start gap-3">
      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-primary"><ShieldCheck className="size-5"/></span>
-     <div><CardTitle>Admin access management</CardTitle><CardDescription className="mt-1">Only the configured Platform Admin owner can change administrator access. Every change is audited; your own access is protected.</CardDescription></div>
+     <div><CardTitle>Admin access management</CardTitle><CardDescription className="mt-1">Only the configured Platform Admin owner can change administrator access. Changes require fresh MFA and are audited; your own access is protected.</CardDescription></div>
     </div>
    </CardHeader>
    {ownerEntry&&<CardContent className="pt-0"><Badge variant="success"><Check className="size-3"/>Owner account verified</Badge></CardContent>}
@@ -194,7 +196,14 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
      <label className="block space-y-1.5 text-sm font-medium">Reason for change
       <Input minLength={8} maxLength={500} value={reason} onChange={event=>setReason(event.target.value)} placeholder="Explain why this access is needed"/>
      </label>
-     <Button type="button" className="w-full" disabled={busy||email.trim().length<3||reason.trim().length<8} onClick={()=>void save()}>
+     <label className="block space-y-1.5 text-sm font-medium">Your password
+      <Input type="password" autoComplete="current-password" value={grantPassword} onChange={event=>setGrantPassword(event.target.value)} maxLength={128} disabled={busy}/>
+     </label>
+     <label className="block space-y-1.5 text-sm font-medium">{grantRecovery?'Unused recovery code':'Fresh authenticator code'}
+      <Input autoComplete="one-time-code" value={grantCode} onChange={event=>setGrantCode(event.target.value)} maxLength={128} disabled={busy}/>
+     </label>
+     <label className="flex gap-2 text-sm"><input type="checkbox" checked={grantRecovery} onChange={e=>setGrantRecovery(e.target.checked)} disabled={busy}/>Use a recovery code</label>
+     <Button type="button" className="w-full" disabled={busy||email.trim().length<3||reason.trim().length<8||!grantPassword||!grantCode} onClick={()=>void save()}>
       {busy?'Saving access…':platformAdmin?'Save admin access':'Revoke Platform Admin access'}
      </Button>
      <p className="text-xs leading-5 text-muted-foreground">Changes take effect on subsequent API requests. The target must sign in again if their current session does not include the new admin role.</p>

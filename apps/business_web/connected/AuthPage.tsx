@@ -4,9 +4,9 @@ import {AuthForm} from '@faji/web-auth/form';
 import FajifyLogo from '../webapp/components/FajifyLogo';
 import {languages,useBusinessLanguage} from './businessLanguage';
 
-export function AuthPage({mode}:{mode:'login'|'register'|'recover'|'reset'|'phone'|'phone-reset'}){
+export function AuthPage({mode,verifyAvailable=false}:{mode:'login'|'register'|'recover'|'reset'|'verify'|'phone'|'phone-reset';verifyAvailable?:boolean}){
  const {tr}=useBusinessLanguage();
- return <AuthShell><AuthForm mode={mode} audience="business" translate={tr}/></AuthShell>;
+ return <AuthShell><AuthForm mode={mode} verifyAvailable={verifyAvailable} audience="business" translate={tr}/></AuthShell>;
 }
 export function AuthShell({children}:{children:ReactNode}){
  const {code,choose,tr}=useBusinessLanguage();

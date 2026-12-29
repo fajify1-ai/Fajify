@@ -443,3 +443,28 @@ test('sales-pause conflict exposes only the known safe message',async()=>{
  assert.equal(rejected.status,409);
  assert.ok(!(await rejected.text()).includes('private details'));
 });
+
+test('Email configuration routes are Admin-only and redact all nested SMTP credentials',async()=>{
+ setup();
+ const base='admin/settings/email';
+ const paths=[[base,'GET'],[base,'POST'],[base+'/test','POST'],[base+'/activation','POST']] as const;
+ globalThis.fetch=async()=>{throw Error('Denied request forwarded');};
+ for(const [path,method] of paths){
+  assert.ok(allowedRoute(path,method,'admin'));
+  for(const audience of ['customer','business','unified'] as const){
+   assert.equal(allowedRoute(path,method,audience),false);
+   assert.equal((await platformProxy(req(path,method,'https://customer.test',method==='POST'?'{}':undefined),audience)).status,404);
+  }
+ }
+ assert.equal((await platformProxy(req(base,'POST','https://evil.test','{}'),'admin')).status,403);
+ const clean={region:'eu-west-1',port:587,sender:'auth@fajify.test'};
+ const status={managed:true,configured:true,revision:'01234567-89ab-4cde-8fab-0123456789ab',draft:clean,active:clean,testedAt:'2026-01-01T00:00:00.000Z',canActivate:true};
+ globalThis.fetch=async()=>Response.json({...status,username:'secret',password:'secret',active:{...clean,password:'secret'},draft:{...clean,username:'secret'}});
+ for(const [path,method] of paths){
+  const response=await platformProxy(req(path,method,'https://customer.test',method==='POST'?'{}':undefined),'admin');
+  assert.equal(response.status,200);assert.deepEqual(await response.json(),status);
+ }
+ globalThis.fetch=async()=>Response.json({error:{message:'secret credentials'}},{status:400});
+ const failure=await platformProxy(req(base,'POST','https://customer.test','{}'),'admin');
+ assert.equal(failure.status,400);assert.doesNotMatch(await failure.text(),/secret credentials/);
+});

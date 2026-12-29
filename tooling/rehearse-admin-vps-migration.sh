@@ -18,7 +18,7 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 SQL
 node --input-type=module <<'JS' | psql_admin -d fajify_staging_local
 import {readFileSync,readdirSync} from 'node:fs';import {createHash} from 'node:crypto';
-const dir='packages/database/migrations/',add=new Set(['0138_admin_staff_only_grants.sql','0139_restored_staff_access_grants.sql','0140_admin_staff_invitations.sql','0141_admin_staff_password_resets.sql','0144_business_sales_suspension.sql']);
+const dir='packages/database/migrations/',add=new Set(['0138_admin_staff_only_grants.sql','0139_restored_staff_access_grants.sql','0140_admin_staff_invitations.sql','0141_admin_staff_password_resets.sql','0144_business_sales_suspension.sql','0145_platform_email_settings.sql']);
 console.log("SET ROLE faji_migrator; BEGIN; CREATE TABLE _faji_migrations(name text PRIMARY KEY,checksum text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now());");
 const files=readdirSync(dir).filter(n=>/^\d{4}_[a-z0-9_]+\.sql$/.test(n)&&!add.has(n)).sort();if(files.length!==77)throw Error('Baseline changed');
 for(const n of files){const s=readFileSync(dir+n,'utf8');console.log(s+'\nINSERT INTO _faji_migrations(name,checksum) VALUES (\''+n+'\',\''+createHash('sha256').update(s).digest('hex')+'\');');}
@@ -40,6 +40,6 @@ INSERT INTO auth_user(id,name,email,account_type) VALUES ('after-business','Fixt
 INSERT INTO auth_account(id,account_id,provider_id,user_id,password) VALUES ('after-business-credential','after-business','credential','after-business','synthetic');
 INSERT INTO auth_session(id,token,user_id,expires_at) VALUES ('after-business-session','synthetic-token','after-business',now()+interval '1 hour');
 SELECT count(*) FROM customer_catalogue;
-DO $$ BEGIN IF NOT has_table_privilege(current_user,'admin_staff_password_resets','SELECT') OR has_table_privilege(current_user,'admin_staff_password_resets','UPDATE') THEN RAISE EXCEPTION 'Runtime grant boundary incorrect'; END IF; END $$;
+DO $$ BEGIN IF NOT has_table_privilege(current_user,'admin_staff_password_resets','SELECT') OR has_table_privilege(current_user,'admin_staff_password_resets','UPDATE') THEN RAISE EXCEPTION 'Runtime grant boundary incorrect'; END IF; IF NOT has_column_privilege(current_user,'platform_email_settings','draft_config','UPDATE') OR has_table_privilege(current_user,'platform_email_settings','UPDATE') OR has_table_privilege(current_user,'platform_email_settings','DELETE') THEN RAISE EXCEPTION 'Email settings grant boundary incorrect'; END IF; END $$;
 SQL
-psql_admin -d fajify_staging_local -Atc 'SELECT count(*) FROM _faji_migrations' | grep -Fx 82
+psql_admin -d fajify_staging_local -Atc 'SELECT count(*) FROM _faji_migrations' | grep -Fx 83

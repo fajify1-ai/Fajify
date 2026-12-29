@@ -44,10 +44,11 @@ export class AdminAccessController {
  @Post('grants')
  @UseGuards(PlatformAdminOwnerGuard)
  @ApiOkResponse({schema:{type:'object',properties:{changed:{type:'boolean'}}}})
- setAccess(
+ async setAccess(
   @Req()request:Request & {identity:VerifiedIdentity},
   @Body(validated(AdminAccessInput))input:AdminAccessInput
  ):Promise<{changed:boolean}>{
+  await this.confirmStaffChange(request.identity);
   return this.access.setAccess(request.identity,input);
  }
 

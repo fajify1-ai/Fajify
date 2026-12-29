@@ -1,7 +1,7 @@
-import {Inject, Injectable, OnModuleInit, UnauthorizedException, ForbiddenException, BadRequestException, ServiceUnavailableException} from '@nestjs/common';
+import {Inject, Injectable, OnModuleInit, UnauthorizedException, ForbiddenException, BadRequestException} from '@nestjs/common';
 import {Pool} from 'pg';
 import {drizzle} from 'drizzle-orm/node-postgres';
-import nodemailer from 'nodemailer';
+import {EmailDeliveryService,emailEnabled} from '../email/email-delivery.service';
 import {z} from 'zod';
 import {createHash} from 'node:crypto';
 import {trustedProxies,requestIp} from './request-ip';
@@ -15,11 +15,10 @@ const load = new Function('specifier','return import(specifier)') as <T>(specifi
 @Injectable()
 export class BetterAuthService implements IdentityVerifier, OnModuleInit {
  private proxies=trustedProxies();
- private mail:ReturnType<typeof nodemailer.createTransport>|null=null;
  private baseURL!:string;
  private auth!: ReturnType<typeof import('better-auth')['betterAuth']>;
  private handler!: (req:IncomingMessage,res:ServerResponse)=>Promise<void>;
- constructor(@Inject(DATABASE_POOL) private readonly pool:Pool){}
+ constructor(@Inject(DATABASE_POOL) private readonly pool:Pool,@Inject(EmailDeliveryService)private readonly email:EmailDeliveryService){}
  async onModuleInit(){
   const secret=process.env.BETTER_AUTH_SECRET;
   const configuredBaseURL=process.env.BETTER_AUTH_URL;
@@ -30,10 +29,8 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
   const [{betterAuth},{drizzleAdapter},{bearer,twoFactor,phoneNumber},{toNodeHandler},{createAuthMiddleware,APIError}]=await Promise.all([
    load<typeof import('better-auth')>('better-auth'),load<typeof import('better-auth/adapters/drizzle')>('better-auth/adapters/drizzle'),
    load<typeof import('better-auth/plugins')>('better-auth/plugins'),load<typeof import('better-auth/node')>('better-auth/node'),load<typeof import('better-auth/api')>('better-auth/api')]);
-  const emailEnabled=process.env.FAJI_EMAIL_DELIVERY_ENABLED!=='false';
-  if(emailEnabled&&['production','staging'].includes(process.env.NODE_ENV??'')&&(!process.env.SMTP_URL||!process.env.AUTH_EMAIL_FROM))throw new Error('Configure authentication email delivery');
-  const mail=emailEnabled?nodemailer.createTransport(process.env.SMTP_URL??'smtp://127.0.0.1:1025',{disableFileAccess:true,disableUrlAccess:true}):null;
-  this.mail=mail;
+  const mailEnabled=emailEnabled();
+  await this.email.initialize();
   const sendSms=async({phoneNumber,code}:{phoneNumber:string;code:string},purpose:string)=>{
      const budget=await this.pool.query<{attempts:number}>(`INSERT INTO auth_sms_budgets(phone_hash,attempts) VALUES($1,1) ON CONFLICT(phone_hash) DO UPDATE SET attempts=CASE WHEN auth_sms_budgets.window_started<now()-interval '1 hour' THEN 1 ELSE auth_sms_budgets.attempts+1 END,window_started=CASE WHEN auth_sms_budgets.window_started<now()-interval '1 hour' THEN now() ELSE auth_sms_budgets.window_started END RETURNING attempts`,[createHash('sha256').update(phoneNumber).digest('hex')]);
      if(budget.rows[0].attempts>3)throw new APIError('TOO_MANY_REQUESTS',{message:'Phone verification rate limited'});
@@ -44,16 +41,11 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
     };
   const options:import('better-auth').BetterAuthOptions={secret,baseURL:this.baseURL,basePath:'/api/auth',trustedOrigins:origins,
    database:drizzleAdapter(drizzle(this.pool,{schema}),{provider:'pg',schema,transaction:true}),
-   emailVerification:emailEnabled?{
+   emailVerification:mailEnabled?{
     sendOnSignUp:false,
     sendVerificationEmail:async({user,url})=>{
-     if(!mail)throw new APIError('SERVICE_UNAVAILABLE',{message:'Email verification delivery is not configured'});
-     await mail.sendMail({
-      from:process.env.AUTH_EMAIL_FROM??'Faji <auth@localhost>',
-      to:user.email,
-      subject:'Verify your Fajify email address',
-      text:`Verify your email address to secure your Fajify account:\n\n${url}\n\nIf you did not create this account, you can ignore this message.`
-     });
+     try{await this.email.send('verification',user.email,url);}
+     catch{throw new APIError('SERVICE_UNAVAILABLE',{message:'Email verification delivery is unavailable'});}
     }
    }:undefined,
    user:{additionalFields:{
@@ -70,12 +62,8 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
      const required=await this.pool.query(`SELECT 1 FROM admin_staff_password_resets
       WHERE staff_subject=$1 AND superseded_at IS NULL AND completed_at IS NULL`,[user.id]);
      if(required.rowCount)return;
-     if(!mail)throw new APIError('SERVICE_UNAVAILABLE',{message:'Password recovery email is temporarily unavailable'});
-     await mail.sendMail({
-      from:process.env.AUTH_EMAIL_FROM??'Faji <auth@localhost>',to:user.email,
-      subject:'Reset your Faji password',
-      text:`Your password recovery token is: ${token}\nPaste it into the recovery form in your Faji app. Or reset on the Faji website: ${url}`
-     });
+     try{await this.email.send('recovery',user.email,url,token);}
+     catch{throw new APIError('SERVICE_UNAVAILABLE',{message:'Password recovery email is temporarily unavailable'});}
     }
    },
    session:{expiresIn:60*60*24*7,updateAge:60*60*24,cookieCache:{enabled:false}},
@@ -172,25 +160,9 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
   req.headers['x-faji-client-ip']=requestIp(req,this.proxies);
   return this.handler(req,res);
  }
- canSendStaffEmail(){return this.mail!==null;}
- async sendStaffInvitation(email:string,url:string){
-  if(!this.mail)throw new ServiceUnavailableException('Staff invitation email is unavailable');
-  await this.mail.sendMail({
-   from:process.env.AUTH_EMAIL_FROM??'Faji <auth@localhost>',
-   to:email,
-   subject:'Your invitation to Fajify Admin',
-   text:['The Head Administrator has invited you to set up a Fajify staff account.','','Set your password using this single-use link within 24 hours:',url,'','If you were not expecting this invitation, you can ignore this message.'].join('\n')
-  });
- }
- async sendStaffPasswordReset(email:string,url:string){
-  if(!this.mail)throw new ServiceUnavailableException('Staff password reset email is unavailable');
-  await this.mail.sendMail({
-   from:process.env.AUTH_EMAIL_FROM??'Faji <auth@localhost>',
-   to:email,
-   subject:'Password reset required for Fajify Admin',
-   text:['The Head Administrator has required a password reset for your Fajify staff account.','','Choose a new password using this single-use link within 24 hours:',url,'','Contact the Head Administrator if you were not expecting this message.'].join('\n')
-  });
- }
+ canSendStaffEmail(){return this.email.available();}
+ async sendStaffInvitation(email:string,url:string){await this.email.send('invitation',email,url);}
+ async sendStaffPasswordReset(email:string,url:string){await this.email.send('staff-reset',email,url);}
  async verifyStaffPassword(password:string,hash:string){
   const {verifyPassword}=await load<typeof import('better-auth/crypto')>('better-auth/crypto');
   return verifyPassword({hash,password});

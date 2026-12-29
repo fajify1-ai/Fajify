@@ -4237,6 +4237,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminEmailSettingsController_status_v1"];
+        put?: never;
+        post: operations["AdminEmailSettingsController_draft_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminEmailSettingsController_test_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/email/activation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminEmailSettingsController_activate_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6138,6 +6186,25 @@ export interface components {
         BusinessSuspensionResult: {
             changed: boolean;
             suspended: boolean;
+        };
+        EmailDraft: {
+            /** Format: uuid */
+            revision: string;
+            region: string;
+            /** @enum {number} */
+            port: 465 | 587;
+            sender: string;
+            username: string;
+            password: string;
+        };
+        EmailRevision: {
+            /** Format: uuid */
+            revision: string;
+        };
+        EmailActivation: {
+            /** Format: uuid */
+            revision: string;
+            enabled: boolean;
         };
     };
     responses: never;
@@ -13661,6 +13728,166 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BusinessSuspensionResult"];
+                };
+            };
+        };
+    };
+    AdminEmailSettingsController_status_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        managed?: boolean;
+                        configured?: boolean;
+                        revision?: string | null;
+                        draft?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587;
+                            sender?: string;
+                        } | null;
+                        active?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587;
+                            sender?: string;
+                        } | null;
+                        testedAt?: string | null;
+                        canActivate?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminEmailSettingsController_draft_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailDraft"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        managed?: boolean;
+                        configured?: boolean;
+                        revision?: string | null;
+                        draft?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587;
+                            sender?: string;
+                        } | null;
+                        active?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587;
+                            sender?: string;
+                        } | null;
+                        testedAt?: string | null;
+                        canActivate?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminEmailSettingsController_test_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailRevision"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        managed?: boolean;
+                        configured?: boolean;
+                        revision?: string | null;
+                        draft?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587;
+                            sender?: string;
+                        } | null;
+                        active?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587;
+                            sender?: string;
+                        } | null;
+                        testedAt?: string | null;
+                        canActivate?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminEmailSettingsController_activate_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailActivation"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        managed?: boolean;
+                        configured?: boolean;
+                        revision?: string | null;
+                        draft?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587;
+                            sender?: string;
+                        } | null;
+                        active?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587;
+                            sender?: string;
+                        } | null;
+                        testedAt?: string | null;
+                        canActivate?: boolean;
+                    };
                 };
             };
         };

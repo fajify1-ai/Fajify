@@ -23,6 +23,7 @@ function trustedWebOrigins(fallback:string) {
 export async function platformProxy(request:NextRequest,audience:'customer'|'business'|'unified'|'admin') {
  const responseHeaders={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'};
  const path=request.nextUrl.pathname.replace(/^\/api\/platform\//,'');
+ const emailSettings=['admin/settings/email','admin/settings/email/test','admin/settings/email/activation'].includes(path);
  const publicVenueCover=request.method==='GET'&&/^discovery\/venues\/[0-9a-f-]{36}\/cover$/i.test(path);
  if(!allowedRoute(path,request.method,audience))return Response.json({message:'This operation is unavailable.'},{status:404,headers:responseHeaders});
  try {
@@ -42,14 +43,15 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
     if(clientIp&&isIP(clientIp))headers['x-faji-client-ip']=clientIp;
    }
   }
-  const upstream=await fetch(target,{method:request.method,headers,body,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(path==='admin/settings/firebase/test'?18000:10000)});
+  const upstream=await fetch(target,{method:request.method,headers,body,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(path==='admin/settings/email/test'?30000:path==='admin/settings/firebase/test'?18000:10000)});
   if(upstream.status>=300&&upstream.status<400)throw Error('Redirect refused');
   if(upstream.status===503&&path==='mapping/web-load')return Response.json({message:'The interactive map is unavailable. You can still use the location details on this page.'},{status:503,headers:responseHeaders});
   if(upstream.status===503&&path==='business/onboarding/location-search')return Response.json({message:'Address lookup is unavailable. You can still use GPS or enter coordinates.'},{status:503,headers:responseHeaders});
+  if(upstream.status===503&&emailSettings)return Response.json({message:'Email configuration or delivery is unavailable. Reload settings before retrying.'},{status:503,headers:responseHeaders});
   if(upstream.status===503&&path==='admin/settings/firebase/test')return Response.json({message:'Firebase could not accept the test notification. Check the sender settings and try again.'},{status:503,headers:responseHeaders});
   if(upstream.status>=500)throw Error('Service unavailable');
   if(upstream.status===204){
-   if(path==='admin/settings/firebase'||path==='admin/settings/firebase/test')throw Error('Missing Firebase response');
+   if(emailSettings||path==='admin/settings/firebase'||path==='admin/settings/firebase/test')throw Error('Missing settings response');
    return new Response(null,{status:204,headers:responseHeaders});
   }
   if(publicVenueCover&&upstream.ok){
@@ -138,6 +140,22 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
     }catch{message='The request could not be completed. Check your details and try again.';}
    }
    return Response.json({message},{status:upstream.status,headers:responseHeaders});
+  }
+  // Project a strict status response, including nested fields, never SMTP credentials.
+  if(emailSettings){
+   const value=JSON.parse(raw);
+   if(!value||typeof value.managed!=='boolean'||typeof value.configured!=='boolean'||typeof value.canActivate!=='boolean'||
+    !(value.revision===null||typeof value.revision==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.revision))||
+    !(value.testedAt===null||typeof value.testedAt==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value.testedAt)))throw Error('Invalid email status');
+   function provider(config:unknown){
+    if(config===null)return null;
+    if(!config||typeof config!=='object')throw Error('Invalid email provider');
+    const {region,port,sender}=config as Record<string,unknown>;
+    if(typeof region!=='string'||!/^(?:us|eu|ap|sa|ca|me|af|il|mx)-[a-z]+(?:-[a-z]+)?-[1-9][0-9]?$/.test(region)||
+     (port!==465&&port!==587)||typeof sender!=='string'||sender.length>254||!/^[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9.-]+$/i.test(sender))throw Error('Invalid email provider');
+    return {region,port,sender};
+   }
+   return Response.json({managed:value.managed,configured:value.configured,revision:value.revision,draft:provider(value.draft),active:provider(value.active),testedAt:value.testedAt,canActivate:value.canActivate},{status:upstream.status,headers:responseHeaders});
   }
   // The Firebase browser bridge must never echo uploaded service credentials, tokens or provider responses.
   if(path==='admin/settings/firebase'){
