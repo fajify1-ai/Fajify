@@ -86,17 +86,34 @@ test('verified phone recovery expires, is single-use, revokes sessions and prese
  await clearLimits();const signin=await request(http()).post('/api/auth/sign-in/email').set('x-faji-auth-audience','customer').send({email,password:nextPassword});assert.equal(signin.body.twoFactorRedirect,true,'Password recovery must not disable an enrolled factor');
 });
 
-test('legacy administrative mutations require password step-up and an operator scope',async()=>{
- await clearLimits();const email=`admin-scope-${randomUUID()}@example.test`;
- const a=await request(http()).post('/api/auth/sign-up/email').send({name:'Admin scope',email,password,accountType:'customer',termsAccepted:true});const b=await request(http()).post('/api/auth/sign-up/email').send({name:'Scope target',email:`target-${randomUUID()}@example.test`,password,accountType:'customer',termsAccepted:true});const token=a.body.token,subject=a.body.user.id,target=b.body.user.id;
+test('legacy customer suspension requires a dedicated MFA administrator and identity.write',async()=>{
+ await clearLimits();
+ const signup=await request(http()).post('/api/auth/sign-up/email').send({name:'Target',email:`target-${randomUUID()}@example.test`,password,accountType:'customer',termsAccepted:true}).expect(200);
+ const target=signup.body.user.id,endpoint=`/api/v1/admin/accounts/${target}/suspension`;
+ const body={suspended:true,reason:'Disposable suspension verification'};
+ const subject=randomUUID(),email=`admin-${subject}@example.test`;
+ await owner.query("INSERT INTO auth_user(id,name,email,email_verified,account_type) VALUES($1,'Admin scope',$2,true,'admin')",[subject,email]);
+ await owner.query("INSERT INTO auth_account(id,account_id,provider_id,user_id,password) SELECT $1,$1,'credential',$1,password FROM auth_account WHERE user_id=$2 AND provider_id='credential'",[subject,target]);
  await owner.query("INSERT INTO application_roles(identity_subject,role) VALUES($1,'platform-admin')",[subject]);
- const endpoint=`/api/v1/admin/accounts/${target}/suspension`;
- assert.equal((await request(http()).post(endpoint).set(bearer(token)).send({suspended:true})).status,403);
- assert.equal((await request(http()).post('/api/auth/faji/step-up').set(bearer(token)).send({password})).status,201);
- assert.equal((await request(http()).post(endpoint).set(bearer(token)).send({suspended:true})).status,403,'Fresh password alone does not grant an operator scope');
+ const login=()=>request(http()).post('/api/auth/sign-in/email').set('x-faji-auth-audience','admin').send({email,password}).expect(200);
+ const first=(await login()).body.token;
+ await request(http()).post('/api/auth/faji/step-up').set(bearer(first)).send({password}).expect(201);
+ await request(http()).post(endpoint).set(bearer(first)).send(body).expect(403);
+ const setup=await request(http()).post('/api/auth/two-factor/enable').set(bearer(first)).send({password}).expect(200);
+ await request(http()).post('/api/auth/two-factor/verify-totp').set(bearer(first)).send({code:totp(setup.body.totpURI)}).expect(200);
+ const challenge=await login();
+ const completed=await request(http()).post('/api/auth/two-factor/verify-backup-code').set('Cookie',cookies(challenge)).send({code:setup.body.backupCodes[0]}).expect(200);
+ const token=completed.body.token??completed.headers['set-auth-token'];
+ await request(http()).post('/api/auth/faji/step-up').set(bearer(token)).send({password,backupCode:setup.body.backupCodes[1]}).expect(201);
+ await request(http()).post(endpoint).set(bearer(token)).send(body).expect(403);
  await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,'identity.write','disposable-operator')",[subject]);
- assert.equal((await request(http()).post(endpoint).set(bearer(token)).send({suspended:true})).status,201);
- const active=await owner.query('SELECT suspended FROM account_access WHERE identity_subject=$1',[target]);assert.equal(active.rows[0].suspended,true);
+ await request(http()).post(endpoint).set(bearer(token)).send(body).expect(201);
+ assert.equal((await owner.query('SELECT suspended FROM account_access WHERE identity_subject=$1',[target])).rows[0].suspended,true);
+ await request(http()).get('/api/v1/auth/me').set(bearer(signup.body.token)).expect(403);
+ // The legacy customer operation cannot be used to bypass the dedicated staff action.
+ const otherStaff=randomUUID();
+ await owner.query("INSERT INTO auth_user(id,name,email,email_verified,account_type) VALUES($1,'Other staff',$2,true,'admin')",[otherStaff,otherStaff+'@example.test']);
+ await request(http()).post('/api/v1/admin/accounts/'+otherStaff+'/suspension').set(bearer(token)).send(body).expect(403);
 });
 test('credential changes revoke sessions atomically and rotate the authenticated session',async()=>{
  await clearLimits();const email=`password-change-${randomUUID()}@example.test`;
