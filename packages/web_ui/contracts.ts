@@ -4061,6 +4061,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/operations/attention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminAttentionController_attention_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminDirectoryController_customers_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/businesses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminDirectoryController_businesses_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/businesses/{id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminDirectoryController_businessActivity_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5822,6 +5886,73 @@ export interface components {
             revision: string;
             service?: string;
             android?: string;
+        };
+        AdminAttentionQueueView: {
+            /** @enum {string} */
+            queue: "business_approvals" | "account_kyc" | "location_reviews" | "support_cases" | "incidents";
+            count: number;
+            /** Format: date-time */
+            oldestAt: string | null;
+            urgentCount: number;
+        };
+        CustomerDirectoryEntry: {
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            /** Format: email */
+            email: string;
+            /** @enum {string} */
+            status: "active" | "suspended";
+            emailVerified: boolean;
+        };
+        CustomerDirectoryTotals: {
+            total: number;
+            active: number;
+            suspended: number;
+        };
+        CustomerDirectoryPage: {
+            matchingTotal: number;
+            nextCursor: string | null;
+            items: components["schemas"]["CustomerDirectoryEntry"][];
+            totals: components["schemas"]["CustomerDirectoryTotals"];
+        };
+        BusinessDirectoryEntry: {
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected" | "inactive" | "deleted";
+        };
+        BusinessDirectoryTotals: {
+            total: number;
+            pending: number;
+            approved: number;
+            rejected: number;
+            inactive: number;
+            deleted: number;
+        };
+        BusinessDirectoryPage: {
+            matchingTotal: number;
+            nextCursor: string | null;
+            items: components["schemas"]["BusinessDirectoryEntry"][];
+            totals: components["schemas"]["BusinessDirectoryTotals"];
+        };
+        BusinessActivityEntry: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "order" | "reservation";
+            status: string;
+            /** Format: date-time */
+            createdAt: string;
+            branchName: string;
+        };
+        BusinessActivityPage: {
+            items: components["schemas"]["BusinessActivityEntry"][];
+            nextOffset: number | null;
         };
     };
     responses: never;
@@ -10931,6 +11062,7 @@ export interface operations {
                     "application/json": {
                         canManageAdmins?: boolean;
                         managerSubject?: string | null;
+                        scopes?: string[];
                     };
                 };
             };
@@ -13035,6 +13167,97 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AdminAttentionController_attention_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAttentionQueueView"][];
+                };
+            };
+        };
+    };
+    AdminDirectoryController_customers_v1: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                status?: "active" | "suspended";
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerDirectoryPage"];
+                };
+            };
+        };
+    };
+    AdminDirectoryController_businesses_v1: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                status?: "pending" | "approved" | "rejected" | "inactive" | "deleted";
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessDirectoryPage"];
+                };
+            };
+        };
+    };
+    AdminDirectoryController_businessActivity_v1: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessActivityPage"];
+                };
             };
         };
     };

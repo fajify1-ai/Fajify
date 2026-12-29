@@ -384,3 +384,15 @@ test('Firebase test acceptance does not disclose token or claim device delivery'
  const invalid=await platformProxy(req(path,'POST','https://customer.test',JSON.stringify({installation})),'admin');
  assert.equal(invalid.status,503);
 });
+
+test('schema-compatible Admin dashboard exposes only new scoped read routes and defers new write routes',()=>{
+ for(const path of ['admin/operations/attention','admin/directory/customers','admin/directory/businesses','admin/directory/businesses/example/activity']){
+  assert.equal(allowedRoute(path,'GET','admin'),true,path);
+  for(const audience of ['customer','business','unified'] as const)assert.equal(allowedRoute(path,'GET',audience),false,path);
+  assert.equal(allowedRoute(path,'POST','admin'),false,path);
+ }
+ for(const path of ['admin/access/staff-invitations','admin/access/admins/example/password-reset','admin/access/admins/example/status','admin/directory/businesses/example/suspension']){
+  assert.equal(allowedRoute(path,'GET','admin'),false,path);
+  assert.equal(allowedRoute(path,'POST','admin'),false,path);
+ }
+});

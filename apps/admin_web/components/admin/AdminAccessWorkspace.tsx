@@ -88,7 +88,7 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
       <div className="flex flex-wrap items-start justify-between gap-3">
        <div className="min-w-0">
         <p className="break-all text-sm font-semibold">{admin.email}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{admin.suspended?'Suspended or revoked':admin.emailVerified?'Verified account':'Email not verified'} · {admin.scopes.length} of {scopes.length} scopes</p>
+        <p className="mt-1 text-xs text-muted-foreground">{admin.suspended?'Suspended':admin.emailVerified?'Verified account':'Email not verified'} · {admin.scopes.length} of {scopes.length} scopes</p>
        </div>
        <Button type="button" size="sm" variant="outline" disabled={admin.subject===managerSubject||admin.suspended||!admin.emailVerified} onClick={()=>edit(admin)}>
         <UserCog className="size-3.5"/>{admin.subject===managerSubject?'Owner':'Edit access'}
@@ -105,7 +105,7 @@ export default function AdminAccessWorkspace({managerSubject}:{managerSubject:st
    <Card>
     <CardHeader>
      <CardTitle className="flex items-center gap-2"><UserPlus className="size-4 text-primary"/>Grant or update access</CardTitle>
-     <CardDescription>Use the exact email of an existing, verified, active account. This does not create an account or bypass business approval.</CardDescription>
+     <CardDescription>Use the exact email of an existing, verified, active Admin account. Staff invitations and email-based password resets are deferred until the next release.</CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
      <label className="block space-y-1.5 text-sm font-medium">Account email
