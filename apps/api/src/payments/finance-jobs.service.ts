@@ -13,7 +13,7 @@ export class FinanceJobs {
  private timer?:ReturnType<typeof setInterval>;
  private running=false;
  onModuleInit(){
-  if(process.env.FAJI_PAYMENT_MODE!=='simulated'||process.env.NODE_ENV==='test'||process.argv[1]?.includes('m5-worker'))return;
+  if(process.env.FAJI_BACKGROUND_JOBS_ENABLED==='false'||process.env.FAJI_PAYMENT_MODE!=='simulated'||process.env.NODE_ENV==='test'||process.argv[1]?.includes('m5-worker'))return;
   this.timer=setInterval(async()=>{
    if(this.running)return;
    this.running=true;

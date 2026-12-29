@@ -1,3 +1,4 @@
+import {requireBusinessSalesOpen} from '../business/business-sales-pause';
 import {cancellationSplit,settleCancellation,resumeMissedPayment} from './cancellation';
 import {requireArrival} from '../business/arrival';
 import {randomUUID} from 'node:crypto';
@@ -55,6 +56,7 @@ export class CommerceLifecycle {
    if(input.kind==='reservation')source=(await c.query('SELECT catalogue_id,business_id,branch_id FROM business_availability WHERE id=$1',[input.sourceId])).rows[0];
    else source=(await c.query('SELECT id AS catalogue_id,business_id,branch_id FROM business_catalogue WHERE id=$1',[input.sourceId])).rows[0];
    if(!source)throw new NotFoundException('Offering unavailable');await this.ledger.lock(c,source.business_id);
+   await requireBusinessSalesOpen(c,source.business_id);
    await this.ledger.environment(c,environment);
    const eligible=await c.query("SELECT 1 FROM business_branches b JOIN active_businesses m ON m.id=b.business_id WHERE b.id=$1 AND b.business_id=$2 AND b.active AND m.status='approved' FOR SHARE OF b,m",[source.branch_id,source.business_id]);
    if(!eligible.rowCount)throw new ConflictException('Merchant unavailable');
@@ -169,10 +171,12 @@ export class CommerceLifecycle {
   const linked=(await c.query('SELECT order_id FROM finance_order_links WHERE intent_id=$1',[p.id])).rows[0];
   if(linked){const current=(await c.query('SELECT coalesce(n.intent_id,l.intent_id) AS intent_id FROM payment_order_links l LEFT JOIN payment_order_current n ON n.order_id=l.order_id WHERE l.order_id=$1',[linked.order_id])).rows[0];if(!current||current.intent_id!==p.id)throw new ConflictException('Payment attempt was superseded or is not the current order attempt');}
   if(linked){const order=(await c.query('SELECT status,business_id,branch_id FROM business_orders WHERE id=$1 FOR UPDATE',[linked.order_id])).rows[0];if(!order||order.status!=='placed')throw new ConflictException('Order no longer payable');
+   await requireBusinessSalesOpen(c,order.business_id);
    if(!(await c.query("SELECT 1 FROM business_branches b JOIN active_businesses m ON m.id=b.business_id WHERE b.id=$1 AND b.active AND m.status='approved' FOR SHARE OF b,m",[order.branch_id])).rowCount)throw new ConflictException('Merchant unavailable');return;
   }
   const h=(await c.query('SELECT *,expires_at>now() AS unexpired FROM paid_holds WHERE intent_id=$1 FOR UPDATE',[p.id])).rows[0];
   if(!h||h.status!=='held'||!h.unexpired)throw new ConflictException('Payment hold expired');
+  await requireBusinessSalesOpen(c,h.business_id);
   if(!(await c.query("SELECT 1 FROM business_branches b JOIN active_businesses m ON m.id=b.business_id JOIN business_catalogue i ON i.branch_id=b.id WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved' FOR SHARE OF b,m,i",[h.catalogue_id])).rowCount)throw new ConflictException('Offering unavailable');
   const packageOffer=await c.query<{price_minor:string;pricing_model:string;min_guests:number;max_guests:number}>(`
    SELECT i.price_minor::text,p.pricing_model,p.min_guests,p.max_guests
@@ -310,11 +314,11 @@ export class CommerceLifecycle {
     i.kind,pk.pricing_model,f.cancellation_cutoff_minutes AS cutoff
     FROM paid_holds h JOIN business_reservations r ON r.id=h.reservation_id AND r.customer_subject=h.customer_subject
     JOIN payment_intents p ON p.id=h.intent_id JOIN payment_terms t ON t.intent_id=p.id
-    JOIN finance_policies f ON f.id=t.policy_id JOIN customer_catalogue i ON i.id=h.catalogue_id
+    JOIN finance_policies f ON f.id=t.policy_id JOIN business_catalogue i ON i.id=h.catalogue_id AND i.business_id=h.business_id AND i.branch_id=h.branch_id
     LEFT JOIN business_public_packages pk ON pk.catalogue_id=i.id JOIN business_catalogue cfg ON cfg.id=i.id JOIN business_branches b ON b.id=h.branch_id AND b.active
     JOIN active_businesses m ON m.id=b.business_id AND m.status='approved'
     WHERE h.id=$1 AND h.customer_subject=$2 AND h.status='confirmed' AND r.status IN ('confirmed','missed_order')
-    AND i.active AND i.published AND ((i.kind='service' AND r.guests BETWEEN cfg.min_party AND cfg.max_party)
+    AND i.active AND i.published AND NOT (i.kind=ANY(b.paused_services)) AND ((i.kind='service' AND r.guests BETWEEN cfg.min_party AND cfg.max_party)
     OR (i.kind='package' AND r.guests BETWEEN pk.min_guests AND pk.max_guests))
     AND p.status='succeeded' AND t.resolution='confirmed' AND t.fulfilled_at IS NULL
     AND NOT EXISTS(SELECT FROM finance_refunds fr WHERE fr.intent_id=p.id AND fr.state NOT IN ('rejected','failed'))
@@ -340,7 +344,8 @@ export class CommerceLifecycle {
     if(!parts.rowCount||count.rowCount!==parts.rowCount)throw new ConflictException('Package contents changed');
     for(const part of parts.rows){
      const dest=(await c.query(`SELECT a.id FROM business_availability a JOIN business_availability parent ON parent.id=$1 AND parent.starts_at=a.starts_at
-      JOIN customer_catalogue i ON i.id=a.catalogue_id AND i.active AND i.published
+      JOIN business_catalogue i ON i.id=a.catalogue_id AND i.active AND i.published
+      JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id AND NOT (i.kind=ANY(b.paused_services))
       WHERE a.catalogue_id=$2 AND a.active AND a.reserved+$3<=a.capacity ORDER BY a.id LIMIT 1 FOR UPDATE OF a`,[target,part.catalogue_id,part.quantity])).rows[0];
      if(!dest)throw new ConflictException('Package component unavailable');
      await c.query('UPDATE business_availability SET reserved=reserved+$2 WHERE id=$1',[dest.id,part.quantity]);
