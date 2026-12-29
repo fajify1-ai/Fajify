@@ -6005,7 +6005,7 @@ export interface components {
         HeadEmailInput: {
             region: string;
             /** @enum {number} */
-            port: 465 | 587;
+            port: 465 | 587 | 2465 | 2587;
             sender: string;
             username: string;
             password: string;

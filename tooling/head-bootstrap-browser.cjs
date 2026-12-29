@@ -21,7 +21,7 @@ const backend=createServer(async(req,res)=>{
  if(path==='/api/auth/two-factor/verify-totp'){assert.equal(body.code,'123456');status.mfaEnrolled=true;return json(res,200,{verified:true});}
  if(path==='/api/auth/faji/step-up'){assert.equal(body.code,'123456');proof=true;return json(res,201,{verified:true});}
  if(path==='/api/v1/admin/head-bootstrap/request'){
-  assert.ok(proof);proof=false;assert.equal(body.username,'SYNTHETICUSERNAME123');assert.equal(body.password,'SyntheticPassword123+/=');assert.equal(body.sender,'auth@fixture.test');assert.equal(body.region,'eu-west-1');assert.equal(body.port,587);assert.equal('recipient' in body,false);
+  assert.ok(proof);proof=false;assert.equal(body.username,'SYNTHETICUSERNAME123');assert.equal(body.password,'SyntheticPassword123+/=');assert.equal(body.sender,'auth@fixture.test');assert.equal(body.region,'eu-north-1');assert.equal(body.port,2465);assert.equal('recipient' in body,false);
   requested=true;return json(res,200,{accepted:true,password:'must-not-render'});
  }
  if(path==='/api/v1/admin/head-bootstrap/verify'){
@@ -55,7 +55,11 @@ const listen=(s,p)=>new Promise(resolve=>s.listen(p,'127.0.0.1',resolve));
   await page.getByRole('heading',{name:'2. Verify your mailbox'}).waitFor();
   await page.getByRole('button',{name:'I saved my codes'}).click();
   const send=page.locator('form').filter({has:page.getByRole('heading',{name:'2. Verify your mailbox'})});
-  await send.getByLabel('SES region',{exact:true}).fill('eu-west-1');
+  await send.getByLabel('SES region',{exact:true}).fill('eu-north-1');
+  const port=send.getByLabel('TLS port',{exact:true});
+  assert.deepEqual(await port.locator('option').evaluateAll(options=>options.map(o=>o.value)),['2465','2587','587','465']);
+  assert.equal(await port.inputValue(),'2465');
+  await port.selectOption('2587');await port.selectOption('2465');
   await send.getByLabel('Verified sender address',{exact:true}).fill('auth@fixture.test');
   await send.getByLabel('SES SMTP username',{exact:true}).fill('SYNTHETICUSERNAME123');
   await send.getByLabel('SES SMTP password',{exact:true}).fill('SyntheticPassword123+/=');

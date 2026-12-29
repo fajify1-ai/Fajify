@@ -11,11 +11,13 @@ import type {VerifiedIdentity} from '../auth/identity.types';
 import {validated} from '../customer/customer-http';
 
 export const HEAD_BOOTSTRAP_SENDER='FAJI_HEAD_BOOTSTRAP_SENDER';
-export type BootstrapSmtp={region:string;port:465|587;sender:string;username:string;password:string};
+const SES_TLS_PORTS=[465,587,2465,2587] as const;
+type SesTlsPort=(typeof SES_TLS_PORTS)[number];
+export type BootstrapSmtp={region:string;port:SesTlsPort;sender:string;username:string;password:string};
 type Sender=(config:BootstrapSmtp,recipient:string,code:string)=>Promise<void>;
 class HeadEmailInput implements BootstrapSmtp{
  @ApiProperty({type:String}) @IsString() @MaxLength(32) region!:string;
- @ApiProperty({type:Number,enum:[465,587]}) @IsIn([465,587]) port!:465|587;
+ @ApiProperty({type:Number,enum:[...SES_TLS_PORTS]}) @IsIn([...SES_TLS_PORTS]) port!:SesTlsPort;
  @ApiProperty({type:String}) @IsString() @MaxLength(254) sender!:string;
  @ApiProperty({type:String,writeOnly:true}) @IsString() @MinLength(16) @MaxLength(128) username!:string;
  @ApiProperty({type:String,writeOnly:true}) @IsString() @MinLength(16) @MaxLength(256) password!:string;
@@ -31,15 +33,15 @@ export function validateBootstrapSmtp(input:BootstrapSmtp){
  const domain=process.env.FAJI_SES_SENDER_DOMAIN;
  if(!domain||!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain))throw unavailable();
  if(!/^(?:us|eu|ap|sa|ca|me|af|il|mx)-[a-z]+(?:-[a-z]+)?-[1-9][0-9]?$/.test(input.region)||
- (input.port!==465&&input.port!==587)||input.sender.length>254||
+ !SES_TLS_PORTS.includes(input.port)||input.sender.length>254||
  !/^[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9.-]+$/i.test(input.sender)||input.sender.split('@')[1].toLowerCase()!==domain||
  !/^[A-Za-z0-9]{16,128}$/.test(input.username)||!/^[A-Za-z0-9+/=]{16,256}$/.test(input.password))
-  throw new BadRequestException('Use region-specific SES SMTP credentials, TLS port 465 or 587, and the approved sender domain.');
+  throw new BadRequestException('Use region-specific SES SMTP credentials, TLS port 465, 587, 2465 or 2587, and the approved sender domain.');
  return {region:input.region,port:input.port,sender:input.sender,username:input.username,password:input.password};
 }
 export async function sendHeadVerification(input:BootstrapSmtp,recipient:string,code:string){
  const config=validateBootstrapSmtp(input),host='email-smtp.'+config.region+'.amazonaws.com';
- const transport=nodemailer.createTransport({host,port:config.port,secure:config.port===465,requireTLS:true,tls:{minVersion:'TLSv1.2',servername:host,rejectUnauthorized:true},auth:{user:config.username,pass:config.password},disableFileAccess:true,disableUrlAccess:true,connectionTimeout:5000,greetingTimeout:5000,socketTimeout:10000,logger:false,debug:false});
+ const transport=nodemailer.createTransport({host,port:config.port,secure:config.port===465||config.port===2465,requireTLS:true,tls:{minVersion:'TLSv1.2',servername:host,rejectUnauthorized:true},auth:{user:config.username,pass:config.password},disableFileAccess:true,disableUrlAccess:true,connectionTimeout:5000,greetingTimeout:5000,socketTimeout:10000,logger:false,debug:false});
  try{const result=await transport.sendMail({from:{name:'Fajify',address:config.sender},to:recipient,subject:'Verify your Fajify Head Administrator mailbox',text:'Confirm ownership of this email for your Fajify Head Administrator account.\n\nVerification code: '+code+'\n\nExpires in 10 minutes. Enter it on your Fajify Head setup page. If you did not request setup, ignore this message.'});if(result.accepted.length!==1||result.rejected.length)throw unavailable();}
  finally{transport.close();}
 }

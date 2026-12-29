@@ -67,8 +67,8 @@ export default function HeadSetup(){
    {codes.length>0&&<section className="border rounded-xl p-5 grid gap-3"><h2 className="font-semibold">Recovery codes</h2><p className="text-sm">Store these offline. Never send them in chat. Each works once.</p><pre className="break-all whitespace-pre-wrap">{codes.join('\n')}</pre><Button type="button" variant="outline" onClick={()=>setCodes([])}>I saved my codes</Button></section>}
    {status.mfaEnrolled&&!status.emailVerified&&<><form method="post" action="/api/auth/unavailable" className="grid gap-3 border rounded-xl p-5" onSubmit={e=>void submit(e,'send')}>
     <h2 className="font-semibold">2. Verify your mailbox</h2><p className="text-sm">Use approved Amazon SES SMTP credentials to send one verification email to {status.email}. Credentials are used only for this request, never saved. This does not activate platform mail.</p>
-    <label className="grid gap-2 text-sm">SES region<Input name="region" placeholder="eu-west-1" required maxLength={32}/></label>
-    <label className="grid gap-2 text-sm">TLS port<select name="port" className="border rounded p-2"><option value={587}>587 (STARTTLS)</option><option value={465}>465 (TLS)</option></select></label>
+    <label className="grid gap-2 text-sm">SES region<Input name="region" placeholder="eu-north-1" required maxLength={32}/></label>
+    <label className="grid gap-2 text-sm">TLS port<select name="port" defaultValue={2465} className="border rounded p-2"><option value={2465}>2465 (TLS)</option><option value={2587}>2587 (STARTTLS)</option><option value={587}>587 (STARTTLS)</option><option value={465}>465 (TLS)</option></select></label>
     <label className="grid gap-2 text-sm">Verified sender address<Input name="sender" type="email" placeholder="auth@fajify.com" required/></label>
     <label className="grid gap-2 text-sm">SES SMTP username<Input name="username" type="password" autoComplete="new-password" required/></label>
     <label className="grid gap-2 text-sm">SES SMTP password<Input name="smtpPassword" type="password" autoComplete="new-password" required/></label>

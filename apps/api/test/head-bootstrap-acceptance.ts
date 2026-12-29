@@ -18,7 +18,7 @@ import {assertDisposable} from '../../../packages/database/scripts/disposable-ta
 
 const owner=new Pool({connectionString:process.env.FAJI_DATABASE_URL}),runtime=new Pool({connectionString:process.env.FAJI_RUNTIME_DATABASE_URL});
 const path='/api/v1/admin/head-bootstrap',origin='http://127.0.0.1:3002',head='pending-head-fixture',email='head@fixture.test',password='synthetic-setup-password-123';
-const smtp={region:'eu-west-1',port:587,sender:'auth@fixture.test',username:'SYNTHETICUSERNAME123',password:'SyntheticPassword123+/='};
+const smtp={region:'eu-north-1',port:2465,sender:'auth@fixture.test',username:'SYNTHETICUSERNAME123',password:'SyntheticPassword123+/='};
 let app:NestExpressApplication,mail:URL,deliveries=0;
 async function loopback(config:BootstrapSmtp,recipient:string,code:string){
  assert.equal(recipient,email);assert.equal(config.sender,smtp.sender);assert.equal(config.password,smtp.password);
