@@ -7,6 +7,7 @@ import {CustomerBookingRideService} from './customer-booking-ride.service';
 import {CustomerSupportNotificationsService} from './customer-support-notifications.service';
 import {AdminAttentionController} from './admin-attention.controller';
 import {AdminOperationsController} from './admin.controller';
+import {HeadBootstrapController,HEAD_BOOTSTRAP_SENDER,sendHeadVerification} from './head-bootstrap.controller';
 import {AdminAccessController} from './admin-access.controller';
 import {AdminGovernanceController,AdminSupportController,AdminIncidentController,AdminKycController} from './admin-workflows.controller';
 import {AdminDirectoryController} from './admin-directory.controller';
@@ -29,8 +30,8 @@ import {WebCompletionModule} from '../web-completion/module';
 
 @Module({
  imports:[IdentityModule,CustomerModule,WebCompletionModule],
- controllers:[CustomerSupportNotificationsController,CustomerBookingRideController,AdminOperationsController,AdminAttentionController,AdminAccessController,AdminGovernanceController,AdminSupportController,AdminIncidentController,AdminKycController,AdminInsightsController,AdminDirectoryController,WaitlistController,AdminWaitlistController],
- providers:[CustomerBookingRideService,BookingRideEmptyBodyGuard,CustomerSupportNotificationsService,SupportNoticeEmptyBodyGuard,WaitlistService,AdminReadAuditGuard,AdminEmptyBodyGuard,AdminScopeGuard,AdminOperationsService,AdminAccessService,PlatformAdminOwnerGuard,AdminCommandService,AdminGovernanceService,AdminSupportService,
+ controllers:[HeadBootstrapController,CustomerSupportNotificationsController,CustomerBookingRideController,AdminOperationsController,AdminAttentionController,AdminAccessController,AdminGovernanceController,AdminSupportController,AdminIncidentController,AdminKycController,AdminInsightsController,AdminDirectoryController,WaitlistController,AdminWaitlistController],
+ providers:[{provide:HEAD_BOOTSTRAP_SENDER,useValue:sendHeadVerification},CustomerBookingRideService,BookingRideEmptyBodyGuard,CustomerSupportNotificationsService,SupportNoticeEmptyBodyGuard,WaitlistService,AdminReadAuditGuard,AdminEmptyBodyGuard,AdminScopeGuard,AdminOperationsService,AdminAccessService,PlatformAdminOwnerGuard,AdminCommandService,AdminGovernanceService,AdminSupportService,
   AdminIncidentService,AdminInsightsService,AdminDirectoryService,AdminMonitorService]
 })
 export class AdminOperationsModule {}

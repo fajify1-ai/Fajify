@@ -12735,6 +12735,125 @@
           "admin-directory"
         ]
       }
+    },
+    "/api/v1/admin/head-bootstrap": {
+      "get": {
+        "operationId": "HeadBootstrapController_status_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    },
+                    "emailVerified": {
+                      "type": "boolean"
+                    },
+                    "mfaEnrolled": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "head-bootstrap"
+        ]
+      }
+    },
+    "/api/v1/admin/head-bootstrap/request": {
+      "post": {
+        "operationId": "HeadBootstrapController_request_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeadEmailInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accepted": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "head-bootstrap"
+        ]
+      }
+    },
+    "/api/v1/admin/head-bootstrap/verify": {
+      "post": {
+        "operationId": "HeadBootstrapController_verify_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeadCodeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "verified": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "head-bootstrap"
+        ]
+      }
     }
   },
   "info": {
@@ -19802,6 +19921,53 @@
         "required": [
           "items",
           "nextOffset"
+        ]
+      },
+      "HeadEmailInput": {
+        "type": "object",
+        "properties": {
+          "region": {
+            "type": "string"
+          },
+          "port": {
+            "type": "number",
+            "enum": [
+              465,
+              587,
+              2465,
+              2587
+            ]
+          },
+          "sender": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "password": {
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "region",
+          "port",
+          "sender",
+          "username",
+          "password"
+        ]
+      },
+      "HeadCodeInput": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "code"
         ]
       }
     }

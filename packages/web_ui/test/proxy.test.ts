@@ -396,3 +396,38 @@ test('schema-compatible Admin dashboard exposes only new scoped read routes and 
   assert.equal(allowedRoute(path,'POST','admin'),false,path);
  }
 });
+
+test('Head setup remains Admin-only and credential-bearing responses are independently redacted',async()=>{
+ setup();
+ const paths=[['admin/head-bootstrap','GET'],['admin/head-bootstrap/request','POST'],['admin/head-bootstrap/verify','POST']] as const;
+ globalThis.fetch=async()=>{throw Error('Denied request forwarded');};
+ for(const [path,method] of paths){
+  assert.equal(allowedRoute(path,method,'admin'),true);
+  for(const app of ['customer','business','unified'] as const){
+   assert.equal(allowedRoute(path,method,app),false);
+   assert.equal((await platformProxy(req(path,method,'https://customer.test',method==='POST'?'{}':undefined),app)).status,404);
+  }
+ }
+ const status={email:'head@example.test',emailVerified:false,mfaEnrolled:true};
+ globalThis.fetch=async(input)=>Response.json(String(input).endsWith('/request')?{accepted:true,password:'hidden',code:'hidden'}:String(input).endsWith('/verify')?{verified:true,code:'hidden'}:{...status,password:'hidden'});
+ for(const [path,method] of paths){
+  const response=await platformProxy(req(path,method,'https://customer.test',method==='POST'?'{}':undefined),'admin');
+  assert.equal(response.status,200);assert.deepEqual(await response.json(),method==='GET'?status:path.endsWith('/request')?{accepted:true}:{verified:true});
+ }
+});
+
+test('Head setup passes only fixed SMTP failure codes to the protected Admin request',async()=>{
+ setup();
+ const r=req('admin/head-bootstrap/request','POST','https://customer.test','{}');
+ globalThis.fetch=async()=>Response.json({error:{code:'SMTP_AUTH_REJECTED',message:'MUST_NOT_LEAK',password:'MUST_NOT_LEAK'},response:'MUST_NOT_LEAK'},{status:503});
+ const rejected=await platformProxy(r,'admin');
+ assert.equal(rejected.status,503);assert.deepEqual(await rejected.json(),{diagnostic:'SMTP_AUTH_REJECTED'});
+ for(const bad of ['MUST_NOT_LEAK','SERVICE_UNAVAILABLE','__proto__']){
+  globalThis.fetch=async()=>Response.json({error:{code:bad,message:'MUST_NOT_LEAK',password:'MUST_NOT_LEAK'}},{status:503});
+  const response=await platformProxy(req('admin/head-bootstrap/request','POST','https://customer.test','{}'),'admin');
+  assert.equal(response.status,503);assert.deepEqual(await response.json(),{message:'The service is currently unavailable. No action has been confirmed.'});
+ }
+ globalThis.fetch=async()=>Response.json({error:{code:'SMTP_AUTH_REJECTED',message:'MUST_NOT_LEAK'}},{status:503});
+ const other=await platformProxy(req('admin/head-bootstrap/verify','POST','https://customer.test','{}'),'admin');
+ assert.equal(other.status,503);assert.deepEqual(await other.json(),{message:'The service is currently unavailable. No action has been confirmed.'});
+});

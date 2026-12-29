@@ -6,6 +6,9 @@ const rules=[];
 const adminRoutes=new Set([
  'GET /api/v1/admin/finance/business-policies',
  'POST /api/v1/admin/finance/businesses/{businessId}/policies',
+ 'GET /api/v1/admin/head-bootstrap',
+ 'POST /api/v1/admin/head-bootstrap/request',
+ 'POST /api/v1/admin/head-bootstrap/verify',
  'GET /api/v1/admin/settings/maps',
  'POST /api/v1/admin/settings/maps',
  'GET /api/v1/admin/settings/firebase',

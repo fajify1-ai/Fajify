@@ -1128,5 +1128,20 @@
     "path": "admin/directory/businesses/{id}/activity",
     "method": "GET",
     "audience": "admin"
+  },
+  {
+    "path": "admin/head-bootstrap",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/head-bootstrap/request",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/head-bootstrap/verify",
+    "method": "POST",
+    "audience": "admin"
   }
 ]

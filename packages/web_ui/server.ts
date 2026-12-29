@@ -23,6 +23,7 @@ function trustedWebOrigins(fallback:string) {
 export async function platformProxy(request:NextRequest,audience:'customer'|'business'|'unified'|'admin') {
  const responseHeaders={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'};
  const path=request.nextUrl.pathname.replace(/^\/api\/platform\//,'');
+ const headSetup=['admin/head-bootstrap','admin/head-bootstrap/request','admin/head-bootstrap/verify'].includes(path);
  const publicVenueCover=request.method==='GET'&&/^discovery\/venues\/[0-9a-f-]{36}\/cover$/i.test(path);
  if(!allowedRoute(path,request.method,audience))return Response.json({message:'This operation is unavailable.'},{status:404,headers:responseHeaders});
  try {
@@ -42,11 +43,21 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
     if(clientIp&&isIP(clientIp))headers['x-faji-client-ip']=clientIp;
    }
   }
-  const upstream=await fetch(target,{method:request.method,headers,body,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(path==='admin/settings/firebase/test'?18000:10000)});
+  const upstream=await fetch(target,{method:request.method,headers,body,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(path==='admin/head-bootstrap/request'?30000:path==='admin/settings/firebase/test'?18000:10000)});
   if(upstream.status>=300&&upstream.status<400)throw Error('Redirect refused');
   if(upstream.status===503&&path==='mapping/web-load')return Response.json({message:'The interactive map is unavailable. You can still use the location details on this page.'},{status:503,headers:responseHeaders});
   if(upstream.status===503&&path==='business/onboarding/location-search')return Response.json({message:'Address lookup is unavailable. You can still use GPS or enter coordinates.'},{status:503,headers:responseHeaders});
   if(upstream.status===503&&path==='admin/settings/firebase/test')return Response.json({message:'Firebase could not accept the test notification. Check the sender settings and try again.'},{status:503,headers:responseHeaders});
+  if(upstream.status===503&&audience==='admin'&&path==='admin/head-bootstrap/request'&&request.method==='POST'){
+   // Provider text and upstream error details are never reflected. Only known codes.
+   const codes=['SMTP_AUTH_REJECTED','SMTP_AUTH_REQUIRED','SMTP_ACCOUNT_NOT_SUBSCRIBED','SMTP_PERMISSION_DENIED','SMTP_IDENTITY_UNVERIFIED','SMTP_AUTH_FAILED','SMTP_TEMPORARY','SMTP_SENDER_REJECTED','SMTP_RECIPIENT_REJECTED','SMTP_MESSAGE_REJECTED','SMTP_TLS_FAILED','SMTP_CONNECTION_FAILED','SMTP_UNKNOWN'];
+   try{
+    const raw=await upstream.text();if(raw.length>4096)throw Error('Unexpected error response');
+    const code=JSON.parse(raw)?.error?.code;
+    if(typeof code==='string'&&codes.includes(code))return Response.json({diagnostic:code},{status:503,headers:responseHeaders});
+   }catch{/* Preserve the generic fallback. */}
+   throw Error('Service unavailable');
+  }
   if(upstream.status>=500)throw Error('Service unavailable');
   if(upstream.status===204){
    if(path==='admin/settings/firebase'||path==='admin/settings/firebase/test')throw Error('Missing Firebase response');
@@ -126,6 +137,17 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
     }catch{message='The request could not be completed. Check your details and try again.';}
    }
    return Response.json({message},{status:upstream.status,headers:responseHeaders});
+  }
+  // The bootstrap never forwards raw provider diagnostics or submitted credentials.
+  if(headSetup){
+   const value=JSON.parse(raw);
+   if(path==='admin/head-bootstrap'){
+    if(!value||typeof value.email!=='string'||value.email.length>254||typeof value.emailVerified!=='boolean'||typeof value.mfaEnrolled!=='boolean')throw Error('Invalid Head setup response');
+    return Response.json({email:value.email,emailVerified:value.emailVerified,mfaEnrolled:value.mfaEnrolled},{status:upstream.status,headers:responseHeaders});
+   }
+   const field=path.endsWith('/request')?'accepted':'verified';
+   if(value?.[field]!==true)throw Error('Invalid Head setup result');
+   return Response.json({[field]:true},{status:upstream.status,headers:responseHeaders});
   }
   // The Firebase browser bridge must never echo uploaded service credentials, tokens or provider responses.
   if(path==='admin/settings/firebase'){
