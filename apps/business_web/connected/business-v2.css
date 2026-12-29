@@ -333,3 +333,92 @@ main[data-connected-auth][data-account=business] [aria-label="Apple, coming soon
 .business-v2 .payout-page .payout-metric>strong{font-size:clamp(20px,2.55vw,26px)}
 @media (min-width:640px) and (max-width:959px){.business-v2 .payout-page .payout-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.business-v2 .payout-page .payout-metric{padding:12px}.business-v2 .payout-page .payout-metric>strong{font-size:clamp(19px,2.65vw,23px)}}
 @media (min-width:960px){.business-v2 .payout-page .payout-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.business-v2 .payout-page .payout-metric:last-child{grid-column:1/-1}}
+
+/* Reference detail pass: constrained panels, real sequential workflows and
+   a single visual hierarchy for event, booking, health, and verification. */
+.business-v2.merchant-shell[data-theme][data-business-tab="Health"] .content,
+.business-v2.merchant-shell[data-theme][data-business-tab="Branches"] .content{max-width:var(--v2-detail)!important}
+.business-v2 .v2-health-link{color:var(--v2-link);font-size:12px;font-weight:650;padding:7px 0;min-height:36px;display:inline-flex;gap:8px;align-items:center}
+.business-v2 .v2-health-detail,.business-v2 .v2-booking-detail{display:grid;gap:14px;max-width:508px;margin-inline:auto;min-width:0}
+.business-v2 .v2-health-score{text-align:center;display:grid;justify-items:center;gap:9px;padding:22px!important}
+.business-v2 .v2-health-score h2,.business-v2 .v2-booking-detail h2{font-size:19px;letter-spacing:-.025em;font-weight:650}
+.business-v2 .v2-health-score p,.business-v2 .v2-health-tips p{color:var(--v2-muted);font-size:13px;line-height:1.55;max-width:38ch}
+.business-v2 .v2-score-ring{position:relative;display:grid;place-items:center;width:132px;height:132px}
+.business-v2 .v2-score-ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);fill:none;stroke-width:7;stroke-linecap:round}
+.business-v2 .v2-score-ring circle:first-child{stroke:var(--v2-edge)}
+.business-v2 .v2-score-ring .v2-score-fill{animation:v2-score-in .7s cubic-bezier(.2,.8,.2,1) both}
+.business-v2 .v2-score-ring strong{font-size:35px;letter-spacing:-.04em}
+@keyframes v2-score-in{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+.business-v2 .v2-detail-caption{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--v2-muted);margin:2px 6px -7px}
+.business-v2 .v2-health-factors{padding:0!important;overflow:hidden}
+.business-v2 .v2-health-factors>div{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px;min-width:0}
+.business-v2 .v2-health-factors>div+div{border-top:1px solid var(--v2-edge)}
+.business-v2 .v2-health-factors span{display:grid;gap:5px;min-width:0;font-size:14px}
+.business-v2 .v2-health-factors small{font-size:11px;color:var(--v2-muted)}
+.business-v2 .v2-health-factors b{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.business-v2 .v2-health-tips{display:grid;gap:10px}
+.business-v2 .v2-health-tips h2{font-size:16px}
+.business-v2 .v2-event-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;background:var(--v2-card);border:1px solid var(--v2-edge);border-radius:18px;padding:6px;align-items:stretch}
+.business-v2 .v2-event-tabs button{min-width:0;min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;font-size:11px;font-weight:550;color:var(--v2-muted);border-radius:12px;line-height:1.3;padding:6px}
+.business-v2 .v2-event-tabs button>span{display:grid;place-items:center;width:19px;height:19px;border-radius:50%;background:var(--v2-field);font-size:10px;font-weight:650}
+.business-v2 .v2-event-tabs button[aria-pressed=true]{color:var(--v2-link);background:var(--v2-tint)}
+.business-v2 .v2-event-tabs button[aria-pressed=true]>span{color:#fff;background:var(--v2-red)}
+.business-v2 .v2-event-schedule,.business-v2 .v2-ticket-note{display:grid;gap:14px;min-width:0}
+.business-v2 .v2-event-schedule h2,.business-v2 .v2-ticket-note h2{font-size:18px;font-weight:650}
+.business-v2 .v2-event-schedule label{display:grid;gap:7px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--v2-muted)}
+.business-v2 .v2-event-schedule input{width:100%;min-width:0;border-radius:12px!important;min-height:46px;padding:10px 12px!important;text-transform:none;letter-spacing:normal}
+.business-v2 .v2-event-schedule p,.business-v2 .v2-ticket-note p{color:var(--v2-muted);font-size:13px;line-height:1.5}
+.business-v2 .v2-event-schedule p[role=alert]{color:var(--v2-link)}
+.business-v2 .v2-event-schedule .faji-primary,.business-v2 .v2-event-next{border-radius:999px!important;min-height:46px}
+.business-v2 .v2-event-next,.business-v2 .v2-booking-open{display:flex;justify-content:space-between;align-items:center;min-height:48px;border-radius:14px;background:var(--v2-tint);color:var(--v2-link);font-weight:600;padding:11px 14px;font-size:13px}
+.business-v2 .v2-step-indicator{display:grid;grid-template-columns:1fr auto;gap:9px;align-items:center;margin:4px 0 20px}
+.business-v2 .v2-step-indicator [role=progressbar]{height:5px;border-radius:10px;overflow:hidden;background:var(--v2-edge)}
+.business-v2 .v2-step-indicator [role=progressbar] span{display:block;height:100%;background:var(--v2-red);border-radius:10px}
+.business-v2 .v2-step-indicator p{grid-column:1/-1;color:var(--v2-muted);font-size:13px}
+.business-v2 .v2-event-editor .photo-target{min-height:148px;border-radius:18px}
+.business-v2 .v2-event-editor .menu-save{border-radius:999px}
+.business-v2 .v2-event-detail .faji-card.mt-5{margin-top:0}
+.business-v2 .v2-booking-open{width:100%;margin-top:12px;min-height:42px}
+.business-v2 .v2-booking-detail .v2-back{justify-self:start;min-height:44px;color:var(--v2-link);font-weight:600}
+.business-v2 .v2-booking-detail-card{display:grid;gap:14px}
+.business-v2 .v2-booking-detail-card .reservation-heading{margin:0}
+.business-v2 .v2-booking-money{display:grid;gap:6px;padding:14px;background:var(--v2-field);border:1px solid var(--v2-edge);border-radius:14px}
+.business-v2 .v2-booking-money small,.business-v2 .v2-booking-money p{font-size:11px;color:var(--v2-muted)}
+.business-v2 .v2-booking-money strong{font-size:22px;letter-spacing:-.035em}
+.business-v2 .bookings-page:has(.v2-booking-detail) > :is(.table-calendar,.additional-availability){display:none}
+.business-v2.merchant-shell[data-theme] .content .guest-scanner{margin:0 auto;max-width:508px;border-radius:20px;background:var(--v2-card);border:1px solid var(--v2-edge);box-shadow:var(--v2-elev);padding:18px;display:grid;gap:14px}
+.business-v2 .guest-scanner .scan-window{border-radius:18px;overflow:hidden}
+.business-v2 .guest-scanner .branch-primary,.business-v2 .guest-scanner .camera-switch{min-height:46px;border-radius:999px}
+.business-v2 .guest-history{display:grid;gap:10px;text-align:left}
+.business-v2 .v2-verified-ticket{display:flex;gap:10px;align-items:center;padding:12px;border:1px solid var(--v2-edge);background:var(--v2-field);border-radius:13px}
+.business-v2 .v2-verified-ticket>span{width:32px;height:32px;flex:none;display:grid;place-items:center;background:#1d915f;color:#fff;border-radius:50%}
+.business-v2 .v2-verified-ticket>div{display:grid;gap:3px}
+.business-v2 .v2-verified-ticket strong{font-size:14px}
+.business-v2 .v2-verified-ticket small{font-size:12px;color:var(--v2-muted)}
+.business-v2-onboarding .business-onboarding{max-width:540px;min-height:100svh;padding-inline:10px}
+.business-v2-onboarding .business-onboarding>div{max-width:540px;width:100%;margin-inline:auto}
+.business-v2-onboarding .business-onboarding>div:first-child{padding-top:max(24px,env(safe-area-inset-top))}
+.business-v2-onboarding .business-onboarding[data-step="1"]>.grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 20px 24px;gap:10px}
+.business-v2-onboarding .business-onboarding[data-step="1"]>.grid button{display:grid;gap:4px;min-height:110px;border-radius:18px!important}
+.business-v2-onboarding .business-onboarding :is([class*="text-\[13px\]"],[class*="text-\[12px\]"]){line-height:1.55}
+.business-v2-onboarding .business-onboarding .onboarding-actions{max-width:540px;border:0;box-shadow:0 -10px 22px #00000008;border-radius:20px 20px 0 0;padding:14px 20px max(18px,env(safe-area-inset-bottom))}
+.business-v2-onboarding .business-onboarding .onboarding-actions button{min-height:50px;border-radius:999px}
+.business-v2-onboarding .business-onboarding[data-theme=light]{background:#f7f7f7!important}
+.business-v2 .bookings-page .table-calendar[open]{max-width:540px;margin-inline:auto!important;padding:14px!important}
+.business-v2 .bookings-page .table-calendar form>section{margin:12px 0!important;padding:16px!important;border:1px solid var(--v2-edge);border-radius:18px;background:var(--v2-card);box-shadow:var(--v2-elev)}
+.business-v2 .bookings-page .table-calendar form>section label{font-size:11px;color:var(--v2-muted);text-transform:uppercase;letter-spacing:.04em}
+.business-v2 .bookings-page .table-calendar form>section h3{font-size:16px;font-weight:650}
+.business-v2 .bookings-page .table-calendar footer{border:0;margin:0}
+.business-v2 .bookings-page .table-calendar .setup-save{border-radius:999px}
+@media(prefers-reduced-motion:reduce){.business-v2 .v2-score-ring .v2-score-fill{animation:none}}
+@media(max-width:400px){.business-v2-onboarding .business-onboarding{padding-inline:0}.business-v2 .v2-health-factors>div{padding:14px}.business-v2 .v2-event-tabs button{font-size:10px}}
+.business-v2 .content:has(.v2-booking-detail) > :is(.merchant-page-heading,.v2-branch-pills),
+.business-v2 .content:has(.v2-event-detail) > .merchant-page-heading{display:none}
+.business-v2 .v2-booking-detail h1{font-size:22px;font-weight:700;letter-spacing:-.035em}
+.business-v2 .v2-booking-detail .v2-back,.business-v2 .v2-event-detail .v2-back{justify-self:start;background:var(--v2-card);padding:8px 14px;border:1px solid var(--v2-edge);border-radius:999px;box-shadow:var(--v2-elev)}
+.business-v2 .v2-event-detail-title{display:grid;gap:6px}
+.business-v2 .v2-event-detail-title p{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--v2-link)}
+.business-v2 .v2-event-detail-title h2{font-size:22px;font-weight:650;letter-spacing:-.025em}
+.business-v2 .v2-event-notice{padding:10px 12px;color:var(--v2-muted);font-size:12px;line-height:1.4;background:var(--v2-card);border:1px solid var(--v2-edge);border-radius:12px}
+.business-v2-onboarding .business-onboarding .onboarding-actions button:disabled{opacity:.48;cursor:not-allowed}
+.business-v2 .v2-event-detail-title{background:transparent;padding:0}

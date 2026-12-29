@@ -201,3 +201,18 @@ test('Customer section placeholders preserve live errors and empty messages',asy
  assert.match(error,/Try again/);
  assert.doesNotMatch(error,/customer-section-placeholder/);
 });
+
+test('Business V2 login presentation remains isolated from the ordinary Customer login',()=>{
+ const props={initialMode:'signin' as const,onBack(){},onComplete(){},authenticate:async()=>{}};
+ const customer=renderToStaticMarkup(React.createElement(CustomerAuthScreen,props));
+ const business=renderToStaticMarkup(React.createElement(CustomerAuthScreen,{...props,businessExperience:true}));
+ assert.match(customer,/data-account="customer"/);
+ assert.match(customer,/d8af0027ad38dbe5.jpg/);
+ assert.match(customer,/Sign in to manage your plans and bookings/);
+ assert.doesNotMatch(customer,/v2-auth-header|reference\/v2\//);
+ assert.match(business,/data-account="business"/);
+ assert.match(business,/v2-auth-header/);
+ assert.match(business,/reference\/v2\/bottles.jpg/);
+ assert.match(business,/Log in to manage your bookings, tickets and payouts/);
+ assert.doesNotMatch(business,/Sign in to manage your plans and bookings/);
+});

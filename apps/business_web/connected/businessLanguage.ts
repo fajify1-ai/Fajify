@@ -9,6 +9,21 @@ export const languages = { en: 'English', pcm: 'Nigerian Pidgin', yo: 'Yorùbá'
 type Language = keyof typeof languages;
 const index = { pcm: 0, yo: 1, ig: 2, ha: 3 };
 const messages: Record<string, [string, string, string, string]> = {
+    'View business health': ['See how business dey go','Wo ìlera ìṣòwò','Lee ọnọdụ azụmahịa','Duba yanayin kasuwanci'],
+    'WHAT COUNTS': ['WETIN MATTER','OHUN TÓ ṢE PÀTÀKÌ','IHE DỊ MKPA','ABIN DA YAKE DA MUHIMMANCI'],
+    'Recent reviews': ['Recent reviews','Àwọn àyẹ̀wò àìpẹ́','Nyocha ndị ọhụrụ','Sabbin sharhi'],
+    'Recent completed or cancelled orders': ['Orders wey finish or cancel recently','Àwọn ọ̀dà tí a parí tàbí fagilé láìpẹ́','Ọdà ndị e mechara ma ọ bụ kagbuo n’oge na-adịbeghị anya','Oda da aka kammala ko soke kwanan nan'],
+    'When and where': ['When and where','Ìgbà àti ibi','Mgbe na ebe','Lokaci da wuri'],
+    'The basics': ['The basics','Àwọn ìpìlẹ̀','Ihe ndị bụ isi','Abubuwan asali'],
+    'Event flyer': ['Event flyer','Àwòrán ìpolówó ìṣẹ̀lẹ̀','Foto mgbasa mmemme','Hoton tallan taro'],
+    'Event name': ['Event name','Orúkọ ìṣẹ̀lẹ̀','Aha mmemme','Sunan taro'],
+    'Save draft and continue': ['Save draft and continue','Fi àkọ́kọ́ pamọ́ kí o tẹ̀síwájú','Chekwaa draft wee gaa n’ihu','Ajiye daftari sannan ci gaba'],
+    'Save the event as a draft, then configure its schedule and ticket inventory.': ['Save the event as draft, then set the time and tickets.','Fi ìṣẹ̀lẹ̀ pamọ́ gẹ́gẹ́ bí àkọ́kọ́, lẹ́yìn náà ṣètò àkókò àti tíkẹ́ẹ̀tì.','Chekwaa mmemme dịka draft, wee hazie oge na tiketi.','Ajiye taron a matsayin daftari, sannan saita lokaci da tikiti.'],
+    'Review event': ['Review event','Ṣàyẹ̀wò ìṣẹ̀lẹ̀','Nyochaa mmemme','Duba taro'],
+    'Booking details': ['Booking details','Àlàyé ìfipamọ́','Nkọwa ndebanye','Bayanin ajiyar wuri'],
+    'Booking total': ['Booking total','Àpapọ̀ owó ìfipamọ́','Ngụkọta ego ndebanye','Jimillar ajiyar wuri'],
+    'Payment status unavailable': ['Payment status no dey available','Ipo ìsanwó kò sí','Ọnọdụ ịkwụ ụgwọ adịghị','Babu matsayin biyan kuɗi'],
+    'Enter a valid schedule and maximum guest count.': ['Enter correct time and guest limit.','Tẹ àkókò tó tọ́ àti iye àlejò tó pọ̀jù.','Tinye oge ziri ezi na oke ndị ọbịa.','Shigar da ingantaccen lokaci da iyakar baƙi.'],
     'Account': ['Account', 'Àkọọ́lẹ̀', 'Akaụntụ', 'Asusu'],
     'Events': ['Events', 'Àwọn ìṣẹ̀lẹ̀', 'Mmemme', 'Abubuwan da za su faru'],
     'Create event': ['Create event', 'Ṣẹ̀dá ìṣẹ̀lẹ̀', 'Mepụta mmemme', 'Ƙirƙiri taro'],

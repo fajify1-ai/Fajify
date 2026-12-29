@@ -2,11 +2,13 @@
 import {useCallback,useRef,useState} from 'react';
 import {platform,PlatformError} from '@faji/web-ui/client';
 import {Camera} from './PickupVerifier';
+import {useBusinessLanguage} from './businessLanguage';
 
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const prefix='fajify:reservation:';
 type Entry={id:string;status:'checked_in'|'redeemed'};
 export default function GuestScanner({branch,close,onSuccess}:{branch:string;close:()=>void;onSuccess:()=>void}){
+ const {tr}=useBusinessLanguage();
  const [camera,setCamera]=useState(true),[value,setValue]=useState(''),[token,setToken]=useState('');
  const [busy,setBusy]=useState(false),lock=useRef(false);
  const [error,setError]=useState(''),[recent,setRecent]=useState<Entry[]>([]);
@@ -35,16 +37,16 @@ export default function GuestScanner({branch,close,onSuccess}:{branch:string;clo
   }finally{setToken('');setValue('');setBusy(false);lock.current=false}
  }
  return <section className="guest-scanner">
-  <div className="scan-toolbar"><strong>QR scanner</strong><button type="button" aria-label="Close scanner" disabled={busy} onClick={close}>×</button></div>
-  <p>Reservation check-in opens 30 minutes before the visit and closes when the slot ends.</p>
-  {camera&&<div className="scan-window"><Camera label="Scan guest ticket" result={scan}/></div>}
-  <p>{camera?'Centre the guest’s QR code in the frame.':'Check the ticket ID before admitting the guest.'}</p>
-  <button className="camera-switch" disabled={busy} onClick={()=>{setError('');setValue('');setToken('');setCamera(!camera)}}>{camera?'Stop camera':'Scan another QR code'}</button>
+  <div className="scan-toolbar"><strong>{tr("QR scanner")}</strong><button type="button" aria-label={tr("Close scanner")} disabled={busy} onClick={close}>×</button></div>
+  <p>{tr("Reservation check-in opens 30 minutes before the visit and closes when the slot ends.")}</p>
+  {camera&&<div className="scan-window"><Camera label={tr("Scan guest ticket")} result={scan}/></div>}
+  <p>{tr(camera?'Centre the guest’s QR code in the frame.':'Check the ticket ID before admitting the guest.')}</p>
+  <button className="camera-switch" disabled={busy} onClick={()=>{setError('');setValue('');setToken('');setCamera(!camera)}}>{tr(camera?'Stop camera':'Scan another QR code')}</button>
   <form onSubmit={e=>{e.preventDefault();void submit()}}>
-   <label>Ticket ID<input required autoComplete="off" spellCheck={false} disabled={busy} placeholder="Enter or paste ticket ID" value={value} onFocus={()=>setCamera(false)} onChange={e=>{setValue(e.target.value);setToken('');setError('')}}/></label>
-   <button className="branch-primary" disabled={!value.trim()||busy}>{busy?'Verifying…':'Verify and check in'}</button>
+   <label>{tr("Ticket ID")}<input required autoComplete="off" spellCheck={false} disabled={busy} placeholder={tr("Enter or paste ticket ID")} value={value} onFocus={()=>setCamera(false)} onChange={e=>{setValue(e.target.value);setToken('');setError('')}}/></label>
+   <button className="branch-primary" disabled={!value.trim()||busy}>{tr(busy?'Verifying…':'Verify and check in')}</button>
   </form>
-  {error&&<p role="alert">{error}</p>}
-  {!!recent.length&&<div className="guest-history"><h2>Recent check-ins</h2>{recent.map(row=><p key={row.id} role="status">✓ {row.status==='redeemed'?'Ticket redeemed':'Guest checked in'} · {row.id.slice(-8)}</p>)}</div>}
+  {error&&<p role="alert">{tr(error)}</p>}
+  {!!recent.length&&<div className="guest-history"><h2>{tr("Recent check-ins")}</h2>{recent.map(row=><div className="v2-verified-ticket" key={row.id} role="status"><span aria-hidden="true">✓</span><div><strong>{tr(row.status==='redeemed'?'Ticket redeemed':'Guest checked in')}</strong><small>{row.id.slice(-8)}</small></div></div>)}</div>}
  </section>
 }

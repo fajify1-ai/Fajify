@@ -96,6 +96,8 @@ export default function ReservationsView({
   const capacity = (day: string) =>
     totals.get(day) ?? { total: 0, reserved: 0, known: false };
   const [expanded, setExpanded] = useState(false);
+  const [detailId,setDetailId]=useState<string|null>(null);
+  const detailRow=rows.find(row=>row.id===detailId);
   const { reload: reloadRows } = reservations,
     { reload: reloadSlots } = slots;
   useEffect(() => {
@@ -129,7 +131,7 @@ export default function ReservationsView({
     reservations.reload();
     slots.reload();
   };
-  const card = (row: Reservation) => {
+  const card = (row: Reservation, detail=false) => {
     const slot = slotFor(row),
       item = catalogue.find((item) => item.id === slot?.catalogue_id),
       status = row.status ?? 'unknown',
@@ -137,7 +139,7 @@ export default function ReservationsView({
     const ended=!!slot?.ends_at&&Date.parse(slot.ends_at)<=Date.now();
     const late=!!slot?.starts_at&&Date.parse(slot.starts_at)<(row.checked_in_at?Date.parse(row.checked_in_at):Date.now());
     return (
-      <article className="reservation-card reservation-booking"  key={row.id}>
+      <article className={"reservation-card reservation-booking"+(detail?" v2-booking-detail-card":"")} key={row.id}>
         <div className="reservation-heading">
           <span className="reservation-avatar" aria-hidden="true">
             {Array.from(name)[0].toUpperCase()}
@@ -180,8 +182,9 @@ export default function ReservationsView({
             <strong>{row.guests ?? '—'}</strong>
           </div>
         </div>
+        {detail&&<div className="v2-booking-money"><small>{tr("Booking total")}</small>{row.total_minor&&/^\d+$/.test(row.total_minor)?<strong>{new Intl.NumberFormat(locale,{style:"currency",currency:row.currency||"NGN"}).format(Number(row.total_minor)/100)}</strong>:<strong>—</strong>}<p>{row.paid?tr(status==="cancelled"?"Cancelled · Check refund status":status==="missed_order"?"Payment held · Awaiting customer decision":"Payment confirmed"):tr("Payment status unavailable")}</p></div>}
         <div className="reservation-actions">
-          {row.total_minor && /^\d+$/.test(row.total_minor) && <strong>{new Intl.NumberFormat(locale,{style:'currency',currency:row.currency||'NGN',minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(row.total_minor)/100)}</strong>}
+          {!detail&&row.total_minor && /^\d+$/.test(row.total_minor) && <strong>{new Intl.NumberFormat(locale,{style:'currency',currency:row.currency||'NGN',minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(row.total_minor)/100)}</strong>}
           {(status === 'confirmed'
             ? ended ? ['missed_order'] : (row.paid ? ['checked_in'] : ['cancelled', 'checked_in'])
             : status === 'checked_in'
@@ -210,6 +213,7 @@ export default function ReservationsView({
             </div>
           ))}
         </div>
+        {!detail&&<button type="button" className="v2-booking-open" onClick={()=>{setDetailId(row.id);window.scrollTo(0,0)}}>{tr("Booking details")} <span aria-hidden="true">›</span></button>}
       </article>
     );
   };
@@ -267,6 +271,7 @@ export default function ReservationsView({
       </section>
     );
   };
+  if(detailId)return <section className="v2-booking-detail" aria-label={tr("Booking details")}><button type="button" className="v2-back" onClick={()=>setDetailId(null)}>← {tr("Reservations")}</button><h1>{tr("Booking details")}</h1><BusinessState loading={reservations.loading||slots.loading} error={reservations.error||slots.error} retry={refresh}>{detailRow?card(detailRow,true):<p role="status">{tr("Booking details unavailable")}</p>}</BusinessState><button type="button" className="faji-outline" disabled={!branch} onClick={onCheckIn}>{tr("Scan Guest QR — Check-in")}</button></section>;
   return (
     <section className="reservation-page" data-view={view}>
       <button
@@ -425,7 +430,7 @@ export default function ReservationsView({
                           <small>{tr("Guest details and actions")}</small>
                         </button>
                         <div id="day-bookings" hidden={!expanded}>
-                          {dayRows(selected).map(card)}
+                          {dayRows(selected).map(row=>card(row))}
                         </div>
                       </>
                     ) : (
@@ -468,7 +473,7 @@ export default function ReservationsView({
                   </div>
                   {rows
                     .filter((r) => filter === 'All' || r.status === filter)
-                    .map(card)}
+                    .map(row=>card(row))}
                   {!rows.some(
                     (r) => filter === 'All' || r.status === filter,
                   ) && <p>{tr("No reservations in this view.")}</p>}

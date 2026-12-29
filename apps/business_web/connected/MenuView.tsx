@@ -143,6 +143,7 @@ export function MenuSheet({
   canTransact,
   availabilityName,
   initialKind,
+  eventFlow=false,
   onClose,
   reload,
 }: {
@@ -153,6 +154,7 @@ export function MenuSheet({
   onClose: () => void;
   availabilityName?: string;
   initialKind?: DraftKind;
+  eventFlow?: boolean;
   reload: (message: string, id: string) => void;
 }) {
   const { tr } = useBusinessLanguage();
@@ -165,7 +167,7 @@ export function MenuSheet({
   const forAvailability = availabilityName !== undefined;
   const categories = Array.from(
     new Set([
-      ...(forAvailability ? ['Experiences'] : ['Mains', 'Starters', 'Drinks', 'Desserts']),
+      ...(eventFlow ? ['Events'] : forAvailability ? ['Experiences'] : ['Mains', 'Starters', 'Drinks', 'Desserts']),
       ...items.map((i) => i.menu_category).filter((c): c is string => !!c),
     ]),
   );
@@ -217,14 +219,14 @@ export function MenuSheet({
     setBusy(true);
     setError('');
     try {
-      const published = canTransact && (forAvailability || form.has('publish'));
+      const published = canTransact && !(eventFlow&&!item) && (forAvailability || form.has('publish'));
       const saved = await platform<{id:string}>(branch + '/menu', {
         id: item?.id,
         requestKey: key,
         name,
         priceMinor: minor,
         description: String(form.get('description')),
-        kind: item?.kind ?? String(form.get('kind')),
+        kind: item?.kind ?? (eventFlow?'event':String(form.get('kind'))),
         photo,
         category,
         published,
@@ -246,7 +248,7 @@ export function MenuSheet({
   return (
     <dialog
       ref={dialog}
-      className="menu-sheet"
+      className={'menu-sheet'+(eventFlow?' v2-event-editor':'')}
       aria-labelledby="menu-sheet-title"
       onCancel={(e) => {
         e.preventDefault();
@@ -255,11 +257,12 @@ export function MenuSheet({
     >
       <div className="menu-handle" />
       <header>
-        <h2 id="menu-sheet-title">{forAvailability ? tr("Create a service or package") : item ? tr("Edit Menu Item") : tr("Add Menu Item")}</h2>
+        <h2 id="menu-sheet-title">{eventFlow?tr(item?"Edit event":"The basics"):forAvailability ? tr("Create a service or package") : item ? tr("Edit Menu Item") : tr("Add Menu Item")}</h2>
         <button disabled={busy} onClick={onClose} aria-label={tr("Close")}>
           ×
         </button>
       </header>
+      {eventFlow&&!item&&<div className="v2-step-indicator"><div aria-label={tr("Step 1 of 3")} role="progressbar" aria-valuemin={0} aria-valuemax={3} aria-valuenow={1}><span style={{width:"33.333%"}}/></div><small>1/3</small><p>{tr("What buyers see first.")}</p></div>}
       {archiving && <section className="menu-archive-confirmation">
         <p>{tr('Archive {name}? It will be removed from this branch’s menu.',{name:item?.name??''})}</p>
         {error&&<p className="menu-error" role="alert">{tr(error)}</p>}
@@ -284,7 +287,7 @@ export function MenuSheet({
         }
       }}>
         <label>
-          {tr("Item photo")}
+          {tr(eventFlow?"Event flyer":"Item photo")}
           <span className="photo-target">
             {photo ? (
               <img src={photo} alt={tr("Item preview")} />
@@ -331,14 +334,14 @@ export function MenuSheet({
           </button>
         )}
         <label>
-          {tr("Name")}
+          {tr(eventFlow?"Event name":"Name")}
           <input
             name="name"
             required
             minLength={2}
             maxLength={160}
             defaultValue={item?.name ?? availabilityName}
-            placeholder={forAvailability ? tr("e.g. Sunday brunch") : tr("e.g. Grilled Snapper")}
+            placeholder={eventFlow?tr("e.g. Sunday brunch"):forAvailability ? tr("e.g. Sunday brunch") : tr("e.g. Grilled Snapper")}
             aria-invalid={fieldError?.name==='name'||undefined}
             aria-describedby={fieldError?.name==='name'?'menu-name-error':undefined}
           />
@@ -367,7 +370,7 @@ export function MenuSheet({
             aria-describedby={fieldError?.name==='category'?'menu-category-error':undefined}
             name="category"
             required
-            defaultValue={item?.menu_category ?? (forAvailability ? 'Experiences' : '')}
+            defaultValue={item?.menu_category ?? (eventFlow?'Events':forAvailability ? 'Experiences' : '')}
           >
             <option value="">{tr("Select a category")}</option>
             {categories.map((c) => (
@@ -396,7 +399,7 @@ export function MenuSheet({
         </label>
         <small id="menu-price-hint">{tr("Enter 0 for a complimentary item.")}</small>
         {fieldError?.name==='price'&&<p id="menu-price-error" className="menu-error" role="alert">{tr(fieldError.message)}</p>}
-        {!item && (
+        {!item && !eventFlow && (
           <label>
             {tr("Type")}
             <select name="kind" defaultValue={initialKind ?? (forAvailability ? 'service' : 'product')}>
@@ -415,7 +418,7 @@ export function MenuSheet({
             defaultValue={item?.description ?? ''}
           />
         </label>
-        {!forAvailability && <label className="publish-choice">
+        {!forAvailability && (!eventFlow||!!item) && <label className="publish-choice">
           <input
             name="publish"
             type="checkbox"
@@ -424,12 +427,13 @@ export function MenuSheet({
           />
           {tr("Available to customers")}
         </label>}
+        {eventFlow&&!item&&<small>{tr("Save the event as a draft, then configure its schedule and ticket inventory.")}</small>}
         {!canTransact && (
           <small>{tr("Save as a draft until the business is approved.")}</small>
         )}
         {error && <p role="alert">{tr(error)}</p>}
         <button className="menu-save" disabled={busy} type="submit">
-          {busy ? tr("Saving…") : forAvailability ? tr("Publish item") : tr("Save Item")}
+          {busy ? tr("Saving…") : forAvailability ? tr("Publish item") : eventFlow&&!item?tr("Save draft and continue"):tr("Save Item")}
         </button>
         {item&&<button type="button" className="menu-archive" disabled={busy} onClick={()=>{setError('');setArchiving(true);}}>{tr("Archive item")}</button>}
       </form>

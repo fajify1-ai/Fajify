@@ -7,7 +7,7 @@ import type {BusinessOverview,MerchantRow} from '@faji/web-ui/types';
 
 type Resource<T>={data:T|null;loading:boolean;error:string;reload:()=>void};
 type Finance={payableMinor:string;recoveryDebtMinor:string};
-type Tab='Reservations'|'Orders'|'Menu'|'Events'|'QR'|'Finance';
+type Tab='Reservations'|'Orders'|'Menu'|'Events'|'Health'|'QR'|'Finance';
 
 type Booking=MerchantRow & {availability_id?:string;guest_name?:string|null};
 const zone='Africa/Lagos';
@@ -23,7 +23,7 @@ function newestFirst(items:MerchantRow[]){
  });
 }
 
-export default function Overview({owner=false,overview,finance,businessStatus,businessStatusLoading,workspaceLoading=false,slots,reservations,orders,onTab,stale=false,onRefresh,eventFocused=false,eventItems=[]}:{owner?:boolean;eventFocused?:boolean;eventItems?:MerchantRow[];overview:Resource<BusinessOverview>;finance:Resource<Finance>;businessStatus?:string;businessStatusLoading:boolean;workspaceLoading?:boolean;slots:Resource<MerchantRow[]>;reservations:Resource<MerchantRow[]>;orders:Resource<MerchantRow[]>;onTab:(tab:Tab)=>void;stale?:boolean;onRefresh?:()=>void}){
+export default function Overview({owner=false,overview,finance,businessStatus,businessStatusLoading,workspaceLoading=false,slots,reservations,orders,onTab,stale=false,onRefresh,eventFocused=false,eventItems=[],canViewHealth=false}:{owner?:boolean;canViewHealth?:boolean;eventFocused?:boolean;eventItems?:MerchantRow[];overview:Resource<BusinessOverview>;finance:Resource<Finance>;businessStatus?:string;businessStatusLoading:boolean;workspaceLoading?:boolean;slots:Resource<MerchantRow[]>;reservations:Resource<MerchantRow[]>;orders:Resource<MerchantRow[]>;onTab:(tab:Tab)=>void;stale?:boolean;onRefresh?:()=>void}){
 const { tr, locale } = useBusinessLanguage();
  const rowDate=(value?:string)=>{
   const date=value?new Date(value):undefined;
@@ -97,6 +97,7 @@ const { tr, locale } = useBusinessLanguage();
    </div>
    <div><div className="overview-heading"><h2>{tr('Business health')}</h2>{score!=null&&<span className={'overview-status'+(score<85?' overview-order-status':'')}>{score>=85?tr("Excellent"):score>=70?tr("Good"):tr("Needs attention")}</span>}</div>
     <p className="overview-caption">{score!=null?tr("Based on customer reviews and order completion over the last 30 days."):tr("Requires at least five recent reviews and five completed or cancelled orders.")}</p>
+    {canViewHealth&&<button type="button" className="v2-health-link" onClick={()=>onTab('Health')}>{tr('View business health')} <span aria-hidden="true">›</span></button>}
    </div>
   </article>
 

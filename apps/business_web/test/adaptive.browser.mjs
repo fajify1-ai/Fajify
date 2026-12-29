@@ -30,6 +30,10 @@ const memberships = () =>
 let uploads = 0, submissions = 0, branchPending = false, archived = false;
 const onboardingId = '39b54390-c615-4ab0-85d9-0b925742e013';
 const reservationItems = [];
+const v2Events=[{id:'event-fixture',kind:'event',published:true,active:true,name:'Reference Event',price_minor:'1200000',currency:'NGN',menu_category:'Events'}];
+const v2Config=new Map([['event-fixture',{starts_at:'2030-01-02T12:00:00Z',ends_at:'2030-01-02T15:00:00Z',max_guests:40}]]);
+const v2Inventory=new Map();
+let v2ScheduleWrites=0;
 let slotRequest, calendarRequest, calendarRequests = 0;
 const api = createServer(async (req, res) => {
   const path = req.url.split('?')[0],
@@ -104,8 +108,21 @@ const api = createServer(async (req, res) => {
       }
     }
   }
-  if(v2Only&&path.endsWith('/catalogue'))body=i===1?[{id:'event-fixture',kind:'event',published:true,active:true,name:'Reference Event',price_minor:'1200000',currency:'NGN'}]:[{id:'menu-fixture',kind:'product',published:true,active:true,name:'Fixture Meal',price_minor:'650000',currency:'NGN'}];
-  if(v2Only&&path.endsWith('/events/event-fixture'))body={starts_at:'2030-01-02T12:00:00Z',ends_at:'2030-01-02T15:00:00Z',max_guests:40};
+  if(v2Only&&path.endsWith('/catalogue'))body=i===1?v2Events:[{id:'menu-fixture',kind:'product',published:true,active:true,name:'Fixture Meal',price_minor:'650000',currency:'NGN'}];
+  if(v2Only&&i===0&&path.endsWith('/reservations'))body=[{id:'reservation-v2',status:'confirmed',guest_name:'Ada Test',availability_id:'fixture-slot',guests:3,paid:true,total_minor:'1950000',currency:'NGN'}];
+  if(v2Only&&path.endsWith('/menu')&&req.method==='POST'&&i===1){
+    let raw='';for await(const chunk of req)raw+=chunk;const input=JSON.parse(raw);
+    const event={id:input.id??'event-created',kind:input.kind,published:input.published,active:true,name:input.name,price_minor:String(input.priceMinor),currency:'NGN',menu_category:input.category,description:input.description};
+    const at=v2Events.findIndex(row=>row.id===event.id);if(at>=0)v2Events[at]=event;else v2Events.push(event);body={id:event.id};
+  }
+  if(v2Only&&/\/events\/event-(fixture|created)$/.test(path)){
+    const eventId=path.split('/').at(-1);
+    if(req.method==='PATCH'){let raw='';for await(const chunk of req)raw+=chunk;const input=JSON.parse(raw);v2ScheduleWrites++;body={starts_at:input.startsAt,ends_at:input.endsAt,max_guests:input.maxGuests};v2Config.set(eventId,body);}
+    else if(v2Config.has(eventId))body=v2Config.get(eventId);
+    else{res.statusCode=404;body={message:'Event configuration unavailable'};}
+  }
+  if(v2Only&&/\/events\/event-(fixture|created)\/inventory$/.test(path)&&req.method==='POST'){let raw='';for await(const chunk of req)raw+=chunk;const input=JSON.parse(raw);v2Inventory.set(path.split('/').at(-2),input.capacity);body={capacity:input.capacity,issued:0,held:0};}
+
   if (path.endsWith('/media')) body = {data:{items:[]}};
   if (path.endsWith('/catalogue/fixture-menu') && req.method==='PATCH') {
     archived = true;
@@ -393,6 +410,14 @@ try {
       }
       console.log('PASS V2 restaurant workspace and navigation at '+width+'px in both themes');
     }
+    await nav.getByRole('button',{name:'Home',exact:true}).click();
+    await page.getByRole('button',{name:'View business health',exact:false}).click();
+    await page.locator('.v2-health-score').getByRole('heading',{name:'Excellent',exact:true}).waitFor();assert.equal(await page.locator('.v2-score-ring strong').innerText(),'91');
+    await nav.getByRole('button',{name:'Reservations',exact:true}).click();await page.getByRole('button',{name:'All Reservations',exact:true}).click();
+    await page.getByRole('button',{name:'Booking details',exact:false}).click();await page.locator('.v2-booking-money strong').getByText('₦19,500.00',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'← Reservations',exact:true}).click();await page.getByRole('button',{name:'All Reservations',exact:true}).waitFor();
+    await nav.getByRole('button',{name:'Earnings',exact:true}).click();
+    await page.locator('.payout-metrics').getByText('₦320,000.00',{exact:true}).waitFor();await page.locator('.payout-metrics').getByText('₦22,500.00',{exact:true}).waitFor();
     await button('Switch business').click();await page.locator('.workspace-row').filter({hasText:'Shiro Market'}).click();
     await page.locator('.overview-revenue').waitFor();
     await nav.getByRole('button',{name:'Events',exact:true}).waitFor();
@@ -404,7 +429,29 @@ try {
     await page.getByRole('button',{name:'Edit event',exact:true}).click();
     await page.getByRole('dialog').waitFor();
     await page.getByRole('button',{name:'Close',exact:true}).click();
-    console.log('PASS V2 event-focused workspace, actual event configuration and edit dialog');
+    await page.getByRole('button',{name:'When and where',exact:false}).first().click();
+    const start=page.getByLabel('Event start',{exact:true}),end=page.getByLabel('Event end',{exact:true});
+    assert.equal(await start.inputValue(),'2030-01-02T13:00');
+    await end.fill('2030-01-02T12:00');await page.getByRole('button',{name:'Save and continue',exact:true}).click();
+    await page.getByRole('alert').filter({hasText:'Enter a valid schedule'}).waitFor();assert.equal(v2ScheduleWrites,0);
+    await end.fill('2030-01-02T17:00');await page.getByLabel('Maximum guests',{exact:true}).fill('55');await page.getByRole('button',{name:'Save and continue',exact:true}).click();
+    await page.getByLabel('Ticket capacity',{exact:true}).waitFor();assert.equal(v2Config.get('event-fixture').ends_at,'2030-01-02T16:00:00.000Z');assert.equal(v2Config.get('event-fixture').max_guests,55);
+    await page.getByLabel('Ticket capacity',{exact:true}).fill('50');await page.getByRole('button',{name:/Save inventory:/i}).click();await page.getByText('Saved by the server.',{exact:true}).waitFor();assert.equal(v2Inventory.get('event-fixture'),50);
+    await page.getByRole('button',{name:'Review event',exact:false}).click();await page.getByText('Maximum guests: 55',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'← Events',exact:true}).click();
+    await page.getByRole('button',{name:/Create event/}).click();const draft=page.getByRole('dialog');
+    await draft.getByLabel('Event name',{exact:true}).fill('V2 draft event');await draft.getByLabel('Price (NGN)',{exact:true}).fill('8500');await draft.getByRole('button',{name:'Save draft and continue',exact:true}).click();await page.getByLabel('Event start',{exact:true}).waitFor();
+    assert.equal(v2Events.find(row=>row.id==='event-created').published,false);
+    await page.getByLabel('Event start',{exact:true}).fill('2030-02-03T13:00');await page.getByLabel('Event end',{exact:true}).fill('2030-02-03T16:00');await page.getByLabel('Maximum guests',{exact:true}).fill('20');await page.getByRole('button',{name:'Save and continue',exact:true}).click();
+    await page.getByLabel('Ticket capacity',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Review event',exact:false}).click();await page.getByText('Maximum guests: 20',{exact:true}).waitFor();
+    for(const width of [320,390,768]){
+      await page.setViewportSize({width,height:900});for(const mode of ['Dark','Light']){
+        await nav.getByRole('button',{name:'Account',exact:true}).click();await page.getByRole('button',{name:mode+' mode',exact:true}).click();await nav.getByRole('button',{name:'Events',exact:true}).click();await page.getByRole('button',{name:/All/}).click();
+        await page.locator('.v2-event-card').filter({hasText:'V2 draft event'}).getByRole('button',{name:'Open ›',exact:true}).click();await page.getByText('Maximum guests: 20',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      }
+    }
+    console.log('PASS V2 event-focused workspace, schedule validation, real contract writes, draft-only creation and compact detail themes');
     assert.deepEqual(errors,[]);
   } else if (floatingNavOnly) {
     const nav=page.getByRole('navigation',{name:'Merchant navigation'});
