@@ -255,14 +255,15 @@ export function MenuSheet({
         if (!busy) onClose();
       }}
     >
-      <div className="menu-handle" />
+      {!eventFlow&&<div className="menu-handle" />}
+      {eventFlow&&<div className="v2-event-editor-top"><button type="button" disabled={busy} onClick={onClose} aria-label={tr("Close")}>×</button>{!item&&<><div role="progressbar" aria-label={tr("Step 1 of 3")} aria-valuemin={0} aria-valuemax={3} aria-valuenow={1}><span style={{width:"33.333%"}}/></div><small>1/3</small></>}</div>}
       <header>
         <h2 id="menu-sheet-title">{eventFlow?tr(item?"Edit event":"The basics"):forAvailability ? tr("Create a service or package") : item ? tr("Edit Menu Item") : tr("Add Menu Item")}</h2>
-        <button disabled={busy} onClick={onClose} aria-label={tr("Close")}>
+        {!eventFlow&&<button disabled={busy} onClick={onClose} aria-label={tr("Close")}>
           ×
-        </button>
+        </button>}
       </header>
-      {eventFlow&&!item&&<div className="v2-step-indicator"><div aria-label={tr("Step 1 of 3")} role="progressbar" aria-valuemin={0} aria-valuemax={3} aria-valuenow={1}><span style={{width:"33.333%"}}/></div><small>1/3</small><p>{tr("What buyers see first.")}</p></div>}
+      {eventFlow&&!item&&<p className="v2-event-editor-subtitle">{tr("What buyers see first.")}</p>}
       {archiving && <section className="menu-archive-confirmation">
         <p>{tr('Archive {name}? It will be removed from this branch’s menu.',{name:item?.name??''})}</p>
         {error&&<p className="menu-error" role="alert">{tr(error)}</p>}

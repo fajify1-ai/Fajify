@@ -25,6 +25,7 @@ import type {BusinessOverview,Identity,MerchantRow} from '@faji/web-ui/types';
 import Overview from './Overview';
 import BusinessHealth from './BusinessHealth';
 import BusinessEvents from './BusinessEvents';
+import EventOverview from './EventOverview';
 import OrdersView from './OrdersView';
 import MenuView,{MenuSheet,type DraftKind} from './MenuView';
 import ServicesView from './ServicesView';
@@ -88,6 +89,7 @@ const { tr, locale } = useBusinessLanguage();
  const signInHref=experienceHref?'/business/login':'/login';
  const dashboardHref=experienceHref?'/business/dashboard':'/dashboard';
  const [draftKind,setDraftKind]=useState<DraftKind>();
+ const [eventDestination,setEventDestination]=useState<{branchId:string;eventId?:string;create?:boolean}|null>(null);
  const [setupOverview,setSetupOverview]=useState(false);
  const [routeReady,setRouteReady]=useState(false);
  const startingSetup=!memberships.length&&!accountTabs.includes(tab);
@@ -136,7 +138,7 @@ const { tr, locale } = useBusinessLanguage();
    return ()=>window.clearInterval(timer);
   });
  },[ready,routeReady,tab,businessId,register,refreshHome]);
- const chooseTab=(value:Tab)=>{if(value==='QR'&&tab!=='QR')setScannerReturn(tab==='Events'?'Events':'Reservations');replaceDashboardLocation(value);setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Events'||value==='Reservations')catalogue.reload();if(value==='Reservations'||value==='Events')slots.reload();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'||value==='Health')refreshHome();};
+ const chooseTab=(value:Tab)=>{setEventDestination(null);if(value==='QR'&&tab!=='QR')setScannerReturn(tab==='Events'||(tab==='Home'&&!!catalogue.data?.some(item=>item.kind==='event')&&catalogue.data.every(item=>item.kind==='event'||item.kind==='package'))?'Events':'Reservations');replaceDashboardLocation(value);setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Events'||value==='Reservations')catalogue.reload();if(value==='Reservations'||value==='Events')slots.reload();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'||value==='Health')refreshHome();};
  const reviewNotification=(row:BusinessNotice)=>{
   if(row.businessId&&!memberships.some(value=>value.resourceId===row.businessId)){chooseTab('Business Management');return;}
   if(row.businessId){setBusinessId(row.businessId);setBranchId('');}
@@ -190,7 +192,7 @@ const { tr, locale } = useBusinessLanguage();
  const primaryTabs:Tab[]=(eventFocused?['Home','Events','Finance','My account'] as Tab[]:['Home','Reservations','Menu','Finance','My account'] as Tab[]).filter(value=>value!=='Finance'||canManage);
  const navActive=(value:Tab)=>tab===value||(value==='My account'&&['Settings','Business Management','Notifications','Personal profile','Identity verification','Support','Staff','Branches','Location','Hours','Gallery','Profile','Verification','Switch business','Select branch','Add branch','Services','Orders','Reports','Packages'].includes(tab))||(value==='Home'&&tab==='Health')||(value===scannerReturn&&tab==='QR');
  const home=dashboard||!memberships.length||tab==='Verification';
- return <div data-theme={light?'light':'dark'} data-business-tab={tab} className={`connected merchant-shell business-v2${home?' merchant-home':''}${dashboard&&memberships.length?' merchant-dashboard':''}`}><header className="merchant-topbar">
+ return <div data-theme={light?'light':'dark'} data-business-tab={tab} data-event-workspace={eventFocused} className={`connected merchant-shell business-v2${home?' merchant-home':''}${dashboard&&memberships.length?' merchant-dashboard':''}`}><header className="merchant-topbar">
  {memberships.length?<>
   <div className="merchant-identity">
    <button className="merchant-avatar" aria-label={tr('My account')} onClick={()=>chooseTab("My account")}>{business.data?.display_name?.trim().charAt(0).toUpperCase()||<Store/>}</button>
@@ -250,7 +252,7 @@ const { tr, locale } = useBusinessLanguage();
    <button className="faji-outline" onClick={()=>chooseTab('Services')}>{tr("Prepare services")}</button>
   </div>
  </section>}
- {tab==='Home'?<Overview overview={homeSnapshotView(overview)} finance={homeSnapshotView(finance)} businessStatus={business.data?.status} businessStatusLoading={business.loading} workspaceLoading={business.loading||branches.loading} slots={homeSnapshotView(slots)} reservations={homeSnapshotView(reservations)} orders={homeSnapshotView(orders)} stale={homeResources.some(resource=>resource.staleData!==null)} onRefresh={refreshHome} eventFocused={eventFocused} eventItems={eventFocused?catalogue.data??[]:[]} owner={isOwner} canViewHealth={canManage} onTab={value=>{if(value==='Menu'&&canManage&&selectedBranch){setDraftKind(eventFocused?'event':'product');}chooseTab(value)}}/>:null}
+ {tab==='Home'?(eventFocused?<EventOverview overview={homeSnapshotView(overview)} finance={homeSnapshotView(finance)} slots={homeSnapshotView(slots)} catalogue={catalogue} branch={branch} approved={canTransact} canManage={canManage} loading={business.loading||branches.loading} stale={homeResources.some(resource=>resource.staleData!==null)} onRefresh={refreshHome} onEvent={id=>{chooseTab('Events');setEventDestination({branchId:selectedBranch,eventId:id})}} onCreate={()=>{chooseTab('Events');setEventDestination({branchId:selectedBranch,create:true})}} onHealth={()=>chooseTab('Health')} onFinance={()=>chooseTab('Finance')} onScan={()=>chooseTab('QR')} onEvents={()=>chooseTab('Events')}/>:<Overview overview={homeSnapshotView(overview)} finance={homeSnapshotView(finance)} businessStatus={business.data?.status} businessStatusLoading={business.loading} workspaceLoading={business.loading||branches.loading} slots={homeSnapshotView(slots)} reservations={homeSnapshotView(reservations)} orders={homeSnapshotView(orders)} stale={homeResources.some(resource=>resource.staleData!==null)} onRefresh={refreshHome} eventFocused={eventFocused} eventItems={eventFocused?catalogue.data??[]:[]} owner={isOwner} canViewHealth={canManage} onTab={value=>{if(value==='Menu'&&canManage&&selectedBranch){setDraftKind(eventFocused?'event':'product');}chooseTab(value)}}/>):null}
   {tab==='Home'&&<div className="v2-page-links"><button onClick={()=>chooseTab('Events')}>{tr('Events')}</button><button onClick={()=>chooseTab('Orders')}>{tr('Orders')}</button><button onClick={()=>chooseTab('Services')}>{tr('Services')}</button></div>}
 {tab==='Reservations'&&canManage&&canTransact&&selectedBranch&&catalogue.data&&<TableCalendar key={`TableCalendar:${branch}`} branch={branch} item={(catalogue.data as TableItem[]).find(i=>i.reservation_capacity)} refresh={()=>{catalogue.reload();slots.reload();}} hours={()=>chooseTab('Hours')}/>}
  {tab==='Reservations'?(canTransact?<ReservationsView canManage={canManage} key={`ReservationsView:${branch}`} reservations={reservations} slots={slots} catalogue={catalogue.data??[]} branch={selectedBranch?branch:''} onCheckIn={()=>chooseTab('QR')}/>:<p role="status">{tr("Reservations are available after business approval.")}</p>):null}
@@ -265,7 +267,7 @@ const { tr, locale } = useBusinessLanguage();
   </State>
  </details>:null}
  {tab==='Menu'?<MenuView initialDraftKind={draftKind} onDraftOpened={()=>setDraftKind(undefined)} canTransact={canTransact} resource={catalogue} key={`MenuView:${branch}`} branch={selectedBranch?branch:''} canManage={canManage}/>:null}
- {tab==='Events'?<BusinessEvents key={`Events:${branch}`} branch={selectedBranch?branch:''} resource={catalogue} slots={slots} canManage={canManage} canTransact={canTransact} onScan={()=>chooseTab('QR')}/>:null}
+ {tab==='Events'?<BusinessEvents key={`Events:${branch}`} branch={selectedBranch?branch:''} resource={catalogue} slots={slots} initialEventId={eventDestination?.branchId===selectedBranch?eventDestination.eventId:undefined} initialCreate={eventDestination?.branchId===selectedBranch&&eventDestination.create===true} canManage={canManage} canTransact={canTransact} onScan={()=>chooseTab('QR')}/>:null}
  {tab==='Services'?<ServicesView key={`ServicesView:${branch}`} branch={selectedBranch?branch:""} editable={canManage&&canTransact} businessName={businessName} onTab={chooseTab} onPrepareDraft={canManage&&business.data?.status==='pending'?kind=>{setDraftKind(kind);chooseTab('Menu');}:undefined}/>:null}
 
  {tab==='Finance'&&canManage&&canTransact&&<Payouts key={`Payouts:${root}`} root={root} owner={isOwner} finance={finance}/>}

@@ -70,6 +70,7 @@ const { tr, locale } = useBusinessLanguage();
  return <section className="merchant-overview" aria-label={tr("Business overview")}>
   {stale&&<div className="overview-stale"><p role="status">{tr('Some dashboard data could not be refreshed. Showing the last verified results.')}</p>
    <button className="overview-link" type="button" onClick={onRefresh}>{tr('Retry dashboard refresh')}</button></div>}
+  <div className="v2-restaurant-columns"><div className="v2-restaurant-column">
   <article className="overview-card overview-revenue">
    <div className="overview-heading">
     <div>
@@ -116,6 +117,7 @@ const { tr, locale } = useBusinessLanguage();
    </State>
   </article>
 
+  </div><div className="v2-restaurant-column">
   <section className="overview-panel overview-metrics" aria-label={tr("Operational totals")}>
    <button className="overview-card overview-metric" onClick={()=>onTab(eventFocused?'Events':'Reservations')}>
     <span className="overview-eyebrow">{tr(eventFocused?'Events':'Reservations')}</span><strong className="overview-value">{eventFocused?activeEventIds.size:overview.loading?'—':overview.data?.reservations??'—'}</strong><span className="overview-caption">{tr(eventFocused?'Selected branch':'Across all branches')}</span>
@@ -126,7 +128,7 @@ const { tr, locale } = useBusinessLanguage();
   </section>
 
   <section className="overview-panel overview-tasks">
-   <div className="overview-heading"><div><h2>{tr('Next tasks')}</h2><p className="overview-caption">{tr("Work through these to keep operations moving")}</p></div><span className="overview-count">{tasksPending||tasksUnavailable?'—':confirmed.length+activeOrders.length}</span></div>
+   <div className="overview-heading v2-task-heading"><div><h2>{tr('Next tasks')}</h2><p className="overview-caption">{tr("Work through these to keep operations moving")}</p></div><span className="overview-count">{tasksPending||tasksUnavailable?'—':confirmed.length+activeOrders.length}</span></div>
    <State loading={tasksPending} error={reservations.error||orders.error} retry={()=>{reservations.reload();orders.reload();}}>
     {tasksUnavailable?<div className="overview-empty">{tr("Branch tasks unavailable.")}</div>:confirmed.length+activeOrders.length===0
      ? <div className="overview-empty">{tr("You’re all caught up. New reservations and orders will appear here.")}</div>
@@ -144,6 +146,7 @@ const { tr, locale } = useBusinessLanguage();
    </div>
   </section>
 
+  </div></div>
   <section className="overview-card overview-week">
    <h2>{tr('Revenue this week')}</h2>
    <p className="overview-value">{weekAvailable?amount(total.toString()):'—'}</p>
@@ -165,8 +168,8 @@ const { tr, locale } = useBusinessLanguage();
        const date=Number.isFinite(item.time)?new Date(item.time):null;
        const format=(options:Intl.DateTimeFormatOptions)=>date?.toLocaleString(locale,{...options,timeZone:zone});
        return <div className="overview-task overview-list-row" key={item.id}>
-        <span className="overview-task-mark booking-date">{date?<><small>{format({weekday:'short'})}</small>{format({day:'numeric'})}</>:<DashboardIcon name="clock"/>}</span>
-        <span><strong>{item.guest_name?.trim()||tr("Guest reservation")}</strong><small>{date?format({hour:'2-digit',minute:'2-digit',hour12:true}):tr('Received {date}',{date:rowDate(item.created_at)})} · {tr(item.guests===1?'{count} guest':'{count} guests',{count:item.guests??1})}</small></span>
+        <span className="overview-task-mark booking-avatar" aria-hidden="true">{item.guest_name?.trim().charAt(0).toUpperCase()||<DashboardIcon name="clock"/>}</span>
+        <span><strong>{item.guest_name?.trim()||tr("Guest reservation")}</strong><small>{date?format({weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:true}):tr('Received {date}',{date:rowDate(item.created_at)})} · {tr(item.guests===1?'{count} guest':'{count} guests',{count:item.guests??1})}</small></span>
         <span className="overview-status">{tr("Confirmed")}</span>
        </div>;
       })}

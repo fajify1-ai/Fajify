@@ -8,23 +8,26 @@ import {MenuSheet} from './MenuView';
 import {SlotControls} from './Features';
 import {useScoped} from './workspace';
 import {eventInputTime,eventScheduleInput} from './eventSchedule';
+import DashboardIcon from './DashboardIcon';
+import {eventOverviewEntries} from './EventOverview';
 
 type EventItem=MerchantRow & {menu_photo?:string;description?:string;service_paused?:boolean};
 type EventConfig={starts_at?:string;ends_at?:string;max_guests?:number};
 type Resource=ReturnType<typeof useResource<EventItem[]>>;
 
-function EventHero({item,branch}:{item:EventItem;branch:string}){
+function EventHero({item,branch,back,subtitle,badge}:{item:EventItem;branch:string;back?:()=>void;subtitle?:string;badge?:string}){
+ const {tr}=useBusinessLanguage();
  const media=useResource<{data:{items:{url:string;alt:string}[]}}>(item.menu_photo?null:branch+'/catalogue/'+item.id+'/media');
  const src=item.menu_photo||media.data?.data?.items?.[0]?.url;
  const [failed,setFailed]=useState(false);
- return <div className="v2-event-hero">{src&&!failed&&<img src={src} alt="" onError={()=>setFailed(true)} referrerPolicy="no-referrer"/>}<h2>{item.name}</h2></div>;
+ return <div className="v2-event-hero">{src&&!failed&&<img src={src} alt="" onError={()=>setFailed(true)} referrerPolicy="no-referrer"/>}{back&&<button className="v2-hero-back" onClick={back} aria-label={tr("Back")}>←</button>}{badge&&<span className="v2-featured-badge">{badge}</span>}<div className="v2-event-hero-copy"><h2>{item.name}</h2>{subtitle&&<p>{subtitle}</p>}</div></div>;
 }
 
-export default function BusinessEvents({branch,resource,slots,canManage,canTransact,onScan}:{branch:string;resource:Resource;slots:ReturnType<typeof useResource<MerchantRow[]>>;canManage:boolean;canTransact:boolean;onScan:()=>void}){
+export default function BusinessEvents({branch,resource,slots,canManage,canTransact,onScan,initialEventId,initialCreate=false}:{initialEventId?:string;initialCreate?:boolean;branch:string;resource:Resource;slots:ReturnType<typeof useResource<MerchantRow[]>>;canManage:boolean;canTransact:boolean;onScan:()=>void}){
  const {tr,locale}=useBusinessLanguage();
  const [filter,setFilter]=useState<'published'|'drafts'|'all'>('published');
- const [selected,select]=useState<string>();
- const [editor,setEditor]=useState<{item:EventItem|null}|null>(null);
+ const [selected,select]=useState<string|undefined>(initialEventId);
+ const [editor,setEditor]=useState<{item:EventItem|null}|null>(initialCreate&&canManage?{item:null}:null);
  const [message,setMessage]=useState('');
  const [section,setSection]=useState<'overview'|'schedule'|'tickets'>('overview');
  const events=(resource.data??[]).filter(item=>item.kind==='event'&&item.active!==false);
@@ -32,30 +35,44 @@ export default function BusinessEvents({branch,resource,slots,canManage,canTrans
  const config=useScoped<EventConfig>(item&&canManage&&branch?branch+'/events/'+item.id:null);
  const date=(s?:string)=>s&&Number.isFinite(Date.parse(s))?new Date(s).toLocaleString(locale,{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Lagos'}):tr('Schedule not available');
  const open=(id?:string)=>{select(id);setMessage('');setSection('overview');window.scrollTo(0,0)};
+ const entry=item?eventOverviewEntries([item],slots.data??[],Date.now())[0]:undefined;
  const displayed=events.filter(i=>filter==='all'||Boolean(i.published)===(filter==='published'));
+ const eventEntries=new Map(eventOverviewEntries(events,slots.data??[],Date.now()).map(entry=>[entry.item.id,entry]));
  return <div className="v2-events">
  {!branch?<p>{tr('Select a branch to manage menu items.')}</p>:
  <State loading={resource.loading} error={resource.error} retry={resource.reload}>
  {item?<section className="v2-event-detail" data-section={section}>
-  <button className="v2-back" onClick={()=>open(undefined)}>← {tr('Events')}</button>
-  {section==='overview'?<EventHero item={item} branch={branch}/>:<div className="v2-event-detail-title"><p>{item.name}</p><h2>{tr(section==='schedule'?'When and where':'Tickets')}</h2></div>}
+  {section==='overview'?<EventHero item={item} branch={branch} back={()=>open(undefined)} subtitle={date(config.data?.starts_at??entry?.slot?.starts_at)} badge={tr(item.published&&!item.service_paused?'Available':item.service_paused?'Paused':'Draft')}/>:<><button className="v2-back" onClick={()=>setSection('overview')}>← {tr('Events')}</button><div className="v2-event-detail-title"><p>{item.name}</p><h2>{tr(section==='schedule'?'When and where':'Tickets')}</h2></div></>}
   {message&&<p role="status" className="v2-event-notice">{message}</p>}
-  {canManage&&<div className="v2-event-tabs" role="group" aria-label={tr('Event setup')} >{(['overview','schedule','tickets'] as const).map((part,i)=><button key={part} aria-pressed={section===part} onClick={()=>setSection(part)}><span>{i+1}</span>{tr(part==='overview'?'Overview':part==='schedule'?'When and where':'Tickets')}</button>)}</div>}
-  {section==='overview'&&<><article className="faji-card"><h2>{tr('Event details')}</h2><p>{item.description}</p><strong>{item.price_minor!=null?money(item.price_minor,item.currency):tr('Price unavailable')}</strong>
-   {canManage&&<State error={config.errorStatus===404?'':config.error} loading={config.loading} retry={config.reload}>
-    <p>{tr('Event start')}: {date(config.data?.starts_at)}</p><p>{tr('Event end')}: {date(config.data?.ends_at)}</p>
-    {config.data?.max_guests!=null&&<p>{tr('Maximum guests')}: {config.data.max_guests}</p>}
-   </State>}
-   <p>{tr(item.published&&!item.service_paused?'Available':item.service_paused?'Paused':'Draft')}</p>
-  </article>
-  <div className="v2-page-links">{canTransact&&<button onClick={onScan}>{tr('Scan QR')}</button>}{canManage&&<button onClick={()=>setEditor({item})}>{tr('Edit event')}</button>}</div>
-  {canManage&&<button type="button" className="v2-event-next" onClick={()=>setSection('schedule')}>{tr('When and where')} <span aria-hidden="true">›</span></button>}</>}
+  {canManage&&section!=='overview'&&<div className="v2-event-tabs" role="group" aria-label={tr('Event setup')} >{(['overview','schedule','tickets'] as const).map((part,i)=><button key={part} aria-pressed={section===part} onClick={()=>setSection(part)}><span>{i+1}</span>{tr(part==='overview'?'Overview':part==='schedule'?'When and where':'Tickets')}</button>)}</div>}
+  {section==='overview'&&<div className="v2-event-detail-columns"><div className="v2-event-detail-left">
+   <article className="faji-card v2-event-capacity"><div className="overview-heading"><h2>{tr('Tickets')}</h2><strong>{entry?.capacity!=null&&entry.reserved!=null?entry.reserved+' / '+entry.capacity:'—'}</strong></div>
+    {entry?.capacity!=null&&entry.reserved!=null&&<div className="overview-capacity" role="progressbar" aria-label={tr('Reserved capacity')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={entry.capacity?Math.min(100,Math.round(entry.reserved/entry.capacity*100)):0}><span style={{width:(entry.capacity?Math.min(100,entry.reserved/entry.capacity*100):0)+'%'}}/></div>}
+    <div className="v2-event-data-row"><span>{tr('Ticket price')}</span><strong>{item.price_minor!=null?money(item.price_minor,item.currency):tr('Price unavailable')}</strong></div>
+    {canManage&&<State error={config.errorStatus===404?'':config.error} loading={config.loading} retry={config.reload}>
+     {config.data?.max_guests!=null&&<div className="v2-event-data-row"><span>{tr('Maximum guests')}</span><strong>{config.data.max_guests}</strong></div>}
+     <div className="v2-event-data-row"><span>{tr('Event end')}</span><strong>{date(config.data?.ends_at)}</strong></div>
+    </State>}
+    {item.description&&<p>{item.description}</p>}
+   </article>
+   <div className="v2-event-detail-actions">
+    {canManage&&<button className="overview-card" onClick={()=>setEditor({item})}><span><DashboardIcon name="Menu"/></span>{tr('Edit event')}</button>}
+    {canTransact&&<button className="overview-card v2-scan-action" onClick={onScan}><span><DashboardIcon name="QR"/></span>{tr('Scan QR')}</button>}
+    {canManage&&<button className="overview-card" onClick={()=>setSection('tickets')}><span><DashboardIcon name="order"/></span>{tr('Tickets')}</button>}
+   </div>
+  </div>
+  {canManage&&<div className="v2-event-detail-right"><p className="v2-detail-caption">{tr('Event setup')}</p><div className="v2-account-links">
+   <button onClick={()=>setSection('schedule')}><DashboardIcon name="clock"/>{tr('When and where')}<span aria-hidden="true">›</span></button>
+   <button onClick={()=>setSection('tickets')}><DashboardIcon name="order"/>{tr('Tickets')}<span aria-hidden="true">›</span></button>
+   <button onClick={()=>setEditor({item})}><DashboardIcon name="Menu"/>{tr('Event details')}<span aria-hidden="true">›</span></button>
+  </div><button className="faji-outline v2-event-edit" onClick={()=>setEditor({item})}>{tr('Edit event')}</button></div>}
+  </div>}
   {canManage&&section==='schedule'&&<State loading={config.loading} error={config.errorStatus===404?'':config.error} retry={config.reload}><EventSchedule key={item.id+JSON.stringify(config.data)} branch={branch} item={item} config={config.data} onSaved={()=>{config.reload();setSection('tickets')}}/></State>}
   {canManage&&section==='tickets'&&<><article className="faji-card v2-ticket-note"><h2>{tr('Tickets')}</h2><p>{tr('Ticket price')}</p><strong>{item.price_minor!=null?money(item.price_minor,item.currency):tr('Price unavailable')}</strong><p>{tr('Set the capacity for this event. Fajify checks existing ticket commitments before saving.')}</p><button type="button" className="faji-outline" onClick={()=>setEditor({item})}>{tr('Edit event')}</button></article><State loading={slots.loading} error={slots.error} retry={slots.reload}><SlotControls expanded branch={branch} canTransact={canTransact} slots={(slots.data??[]).filter(s=>s.catalogue_id===item.id)} items={[item]} reload={slots.reload}/></State><button type="button" className="v2-event-next" onClick={()=>setSection('overview')}>{tr('Review event')} <span aria-hidden="true">›</span></button></>}
  </section>:<>
   <div className="v2-event-actions"><div className="v2-branch-pills" role="group" aria-label={tr('Event list filter')}>{(['published','drafts','all'] as const).map(v=><button key={v} aria-pressed={filter===v} onClick={()=>setFilter(v)}>{tr(v==='published'?'Published':v==='drafts'?'Drafts':'All')} ({events.filter(i=>v==='all'||Boolean(i.published)===(v==='published')).length})</button>)}</div>{canManage&&<button className="faji-primary" onClick={()=>setEditor({item:null})}>＋ {tr('Create event')}</button>}</div>
   {message&&<p role="status">{message}</p>}
-  <div className="v2-event-cards">{displayed.map(event=><article key={event.id} className="v2-event-card"><EventHero item={event} branch={branch}/><div className="v2-event-info"><small>{tr(event.published&&!event.service_paused?'Available':event.service_paused?'Paused':'Draft')}</small><strong>{event.price_minor!=null?money(event.price_minor,event.currency):tr('Price unavailable')}</strong><button onClick={()=>open(event.id)}>{tr('Open')} ›</button></div></article>)}</div>
+  <div className="v2-event-cards">{displayed.map(event=>{const entry=eventEntries.get(event.id);const valid=entry?.capacity!=null&&entry.reserved!=null;const percent=valid&&entry.capacity?Math.min(100,Math.round(entry.reserved!/entry.capacity*100)):0;return <article key={event.id} className="v2-event-card"><button className="v2-event-card-cover" onClick={()=>open(event.id)} aria-label={tr('Open')+' '+event.name}><EventHero item={event} branch={branch}/></button><div className="v2-event-info"><div className="v2-event-card-meta"><small>{date(entry?.slot?.starts_at)}</small><span className={'v2-event-card-status'+(event.published&&!event.service_paused?' is-published':'')}>{tr(event.published&&!event.service_paused?'Available':event.service_paused?'Paused':'Draft')}</span></div>{valid&&<div className="overview-capacity" role="progressbar" aria-label={tr('Reserved capacity')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:percent+'%'}}/></div>}<div className="v2-event-card-meta"><small>{valid?entry.reserved+' / '+entry.capacity+' '+tr('Booked'):event.price_minor!=null?money(event.price_minor,event.currency):tr('Price unavailable')}</small><button onClick={()=>open(event.id)}>{tr('Open')} ›</button></div></div></article>})}</div>
   {!displayed.length&&<article className="faji-card"><p>{tr('No events in this view.')}</p></article>}
  </>}
  </State>}
