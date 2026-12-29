@@ -15,10 +15,11 @@ type Props = {
   onComplete: () => void
   authenticate?: (mode: AuthMode, form: {name:string;email:string;phone:string;password:string;termsAccepted:boolean;rememberMe:boolean}) => Promise<void>
   onRecovery?: () => void
+  onVerifyEmail?: () => void
   businessExperience?: boolean
 }
 
-export default function CustomerAuthScreen({ initialMode, onBack, onComplete, authenticate, onRecovery, businessExperience = false }: Props) {
+export default function CustomerAuthScreen({ initialMode, onBack, onComplete, authenticate, onRecovery, onVerifyEmail, businessExperience = false }: Props) {
   const { code, choose, tr } = useCustomerLanguage()
   const business = useBusinessLanguage()
   const t = businessExperience ? business.tr : tr
@@ -214,6 +215,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
                   {t("Remember me")}
                 </label>
                 {onRecovery&&<button type="button" onClick={onRecovery} className="text-xs font-bold text-[#FA3F38]">{t("Forgot password?")}</button>}
+                {onVerifyEmail&&<button type="button" onClick={onVerifyEmail} className="text-xs font-bold text-[#FA3F38]">{t("Verify email")}</button>}
               </div>
             )}
 

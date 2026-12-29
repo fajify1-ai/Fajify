@@ -16,7 +16,7 @@ function customerSignInError(error:unknown){
  }
  return error;
 }
-export default function Authentication({business=false,register=false,returnTo='/customer#home'}:{business?:boolean;register?:boolean;returnTo?:CustomerReturnTo}){
+export default function Authentication({business=false,register=false,returnTo='/customer#home',emailEnabled=false}:{business?:boolean;register?:boolean;returnTo?:CustomerReturnTo;emailEnabled?:boolean}){
  const {tr}=useCustomerLanguage();
  const merchant=useBusinessLanguage();
  const [challenge,setChallenge]=useState(false);
@@ -31,5 +31,5 @@ export default function Authentication({business=false,register=false,returnTo='
  }
  if(challenge)return <div className={`auth-design${business?' auth-design-business':''}`}><section className="auth-body"><AuthForm mode="login" initialSecondFactor translate={business?merchant.tr:tr} returnTo={destination} audience={business?'business':'customer'}/></section></div>;
  const recover=()=>location.assign(business?'/business/recover':'/recover');
- return <CustomerAuthScreen onRecovery={recover} initialMode={register?'register':'signin'} businessExperience={business} onBack={()=>location.assign(business?'/business':'/')} onComplete={()=>{}} authenticate={authenticate}/>;
+ return <CustomerAuthScreen onRecovery={recover} onVerifyEmail={emailEnabled?()=>location.assign(business?'/business/verify-email':'/verify-email'):undefined} initialMode={register?'register':'signin'} businessExperience={business} onBack={()=>location.assign(business?'/business':'/')} onComplete={()=>{}} authenticate={authenticate}/>;
 }

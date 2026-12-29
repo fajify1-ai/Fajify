@@ -6,7 +6,7 @@ import {authPost} from '@faji/web-auth/client';
 import Image from 'next/image';
 import styles from './login.module.css';
 
-export default function LoginForm(){
+export default function LoginForm({emailEnabled=false}:{emailEnabled?:boolean}={}){
  const [busy,setBusy]=useState(false);
  const [showPassword,setShowPassword]=useState(false);
  const [secondFactor,setSecondFactor]=useState(false);
@@ -32,7 +32,7 @@ export default function LoginForm(){
     email:email.trim(),
     callbackURL:`${window.location.origin}/login`
    });
-   setMessage('If this account needs verification, a verification email has been sent.');
+   setMessage('If this account needs verification and email delivery is available, check your inbox.');
   }catch{
    setMessageRole('alert');
    setMessage('A verification email could not be sent right now. Please try again later.');
@@ -124,6 +124,7 @@ export default function LoginForm(){
     {!secondFactor&&!stepUp&&<button className={styles.textButton} type="button" disabled={busy} onClick={()=>void resendVerification()}>
      Resend verification email
     </button>}
+    {emailEnabled&&!secondFactor&&!stepUp&&<a className={styles.textButton} href="/recover">Forgot password?</a>}
    </form>
    {(secondFactor||stepUp)&&<button type="button" className={styles.textButton} onClick={()=>{setUseBackupCode(value=>!value);setMessage('');}}>
     {useBackupCode?'Use authenticator code':'Use a recovery code'}

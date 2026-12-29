@@ -13,6 +13,7 @@ export class BusinessPush implements OnModuleInit,OnModuleDestroy {
  private timer?:NodeJS.Timeout;
  private busy=false;
  onModuleInit(){
+  if(process.env.FAJI_BACKGROUND_JOBS_ENABLED==='false')return;
   this.timer=setInterval(()=>void this.tick(),15000);
   this.timer?.unref();
  }

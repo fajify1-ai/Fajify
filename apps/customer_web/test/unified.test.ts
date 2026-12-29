@@ -201,3 +201,11 @@ test('Customer section placeholders preserve live errors and empty messages',asy
  assert.match(error,/Try again/);
  assert.doesNotMatch(error,/customer-section-placeholder/);
 });
+
+test('approved Phase 2 public email recovery does not enable SMS or change-email',async()=>{
+ const {requiresDeferredDelivery}=await import('../unified/delivery-policy');
+ for(const path of ['request-password-reset','reset-password'])assert.equal(requiresDeferredDelivery('/api/auth/'+path,true),false,path);
+ for(const path of ['phone-number/send-otp','phone-number/verify','two-factor/send-otp','change-email'])assert.equal(requiresDeferredDelivery('/api/auth/'+path,true),true,path);
+ const verify=renderToStaticMarkup(React.createElement(AuthForm,{mode:'verify',accountBase:'/business',emailOnly:true,audience:'business'}));
+ assert.match(verify,/Verify your email address/);assert.match(verify,/\/business\/login/);assert.doesNotMatch(verify,/name="password"|\/phone-login/);
+});

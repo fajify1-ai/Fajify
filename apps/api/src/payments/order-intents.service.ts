@@ -1,3 +1,4 @@
+import {requireBusinessSalesOpen} from '../business/business-sales-pause';
 import {randomUUID} from 'node:crypto';
 import {BadRequestException,ConflictException,Inject,Injectable,NotFoundException} from '@nestjs/common';
 import {CustomerService} from '../customer/customer.service';
@@ -28,6 +29,7 @@ export class OrderIntentsService {
    }
    const locator=await c.query('SELECT business_id,branch_id FROM business_orders WHERE id=$1 AND customer_subject=$2',[orderId,identity.subject]);
    const location=locator.rows[0];if(!location)throw new NotFoundException('Order not found');
+   await requireBusinessSalesOpen(c,location.business_id);
    const eligible=await c.query(`SELECT b.id FROM business_branches b JOIN active_businesses m ON m.id=b.business_id
     WHERE b.id=$1 AND b.business_id=$2 AND b.active AND m.status='approved' FOR SHARE OF m,b`,[location.branch_id,location.business_id]);
    if(!eligible.rowCount)throw new ConflictException('Merchant or branch unavailable');

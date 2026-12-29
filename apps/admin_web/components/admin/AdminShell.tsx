@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useMemo,useState,type ReactNode} from 'react';
+import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {
  Activity,
  ArrowUpRight,
@@ -12,6 +12,7 @@ import {
  LayoutDashboard,
  LockKeyhole,
  LogOut,
+ MapPin,
  Menu,
  Moon,
  Search,
@@ -35,39 +36,50 @@ import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuLabel,Drop
 import {Input} from '../ui/input';
 import {cn} from '../../lib/cn';
 import type {AdminView,Application,Payment} from './types';
+import {attentionQueues,type AttentionState} from './AdminAttention';
 
 type NavigationItem={id:AdminView;label:string;icon:LucideIcon;available:boolean};
 
 const navigation:{label:string;items:NavigationItem[]}[]=[
  {label:'Overview',items:[{id:'overview',label:'Overview',icon:LayoutDashboard,available:true}]},
- {label:'Operations',items:[
+ {label:'Reviews',items:[
   {id:'applications',label:'Business approvals',icon:Building2,available:true},
   {id:'account-kyc',label:'Account KYC',icon:ShieldCheck,available:true},
+  {id:'locations',label:'Location reviews',icon:MapPin,available:true},
+  {id:'reviews',label:'Review moderation',icon:ShieldCheck,available:true}
+ ]},
+ {label:'Operations',items:[
   {id:'payments',label:'Payments & commissions',icon:CreditCard,available:true},
   {id:'waitlist',label:'Customer waitlist',icon:UserPlus,available:true},
   {id:'business-waitlist',label:'Business waitlist',icon:Building2,available:true},
-  {id:'reviews',label:'Review moderation',icon:ShieldCheck,available:true},
-  {id:'restrictions',label:'Marketplace restrictions',icon:LockKeyhole,available:true},
+  {id:'restrictions',label:'Marketplace restrictions',icon:LockKeyhole,available:true}
+ ]},
+ {label:'Support & incidents',items:[
   {id:'support',label:'Support cases',icon:CircleHelp,available:true},
   {id:'incidents',label:'Incident register',icon:TriangleAlert,available:true},
   {id:'monitoring',label:'Monitoring',icon:Activity,available:true}
  ]},
  {label:'Platform',items:[
-  {id:'customers',label:'Customer activity',icon:Users,available:true},
-  {id:'businesses',label:'Business reports',icon:Building2,available:true},
+  {id:'customers',label:'Customers',icon:Users,available:true},
+  {id:'businesses',label:'Businesses',icon:Building2,available:true}
+ ]},
+ {label:'Reports',items:[
   {id:'rides',label:'Ride reporting',icon:Activity,available:true},
   {id:'reports',label:'Platform reports',icon:ArrowUpRight,available:true},
-  {id:'integrations',label:'Data consistency',icon:ShieldCheck,available:true},
-  {id:'audit',label:'Audit history',icon:LockKeyhole,available:true},
-  {id:'access',label:'Admin access',icon:UserCog,available:true}
+  {id:'integrations',label:'Data consistency',icon:ShieldCheck,available:true}
  ]},
- {label:'Workspace',items:[{id:'settings',label:'Platform settings',icon:Settings2,available:true}]}
+ {label:'Administration',items:[
+  {id:'audit',label:'Audit history',icon:LockKeyhole,available:true},
+  {id:'access',label:'Admin access',icon:UserCog,available:true},
+  {id:'settings',label:'Platform settings',icon:Settings2,available:true}
+ ]}
 ];
 
 const viewCopy:Record<AdminView,{title:string;description:string}>={
- overview:{title:'Platform overview',description:'A clear view of the operational queues that need attention.'},
+ overview:{title:'Platform overview',description:'Review pending work across your assigned queues.'},
  applications:{title:'Business approvals',description:'Review submitted business applications and record an approval decision.'},
  'account-kyc':{title:'Account KYC',description:'Review government-issued identity documents once for the account, independently from each business verification.'},
+ locations:{title:'Location reviews',description:'Review submitted changes to business branch locations.'},
  payments:{title:'Payments & commissions',description:'Manage business terms and review simulated transactions.'},
  waitlist:{title:'Customer waitlist',description:'Review consented customer early-access signups. Contact data is limited to authorized administrators.'},
  'business-waitlist':{title:'Business waitlist',description:'Review Faji Business partner interest. These records are separate from submitted business applications.'},
@@ -76,34 +88,32 @@ const viewCopy:Record<AdminView,{title:string;description:string}>={
  support:{title:'Support cases',description:'Review customer support cases and record scoped, audited actions.'},
  incidents:{title:'Incident register',description:'Track platform incidents using API-enforced state transitions.'},
  monitoring:{title:'Monitoring',description:'Review database-derived platform health signals and alerts.'},
- customers:{title:'Customer activity',description:'Look up customer activity; each inspection is recorded in the audit history.'},
- businesses:{title:'Business reports',description:'Retrieve a verified business report by business ID.'},
+ customers:{title:'Customers',description:'Find customer accounts and review their activity.'},
+ businesses:{title:'Businesses',description:'Find registered businesses and review their activity and performance.'},
  rides:{title:'Ride reporting',description:'View ride counts and verified ride totals from platform reporting.'},
  reports:{title:'Platform reports',description:'View persisted platform activity and verified finance totals.'},
  audit:{title:'Audit history',description:'Review security events and audited privileged commands.'},
  integrations:{title:'Data consistency',description:'Inspect read-only cross-domain consistency checks.'},
  access:{title:'Admin access',description:'Grant or revoke Platform Admin status and explicit operational scopes.'},
- settings:{title:'Platform settings',description:'Manage Google Maps and address search.'}
+ settings:{title:'Platform settings',description:'Manage transactional email, Google Maps, address search and business push notifications.'}
 };
 
 export function AdminShell({
  activeView,
  onNavigate,
+ attention,
  applications,
- applicationsMore,
  payments,
- paymentsMore,
- canManageAdmins,
+ allowedViews,
  onInspectApplication,
  children
 }:{
  activeView:AdminView;
  onNavigate:(view:AdminView)=>void;
+ attention:AttentionState;
  applications:Application[];
- applicationsMore:boolean;
  payments:Payment[];
- paymentsMore:boolean;
- canManageAdmins:boolean;
+ allowedViews:ReadonlySet<AdminView>;
  onInspectApplication:(application:Application)=>void;
  children:ReactNode;
 }){
@@ -113,19 +123,22 @@ export function AdminShell({
  const [query,setQuery]=useState('');
  const [theme,setTheme]=useState<'light'|'dark'>('light');
  const [signingOut,setSigningOut]=useState(false);
+ const themeTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const page=viewCopy[activeView];
- const navMatches=useMemo(()=>navigation.flatMap(group=>group.items).filter(item=>item.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),[query]);
- const applicationMatches=useMemo(()=>query.trim()?applications.filter(item=>item.displayName.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())||item.id.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).slice(0,5):[],[applications,query]);
- const paymentMatches=useMemo(()=>query.trim()?payments.filter(item=>item.id.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).slice(0,5):[],[payments,query]);
- const pendingCount=applications.length+payments.length;
- const morePending=applicationsMore||paymentsMore;
+ const visibleNavigation=useMemo(()=>navigation.map(group=>({
+  ...group,items:group.items.filter(item=>allowedViews.has(item.id))
+ })).filter(group=>group.items.length>0),[allowedViews]);
+ const navMatches=useMemo(()=>visibleNavigation.flatMap(group=>group.items)
+  .filter(item=>item.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),[query,visibleNavigation]);
+ const applicationMatches=useMemo(()=>allowedViews.has('applications')&&query.trim()?applications.filter(item=>item.displayName.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())||item.id.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).slice(0,5):[],[allowedViews,applications,query]);
+ const paymentMatches=useMemo(()=>allowedViews.has('payments')&&query.trim()?payments.filter(item=>item.id.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).slice(0,5):[],[allowedViews,payments,query]);
+ const pendingQueues=attention.queues.filter(queue=>queue.count>0);
+ const pendingCount=pendingQueues.reduce((sum,queue)=>sum+queue.count,0);
 
  useEffect(()=>{
-  const savedTheme=localStorage.getItem('fajify-admin-theme');
-  const nextTheme=savedTheme==='dark'?'dark':'light';
-  setTheme(nextTheme);
-  document.documentElement.dataset.theme=nextTheme;
-  setCollapsed(localStorage.getItem('fajify-admin-sidebar')==='collapsed');
+  const root=document.documentElement;
+  setTheme(root.dataset.theme==='dark'?'dark':'light');
+  try{setCollapsed(localStorage.getItem('fajify-admin-sidebar')==='collapsed');}catch{/* Storage can be disabled. */}
   const onShortcut=(event:KeyboardEvent)=>{
    if((event.metaKey||event.ctrlKey)&&event.key.toLocaleLowerCase()==='k'){
     event.preventDefault();
@@ -133,7 +146,11 @@ export function AdminShell({
    }
   };
   window.addEventListener('keydown',onShortcut);
-  return ()=>window.removeEventListener('keydown',onShortcut);
+  return ()=>{
+   window.removeEventListener('keydown',onShortcut);
+   if(themeTimer.current)clearTimeout(themeTimer.current);
+   delete root.dataset.themeTransition;
+  };
  },[]);
 
  function navigate(view:AdminView){
@@ -144,16 +161,22 @@ export function AdminShell({
  }
 
  function toggleTheme(){
-  const nextTheme=theme==='light'?'dark':'light';
+  const root=document.documentElement;
+  const nextTheme=root.dataset.theme==='dark'?'light':'dark';
+  if(themeTimer.current)clearTimeout(themeTimer.current);
+  if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+   root.dataset.themeTransition='true';
+   themeTimer.current=setTimeout(()=>{delete root.dataset.themeTransition;},640);
+  }else delete root.dataset.themeTransition;
+  root.dataset.theme=nextTheme;
   setTheme(nextTheme);
-  document.documentElement.dataset.theme=nextTheme;
-  localStorage.setItem('fajify-admin-theme',nextTheme);
+  try{localStorage.setItem('fajify-admin-theme',nextTheme);}catch{/* Keep the selected theme for this session. */}
  }
 
  function toggleSidebar(){
   const nextCollapsed=!collapsed;
   setCollapsed(nextCollapsed);
-  localStorage.setItem('fajify-admin-sidebar',nextCollapsed?'collapsed':'expanded');
+  try{localStorage.setItem('fajify-admin-sidebar',nextCollapsed?'collapsed':'expanded');}catch{/* Keep the sidebar usable without storage. */}
  }
 
  async function signOut(){
@@ -184,10 +207,10 @@ export function AdminShell({
     {!mobile&&<Button className="ml-auto lg:hidden" variant="ghost" size="icon-sm" aria-label="Close navigation" onClick={()=>setMobileOpen(false)}><X className="size-4"/></Button>}
    </div>
    <nav aria-label="Platform administration" className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
-    {navigation.map(group=><div key={group.label}>
+    {visibleNavigation.map(group=><div key={group.label}>
      {!hideLabels&&<p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[.14em] text-muted-foreground">{group.label}</p>}
      <div className="space-y-1">
-      {group.items.filter(item=>item.id!=='access'||canManageAdmins).map(item=>{
+      {group.items.map(item=>{
        const Icon=item.icon,active=activeView===item.id;
        return <button key={item.id} type="button" aria-current={active?'page':undefined} aria-label={hideLabels?item.label:undefined} title={hideLabels?item.label:undefined} onClick={()=>navigate(item.id)} className={cn('group flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium transition-colors',active?'bg-[var(--sidebar-active)] text-accent-foreground':'text-[var(--sidebar-foreground)] hover:bg-muted',!item.available&&!active&&'opacity-80')}>
         <Icon className={cn('size-[17px] shrink-0',active?'text-primary':'text-[var(--sidebar-muted)]')}/>
@@ -229,23 +252,24 @@ export function AdminShell({
     </Button>
     <DropdownMenu>
      <DropdownMenuTrigger asChild>
-      <Button type="button" variant="ghost" size="icon" aria-label={`Notifications, ${morePending?'at least ':''}${pendingCount} items need attention`} className="relative">
+      <Button type="button" variant="ghost" size="icon" aria-label={pendingCount?`Notifications, ${pendingCount} items need attention`:'Notifications'} className="relative">
        <Bell className="size-[18px]"/>
-       {pendingCount>0&&<span className="absolute right-1 top-1 grid min-h-[16px] min-w-[16px] place-items-center rounded-full bg-primary px-1 text-[9px] font-semibold text-primary-foreground">{morePending?'9+':pendingCount>9?'9+':pendingCount}</span>}
+       {pendingCount>0&&<span className="absolute right-1 top-1 grid min-h-[16px] min-w-[16px] place-items-center rounded-full bg-primary px-1 text-[9px] font-semibold text-primary-foreground">{pendingCount>9?'9+':pendingCount}</span>}
       </Button>
      </DropdownMenuTrigger>
      <DropdownMenuContent align="end" className="w-[min(90vw,340px)]">
       <DropdownMenuLabel className="flex items-center justify-between"><span>Needs attention</span><BadgeCount count={pendingCount}/></DropdownMenuLabel>
       <DropdownMenuSeparator/>
-      {applications.length>0&&<DropdownMenuItem onSelect={()=>navigate('applications')} className="items-start py-3">
-       <Building2 className="mt-0.5 size-4 shrink-0 text-primary"/>
-       <span><strong className="block font-medium">{queueCount(applications.length,applicationsMore)} business applications</strong><small className="mt-0.5 block text-muted-foreground">Open the review queue</small></span>
-      </DropdownMenuItem>}
-      {payments.length>0&&<DropdownMenuItem onSelect={()=>navigate('payments')} className="items-start py-3">
-       <CreditCard className="mt-0.5 size-4 shrink-0 text-primary"/>
-       <span><strong className="block font-medium">{queueCount(payments.length,paymentsMore)} simulated payments</strong><small className="mt-0.5 block text-muted-foreground">Open the finance queue</small></span>
-      </DropdownMenuItem>}
-      {!pendingCount&&<p className="px-3 py-5 text-center text-sm text-muted-foreground">No pending queue items are loaded.</p>}
+      {pendingQueues.map(queue=>{
+       const meta=attentionQueues[queue.queue],Icon=meta.icon;
+       return <DropdownMenuItem key={queue.queue} onSelect={()=>navigate(meta.view)} className="items-start py-3">
+        <Icon className="mt-0.5 size-4 shrink-0 text-primary"/>
+        <span><strong className="block font-medium">{meta.label}</strong><small className="mt-0.5 block text-muted-foreground">{queue.count.toLocaleString('en-NG')} waiting</small></span>
+       </DropdownMenuItem>;
+      })}
+      {!pendingCount&&<p className="px-3 py-5 text-center text-sm text-muted-foreground">
+       {attention.loading?'Checking queues…':attention.failure?'Queue summary unavailable.':'Nothing waiting in your queues.'}
+      </p>}
      </DropdownMenuContent>
     </DropdownMenu>
     <DropdownMenu>
@@ -266,10 +290,6 @@ export function AdminShell({
    </header>
 
    <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] px-4 pb-12 pt-7 focus:outline-none sm:px-6 lg:px-8">
-    <div className="mb-6 sm:hidden">
-     <p className="text-sm font-semibold">{page.title}</p>
-     <p className="mt-0.5 text-xs text-muted-foreground">Fajify / Platform administration</p>
-    </div>
     <div className="mb-6 flex flex-col gap-1">
      <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">{page.title}</h1>
      <p className="max-w-3xl text-sm leading-6 text-muted-foreground">{page.description}</p>
@@ -321,8 +341,4 @@ export function AdminShell({
 
 function BadgeCount({count}:{count:number}){
  return <span className="grid min-w-5 place-items-center rounded-full bg-accent px-1.5 py-1 text-[10px] font-semibold text-accent-foreground">{count>99?'99+':count}</span>;
-}
-
-function queueCount(count:number,hasMore:boolean){
- return hasMore?`${count}+ pending`:`${count} pending`;
 }
