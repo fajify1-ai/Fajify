@@ -1,15 +1,15 @@
 /* Business V2 reference skin. All merchant data, routes, permissions and actions retain their existing contracts. */
 .business-v2 {
-  --v2-bg:#0a0a0a;--v2-card:#191919;--v2-field:#121212;--v2-edge:#292929;
-  --v2-ink:#f5f5f5;--v2-muted:#a1a1a1;--v2-red:#ff3d37;--v2-link:#ff7670;
-  --v2-tint:#2d2020;--v2-header:#171717;--v2-elev:none;
+  --v2-bg:#0a0a0a;--v2-card:#191919;--v2-field:#141414;--v2-edge:#2b2b2b;
+  --v2-ink:#f5f5f5;--v2-muted:#a3a3a3;--v2-red:#fa3f38;--v2-link:#ff7069;
+  --v2-tint:#2b201f;--v2-header:#171717;--v2-elev:none;
   --v2-width:980px;--v2-detail:540px;--v2-radius:18px;
   font-family:Montserrat,system-ui,sans-serif;min-height:100svh;
 }
 .business-v2[data-theme=light] {
   --v2-bg:#f7f7f7;--v2-card:#fff;--v2-field:#f4f4f4;--v2-edge:#e9e9e9;
-  --v2-ink:#1c1c1e;--v2-muted:#696969;--v2-red:#e82f2b;--v2-link:#c62a25;
-  --v2-tint:#fff0ef;--v2-header:#fff;--v2-elev:0 3px 14px #18181807;
+  --v2-ink:#1c1c1e;--v2-muted:#737373;--v2-red:#fa3f38;--v2-link:#e5332d;
+  --v2-tint:#ffefee;--v2-header:#fff;--v2-elev:0 3px 14px #18181807;--v2-radius:22px;
 }
 .business-v2.merchant-shell[data-theme] {
   --canvas:var(--v2-bg);--surface:var(--v2-card);--ink:var(--v2-ink);--subtle:var(--v2-muted);
@@ -169,7 +169,7 @@
 .business-v2-onboarding .business-onboarding{font-family:Montserrat,system-ui,sans-serif}
 .business-v2-onboarding .business-onboarding h1{font-size:22px;letter-spacing:-.03em;font-weight:700}
 .business-v2-onboarding .business-onboarding :is(input,textarea,select){font-size:15px;border-radius:11px!important}
-.business-v2-onboarding .onboarding-actions button{border-radius:14px;box-shadow:none!important;background:#f73b35!important;font-weight:650}
+.business-v2-onboarding .onboarding-actions button{border-radius:14px;box-shadow:none!important;background:#fa3f38!important;font-weight:650}
 .business-v2-onboarding .first-business-setup{max-width:540px}
 @media(min-width:800px){
  .business-v2.merchant-shell[data-theme] .dashboard-home .merchant-overview{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row dense}
@@ -220,7 +220,7 @@
 .v2-slide-dots button::before{content:"";height:8px;width:8px;border-radius:8px;background:#ffffff67;transition:width .25s ease,background .25s ease}
 .v2-slide-dots button[aria-pressed=true]::before{width:24px;background:#fff}
 .v2-welcome-primary,.v2-welcome-login{display:grid;place-items:center;min-height:50px;border-radius:999px;text-decoration:none;color:#fff;font-size:14px;font-weight:600;border:1px solid transparent}
-.v2-welcome-primary{background:#ff3d37}
+.v2-welcome-primary{background:#fa3f38}
 .v2-welcome-login{background:#ffffff22;border-color:#ffffff65;backdrop-filter:blur(10px)}
 .v2-welcome-explore{text-align:center;min-height:44px;display:grid;place-items:center;text-decoration:underline;color:#fff;font-size:13px;font-weight:600}
 .business-v2-welcome :is(button,a):focus-visible{outline:2px solid white;outline-offset:3px}
@@ -251,7 +251,7 @@ main[data-connected-auth][data-account=business] form label>span:first-child{fon
 main[data-connected-auth][data-account=business] form label>:is(input:not([type=checkbox]),span:has(input)){height:51px;border-radius:999px;border:1px solid var(--edge);background:var(--field)!important}
 main[data-connected-auth][data-account=business] form input{color:var(--ink)!important;font-weight:400}
 main[data-connected-auth][data-account=business] form span>input{background:transparent!important;border:0!important}
-main[data-connected-auth][data-account=business] form button[type=submit]{background:#ff3d37!important;box-shadow:none!important;border-radius:999px;height:50px;font-weight:600}
+main[data-connected-auth][data-account=business] form button[type=submit]{background:#fa3f38!important;box-shadow:none!important;border-radius:999px;height:50px;font-weight:600}
 main[data-connected-auth][data-account=business] [data-social-options]{color:var(--sub)}
 main[data-connected-auth][data-account=business][data-form=register]>section:last-child{gap:72px}
 @media(max-width:700px){main[data-connected-auth][data-account=business]>section:last-child{padding:14px!important;gap:62px}main[data-connected-auth][data-account=business]>section:last-child>div:last-child{padding:24px 19px!important}main[data-connected-auth][data-account=business] .v2-auth-brand{position:absolute;top:-51px;left:3px}.v2-welcome-copy h1{font-size:24px}.v2-onboard-logo{top:18px;left:18px}.business-v2-welcome{padding-bottom:max(22px,env(safe-area-inset-bottom))}}
@@ -282,7 +282,7 @@ html[data-merchant=light] .business-v2-auth-shell .v2-auth-glass{--surface:#ffff
 .business-v2-auth-shell .v2-auth-glass .auth-form-intro{font-size:12px;color:var(--muted)}
 .business-v2-auth-shell .v2-auth-glass :is(input:not([type=checkbox]),.auth-password-field){border-radius:999px!important;background:var(--field)!important;border-color:var(--line);color:var(--text)}
 .business-v2-auth-shell .v2-auth-glass .auth-password-field input{background:transparent!important;border:0!important}
-.business-v2-auth-shell .v2-auth-glass button[type=submit]{border-radius:999px;background:#ff3d37!important;color:white;box-shadow:none;min-height:50px}
+.business-v2-auth-shell .v2-auth-glass button[type=submit]{border-radius:999px;background:#fa3f38!important;color:white;box-shadow:none;min-height:50px}
 .business-v2-deferred{min-height:100svh;background:linear-gradient(#0005,#0009),url(/reference/v2/bottles.jpg) center/cover;display:grid;place-items:center;padding:18px;font-family:Montserrat,system-ui,sans-serif}
 .business-v2-deferred .connection-state{max-width:540px;width:100%;padding:24px;border-radius:28px;background:#201b19c9;backdrop-filter:blur(25px);color:#f8f8f8;border:1px solid #ffffff35}
 .business-v2-deferred .connection-state h1{font-size:22px;font-weight:650}
@@ -317,7 +317,7 @@ html[data-merchant=light] main[data-connected-auth][data-account=business]{
  --paper:rgba(255,252,245,.72);--ink:#242424;--sub:#555;--field:#ffffffed;--edge:#ffffff85;--link:#242424;--tint:#fff3f0;
 }
 main[data-connected-auth][data-account=business] form label>:is(input:not([type=checkbox]),span:has(input)){background:var(--field)!important}
-main[data-connected-auth][data-account=business] form>div button{color:var(--link);text-decoration:underline;text-decoration-color:#ff3d37;text-underline-offset:4px}
+main[data-connected-auth][data-account=business] form>div button{color:var(--link);text-decoration:underline;text-decoration-color:#fa3f38;text-underline-offset:4px}
 main[data-connected-auth][data-account=business] :is([aria-label="Google, coming soon"],[aria-label="Apple, coming soon"]){border-radius:999px}
 main[data-connected-auth][data-account=business] [aria-label="Google, coming soon"]{background:#fff!important;color:#171717!important}
 main[data-connected-auth][data-account=business] [aria-label="Apple, coming soon"]{background:#030303!important;color:#fff!important}
@@ -424,7 +424,7 @@ main[data-connected-auth][data-account=business] [aria-label="Apple, coming soon
 .business-v2 .v2-event-detail-title{background:transparent;padding:0}
 
 /* Reference dashboard composition: two independently flowing columns, two distinct home modes. */
-.business-v2[data-theme=light]{--v2-red:#ff3d37;--v2-bg:#f7f7f7;--v2-radius:22px;--v2-elev:0 3px 14px #18181809}
+.business-v2[data-theme=light]{--v2-red:#fa3f38;--v2-bg:#f7f7f7;--v2-radius:22px;--v2-elev:0 3px 14px #18181809}
 .business-v2 .merchant-avatar{background:#ff9f0a;color:#181818}
 .business-v2 .v2-branch-pills button{min-height:30px;padding:5px 11px;background:var(--v2-card)}
 .business-v2 .dashboard-home .merchant-overview .overview-link{border-radius:999px}
@@ -533,7 +533,7 @@ main[data-connected-auth][data-account=business] [aria-label="Apple, coming soon
  .business-v2 .v2-event-detail-actions button{min-height:94px}
 }
 /* Shared red accent; preserve contrast on white-label controls. */
-.business-v2[data-theme=light] .v2-featured-content .faji-primary,.business-v2[data-theme=light] .v2-event-detail-actions .v2-scan-action,.business-v2[data-theme=light] .v2-branch-pills button[aria-pressed=true]{background:#e52f2a!important}
+.business-v2[data-theme=light] .v2-featured-content .faji-primary,.business-v2[data-theme=light] .v2-event-detail-actions .v2-scan-action,.business-v2[data-theme=light] .v2-branch-pills button[aria-pressed=true]{background:#fa3f38!important}
 .business-v2[data-event-workspace=true] .merchant-avatar{background:var(--v2-red);color:#fff}
 .business-v2 .v2-event-actions{flex-direction:row-reverse;gap:12px}
 .business-v2 .v2-event-actions .v2-branch-pills{margin:0;flex:1 1 420px;max-width:520px;border:1px solid var(--v2-edge);border-radius:999px;background:var(--v2-card);padding:4px}
@@ -556,7 +556,7 @@ main[data-connected-auth][data-account=business] [aria-label="Apple, coming soon
  .business-v2 .v2-event-actions .faji-primary{justify-self:start;grid-row:1}
  .business-v2 .v2-event-actions .v2-branch-pills{width:100%}
 }
-.business-v2.merchant-shell[data-theme] .content .v2-event-detail-actions button.v2-scan-action{background:#e52f2a!important;color:#fff!important;border-color:#e52f2a}
+.business-v2.merchant-shell[data-theme] .content .v2-event-detail-actions button.v2-scan-action{background:#fa3f38!important;color:#fff!important;border-color:#fa3f38}
 .business-v2 .v2-event-card{box-shadow:var(--v2-elev)}
 .business-v2 .v2-event-actions{flex-direction:row;justify-content:flex-start}
 @media(min-width:641px){
@@ -588,7 +588,7 @@ main[data-connected-auth][data-account=business] [aria-label="Apple, coming soon
 .business-v2.merchant-shell[data-theme] .merchant-notification-filters button:not([aria-selected=true]){color:var(--v2-muted);font-weight:500}
 .business-v2.merchant-shell[data-theme] .merchant-notification-text-button{color:var(--v2-link);font-weight:550}
 .business-v2.merchant-shell[data-theme] .merchant-notification-empty{border:1px solid var(--v2-edge);background:var(--v2-card);box-shadow:var(--v2-elev);border-radius:22px;color:var(--v2-muted)}
-.business-v2.merchant-shell[data-theme=light] .merchant-notification-filters button[aria-selected=true]{background:#e52f2a!important}
+.business-v2.merchant-shell[data-theme=light] .merchant-notification-filters button[aria-selected=true]{background:#fa3f38!important}
 @media(max-width:640px){
  .business-v2[data-business-tab=Home] .merchant-topbar .workspace-location{display:none}
  .business-v2[data-business-tab=Home] .merchant-topbar .merchant-identity{flex:1 1 0;min-width:0}
@@ -600,7 +600,7 @@ main[data-connected-auth][data-account=business] [aria-label="Apple, coming soon
 .business-v2.merchant-shell[data-theme] .content :is(.reservation-filters,.order-filters,.reservation-tabs,.payout-tabs){border-color:var(--v2-edge)!important;box-shadow:none}
 .business-v2.merchant-shell[data-theme] .content :is(.reservation-filters,.order-filters){scrollbar-width:thin;scrollbar-color:var(--v2-edge) transparent;scroll-padding-inline:4px;overscroll-behavior-inline:contain}
 .business-v2.merchant-shell[data-theme] .content :is(.reservation-filters,.order-filters) button{border-color:var(--v2-edge);font-weight:500}
-.business-v2.merchant-shell[data-theme] .content :is(.reservation-filters,.order-filters,.reservation-tabs,.payout-tabs) button:is([aria-pressed=true],[aria-selected=true]){background:#e52f2a;color:#fff;border-color:transparent}
+.business-v2.merchant-shell[data-theme] .content :is(.reservation-filters,.order-filters,.reservation-tabs,.payout-tabs) button:is([aria-pressed=true],[aria-selected=true]){background:#fa3f38;color:#fff;border-color:transparent}
 .business-v2 .v2-arrival-note{padding:12px 14px;border-radius:12px;background:var(--v2-field);color:var(--v2-muted);font-size:12px;line-height:1.55;margin:0}
 .business-v2 .v2-event-home-side:empty{display:none}
 .business-v2 .v2-event-home-main:not(:has(.v2-event-home-side>*)){grid-template-columns:minmax(0,1fr)}
@@ -649,7 +649,7 @@ main[data-connected-auth][data-account=business] .v2-auth-header select{min-widt
 .business-v2-auth-shell .v2-auth-glass input::placeholder,
 main[data-connected-auth][data-account=business] input::placeholder{font-weight:400;opacity:.88}
 .business-v2-auth-shell .v2-auth-glass :is(a,button):focus-visible,
-main[data-connected-auth][data-account=business] :is(a,button,select):focus-visible{outline:2px solid #ff7771;outline-offset:3px}
+main[data-connected-auth][data-account=business] :is(a,button,select):focus-visible{outline:2px solid #ff7069;outline-offset:3px}
 @media(max-width:480px){
  .business-v2-auth-shell.auth-design .auth-body,
  main[data-connected-auth][data-account=business]>section:last-child{padding:14px!important;gap:12px!important}
@@ -690,7 +690,7 @@ main[data-connected-auth][data-account=business] :is(a,button,select):focus-visi
 :is(.business-v2-auth-shell,.business-v2) .v2-security-group input{display:block;width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--line)!important;border-radius:12px!important;color:var(--text)!important}
 :is(.business-v2-auth-shell,.business-v2) .v2-security-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 :is(.business-v2-auth-shell,.business-v2) .v2-security-action{display:grid;place-items:center;text-align:center;min-height:44px;padding:9px 8px;font-size:12px;font-weight:600;line-height:1.3;border:1px solid var(--line);border-radius:12px;color:var(--text);background:var(--field);overflow-wrap:anywhere}
-:is(.business-v2-auth-shell,.business-v2) .v2-security-action.primary{background:#e52f2a;color:#fff;border-color:transparent;border-radius:999px}
+:is(.business-v2-auth-shell,.business-v2) .v2-security-action.primary{background:#fa3f38;color:#fff;border-color:transparent;border-radius:999px}
 :is(.business-v2-auth-shell,.business-v2) .v2-security-action.danger{color:#ff8d88;border-color:#ff8d8850}
 html[data-merchant=light] :is(.business-v2-auth-shell,.business-v2) .v2-security-action.danger{color:#b92d28;border-color:#b92d2850}
 :is(.business-v2-auth-shell,.business-v2) .v2-security-action:disabled{opacity:.5;cursor:not-allowed}
@@ -728,7 +728,7 @@ html[data-merchant=light] main[data-connected-auth][data-account=business]{--pap
 .business-v2-auth-shell .v2-auth-glass .auth-form-options a,
 .business-v2-auth-shell .v2-auth-switch a,
 main[data-connected-auth][data-account=business] .auth-credentials button[type=button]:not([aria-label]),
-main[data-connected-auth][data-account=business] .faji-social+p button{color:var(--link,var(--action))!important;font-weight:500;text-decoration:underline;text-decoration-color:#ff3d37;text-underline-offset:4px}
+main[data-connected-auth][data-account=business] .faji-social+p button{color:var(--link,var(--action))!important;font-weight:500;text-decoration:underline;text-decoration-color:#fa3f38;text-underline-offset:4px}
 .business-v2-auth-shell .v2-auth-switch{text-align:center;font-size:12px;line-height:1.55;color:var(--muted);margin:20px 0 0}
 .business-v2-auth-shell .faji-social,main[data-connected-auth][data-account=business] .faji-social{margin:18px 0 0}
 .business-v2-auth-shell .faji-social>div,main[data-connected-auth][data-account=business] .faji-social>div{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -755,7 +755,7 @@ main[data-connected-auth][data-account=business] .faji-social+p{margin:20px 0 0;
 .business-v2[data-theme=light] .v2-security-action.danger{color:#ba2825}
 .business-v2 .v2-security-password-form{display:grid;gap:12px}
 .business-v2 .v2-security-password-form input{min-height:42px}
-.business-v2 .v2-security-password-form .v2-security-action.primary{min-height:50px;background:#ff3d37;width:100%}
+.business-v2 .v2-security-password-form .v2-security-action.primary{min-height:50px;background:#fa3f38;width:100%}
 .business-v2 .v2-security-factor summary{font-size:12px;font-weight:500;min-height:28px;line-height:28px;color:var(--v2-muted)}
 .business-v2 .v2-security-factor[open]{display:grid;gap:10px}
 /* Match the reference's single settings list and independent restaurant columns. */
@@ -766,7 +766,7 @@ main[data-connected-auth][data-account=business] .faji-social+p{margin:20px 0 0;
 .business-v2 .v2-setting-row select{margin-inline-start:auto;width:min(42%,150px);min-width:0;border-radius:14px;font-size:12px;background:var(--v2-field);color:var(--v2-ink)}
 .business-v2 .v2-appearance-toggle{margin-inline-start:auto;display:flex;align-items:center;padding:3px;gap:2px;border:1px solid var(--v2-edge);border-radius:999px}
 .business-v2 .v2-appearance-toggle>button{min-height:32px!important;width:auto!important;border:0!important;border-radius:999px;padding:5px 12px!important;font-size:11px;background:none;color:var(--v2-muted)}
-.business-v2 .v2-appearance-toggle>button[aria-pressed=true]{background:#ff3d37;color:#fff}
+.business-v2 .v2-appearance-toggle>button[aria-pressed=true]{background:#fa3f38;color:#fff}
 .business-v2 .v2-account-grid .account-settings .account-exit{border-radius:999px;background:var(--v2-card);margin-top:8px}
 .business-v2 .v2-restaurant-column .overview-tasks{padding:0!important;margin:0!important}
 .business-v2 .v2-restaurant-column .overview-list-panel,.business-v2 .v2-restaurant-column .overview-week{grid-area:auto!important}
@@ -776,3 +776,178 @@ main[data-connected-auth][data-account=business] .faji-social+p{margin:20px 0 0;
 .business-v2 .v2-profile-summary .v2-profile-open{display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-width:0;color:var(--v2-ink);padding:0;background:transparent;border:0}
 .business-v2 .v2-profile-open>div{min-width:0;overflow-wrap:anywhere}
 .business-v2-auth-shell .v2-auth-policy,main[data-connected-auth][data-account=business] .v2-auth-policy{font-size:12px;color:var(--muted,var(--sub));line-height:1.5}
+
+/* Strict visual parity: values measured on the reference, not newly designed tokens. */
+.business-v2{font-size:14px;line-height:1.45;--v2-title-weight:700;--v2-track:#262626;--v2-positive:#4ade80;--v2-gold:#f5c451;--v2-positive-bg:#1b2b21;--v2-amber-bg:#3a301b;--v2-earnings:#2b1918}
+.business-v2[data-theme=light]{--v2-title-weight:600;--v2-track:#f2f2f2;--v2-positive:#16a34a;--v2-gold:#f5b301;--v2-positive-bg:#e7f7ec;--v2-amber-bg:#fff3d6;--v2-earnings:#ffefee}
+.business-v2.merchant-shell[data-theme] .content{padding:30px 16px calc(130px + env(safe-area-inset-bottom))!important}
+.business-v2.merchant-shell[data-theme] .merchant-page-heading{margin:0 0 14px!important}
+.business-v2.merchant-shell[data-theme] .merchant-page-heading h1{font-size:21px;line-height:1.45;font-weight:var(--v2-title-weight);letter-spacing:normal}
+.business-v2.merchant-shell[data-theme] .merchant-page-heading p{line-height:1.45}
+.business-v2.merchant-shell .content :is(h2,h3){font-weight:var(--v2-title-weight);letter-spacing:normal}
+.business-v2.merchant-shell[data-theme] .merchant-topbar{min-height:65px;padding:10px max(16px,calc((100% - 948px) / 2))!important}
+.business-v2 .merchant-avatar{height:34px!important;width:34px!important;border-radius:11px!important}
+.business-v2 .workspace-name{font-size:16px;font-weight:700;letter-spacing:normal}
+.business-v2 .merchant-identity{gap:12px}
+.business-v2.merchant-shell[data-theme] .merchant-nav,.business-v2.merchant-shell[data-theme] .content .merchant-nav{gap:0;border-radius:22px;padding:6px;background:rgba(22,22,22,.97);box-shadow:none}
+.business-v2.merchant-shell[data-theme=light] .content .merchant-nav{border-radius:999px;background:rgba(255,255,255,.97);box-shadow:0 12px 36px #0001}
+.business-v2.merchant-shell[data-theme] .merchant-nav button{font-size:11px;font-weight:400;line-height:1.45;letter-spacing:normal;gap:4px;padding:8px 0!important;border-radius:14px;min-height:56px}
+.business-v2.merchant-shell[data-theme] .merchant-nav button[aria-current=page]{color:var(--v2-red);font-weight:400}
+.business-v2.merchant-shell[data-theme=light] .merchant-nav button[aria-current=page]{color:var(--v2-link);font-weight:600}
+.business-v2 .v2-branch-pills{gap:6px;margin-bottom:14px}
+.business-v2 .v2-branch-pills button{font-size:12px;line-height:1.45;font-weight:400;min-height:30px;padding:5px 11px;background:var(--v2-card)}
+.business-v2[data-theme=dark] .v2-branch-pills button:not([aria-pressed=true]){background:#141414;color:#e5e5e5}
+.business-v2.merchant-shell[data-theme] .content :is(.reservation-tabs,.order-filters,.reservation-filters,.notice-filters,.payout-tabs) button:is([aria-pressed=true],[aria-selected=true]){background:var(--v2-red)!important}
+.business-v2.merchant-shell[data-theme] .dashboard-home .merchant-overview .overview-card{border-radius:var(--v2-radius)}
+.business-v2.merchant-shell[data-theme] .dashboard-home .merchant-overview h2{font-size:16px;line-height:1.45;font-weight:var(--v2-title-weight);letter-spacing:normal}
+.business-v2.merchant-shell[data-theme] .dashboard-home .merchant-overview .overview-value{font-size:24px!important;font-weight:var(--v2-title-weight);letter-spacing:normal;line-height:1.45!important}
+.business-v2 .dashboard-home .merchant-overview :is(.overview-caption,.overview-task small){font-size:12px;line-height:1.45}
+.business-v2 .dashboard-home .merchant-overview .overview-eyebrow{font-size:11px;line-height:1.45;font-weight:400;letter-spacing:.055em}
+.business-v2 .dashboard-home .merchant-overview .overview-link{font-size:13px;font-weight:400;line-height:1.45;padding:10px 14px;border-radius:12px}
+.business-v2[data-theme=light] .dashboard-home .merchant-overview .overview-revenue .overview-link{border-radius:999px}
+.business-v2 .dashboard-home .merchant-overview .overview-accent{font-size:17px;font-weight:600}
+.business-v2 .dashboard-home .merchant-overview .overview-health-ring{width:64px;height:64px;font-size:18px;font-weight:700}
+.business-v2 .overview-health-ring [data-tone=good]{stroke:var(--v2-positive)}
+.business-v2 .overview-health-ring [data-tone=watch]{stroke:var(--v2-gold)}
+.business-v2 .overview-health-ring [data-tone=poor]{stroke:var(--v2-red)}
+.business-v2 .dashboard-home .merchant-overview .overview-health{gap:14px}
+.business-v2 .dashboard-home .merchant-overview .overview-capacity{height:8px;background:var(--v2-track);border-radius:9px}
+.business-v2 .dashboard-home .merchant-overview .overview-capacity span{background:var(--v2-red)}
+.business-v2 .dashboard-home .merchant-overview .overview-task-mark{width:44px;height:44px;background:var(--v2-tint);color:var(--v2-red)}
+.business-v2[data-theme=light] .dashboard-home .merchant-overview .overview-task-mark{background:#f4f4f4}
+.business-v2 .dashboard-home .merchant-overview .overview-tasks .overview-task{margin-top:0;border-radius:var(--v2-radius)}
+.business-v2 .dashboard-home .merchant-overview .overview-task strong{font-weight:600;font-size:14px;letter-spacing:normal}
+.business-v2 .dashboard-home .merchant-overview .overview-status{font-size:11px;font-weight:500;background:var(--v2-positive-bg);color:var(--v2-positive);padding:4px 10px}
+.business-v2 .dashboard-home .merchant-overview .overview-quick-actions h2,.business-v2 .dashboard-home .merchant-overview .overview-list-panel h2{font-size:17px;font-weight:700}
+.business-v2 .dashboard-home .merchant-overview .overview-actions button{font-size:13px;font-weight:400;letter-spacing:normal;min-height:110px!important;padding:18px 8px!important;gap:10px;border-radius:18px}
+.business-v2 .dashboard-home .merchant-overview .overview-actions button>span{width:44px;height:44px;border-radius:12px;background:var(--v2-tint);color:var(--v2-red)}
+.business-v2[data-theme=light] .dashboard-home .merchant-overview .overview-actions button>span{background:#f4f4f4}
+.business-v2 .dashboard-home .overview-week-days .overview-day .overview-bar-track{height:112px}
+.business-v2 .dashboard-home .overview-week-days .overview-day .overview-bar-track span{background:var(--v2-red);border-radius:7px 7px 2px 2px}
+.business-v2 .dashboard-home .merchant-overview .overview-list-row{padding:14px 16px}
+.business-v2 .dashboard-home .merchant-overview .overview-list-row .booking-avatar{width:40px;height:40px;border-radius:14px;background:var(--v2-red);color:white}
+.business-v2[data-theme=light] .dashboard-home .merchant-overview .overview-list-row .booking-avatar{border-radius:50%}
+.business-v2 .payout-page{gap:12px 16px}
+.business-v2.merchant-shell[data-theme] .payout-page .payout-card{padding:18px;border-radius:var(--v2-radius);gap:12px}
+.business-v2.merchant-shell[data-theme] .payout-page .payout-card h2{font-size:16px;line-height:1.45;font-weight:var(--v2-title-weight)}
+.business-v2.merchant-shell[data-theme] .payout-page .payout-card p{font-size:12px;line-height:1.45}
+.business-v2 .payout-page .payout-primary-balance{background:var(--v2-earnings)!important}
+.business-v2 .payout-primary-balance .payout-label,.business-v2 .payout-reference-metric .payout-label{font-size:11px;font-weight:400;letter-spacing:.055em;color:var(--v2-muted);text-transform:uppercase}
+.business-v2 .payout-primary-balance .payout-figure,.business-v2 .payout-reference-metric .payout-figure{font-size:24px;line-height:1.45;font-weight:var(--v2-title-weight);letter-spacing:normal}
+.business-v2 .payout-reference-secondary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.business-v2 .payout-reference-metric{display:grid;gap:4px;min-width:0}
+.business-v2 .payout-page .payout-button.payout-primary{width:100%;min-height:50px;font-size:15px;font-weight:600;border-radius:14px}
+.business-v2[data-theme=light] .payout-page .payout-button.payout-primary{border-radius:999px}
+.business-v2 .payout-page .payout-review{padding:0;background:transparent;border:0}
+.business-v2 .payout-page .payout-history-row{padding:14px 16px;line-height:1.45}
+.business-v2 .payout-page .payout-history-list{margin-inline:-16px}
+.business-v2 .payout-page .payout-history{overflow:hidden}
+.business-v2 .payout-page .payout-tag[data-tone=success]{color:var(--v2-positive);background:var(--v2-positive-bg);border:0}
+.business-v2 .payout-page .payout-disclosure{font-size:14px}
+.business-v2 .payout-page .payout-disclosure summary{font-size:14px;font-weight:600}
+.business-v2 .payout-page .payout-tabs button{font-size:12px;font-weight:400}
+@media(min-width:800px){
+ .business-v2 .payout-page{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ .business-v2 .payout-page .payout-summary{grid-area:auto;display:grid;gap:12px}
+ .business-v2 .payout-page .payout-history{grid-area:auto}
+}
+@media(max-width:799px){
+ /* Keep the prototype's reading order at narrow widths: chart follows actions. */
+ .business-v2 .v2-restaurant-columns{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+ .business-v2 .v2-restaurant-column{display:contents}
+ .business-v2 .v2-restaurant-columns .overview-revenue{order:1}
+ .business-v2 .v2-restaurant-columns .overview-health{order:2}
+ .business-v2 .v2-restaurant-columns .overview-capacity-card{order:3}
+ .business-v2 .v2-restaurant-columns .overview-metrics{order:4}
+ .business-v2 .v2-restaurant-columns .overview-tasks{order:5}
+ .business-v2 .v2-restaurant-columns .overview-quick-actions{order:6}
+ .business-v2 .v2-restaurant-columns .overview-week{order:7}
+ .business-v2 .v2-restaurant-columns .overview-list-panel{order:8}
+ .business-v2 .v2-restaurant-columns>*{min-width:0}
+}
+@media(max-width:640px){
+ .business-v2.merchant-shell[data-theme] .content{padding:22px 16px calc(130px + env(safe-area-inset-bottom))!important}
+ .business-v2.merchant-shell[data-theme] .merchant-topbar{padding:10px 16px!important;min-height:65px;flex-wrap:nowrap}
+ .business-v2 .workspace-name{max-width:62vw}
+ .business-v2.merchant-shell[data-theme] .merchant-nav button{font-size:11px}
+ .business-v2 .dashboard-home .merchant-overview .overview-actions button{min-height:110px!important;padding:18px 4px!important}
+}
+@media(max-width:360px){.business-v2.merchant-shell[data-theme] .merchant-nav button{font-size:9px}.business-v2 .payout-reference-secondary{gap:8px}.business-v2 .payout-reference-metric .payout-figure{font-size:19px}.business-v2 .dashboard-home .overview-actions button{font-size:11px!important}}
+/* The authentication photo is shared across themes; only the glass/ink change. */
+.business-v2-auth-shell.auth-design .auth-body,main[data-connected-auth][data-account=business]>section:last-child{width:min(100%,652px);max-width:652px;padding:18px 16px 40px!important}
+.business-v2-auth-shell .v2-auth-glass,main[data-connected-auth][data-account=business]>section:last-child>div:last-child{padding:22px 20px!important;border-radius:28px!important;backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4);border-color:rgba(255,255,255,.16)!important}
+.business-v2-auth-shell .v2-auth-glass{--surface:rgba(18,18,18,.58);--text:#fff;--muted:rgba(255,255,255,.72);--field:rgba(255,255,255,.08);--line:rgba(255,255,255,.16);--action:#fff}
+main[data-connected-auth][data-account=business]{--paper:rgba(18,18,18,.58);--ink:#fff;--sub:rgba(255,255,255,.72);--field:rgba(255,255,255,.08);--edge:rgba(255,255,255,.16);--link:#fff}
+html[data-merchant=light] .business-v2-auth-shell .v2-auth-glass{--surface:rgba(255,255,255,.70);--text:#1c1c1e;--muted:#4a4a4a;--field:rgba(255,255,255,.85);--line:rgba(0,0,0,.1);--action:#1c1c1e;border-color:rgba(255,255,255,.6)!important}
+html[data-merchant=light] main[data-connected-auth][data-account=business]{--paper:rgba(255,255,255,.70);--ink:#1c1c1e;--sub:#4a4a4a;--field:rgba(255,255,255,.85);--edge:rgba(0,0,0,.1);--link:#1c1c1e}
+html[data-merchant=light] main[data-connected-auth][data-account=business]>section:last-child>div:last-child{border-color:rgba(255,255,255,.6)!important}
+.business-v2-auth-shell .v2-auth-glass h1,main[data-connected-auth][data-account=business] h2{font-size:23px!important;font-weight:600!important;letter-spacing:normal;line-height:1.45;margin:0 0 6px!important}
+.business-v2-auth-shell .v2-auth-glass .auth-form-intro,main[data-connected-auth][data-account=business] h2+p{font-size:12px;line-height:1.45;margin:0 0 18px!important;font-weight:400}
+.business-v2-auth-shell .v2-auth-glass .auth-form>p{margin:0 0 14px}
+.business-v2-auth-shell .v2-auth-glass input:not([type=checkbox]),.business-v2-auth-shell .v2-auth-glass .auth-password-field,main[data-connected-auth][data-account=business] form label>:is(input:not([type=checkbox]),span:has(input)){min-height:51px;height:51px;font-size:16px;font-weight:400}
+.business-v2-auth-shell .v2-auth-glass input:not([type=checkbox]){padding-inline:18px}
+.business-v2-auth-shell .v2-auth-glass .auth-password-field input{min-height:0;height:100%}
+.business-v2-auth-shell .v2-auth-glass .auth-form-options{margin:0 0 20px}
+.business-v2-auth-shell .v2-auth-glass .auth-form-options a,.business-v2-auth-shell .v2-auth-switch a,main[data-connected-auth][data-account=business] .auth-credentials button[type=button]:not([aria-label]){font-size:13px;font-weight:400}
+.business-v2-auth-shell .v2-auth-glass button[type=submit],main[data-connected-auth][data-account=business] form button[type=submit]{height:50px;min-height:50px;font-size:15px;font-weight:600;background:#fa3f38!important}
+.business-v2-auth-shell .faji-social,main[data-connected-auth][data-account=business] .faji-social{margin:16px 0 0}
+.business-v2-auth-shell .faji-social>p,main[data-connected-auth][data-account=business] .faji-social>p{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:400;line-height:1.45;margin:0 0 16px;color:var(--muted,var(--sub))}
+.business-v2-auth-shell .faji-social>p::before,.business-v2-auth-shell .faji-social>p::after,main[data-connected-auth][data-account=business] .faji-social>p::before,main[data-connected-auth][data-account=business] .faji-social>p::after{content:"";height:1px;background:currentColor;opacity:.22;flex:1}
+.business-v2-auth-shell .faji-social>div>button[type=button]:disabled,main[data-connected-auth][data-account=business] .faji-social>div>button[type=button]:disabled{height:48px;min-height:48px;font-size:14px;font-weight:600;opacity:1}
+.business-v2-auth-shell .v2-auth-switch,main[data-connected-auth][data-account=business] .faji-social+p{font-size:12px;font-weight:400;line-height:1.45;margin:20px 0 0}
+.business-v2-auth-shell .v2-auth-step,main[data-connected-auth][data-account=business] .v2-auth-step{display:flex;gap:12px;align-items:center;font-size:12px;color:var(--muted,var(--sub));font-variant-numeric:tabular-nums;margin-bottom:16px}
+.business-v2-auth-shell .v2-auth-step span:first-child,main[data-connected-auth][data-account=business] .v2-auth-step span:first-child{height:6px;background:var(--line,var(--edge));flex:1;border-radius:6px;overflow:hidden}
+.business-v2-auth-shell .v2-auth-step span:first-child::before,main[data-connected-auth][data-account=business] .v2-auth-step span:first-child::before{content:"";display:block;width:11.11%;height:100%;background:#fa3f38;border-radius:6px}
+.business-v2-auth-shell .v2-auth-back{width:40px!important;height:40px!important}
+@media(max-width:480px){.business-v2-auth-shell .v2-auth-glass,main[data-connected-auth][data-account=business]>section:last-child>div:last-child{padding:22px 20px!important;border-radius:28px!important}.business-v2-auth-shell.auth-design .auth-body,main[data-connected-auth][data-account=business]>section:last-child{padding:18px 16px 40px!important}}
+.business-v2 .workspace-switcher::after{display:none}
+.business-v2 :is(.overview-health-ring,.v2-business-health,.v2-health-score,.v2-score-ring) [data-tone=good],.business-v2 svg .v2-score-fill[data-tone=good]{stroke:var(--v2-positive)}
+.business-v2 :is(.overview-health-ring,.v2-business-health,.v2-health-score,.v2-score-ring) [data-tone=watch],.business-v2 svg .v2-score-fill[data-tone=watch]{stroke:var(--v2-gold)}
+.business-v2 :is(.overview-health-ring,.v2-business-health,.v2-health-score,.v2-score-ring) [data-tone=poor],.business-v2 svg .v2-score-fill[data-tone=poor]{stroke:var(--v2-red)}
+.business-v2 .payout-summary,.business-v2 .payout-accounts{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.business-v2.merchant-shell[data-theme] .payout-page .payout-primary-balance{background:var(--v2-earnings);gap:8px}
+.business-v2.merchant-shell[data-theme] .payout-page .payout-reference-metric{gap:4px}
+.business-v2 .payout-page .payout-card:focus{outline:2px solid var(--v2-link);outline-offset:3px}
+/* Reference list and compact form primitives shared across operational screens. */
+.business-v2.merchant-shell[data-theme] .content :is(.reservation-card,.menu-row,.service-card,.order-card,.merchant-notice,.verification-panel,.branch-list article,.workspace-list article,.business-options>div,.v2-event-card,.v2-account-links,.v2-security-group){border-radius:var(--v2-radius)}
+.business-v2 .v2-account-links button,.business-v2 .v2-reference-settings>button,.business-v2 .v2-reference-settings>.v2-setting-row{font-size:14px;line-height:1.45;font-weight:400;padding:14px 16px!important;min-height:56px}
+.business-v2 .merchant-notification-toolbar{display:block;gap:0}
+.business-v2 .merchant-notification-filters{display:flex;width:max-content;max-width:100%;gap:6px;border:0;padding:0;background:transparent}
+.business-v2 .merchant-notification-filters button{font-size:12px;font-weight:400;border:1px solid var(--v2-edge);border-radius:999px;padding:5px 11px;min-height:30px;background:var(--v2-card)}
+.business-v2 .merchant-notification-filters button[aria-selected=true]{font-weight:600}
+.business-v2 .merchant-notification-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+.business-v2 .merchant-notice{padding:14px 16px}
+.business-v2 .merchant-notice-title strong{font-size:14px;font-weight:600;line-height:1.45}
+.business-v2 .merchant-notice-meta{font-size:12px}
+.business-v2 .merchant-notification-text-button{font-size:13px;font-weight:400;color:var(--v2-link)}
+.business-v2 .reservation-checkin{padding:14px 16px;border-radius:var(--v2-radius);background:var(--v2-card);border:1px solid var(--v2-edge);box-shadow:var(--v2-elev)}
+.business-v2 .reservation-checkin strong{font-size:14px;font-weight:600}
+.business-v2 .reservation-checkin small{font-size:12px;font-weight:400;color:var(--v2-muted)}
+.business-v2 .reservation-checkin .reservation-avatar{width:44px;height:44px;border-radius:12px;background:var(--v2-tint);color:var(--v2-red)}
+.business-v2 .menu-row .menu-thumbnail{width:52px;height:52px;border-radius:12px}
+.business-v2 .menu-row strong{font-weight:600;font-size:14px;line-height:1.45}
+.business-v2 .business-v2-onboarding .business-onboarding :is(input,textarea,select){font-weight:400}
+.business-v2-onboarding .business-onboarding h1{font-size:21px!important;font-weight:600;letter-spacing:normal}
+.business-v2-onboarding .business-onboarding[data-theme=dark] h1{font-weight:700}
+.business-v2-onboarding .business-onboarding :is(input,textarea,select){font-size:14px;line-height:1.45;font-weight:400}
+.business-v2-onboarding .business-onboarding p{line-height:1.45}
+.business-v2 .merchant-branch-status.sr-only{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important}
+.business-v2 .v2-workspace-title{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;flex-wrap:wrap}
+.business-v2 .v2-workspace-title .workspace-name{flex:0 1 auto;min-width:0;padding:0}
+.business-v2.merchant-shell[data-theme] .merchant-topbar .v2-workspace-title .v2-inline-branch{display:inline!important;margin:0!important;padding:0!important;min-height:24px;background:none;border:0;border-radius:0;font-size:16px;font-weight:700;letter-spacing:normal;line-height:1.45;color:var(--v2-ink);white-space:normal;overflow-wrap:anywhere;max-width:42vw}
+@media(max-width:640px){.business-v2 .v2-workspace-title .workspace-name{max-width:45vw}.business-v2.merchant-shell[data-theme] .merchant-topbar .v2-workspace-title .v2-inline-branch{max-width:42vw}}
+.business-v2 .v2-event-home .overview-caption{font-size:12px;line-height:1.45}
+.business-v2 .v2-event-home-side .overview-health{order:0}
+.business-v2 .v2-event-home-side .v2-event-create{order:1}
+.business-v2 .v2-event-home-side .v2-event-home-stats{order:2}
+.business-v2 .v2-event-home-stats .overview-metric{border-radius:var(--v2-radius);min-width:0}
+.business-v2 .v2-event-home-stats .overview-metric strong{font-weight:var(--v2-title-weight);line-height:1.45;letter-spacing:normal}
+.business-v2 .v2-event-home-stats .overview-metric:first-child strong{font-size:clamp(14px,4.2vw,24px)}
+.business-v2 .v2-event-card-status.is-published{color:var(--v2-positive);background:var(--v2-positive-bg)}
+.business-v2[data-theme=dark] .v2-event-card-status.is-published{color:var(--v2-positive);background:var(--v2-positive-bg)}
+@media(max-width:360px){.business-v2 .v2-event-home-stats .overview-metric{padding:12px!important;gap:6px}.business-v2 .v2-event-home-stats .overview-metric strong{font-size:15px!important}.business-v2 .payout-reference-metric .payout-figure{font-size:17px}}
+.business-v2-welcome{overflow-x:clip}
+.business-v2 .payout-history-column{display:grid;gap:12px;align-content:start;min-width:0}
+.business-v2 .payout-history-column>.payout-disclosure{padding:14px 16px!important}
+.business-v2 .payout-history-column>.payout-disclosure:not([open])>*:not(summary){display:none}
+.business-v2 .dashboard-home .overview-health{text-align:left;width:100%;color:var(--v2-ink)}

@@ -160,6 +160,29 @@ const messages: Record<string, [string, string, string, string]> = {
     'Verify and complete': ['Confirm and finish', 'Jẹ́rìí kí o sì parí', 'Kwenye ma mechaa', 'Tabbatar sannan a kammala'],
     'Manage menu items and pricing': ['Manage items and prices', 'Ṣàkóso ọjà àti iye owó', 'Jikwaa ihe na ọnụahịa', 'Sarrafa kaya da farashi'],
 };
+// V2 uses the reference's concise wording in every supported business language.
+Object.assign(messages,{
+  'or continue with':['or continue with','tàbí tẹ̀síwájú pẹ̀lú','ma ọ bụ gaa n’ihu na','ko ci gaba da'],
+  'Your password':['Your password','Ọ̀rọ̀ aṣínà rẹ','Okwuntughe gị','Kalmar sirrinka'],
+  'Set up your business in a few minutes. Run more than one? Add each with the same email and pick one when you log in.':['Set up your business in few minutes. Get more than one? Add each with the same email and choose one when you log in.','Ṣètò ìṣòwò rẹ ní ìṣẹ́jú díẹ̀. Ṣé o ní ju ọ̀kan lọ? Lo ímeèlì kan náà fún ọkọọkan, kí o sì yan ọ̀kan nígbà tó o bá wọlé.','Hazie azụmahịa gị n’ime nkeji ole na ole. Ị nwere ihe karịrị otu? Tinye nke ọ bụla site na otu email ma họrọ otu mgbe ị banyere.','Saita kasuwancinka cikin ƴan mintuna. Kana da fiye da ɗaya? Ƙara kowanne da imel ɗaya, ka zaɓi ɗaya lokacin shiga.'],
+  'Account creation, step 1 of 9':['Open account, step 1 of 9','Ṣíṣí àkọọ́lẹ̀, ìgbésẹ̀ 1 nínú 9','Imepe akaụntụ, nzọụkwụ 1 n’ime 9','Buɗe asusu, mataki na 1 cikin 9'],
+  'See and manage guest bookings':['Check and manage bookings','Ṣàyẹ̀wò kí o sì ṣàkóso ìfipamọ́','Lelee ma jikwaa ndebanye ndị ọbịa','Duba ka sarrafa ajiyar baƙi'],
+  'Customer reviews and order completion · Last 30 days':['Customer reviews and orders wey finish · Last 30 days','Àyẹ̀wò oníbàárà àti ìparí ọ̀dà · Ọjọ́ 30 tó kọjá','Nyocha ndị ahịa na mmecha ọ̀dà · Ụbọchị 30 gara aga','Sharhin abokan ciniki da kammala oda · Kwanaki 30 da suka wuce'],
+  '{name} arrives at {time}':['{name} dey arrive by {time}','{name} yóò dé ní {time}','{name} ga-abịa na {time}','{name} zai iso da {time}'],
+  'Bank transfers unavailable':['Bank transfer no dey available','Gbigbe owó sí báńkì kò sí','Nnyefe ego ụlọ akụ adịghị','Babu hanyar tura kuɗi zuwa banki'],
+  'No bank transfer will be sent.':['No money go enter bank.','A kò ní fi owó ránṣẹ́ sí báńkì.','E nweghị ego a ga-eziga n’ụlọ akụ.','Ba za a aika kuɗi zuwa banki ba.'],
+  'Withdraw {amount}?':['Withdraw {amount}?','Yọ {amount}?','Wepụ {amount}?','Cire {amount}?'],
+  'Confirm withdrawal':['Confirm withdrawal','Jẹ́rìí yíyọ owó','Kwenye iwepụ ego','Tabbatar da cire kuɗi'],
+  'Withdrawal recorded · {amount} · {reference}. No bank transfer was sent.':['Withdrawal don record · {amount} · {reference}. No money enter bank.','A ti kọ yíyọ owó sílẹ̀ · {amount} · {reference}. A kò fi owó ránṣẹ́ sí báńkì.','E dekọrọ iwepụ ego · {amount} · {reference}. E zigaghị ego n’ụlọ akụ.','An rubuta cire kuɗi · {amount} · {reference}. Ba a aika kuɗi zuwa banki ba.'],
+  'This records the withdrawal in your balance. No bank transfer will be sent.':['This go record withdrawal for your balance. No money go enter bank.','Èyí yóò kọ yíyọ owó sílẹ̀ nínú ìwọ̀ntúnwọ̀nsì rẹ. A kò ní fi owó ránṣẹ́ sí báńkì.','Nke a ga-edekọ iwepụ ego n’ego gị. E nweghị ego a ga-eziga n’ụlọ akụ.','Wannan zai rubuta cire kuɗi a ma’aunin asusunka. Ba za a aika kuɗi zuwa banki ba.'],
+  'Contact support for account setup.':['Contact support to set up account.','Kàn sí ẹ̀ka ìrànlọ́wọ́ láti ṣètò àkọọ́lẹ̀.','Kpọtụrụ ndị nkwado ka hazie akaụntụ.','Tuntuɓi tallafi don saita asusu.'],
+  'How you get paid':['How you go collect money','Bí o ṣe ń gba owó','Otu esi akwụ gị ụgwọ','Yadda ake biyanka'],
+  'Help and support':['Help and support','Ìrànlọ́wọ́ àti àtìlẹ́yìn','Enyemaka na nkwado','Taimako da tallafi'],
+  'Scan guest QR to check in':['Scan guest QR to check in','Ṣàyẹ̀wò QR àlejò láti forúkọ wọlé','Nyochaa QR onye ọbịa ka ọ banye','Duba QR na baƙo don shiga'],
+  'Check their booking at the door':['Check their booking for door','Ṣàyẹ̀wò ìfipamọ́ wọn ní ẹnu-ọ̀nà','Lelee ndebanye ha n’ọnụ ụzọ','Duba ajiyarsu a ƙofa'],
+  'Tap a day to see bookings':['Tap day to see bookings','Tẹ ọjọ́ kan láti wo ìfipamọ́','Pịa ụbọchị ka ị hụ ndebanye','Taɓa rana don ganin ajiyar wuri'],
+  'All reservations':['All reservations','Gbogbo ìfipamọ́','Ndebanye niile','Dukkan ajiyar wuri']
+});
 const dictionary=Object.assign(Object.create(null) as Record<string,readonly string[]>,messages,auth,core,management);
 const preference=createLanguagePreference(Object.keys(languages) as Language[],languagePreferences.business);
 export function useBusinessLanguage() {

@@ -14,7 +14,7 @@ export default function BusinessHealth({overview,onReports,onSettings}:{overview
   {data&&<section className="v2-health-detail">
    <article className="faji-card v2-health-score">
     <div className="v2-score-ring" role="img" aria-label={value===undefined?tr('Score unavailable'):tr('{score} out of 100',{score:value})}>
-     <svg aria-hidden="true" viewBox="0 0 116 116"><circle cx="58" cy="58" r="50"/>{value!==undefined&&<circle className="v2-score-fill" cx="58" cy="58" r="50" pathLength="100" strokeDasharray={value+' 100'} stroke={value>=85?'#20b66a':value>=70?'#e6a32b':'#ef4444'}/>}</svg><strong>{value??'—'}</strong>
+     <svg aria-hidden="true" viewBox="0 0 116 116"><circle cx="58" cy="58" r="50"/>{value!==undefined&&<circle className="v2-score-fill" cx="58" cy="58" r="50" pathLength="100" strokeDasharray={value+' 100'} data-tone={value>=80?'good':value>=70?'watch':'poor'}/>}</svg><strong>{value??'—'}</strong>
     </div>
     <h2>{value===undefined?tr('Score unavailable'):value>=85?tr('Excellent'):value>=70?tr('Good'):tr('Needs attention')}</h2>
     <p>{value===undefined?tr('Requires at least five recent reviews and five completed or cancelled orders.'):tr('Based on customer reviews and order completion over the last 30 days.')}</p>

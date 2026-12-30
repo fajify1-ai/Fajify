@@ -73,13 +73,13 @@ export default function BusinessNotifications({onRead,onReview}:{onRead:()=>void
  return <section className="verification-notification-list" aria-label={tr("Business notifications")}>
   <div className="merchant-notification-header">
    <p>{tr("Updates from your account and businesses.")}</p>
-   <button type="button" className="merchant-notification-text-button" onClick={()=>{resource.reload();onRead();}}>{tr("Refresh")}</button>
+   <button type="button" className="merchant-notification-text-button" disabled={markAllBusy} onClick={markAll}>{markAllBusy?tr("Marking…"):tr("Mark all as read")}</button>
   </div>
   <div className="merchant-notification-toolbar">
    <div className="merchant-notification-filters" role="tablist" aria-label={tr("Notification filter")}>
     {filters.map((value,index)=><button key={value} type="button" role="tab" id={'notice-filter-'+value} aria-controls="notice-panel" tabIndex={filter===value?0:-1} aria-selected={filter===value} className={filter===value?'is-active':''} onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?filters.length-1:(index+(event.key==='ArrowRight'?1:-1)+filters.length)%filters.length;setFilter(filters[next]);event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('#notice-filter-'+filters[next])?.focus();}} onClick={()=>setFilter(value)}>{tr({all:'All',unread:'Unread',read:'Read'}[value])}</button>)}
    </div>
-   <button type="button" className="merchant-notification-text-button" disabled={markAllBusy} onClick={markAll}>{markAllBusy?tr("Marking…"):tr("Mark all as read")}</button>
+
   </div>
   {markAllError&&<p className="merchant-notification-error" role="alert">{markAllError}</p>}
   <div role="tabpanel" id="notice-panel" aria-labelledby={`notice-filter-${filter}`} tabIndex={0} className="v2-notification-panel"><State loading={resource.loading} error={resource.error} retry={resource.reload}>

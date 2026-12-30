@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { money, platform, requestKey } from '@faji/web-ui/client';
 import { useBusinessLanguage } from './businessLanguage';
 import { useScoped } from './workspace';
@@ -97,15 +97,6 @@ function History({finance}: {finance:ReturnType<typeof useScoped<Finance>>}) {
   </section>;
 }
 
-function AmountMetric({label,help,children,primary=false}:{label:string;help?:string;children:ReactNode;primary?:boolean}){
-  const {tr}=useBusinessLanguage();
-  return <div className={`payout-metric${primary?' is-primary':''}`}>
-    <span>{tr(label)}</span>
-    {children}
-    {help&&<p>{tr(help)}</p>}
-  </div>;
-}
-
 export function Payouts({ root, owner, finance }: {
   root: string; owner: boolean; finance: ReturnType<typeof useScoped<Finance>>;
 }) {
@@ -115,6 +106,9 @@ export function Payouts({ root, owner, finance }: {
     owner ? root + '/support?limit=50&offset=0' : null,
   );
   const [custom,setCustom]=useState(false),[value,setValue]=useState('');
+  const [withdrawOpen,setWithdrawOpen]=useState(false);
+  const withdrawSection=useRef<HTMLElement>(null);
+  useEffect(()=>{if(withdrawOpen)withdrawSection.current?.focus();},[withdrawOpen]);
   const [review,setReview]=useState<Review|null>(null);
   const [busy,setBusy]=useState(false),[sent,setSent]=useState(''),[error,setError]=useState('');
   const reviewHeading=useRef<HTMLHeadingElement>(null);
@@ -135,7 +129,7 @@ export function Payouts({ root, owner, finance }: {
   const canSimulate=financeReady&&owner&&simulated&&eligible!==null&&eligible>BigInt(0);
   const amount=custom?parseWithdrawalAmount(value):eligible?.toString()??null;
   const amountValid=amount!==null&&eligible!==null&&BigInt(amount)>BigInt(0)&&BigInt(amount)<=eligible;
-  const bankStatus=simulated?'Simulation account':s?.environment==='live'&&s.recipient?'Verified recipient ✓':s?.environment==='live'?'Setup required':'Live payouts unavailable';
+  const bankStatus=simulated?'Bank transfers unavailable':s?.environment==='live'&&s.recipient?'Verified recipient ✓':s?.environment==='live'?'Setup required':'Live payouts unavailable';
   const recent=requests.data?.data?.items?.filter(row=>['Settlement account review','Payout review'].includes(row.title))??[];
   const openReview=(next:Review|null)=>{setError('');setReview(next);};
   async function submitReview() {
@@ -149,7 +143,7 @@ export function Payouts({ root, owner, finance }: {
     try {
       if (review.kind==='payout') {
         const receipt=await platform<{amountMinor:string;id:string}>(root+'/simulated-payouts',{requestKey:review.key,amountMinor:review.amount});
-        setSent(tr('Simulated payout completed · {amount} · {reference}. No real funds moved.',{amount:money(receipt.amountMinor),reference:receipt.id.slice(-8)}));
+        setSent(tr('Withdrawal recorded · {amount} · {reference}. No bank transfer was sent.',{amount:money(receipt.amountMinor),reference:receipt.id.slice(-8)}));
         setValue('');finance.reload();summary.reload();
       } else {
         await platform(root+'/support',{title:'Settlement account review',message:'Please review the settlement account setup.'});
@@ -164,30 +158,30 @@ export function Payouts({ root, owner, finance }: {
     }
   }
   return <div className="payout-page">
-    <section className="payout-card payout-summary" aria-labelledby="payout-summary">
-      <div className="payout-card-heading">
-        <div><h2 id="payout-summary">{tr('Payout summary')}</h2><p>{tr('Balances for the whole business, across all branches.')}</p></div>
-        <button className="payout-button" type="button" disabled={busy} onClick={()=>{finance.reload();summary.reload();openReview(null);}}>{tr('Refresh balances')}</button>
-      </div>
-      <div className="payout-metrics">
-        <AmountMetric label="Ledger payable" help="The balance recorded in your business ledger.">
+    <div className="payout-summary">
+      <section className="payout-card payout-primary-balance" aria-label={tr('Eligible for payout')}>
+        <span className="payout-label">{tr('Eligible for payout')}</span>
+        <BusinessState variant="metric" loading={summary.loading} error={summary.error} retry={summary.reload}>
+          {eligible!==null?<strong className="payout-figure">{formatPayoutMinor(eligible).replace(/\.00$/,'')}</strong>:<p>{tr('Balance unavailable')}</p>}
+        </BusinessState>
+        <p>{tr('The portion that meets current settlement rules.')}</p>
+        {owner&&simulated&&<button className="payout-button payout-primary" type="button" disabled={busy||!canSimulate} onClick={()=>setWithdrawOpen(true)}>{tr('Withdraw')}</button>}
+      </section>
+      <div className="payout-reference-secondary">
+        <section className="payout-card payout-reference-metric" aria-label={tr('Ledger payable')}>
+          <span className="payout-label">{tr('Ledger payable')}</span>
           <BusinessState variant="metric" loading={finance.loading} error={finance.error} retry={finance.reload}>
-            {ledger!==null?<strong>{formatPayoutMinor(ledger)}</strong>:<p>{tr('Balance unavailable')}</p>}
+            {ledger!==null?<strong className="payout-figure">{formatPayoutMinor(ledger).replace(/\.00$/,'')}</strong>:<p>{tr('Balance unavailable')}</p>}
           </BusinessState>
-        </AmountMetric>
-        <AmountMetric label="Eligible for payout" help="The portion that meets current settlement rules." primary>
-          <BusinessState variant="metric" loading={summary.loading} error={summary.error} retry={summary.reload}>
-            {eligible!==null?<strong>{formatPayoutMinor(eligible)}</strong>:<p>{tr('Balance unavailable')}</p>}
+        </section>
+        <section className="payout-card payout-reference-metric" aria-label={tr('Recovery debt')}>
+          <span className="payout-label">{tr('Recovery debt')}</span>
+          <BusinessState variant="metric" loading={finance.loading} error={finance.error} retry={finance.reload}>
+            {debt!==null?<strong className="payout-figure">{formatPayoutMinor(debt).replace(/\.00$/,'')}</strong>:<p>{tr('Balance unavailable')}</p>}
           </BusinessState>
-        </AmountMetric>
-        <AmountMetric label="Recovery debt">
-          <BusinessState variant="metric" loading={finance.loading}>
-            {debt!==null?<strong>{formatPayoutMinor(debt)}</strong>:<p>{tr('Balance unavailable')}</p>}
-          </BusinessState>
-        </AmountMetric>
+        </section>
       </div>
-    </section>
-    <div className="payout-accounts">
+      <div className="payout-accounts">
       <section className="payout-card" aria-labelledby="bank-details">
         <h2 id="bank-details">{tr('Bank details')}</h2>
         <BusinessState loading={summary.loading} error={summary.error} retry={summary.reload}>
@@ -195,9 +189,9 @@ export function Payouts({ root, owner, finance }: {
             <span>{tr('Settlement account')}</span>
             <span className="payout-tag" data-tone={s.environment==='live'&&s.recipient?'success':'neutral'}>{tr(bankStatus)}</span>
           </div>}
-          {s&&simulated&&<p>{tr('Simulation only. No bank transfer will be sent.')}</p>}
+
           {s&&!simulated&&<>
-            <p>{tr('Payout simulation is disabled. Contact support for account setup.')}</p>
+            <p>{tr('Contact support for account setup.')}</p>
             {owner&&financeReady&&!sent&&review?.kind!=='bank'&&<button className="payout-button" type="button" ref={bankTrigger} onClick={()=>openReview({kind:'bank'})}>{tr('Request settlement account review')}</button>}
           </>}
         </BusinessState>
@@ -210,23 +204,23 @@ export function Payouts({ root, owner, finance }: {
           </BusinessState>
         </details>}
       </section>
-      <section className="payout-card" aria-labelledby="payout-controls">
-        <h2 id="payout-controls">{tr('Payout controls')}</h2>
+      {(withdrawOpen||review||sent||!owner||!simulated)&&<section className="payout-card" aria-labelledby="payout-controls" ref={withdrawSection} tabIndex={-1}>
+        <h2 id="payout-controls">{tr('Withdraw')}</h2>
         <BusinessState loading={summary.loading||finance.loading} error={summary.error||finance.error} retry={()=>{summary.reload();finance.reload();}}>
-          {simulated&&<p className="payout-warning">{tr('Simulation only. No bank transfer will be sent.')}</p>}
-          {sent?<div className="payout-review"><p role="status">{sent}</p><button className="payout-button" type="button" onClick={()=>setSent('')}>{tr('Done')}</button></div>
+          {simulated&&withdrawOpen&&!sent&&<p className="payout-warning">{tr('No bank transfer will be sent.')}</p>}
+          {sent?<div className="payout-review"><p role="status">{sent}</p><button className="payout-button" type="button" onClick={()=>{setSent('');setWithdrawOpen(false)}}>{tr('Done')}</button></div>
             :!owner?<p>{tr('Only the owner can withdraw here.')}</p>
             :review?<div className="payout-review">
-              <h3 ref={reviewHeading} tabIndex={-1}>{review.kind==='bank'?tr('Request bank setup or update?'):tr('Simulate withdrawal of {amount}?',{amount:money(review.amount)})}</h3>
-              <p>{tr(review.kind==='bank'?'This sends a support request.':'This deducts the amount from your simulated balance. No real money moves.')}</p>
+              <h3 ref={reviewHeading} tabIndex={-1}>{review.kind==='bank'?tr('Request bank setup or update?'):tr('Withdraw {amount}?',{amount:money(review.amount)})}</h3>
+              <p>{tr(review.kind==='bank'?'This sends a support request.':'This records the withdrawal in your balance. No bank transfer will be sent.')}</p>
               <div className="payout-review-actions">
                 <button className="payout-button" type="button" disabled={busy} onClick={()=>{setRestoreFocus(review.kind);openReview(null);}}>{tr('Cancel')}</button>
                 <button className="payout-button payout-primary" type="button" disabled={busy||(!simulated&&review.kind==='payout')||(simulated&&review.kind==='bank')} onClick={submitReview}>
-                  {tr(review.kind==='bank'?'Confirm request':'Confirm simulated payout')}
+                  {tr(review.kind==='bank'?'Confirm request':'Confirm withdrawal')}
                 </button>
               </div>
             </div>
-            :canSimulate?<div className="payout-amount">
+            :canSimulate&&withdrawOpen?<div className="payout-amount">
               <div className="payout-tabs" role="group" aria-label={tr('Requested amount (₦)')}>
                 {(['Full amount','Enter amount'] as const).map((label,i)=><button type="button" key={label} aria-pressed={custom===Boolean(i)} onClick={()=>setCustom(Boolean(i))}>{tr(label)}</button>)}
               </div>
@@ -234,14 +228,16 @@ export function Payouts({ root, owner, finance }: {
               <button className="payout-button payout-primary" type="button" disabled={!amountValid||!canSimulate} ref={payoutTrigger}
                 onClick={()=>{if(amount&&amountValid&&canSimulate)openReview({kind:'payout',amount,key:requestKey()});}}>{tr('Continue')}</button>
             </div>
-            :s&&<p>{tr(simulated?'No balance is eligible for payout yet.':'Live withdrawals cannot be started here.')}</p>}
+            :s&&!canSimulate&&<p>{tr(simulated?'No balance is eligible for payout yet.':'Live withdrawals cannot be started here.')}</p>}
           {error&&<p role="alert">{tr(error)}</p>}
         </BusinessState>
-        <details className="payout-disclosure"><summary>{tr('How settlements work')}</summary>
-          <p>{tr('Fulfilled orders, completed visits and events are subject to settlement delays, refunds, fees, disputes and recovery debt.')}</p>
-        </details>
-      </section>
+      </section>}
+    </div></div>
+    <div className="payout-history-column"><History finance={finance}/>
+      <details className="payout-card payout-disclosure"><summary>{tr('How you get paid')}</summary>
+        <p>{tr('Fulfilled orders, completed visits and events are subject to settlement delays, refunds, fees, disputes and recovery debt.')}</p>
+        <button className="payout-button" type="button" disabled={busy} onClick={()=>{finance.reload();summary.reload();openReview(null);}}>{tr('Refresh balances')}</button>
+      </details>
     </div>
-    <History finance={finance}/>
   </div>;
 }

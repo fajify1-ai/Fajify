@@ -88,12 +88,13 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
         <div className="mx-auto flex w-full max-w-[364px] flex-1 flex-col justify-center py-10">
           <div className="mb-6">
             {!businessExperience&&<FajifyLogo />}
+            {businessExperience&&mode==="register"&&<div className="v2-auth-step" aria-label={t("Account creation, step 1 of 9")}><span aria-hidden="true"/><span>1/9</span></div>}
             <h2 className={`mt-6 ${businessExperience ? "text-2xl" : "text-3xl"} font-black tracking-[-0.045em] text-[#1A1A1A]`}>
               {mode === "signin" ? t("Welcome back") : businessExperience ? t("Create your business account") : t("Create your account")}
             </h2>
             <p className="mt-2 text-sm font-medium text-[#777477]">
               {businessExperience
-                ? mode === "signin" ? t("Log in to manage your bookings, tickets and payouts.") : t("Create your account to start setting up your business.")
+                ? mode === "signin" ? t("Log in to manage your bookings, tickets and payouts.") : t("Set up your business in a few minutes. Run more than one? Add each with the same email and pick one when you log in.")
                 : mode === "signin"
                 ? t("Sign in to manage your plans and bookings.")
                 : t("Join fajify and keep every experience in one place.")}
@@ -191,7 +192,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
                     update("password", event.target.value)
                     if(error)setError('')
                   }}
-                  placeholder={mode === "register" ? t("At least 12 characters") : t("Enter your password")}
+                  placeholder={mode === "register" ? t("At least 12 characters") : t(businessExperience?"Your password":"Enter your password")}
                   className="h-full min-w-0 flex-1 rounded-l-2xl border-0 bg-transparent pl-4 pr-1 text-sm font-medium outline-none ring-0"
                 />
                 <PasswordToggle translate={t} visible={showPassword} toggle={()=>setShowPassword(value=>!value)}/>
@@ -250,7 +251,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
             </button>
             {error&&<p role="alert" className="text-sm text-red-700">{t(error)}</p>}
           </form>
-          {authenticate && <SocialOptions translate={t} register={mode === "register"} />}
+          {authenticate && <SocialOptions business={businessExperience} translate={t} register={mode === "register"} />}
 
           <p className="mt-6 text-center text-sm font-medium text-[#777477]">
             {mode === "signin" ? t(businessExperience?"New to Fajify Business?":"New to fajify?") : t("Already have an account?")}

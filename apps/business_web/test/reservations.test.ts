@@ -59,7 +59,7 @@ test('calendar groups guests by Lagos date and distinguishes bookings from occup
       onCheckIn: () => {},
     }),
   );
-  assert.match(html, /Scan Guest QR — Check-in/);
+  assert.match(html, /Scan guest QR to check in/);
   assert.match(html, /aria-expanded="false" aria-controls="day-bookings"/);
   assert.match(html, /View 1 reservation/);
   assert.match(html, /data-load="filling"/);

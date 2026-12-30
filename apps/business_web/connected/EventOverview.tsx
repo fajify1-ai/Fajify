@@ -55,7 +55,7 @@ export default function EventOverview({overview,finance,slots,catalogue,branch,a
    </State>
    <div className="v2-event-home-side">
     {canManage&&<article className="overview-card overview-health">
-     <div className="overview-health-ring" aria-label={score==null?tr('Score unavailable'):tr('{score} out of 100',{score})}><svg aria-hidden="true" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/>{score!=null&&<circle cx="32" cy="32" r="28" pathLength="100" strokeDasharray={score+' 100'} stroke={score>=85?'#20b66a':score>=70?'#e6a32b':'#ef4444'}/>}</svg><span>{score??'—'}</span></div>
+     <div className="overview-health-ring" aria-label={score==null?tr('Score unavailable'):tr('{score} out of 100',{score})}><svg aria-hidden="true" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/>{score!=null&&<circle cx="32" cy="32" r="28" pathLength="100" strokeDasharray={score+' 100'} data-tone={score>=80?'good':score>=70?'watch':'poor'}/>}</svg><span>{score??'—'}</span></div>
      <div><h2>{tr('Business health')}{score!=null?': '+tr(score>=85?'Excellent':score>=70?'Good':'Needs attention'):''}</h2><p className="overview-caption">{score!=null?tr('Based on customer reviews and order completion over the last 30 days.'):tr('Requires at least five recent reviews and five completed or cancelled orders.')}</p>{canManage&&<button className="v2-health-link" onClick={onHealth}>{tr('View business health')} ›</button>}</div>
     </article>}
     {canManage&&<button className="v2-event-create" onClick={onCreate}><DashboardIcon name="Menu"/>{tr('Create event')}</button>}

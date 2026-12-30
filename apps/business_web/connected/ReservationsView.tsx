@@ -276,7 +276,7 @@ export default function ReservationsView({
       </section>
     );
   };
-  if(detailId)return <section className="v2-booking-detail" aria-label={tr("Booking details")}><button type="button" className="v2-back" onClick={()=>{setDetailId(null);window.scrollTo(0,0)}}>← {tr("Reservations")}</button><h1>{tr("Booking details")}</h1><BusinessState loading={reservations.loading||slots.loading} error={reservations.error||slots.error} retry={refresh}>{detailRow?card(detailRow,true):<p role="status">{tr("Booking details unavailable")}</p>}</BusinessState><button type="button" className="faji-outline" disabled={!branch} onClick={onCheckIn}>{tr("Scan Guest QR — Check-in")}</button></section>;
+  if(detailId)return <section className="v2-booking-detail" aria-label={tr("Booking details")}><button type="button" className="v2-back" onClick={()=>{setDetailId(null);window.scrollTo(0,0)}}>← {tr("Reservations")}</button><h1>{tr("Booking details")}</h1><BusinessState loading={reservations.loading||slots.loading} error={reservations.error||slots.error} retry={refresh}>{detailRow?card(detailRow,true):<p role="status">{tr("Booking details unavailable")}</p>}</BusinessState><button type="button" className="faji-outline" disabled={!branch} onClick={onCheckIn}>{tr("Scan guest QR to check in")}</button></section>;
   return (
     <section className="reservation-page" data-view={view}>
       <button
@@ -297,8 +297,8 @@ export default function ReservationsView({
           </svg>
         </span>
         <span>
-          <strong>{tr("Scan Guest QR — Check-in")}</strong>
-          <small>{tr("Verify ticket before entry")}</small>
+          <strong>{tr("Scan guest QR to check in")}</strong>
+          <small>{tr("Check their booking at the door")}</small>
         </span>
         <span aria-hidden="true"><Chevron/></span>
       </button>
@@ -314,7 +314,7 @@ export default function ReservationsView({
           {tr('Calendar')}
         </button>
         <button aria-pressed={view === 'all'} onClick={() => setView('all')}>
-          {tr('All Reservations')}
+          {tr('All reservations')}
         </button>
       </div>
       {!branch ? (
@@ -344,7 +344,7 @@ export default function ReservationsView({
                             year: 'numeric',
                           })}
                         </h2>
-                        <p>{tr("Tap a day to see reservations")}</p>
+                        <p>{tr("Tap a day to see bookings")}</p>
                       </div>
                       <button aria-label={tr("Next month")} onClick={() => move(1)}>
                         <Chevron/>

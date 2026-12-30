@@ -413,9 +413,9 @@ try {
     await nav.getByRole('button',{name:'Home',exact:true}).click();
     await page.getByRole('button',{name:'View business health',exact:false}).click();
     await page.locator('.v2-health-score').getByRole('heading',{name:'Excellent',exact:true}).waitFor();assert.equal(await page.locator('.v2-score-ring strong').innerText(),'91');
-    await nav.getByRole('button',{name:'Reservations',exact:true}).click();await page.getByRole('button',{name:'All Reservations',exact:true}).click();
+    await nav.getByRole('button',{name:'Reservations',exact:true}).click();await page.getByRole('button',{name:'All reservations',exact:true}).click();
     await page.getByRole('button',{name:'Booking details',exact:false}).click();await page.locator('.v2-booking-money strong').getByText('₦19,500.00',{exact:true}).waitFor();
-    await page.getByRole('button',{name:'← Reservations',exact:true}).click();await page.getByRole('button',{name:'All Reservations',exact:true}).waitFor();
+    await page.getByRole('button',{name:'← Reservations',exact:true}).click();await page.getByRole('button',{name:'All reservations',exact:true}).waitFor();
     await nav.getByRole('button',{name:'Earnings',exact:true}).click();
     await page.locator('.payout-metrics').getByText('₦320,000.00',{exact:true}).waitFor();await page.locator('.payout-metrics').getByText('₦22,500.00',{exact:true}).waitFor();
     await button('Switch business').click();await page.locator('.workspace-row').filter({hasText:'Shiro Market'}).click();
@@ -642,8 +642,8 @@ try {
           assert.deepEqual(style,colors);
           const tabs=shell.getByRole('group',{name:'Reservation view'});
           assert.equal(await tabs.getByRole('button',{name:'Calendar',pressed:true}).evaluate(el=>getComputedStyle(el).color),'rgb(189, 37, 32)');
-          await tabs.getByRole('button',{name:'All Reservations',exact:true}).click();
-          assert.equal(await tabs.getByRole('button',{name:'All Reservations',pressed:true}).isVisible(),true);
+          await tabs.getByRole('button',{name:'All reservations',exact:true}).click();
+          assert.equal(await tabs.getByRole('button',{name:'All reservations',pressed:true}).isVisible(),true);
           assert.equal(await shell.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
           await tabs.getByRole('button',{name:'Calendar',exact:true}).click();
           await selected.waitFor();

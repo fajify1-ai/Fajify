@@ -10,7 +10,7 @@ type Resource<T>={data:T|null;loading:boolean;error:string;reload:()=>void};
 type Finance={payableMinor:string;recoveryDebtMinor:string};
 type Tab='Reservations'|'Orders'|'Menu'|'Events'|'Health'|'QR'|'Finance';
 
-type Booking=MerchantRow & {availability_id?:string;guest_name?:string|null};
+type Booking=MerchantRow & {availability_id?:string;guest_name?:string|null;paid?:boolean};
 const zone='Africa/Lagos';
 const dayKey=(date:Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
 const amount=(minor:string)=>{const parsed=readPayoutMinor(minor,true);return parsed===null?'—':formatPayoutMinor(parsed).replace(/\.00$/,'');};
@@ -27,6 +27,7 @@ const { tr, locale } = useBusinessLanguage();
  const tasksPending=workspaceLoading||reservations.loading||orders.loading;
  const tasksUnavailable=Boolean(reservations.error||orders.error)||!reservations.data||!orders.data;
  const data=overview.data;
+ const HealthCard=canViewHealth?'button':'article';
  const now=new Date();
  const today=dayKey(now);
  const monday=new Date(today+'T00:00:00Z');
@@ -56,6 +57,8 @@ const { tr, locale } = useBusinessLanguage();
  const activeOrders=(orders.data??[]).filter(item=>['placed','accepted','preparing','ready'].includes(item.status??''));
  const recentReservations=[...confirmed].sort((a,b)=>(Number.isFinite(a.time)?a.time:Infinity)-(Number.isFinite(b.time)?b.time:Infinity)||Date.parse(b.created_at??'')-Date.parse(a.created_at??'')).slice(0,3);
 
+ const nextArrival=recentReservations.find(item=>Number.isFinite(item.time)&&item.time>=now.getTime()&&dayKey(new Date(item.time))===today&&item.guest_name?.trim());
+ const arrivalTime=nextArrival?new Intl.DateTimeFormat(locale,{hour:'numeric',minute:'2-digit',timeZone:zone}).format(new Date(nextArrival.time)):'';
  const breakdown=(Object.keys(activeLabels) as (keyof typeof activeLabels)[]).flatMap(status=>{
   const count=activeOrders.filter(order=>order.status===status).length;
   return count?[count+' '+(locale==='en-NG'?activeLabels[status].toLowerCase():tr(activeLabels[status]))]:[];
@@ -85,16 +88,15 @@ const { tr, locale } = useBusinessLanguage();
      </div>}
   </article>}
 
-  {canManage&&<article className="overview-card overview-health">
+  {canManage&&<HealthCard className="overview-card overview-health" onClick={canViewHealth?()=>onTab('Health'):undefined}>
    <div className="overview-health-ring" aria-label={score==null?tr('Score unavailable'):tr('{score} out of 100',{score})}>
-    <svg aria-hidden="true" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/>{score!=null&&<circle cx="32" cy="32" r="28" pathLength="100" strokeDasharray={score+' 100'} stroke={score>=85?'#20b66a':score>=70?'#e6a32b':'#ef4444'}/>}</svg>
+    <svg aria-hidden="true" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/>{score!=null&&<circle cx="32" cy="32" r="28" pathLength="100" strokeDasharray={score+' 100'} data-tone={score>=80?'good':score>=70?'watch':'poor'}/>}</svg>
     <span>{score??'—'}{score!=null&&<small>/100</small>}</span>
    </div>
-   <div><div className="overview-heading"><h2>{tr('Business health')}</h2>{score!=null&&<span className={'overview-status'+(score<85?' overview-order-status':'')}>{score>=85?tr("Excellent"):score>=70?tr("Good"):tr("Needs attention")}</span>}</div>
-    <p className="overview-caption">{score!=null?tr("Based on customer reviews and order completion over the last 30 days."):tr("Requires at least five recent reviews and five completed or cancelled orders.")}</p>
-    {canViewHealth&&<button type="button" className="v2-health-link" onClick={()=>onTab('Health')}>{tr('View business health')} <span aria-hidden="true">›</span></button>}
+   <div><div className="overview-heading"><h2>{tr('Business health')}</h2></div>
+    <p className="overview-caption">{score!=null?tr("Customer reviews and order completion · Last 30 days"):tr("Requires at least five recent reviews and five completed or cancelled orders.")}</p>
    </div>
-  </article>}
+  </HealthCard>}
 
   <article className="overview-card overview-capacity-card">
    <div className="overview-heading">
@@ -139,7 +141,7 @@ const { tr, locale } = useBusinessLanguage();
     {tasksUnavailable?<div className="overview-empty">{tr("Branch tasks unavailable.")}</div>:confirmed.length+activeOrders.length===0
      ? <div className="overview-empty">{tr("You’re all caught up. New reservations and orders will appear here.")}</div>
      : <>
-        {confirmed.length>0&&<button className="overview-task" onClick={()=>onTab('Reservations')}><span className="overview-task-mark arrival" aria-hidden="true"><DashboardIcon name="clock"/></span><span><strong>{tr(confirmed.length===1?'{count} confirmed reservation':'{count} confirmed reservations',{count:confirmed.length})}</strong><small>{tr("Review guest arrivals and check-ins")}</small></span><span aria-hidden="true"><DashboardIcon name="next"/></span></button>}
+        {confirmed.length>0&&<button className="overview-task" onClick={()=>onTab('Reservations')}><span className="overview-task-mark arrival" aria-hidden="true"><DashboardIcon name="clock"/></span><span><strong>{nextArrival?tr('{name} arrives at {time}',{name:nextArrival.guest_name!,time:arrivalTime}):tr(confirmed.length===1?'{count} confirmed reservation':'{count} confirmed reservations',{count:confirmed.length})}</strong><small>{nextArrival?tr(nextArrival.guests===1?'{count} guest':'{count} guests',{count:nextArrival.guests??1}):tr("Review guest arrivals and check-ins")}</small></span><span aria-hidden="true"><DashboardIcon name="next"/></span></button>}
         {activeOrders.length>0&&<button className="overview-task" onClick={()=>onTab('Orders')}><span className="overview-task-mark" aria-hidden="true"><DashboardIcon name="order"/></span><span><strong>{tr(activeOrders.length===1?'{count} active order':'{count} active orders',{count:activeOrders.length})}</strong><small>{breakdown}</small></span><span aria-hidden="true"><DashboardIcon name="next"/></span></button>}
        </>}
    </State>
@@ -163,7 +165,7 @@ const { tr, locale } = useBusinessLanguage();
        return <div className="overview-task overview-list-row" key={item.id}>
         <span className="overview-task-mark booking-avatar" aria-hidden="true">{item.guest_name?.trim().charAt(0).toUpperCase()||<DashboardIcon name="clock"/>}</span>
         <span><strong>{item.guest_name?.trim()||tr("Guest reservation")}</strong><small>{date?format({weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:true}):tr('Received {date}',{date:rowDate(item.created_at)})} · {tr(item.guests===1?'{count} guest':'{count} guests',{count:item.guests??1})}</small></span>
-        <span className="overview-status">{tr("Confirmed")}</span>
+        <span className="overview-status">{tr(item.paid===true?"Paid":"Confirmed")}</span>
        </div>;
       })}
    </State>
