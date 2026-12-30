@@ -962,10 +962,18 @@ main[data-connected-auth][data-account=business] .auth-credentials>label>:is(inp
 }
 .business-v2-auth-shell .v2-auth-glass .auth-password-field input,
 main[data-connected-auth][data-account=business] .auth-credentials label span:has(input)>input{border:0!important}
-.business-v2-auth-shell .v2-auth-glass :is(input,.auth-password-field):focus-within,
-main[data-connected-auth][data-account=business] .auth-credentials label>:is(input,span:has(input)):focus-within{border-color:#fa3f38!important;outline:2px solid rgba(250,63,56,.24);outline-offset:2px}
-.business-v2-auth-shell .v2-auth-glass .auth-password-field input:focus-visible,
-main[data-connected-auth][data-account=business] .auth-credentials label span:has(input)>input:focus-visible{outline:none!important}
+/* Prototype: an opaque 2px red focus outline, separated from the pill by 2px.
+   The same ring appears on pointer/touch and keyboard focus, around the entire
+   password group (including its reveal control), never around the inner input. */
+.business-v2-auth-shell .v2-auth-glass .auth-form>p>label>:is(input:not([type=checkbox]):focus,.auth-password-field:focus-within),
+.business-v2-auth-shell .v2-auth-glass .v2-recovery-fields>label>input:focus,
+main[data-connected-auth][data-account=business] .auth-credentials>label>:is(input:not([type=checkbox]):focus,span:has(input):focus-within){
+ outline:2px solid #fa3f38!important;outline-offset:2px!important;box-shadow:none!important
+}
+.business-v2-auth-shell .v2-auth-glass .auth-password-field input:focus,
+main[data-connected-auth][data-account=business] .auth-credentials label span:has(input)>input:focus{
+ outline:none!important;box-shadow:none!important
+}
 .business-v2-auth-shell .faji-social>div>button[type=button]:disabled:last-child,
 main[data-connected-auth][data-account=business] .faji-social>div>button[type=button]:disabled:last-child{background:#000!important;color:#fff!important;border:1px solid rgba(255,255,255,.24)!important;box-shadow:0 2px 10px rgba(0,0,0,.08)}
 .business-v2-auth-shell .faji-social>div>button[type=button]:disabled:first-child,

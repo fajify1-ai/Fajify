@@ -47,4 +47,6 @@ test('unified recovery matches the workflow shape without sending an unavailable
  assert.match(html,/Reset your password/);assert.match(html,/Send me a code/);assert.match(html,/Save new password/);
  assert.equal((html.match(/<button type="button"[^>]*disabled/g)??[]).length,2);
  assert.doesNotMatch(html,/<form|All experiences|<nav/);
+ assert.equal((html.match(/<input\b/g)??[]).length,3);
+ assert.doesNotMatch(html,/<input[^>]*disabled/);
 });
