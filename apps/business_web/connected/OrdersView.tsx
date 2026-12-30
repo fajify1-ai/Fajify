@@ -47,15 +47,17 @@ function OrderCard({
   reload,
   canTransact,
   verify,
+  highlighted=false,
 }: {
   verify: () => void;
+  highlighted?:boolean;
   order: Order;
   branch: string;
   reload: () => void;
   canTransact: boolean;
 }) {
   const { tr, locale } = useBusinessLanguage();
-  const [open, setOpen] = useState(false),
+  const [open, setOpen] = useState(highlighted),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const lock = useRef(false),
@@ -94,7 +96,7 @@ function OrderCard({
     }
   }
   return (
-    <article className={'order-card is-' + status}>
+    <article className={'order-card is-' + status} data-notification-order={highlighted||undefined}>
       <div className="order-heading">
         <div>
           <h2>{title}</h2>
@@ -179,14 +181,16 @@ export default function OrdersView({
   branch,
   resource,
   canTransact,
+  initialOrderId,initialOrderStatus,
 }: {
   branch: string;
   canTransact: boolean;
   catalogue?: MerchantRow[];
   resource: ReturnType<typeof useResource<Order[]>>;
+  initialOrderId?: string; initialOrderStatus?:string;
 }) {
   const { tr } = useBusinessLanguage();
-  const [filter, setFilter] = useState('Active');
+  const [filter, setFilter] = useState(initialOrderStatus==='fulfilled'?'Completed':initialOrderStatus==='cancelled'?'Cancelled':'Active');
   const [verify, setVerify] = useState<string | null>(null);
   const [receipt, setReceipt] = useState('');
   const [created, setCreated] = useState('');
@@ -210,6 +214,8 @@ export default function OrdersView({
       panel.current?.scrollIntoView({ block: 'center' });
   }, [verify, receipt]);
   const rows = resource.data ?? [];
+  const scrolledTarget=useRef<string|null>(null);
+  useEffect(()=>{if(initialOrderId&&resource.data&&scrolledTarget.current!==initialOrderId){const target=document.querySelector('[data-notification-order=true]');if(target){target.scrollIntoView({block:'center'});scrolledTarget.current=initialOrderId;}}},[initialOrderId,resource.data]);
   const matches = (row: Order, states: readonly string[]) =>
     states.includes(row.status ?? '');
   const visible = rows.filter((row) =>
@@ -310,12 +316,11 @@ export default function OrdersView({
             ))}
           </div>
           {visible.map((order) => (
-            <OrderCard
+            <OrderCard key={order.id} highlighted={order.id===initialOrderId}
               verify={() => {
                 setReceipt('');
                 setVerify(order.id);
               }}
-              key={order.id}
               order={order}
               branch={branch}
               reload={resource.reload}

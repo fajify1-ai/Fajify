@@ -16,6 +16,8 @@ const businessManagementTranslations: Record<string, readonly [string, string, s
   "No upcoming payout": ["No payout dey come", "Kò sí ìsanwó tó ń bọ̀", "Enweghị ụgwọ na-abịa", "Babu biyan kuɗi mai zuwa"],
   "No payouts yet.": ["No payout yet.", "Kò tíì sí ìsanwó.", "Enwebeghị ịkwụ ụgwọ.", "Babu biyan kuɗi tukuna."],
   "Business score": ["Business score", "Ìwọ̀n ìṣòwò", "Akara azụmahịa", "Makin kasuwanci"],
+  "Notification destination unavailable": ["Where this notification go no dey available", "Ojú ìwé ìfitónilétí yìí kò sí", "Ebe ozi a na-eduga adịghị", "Wurin da sanarwar nan ke kaiwa ba ya samuwa"],
+  "Yesterday": ["Yesterday", "Àná", "Ụnyaahụ", "Jiya"],
   "Load more": ["Show more", "Fi púpọ̀ sí i hàn", "Gosi ndị ọzọ", "Nuna ƙari"],
   "Loading more…": ["E dey load more…", "Ń kó sí i wọlé…", "Na-ebunye ndị ọzọ…", "Ana loda ƙari…"],
   "Search": ["Find", "Wá", "Chọọ", "Bincika"],

@@ -205,8 +205,9 @@ export function useWorkspace(initial: Identity) {
     setLight(value);
     save(key + ':theme', value ? 'light' : 'dark');
   }
-  function setBranchId(id: string) {
-    choose(id ? { business: businessId, id } : undefined);
+  function setBranchId(id: string, forBusiness=businessId) {
+    if(id&&!allowed.current.memberships.some(member=>member.resourceId===forBusiness))return;
+    choose(id ? { business: forBusiness, id } : undefined);
   }
   return {
     ready,

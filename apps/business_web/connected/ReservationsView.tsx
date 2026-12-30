@@ -53,6 +53,7 @@ export default function ReservationsView({
   branch,
   onCheckIn,
   canManage=false,
+  initialReservationId,
 }: {
   reservations: Resource;
   slots: Resource;
@@ -60,6 +61,7 @@ export default function ReservationsView({
   branch: string;
   onCheckIn: () => void;
   canManage?:boolean;
+  initialReservationId?:string;
 }) {
   const { tr, locale } = useBusinessLanguage();
   const format=(date:string,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(locale,{timeZone:zone,...options}).format(new Date(date));
@@ -97,7 +99,7 @@ export default function ReservationsView({
   const capacity = (day: string) =>
     totals.get(day) ?? { total: 0, reserved: 0, known: false };
   const [expanded, setExpanded] = useState(false);
-  const [detailId,setDetailId]=useState<string|null>(null);
+  const [detailId,setDetailId]=useState<string|null>(initialReservationId??null);
   const detailRow=rows.find(row=>row.id===detailId);
   const { reload: reloadRows } = reservations,
     { reload: reloadSlots } = slots;
