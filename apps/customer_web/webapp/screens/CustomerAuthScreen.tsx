@@ -1,5 +1,6 @@
 import {PasswordToggle} from '@faji/web-auth/visibility';
 import { SocialOptions } from "@faji/web-auth/social"
+import { BusinessPolicyConsent, BusinessVerificationNotice } from "@faji/web-auth/businessPolicy"
 import { useState } from "react"
 import { passwordsMatch } from "@faji/web-auth/password"
 import FajifyLogo from "../components/FajifyLogo"
@@ -232,7 +233,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
               </div>
             )}
 
-            {mode === "register" && (
+            {mode === "register" && (businessExperience?<BusinessPolicyConsent checked={termsAccepted} onChange={setTermsAccepted} required={!!authenticate} translate={t}/>:
               <label className="flex items-start gap-3 text-xs font-semibold leading-5 text-[#6F696A]">
                 <input
                   type="checkbox"
@@ -245,7 +246,7 @@ export default function CustomerAuthScreen({ initialMode, onBack, onComplete, au
               </label>
             )}
 
-            {businessExperience&&mode==="register"&&<p className="v2-auth-policy">{t("Publishing, bookings and payouts stay locked until your business verification is approved.")}</p>}
+            {businessExperience&&mode==="register"&&<BusinessVerificationNotice translate={t}/>}
             <button type="submit" disabled={busy} className="mt-2 h-14 rounded-2xl bg-[#FA3F38] text-sm font-black text-white transition hover:bg-[#E9352F]">
               {busy?t("Please wait…"):mode === "signin" ? businessExperience?t("Log in"):t("Sign in") : t(businessExperience?"Continue":"Create account")}
             </button>

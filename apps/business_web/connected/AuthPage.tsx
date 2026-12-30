@@ -5,7 +5,7 @@ import {useBusinessLanguage} from './businessLanguage';
 
 export function AuthPage({mode}:{mode:'login'|'register'|'recover'|'reset'|'phone'|'phone-reset'}){
  const {tr}=useBusinessLanguage();
- return <AuthShell mode={mode}><AuthForm mode={mode} audience="business" translate={tr}/></AuthShell>;
+ return <AuthShell mode={mode} backHref={mode==='recover'||mode==='reset'||mode==='phone-reset'?'/login':'/'}><AuthForm mode={mode} audience="business" translate={tr}/></AuthShell>;
 }
 export function AuthShell({children,backHref='/',mode}:{children:ReactNode;backHref?:string;mode?:string}){
  const {tr}=useBusinessLanguage();

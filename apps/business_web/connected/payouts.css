@@ -80,3 +80,128 @@
 .payout-history-value strong {font-size:.92rem}
 .payout-row-detail {grid-column:1 / -1}
 .merchant-shell .payout-card .payout-history-empty {padding:20px 12px;text-align:center;border:1px dashed var(--payout-line);border-radius:12px}
+
+/* Prototype V2 Earnings: compact bank row, unified history and two independent
+   columns. Only the action review exposes the additional financial controls. */
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-primary-balance {
+  border-color:color-mix(in srgb,var(--v2-red) 14%,var(--v2-edge));
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-card {
+  min-width:0;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-primary-balance .payout-withdraw-trigger {
+  display:flex;align-items:center;justify-content:center;gap:8px;border:0;
+  min-height:50px;width:100%;font-size:15px;font-weight:600;
+  background:var(--v2-red);margin-top:10px;
+}
+.business-v2.merchant-shell[data-theme=light] .payout-page.payout-reference .payout-primary-balance .payout-withdraw-trigger {
+  border-radius:999px;
+}
+.business-v2.merchant-shell[data-theme=dark] .payout-page.payout-reference[data-event-earnings] .payout-primary-balance,
+.business-v2.merchant-shell[data-theme=light] .payout-page.payout-reference[data-event-earnings] .payout-primary-balance {
+  background:var(--v2-card)!important;border-color:var(--v2-edge);
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-balance-label {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 8px}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-business-scope {font-size:11px;color:var(--v2-muted)}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-bank {
+  min-width:0;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-bank-card {
+  padding:0;gap:0;min-width:0;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-bank-row {
+  display:flex;align-items:center;gap:12px;padding:14px 16px;min-width:0;list-style:none;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-bank-row::-webkit-details-marker {display:none}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-bank-row>svg {flex:none}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-bank-copy {
+  display:grid;gap:4px;min-width:0;flex:1;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-bank-copy strong {
+  font-size:14px;font-weight:500;line-height:1.4;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-bank-copy small,
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-owner-lock {
+  font-size:11px;color:var(--v2-muted);line-height:1.4;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-owner-lock {
+  display:flex;align-items:center;gap:5px;flex:none;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-owner-lock svg {
+  width:15px;height:15px;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-bank-content {
+  display:grid;gap:12px;border-top:1px solid var(--v2-edge);padding:16px;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-bank-card:not([open])>.payout-bank-content {display:none}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history {
+  display:grid;gap:8px;overflow:visible;min-width:0;grid-area:auto;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history h2.payout-label {
+  font-size:11px;font-weight:400;letter-spacing:.055em;color:var(--v2-muted);
+  text-transform:uppercase;margin:0 0 0 3px;line-height:1.45;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-surface {
+  padding:0;gap:0;overflow:hidden;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-surface>.payout-history-list {
+  margin:0;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-row {
+  padding:14px 16px;min-height:72px;gap:5px 12px;
+  border-top:1px solid var(--v2-edge);align-items:center;overflow:hidden;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-row:first-child {border-top:0}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-reference strong {
+  font-weight:500;font-size:14px;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-context {
+  display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 6px;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-context :is(span,time),
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-id {
+  color:var(--v2-muted);font-size:11px;line-height:1.45;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-entry-name {display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 4px}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-id {
+  font-weight:400;white-space:nowrap;user-select:all;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-value strong {
+  font-size:12px;font-weight:400;color:var(--v2-muted);
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-value strong[data-incoming] {color:var(--v2-positive)}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-tag {
+  font-size:11px;font-weight:500;line-height:1.3;padding:4px 10px;border:0;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-tag[data-tone=pending] {
+  color:var(--v2-gold);background:var(--v2-amber-bg);
+}
+.business-v2.merchant-shell[data-theme=light] .payout-page.payout-reference .payout-tag[data-tone=pending] {
+  color:var(--payout-warning);background:var(--v2-amber-bg);
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-surface .payout-history-empty {
+  padding:24px 16px;border:0;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-surface :is(.business-loading,.business-resource-state) {
+  padding:12px;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-policy {
+  margin:0;padding:14px 16px;gap:12px;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-policy-line {
+  display:flex;justify-content:space-between;gap:12px;font-size:12px;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference :is(.payout-policy,.payout-bank-content)>.payout-disclosure:not([open])>*:not(summary),
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-policy:not([open])>*:not(summary) {display:none}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-review-actions .payout-primary {
+  width:auto;flex:1;
+}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-review-actions .payout-button {
+  min-height:48px;
+}
+@media(max-width:360px) {
+  .business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-bank-row{gap:8px;padding:12px}
+  .business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-owner-lock{font-size:10px}
+  .business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-row{padding:12px;gap:4px 8px}
+  .business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-reference-metric{padding:12px}
+}

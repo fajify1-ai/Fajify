@@ -42,3 +42,30 @@ test('deduplicate roles without extending unapproved access', () => {
     memberships[4],
   ]);
 });
+
+test('new login with multiple authorized spaces demands a choice even with a previous workspace',async()=>{
+ const {businessSelection}=await import('../connected/workspace');
+ assert.deepEqual(businessSelection(['owner-a','owner-b'],'owner-a','pending'),{required:true,current:'owner-a',id:''});
+ assert.deepEqual(businessSelection(['owner-a','owner-b'],null,null),{required:true,current:'',id:''});
+ assert.deepEqual(businessSelection(['owner-a','owner-b'],'owner-a','owner-b'),{required:false,current:'owner-b',id:'owner-b'});
+ assert.deepEqual(businessSelection(['owner-a','owner-b'],'owner-a',null),{required:false,current:'owner-a',id:'owner-a'});
+});
+test('pending selection never invents an unauthorized or unassigned business',async()=>{
+ const {businessSelection}=await import('../connected/workspace');
+ assert.equal(businessSelection([], 'stale','pending').id,'');
+ assert.equal(businessSelection([], 'stale','pending').required,false);
+ assert.equal(businessSelection(['sole-staff-workspace'],'foreign','pending').id,'sole-staff-workspace');
+ assert.equal(businessSelection(['owner-a','owner-b'],'owner-a','revoked-workspace').required,true);
+ assert.equal(businessSelection(['owner-a','owner-b'],'foreign','revoked-workspace').id,'');
+});
+test('selector categorizes only valid complete published-listing counts and uses real name initials',async()=>{
+ const {workspaceCapability,workspaceInitials}=await import('../connected/businessSelectorModel');
+ assert.equal(workspaceCapability([{event:2}]),'tickets');
+ assert.equal(workspaceCapability([{service:1},{service:4}]),'reservations');
+ assert.equal(workspaceCapability([{service:1},{event:4}]),'both');
+ assert.equal(workspaceCapability([{service:1},undefined]),undefined);
+ assert.equal(workspaceCapability([{event:2},{service:'4'}]),undefined);
+ assert.equal(workspaceCapability([null,{}]),undefined);
+ assert.equal(workspaceInitials('  Island Vibes Ltd  '),'IV');
+ assert.equal(workspaceInitials('Bukka'),'B');
+});

@@ -27,8 +27,8 @@ const api=createServer(async (req,res)=>{
  if(path.endsWith('/finance')){
   if(holdFinance)await financeGate;
   return json(200,{payableMinor:missingAmounts?'':'1575000',recoveryDebtMinor:missingAmounts?undefined:'12500',
-   payments:[{id:paidPayment,status:'succeeded',amount_minor:'1750000',merchant_minor:'1575000',gateway_fee_minor:'0'},
-    {id:pendingPayment,status:'pending',amount_minor:'100000',merchant_minor:null,gateway_fee_minor:null}],
+   payments:[{id:paidPayment,status:'succeeded',amount_minor:'1750000',merchant_minor:'1575000',gateway_fee_minor:'0',created_at:'2026-12-22T11:00:00.000Z'},
+    {id:pendingPayment,status:'pending',amount_minor:'100000',merchant_minor:null,gateway_fee_minor:null,created_at:'2026-12-22T12:00:00.000Z'}],
    batches:emptyBatches?[]:[{id:payout,status:'succeeded',amountMinor:'100000',createdAt:'2026-12-22T10:00:00.000Z',recoveredMinor:'0'}]});
  }
  if(path.endsWith('/settlement-summary'))return json(failSummary?503:200,failSummary?{message:'Local fixture unavailable'}:{environment,recipient:environment!=='test',eligibleMinor:missingAmounts?'invalid':eligible});
@@ -66,7 +66,7 @@ try{
  assert.match(page.url(),/tab=Finance/);
  await page.getByText('Loading transaction history…',{exact:true}).waitFor({state:'attached'});
  await page.getByRole('region',{name:'Eligible for payout',exact:true}).getByText('₦6,750',{exact:true}).waitFor();
- assert.equal(await text('No payments yet.').count(),0);
+ assert.equal(await text('No payments or withdrawals yet.').count(),0);
  holdFinance=false;financeWait();
  await page.getByRole('region',{name:'Ledger payable',exact:true}).getByText('₦15,750',{exact:true}).waitFor();
  await page.getByRole('region',{name:'Recovery debt',exact:true}).getByText('₦125',{exact:true}).waitFor();
@@ -79,7 +79,7 @@ try{
   await button('Continue').waitFor();
   for(const width of [320,390,768,1440]){
    await page.setViewportSize({width,height:844});
-   const layout=await page.locator('.payout-accounts').evaluate(el=>{
+   const layout=await page.locator('.payout-bank').evaluate(el=>{
     const [bank,payout]=Array.from(el.closest('.payout-page').children).map(node=>node.getBoundingClientRect());
     const nav=document.querySelector('.merchant-nav').getBoundingClientRect();
     return {wide:Math.abs(bank.top-payout.top)<2,overflow:document.documentElement.scrollWidth>innerWidth,
@@ -90,19 +90,18 @@ try{
   }
  }
  console.log('PASS four viewports in each theme; fixture screenshots saved if configured');
- await text(paidPayment).waitFor();
- await text('Merchant share: ₦15,750.00 · Gateway fee: ₦0.00').waitFor();
- await page.getByRole('combobox',{name:'Status',exact:true}).selectOption('pending');
- await text(pendingPayment).waitFor();
- assert.equal(await text(paidPayment).count(),0);
- const payTab=page.getByRole('tab',{name:'Payments',exact:true});
- await payTab.focus();await payTab.press('ArrowRight');
- await page.getByRole('tab',{name:'Withdrawals',selected:true}).waitFor();
- assert.equal(await page.getByRole('tab',{name:'Refunds'}).count(),0);
- await text(payout).waitFor();
- await text('22 Dec 2026').waitFor();
- await payTab.click();
- console.log('PASS Payments and Withdrawals, keyboard tabs and payment status filtering');
+ await page.getByTitle(paidPayment).waitFor();
+ await page.getByTitle(pendingPayment).waitFor();
+ await page.getByTitle(payout).waitFor();
+ const history=page.getByRole('region',{name:'Recent money in',exact:true});
+ assert.equal(await history.getByRole('tab').count(),0);
+ assert.equal(await history.getByRole('combobox').count(),0);
+ assert.deepEqual(await history.locator('.payout-history-id').allTextContents(),[pendingPayment,paidPayment,payout].map(id=>'· '+id.slice(-8)));
+ assert.equal(await history.getByText('Gateway fee: ₦0',{exact:true}).count(),0);
+ await history.getByText('—',{exact:true}).waitFor(); // pending merchant share is not a verified balance
+ assert.equal(await history.getByText('+₦15,750',{exact:true}).count(),1);
+ assert.equal(await history.getByText('−₦1,000',{exact:true}).count(),1);
+ console.log('PASS compact combined history, actual creation dates, truthful pending shares and no tabs/filter');
  let controls=page.getByRole('region',{name:'Withdraw',exact:true});
  await controls.getByText('No bank transfer will be sent.',{exact:true}).waitFor();
  await button('Enter amount').click();
@@ -131,13 +130,13 @@ try{
  const eligibleRegion=page.getByRole('region',{name:'Eligible for payout',exact:true});
  await eligibleRegion.getByRole('alert').waitFor();
  assert.equal(await button('Confirm withdrawal').count(),0);
- await text(paidPayment).waitFor();
+ await page.getByTitle(paidPayment).waitFor();
  failSummary=false;await eligibleRegion.getByRole('button',{name:'Try again',exact:true}).click();
  await button('Withdraw').click();
  await button('Continue').waitFor();
  emptyBatches=true;await button('Refresh balances').click();
- await page.getByRole('tab',{name:'Withdrawals',exact:true}).click();
- await text('No withdrawals yet.').waitFor();
+ await page.getByTitle(payout).waitFor({state:'detached'});
+ await page.getByTitle(paidPayment).waitFor();
  await page.evaluate(()=>localStorage.setItem('fajify.business.language','yo'));
  await page.reload();
  await page.getByRole('heading',{level:1,name:/Owó tó wọlé$/}).waitFor();
@@ -150,6 +149,7 @@ try{
  await bank.getByText('Verified recipient ✓',{exact:true}).waitFor();
  await live.page.getByText('Live withdrawals cannot be started here.',{exact:true}).waitFor();
  assert.equal(await live.page.getByRole('button',{name:'Continue',exact:true}).count(),0);
+ await bank.locator('.payout-bank-row').click();
  await bank.getByRole('button',{name:'Request settlement account review',exact:true}).click();
  await live.page.getByRole('heading',{name:'Request bank setup or update?',exact:true}).waitFor();
  assert.equal(supportWrites.length,0);
@@ -163,7 +163,7 @@ try{
  role='manager';environment='simulated';
  const manager=await open();
  await manager.page.getByText('Only the owner can withdraw here.',{exact:true}).waitFor();
- await manager.page.getByText(paidPayment,{exact:true}).waitFor();
+ await manager.page.getByTitle(paidPayment).waitFor();
  assert.equal(await manager.page.getByRole('button',{name:'Continue',exact:true}).count(),0);
  assert.equal(await manager.page.getByRole('button',{name:'Request settlement account review',exact:true}).count(),0);
  missingAmounts=true;
@@ -178,7 +178,7 @@ try{
  await staff.page.getByText('This operation requires owner or manager access.',{exact:true}).waitFor();
  assert.equal(await staff.page.getByRole('heading',{name:'Withdraw',exact:true}).count(),0);
  assert.equal(payoutWrites.length,2);assert.equal(supportWrites.length,1);
- console.log('PASS: bank settings entry, distinct ledger/eligible/debt, truthful history/filter/empty/loading, responsive themes, exact payout retry, support confirmation, and owner/manager/staff scope.');
+ console.log('PASS: bank settings entry, distinct ledger/eligible/debt, truthful combined history/empty/loading, responsive themes, exact payout retry, support confirmation, and owner/manager/staff scope.');
 }finally{
  await browser?.close();
  api.closeAllConnections();

@@ -1,4 +1,18 @@
 const messages: Record<string,readonly [string,string,string,string]> = {
+  "Reset your password": ["Reset your password", "Tún ọ̀rọ̀ aṣínà rẹ ṣètò", "Tọgharịa okwuntughe gị", "Sake saita kalmar sirrinka"],
+  "Phone or email": ["Phone or email", "Fóònù tàbí ímeèlì", "Ekwentị ma ọ bụ ozi-e", "Waya ko imel"],
+  "Send me a code": ["Send me code", "Fi kóòdù ránṣẹ́ sí mi", "Zitere m koodu", "Turo mini lamba"],
+  "Code": ["Code", "Kóòdù", "Koodu", "Lamba"],
+  "6-digit code": ["6-digit code", "Kóòdù onínọ́mbà mẹ́fà", "Koodu ọnụọgụ isii", "Lamba mai lambobi shida"],
+  "Save new password": ["Save new password", "Fi ọ̀rọ̀ aṣínà tuntun pamọ́", "Chekwaa okwuntughe ọhụrụ", "Ajiye sabuwar kalmar sirri"],
+  "Password recovery is unavailable until email or SMS delivery is enabled.": ["You no fit reset password until email or SMS dey work.", "A kò lè tún ọ̀rọ̀ aṣínà ṣe títí fífi ímeèlì tàbí SMS ránṣẹ́ yóò fi ṣiṣẹ́.", "Enweghị ike ịtọgharị okwuntughe ruo mgbe ozi-e ma ọ bụ SMS ga-arụ ọrụ.", "Ba a iya dawo da kalmar sirri sai an kunna imel ko SMS."],
+  "I agree to the Fajify Business": ["I agree to Fajify Business", "Mo fara mọ́ ti Fajify Business", "Ekwenyere m na nke Fajify Business", "Na amince da na Fajify Business"],
+  "Terms and Conditions": ["Terms and Conditions", "Àwọn òfin àti ìlànà", "Usoro na ọnọdụ", "Sharuɗɗa da ƙa'idoji"],
+  "Privacy Policy": ["Privacy Policy", "Ìlànà ìpamọ́", "Amụma nzuzo", "Manufar sirri"],
+  "I agree to the Fajify Business Terms and Conditions and Privacy Policy.": ["I agree to Fajify Business Terms and Conditions and Privacy Policy.", "Mo fara mọ́ àwọn òfin àti ìlànà àti ìlànà ìpamọ́ Fajify Business.", "Ekwenyere m na usoro na ọnọdụ na amụma nzuzo Fajify Business.", "Na amince da sharuɗɗa da manufofin sirri na Fajify Business."],
+  "and": ["and", "àti", "na", "da"],
+  "Enter your email to request a password reset.": ["Put your email to request password reset.", "Tẹ ímeèlì rẹ láti béèrè fún àtúnṣe ọ̀rọ̀ aṣínà.", "Tinye ozi-e gị iji rịọ maka ịtọgharị okwuntughe.", "Shigar da imel dinka don neman sake saita kalmar sirri."],
+  "Send reset link": ["Send reset link", "Fi ìjápọ̀ àtúnṣe ránṣẹ́", "Ziga njikọ ịtọgharị", "Tura hanyar sake saiti"],
   "Account": [
     "Akaunt",
     "Àkáǹtì",

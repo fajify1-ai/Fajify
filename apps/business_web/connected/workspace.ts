@@ -40,6 +40,19 @@ export function save(key: string, value: string) {
   }
 }
 
+// A login marker only affects the presentation choice. Authorization always comes
+// from the validated identity and service-side resource guards.
+export const BUSINESS_LOGIN_SELECTION = 'fajify:business:choose-on-login';
+const PENDING_SELECTION = 'pending';
+function readSession(key:string) { try { return sessionStorage.getItem(key); } catch { return null; } }
+function saveSession(key:string,value:string) { try { sessionStorage.setItem(key,value); } catch { /* Private browsing */ } }
+function clearSession(key:string) { try { sessionStorage.removeItem(key); } catch { /* Private browsing */ } }
+export function businessSelection(ids:string[],saved:string|null,sessionChoice:string|null) {
+  const previous=ids.includes(sessionChoice??'') ? sessionChoice! : ids.includes(saved??'') ? saved! : '';
+  const required=ids.length>1&&(sessionChoice===PENDING_SELECTION||!!sessionChoice&&!ids.includes(sessionChoice)||!previous);
+  return {required,current:previous,id:required?'':valid(ids,previous)};
+}
+
 // Scope both fresh and retained data synchronously. A result must never render under a new identity or URL.
 export function useScoped<T>(path: string | null, version = 0, homeScope?: string) {
   const [attempt, setAttempt] = useState<{revision:number; background?:{path:string; scope:string; version:number}}>({revision:0});
@@ -104,14 +117,20 @@ export function useWorkspace(initial: Identity) {
   const [identity, setIdentity] = useState(initial);
   const [version, refresh] = useState(0);
   const key = 'fajify:business:' + initial.subject;
-  const [preferred, setBusinessId] = useState('');
+  const [preferred, setPreferred] = useState('');
+  const [sessionChoice,setSessionChoice]=useState<string|null>(null);
+  const sessionKey=key+':session-business';
   const [choice, choose] = useState<{ business: string; id: string }>();
   const [light, setLight] = useState(false);
   const [ready, setReady] = useState(false);
   const [accessLost, setAccessLost] = useState(false);
   const invalidateAccess = useCallback(() => setAccessLost(true), []);
   useEffect(() => {
-    setBusinessId(read(key) ?? '');
+    setPreferred(read(key) ?? '');
+    const freshLogin=readSession(BUSINESS_LOGIN_SELECTION)==='1';
+    const restored=freshLogin?PENDING_SELECTION:readSession(sessionKey);
+    if(freshLogin){saveSession(sessionKey,PENDING_SELECTION);clearSession(BUSINESS_LOGIN_SELECTION);}
+    setSessionChoice(restored);
     const appearance=read(key + ':theme') === 'light'?'light':'dark';
     document.documentElement.dataset.merchant=appearance;
     save('fajify:merchant-theme',appearance);
@@ -149,14 +168,18 @@ export function useWorkspace(initial: Identity) {
       clearInterval(timer);
       window.removeEventListener('focus', sync);
     };
-  }, [key, initial.subject, invalidateAccess]);
+  }, [key, sessionKey, initial.subject, invalidateAccess]);
   const memberships = accessible(identity);
-  const businessId = ready && !accessLost
-    ? valid(
-        memberships.map((m) => m.resourceId),
-        preferred,
-      )
-    : '';
+  const selection=businessSelection(memberships.map(m=>m.resourceId),preferred,sessionChoice);
+  const selectionRequired=ready&&!accessLost&&selection.required;
+  const businessId=ready&&!accessLost?selection.id:'';
+  const allowed=useRef({memberships,accessLost});
+  allowed.current={memberships,accessLost};
+  const setBusinessId=useCallback((id:string)=>{
+    if(!allowed.current.memberships.some(member=>member.resourceId===id)||allowed.current.accessLost)return;
+    setPreferred(id);setSessionChoice(id);
+    save(key,id);saveSession(sessionKey,id);
+  },[key,sessionKey]);
   const branches = useScoped<MerchantRow[]>(
     businessId ? 'businesses/' + businessId + '/branches' : null,
     version,
@@ -170,10 +193,12 @@ export function useWorkspace(initial: Identity) {
   useEffect(() => {
     if (businessId) {
       save(key, businessId);
-      setBusinessId(businessId);
+      setPreferred(businessId);
+      setSessionChoice(businessId);
+      saveSession(sessionKey,businessId);
     }
     if (selectedBranch) save(branchKey, selectedBranch);
-  }, [key, branchKey, businessId, selectedBranch]);
+  }, [key, sessionKey, branchKey, businessId, selectedBranch]);
   function theme(value: boolean) {
     document.documentElement.dataset.merchant=value?'light':'dark';
     save('fajify:merchant-theme',value?'light':'dark');
@@ -189,6 +214,8 @@ export function useWorkspace(initial: Identity) {
     invalidateAccess,
     identity,
     memberships,
+    selectionRequired,
+    previousBusinessId:selection.current,
     businessId,
     setBusinessId,
     branches,

@@ -1,6 +1,15 @@
 // Columns: Nigerian Pidgin, Yorùbá, Igbo, Hausa. Preserve placeholders in every locale.
 const businessCoreTranslations: Record<string, readonly [string, string, string, string]> = {
   "Merchant navigation": ["Business navigation","Àtòjọ ìrìn kiri ìṣòwò","Njem n’ime ngwa azụmahịa","Kewayawar kasuwanci"],
+  "Which business?": ["Which business?","Ìṣòwò wo?","Kedu azụmahịa?","Wane kasuwanci?"],
+  "{email} has {count} businesses. Tap one to open it.": ["{email} get {count} businesses. Tap one to open am.","{email} ní ìṣòwò {count}. Tẹ ọ̀kan láti ṣí i.","{email} nwere azụmahịa {count}. Pịa otu ka imepee ya.","{email} yana da kasuwanci {count}. Taɓa ɗaya don buɗe shi."],
+  "Your account has {count} businesses. Tap one to open it.": ["Your account get {count} businesses. Tap one to open am.","Àkọọ́lẹ̀ rẹ ní ìṣòwò {count}. Tẹ ọ̀kan láti ṣí i.","Akaụntụ gị nwere azụmahịa {count}. Pịa otu ka imepee ya.","Asusunka yana da kasuwanci {count}. Taɓa ɗaya don buɗe shi."],
+  "Sells tickets": ["Dey sell tickets","Ń ta tíkẹ́ẹ̀tì","Na-ere tiketi","Yana sayar da tikiti"],
+  "Takes reservations": ["Dey take bookings","Ń gba ìfipamọ́","Na-anabata ndebanye","Yana karɓar ajiyar wuri"],
+  "Sells tickets and takes reservations": ["Dey sell tickets and take bookings","Ń ta tíkẹ́ẹ̀tì ó sì ń gba ìfipamọ́","Na-ere tiketi ma na-anabata ndebanye","Yana sayar da tikiti kuma yana karɓar ajiyar wuri"],
+  "Some businesses could not be loaded.": ["Some businesses no load.","A kò lè ṣí díẹ̀ lára àwọn ìṣòwò.","Enweghị ike ibunye ụfọdụ azụmahịa.","Ba a iya loda wasu kasuwanci ba."],
+  "You only see this if your account has more than one business. Staff only see businesses they’re invited to.": ["You go see this only if your account get more than one business. Staff see only business wey dem invite them to.","O máa rí èyí bí o bá ní ìṣòwò ju ọ̀kan lọ. Òṣìṣẹ́ rí ìṣòwò tí a pè wọ́n sí nìkan.","Ị ga-ahụ nke a naanị ma akaụntụ gị nwee ihe karịrị otu azụmahịa. Ndị ọrụ na-ahụ naanị azụmahịa a kpọrọ ha.","Za ka ga wannan ne idan asusunka yana da kasuwanci fiye da ɗaya. Ma’aikata suna ganin kasuwancin da aka gayyace su kawai."],
+  "Your money from bookings and food": ["Your money from bookings and food","Owó rẹ láti inú ìfipamọ́ àti oúnjẹ","Ego gị sitere na ndebanye na nri","Kuɗinka daga ajiyar wuri da abinci"],
   "Back": ["Go back","Padà","Laghachi","Koma"],
   "Switch business": ["Change business","Yí ìṣòwò padà","Gbanwee azụmahịa","Canja kasuwanci"],
   "Business Management": ["Manage business","Ìṣàkóso ìṣòwò","Njikwa azụmahịa","Gudanar da kasuwanci"],

@@ -150,7 +150,7 @@ const api = createServer(async (req, res) => {
     {id:'qa-preparing-order',status:'accepted',payment_state:'simulated_paid',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Accepted paid order',quantity:1,unit_price_minor:'750000'}]},
   ];
   if(brandOnly&&req.method==='PATCH'&&/\/orders\/[^/]+\/status$/.test(path)){orderStatusWrites++;body={status:'accepted'};}
-  if ((brandOnly||floatingNavOnly||v2Only)&&path.endsWith('/services')) body={name:names[i],paused:[],requested:[],merchant_delivery:false,listings:{},bookings:0,orders:0,tickets:0,packages:0,rides:0,extras:0};
+  if ((brandOnly||floatingNavOnly||v2Only)&&path.endsWith('/services')) body={name:names[i],paused:[],requested:[],merchant_delivery:false,listings:v2Only?(i===1?{event:1}:{service:1,product:1}):{},bookings:0,orders:0,tickets:0,packages:0,rides:0,extras:0};
   if(path.endsWith('/settlement-summary'))body={recipient:false,eligibleMinor:'2250000',environment:'simulated'};
   if(path.endsWith('/support'))body={data:{items:[],nextOffset:null}};
   if (path.endsWith('/finance'))
@@ -268,7 +268,12 @@ async function capture(name) {
 async function load() {
   await page.goto(origin + '/dashboard');
   if (!count) await wait('Set up your business');
-  if (count) await waitHeaderStatus('Open For Business');
+  if (count){
+    const choice=page.getByRole('heading',{name:'Which business?',exact:true});
+    await choice.or(page.locator('.merchant-topbar')).waitFor();
+    if(await choice.isVisible())await page.locator('.v2-business-choice-row').filter({hasText:'Shiro Lagos'}).click();
+    await waitHeaderStatus('Open For Business');
+  }
 }
 async function state(business, branch) {
   assert.equal(await button('Switch business').count(), Number(business));
@@ -383,6 +388,39 @@ try {
     count=2;locations=2;
     const nav=page.getByRole('navigation',{name:'Merchant navigation'});
     const heading=page.locator('.merchant-page-heading h1');
+    // A fresh multi-business login must not render or fetch a default dashboard.
+    await page.setViewportSize({width:320,height:900});
+    await page.goto(origin+'/dashboard');
+    const picker=page.locator('.v2-business-selector');
+    const chooseBusiness=name=>picker.locator('.v2-business-choice-row').filter({hasText:name}).click();
+    await picker.locator('.v2-business-choice-row').nth(1).waitFor();
+    assert.equal(await picker.getByText('Takes reservations · Verified · 2 branches').count(),1);
+    assert.equal(await picker.getByText('Sells tickets · Verified · 1 branch').count(),1);
+    assert.equal(await nav.count(),0);
+    assert.equal(homeOverviewReads,0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await chooseBusiness('Shiro Lagos');
+    await waitHeaderStatus('Open For Business');
+    await page.locator('.v2-branch-pills').getByRole('button',{name:'Lekki'}).click();
+    await page.locator('.workspace-location').filter({hasText:'Lekki'}).waitFor();
+    await page.evaluate(()=>sessionStorage.setItem('fajify:business:choose-on-login','1'));
+    const beforeChoice=homeOverviewReads;
+    await page.reload();
+    await picker.locator('.v2-business-choice-row').nth(1).waitFor();
+    assert.equal(homeOverviewReads,beforeChoice);
+    assert.equal(await nav.count(),0);
+    await page.reload(); // Reloading before the choice does not dismiss it.
+    await picker.locator('.v2-business-choice-row').nth(1).waitFor();
+    await chooseBusiness('Shiro Market');
+    await nav.getByRole('button',{name:'Events',exact:true}).waitFor();
+    assert.equal(await button('Select branch').count(),0);
+    await page.reload();
+    await nav.getByRole('button',{name:'Events',exact:true}).waitFor();
+    assert.equal(await picker.count(),0);
+    await button('Switch business').click();
+    await chooseBusiness('Shiro Lagos');
+    await page.locator('.workspace-location').filter({hasText:'Lekki'}).waitFor();
+    console.log('PASS V2 new login selection, persisted choice, isolated branch selection and event navigation');
     await page.emulateMedia({reducedMotion:'reduce'});
     for(const width of [320,390,768,1440]){
       await page.setViewportSize({width,height:900});await load();
@@ -417,7 +455,7 @@ try {
     await page.getByRole('button',{name:'Booking details',exact:false}).click();await page.locator('.v2-booking-money strong').getByText('₦19,500.00',{exact:true}).waitFor();
     await page.getByRole('button',{name:'← Reservations',exact:true}).click();await page.getByRole('button',{name:'All reservations',exact:true}).waitFor();
     await nav.getByRole('button',{name:'Earnings',exact:true}).click();
-    await page.locator('.payout-metrics').getByText('₦320,000.00',{exact:true}).waitFor();await page.locator('.payout-metrics').getByText('₦22,500.00',{exact:true}).waitFor();
+    await page.getByRole('region',{name:'Ledger payable',exact:true}).getByText('₦320,000',{exact:true}).waitFor();await page.getByRole('region',{name:'Eligible for payout',exact:true}).getByText('Ready to withdraw',{exact:true}).waitFor();await page.getByRole('region',{name:'Eligible for payout',exact:true}).getByText('₦22,500',{exact:true}).waitFor();
     await button('Switch business').click();await page.locator('.workspace-row').filter({hasText:'Shiro Market'}).click();
     await page.locator('.overview-revenue').waitFor();
     await nav.getByRole('button',{name:'Events',exact:true}).waitFor();

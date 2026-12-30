@@ -23,7 +23,28 @@ test('Business auth follows the reference without the generic account navigation
  assert.match(login,/Google, coming soon/);assert.match(login,/Apple, coming soon/);
  const signUp=renderToStaticMarkup(createElement(AuthForm,{mode:'register',audience:'business'}));
  assert.match(signUp,/Create your business account/);
- assert.match(signUp,/Full name[\s\S]*Phone number[\s\S]*Email address[\s\S]*Password[\s\S]*Confirm password[\s\S]*Terms &amp; Conditions/);
+ assert.match(signUp,/Full name[\s\S]*Phone number[\s\S]*Email address[\s\S]*Password[\s\S]*Confirm password[\s\S]*Terms and Conditions/);
  assert.match(signUp,/minLength="12"/);
+ assert.match(signUp,/v2-auth-terms[\s\S]*<button type="button">Terms and Conditions<\/button>[\s\S]*Privacy Policy/);
+ assert.match(signUp,/v2-auth-policy[\s\S]*<svg[\s\S]*Publishing, bookings and payouts stay locked/);
+ const businessRecovery=renderToStaticMarkup(createElement(AuthForm,{mode:'recover',audience:'business'}));
+ assert.doesNotMatch(businessRecovery,/<nav|Phone sign-in|Phone recovery|Google/);
  assert.doesNotMatch(signUp,/National Identification Number|<nav|<select/);
+});
+
+import {BusinessPolicyPage} from '@faji/web-auth/businessPolicy';
+import BusinessRecovery from '../connected/BusinessRecovery';
+test('prototype policy screens keep their explicit draft designation and distinct sections',()=>{
+ for(const policy of ['terms','privacy'] as const){
+  const html=renderToStaticMarkup(createElement(BusinessPolicyPage,{policy,onClose(){}}));
+  assert.match(html,/<dialog/);assert.match(html,/Draft summary for the prototype/);
+  assert.equal((html.match(/<article>/g)??[]).length,6);
+  assert.match(html,policy==='terms'?/Refunds/:/Keeping it safe/);
+ }
+});
+test('unified recovery matches the workflow shape without sending an unavailable code',()=>{
+ const html=renderToStaticMarkup(createElement(BusinessRecovery,{}));
+ assert.match(html,/Reset your password/);assert.match(html,/Send me a code/);assert.match(html,/Save new password/);
+ assert.equal((html.match(/<button type="button"[^>]*disabled/g)??[]).length,2);
+ assert.doesNotMatch(html,/<form|All experiences|<nav/);
 });

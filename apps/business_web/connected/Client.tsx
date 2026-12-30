@@ -8,6 +8,7 @@ import GuestScanner from './GuestScanner';
 import {Staff} from './Staff';
 import {Branches,BranchEditor} from './Branches';
 import {Portfolio,BranchPicker,Store} from './Portfolio';
+import BusinessSelector from './BusinessSelector';
 import {MyAccount,PersonalProfile} from './MyAccount';
 import LocalizedSecurity from './LocalizedSecurity';
 import './workspace.css';
@@ -55,7 +56,7 @@ function replaceDashboardLocation(tab:Tab,hash=''){
 }
 export default function BusinessClient({identity:initial,experienceHref,initialTab='Home'}:{identity:Identity;experienceHref?:string;initialTab?:Tab}){
 const { tr, locale } = useBusinessLanguage();
-   const {ready,accessLost,invalidateAccess,identity,memberships,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
+   const {ready,accessLost,invalidateAccess,identity,memberships,selectionRequired,previousBusinessId,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
  const notificationCount=useUnreadNotifications(identity.subject);
  const kyc=useResource<{data:{status:'unverified'|'pending'|'verified'|'rejected';rejection_reason:string|null}}>('business/onboarding/account/kyc');
  const [tab,setTab]=useState<Tab>(initialTab),[scannerReturn,setScannerReturn]=useState<Tab>('Reservations'),[register,setRegister]=useState(false),[submitting,setSubmitting]=useState(false);
@@ -94,6 +95,7 @@ const { tr, locale } = useBusinessLanguage();
  useEffect(()=>{if(homeSessionDenied)invalidateAccess();},[homeSessionDenied,invalidateAccess]);
  const signInHref=experienceHref?'/business/login':'/login';
  const dashboardHref=experienceHref?'/business/dashboard':'/dashboard';
+ const [switchReturn,setSwitchReturn]=useState<Tab>('Home');
  const [draftKind,setDraftKind]=useState<DraftKind>();
  const [scannerEvent,setScannerEvent]=useState<{branchId:string;eventId:string}|null>(null);
  const [eventDestination,setEventDestination]=useState<{branchId:string;eventId?:string;create?:boolean}|null>(null);
@@ -145,7 +147,7 @@ const { tr, locale } = useBusinessLanguage();
    return ()=>window.clearInterval(timer);
   });
  },[ready,routeReady,tab,businessId,register,refreshHome]);
- const chooseTab=(value:Tab)=>{setEventDestination(null);if(value==='QR'&&tab!=='QR'){setScannerReturn(['Home','Events','Reservations'].includes(tab)?tab:'Reservations');setScannerEvent(null);}replaceDashboardLocation(value);setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Events'||value==='Reservations')catalogue.reload();if(value==='Reservations'||value==='Events')slots.reload();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'||value==='Health')refreshHome();};
+ const chooseTab=(value:Tab)=>{if(value==='Switch business'&&tab!=='Switch business')setSwitchReturn(tab);setEventDestination(null);if(value==='QR'&&tab!=='QR'){setScannerReturn(['Home','Events','Reservations'].includes(tab)?tab:'Reservations');setScannerEvent(null);}replaceDashboardLocation(value);setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Events'||value==='Reservations')catalogue.reload();if(value==='Reservations'||value==='Events')slots.reload();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'||value==='Health')refreshHome();};
  const closeScanner=()=>{chooseTab(scannerReturn);if(scannerReturn==='Events'&&scannerEvent?.branchId===selectedBranch)setEventDestination(scannerEvent);setScannerEvent(null);};
  const reviewNotification=(row:BusinessNotice)=>{
   if(row.businessId&&!memberships.some(value=>value.resourceId===row.businessId)){chooseTab('Business Management');return;}
@@ -179,6 +181,7 @@ const { tr, locale } = useBusinessLanguage();
  }
  if(accessLost||homeSessionDenied)return <main className="business-loading-page"><State error="Sign in to continue." signInHref={signInHref}/></main>;
  if(!ready||!routeReady||(startingSetup&&!correction&&kyc.loading&&!kyc.data))return <BusinessPageLoading/>;
+ if((selectionRequired||tab==='Switch business')&&memberships.length>1)return <BusinessSelector members={memberships} current={businessId||previousBusinessId} subject={identity.subject} version={version} light={light} onSessionLost={invalidateAccess} onBack={selectionRequired?undefined:()=>chooseTab(switchReturn)} onSelect={id=>{if(!memberships.some(member=>member.resourceId===id))return;setBusinessId(id);setBranchId('');setEventDestination(null);setScannerEvent(null);replaceDashboardLocation('Home');setTab('Home');window.scrollTo(0,0);}}/>;
  if(startingSetup&&!correction&&(setupOverview||!canStartDraft))return (
   <main className="connected onboarding-shell business-v2-onboarding" data-theme={light?'light':'dark'}>
    <section className="first-business-setup">
@@ -218,7 +221,7 @@ const { tr, locale } = useBusinessLanguage();
  </header>
  <div className={detail?"content venue-settings":tab==="Home"?"content dashboard-home":tab==="Reservations"?"content bookings-page":tab==="Orders"?"content orders-workspace":"content"} key={special&&tab!=='Settings'?tab:businessId+':'+selectedBranch+':'+member?.role}><State error={memberships.length?business.error||branches.error:''} loading={Boolean(tab!=='Home'&&memberships.length&&(business.loading||branches.loading))} retry={()=>{business.reload();branches.reload();}}/>
  <nav className="merchant-nav" aria-label={tr("Merchant navigation")}>{primaryTabs.map(value=><button key={value} aria-current={navActive(value)?'page':undefined} onClick={()=>chooseTab(value)}><NavIcon id={value==='Home'?'overview':value==='Reservations'?'tab2':value==='Events'?'event':value==='Finance'?'wallet':value==='My account'?'account':'tab4'} active={navActive(value)} color="currentColor"/>{tr(value==='Finance'?'Earnings':value==='My account'?'Account':value)}</button>)}</nav>
- <div className="merchant-page-heading"><div>{detail&&<small className="venue-title">{businessName}</small>}<h1>{(special||detail)&&tab!=='My account'&&<button className="workspace-back" aria-label={tr("Back")} onClick={()=>tab==='QR'?closeScanner():chooseTab(tab==='Add branch'?'Branches':detail||tab==='Branches'?'Settings':tab==='Settings'?'Business Management':['Identity verification','Personal profile','Password and security','Support'].includes(tab)?'My account':'Home')}>←</button>}{tr(tab==='Support'?'Help and support':tab==='Settings'?'Business settings':tab==='Home'?'Dashboard':tab==='My account'?'Account':titles[tab]??tab)}</h1>{tab==='My account'&&<p>{tr('You, your business and settings')}</p>}{tab==='Events'&&<p>{tr('Everything you are selling')}</p>}{tab==='Finance'&&<p>{tr('Your sales and payouts')}</p>}{tab==='Services'&&<p>{tr('Choose which fajify tools your business uses')}</p>}{tab==='Menu'&&<p>{tr('Manage menu items and pricing')}</p>}{tab==='Orders'&&<p>{tr('Track every order from new to completed')}</p>}{tab==='Reservations'&&<p>{tr('See and manage guest bookings')}</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat(locale,{weekday:'long',day:'numeric',month:'long',timeZone:'Africa/Lagos'}).format(new Date())}</p>}</div></div>
+ <div className="merchant-page-heading"><div>{detail&&<small className="venue-title">{businessName}</small>}<h1>{(special||detail)&&tab!=='My account'&&<button className="workspace-back" aria-label={tr("Back")} onClick={()=>tab==='QR'?closeScanner():chooseTab(tab==='Add branch'?'Branches':detail||tab==='Branches'?'Settings':tab==='Settings'?'Business Management':['Identity verification','Personal profile','Password and security','Support'].includes(tab)?'My account':'Home')}>←</button>}{tr(tab==='Support'?'Help and support':tab==='Settings'?'Business settings':tab==='Home'?'Dashboard':tab==='My account'?'Account':titles[tab]??tab)}</h1>{tab==='My account'&&<p>{tr('You, your business and settings')}</p>}{tab==='Events'&&<p>{tr('Everything you are selling')}</p>}{tab==='Finance'&&<p>{tr(eventFocused?'Your sales and payouts':'Your money from bookings and food')}</p>}{tab==='Services'&&<p>{tr('Choose which fajify tools your business uses')}</p>}{tab==='Menu'&&<p>{tr('Manage menu items and pricing')}</p>}{tab==='Orders'&&<p>{tr('Track every order from new to completed')}</p>}{tab==='Reservations'&&<p>{tr('See and manage guest bookings')}</p>}{tab==='Home'&&<p>{new Intl.DateTimeFormat(locale,{weekday:'long',day:'numeric',month:'long',timeZone:'Africa/Lagos'}).format(new Date())}</p>}</div></div>
 
  {available.length>1&&['Home','Reservations','Menu','Events','Orders'].includes(tab)&&<div className="v2-branch-pills" role="group" aria-label={tr("Select branch")}>{available.map(row=><button key={row.id} aria-pressed={row.id===selectedBranch} onClick={()=>setBranchId(row.id)}>{row.name}</button>)}</div>}
  {tab==='Notifications'&&<BusinessNotifications key={identity.subject} onRead={()=>void notificationCount.refresh()} onReview={reviewNotification}/>}
@@ -281,7 +284,7 @@ const { tr, locale } = useBusinessLanguage();
  {tab==='Events'?<BusinessEvents key={`Events:${branch}`} branch={selectedBranch?branch:''} resource={catalogue} slots={slots} initialEventId={eventDestination?.branchId===selectedBranch?eventDestination.eventId:undefined} initialCreate={eventDestination?.branchId===selectedBranch&&eventDestination.create===true} canManage={canManage} canTransact={canTransact} onScan={id=>{chooseTab('QR');setScannerEvent({branchId:selectedBranch,eventId:id})}}/>:null}
  {tab==='Services'?<ServicesView key={`ServicesView:${branch}`} branch={selectedBranch?branch:""} editable={canManage&&canTransact} businessName={businessName} onTab={chooseTab} onPrepareDraft={canManage&&business.data?.status==='pending'?kind=>{setDraftKind(kind);chooseTab('Menu');}:undefined}/>:null}
 
- {tab==='Finance'&&canManage&&canTransact&&<Payouts key={`Payouts:${root}`} root={root} owner={isOwner} finance={finance}/>}
+ {tab==='Finance'&&canManage&&canTransact&&<Payouts key={`Payouts:${root}`} root={root} owner={isOwner} finance={finance} eventFocused={eventFocused}/>}
  {tab==='Finance'&&business.data?.status!=='approved'?<section className="faji-card"><h2>{tr("Financial activity")}</h2><p>{tr("Financial actions are unavailable until this business is verified and approved for listing. The dashboard and setup tools remain available.")}</p></section>:null}
  {tab==='Verification'&&business.data&&<section className="faji-stack">{isOwner?<ApplicationRecovery key={businessId} business={business.data} onEdit={editApplication} onSubmitted={()=>{business.reload();chooseTab('Notifications')}}/>:<p>{businessName} · {business.data.status}</p>}</section>}
  {['Location','Profile','Gallery','Hours'].includes(tab)&&canManage&&(!selectedBranch?<p>{tr("Choose an active branch in Manage branches.")}</p>:tab==='Hours'?<OpeningHours key={`OpeningHours:${branch}`} branch={branch}/>:<VenueSettings key={branch+tab} branch={branch} page={tab}/>)}

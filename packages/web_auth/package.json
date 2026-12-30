@@ -8,6 +8,7 @@
     "./visibility": "./visibility.tsx",
     "./password": "./password.ts",
     "./social": "./social.tsx",
+    "./businessPolicy": "./businessPolicy.tsx",
     "./server": "./server.ts",
     "./proxy": "./proxy.ts",
     "./security": "./security.tsx",
