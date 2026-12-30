@@ -57,6 +57,7 @@ function MenuRow({
   canTransact,
   reload,
   onEdit,
+  mediaVersion,
 }: {
   item: Item;
   branch: string;
@@ -64,6 +65,7 @@ function MenuRow({
   canTransact: boolean;
   reload: () => void;
   onEdit: () => void;
+  mediaVersion: number;
 }) {
   const { tr } = useBusinessLanguage();
   const [busy, setBusy] = useState(false),
@@ -91,16 +93,10 @@ function MenuRow({
     }
   }
   return (
-    <article className="menu-row">
-      <Thumbnail branch={branch} item={item} />
+    <article className="menu-row" data-editable={canManage || undefined}>
+      <Thumbnail key={mediaVersion} branch={branch} item={item} />
       <div className="menu-item-info">
-        {canManage ? (
-          <button className="menu-item-name" onClick={onEdit}>
-            {item.name}
-          </button>
-        ) : (
-          <h2>{item.name}</h2>
-        )}
+        <h2 className="menu-item-name">{item.name}</h2>
         <p>{item.menu_category || tr(({product:'Product',service:'Service',package:'Package',event:'Event'} as Record<string,string>)[item.kind??''] ?? item.kind??'')}</p>
         <strong>
           {item.price_minor != null
@@ -108,6 +104,7 @@ function MenuRow({
             : tr("Price unavailable")}
         </strong>
       </div>
+      {canManage && <button type="button" className="menu-edit-target" aria-label={item.name??tr("Edit Menu Item")} aria-haspopup="dialog" onClick={onEdit}/>}
       <div className="menu-availability">
         <button
           role="switch"
@@ -146,6 +143,7 @@ export function MenuSheet({
   eventFlow=false,
   onClose,
   reload,
+  onMediaSaved,
 }: {
   branch: string;
   item: Item | null;
@@ -156,6 +154,7 @@ export function MenuSheet({
   initialKind?: DraftKind;
   eventFlow?: boolean;
   reload: (message: string, id: string) => void;
+  onMediaSaved?: () => void;
 }) {
   const { tr } = useBusinessLanguage();
   const dialog = useRef<HTMLDialogElement>(null),
@@ -438,6 +437,7 @@ export function MenuSheet({
         </button>
         {item&&<button type="button" className="menu-archive" disabled={busy} onClick={()=>{setError('');setArchiving(true);}}>{tr("Archive item")}</button>}
       </form>
+      {item && onMediaSaved && !archiving && <div className="menu-media"><MediaEditor branch={branch} item={item.id} onSaved={onMediaSaved}/></div>}
     </dialog>
   );
 }
@@ -458,6 +458,7 @@ export default function MenuView({
 }) {
   const { tr } = useBusinessLanguage();
   const [notice, setNotice] = useState('');
+  const [mediaVersion, setMediaVersion] = useState(0);
   const [sheet, setSheet] = useState<{ item: Item | null; kind?: DraftKind } | null>(
     initialDraftKind ? { item: null, kind: initialDraftKind } : null,
   );
@@ -506,16 +507,15 @@ export default function MenuView({
                   resource.reload();
                 }}
                 onEdit={() => setSheet({ item })}
+                mediaVersion={mediaVersion}
               />
             ))}
             {resource.data?.length === 0 && (
               <p className="menu-photo-note">{tr("No menu items yet.")}</p>
             )}
           </BusinessState>
-          {canManage && resource.data && (
-            <div className="menu-media">
-              <MediaEditor branch={branch} items={resource.data} />
-            </div>
+          {canManage && !resource.loading && !resource.error && !!resource.data?.length && (
+            <p className="menu-edit-hint">{tr("Tap to edit menu")}</p>
           )}
         </>
       )}
@@ -530,6 +530,7 @@ export default function MenuView({
             resource.reload();
             setNotice(msg);
           }}
+          onMediaSaved={() => setMediaVersion(version => version + 1)}
           onClose={() => setSheet(null)}
         />
       )}
