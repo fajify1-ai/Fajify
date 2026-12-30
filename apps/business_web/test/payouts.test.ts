@@ -19,3 +19,16 @@ test('finance amounts preserve unavailable, confirmed zero, and exact signed led
  assert.equal(format('-1',true), '-₦0.01');
  assert.equal(format('900719925474099399'), '₦9,007,199,254,740,993.99');
 });
+
+import {validEventEarnings,type EventEarningsReport} from '../connected/EventEarnings';
+const report:EventEarningsReport={
+ monthly:{grossMinor:'1465000000',feeMinor:'117200000',netMinor:'1347800000',paidMinor:'460000000',comingMinor:'887800000',feePercent:8,buyerPaysCardFee:true},
+ next:{title:'Rooftop Night Party',amountMinor:'791200000',date:'2026-12-29',caption:'For Rooftop Night Party, the day after it ends.'},
+ payouts:[{id:'a',title:'New Year Comedy Night',amountMinor:'96600000',date:'2027-01-01',status:'coming'},{id:'b',title:'Rooftop Night Party',amountMinor:'791200000',date:'2026-12-29',status:'coming'},{id:'c',title:'Christmas Beach Jam',amountMinor:'460000000',date:'2026-12-26',status:'paid'}],
+ timing:{score:72,rows:[{label:'First event',value:'1 to 2 days after'},{label:'Score under 80 (you)',value:'Day after the event',current:true}]},
+ bank:{name:'GTBank',lastFour:'4821',accountName:'Island Vibes Ltd'}
+};
+test('event earnings never treats missing or contradictory reports as verified numbers',()=>{
+ assert.equal(validEventEarnings(report),true);
+ for(const invalid of [null,{}, {...report,monthly:{...report.monthly,netMinor:'0'}},{...report,monthly:{...report.monthly,comingMinor:'0'}},{...report,next:{...report.next,date:'2026-12-30'}},{...report,payouts:[report.payouts[0],report.payouts[0]]},{...report,timing:{...report.timing,score:101}},{...report,bank:{...report.bank,lastFour:'1234567890'}}])assert.equal(validEventEarnings(invalid),false);
+});

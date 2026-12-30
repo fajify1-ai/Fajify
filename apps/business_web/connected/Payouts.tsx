@@ -5,9 +5,11 @@ import { useScoped } from './workspace';
 import { BusinessState } from './BusinessLoading';
 import DashboardIcon from './DashboardIcon';
 import './payouts.css';
+import {EventEarnings,validEventEarnings,type EventEarningsReport} from './EventEarnings';
 import { formatPayoutMinor, parseWithdrawalAmount, readPayoutMinor } from './payoutAmounts';
 
 export type Finance = {
+  eventEarnings?: EventEarningsReport;
   payableMinor: string;
   recoveryDebtMinor: string;
   policy?: {
@@ -128,6 +130,7 @@ export function Payouts({ root, owner, finance, eventFocused=false }: {
     }
   },[review,restoreFocus]);
   const data=finance.data,s=summary.data;
+  const eventReport=eventFocused&&!finance.loading&&!finance.error&&validEventEarnings(data?.eventEarnings)?data.eventEarnings:null;
   const simulated=s?.environment==='simulated';
   const eligible=readPayoutMinor(s?.eligibleMinor);
   const ledger=readPayoutMinor(data?.payableMinor,true), debt=readPayoutMinor(data?.recoveryDebtMinor);
@@ -185,8 +188,8 @@ export function Payouts({ root, owner, finance, eventFocused=false }: {
   const bankRow=<>
     <PayoutIcon name="bank"/>
     <span className="payout-bank-copy">
-      <strong>{tr('Settlement account')}</strong>
-      <small>{tr(summary.loading?'Loading…':summary.error||!s?'Balance unavailable':bankStatus)}</small>
+      <strong>{owner&&eventReport?.bank?eventReport.bank.name+' ···· '+eventReport.bank.lastFour:tr('Settlement account')}</strong>
+      <small>{owner&&eventReport?.bank?eventReport.bank.accountName:tr(summary.loading?'Loading…':summary.error||!s?'Balance unavailable':bankStatus)}</small>
     </span>
     <span className="payout-owner-lock"><PayoutIcon name="lock"/>{tr('Owner only')}</span>
   </>;
@@ -220,7 +223,10 @@ export function Payouts({ root, owner, finance, eventFocused=false }: {
       <div className="payout-policy-line"><span>{tr('Settlement delay')}</span><strong>{tr('{count} hours',{count:data.policy.settlementDelayHours})}</strong></div>}
     <button className="payout-button" type="button" disabled={busy||Boolean(review)} onClick={()=>{finance.reload();summary.reload();}}>{tr('Refresh balances')}</button>
   </details>;
-  return <div className="payout-page payout-reference" data-event-earnings={eventFocused||undefined}>
+  // The dedicated design renders independently of the legacy general balance.
+  // Preserve the existing settlement operations where the event report is not yet served.
+  if(eventFocused&&eventReport)return <EventEarnings report={eventReport} bank={<section className="payout-bank" aria-label={tr('Bank details')}><div className="payout-card payout-bank-card"><div className="payout-bank-row">{bankRow}</div></div></section>}/>;
+  const balance=<div className="payout-page payout-reference" data-event-earnings={eventFocused||undefined}>
     <div className="payout-summary">
       <section className="payout-card payout-primary-balance" aria-label={tr('Eligible for payout')}>
         <div className="payout-balance-label"><span className="payout-label">{tr('Ready to withdraw')}</span><span className="payout-business-scope">{tr('All branches')}</span></div>
@@ -272,7 +278,7 @@ export function Payouts({ root, owner, finance, eventFocused=false }: {
     <div className="payout-history-column">
       {!eventFocused&&<History finance={finance} eventFocused={eventFocused}/>}
       {policy}
-      {eventFocused&&bank}
     </div>
   </div>;
+  return eventFocused?<><EventEarnings report={null} bank={bank} loading={finance.loading}/><details className="event-operational-balances"><summary>{tr('Bank and payout')}</summary>{balance}</details></>:balance;
 }

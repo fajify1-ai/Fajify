@@ -9,6 +9,7 @@ import {Staff} from './Staff';
 import {Branches,BranchEditor} from './Branches';
 import {Portfolio,BranchPicker,Store} from './Portfolio';
 import BusinessSelector from './BusinessSelector';
+import {workspaceInitials} from './businessSelectorModel';
 import {MyAccount,PersonalProfile} from './MyAccount';
 import LocalizedSecurity from './LocalizedSecurity';
 import './workspace.css';
@@ -207,7 +208,7 @@ const { tr, locale } = useBusinessLanguage();
  return <div data-theme={light?'light':'dark'} data-business-tab={tab} data-event-workspace={eventFocused} className={`connected merchant-shell business-v2${home?' merchant-home':''}${dashboard&&memberships.length?' merchant-dashboard':''}`}><header className="merchant-topbar">
  {memberships.length?<>
   <div className="merchant-identity">
-   <button className="merchant-avatar" aria-label={tr('My account')} onClick={()=>chooseTab("My account")}>{business.data?.display_name?.trim().charAt(0).toUpperCase()||<Store/>}</button>
+   <button className="merchant-avatar" aria-label={tr('My account')} onClick={()=>chooseTab("My account")}>{workspaceInitials(business.data?.display_name??'')||<Store/>}</button>
    <div className="merchant-identity-controls">
     <div className="v2-workspace-title">{memberships.length>1?<button className="workspace-name workspace-switcher" aria-label={tr("Switch business")} onClick={()=>chooseTab('Switch business')}>{workspaceTitle}</button>:<strong className="workspace-name">{workspaceTitle}</strong>}{showBranch&&<button className="workspace-location v2-inline-branch" aria-label={tr("Select branch")} onClick={()=>chooseTab('Select branch')}>{branchName??tr('Select branch')}</button>}</div>
     <span className="merchant-branch-status sr-only">{tr(headerStatus)}</span>

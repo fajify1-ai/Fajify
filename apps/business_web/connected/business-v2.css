@@ -1013,3 +1013,10 @@ html[data-merchant=light] .business-v2-auth-shell .v2-recovery-fields button.v2-
 .business-v2-auth-shell .v2-recovery-unavailable{font-size:12px;line-height:1.45;color:var(--muted);margin:0 0 16px}
 
 .business-v2.merchant-shell[data-theme] .content:has(.payout-reference) .merchant-page-heading h1{font-size:21px!important;font-weight:var(--v2-title-weight);line-height:1.45;letter-spacing:normal}
+
+/* Ticketing prototype uses the green health ring for a "Good" score (70–79),
+   even when the payout timing threshold is 80. Keep other status tones intact. */
+.business-v2[data-event-workspace=true] .overview-health-ring [data-tone=watch],
+.business-v2[data-event-workspace=true] .v2-score-ring .v2-score-fill[data-tone=watch]{
+ stroke:var(--v2-positive)
+}

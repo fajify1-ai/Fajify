@@ -205,3 +205,39 @@
   .business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-history-row{padding:12px;gap:4px 8px}
   .business-v2.merchant-shell[data-theme] .payout-page.payout-reference .payout-reference-metric{padding:12px}
 }
+
+/* Event earnings reference: monthly summary, next payout, payout list, timing and bank. */
+.business-v2.merchant-shell[data-theme] .event-earnings-reference{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.event-earnings-column{display:grid;gap:12px;min-width:0;align-content:start}
+.business-v2.merchant-shell[data-theme] .event-earnings-reference .payout-card{padding:18px;gap:10px;min-width:0;background:var(--v2-card);border:1px solid var(--v2-edge);border-radius:var(--v2-radius)}
+.business-v2.merchant-shell[data-theme] .event-earnings-reference .payout-figure{font-size:24px;font-weight:var(--v2-title-weight);line-height:1.35;letter-spacing:normal;color:var(--v2-ink)}
+.business-v2 .event-monthly-card>.payout-label{font-size:11px;font-weight:400;letter-spacing:.055em;color:var(--v2-muted);text-transform:uppercase;line-height:1.45}
+.event-earnings-reference .event-payout-lines{margin:0;display:grid;gap:5px;min-width:0}
+.event-earnings-reference .event-payout-lines>div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-width:0;font-size:12px;line-height:1.45}
+.event-earnings-reference .event-payout-lines dt{color:var(--v2-muted)}
+.event-earnings-reference .event-payout-lines dd{margin:0;color:var(--v2-ink);text-align:end;flex:none;max-width:60%;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .event-earnings-reference .payout-card p{font-size:12px;color:var(--v2-muted);line-height:1.45}
+.event-monthly-split{display:flex;justify-content:space-between;gap:12px;padding-top:14px;margin-top:4px;border-top:1px solid var(--v2-edge)}
+.event-monthly-split>div{display:grid;gap:3px;min-width:0;align-content:start}
+.event-monthly-split>div:last-child{text-align:end}
+.event-monthly-split span{font-size:12px;color:var(--v2-muted)}
+.event-monthly-split strong{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.event-payout-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.business-v2.merchant-shell[data-theme] .event-earnings-reference .event-payout-heading h2{font-size:16px;font-weight:var(--v2-title-weight);letter-spacing:normal;color:var(--v2-ink);line-height:1.45;margin:0}
+.business-v2.merchant-shell[data-theme] .event-earnings-reference .event-next-payout{border-color:color-mix(in srgb,var(--v2-red) 25%,var(--v2-edge))!important;gap:12px}
+.event-payout-date{border-radius:999px;background:var(--v2-tint);color:var(--v2-link);font-size:11px;line-height:1.4;padding:5px 10px;white-space:nowrap}
+.business-v2.merchant-shell[data-theme] .event-earnings-reference .payout-history-surface,.business-v2.merchant-shell[data-theme] .event-earnings-reference .payout-bank-card{padding:0;gap:0}
+.business-v2.merchant-shell[data-theme] .payout-page.payout-reference.event-earnings-reference .payout-history-value strong{color:var(--v2-ink);font-weight:400;font-size:12px}
+.event-earnings-reference .event-payout-history .payout-history-reference time{font-size:12px;color:var(--v2-muted)}
+.event-payout-score{width:48px;height:48px;position:relative;display:grid;place-items:center;flex:none}
+.event-payout-score svg{position:absolute;inset:0;width:100%;height:100%}
+.event-payout-score strong{font-size:14px;color:var(--v2-ink);z-index:1}
+.event-timing-lines{padding-top:3px}
+.event-timing-lines>div{padding:5px 0}
+.event-timing-lines>div[data-current]{padding:8px 9px;margin-inline:-9px;background:var(--v2-tint);border-radius:9px}
+.event-timing-lines>div[data-current] dt{font-weight:600;color:var(--v2-link)}
+.event-operational-balances{margin-top:12px}
+.event-operational-balances>summary{padding:12px;border:1px solid var(--v2-edge);border-radius:var(--v2-radius);color:var(--v2-ink);font-weight:600}
+.event-operational-balances[open]>summary{margin-bottom:12px}
+/* Keep the prototype section order at every width instead of moving timing above payouts. */
+@media(max-width:370px){.business-v2.merchant-shell[data-theme] .event-earnings-reference .payout-card{padding:14px}.business-v2.merchant-shell[data-theme] .event-earnings-reference .payout-bank-card,.business-v2.merchant-shell[data-theme] .event-earnings-reference .payout-history-surface{padding:0}.event-payout-lines>div{flex-wrap:wrap}.event-earnings-reference .event-payout-lines dd{max-width:100%;flex:auto}}
