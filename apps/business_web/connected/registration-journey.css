@@ -313,3 +313,12 @@
 .reg-journey .reg-password-field input:focus{border:0;outline:none;box-shadow:none}
 .reg-journey .reg-password-field .reg-password-toggle{color:var(--auth-text);flex:none;border-radius:999px;margin-inline-end:4px!important}
 .reg-journey .reg-password-field .reg-password-toggle:focus-visible{outline:2px solid #fa3f38;outline-offset:-3px}
+
+/* Keep verification focused on a single six-digit challenge and one retry action. */
+.reg-journey .reg-otp-form .reg-code{margin-bottom:20px}
+.reg-journey .reg-otp-form .reg-code input{border-color:rgba(250,63,56,.58);font-variant-numeric:tabular-nums}
+.reg-journey .reg-otp-form .reg-code input:focus{outline:2px solid #fa3f38;outline-offset:2px;box-shadow:none}
+.reg-journey .reg-otp-form .reg-action{margin-top:0}
+.reg-journey .reg-otp-resend{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:14px;color:var(--auth-muted);font-size:12px}
+.reg-journey .reg-otp-resend .reg-link{font-weight:600;min-height:44px;color:var(--auth-text)}
+.reg-journey .reg-otp-resend .reg-link:disabled{opacity:.65;cursor:not-allowed;text-decoration:none}

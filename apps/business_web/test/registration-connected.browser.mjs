@@ -26,8 +26,8 @@ const api=createServer(async(req,res)=>{
  }else if(route==='/api/auth/get-session'){if(sessionUnavailable){status=503;result={message:'Session unavailable'};}else result=auth?{user,session:{id:'synthetic-session',userId:uid,expiresAt:new Date(Date.now()+3600000).toISOString()}}:null;}
  else if(route==='/api/v1/auth/me') {if(!auth){status=401;result={message:'Unauthorized'};}else result={subject:uid,accountType:'business',roles:[],memberships:applied?[{resourceType:'business',resourceId:id,role:'owner',status:'pending'}]:[],accountKyc:{status:kyc}};}
  else if(!auth){status=401;result={message:'Unauthorized'};}
- else if(route==='/api/auth/faji/step-up'){assert.equal(body.password,'SyntheticPassword123!');result={verified:true};}
- else if(route==='/api/auth/faji/registration-email/send'){assert.deepEqual(body,{});emailSends++;result={sent:true,verified:false};}
+ else if(route==='/api/auth/faji/step-up'){throw Error('OTP page must not require password step-up');}
+ else if(route==='/api/auth/faji/registration-email/send'){assert.deepEqual(body,{});emailSends++;if(emailSends===1){status=503;result={message:'Provider rejected delivery'};}else result={sent:true,verified:false};}
  else if(route==='/api/auth/faji/registration-email/verify'){assert.deepEqual(Object.keys(body),['code']);if(body.code!=='123456'){status=400;result={message:'Invalid verification code'};}else{user={...user,emailVerified:true};verified=true;result={verified:true};}}
  else if(route==='/api/v1/business/onboarding/draft/current'){
   if(method==='PUT'){
@@ -94,7 +94,9 @@ try{
  await click('Continue');await page.getByText('Passwords do not match.',{exact:true}).waitFor();
  assert.equal(calls.filter(([,route])=>route==='/api/auth/sign-up/email').length,0);
  await fill('Confirm password','SyntheticPassword123!');await click('Continue');await title('Check your email').waitFor();
- await page.getByText('We sent a 6-digit code to',{exact:false}).waitFor();
+ await page.getByText('We couldn’t send the code. Please try again.',{exact:true}).waitFor();
+ assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);assert.equal(await page.getByText('Authenticator code (if enabled)').count(),0);assert.equal(await page.getByRole('button',{name:'Sign out',exact:true}).count(),0);
+ await click('Resend code');await page.getByText('We sent a 6-digit code to',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:/Resend in/}).isDisabled(),true);
  // An active registration session must not enter settings by URL, reload or API.
  for(const path of ['/business/dashboard?tab=My%20account','/business/dashboard?tab=Password%20and%20security','/business/verification','/account-security?experience=business']){
   await page.goto(origin+path);await title('Check your email').waitFor();
@@ -114,7 +116,7 @@ try{
  sessionUnavailable=false;assert.deepEqual(unavailable,[503,'SESSION_UNAVAILABLE']);
  assert.ok(!calls.some(([,route])=>route.startsWith('/api/v1/business/')||route==='/api/auth/update-user'||route==='/api/auth/change-password'));
  // The arrow cancels this registration session, not the account. Sign-in resumes OTP.
- await click('Back');await page.getByText('Sign out failed. Please retry.',{exact:true}).waitFor();await title('Check your email').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
+ await click('Back');await page.getByText('Unable to go back. Please try again.',{exact:true}).waitFor();await title('Check your email').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
  await click('Back');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();
  assert.equal(new URL(page.url()).pathname,'/business/login');assert.equal(await page.locator('.merchant-shell').count(),0);
  assert.ok(calls.some(([,route])=>route==='/api/auth/sign-out'));
@@ -124,7 +126,7 @@ try{
  await page.locator('input[type=email]').fill('synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');
  await title('Check your email').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
  assert.equal(calls.filter(([,route])=>route==='/api/auth/sign-up/email').length,1);
- await fill('Password','SyntheticPassword123!');
+ assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Sign out',exact:true}).count(),0);
  await fill('Digit 1','000000');await click('Confirm');await page.getByText('Invalid verification code',{exact:true}).waitFor();
  await fill('Digit 1','123456');await click('Confirm');await title('What do you want to do?').waitFor();
  await click('Restaurant');await click('Small');await click('Continue');await title('Your fees').waitFor();await click('Continue');await title('Your place').waitFor();
@@ -142,6 +144,6 @@ try{
  await page.getByRole('button',{name:/Business registration/}).click();await title('Business registration').waitFor();
  await page.getByRole('button',{name:/Upload CAC certificate/}).click({noWaitAfter:true});await file('cac.pdf','application/pdf',Buffer.from('%PDF-1.4\nSynthetic certificate\n%%EOF'));await click('Continue');await title('Confirm your location').waitFor();
  await page.getByRole('button',{name:/Take a photo of your storefront/}).click({noWaitAfter:true});await file('front.png','image/png',png);await click('Submit for review');await title("We're checking your details").waitFor();
- assert.equal(documents.length,2);assert.equal(applyCount,1);assert.equal(emailSends,1);assert.ok(!calls.some(([,route])=>route.includes('phone-number/')));assert.equal(draft.data.step,1);assert.deepEqual(errors,[]);
+ assert.equal(documents.length,2);assert.equal(applyCount,1);assert.equal(emailSends,2);assert.ok(!calls.some(([,route])=>route==='/api/auth/faji/step-up'));assert.ok(!calls.some(([,route])=>route.includes('phone-number/')));assert.equal(draft.data.step,1);assert.deepEqual(errors,[]);
  console.log('PASS V2 connected signup, real proxy email OTP error and success, no SMS, draft reload, hours, food, documents, failed upload reload, one application, bank unavailable.');
 }finally{await browser.close();await new Promise(resolve=>api.close(resolve));}

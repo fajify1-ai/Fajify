@@ -35,7 +35,7 @@ export async function authPost(path:string,body:Record<string,unknown>,audience?
   const detail=nested&&typeof nested.message==='string'?nested.message:undefined;
   // These exact messages are actionable and reveal no provider, credential or OTP details.
   const message=detail&&safe.has(detail)?detail:
-   response.status===400?'Invalid verification code':response.status===401||response.status===403?'Sign in again or reauthenticate to continue.':response.status===429?'Too many requests. Please try again later.':'Email verification is temporarily unavailable. Try again.';
+   response.status===400?'Invalid verification code':response.status===401||response.status===403?'Sign in again or reauthenticate to continue.':response.status===429?'Too many requests. Please try again later.':path.endsWith('/send')?'We couldn’t send the code. Please try again.':'We couldn’t verify the code. Please try again.';
   throw new AuthPostError(message,nested&&typeof nested.code==='string'?nested.code:undefined);
  }
  if(!response.ok)throw new AuthPostError(
