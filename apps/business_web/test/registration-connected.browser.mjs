@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import assert from 'node:assert/strict';
 const origin=process.env.REGISTRATION_TEST_ORIGIN??'http://127.0.0.1:3191';
 const port=4191,uid='synthetic-business-user',id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false;
+let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false,slowVerification=false;
 const calls=[];
 const api=createServer(async(req,res)=>{
  let raw='';for await(const c of req)raw+=c;
@@ -13,6 +13,7 @@ const api=createServer(async(req,res)=>{
  const route=new URL(req.url,'http://127.0.0.1').pathname,method=req.method;
  const auth=(req.headers.cookie??'').includes('better-auth.session_token=synthetic');
  calls.push([method,route]);
+ if(slowVerification&&['/api/v1/auth/me','/api/auth/get-session'].includes(route))await new Promise(resolve=>setTimeout(resolve,550));
  let status=200,result;
  if(route==='/api/auth/sign-up/email'){
   assert.equal(body.accountType,'business');assert.equal(body.termsAccepted,true);assert.equal(body.password,'SyntheticPassword123!');assert.equal(body.phoneNumber,'+2348012345678');assert.equal('nin'in body,false);assert.equal('confirmPassword'in body,false);
@@ -56,6 +57,13 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'
 try{
  const page=await browser.newPage({viewport:{width:390,height:900}});
  page.setDefaultTimeout(30000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ // Record even transient dashboard/customer skeletons before the auth page settles.
+ await page.addInitScript(()=>{
+  window.authSkeletonSeen=false;
+  const scan=()=>{if(document.querySelector('.customer-boot-frame,.business-loading-page,.merchant-shell'))window.authSkeletonSeen=true;};
+  new MutationObserver(scan).observe(document,{childList:true,subtree:true});scan();
+ });
+ const noSkeleton=async()=>assert.equal(await page.evaluate(()=>window.authSkeletonSeen),false,'Unexpected skeleton while opening an auth screen');
  const title=text=>page.getByRole('heading',{name:text,exact:true});
  const click=name=>page.getByRole('button',{name,exact:true}).click();
  const fill=(name,value)=>page.getByLabel(name,{exact:true}).fill(value);
@@ -118,12 +126,15 @@ try{
  await click('Resend code');await page.getByText('We sent a 6-digit code to',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:/Resend in/}).isDisabled(),true);
  await checkFit('otp sent','.reg-glass');
  // An active registration session must not enter settings by URL, reload or API.
- for(const path of ['/business/dashboard?tab=My%20account','/business/dashboard?tab=Password%20and%20security','/business/verification','/account-security?experience=business']){
+ slowVerification=true;
+ for(const path of ['/business/dashboard?tab=My%20account','/business/dashboard?tab=Password%20and%20security','/business/verification','/business/login','/business','/account-security?experience=business']){
   await page.goto(origin+path);await title('Check your email').waitFor();
   assert.equal(new URL(page.url()).pathname,'/business/onboarding');
   assert.equal(await page.locator('.merchant-shell').count(),0);
+  if(path.startsWith('/business'))await noSkeleton();
  }
- await page.reload();await title('Check your email').waitFor();
+ slowVerification=false;
+ slowVerification=true;await page.reload();await title('Check your email').waitFor();await noSkeleton();slowVerification=false;
  const denied=await page.evaluate(async()=>Promise.all([
   fetch('/api/platform/business/onboarding/account/kyc'),
   fetch('/api/platform/business/onboarding/draft/current'),
@@ -137,14 +148,14 @@ try{
  assert.ok(!calls.some(([,route])=>route.startsWith('/api/v1/business/')||route==='/api/auth/update-user'||route==='/api/auth/change-password'));
  // The arrow cancels this registration session, not the account. Sign-in resumes OTP.
  await click('Back');await page.getByText('Unable to go back. Please try again.',{exact:true}).waitFor();await title('Check your email').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
- await click('Back');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();
+ await click('Back');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();await noSkeleton();
  assert.equal(new URL(page.url()).pathname,'/business/login');assert.equal(await page.locator('.merchant-shell').count(),0);
  assert.ok(calls.some(([,route])=>route==='/api/auth/sign-out'));
  await page.goto(origin+'/business/dashboard?tab=My%20account');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();
  await page.goto(origin+'/business/login');await page.waitForLoadState('networkidle');
  await click('Show password');await page.getByRole('button',{name:'Hide password',exact:true}).waitFor();await click('Hide password');
- await page.locator('input[type=email]').fill('synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');
- await title('Check your email').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
+ await page.locator('input[type=email]').fill('synthetic@example.test');await fill('Password','SyntheticPassword123!');const directRoutes=[];const recordRoute=request=>{if(request.isNavigationRequest()&&request.frame()===page.mainFrame())directRoutes.push(new URL(request.url()).pathname)};page.on('request',recordRoute);slowVerification=true;await click('Log in');
+ await title('Check your email').waitFor();slowVerification=false;page.off('request',recordRoute);await noSkeleton();assert.ok(directRoutes.includes('/business/onboarding'));assert.ok(!directRoutes.includes('/business/dashboard'));assert.equal(await page.locator('.merchant-shell').count(),0);
  assert.equal(calls.filter(([,route])=>route==='/api/auth/sign-up/email').length,1);
  assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Sign out',exact:true}).count(),0);
  await fill('Digit 1','000000');await click('Confirm');await page.getByText('Invalid verification code',{exact:true}).waitFor();
