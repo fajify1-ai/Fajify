@@ -25,7 +25,6 @@ export default function BusinessWelcome({unified=false}:{unified?:boolean}){
       <div className="v2-slide-dots">{slides.map((item,i)=><button key={item.image} aria-label={tr('Slide')+' '+(i+1)} aria-pressed={slide===i} type="button" onClick={()=>setSlide(i)}/>)}</div>
       {slide<slides.length-1?<button type="button" className="v2-welcome-primary" onClick={()=>setSlide(v=>v+1)}>{tr('Next')}</button>:<a className="v2-welcome-primary" href={prefix+'/register'}>{tr('Create an account')}</a>}
       <a className="v2-welcome-login" href={prefix+'/login'}>{tr('Log in')}</a>
-      <a className="v2-welcome-explore" href={unified?'/':'https://preview.fajify.com/'}>{tr('Take a look around first')}</a>
     </section>
   </main>;
 }

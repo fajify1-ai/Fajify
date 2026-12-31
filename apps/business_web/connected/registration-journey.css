@@ -322,3 +322,72 @@
 .reg-journey .reg-otp-resend{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:14px;color:var(--auth-muted);font-size:12px}
 .reg-journey .reg-otp-resend .reg-link{font-weight:600;min-height:44px;color:var(--auth-text)}
 .reg-journey .reg-otp-resend .reg-link:disabled{opacity:.65;cursor:not-allowed;text-decoration:none}
+
+/* Only the signed-out signup and email-code screens use viewport fitting.
+   No hard height or overflow lock: all controls stay reachable with a keyboard,
+   browser zoom, longer error text, or unusually short viewports. */
+.reg-journey:is([data-reg-screen=signup],[data-reg-screen=code]),
+.reg-journey:is([data-reg-screen=signup],[data-reg-screen=code]) .reg-auth{min-height:100dvh}
+.reg-journey:is([data-reg-screen=signup],[data-reg-screen=code]) .reg-auth{padding-top:max(18px,env(safe-area-inset-top));padding-bottom:max(18px,env(safe-area-inset-bottom))}
+.reg-journey[data-reg-screen=signup] .reg-glass{margin:auto 0}
+@media(max-height:920px){
+ .reg-journey[data-reg-screen=signup] .reg-auth{padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}
+ .reg-journey[data-reg-screen=signup] .reg-auth-head{margin-bottom:10px}
+ .reg-journey[data-reg-screen=signup] .reg-glass{padding-block:12px}
+ .reg-journey[data-reg-screen=signup] .reg-progress{margin-bottom:8px}
+ .reg-journey[data-reg-screen=signup] .reg-auth-intro{margin-bottom:8px}
+ .reg-journey[data-reg-screen=signup] .reg-auth-field{gap:3px;margin-bottom:4px}
+ .reg-journey[data-reg-screen=signup] .reg-auth-field input,.reg-journey[data-reg-screen=signup] .reg-password-field{height:44px}
+ .reg-journey[data-reg-screen=signup] .reg-password-field input{height:100%;padding-block:8px}
+ .reg-journey[data-reg-screen=signup] .reg-auth-field>input{padding-block:8px}
+ .reg-journey[data-reg-screen=signup] .reg-terms{margin-bottom:7px;font-size:12px;line-height:1.4}
+ .reg-journey[data-reg-screen=signup] .reg-terms .reg-link{padding:0;font-size:inherit;line-height:inherit}
+ .reg-journey[data-reg-screen=signup] .reg-auth-lock{font-size:11.5px}
+ .reg-journey[data-reg-screen=signup] .reg-action{margin-top:10px;min-height:44px;padding:9px}
+ .reg-journey[data-reg-screen=signup] .reg-or{margin:8px 0}
+ .reg-journey[data-reg-screen=signup] .reg-social button{height:44px}
+ .reg-journey[data-reg-screen=signup] .reg-auth-bottom{margin-top:8px}
+ .reg-journey[data-reg-screen=signup] .reg-auth-bottom .reg-link{padding:0}
+ .reg-journey[data-reg-screen=signup] .reg-connection-error{margin:6px 0}
+}
+@media(max-height:700px){
+ .reg-journey[data-reg-screen=signup] .reg-auth{padding-block:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-bottom))}
+ .reg-journey[data-reg-screen=signup] .reg-auth-head{margin-bottom:6px}
+ .reg-journey[data-reg-screen=signup] .reg-glass{padding-block:10px}
+ .reg-journey[data-reg-screen=signup] .reg-glass h1{font-size:clamp(17px,5vw,21px);line-height:1.25;margin-bottom:4px}
+ .reg-journey[data-reg-screen=signup] .reg-auth-intro{margin-bottom:7px}
+ .reg-journey[data-reg-screen=signup] .reg-glass>form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px}
+ .reg-journey[data-reg-screen=signup] .reg-glass>form>*{grid-column:1/-1;min-width:0}
+ .reg-journey[data-reg-screen=signup] .reg-glass>form>.reg-auth-field:nth-child(-n+2),.reg-journey[data-reg-screen=signup] .reg-glass>form>.reg-password-label{grid-column:auto}
+ .reg-journey[data-reg-screen=signup] .reg-auth-field{margin-bottom:4px;gap:2px}
+ .reg-journey[data-reg-screen=signup] .reg-auth-field>span,.reg-journey[data-reg-screen=signup] .reg-password-label>label{font-size:12px;line-height:1.25}
+ .reg-journey[data-reg-screen=signup] .reg-auth-field input,.reg-journey[data-reg-screen=signup] .reg-password-field{height:44px}
+ .reg-journey[data-reg-screen=signup] .reg-password-field input{height:100%}
+ .reg-journey[data-reg-screen=signup] .reg-or{margin:6px 0}
+}
+@media(max-height:700px) and (max-width:480px){
+ .reg-journey[data-reg-screen=signup] .reg-glass{padding-inline:12px}
+ .reg-journey[data-reg-screen=signup] .reg-auth-intro{font-size:11.5px;line-height:1.35}
+ .reg-journey[data-reg-screen=signup] .reg-auth-field>input{padding-inline:12px}
+ .reg-journey[data-reg-screen=signup] .reg-password-field input{padding-inline:10px 0}
+ .reg-journey[data-reg-screen=signup] .reg-password-toggle{margin-inline-end:0!important}
+}
+@media(max-height:590px){
+ .reg-journey[data-reg-screen=signup] .reg-auth{padding: max(4px,env(safe-area-inset-top)) 6px max(4px,env(safe-area-inset-bottom))}
+ .reg-journey[data-reg-screen=signup] .reg-auth-head{margin-bottom:4px}
+ .reg-journey[data-reg-screen=signup] .reg-glass{padding:6px 8px}
+ .reg-journey[data-reg-screen=signup] .reg-progress{margin-bottom:3px}
+ .reg-journey[data-reg-screen=signup] .reg-glass h1{margin-bottom:3px}
+ .reg-journey[data-reg-screen=signup] .reg-auth-intro{margin-bottom:3px}
+ .reg-journey[data-reg-screen=signup] .reg-auth-field{margin-bottom:3px;gap:1px}
+ .reg-journey[data-reg-screen=signup] .reg-terms{margin-bottom:3px;font-size:11.5px}
+ .reg-journey[data-reg-screen=signup] .reg-auth-lock{font-size:11px;line-height:1.35}
+ .reg-journey[data-reg-screen=signup] .reg-action{margin-top:4px}
+ .reg-journey[data-reg-screen=signup] .reg-auth-bottom{margin-top:3px}
+ .reg-journey[data-reg-screen=signup] .reg-or{margin:3px 0}
+}
+@media(max-height:480px){
+ .reg-journey[data-reg-screen=code] .reg-auth{padding-block:10px}
+ .reg-journey[data-reg-screen=code] .reg-auth-head{margin-bottom:10px}
+ .reg-journey[data-reg-screen=code] .reg-glass{padding-block:16px}
+}
