@@ -9,7 +9,7 @@
  --reg-text:#f5f5f5;--reg-muted:#a3a3a3;--reg-secondary-text:#e5e5e5;--reg-red:#fa3f38;--reg-progress:#e22b25;
  --reg-accent:#ff7069;--reg-tint:#2b201f;--reg-selected:#1a0e0e;--reg-green:#4ade80;--reg-green-bg:#122016;--reg-green-border:#263e2d;
  --reg-toggle:#3a3a3a;--reg-neutral:#262626;--reg-shadow:none;--reg-button-radius:14px;
- box-sizing:border-box;min-height:100svh;width:100%;padding:0;margin:0;background:var(--reg-bg);color:var(--reg-text);
+ box-sizing:border-box;min-height:100svh;min-height:100dvh;width:100%;padding:0;margin:0;background:var(--reg-bg);color:var(--reg-text);
  font-family:RegistrationMontserrat,Montserrat,system-ui,sans-serif;font-size:14px;font-weight:400;line-height:1.45;letter-spacing:normal;color-scheme:dark;
 }
 .reg-journey:is([data-theme=light],:where(html[data-merchant=light] .reg-journey:not([data-theme]))){
@@ -29,7 +29,7 @@
 .reg-journey .reg-muted{color:var(--reg-muted)}
 .reg-journey .reg-small{font-size:12px}
 .reg-journey .reg-green{color:var(--reg-green)}
-.reg-journey .reg-wrap{width:100%;max-width:540px;padding:30px 16px 140px;margin-inline:auto;min-width:0}
+.reg-journey .reg-wrap{width:100%;max-width:540px;padding:30px 16px max(24px,env(safe-area-inset-bottom));margin-inline:auto;min-width:0}
 .reg-journey .reg-wrap.reg-wide{max-width:760px}
 .reg-journey .reg-progress{display:flex;align-items:center;gap:12px;margin-bottom:22px}
 .reg-journey .reg-progress>span:last-child{flex:none;white-space:nowrap;font-size:12px;line-height:17.4px}
@@ -211,7 +211,7 @@
 .reg-journey .reg-code input:focus{outline:0;border-color:var(--reg-red)}
 .reg-journey .reg-code+.reg-action{margin-top:20px}
 @media(max-width:600px){
- .reg-journey .reg-wrap{padding:24px 16px max(72px,env(safe-area-inset-bottom))}
+ .reg-journey .reg-wrap{padding:24px 16px max(20px,env(safe-area-inset-bottom))}
  .reg-journey .reg-three{grid-template-columns:1fr}
  .reg-journey .reg-two{grid-template-columns:1fr}
  .reg-journey .reg-three .reg-tile,.reg-journey .reg-two .reg-tile{min-height:112px;padding:16px 16px 16px 72px;justify-content:center}
@@ -321,7 +321,7 @@
 .reg-journey .reg-otp-resend .reg-link{font-weight:600;min-height:44px;color:var(--auth-text)}
 .reg-journey .reg-otp-resend .reg-link:disabled{opacity:.65;cursor:not-allowed;text-decoration:none}
 
-/* Only the signed-out signup and email-code screens use viewport fitting.
+/* Signed-out signup and email-code screens have additional viewport fitting.
    No hard height or overflow lock: all controls stay reachable with a keyboard,
    browser zoom, longer error text, or unusually short viewports. */
 .reg-journey:is([data-reg-screen=signup],[data-reg-screen=code]),
@@ -395,3 +395,14 @@
 @media(prefers-reduced-motion:no-preference){
  .reg-journey[data-reg-screen]>.reg-wrap,.reg-journey[data-reg-screen]>.reg-auth>.reg-glass{animation:registration-step-in 220ms cubic-bezier(.2,.65,.3,1) both}
 }
+.reg-journey .reg-payout-status{margin:0 0 12px}
+
+/* Entry and setup steps have no bottom navigation, so reserve only natural
+   end spacing. Never lock overflow: tall forms, accessibility zoom and the
+   keyboard must still allow reaching the last control. */
+@media(max-height:720px){
+ .reg-journey .reg-wrap{padding-top:max(18px,env(safe-area-inset-top));padding-bottom:max(16px,env(safe-area-inset-bottom))}
+ .reg-journey .reg-wrap .reg-progress{margin-bottom:16px}
+ .reg-journey .reg-wrap .reg-detail-sub{margin-bottom:14px}
+}
+.reg-journey :is(input,select,textarea){scroll-margin-block:16px}

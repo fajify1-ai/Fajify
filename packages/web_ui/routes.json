@@ -1138,5 +1138,40 @@
     "path": "admin/settings/providers/sms",
     "method": "POST",
     "audience": "admin"
+  },
+  {
+    "path": "admin/finance/default-fees",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/finance/default-fees/{kind}",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "business/onboarding/fees",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/draft/current/payout-account",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/draft/current/payout-account",
+    "method": "PUT",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/draft/current/payout-account/banks",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/draft/current/payout-account/resolve",
+    "method": "POST",
+    "audience": "business"
   }
 ]
