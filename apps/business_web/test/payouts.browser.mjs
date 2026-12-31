@@ -126,7 +126,9 @@ try{
  await page.getByRole('region',{name:'Eligible for payout',exact:true}).getByText('₦6,649.75',{exact:true}).waitFor();
  await button('Done').click();
  await page.getByText('How you get paid',{exact:true}).click();
- failSummary=true;await button('Refresh balances').click();
+ assert.equal(await button('Refresh balances').count(),0);
+ const revisitEarnings=async()=>{const nav=page.getByRole('navigation',{name:'Merchant navigation'});await nav.getByRole('button',{name:'Home',exact:true}).click();await nav.getByRole('button',{name:'Earnings',exact:true}).click();};
+ failSummary=true;await revisitEarnings();
  const eligibleRegion=page.getByRole('region',{name:'Eligible for payout',exact:true});
  await eligibleRegion.getByRole('alert').waitFor();
  assert.equal(await button('Confirm withdrawal').count(),0);
@@ -134,7 +136,7 @@ try{
  failSummary=false;await eligibleRegion.getByRole('button',{name:'Try again',exact:true}).click();
  await button('Withdraw').click();
  await button('Continue').waitFor();
- emptyBatches=true;await button('Refresh balances').click();
+ emptyBatches=true;await revisitEarnings();
  await page.getByTitle(payout).waitFor({state:'detached'});
  await page.getByTitle(paidPayment).waitFor();
  await page.evaluate(()=>localStorage.setItem('fajify.business.language','yo'));

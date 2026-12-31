@@ -222,7 +222,6 @@ export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=fals
     <p>{tr(payoutPolicyCopy(eventFocused,referenceReview))}</p>
     {!(referenceReview&&!eventFocused)&&typeof data?.policy?.settlementDelayHours==='number'&&Number.isSafeInteger(data.policy.settlementDelayHours)&&data.policy.settlementDelayHours>=0&&
       <div className="payout-policy-line"><span>{tr('Settlement delay')}</span><strong>{tr('{count} hours',{count:data.policy.settlementDelayHours})}</strong></div>}
-    <button className="payout-button" type="button" disabled={busy||Boolean(review)} onClick={()=>{finance.reload();summary.reload();}}>{tr('Refresh balances')}</button>
   </details>;
   // The dedicated design renders independently of the legacy general balance.
   // Preserve the existing settlement operations where the event report is not yet served.
