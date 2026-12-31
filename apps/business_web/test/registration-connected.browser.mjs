@@ -15,7 +15,7 @@ const api=createServer(async(req,res)=>{
  calls.push([method,route]);
  let status=200,result;
  if(route==='/api/auth/sign-up/email'){
-  assert.equal(body.accountType,'business');assert.equal(body.termsAccepted,true);assert.equal(body.password,'SyntheticPassword123!');assert.equal(body.phoneNumber,'+2348012345678');assert.equal('nin'in body,false);
+  assert.equal(body.accountType,'business');assert.equal(body.termsAccepted,true);assert.equal(body.password,'SyntheticPassword123!');assert.equal(body.phoneNumber,'+2348012345678');assert.equal('nin'in body,false);assert.equal('confirmPassword'in body,false);
   user={id:uid,name:body.name,email:body.email,registrationPhone:body.phoneNumber,phoneNumber:null,phoneNumberVerified:false,emailVerified:false};
   result={user};res.setHeader('set-cookie','better-auth.session_token=synthetic; Path=/; HttpOnly; SameSite=Lax');
  }else if(route==='/api/auth/get-session')result=auth?{user,session:{id:'synthetic-session',userId:uid,expiresAt:new Date(Date.now()+3600000).toISOString()}}:null;
@@ -56,12 +56,39 @@ try{
  const fill=(name,value)=>page.getByLabel(name,{exact:true}).fill(value);
  const file=async(name,type,buffer)=>page.locator('input[type=file]').setInputFiles({name,mimeType:type,buffer});
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=','base64');
+ // The actual Business login has a reveal control in the same pill.
+ await page.goto(origin+'/business/login');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();
+ const loginPassword=page.getByLabel('Password',{exact:true});
+ await loginPassword.fill('SyntheticPassword123!');
+ for(const width of [320,390,768,1363])for(const theme of ['dark','light']){
+  await page.setViewportSize({width,height:900});await page.evaluate(theme=>{document.documentElement.dataset.merchant=theme},theme);
+  const eye=page.getByRole('button',{name:'Show password',exact:true});
+  assert.equal(await eye.isVisible(),true);
+  assert.equal(await eye.evaluate(el=>{const a=el.getBoundingClientRect(),b=el.parentElement.querySelector('input').getBoundingClientRect();return Math.abs(a.y+a.height/2-b.y-b.height/2)<2&&a.x>=b.right&&a.width>=44}),true);
+ }
+ await click('Show password');assert.equal(await loginPassword.getAttribute('type'),'text');await click('Hide password');assert.equal(await loginPassword.getAttribute('type'),'password');
+ await page.setViewportSize({width:390,height:900});
  await page.goto(origin+'/business/register');await title('Create your business account').waitFor();
  await fill('Full name','Synthetic Owner');await fill('Phone number','08012345678');await fill('Email address','synthetic@example.test');await fill('Password','SyntheticPassword123!');
  assert.equal(await page.getByLabel('NIN (National Identification Number)').count(),0);
- for(const width of [320,390,768,1363]){await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);}
+ for(const width of [320,390,768,1363])for(const theme of ['dark','light']){
+  await page.setViewportSize({width,height:900});await page.locator('.reg-journey').evaluate((el,theme)=>{el.dataset.theme=theme},theme);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  for(const name of ['Show password','Show confirmation password']){
+   const eye=page.getByRole('button',{name,exact:true});assert.equal(await eye.isVisible(),true);
+   assert.equal(await eye.evaluate(el=>{const a=el.getBoundingClientRect(),b=el.parentElement.querySelector('input').getBoundingClientRect();return Math.abs(a.y+a.height/2-b.y-b.height/2)<2&&a.x>=b.right&&a.width>=44}),true);
+  }
+ }
  await page.setViewportSize({width:390,height:900});
- await page.locator('#v2-consent').check();await click('Continue');await title('Check your email').waitFor();
+ await page.locator('#v2-consent').check();
+ await fill('Confirm password','DifferentPassword123!');
+ const pass=page.getByLabel('Password',{exact:true}),confirm=page.getByLabel('Confirm password',{exact:true});
+ assert.equal(await pass.getAttribute('type'),'password');assert.equal(await confirm.getAttribute('type'),'password');
+ await click('Show password');assert.equal(await pass.getAttribute('type'),'text');assert.equal(await confirm.getAttribute('type'),'password');await click('Hide password');
+ await click('Show confirmation password');assert.equal(await confirm.getAttribute('type'),'text');assert.equal(await pass.getAttribute('type'),'password');await click('Hide confirmation password');
+ await click('Continue');await page.getByText('Passwords do not match.',{exact:true}).waitFor();
+ assert.equal(calls.filter(([,route])=>route==='/api/auth/sign-up/email').length,0);
+ await fill('Confirm password','SyntheticPassword123!');await click('Continue');await title('Check your email').waitFor();
  await page.getByText('We sent a 6-digit code to',{exact:false}).waitFor();
  await fill('Digit 1','000000');await click('Confirm');await page.getByText('Invalid verification code',{exact:true}).waitFor();
  await fill('Digit 1','123456');await click('Confirm');await title('What do you want to do?').waitFor();
