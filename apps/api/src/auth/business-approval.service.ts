@@ -118,7 +118,9 @@ export class BusinessApprovalService {
    if(draftRevision!==undefined){
     const draft=await client.query('SELECT revision,data FROM web_business_correction_drafts WHERE application_id=$1 FOR UPDATE',[id]);
     if(draft.rows[0]?.revision!==draftRevision)throw new ConflictException('Draft changed. Reload before submitting.');
-    const snapshot=applicationSnapshot(draft.rows[0].data);
+    // A previously accepted application without size must remain correctable.
+    const previous=await client.query<{unspecified:boolean}>("SELECT snapshot->>'scale'='' AS unspecified FROM web_business_submissions WHERE application_id=$1",[id]);
+    const snapshot=applicationSnapshot(draft.rows[0].data,previous.rows[0]?.unspecified===true);
     displayName=snapshot.businessName;
     await client.query('UPDATE business_branches SET name=$2,address=$3,contact_email=$4 WHERE business_id=$1 AND is_default AND registered_location',[id,displayName,snapshot.business.address,snapshot.contact.email]);
     const json=JSON.stringify(snapshot);

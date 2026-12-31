@@ -43,7 +43,7 @@ const api=createServer(async(req,res)=>{
  else if(route==='/api/v1/business/onboarding/account/kyc/documents'){assert.equal(body.mime,'image/png');kyc='pending';result={data:{status:kyc}};}
  else if(route==='/api/v1/business/onboarding'&&method==='POST'){
   assert.equal(verified,true);assert.equal(kyc,'pending');assert.equal(body.draftRevision,draft.revision);assert.equal(draft.data.step,8);applyCount++;applied=true;
-  const f=JSON.parse(draft.data.fields),v2=JSON.parse(f.v2);assert.equal(v2.kind,ticketing?'tickets':'restaurant');if(ticketing){assert.equal(v2.fixed,!mobileVenue);assert.deepEqual(f.services,['tickets']);}else{assert.equal(v2.menu[0].name,'Rice');assert.equal(v2.menu[0].priceMinor,650000);}result={id,status:'pending'};status=201;
+  const f=JSON.parse(draft.data.fields),v2=JSON.parse(f.v2);assert.equal(v2.kind,ticketing?'tickets':'restaurant');assert.equal(v2.categoryLabel,'');assert.equal(f.category,'other');assert.equal(f.scale,'');if(ticketing){assert.equal(v2.fixed,!mobileVenue);assert.deepEqual(f.services,['tickets']);}else{assert.equal(v2.menu[0].name,'Rice');assert.equal(v2.menu[0].priceMinor,650000);}result={id,status:'pending'};status=201;
  }else if(route===`/api/v1/business/onboarding/${id}/verification-documents`&&method==='POST'){
   if(body.documentType==='business_photo'&&!failedUpload){failedUpload=true;status=503;result={message:'Temporary outage'};}
   else{if(!documents.some(x=>x.base64===body.base64))documents.push(body);result={data:{stored:true}};}
@@ -172,7 +172,7 @@ try{
    fetch('/api/auth/update-user',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'Should not change'})}),
    fetch('/api/auth/change-password',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({currentPassword:'SyntheticPassword123!',newPassword:'NotApplied123456'})}),
   ].map(async item=>{const response=await item;return [response.status,(await response.json()).code]})));
-  assert.deepEqual(result,Array(4).fill([403,'REGISTRATION_INCOMPLETE']),label);
+  assert.deepEqual(result,Array(4).fill([403,'REGISTRATION_INCOMPLETE']),label);assert.equal(await page.getByRole('button',{name:'Sign out',exact:true}).count(),0);
   assert.ok(!calls.slice(callsBefore).some(([,route])=>route.includes('/overview')||route.includes('/account/notifications')||route==='/api/auth/update-user'||route==='/api/auth/change-password'));
   assert.equal(await page.locator('.merchant-shell').count(),0);
  };
@@ -188,8 +188,15 @@ try{
  for(const path of ['/account-security?experience=business','/business/demo-payout','/business/dashboard#business-management','/business/login','/business/verification','/business/onboarding?tab=Password%20and%20security#business-management']){await page.goto(origin+path);await title('What do you want to do?').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);}
  await click('Back');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();await page.waitForLoadState('networkidle');
  await page.locator('input[type=email]').fill('synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');await title('What do you want to do?').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
- if(ticketing)await page.getByRole('button',{name:/Sell tickets/}).click();
- await click(ticketing?'Concerts and parties':'Restaurant');await click('Small');await click('Continue');await title('Your fees').waitFor();
+ for(const [width,height] of [[320,568],[390,844],[768,1024],[1363,900]])for(const theme of ['dark','light']){
+  await page.setViewportSize({width,height});
+  await page.locator('.reg-journey').evaluate((el,theme)=>{el.dataset.theme=theme},theme);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(await page.getByRole('button',{name:'Sign out',exact:true}).count(),0);
+ }
+ await page.setViewportSize({width:390,height:900});
+ assert.equal(await page.getByRole('button',{name:'Continue',exact:true}).isDisabled(),true);await page.getByRole('button',{name:ticketing?/Sell tickets/:/Take reservations/}).click();
+ assert.equal(await page.getByText('What type of business is it?',{exact:true}).count(),0);assert.equal(await page.getByText('Business size',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Sign out',exact:true}).count(),0);await click('Continue');await title('Your fees').waitFor();
  assert.equal(await page.locator('.reg-wrap').evaluate(el=>getComputedStyle(el).animationName),'registration-step-in');
  await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('.reg-wrap').evaluate(el=>getComputedStyle(el).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
  await noSkeleton();
