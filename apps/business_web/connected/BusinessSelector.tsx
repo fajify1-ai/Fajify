@@ -10,8 +10,8 @@ import type {Member} from './workspace';
 import './business-selector.css';
 
 import {workspaceCapability,workspaceInitials,type Capability} from './businessSelectorModel';
-type BusinessCard={id:string;name:string;status:string;branches:number|null;capability?:Capability};
-async function businessCard(member:Member):Promise<BusinessCard>{
+export type BusinessCard={id:string;name:string;status:string;branches:number|null;paused:number|null;capability?:Capability};
+export async function businessCard(member:Member):Promise<BusinessCard>{
  const id=member.resourceId;
  const [business,branches]=await Promise.all([
   platform<MerchantRow>('business/onboarding/'+id+'/workspace'),
@@ -31,7 +31,7 @@ async function businessCard(member:Member):Promise<BusinessCard>{
     capability=workspaceCapability(results.map(row=>row.listings));
    }catch(error){if(error instanceof PlatformError&&error.status===401)throw error;}
  }
- return {id,name:business.display_name,status:business.status??member.status,branches:accessible?.length??null,capability};
+ return {id,name:business.display_name,status:business.status??member.status,branches:accessible?.length??null,paused:accessible?accessible.filter(row=>row.active===false).length:null,capability};
 }
 export default function BusinessSelector({members,current,subject,light,version,onSelect,onBack,onSessionLost}:{members:Member[];current:string;subject:string;light:boolean;version:number;onSelect:(id:string)=>void;onBack?:()=>void;onSessionLost:()=>void}){
  const {tr}=useBusinessLanguage();

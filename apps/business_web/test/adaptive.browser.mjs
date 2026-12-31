@@ -219,16 +219,16 @@ await page
     { name: 'better-auth.session_token', value: 'fixture', url: origin },
   ]);
 const button = (name) => page.getByRole('button', { name, exact: true });
+const openAccountLocations=async()=>{await page.locator('.merchant-nav button').last().click();await page.locator('.v2-account-locations button').first().click();};
+const openAccountOperation=async(name)=>{await openAccountLocations();const settings=page.locator('.v2-account-links button[data-account-action=settings]');if(await settings.count())await settings.click();await button(name).first().click();};
 const click = async (name) => {
  if(name==='My account'){await page.locator('.merchant-nav button').last().click();return;}
  if(name==='Finance'){const finance=page.locator('.merchant-nav').getByRole('button',{name:'Earnings',exact:true});if(await finance.count()){await finance.click();return;}}
  const target=button(name);
  if(await target.count()===1){await target.click();return;}
- if(['Orders','Services','Events','Finance','Bank and payout','Reports','Packages'].includes(name)){
-  await page.locator('.merchant-nav button').last().click();
-  const mapped=name==='Finance'?'Bank and payout':name;
-  await page.locator('.v2-account-links').getByRole('button',{name:mapped,exact:true}).first().click();return;
- }
+ if(name==='Business Management'){await openAccountLocations();await button(name).click();return;}
+ if(name==='Bank and payout'){await page.locator('.merchant-nav').getByRole('button',{name:'Earnings',exact:true}).click();return;}
+ if(['Orders','Services','Events','Reports','Packages','Business settings'].includes(name)){await openAccountLocations();const direct=button(name);if(await direct.count()===1){await direct.click();return;}await button('Business settings').click();await button(name).click();return;}
  await target.first().click();
 };
 const wait = (name) => page.getByText(name, { exact: true }).first().waitFor();
@@ -445,7 +445,7 @@ try {
         }
         for(const target of ['Orders','Services','Events','Business settings','Notifications']){
           await nav.getByRole('button',{name:'Account',exact:true}).click();
-          await page.locator('.v2-account-links').getByRole('button',{name:target,exact:true}).click();
+          if(target==='Notifications')await page.locator('.v2-reference-settings').getByRole('button',{name:/Notifications/}).click();else await click(target);
           assert.ok((await heading.textContent()).includes(target));
         }
       }
@@ -666,7 +666,7 @@ try {
         assert.equal(chrome.direction,'row');
         assert.equal(await shell.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
         await page.getByRole('button',{name:'Select branch',exact:true}).waitFor();
-        await page.getByRole('button',{name:'Business Management',exact:true}).waitFor();
+        await openAccountLocations();await button('Business Management').waitFor();await click('Home');
         if(mode==='Light'){
           await click('Reservations');
           const calendar=shell.locator('.reservation-calendar');
@@ -743,7 +743,7 @@ try {
       await click('My account');
       await page.getByRole('button',{name:new RegExp(locale.theme+' mode')}).click();
       await page.getByRole('combobox',{name:'Language',exact:true}).selectOption(locale.code);
-      await page.locator('.v2-account-links').getByRole('button',{name:locale.orders,exact:true}).click();
+      await openAccountOperation(locale.orders);
       await page.getByRole('heading',{name:locale.orders,exact:true}).waitFor();
       await page.reload();
       await page.getByRole('heading',{name:locale.orders,exact:true}).waitFor();
@@ -773,7 +773,7 @@ try {
       const menuEditor=page.getByRole('dialog',{name:copy.addItem,exact:true});
       await menuEditor.getByLabel(copy.itemName,{exact:false}).waitFor();
       await menuEditor.getByRole('button',{name:copy.close,exact:true}).click();
-      await button(locale.account).click();await page.locator('.v2-account-links').getByRole('button',{name:copy.services,exact:true}).click();
+      await button(locale.account).click();await openAccountOperation(copy.services);
       await page.getByRole('heading',{name:copy.booking,exact:true}).waitFor();
       await nav.getByRole('button',{name:copy.reservations,exact:true}).click();
       await page.getByText(copy.checkin,{exact:true}).waitFor();
@@ -875,10 +875,10 @@ try {
     );
     await page.getByText('Light mode', { exact: false }).click();
     await capture('light-' + width);
-    await click('Help & Support');
+    await click('Help and support');
     await wait('Frequently asked questions');
     await click('Back');
-    await button('Help & Support').waitFor();
+    await button('Help and support').waitFor();
     await page.reload();
     await waitHeaderStatus('Open For Business');
     assert.equal(
@@ -958,7 +958,7 @@ try {
   }
   await click('Manage branches');
   await page.locator('.branch-list article').first().waitFor();
-  await page.getByText('+ Add branch',{exact:true}).click();
+  await page.getByText('+ Add a location',{exact:true}).click();
   for (const [label,value] of Object.entries({
     'Branch name':'Lekki','Contact email':'test@example.test'
   })) await page.getByLabel(label,{exact:true}).fill(value);

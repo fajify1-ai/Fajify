@@ -1211,3 +1211,81 @@ html[data-merchant=light] .business-v2-auth-shell .v2-recovery-fields button.v2-
  .business-v2 .v2-booking-summary-status{padding-inline:7px}
  .business-v2 .v2-booking-summary-metrics{gap:6px}
 }
+
+/* Account: reference scale, with independent workspace and settings columns. */
+.business-v2 .v2-account-grid>.v2-account-column{gap:8px}
+.business-v2 .v2-account-label{font-weight:400;margin:12px 4px 0;line-height:1.2}
+.business-v2 .v2-account-portfolio{display:grid;gap:10px;min-width:0}
+.business-v2 .v2-account-month{display:grid;gap:4px;padding:12px 14px;background:var(--v2-card);border-radius:18px;border:1px solid var(--v2-edge);min-height:90px}
+.business-v2 .v2-account-month>span,.business-v2 .v2-account-month>small{font-size:12px;color:var(--v2-muted);line-height:1.4}
+.business-v2 .v2-account-month>strong{font-size:20px;line-height:1.3;font-weight:700}
+.business-v2 .v2-account-business{background:var(--v2-field);border:1px solid var(--v2-edge);border-radius:16px;overflow:hidden}
+.business-v2 .v2-account-business-row{width:100%;display:flex;align-items:center;gap:12px;text-align:start;padding:12px 14px;min-height:74px;background:transparent;border:0;color:var(--v2-ink)}
+.business-v2 .v2-account-business-avatar{flex:0 0 48px;height:48px;display:grid;place-items:center;border-radius:14px;background:#f59e0b;color:#171717;font-weight:600;font-size:18px}
+.business-v2 .v2-account-business-avatar[data-capability=tickets]{background:#fa3f38;color:white}
+.business-v2 .v2-account-business-text{min-width:0;flex:1;display:grid;gap:4px}
+.business-v2 .v2-account-business-text strong{font-size:14px;line-height:1.3;font-weight:600;overflow-wrap:anywhere}
+.business-v2 .v2-account-business-text small{font-size:12px;color:var(--v2-muted);line-height:1.4;overflow-wrap:anywhere}
+.business-v2 .v2-account-switch{color:#fa3f38;font-size:12px;white-space:nowrap}
+.business-v2 .v2-account-active{font-size:11px;color:var(--v2-muted);padding:5px 8px;border-radius:20px;background:var(--v2-card);white-space:nowrap}
+.business-v2 .v2-account-locations{background:var(--v2-bg);border-top:1px solid var(--v2-edge);padding:4px 6px;display:grid}
+.business-v2 .v2-account-locations>button{display:flex;align-items:center;gap:12px;padding:10px 10px;min-height:45px;text-align:start;font-size:14px;color:var(--v2-ink)}
+.business-v2 .v2-account-locations .v2-account-chevron{margin-inline-start:auto;color:var(--v2-muted)}
+.business-v2 .v2-account-add-location>span:first-child{font-size:24px;color:#fa3f38;line-height:1}
+.business-v2 .v2-account-add-location>span:last-child{display:grid;gap:3px;min-width:0}
+.business-v2 .v2-account-add-location strong{font-weight:500;font-size:13px;color:#fa3f38}
+.business-v2 .v2-account-add-location small{font-size:12px;color:var(--v2-muted)}
+.business-v2 .v2-account-start{min-height:48px;border:1px solid var(--v2-edge);border-radius:14px;color:#fa3f38;font-weight:500;padding:10px 14px}
+.business-v2 .v2-account-icon{display:grid;place-items:center;flex:0 0 20px;width:20px;height:20px}
+.business-v2 .v2-account-icon svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6}
+.business-v2 .v2-account-links button .v2-account-row-label{flex:1;min-width:0}
+.business-v2 .v2-account-links button small{font-size:12px;color:var(--v2-muted);text-align:end;max-width:42%;overflow-wrap:anywhere}
+.business-v2 .v2-account-links .v2-account-chevron{margin-inline-start:0;font-size:20px;line-height:1}
+.business-v2 .v2-account-grid .account-settings .account-exit{border-radius:14px;margin-top:3px}
+.business-v2 .v2-account-grid .account-exit button{min-height:48px;color:#fa3f38}
+.business-v2 .v2-account-grid .account-exit button::before{content:"";display:inline-block;vertical-align:middle;margin-inline-end:8px;width:18px;height:18px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 4H4v16h6M9 12h12m-5-5 5 5-5 5'/%3E%3C/svg%3E") center/contain no-repeat}
+.business-v2 .v2-account-grid .v2-setting-row select{width:min(42%,148px);min-height:34px;height:34px;border-radius:10px;padding:6px 8px}
+.business-v2[data-theme=dark] .v2-account-month{background:#191919}
+.business-v2[data-theme=dark] .v2-account-business{background:#141414}
+.business-v2[data-theme=dark] .v2-account-locations{background:#101010}
+.business-v2 .v2-store-preview{display:grid;gap:12px;max-width:720px;margin:0 auto}
+.business-v2 .v2-store-banner{font-size:12px;color:var(--v2-muted);text-align:center}
+.business-v2 .v2-store-card{background:var(--v2-card);border:1px solid var(--v2-edge);border-radius:18px;overflow:hidden}
+.business-v2 .v2-store-card>img{width:100%;aspect-ratio:2/1;object-fit:cover}
+.business-v2 .v2-store-card>div{padding:16px;display:grid;gap:8px}
+.business-v2 .v2-store-card h2{font-size:20px;margin:0}
+.business-v2 .v2-store-card p,.business-v2 .v2-store-card small{font-size:13px;color:var(--v2-muted)}
+.business-v2 .v2-store-filters{display:flex;gap:8px;overflow-x:auto}
+.business-v2 .v2-store-filters button{border:1px solid var(--v2-edge);border-radius:99px;padding:9px 14px;white-space:nowrap}
+.business-v2 .v2-store-filters button[aria-pressed=true]{background:#fa3f38;color:white}
+.business-v2 .v2-store-items{display:grid;gap:8px}
+.business-v2 .v2-store-items article{display:flex;justify-content:space-between;gap:12px;padding:14px;background:var(--v2-card);border-radius:14px;border:1px solid var(--v2-edge);font-size:14px}
+@media(max-width:399px){.business-v2 .v2-account-business-row{gap:9px;padding:12px 10px}.business-v2 .v2-account-links button{gap:8px!important;padding-inline:12px!important}.business-v2 .v2-account-links button small{max-width:35%}}
+.business-v2 .v2-account-active[data-open=true]{color:#4fcf81;background:rgba(63,196,115,.12)}
+.business-v2 .v2-account-locations>button+button{border-top:1px solid var(--v2-edge)}
+.business-v2 .v2-account-add-location small{color:#fa3f38;opacity:.78}
+.business-v2 .v2-account-grid .account-settings .account-exit{background:transparent}
+.business-v2 .v2-team-person-head{display:flex;gap:12px;align-items:center;min-width:0}
+.business-v2 .v2-team-person-head>div{min-width:0;overflow-wrap:anywhere}
+.business-v2 .v2-team-avatar{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:var(--v2-field);color:var(--v2-ink);flex:none;font-size:14px;font-weight:600}
+.business-v2 .staff-list .v2-team-person,.business-v2 .branch-list .v2-location-card{padding:14px 16px;gap:8px}
+.business-v2 .v2-team-person strong,.business-v2 .v2-location-card h2{font-size:14px;font-weight:600}
+.business-v2 .v2-team-person p,.business-v2 .v2-location-card p{font-size:12px;color:var(--v2-muted)}
+.business-v2 .v2-team-person details summary,.business-v2 .v2-location-card details summary{font-size:13px;color:var(--v2-muted)}
+.business-v2 .v2-account-activity{display:grid;gap:12px;max-width:720px;margin:0 auto}
+.business-v2 .v2-account-activity>p{font-size:12px;color:var(--v2-muted)}
+.business-v2 .v2-activity-filters{display:flex;gap:8px;overflow-x:auto}
+.business-v2 .v2-activity-filters button{border:1px solid var(--v2-edge);border-radius:99px;padding:10px 12px;white-space:nowrap;font-size:12px}
+.business-v2 .v2-activity-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.business-v2 .v2-activity-stats article{padding:14px;background:var(--v2-card);border:1px solid var(--v2-edge);border-radius:16px;display:grid;gap:6px}
+.business-v2 .v2-activity-stats article span{font-size:12px;color:var(--v2-muted)}
+.business-v2 .v2-activity-stats article strong{font-size:20px;font-weight:600}
+.business-v2 .v2-activity-row{min-height:56px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;color:var(--v2-muted);font-size:14px}
+/* Keep labels and menu row geometry at the reference scale, overriding shared workspace defaults. */
+.business-v2.merchant-shell[data-business-tab="My account"] .content h2.v2-account-label{font-size:11px;font-weight:400;letter-spacing:.06em;line-height:1.2}
+.business-v2.merchant-shell[data-business-tab="My account"] .content .v2-reference-settings>button{min-height:56px!important;padding:14px 16px!important}
+.business-v2.merchant-shell[data-business-tab="My account"] .content .v2-reference-settings>label.v2-setting-row{min-height:61px!important;padding:10px 16px!important}
+.business-v2.merchant-shell[data-business-tab="My account"] .content .v2-reference-settings>div.v2-setting-row{min-height:65px!important;padding:10px 16px!important}
+.business-v2.merchant-shell[data-business-tab="My account"] .content .v2-account-month{gap:3px}
+.business-v2.merchant-shell[data-business-tab="My account"] .content .v2-account-month>span,.business-v2.merchant-shell[data-business-tab="My account"] .content .v2-account-month>small{line-height:1.35}
+.business-v2.merchant-shell[data-business-tab="My account"] .content .v2-account-month>strong{line-height:1.2}

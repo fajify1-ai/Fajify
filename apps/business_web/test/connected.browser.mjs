@@ -35,8 +35,8 @@ try{
   assert.equal(identity.memberships.length,0);
  }else{
   await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();
-  await page.getByRole('button',{name:'Business Management',exact:true}).click();await page.getByRole('button',{name:/^Options for /}).first().click();await page.getByRole('button',{name:'Manage branches',exact:true}).click();
-  await page.getByText('+ Add branch',{exact:true}).click();
+  await page.locator('.merchant-nav button').last().click();await page.locator('.v2-account-locations button').first().click();await page.getByRole('button',{name:'Business Management',exact:true}).click();await page.getByRole('button',{name:/^Options for /}).first().click();await page.getByRole('button',{name:'Manage branches',exact:true}).click();
+  await page.getByText('+ Add a location',{exact:true}).click();
   for (const [label,value] of Object.entries({
     'Branch name':'Lekki','Contact email':email
   })) await page.getByLabel(label,{exact:true}).fill(value);
@@ -102,14 +102,14 @@ try{
   await page.locator('.table-calendar[open]').waitFor();
   await page.getByRole('button',{name:'Back',exact:true}).click();
   await page.locator('.merchant-nav').getByRole('button',{name:'Account',exact:true}).click();
-  await page.locator('.v2-account-links').getByRole('button',{name:'Services',exact:true}).click();
+  await page.locator('.v2-account-locations button').first().click();await page.getByRole('button',{name:'Business settings',exact:true}).click();await page.getByRole('button',{name:'Services',exact:true}).click();
   await page.locator('.additional-availability > summary').click();
   await page.getByLabel('Published service or package',{exact:true}).selectOption(created.id);await page.locator('input[name=start]').fill(new Date(Date.now()+86400000).toISOString().slice(0,16));await page.locator('input[name=end]').fill(new Date(Date.now()+90000000).toISOString().slice(0,16));await page.locator('input[name=capacity]').fill('20');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByText('Saved by the server.',{exact:true}).waitFor();
   if(process.env.BUSINESS_TEST_OFFERING_FILE)await writeFile(process.env.BUSINESS_TEST_OFFERING_FILE,JSON.stringify({id:created.id}));
   await page.getByRole('button',{name:'Home',exact:true}).click();
   for(const width of [390,768,1440]){await page.setViewportSize({width,height:1000});await page.screenshot({path:`${output}/business-dashboard-${width}.png`,fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
-  for(const tab of ['Reservations','Orders','Menu','Services']){if(['Orders','Services'].includes(tab)){await page.locator('.merchant-nav').getByRole('button',{name:'Account',exact:true}).click();await page.locator('.v2-account-links').getByRole('button',{name:tab,exact:true}).click();}else await page.getByRole('button',{name:tab,exact:true}).first().click();await page.getByRole('heading',{name:tab,exact:true}).waitFor();}
-  await page.getByRole('button',{name:'Business Management',exact:true}).click();await page.getByRole('button',{name:/^Options for /}).first().click();await page.getByRole('button',{name:'Manage branches',exact:true}).click();await page.getByRole('heading',{name:'Branches',exact:true}).waitFor();
+  for(const tab of ['Reservations','Orders','Menu','Services']){if(['Orders','Services'].includes(tab)){await page.locator('.merchant-nav').getByRole('button',{name:'Account',exact:true}).click();await page.locator('.v2-account-locations button').first().click();await page.getByRole('button',{name:'Business settings',exact:true}).click();await page.getByRole('button',{name:tab,exact:true}).click();}else await page.getByRole('button',{name:tab,exact:true}).first().click();await page.getByRole('heading',{name:tab,exact:true}).waitFor();}
+  await page.locator('.merchant-nav button').last().click();await page.locator('.v2-account-locations button').first().click();await page.getByRole('button',{name:'Business Management',exact:true}).click();await page.getByRole('button',{name:/^Options for /}).first().click();await page.getByRole('button',{name:'Manage branches',exact:true}).click();await page.getByRole('heading',{name:'Locations',exact:true}).waitFor();
   await page.screenshot({path:`${output}/business-branches.png`,fullPage:true});
  }
  assert.equal((await page.request.get(base+'/api/platform/customer/profile')).status(),404);assert.equal((await page.request.post(base+'/api/platform/business/onboarding/foreign/review')).status(),404);await page.locator('.merchant-nav').getByRole('button',{name:'Account',exact:true}).click();await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.waitForURL('**/login');await page.goto(base+'/dashboard');await page.waitForURL('**/login');assert.equal((await page.request.get(base+'/design-preview')).status(),404);assert.deepEqual(errors,[]);console.log('PASS Business: '+(process.env.BUSINESS_TEST_EMAIL?'approved membership, dashboard/operational/settings navigation, responsive screenshots':'registration, eight onboarding steps, real pending application, no approval escalation')+', API isolation and no page errors.');

@@ -35,6 +35,11 @@ const options = [
     'M3 20v-2a6 5 0 0 1 12 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4q6 3 0 6m0 4q5 0 5 6',
   ],
   ['Gallery', 'Photos & Gallery', 'M3 3h18v18H3zM3 17l6-6 5 5 3-3 4 4M16 7v2'],
+  ['Orders','Orders','M5 3h14v18l-3-2-4 2-4-2-3 2zM8 8h8M8 12h8'],
+  ['Events','Events','M3 6h18v12H3zM12 6v12'],
+  ['Services','Services','M5 4h14v16H5zM8 8h8M8 12h8'],
+  ['Reports','Reports','M4 20h16M7 17v-6M12 17V4M17 17v-9'],
+  ['Packages','Packages','M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10'],
   ['Finance', 'Bank and payout', 'M3 6v13h18V7H3q0-3 3-3h12M21 11h-6v4h6'],
 
 ] as const;

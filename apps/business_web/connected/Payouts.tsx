@@ -103,8 +103,8 @@ function History({finance,eventFocused}: {finance:ReturnType<typeof useScoped<Fi
   </section>;
 }
 
-export function Payouts({ root, owner, finance, eventFocused=false }: {
-  root: string; owner: boolean; finance: ReturnType<typeof useScoped<Finance>>; eventFocused?:boolean;
+export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=false }: {
+  root: string; owner: boolean; finance: ReturnType<typeof useScoped<Finance>>; eventFocused?:boolean; bankOnly?:boolean;
 }) {
   const { tr, locale } = useBusinessLanguage();
   const summary = useScoped<Summary>(root + '/settlement-summary');
@@ -194,7 +194,7 @@ export function Payouts({ root, owner, finance, eventFocused=false }: {
     <span className="payout-owner-lock"><PayoutIcon name="lock"/>{tr('Owner only')}</span>
   </>;
   const bank=<section className="payout-bank" aria-label={tr('Bank details')}>
-    {owner?<details className="payout-card payout-bank-card">
+    {owner?<details className="payout-card payout-bank-card" open={bankOnly||undefined}>
       <summary className="payout-bank-row">{bankRow}</summary>
       <div className="payout-bank-content">
         <BusinessState loading={summary.loading} error={summary.error} retry={summary.reload}>
@@ -225,6 +225,7 @@ export function Payouts({ root, owner, finance, eventFocused=false }: {
   </details>;
   // The dedicated design renders independently of the legacy general balance.
   // Preserve the existing settlement operations where the event report is not yet served.
+  if(bankOnly)return <div className="payout-page payout-reference">{bank}</div>;
   if(eventFocused&&eventReport)return <EventEarnings report={eventReport} bank={<section className="payout-bank" aria-label={tr('Bank details')}><div className="payout-card payout-bank-card"><div className="payout-bank-row">{bankRow}</div></div></section>}/>;
   const balance=<div className="payout-page payout-reference" data-event-earnings={eventFocused||undefined}>
     <div className="payout-summary">

@@ -68,7 +68,7 @@ export function MyAccount({
         <div className="v2-setting-row"><Icon path="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>{tr('Appearance')}
           <div className="v2-appearance-toggle" role="group" aria-label={tr('App appearance')}><button aria-label={tr('Dark mode')} aria-pressed={!light} onClick={()=>theme(false)}>{tr('Dark')}</button><button aria-label={tr('Light mode')} aria-pressed={light} onClick={()=>theme(true)}>{tr('Light')}</button></div>
         </div>
-        <button aria-label={tr('Help & Support')} onClick={support}><Icon path="M3 13v-2a9 9 0 0 1 18 0v5a5 5 0 0 1-5 5h-4M3 11h4v7H5a2 2 0 0 1-2-2zm18 0h-4v7h2a2 2 0 0 0 2-2z"/>{tr('Help & Support')}<span className="v2-setting-tail">›</span></button>
+        <button aria-label={tr('Help and support')} onClick={support}><Icon path="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 5 2.3c-1.5 1-2 1.8-2 3M12 17h.01"/>{tr('Help and support')}<span className="v2-setting-tail">›</span></button>
       </div>
       <div className="account-exit">
         <SignOut signInHref={unified ? '/business/login' : '/login'} translate={tr} />

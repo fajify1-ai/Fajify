@@ -53,7 +53,7 @@ export function BranchEditor({ root, refresh }: Props) {
   }
   return (
     <form className="branch-form" onSubmit={submit}>
-      <h2>{tr("New branch")}</h2>
+      <h2>{tr("Add a location")}</h2>
       <p>
         {tr("Confirm the location of this branch. It will become active after location review.")}
       </p>
@@ -159,7 +159,7 @@ export function Branches({
     <section className="branch-list">
       {manage && (
         <button className="branch-primary" onClick={add}>
-          {tr("+ Add branch")}
+          {tr("+ Add a location")}
         </button>
       )}
       <div className="business-options">
@@ -182,7 +182,7 @@ export function Branches({
       {rows
         .filter((b) => manage || b.active)
         .map((b) => (
-          <article key={b.id}>
+          <article key={b.id} className="v2-location-card">
             <h2>{b.name}</h2>
             <p>
               {b.is_default ? tr("Default branch") + " · " : ""}
@@ -196,7 +196,7 @@ export function Branches({
             {manage && (
               <>
                 <details>
-                  <summary>{tr("Edit branch")}</summary>
+                  <summary>{tr("Edit location")}</summary>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();

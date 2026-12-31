@@ -33,12 +33,12 @@ export function Staff({root,owner,approved,branches}:{root:string;owner:boolean;
   {role==='staff'?<label>{tr("Branch")}<select required name="branchId" defaultValue=""><option value="" disabled>{tr("Select a branch")}</option>{branches.filter(b=>b.active).map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>:<p>{tr("Managers can manage operations and settings across all branches. Only owners can change staff access.")}</p>}
   <button className="branch-primary" disabled={busy}>{tr("Grant access")}</button></form></article>:<p>{owner?tr("Complete business verification to add staff."):tr("Only the owner can change access.")}</p>}
   {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
-  <h2>{tr("Team access")}</h2>
+  <h2>{tr("People")}</h2>
   <BusinessState loading={roster.loading} error={roster.error} retry={roster.reload}>
   {roster.data?.filter(m=>m.role!=='staff'||m.resource_type==='branch').map(m=>{
    const label=m.email||m.identity_subject,scope=m.role==='staff'?branches.find(b=>b.id===m.resource_id)?.name||tr("Inactive branch"):tr("All branches");
-   return <article key={m.identity_subject+m.resource_id+m.role}><strong>{label}</strong><p>{roleLabel(m.role)} · {scope}</p>
-   {owner&&m.role!=='owner'&&<div className="branch-actions"><button disabled={busy} className="branch-delete" onClick={()=>void update({subject:m.identity_subject,role:m.role,...(m.role==='staff'?{branchId:m.resource_id}:{})},tr("Remove {role} access for {email} from {scope}?", { role: roleLabel(m.role), email: label, scope }),true)}>{tr("Remove access")}</button></div>}</article>
+   return <article key={m.identity_subject+m.resource_id+m.role} className="v2-team-person"><div className="v2-team-person-head"><span className="v2-team-avatar" aria-hidden="true">{label.slice(0,2).toUpperCase()}</span><div><strong>{label}</strong><p>{roleLabel(m.role)} · {scope}</p></div></div>
+   {owner&&m.role!=='owner'&&<details><summary>{tr("Manage access")}</summary><div className="branch-actions"><button disabled={busy} className="branch-delete" onClick={()=>void update({subject:m.identity_subject,role:m.role,...(m.role==='staff'?{branchId:m.resource_id}:{})},tr("Remove {role} access for {email} from {scope}?", { role: roleLabel(m.role), email: label, scope }),true)}>{tr("Remove access")}</button></div></details>}</article>
   })}</BusinessState>
  </section>;
 }
