@@ -16,9 +16,9 @@ import {SignOut} from '@faji/web-auth/form';
 import type {Identity} from '@faji/web-ui/types';
 import './registration-journey.css';
 
-type MerchantSession={id:string;name:string;email:string;emailVerified?:boolean;registrationPhone?:string|null;phoneNumber?:string|null;phoneNumberVerified?:boolean};
+export type MerchantSession={id:string;name:string;email:string;emailVerified?:boolean;registrationPhone?:string|null;phoneNumber?:string|null;phoneNumberVerified?:boolean};
 type Kyc={status:string;documents?:unknown[]};
-type Props={identity?:Identity;light?:boolean;loginHref?:'/login'|'/business/login';dashboardHref?:string;onExit:()=>void;legacy?:()=>ReactNode};
+type Props={identity?:Identity;verificationUser?:MerchantSession;light?:boolean;loginHref?:'/login'|'/business/login';dashboardHref?:string;onExit:()=>void;legacy?:()=>ReactNode};
 const empty:SavedDraft={revision:0,data:{step:1,businessName:'',fields:'{}'}};
 const defaultSetup:Setup={stage:'goals',kind:'restaurant',fixed:true,categoryLabel:'',hours:initialHours,menu:[]};
 const draftPath='business/onboarding/draft/current';
@@ -36,7 +36,7 @@ export default function ConnectedRegistration(props:Props){
   if(!fields.v2&&(draft.data.step>1||Object.keys(fields).length>0)&&props.legacy)return props.legacy();
   return <Journey key={props.identity.subject} {...props} initial={draft} user={session.data.user as MerchantSession} kycStatus={kyc.data.data.status}/>;
  }
- return <Journey {...props} initial={empty}/>;
+ return <Journey key={props.verificationUser?.id??'new'} {...props} initial={empty} user={props.verificationUser}/>;
 }
 
 function Journey({identity,light,loginHref='/business/login',dashboardHref='/business/dashboard',onExit,initial,user,kycStatus='unverified'}:Props&{initial:SavedDraft;user?:MerchantSession;kycStatus?:string}){
@@ -79,7 +79,12 @@ function Journey({identity,light,loginHref='/business/login',dashboardHref='/bus
  function back(){
   if(busy)return;
   if(application.current){setScreen('verify');return;}
-  if(screen==='signup'||screen==='code'||screen==='goals'||screen==='in-review'){onExit();return;}
+  if(screen==='code'){
+   // Account already exists. Cancel the authenticated registration session, not the
+   // account; login will resume verification. A failed sign-out must stay here.
+   void run(async()=>{const result=await authClient.signOut();if(result.error)throw Error('Sign out failed. Please retry.');setPassword('');setFactor('');setDigits(Array(6).fill(''));location.replace(loginHref);});return;
+  }
+  if(screen==='signup'||screen==='goals'||screen==='in-review'){onExit();return;}
   const fallback:Partial<Record<V2Stage,V2Stage>>={fees:'goals','r-place':'fees','r-hours':'r-place','r-tables':'r-hours','r-rules':'r-tables','r-food':'r-rules','t-place':'fees','t-venue':'t-place',payout:setup.kind==='restaurant'?'r-food':setup.fixed?'t-venue':'t-place',verify:'payout','owner-id':'verify',cac:'verify',location:'verify'};
   const next=stack.at(-1)??fallback[screen];if(next)void run(async()=>{await persist(next);setStack(s=>s.slice(0,-1));setScreen(next);});else onExit();
  }
