@@ -9,26 +9,12 @@ import type {VerifiedIdentity} from '../auth/identity.types';
 import {FinanceLedger,minor,type FinanceIntent} from './finance-ledger.service';
 import {requireSimulatedPayments,SIMULATED_PAYMENT_ENVIRONMENT} from './payment-mode';
 import {parseTicketToken,ticketKey,ticketNonce,ticketToken} from './ticket-token';
+import {purchaseFeeKind,simulatedIntentFeeKind,simulatedPurchasePolicy} from './fee-defaults';
 
 export type HoldInput={kind:'reservation'|'ticket';sourceId:string;quantity:number;guestName:string;requestKey:string;expectedAmountMinor?:string;planId?:string;planRevision?:number};
 @Injectable()
 export class CommerceLifecycle {
  constructor(@Inject(FinanceLedger)readonly ledger:FinanceLedger,@Inject(CustomerService)readonly customers:CustomerService){}
- // Called under the business finance lock. Never seed terms in a live ledger.
- private async simulationPolicy(c:PoolClient,business:string){
-  const existing=(await c.query('SELECT * FROM finance_policies WHERE business_id=$1 ORDER BY version DESC LIMIT 1',[business])).rows[0];
-  if(existing&&existing.approved_by!=='system:simulated-checkout')return existing;
-  requireSimulatedPayments();
-  await this.ledger.environment(c,SIMULATED_PAYMENT_ENVIRONMENT);
-  if(existing)return existing;
-  const actor='system:simulated-checkout';
-  const policy=(await c.query(`INSERT INTO finance_policies
-   (business_id,version,commission_bps,gateway_fee_bearer,payout_fee_bearer,settlement_delay_hours,
-    refund_window_hours,cancellation_cutoff_minutes,hold_minutes,approved_by)
-   VALUES($1,1,1000,'platform','platform',0,0,0,10,$2) RETURNING *`,[business,actor])).rows[0];
-  await this.ledger.event(c,'policy',policy.id,'simulation_defaults',actor);
-  return policy;
- }
  async hold(who:VerifiedIdentity,input:HoldInput){
   if(!input.guestName.trim())throw new BadRequestException('Guest name is required');
   const environment=SIMULATED_PAYMENT_ENVIRONMENT;const key=input.kind==='ticket'?ticketKey().keyId:null;
@@ -88,7 +74,7 @@ export class CommerceLifecycle {
     if(!slot)throw new ConflictException('Seating unavailable');
     unit=slot.price;
    }
-   const amount=minor((BigInt(unit)*multiplier).toString()),policy=await this.simulationPolicy(c,source.business_id);
+   const amount=minor((BigInt(unit)*multiplier).toString()),policy=await simulatedPurchasePolicy(c,this.ledger,source.business_id,purchaseFeeKind(input.kind,item.kind));
    if(input.expectedAmountMinor!==undefined&&amount.toString()!==input.expectedAmountMinor)
     throw new ConflictException('Price changed. Refresh availability before booking.');
    const componentSlots:{id:string;quantity:number}[]=[];
@@ -222,8 +208,10 @@ export class CommerceLifecycle {
    await this.ledger.environment(c,p.environment);
    if(p.status==='succeeded')return {paid:true,p};
    await this.validatePurchase(c,p);
-   const policy=await this.simulationPolicy(c,p.business_id);
-   await this.ledger.terms(c,p,policy.id);
+   if(!(await c.query('SELECT 1 FROM payment_terms WHERE intent_id=$1',[p.id])).rowCount){
+    const policy=await simulatedPurchasePolicy(c,this.ledger,p.business_id,await simulatedIntentFeeKind(c,p.id));
+    await this.ledger.terms(c,p,policy.id);
+   }
    const previous=await c.query('SELECT state FROM checkout_sessions WHERE intent_id=$1',[id]);
    // Only verified account contacts may receive a receipt. Rebind old pending
    // sessions too, since their email may have been entered in a legacy client.
@@ -301,7 +289,9 @@ export class CommerceLifecycle {
    await c.query("INSERT INTO payment_intents(id,customer_subject,business_id,request_key,provider,provider_reference,environment,amount_minor,currency,execution_mode) VALUES($1,$2,$3,$4,'simulation',$5,$6,$7,$8,'simulated')",[id,who.subject,old.business_id,key,'faji-'+randomUUID(),SIMULATED_PAYMENT_ENVIRONMENT,old.amount_minor,old.currency]);
    await c.query('INSERT INTO payment_order_attempts(intent_id,order_id,previous_intent_id) VALUES($1,$2,$3)',[id,orderId,previousId]);
    await c.query('INSERT INTO payment_order_current(order_id,intent_id) VALUES($1,$2) ON CONFLICT(order_id) DO UPDATE SET intent_id=EXCLUDED.intent_id',[orderId,id]);
-   await this.ledger.terms(c,{...locked,id});await this.ledger.event(c,'payment',id,'explicit_failed_attempt_retry',who.subject);
+   const previousTerms=(await c.query('SELECT policy_id FROM payment_terms WHERE intent_id=$1',[previousId])).rows[0];
+   const retryPolicy=previousTerms?.policy_id??(await simulatedPurchasePolicy(c,this.ledger,old.business_id,'order')).id;
+   await this.ledger.terms(c,{...locked,id},retryPolicy);await this.ledger.event(c,'payment',id,'explicit_failed_attempt_retry',who.subject);
    return {paymentIntentId:id,orderId:orderId.toLowerCase(),amountMinor:old.amount_minor,currency:old.currency,status:'pending',checkoutEnabled:false};
   });
  }

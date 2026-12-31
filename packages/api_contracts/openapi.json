@@ -4766,6 +4766,21 @@
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
+                        },
+                        "platformDefaultKind": {
+                          "type": "string",
+                          "enum": [
+                            "ticket",
+                            "reservation",
+                            "order",
+                            "package",
+                            "other"
+                          ],
+                          "nullable": true
+                        },
+                        "platformDefaultVersion": {
+                          "type": "integer",
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -5167,6 +5182,21 @@
                       "createdAt": {
                         "type": "string",
                         "format": "date-time"
+                      },
+                      "platformDefaultKind": {
+                        "type": "string",
+                        "enum": [
+                          "ticket",
+                          "reservation",
+                          "order",
+                          "package",
+                          "other"
+                        ],
+                        "nullable": true
+                      },
+                      "platformDefaultVersion": {
+                        "type": "integer",
+                        "nullable": true
                       }
                     },
                     "required": [
@@ -5289,6 +5319,21 @@
                     "createdAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "platformDefaultKind": {
+                      "type": "string",
+                      "enum": [
+                        "ticket",
+                        "reservation",
+                        "order",
+                        "package",
+                        "other"
+                      ],
+                      "nullable": true
+                    },
+                    "platformDefaultVersion": {
+                      "type": "integer",
+                      "nullable": true
                     }
                   },
                   "required": [
@@ -12351,6 +12396,21 @@
                               "createdAt": {
                                 "type": "string",
                                 "format": "date-time"
+                              },
+                              "platformDefaultKind": {
+                                "type": "string",
+                                "enum": [
+                                  "ticket",
+                                  "reservation",
+                                  "order",
+                                  "package",
+                                  "other"
+                                ],
+                                "nullable": true
+                              },
+                              "platformDefaultVersion": {
+                                "type": "integer",
+                                "nullable": true
                               }
                             },
                             "required": [
@@ -13670,6 +13730,702 @@
         ],
         "tags": [
           "platform-provider-settings"
+        ]
+      }
+    },
+    "/api/v1/admin/finance/default-fees": {
+      "get": {
+        "operationId": "AdminFeeDefaultsController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "ticket",
+                        "reservation",
+                        "order",
+                        "package",
+                        "other"
+                      ],
+                      "properties": {
+                        "ticket": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "reservation": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "order": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "package": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "other": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "platform-fee-defaults"
+        ]
+      }
+    },
+    "/api/v1/admin/finance/default-fees/{kind}": {
+      "post": {
+        "operationId": "AdminFeeDefaultsController_update_v1",
+        "parameters": [
+          {
+            "name": "kind",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "ticket",
+                "reservation",
+                "order",
+                "package",
+                "other"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "commissionBps",
+                        "version"
+                      ],
+                      "properties": {
+                        "commissionBps": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10000
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "ticket",
+                            "reservation",
+                            "order",
+                            "package",
+                            "other"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "platform-fee-defaults"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/fees": {
+      "get": {
+        "operationId": "OnboardingFeeDefaultsController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "ticket",
+                        "reservation",
+                        "order",
+                        "package",
+                        "other"
+                      ],
+                      "properties": {
+                        "ticket": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "reservation": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "order": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "package": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "other": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "business-onboarding"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/draft/current/payout-account": {
+      "get": {
+        "operationId": "WebOnboardingController_payoutAccount_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "additionalProperties": false,
+                      "required": [
+                        "bankName",
+                        "accountName",
+                        "accountNumber",
+                        "draftRevision",
+                        "verification",
+                        "locked"
+                      ],
+                      "properties": {
+                        "bankName": {
+                          "type": "string",
+                          "maxLength": 160
+                        },
+                        "accountName": {
+                          "type": "string",
+                          "maxLength": 160
+                        },
+                        "accountNumber": {
+                          "type": "string",
+                          "pattern": "^[0-9]{10}$"
+                        },
+                        "bankCode": {
+                          "type": "string",
+                          "pattern": "^[0-9]{3,6}$"
+                        },
+                        "draftRevision": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "verification": {
+                          "type": "string",
+                          "enum": [
+                            "manual"
+                          ]
+                        },
+                        "locked": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      },
+      "put": {
+        "operationId": "WebOnboardingController_savePayoutAccount_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "draftRevision",
+                      "bankName",
+                      "accountName",
+                      "accountNumber"
+                    ],
+                    "properties": {
+                      "draftRevision": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "bankName": {
+                        "type": "string",
+                        "maxLength": 160
+                      },
+                      "accountName": {
+                        "type": "string",
+                        "maxLength": 160
+                      },
+                      "accountNumber": {
+                        "type": "string",
+                        "pattern": "^[0-9]{10}$"
+                      },
+                      "bankCode": {
+                        "type": "string",
+                        "pattern": "^[0-9]{3,6}$"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "draftRevision",
+                      "clear"
+                    ],
+                    "properties": {
+                      "draftRevision": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "clear": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "draftRevision",
+                        "verification"
+                      ],
+                      "properties": {
+                        "draftRevision": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "verification": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            "manual"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/draft/current/payout-account/banks": {
+      "get": {
+        "operationId": "WebOnboardingController_payoutBanks_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "code"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 160
+                          },
+                          "code": {
+                            "type": "string",
+                            "pattern": "^[0-9]{3,6}$"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/draft/current/payout-account/resolve": {
+      "post": {
+        "operationId": "WebOnboardingController_resolvePayoutAccount_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "draftRevision",
+                  "bankCode",
+                  "accountNumber"
+                ],
+                "properties": {
+                  "draftRevision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "bankCode": {
+                    "type": "string",
+                    "pattern": "^[0-9]{3,6}$"
+                  },
+                  "accountNumber": {
+                    "type": "string",
+                    "pattern": "^[0-9]{10}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "bankCode",
+                        "accountNumber",
+                        "accountName"
+                      ],
+                      "properties": {
+                        "bankCode": {
+                          "type": "string",
+                          "pattern": "^[0-9]{3,6}$"
+                        },
+                        "accountNumber": {
+                          "type": "string",
+                          "pattern": "^[0-9]{10}$"
+                        },
+                        "accountName": {
+                          "type": "string",
+                          "maxLength": 160
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
         ]
       }
     }
@@ -21257,6 +22013,25 @@
           "categoryLabel",
           "hours",
           "menu"
+        ]
+      },
+      "FeeInput": {
+        "type": "object",
+        "properties": {
+          "commissionBps": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483646
+          }
+        },
+        "required": [
+          "commissionBps",
+          "expectedVersion"
         ]
       }
     }

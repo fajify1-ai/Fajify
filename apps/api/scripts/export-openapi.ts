@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import {WEB_COMPLETION_PATHS} from '../src/web-completion/contracts';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {isDeepStrictEqual} from 'node:util';
-import {M5_OPERATIONS} from '../src/payments/m5-contracts';
+import {M5_OPERATIONS,FEE_DEFAULT_OPERATIONS} from '../src/payments/m5-contracts';
 import {M4_OPERATIONS} from '../src/customer/customer-contracts';
 import {M6_OPERATIONS} from '../src/planning/planning-contracts';
 import {M8_OPERATIONS,M8_CUSTOMER_OPERATIONS} from '../src/admin/admin-contracts';
@@ -82,6 +82,14 @@ async function run(){
    if(method==='get'&&!op.parameters?.some(p=>'name' in p&&p.in==='query'&&p.name==='limit'))throw new Error('Missing M5 pagination: '+path);
    for(const name of [...path.matchAll(/\{([^}]+)\}/g)].map(m=>m[1]))
     if(!op.parameters?.some(p=>'name' in p&&p.name===name&&p.in==='path'&&p.required))throw new Error('Missing M5 lifecycle path parameter: '+path);
+  }
+  for(const [path,method,body] of FEE_DEFAULT_OPERATIONS){
+   const op=doc.paths[path]?.[method],response=op?.responses['200'];
+   if(!op?.security?.some(s=>Object.hasOwn(s,'session'))||body&&!op.requestBody||
+    !response||!('content' in response)||!response.content?.['application/json']?.schema)
+    throw new Error('Missing protected fee schedule contract: '+method+' '+path);
+   if(path.includes('{kind}')&&!op.parameters?.some(p=>'name' in p&&p.name==='kind'&&p.in==='path'&&p.required))
+    throw new Error('Missing fee kind parameter: '+path);
   }
   for(const contract of M6_OPERATIONS){
    const operation=doc.paths[contract.path]?.[contract.method];
@@ -179,7 +187,7 @@ async function run(){
   if(!isDeepStrictEqual(onboarding,oldOnboarding))throw new Error('Legacy onboarding operation changed');
   const retiredProviderRoutes=new Set(['/api/v1/payments/webhooks/paystack','/api/v1/admin/finance/payments/{id}/provider-recheck']);
   for(const [path,operation] of Object.entries(previous.paths))
-   if(path!=='/api/v1/business/onboarding'&&!retiredProviderRoutes.has(path)&&!path.startsWith('/api/auth/faji/')&&!path.startsWith('/api/v1/auth/')&&!M5_OPERATIONS.some(([owned])=>owned===path)&&!path.startsWith('/api/v1/customer/')&&!path.startsWith('/api/v1/discovery/')&&!WEB_COMPLETION_PATHS.includes(path)&&!isDeepStrictEqual(doc.paths[path],operation))
+   if(path!=='/api/v1/business/onboarding'&&!retiredProviderRoutes.has(path)&&!path.startsWith('/api/auth/faji/')&&!path.startsWith('/api/v1/auth/')&&!M5_OPERATIONS.some(([owned])=>owned===path)&&!FEE_DEFAULT_OPERATIONS.some(([owned])=>owned===path)&&!path.startsWith('/api/v1/customer/')&&!path.startsWith('/api/v1/discovery/')&&!WEB_COMPLETION_PATHS.includes(path)&&!isDeepStrictEqual(doc.paths[path],operation))
     throw new Error('Existing identity/merchant contract changed: '+path);
   for(const [name,schema] of Object.entries(previous.components?.schemas??{})){
    if(name==='CustomerOrderInput'||name==='ServiceSetting'){

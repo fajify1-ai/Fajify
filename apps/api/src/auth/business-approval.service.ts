@@ -5,6 +5,7 @@ import {Pool,type PoolClient} from 'pg';
 import {createHash} from 'node:crypto';
 import {registrationSlots} from '../web-completion/v2-registration';
 import {applicationSnapshot} from '../web-completion/onboarding';
+import {attachPayoutDraft,rejectUnattachedPayout} from '../web-completion/payout-account';
 import {DATABASE_POOL} from '../tokens';
 export type BusinessStatus='pending'|'approved'|'rejected';
 @Injectable()
@@ -59,7 +60,7 @@ export class BusinessApprovalService {
     }
     const hash=createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
     const previous=await client.query("SELECT b.id,b.status FROM web_business_submissions s JOIN active_businesses b ON b.id=s.application_id WHERE s.subject=$1 AND s.content_hash=$2 AND b.status IN ('pending','approved') ORDER BY b.created_at DESC LIMIT 1",[subject,hash]);
-    if(previous.rows[0]){await client.query('COMMIT');return previous.rows[0];}
+    if(previous.rows[0]){if(snapshot.v2)await rejectUnattachedPayout(client,subject);await client.query('COMMIT');return previous.rows[0];}
     submission={snapshot,hash};
    }
    const row=await client.query<{id:string,status:BusinessStatus}>(
@@ -78,6 +79,7 @@ export class BusinessApprovalService {
     }
    }
    if(submission)await client.query('INSERT INTO web_business_submissions(application_id,subject,draft_revision,content_hash,snapshot) VALUES($1,$2,$3,$4,$5)',[row.rows[0].id,subject,draftRevision,submission.hash,JSON.stringify(submission.snapshot)]);
+   if(submission?.snapshot.v2&&draftRevision!==undefined)await attachPayoutDraft(client,subject,row.rows[0].id,draftRevision);
    await client.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business_applied',$2)",[subject,row.rows[0].id]);
    await client.query('COMMIT');
    return row.rows[0];

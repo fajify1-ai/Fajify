@@ -13,5 +13,7 @@ import {CommerceLifecycle} from './commerce-lifecycle.service';
 import {FinancialOperations} from './financial-operations.service';
 import {M5CustomerController,M5MerchantController,M5AdminController} from './m5-lifecycle.controller';
 import {FinanceJobs} from './finance-jobs.service';
-@Module({imports:[IdentityModule,CustomerModule],controllers:[CustomerPaymentsController,FinancePaymentsController,OrderIntentsController,M5CustomerController,M5MerchantController,M5AdminController],providers:[{provide:CheckoutProvider,useClass:SimulatedCheckoutProvider},PaymentsService,PaystackGateway,PaymentReadsService,OrderIntentsService,FinanceLedger,CommerceLifecycle,FinancialOperations,FinanceJobs],exports:[CommerceLifecycle,PaystackGateway,FinanceLedger]})
+import {AdminFeeDefaultsController} from './fee-defaults.controller';
+import {AdminReadAuditGuard} from '../admin/admin-read-audit.guard';
+@Module({imports:[IdentityModule,CustomerModule],controllers:[CustomerPaymentsController,FinancePaymentsController,OrderIntentsController,M5CustomerController,M5MerchantController,M5AdminController,AdminFeeDefaultsController],providers:[{provide:CheckoutProvider,useClass:SimulatedCheckoutProvider},PaymentsService,PaystackGateway,PaymentReadsService,OrderIntentsService,FinanceLedger,CommerceLifecycle,FinancialOperations,FinanceJobs,AdminReadAuditGuard],exports:[CommerceLifecycle,PaystackGateway,FinanceLedger]})
 export class PaymentsModule {}
