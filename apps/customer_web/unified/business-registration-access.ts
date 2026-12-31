@@ -37,6 +37,9 @@ export async function businessRegistrationUser(subject:string):Promise<SessionUs
  if(!user||user.id!==subject||user.accountType!=='business')throw Error('Business session verification unavailable');
  return user;
 }
+export async function businessLandingPath(subject:string){
+ return registrationV2Enabled()&&!(await businessRegistrationUser(subject)).emailVerified?'/business/onboarding':'/business/dashboard';
+}
 export async function requireBusinessEmailVerified(subject:string){
  if(registrationV2Enabled()&&!(await businessRegistrationUser(subject)).emailVerified)redirect('/business/onboarding');
 }

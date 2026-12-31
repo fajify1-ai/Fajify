@@ -68,3 +68,13 @@ main[data-connected-auth] [role=alert]{padding:12px 16px;border-radius:12px;back
  main[data-connected-auth]>section:last-child>div:first-child>:is(button,label){background:var(--field);border-color:var(--edge);color:var(--sub)}
  main[data-connected-auth]>section:last-child>div:last-child{margin:auto;padding:32px 12px;max-width:444px;box-shadow:none;border:none}
 }
+
+/* Fast Business route transitions use the credential screen's photograph and
+   brand, not a Customer dashboard skeleton or fabricated form fields. */
+.business-auth-pending{box-sizing:border-box;min-height:100dvh;position:relative;isolation:isolate;display:grid;place-items:center;padding:18px 16px;color:#fff;background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,.25) 40%,rgba(0,0,0,.7)),#1b1814 url('/reference/v2/bottles.jpg') center/cover no-repeat}
+.business-auth-pending-brand{position:absolute;top:max(18px,env(safe-area-inset-top));left:max(16px,calc((100% - 620px)/2 + 52px));display:flex;gap:8px;align-items:center;font-size:15px;font-weight:700}
+.business-auth-pending-brand img{width:auto;height:30px;display:block}
+.business-auth-pending-brand span{border-left:1px solid #ffffff70;padding-left:8px}
+.business-auth-pending-retry{width:min(100%,360px);padding:20px;border:1px solid #ffffff32;border-radius:22px;background:#191919bd;text-align:center;backdrop-filter:blur(20px)}
+.business-auth-pending-retry p{margin:0 0 12px}
+.business-auth-pending-retry button{min-height:44px;padding:10px 24px;border-radius:999px;background:#fa3f38;color:white;font-weight:600}

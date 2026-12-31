@@ -16,7 +16,7 @@ function customerSignInError(error:unknown){
  }
  return error;
 }
-export default function Authentication({business=false,register=false,returnTo='/customer#home'}:{business?:boolean;register?:boolean;returnTo?:CustomerReturnTo}){
+export default function Authentication({business=false,register=false,registrationV2=false,returnTo='/customer#home'}:{business?:boolean;register?:boolean;registrationV2?:boolean;returnTo?:CustomerReturnTo}){
  const {tr}=useCustomerLanguage();
  const merchant=useBusinessLanguage();
  const [challenge,setChallenge]=useState(false);
@@ -28,7 +28,11 @@ export default function Authentication({business=false,register=false,returnTo='
   });
   if(result.twoFactorRedirect){setChallenge(true);return;}
   if(business&&mode==='signin'){try{sessionStorage.setItem('fajify:business:choose-on-login','1')}catch{/* Optional storage may be unavailable. */}}
-  window.location.assign(mode==='register'?(business?'/business/onboarding':'/customer#home'):destination);
+  // The response only chooses a destination; the server independently validates
+  // identity and email verification before rendering onboarding or workspace.
+  const user=result.user;
+  const unverifiedBusiness=business&&registrationV2&&mode==='signin'&&user!==null&&typeof user==='object'&&'emailVerified' in user&&user.emailVerified===false;
+  window.location.assign(mode==='register'?(business?'/business/onboarding':'/customer#home'):unverifiedBusiness?'/business/onboarding':destination);
  }
  if(challenge)return <div className={`auth-design${business?' auth-design-business':''}`}><section className="auth-body"><AuthForm mode="login" initialSecondFactor translate={business?merchant.tr:tr} returnTo={destination} audience={business?'business':'customer'}/></section></div>;
  const recover=()=>location.assign(business?'/business/recover':'/recover');
