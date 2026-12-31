@@ -4,5 +4,5 @@ import Client from '@faji/business-web/connected/client';
 import type {Identity} from '@faji/web-ui/types';
 import BusinessAuthPending from './BusinessAuthPending';
 export default function BusinessRegistration({verificationUser,identity,firstRegistration=false}:{verificationUser?:MerchantSession;identity?:Identity;firstRegistration?:boolean}={}){
- return <ConnectedRegistration identity={identity} verificationUser={verificationUser} firstRegistration={firstRegistration} pending={<BusinessAuthPending/>} legacy={identity?()=> <Client registrationV2 experienceHref="/" identity={identity} firstRegistration/>:undefined} onExit={()=>location.assign('/business')}/>;
+ return <ConnectedRegistration identity={identity} verificationUser={verificationUser} firstRegistration={firstRegistration} pending={<BusinessAuthPending onboarding={firstRegistration}/>} legacy={identity?()=> <Client registrationV2 experienceHref="/" identity={identity} firstRegistration/>:undefined} onExit={()=>location.assign('/business')}/>;
 }
