@@ -1516,3 +1516,63 @@ html[data-merchant=light] .business-v2-auth-shell .v2-recovery-fields button.v2-
  .business-v2.merchant-shell[data-theme] .content .health-horizontal-score{grid-template-columns:76px minmax(0,1fr);gap:12px}
  .business-v2.merchant-shell[data-theme] .content .health-horizontal-score>.v2-score-ring{width:76px;height:76px}
 }
+
+/* Booking and order detail surfaces, matching the measured reference cards. */
+.business-v2.merchant-shell[data-theme] .content:has(:is(.booking-reference-detail,.v2-order-detail)){
+ max-width:540px!important;padding:30px 16px calc(140px + env(safe-area-inset-bottom))!important;
+}
+.business-v2 .content:has(.v2-order-detail) > :is(.merchant-page-heading,.v2-branch-pills){display:none}
+.business-v2.merchant-shell[data-theme] .content .booking-reference-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;width:100%;max-width:508px;min-width:0;margin:0 auto}
+.business-v2.merchant-shell[data-theme] .content .reference-detail-heading{display:grid;gap:4px;margin:0 0 6px;padding:0;border:0;background:transparent}
+.business-v2.merchant-shell[data-theme] .content .reference-detail-heading>p{font-size:11px;font-weight:500;line-height:1.45;letter-spacing:.1em;text-transform:uppercase;color:#fa3f38;margin:0 0 0 50px!important}
+.business-v2.merchant-shell[data-theme] .content .reference-detail-heading>div{display:flex;align-items:center;gap:10px}
+.business-v2.merchant-shell[data-theme] .content .reference-detail-heading>div>button{display:grid;place-items:center;width:40px;height:40px;min-width:40px;min-height:40px;flex:none;background:var(--v2-card);color:#fa3f38;border:0;border-radius:50%;padding:0}
+.business-v2.merchant-shell[data-theme] .content .reference-detail-heading h1{font-size:21px;font-weight:700;line-height:1.4;letter-spacing:-.02em;margin:0!important;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .content .booking-reference-card{width:100%;min-width:0;padding:18px;background:var(--v2-card);border:1px solid var(--v2-edge);border-radius:var(--v2-radius);margin:0;box-shadow:none}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-profile{display:flex;align-items:center;gap:12px;min-width:0}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-avatar{width:48px;height:48px;flex:0 0 48px;border-radius:14px;background:#fa3f38;color:#fff;font-size:18px;font-weight:600;display:grid;place-items:center}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-avatar[data-status=checked_in],.business-v2.merchant-shell[data-theme] .content .booking-ref-avatar[data-status=completed]{background:#23c55e}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-avatar[data-status=cancelled]{background:#6b7280}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-profile>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-profile h2,.business-v2.merchant-shell[data-theme] .content .booking-ref-food h2{font-size:16px;font-weight:700;line-height:1.45;letter-spacing:normal;color:var(--v2-ink);margin:0!important}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-profile p{font-size:12px;line-height:1.45;margin:3px 0 0!important;color:var(--v2-muted)}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-pill{font-size:11px;line-height:1.45;padding:5px 10px;border-radius:999px;max-width:43%;min-width:0;white-space:normal;text-align:center;background:var(--v2-field);color:var(--v2-muted)}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-pill[data-status=confirmed],.business-v2.merchant-shell[data-theme] .content .booking-ref-pill[data-status=checked_in],.business-v2.merchant-shell[data-theme] .content .booking-ref-pill[data-status=completed]{background:#183126;color:#4fcf81;font-weight:500}
+.business-v2.merchant-shell[data-theme=light] .content .booking-ref-pill[data-status=confirmed],.business-v2.merchant-shell[data-theme=light] .content .booking-ref-pill[data-status=checked_in],.business-v2.merchant-shell[data-theme=light] .content .booking-ref-pill[data-status=completed]{background:#e5f7eb;color:#16834b}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-id{color:var(--v2-link);font-size:12px;font-weight:400;line-height:1.45;margin:12px 0!important;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-metrics>div{background:#111;border-radius:12px;padding:10px;text-align:center;min-width:0}
+.business-v2.merchant-shell[data-theme=light] .content .booking-ref-metrics>div{background:#f6f6f6}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-metrics small{display:block;font-size:11px;color:var(--v2-muted);line-height:1.45;text-transform:none;font-weight:400}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-metrics strong{display:block;font-size:12px;font-weight:600;line-height:1.45;color:var(--v2-ink);overflow-wrap:normal}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-food h2,.business-v2.merchant-shell[data-theme] .content .booking-ref-finance h2{margin:0 0 8px!important}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-finance h2{font-size:14px;font-weight:700;line-height:1.45}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-money-row,.business-v2.merchant-shell[data-theme] .content .booking-ref-total{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;font-size:12px;line-height:1.45;min-width:0}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-money-row{padding:3px 0}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-food .booking-ref-money-row{padding:4px 0}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-money-row>span:first-child{color:var(--v2-muted);min-width:0;flex:1;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-money-row>span:last-child,.business-v2.merchant-shell[data-theme] .content .booking-ref-total>strong{flex:none;max-width:48%;text-align:end;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-total{font-weight:600;border-top:1px solid var(--v2-edge);margin-top:6px;padding-top:6px}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-net{color:#4fcf81}
+.business-v2.merchant-shell[data-theme=light] .content .booking-ref-net{color:#16834b}
+.business-v2.merchant-shell[data-theme] .content :is(.booking-ref-food,.booking-ref-finance)>p{font-size:11px;line-height:1.45;color:var(--v2-muted);margin:6px 0 0!important}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-arrival{font-size:12px;line-height:1.45;color:var(--v2-muted);margin:8px 0 0!important}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:8px 0 0}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-primary,.business-v2.merchant-shell[data-theme] .content .booking-ref-secondary{
+ width:100%;display:flex;justify-content:center;align-items:center;gap:8px;min-height:50px;padding:13px!important;border-radius:14px;font-size:15px;line-height:1.45;font-weight:600;text-align:center;white-space:normal
+}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-primary{background:#23c55e;color:white;border:0}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-primary svg{flex:none}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-primary.booking-ref-cancel,.business-v2.merchant-shell[data-theme] .content .booking-ref-primary.order-detail-primary{background:#fa3f38}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-secondary{background:transparent;color:var(--v2-ink);border:1px solid var(--v2-edge)}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-secondary.booking-ref-danger{color:var(--v2-link)}
+.business-v2.merchant-shell[data-theme] .content .booking-ref-action-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.business-v2.merchant-shell[data-theme] .content :is(.booking-ref-primary,.booking-ref-secondary):disabled{opacity:.52;cursor:not-allowed}
+.business-v2.merchant-shell[data-theme] .content .orders-page .order-card{cursor:pointer}
+@media(max-width:340px){
+ .business-v2.merchant-shell[data-theme] .content .booking-reference-card{padding:16px}
+ .business-v2.merchant-shell[data-theme] .content .booking-ref-profile{gap:9px}
+ .business-v2.merchant-shell[data-theme] .content .booking-ref-metrics{gap:8px}
+ .business-v2.merchant-shell[data-theme] .content .booking-ref-metrics>div{padding:9px 7px}
+ .business-v2.merchant-shell[data-theme] .content .booking-ref-secondary{font-size:13px;padding:10px 7px!important}
+}

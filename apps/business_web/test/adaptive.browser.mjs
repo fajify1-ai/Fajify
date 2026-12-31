@@ -712,7 +712,8 @@ try {
         await pending.getByText('Payment pending · Wait for confirmation',{exact:true}).waitFor();
         assert.equal(await pending.getByRole('button',{name:'Accept',exact:true}).isEnabled(),false);
         await pending.getByRole('button',{name:'View details',exact:true}).click();
-        assert.equal(await pending.getByRole('button',{name:'Cancel order',exact:true}).isEnabled(),true);
+        assert.equal(await page.locator('.v2-order-detail').getByRole('button',{name:'Cancel order',exact:true}).isEnabled(),true);
+        await page.locator('.reference-detail-heading button').click();
         assert.equal(await row('Paid test order').getByRole('button',{name:'Accept',exact:true}).isEnabled(),true);
         assert.equal(await row('Counter sale test order').getByRole('button',{name:'Accept',exact:true}).isEnabled(),true);
         await button('Add order manually').waitFor();
@@ -765,7 +766,8 @@ try {
       assert.equal(await insideOrder('Accepted paid order',locale.start).isEnabled(),true);
       assert.equal(await insideOrder('Unpaid ready order',locale.verify).isEnabled(),false);
       await insideOrder('Payment pending test order',locale.more).click();
-      assert.equal(await insideOrder('Payment pending test order',locale.cancel).isEnabled(),true);
+      assert.equal(await page.locator('.v2-order-detail').getByRole('button',{name:locale.cancel,exact:true}).isEnabled(),true);
+      await page.locator('.reference-detail-heading button').click();
       const copy=coreCopy[locale.code];
       await button(locale.counter).click();
       await page.getByLabel(copy.manualName,{exact:true}).waitFor();

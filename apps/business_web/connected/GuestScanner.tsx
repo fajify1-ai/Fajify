@@ -7,9 +7,9 @@ import {useBusinessLanguage} from './businessLanguage';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const prefix='fajify:reservation:';
 type Entry={id:string;status:'checked_in'|'redeemed'};
-export default function GuestScanner({branch,close,onSuccess}:{branch:string;close:()=>void;onSuccess:()=>void}){
+export default function GuestScanner({branch,close,onSuccess,initialId}:{branch:string;close:()=>void;onSuccess:()=>void;initialId?:string}){
  const {tr}=useBusinessLanguage();
- const [camera,setCamera]=useState(true),[value,setValue]=useState(''),[token,setToken]=useState('');
+ const [camera,setCamera]=useState(true),[value,setValue]=useState(initialId&&uuid.test(initialId)?initialId:''),[token,setToken]=useState('');
  const [busy,setBusy]=useState(false),lock=useRef(false);
  const [error,setError]=useState(''),[recent,setRecent]=useState<Entry[]>([]);
  const scan=useCallback((raw:string)=>{

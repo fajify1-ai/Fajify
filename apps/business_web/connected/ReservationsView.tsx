@@ -1,23 +1,18 @@
 'use client';
 import { useBusinessLanguage } from './businessLanguage';
 import { useState, useEffect, useRef } from 'react';
-import { Action, platform } from '@faji/web-ui/client';
+import { platform } from '@faji/web-ui/client';
 import type { MerchantRow } from '@faji/web-ui/types';
 import { BusinessState } from './BusinessLoading';
 import {knownCapacity,reservationArrivalDisplay} from './arrivalDisplay';
-import {formatPayoutMinor,readPayoutMinor} from './payoutAmounts';
+import {BookingDetail,type BookingRecord} from './BookingDetail';
 type Resource = {
   data: MerchantRow[] | null;
   loading: boolean;
   error: string;
   reload: () => void;
 };
-type Reservation = MerchantRow & {
-  availability_id?: string;
-  checked_in_at?:string;
-  guest_name?: string | null;
-  paid?: boolean;
-};
+type Reservation=BookingRecord;
 function Chevron({direction='right'}:{direction?:'left'|'right'|'down'}) {
   return <svg aria-hidden="true" className={'booking-chevron '+direction} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m9 5 7 7-7 7"/></svg>;
 }
@@ -79,15 +74,17 @@ export default function ReservationsView({
   onSetup,
   canManage=false,
   initialReservationId,
+  venueName="",referenceReview=false,
 }: {
   reservations: Resource;
   slots: Resource;
   catalogue: MerchantRow[];
   branch: string;
-  onCheckIn: () => void;
+  onCheckIn: (id?:string) => void;
   onSetup?: () => void;
   canManage?:boolean;
   initialReservationId?:string;
+  venueName?:string;referenceReview?:boolean;
 }) {
   const { tr, locale } = useBusinessLanguage();
   const format=(date:string,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(locale,{timeZone:zone,...options}).format(new Date(date));
@@ -190,93 +187,6 @@ export default function ReservationsView({
       </span>
     </button>;
   };
-  const card = (row: Reservation) => {
-    const slot = slotFor(row),
-      item = catalogue.find((item) => item.id === slot?.catalogue_id),
-      status = row.status ?? 'unknown',
-      name = row.guest_name?.trim() || tr('Guest reservation');
-    const arrival=reservationArrivalDisplay(slot?.starts_at,slot?.ends_at);
-    const ended=arrival==='ended';
-    const bookingMinor=readPayoutMinor(row.total_minor);
-    const bookingAmount=bookingMinor===null?'—':row.currency&&row.currency!=='NGN'?row.currency+' '+(bookingMinor/BigInt(100)).toString()+'.'+(bookingMinor%BigInt(100)).toString().padStart(2,'0'):formatPayoutMinor(bookingMinor);
-    const late=!!slot?.starts_at&&Date.parse(slot.starts_at)<(row.checked_in_at?Date.parse(row.checked_in_at):Date.now());
-    return (
-      <article className="reservation-card reservation-booking v2-booking-detail-card" key={row.id}>
-        <div className="reservation-heading">
-          <span className="reservation-avatar" aria-hidden="true">
-            {Array.from(name)[0].toUpperCase()}
-          </span>
-          <div>
-            <h3>{name}</h3>
-            <p>{item?.name ?? tr("Booking details unavailable")}</p>
-            <small>REF #{row.id}</small>
-            {status==='confirmed'&&late&&<p>{ended?tr("Seating ended · Verify attendance"):tr("Late arrival · Check-in still open")}</p>}
-            {row.checked_in_at&&Number.isFinite(Date.parse(row.checked_in_at))&&<p>{late?tr("Arrived late"):tr("Checked in")} · {format(row.checked_in_at,{hour:'2-digit',minute:'2-digit'})}</p>}
-          </div>
-          <span className={'reservation-status is-' + status}>
-            {tr(statusLabel(status))}
-          </span>
-        </div>
-        <div className="reservation-details">
-          <div>
-            <small>{tr("Date")}</small>
-            <strong>
-              {slot?.starts_at&&Number.isFinite(Date.parse(slot.starts_at))
-                ? format(slot.starts_at, {
-                    weekday: 'short',
-                    day: 'numeric',
-                    month: 'short',
-                  })
-                : 'Unavailable'}
-            </strong>
-          </div>
-          <div>
-            <small>{tr("Time")}</small>
-            <strong>
-              {slot?.starts_at&&Number.isFinite(Date.parse(slot.starts_at))
-                ? format(slot.starts_at, { hour: '2-digit', minute: '2-digit', hour12:true })
-                : '—'}
-            </strong>
-          </div>
-          <div>
-            <small>{tr("Guests")}</small>
-            <strong>{row.guests ?? '—'}</strong>
-          </div>
-        </div>
-        <div className="v2-booking-money"><small>{tr("Booking total")}</small><strong>{bookingAmount}</strong><p>{row.paid?tr(status==="cancelled"?"Cancelled · Check refund status":status==="missed_order"?"Payment held · Awaiting customer decision":"Payment confirmed"):tr("Payment status unavailable")}</p></div>
-        {status==='confirmed'&&arrival==='early'&&<p className="v2-arrival-note" role="status">{tr("Check-in opens 30 minutes before the reservation and closes at the end of the slot.")}</p>}
-        <div className="reservation-actions">
-          {(status === 'confirmed'
-            ? ended ? ['missed_order'] : arrival==='early'?(row.paid?[]:['cancelled']):(row.paid ? ['checked_in'] : ['cancelled', 'checked_in'])
-            : status === 'checked_in'
-              ? ['completed']
-              : []
-          ).map((next) => (
-            <div key={next} data-transition={next}>
-              <Action
-                translate={tr}
-                label={tr(next==='cancelled'?'Cancel':next==='checked_in'?'Check in':next==='missed_order'?'Mark Missed Order':'Mark done')}
-                run={async () => {
-                  if(next==='missed_order'&&!window.confirm(tr('Mark {name} as a Missed Order? Paid funds stay on hold until the customer chooses to reschedule or cancel.',{name})))return;
-                  if (
-                    next === 'cancelled' &&
-                    !window.confirm(tr('Cancel the reservation for {name}?',{name}))
-                  )
-                    return;
-                  return platform(
-                    `${branch}/reservations/${row.id}/status`,
-                    { status: next },
-                    'PATCH',
-                  );
-                }}
-                onSuccess={refresh}
-              />
-            </div>
-          ))}
-        </div>
-      </article>
-    );
-  };
   const summary = (day: string) => {
     const c = capacity(day);
     return (
@@ -331,14 +241,14 @@ export default function ReservationsView({
       </section>
     );
   };
-  if(detailId)return <section className="v2-booking-detail" aria-label={tr("Booking details")}><button type="button" className="v2-back" onClick={()=>{setDetailId(null);window.scrollTo(0,0)}}>← {tr("Reservations")}</button><h1>{tr("Booking details")}</h1><BusinessState loading={reservations.loading||slots.loading} error={reservations.error||slots.error} retry={refresh}>{detailRow?card(detailRow):<p role="status">{tr("Booking details unavailable")}</p>}</BusinessState><button type="button" className="faji-outline" disabled={!branch} onClick={onCheckIn}>{tr("Scan guest QR to check in")}</button></section>;
+  if(detailId)return <BusinessState loading={reservations.loading||slots.loading} error={reservations.error||slots.error} retry={refresh}>{detailRow?<BookingDetail key={detailRow.id} row={detailRow} slot={slotFor(detailRow)} item={catalogue.find(item=>item.id===slotFor(detailRow)?.catalogue_id)} branch={branch} venue={venueName} canManage={canManage} referenceReview={referenceReview} onCheckIn={onCheckIn} onBack={()=>{setDetailId(null);window.scrollTo(0,0)}} refresh={refresh}/>:<section className="v2-booking-detail"><button type="button" aria-label={tr("Back")} onClick={()=>setDetailId(null)}>←</button><p role="status">{tr("Booking details unavailable")}</p></section>}</BusinessState>;
   return (
     <section className="reservation-page" data-view={view} data-setup={view==='calendar'&&canManage&&!!onSetup&&!!branch}>
       {view==='calendar'&&canManage&&onSetup&&branch&&<button type="button" className="reservation-card v2-calendar-setup" onClick={onSetup}><span><strong>{tr("Reservation setup")}</strong><small>{tr("Tables, price and booking times")}</small></span><Chevron/></button>}
       <button
         className="reservation-checkin"
         disabled={!branch}
-        onClick={onCheckIn}
+        onClick={()=>onCheckIn()}
       >
         <span className="reservation-avatar" aria-hidden="true">
           <svg
