@@ -90,7 +90,9 @@ try{
   await page.getByRole('heading',{name:'Reservations',exact:true}).waitFor();
   await page.getByRole('button',{name:'All reservations',exact:true}).click();
   assert.equal(await page.locator('.table-calendar,.additional-availability,.v2-calendar-setup').count(),0);
-  assert.equal(await page.getByText('Today at a glance',{exact:true}).count(),0);
+  await page.getByText('Today at a glance',{exact:true}).waitFor();
+  const style=await page.getByRole('group',{name:'Filter reservations'}).evaluate(el=>({background:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderTopWidth}));
+  assert.deepEqual(style,{background:'rgba(0, 0, 0, 0)',border:'0px'});
   const filters=page.getByRole('group',{name:'Filter reservations'});
   assert.equal(await filters.getByRole('button').count(),5);
   await filters.getByRole('button',{name:/^No-show /}).waitFor();
