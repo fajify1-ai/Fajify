@@ -1178,3 +1178,36 @@ html[data-merchant=light] .business-v2-auth-shell .v2-recovery-fields button.v2-
 .business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page .reservation-filters button{padding:7px 12px;min-height:38px;background:var(--v2-card);border:1px solid var(--v2-edge);color:var(--v2-ink);font-weight:400;border-radius:999px}
 .business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page .reservation-filters button[aria-pressed=true]{background:var(--v2-red)!important;color:#fff!important;border-color:transparent;font-weight:600}
 @media(prefers-reduced-motion:reduce){.business-v2 .reservation-page .reservation-tabs::before{transition:none!important}}
+
+/* The measured reference booking card is 167px tall at its normal content size. */
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page[data-view=all]{gap:12px}
+.business-v2 .reservation-page .v2-booking-list{display:grid;grid-template-columns:minmax(0,1fr);gap:12px 16px;min-width:0}
+.business-v2 .reservation-page .v2-booking-list:empty{display:none}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page .v2-booking-summary{display:block;width:100%;min-width:0;text-align:left;padding:18px!important;margin:0;border-radius:var(--v2-radius);background:var(--v2-card);border:1px solid var(--v2-edge);color:var(--v2-ink);font-size:14px;line-height:1.45;cursor:pointer;touch-action:manipulation;box-shadow:var(--v2-elev)}
+.business-v2 .v2-booking-summary-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.business-v2 .v2-booking-summary-identity{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+.business-v2 .v2-booking-summary-avatar{width:40px;height:40px;flex:0 0 40px;border-radius:14px;display:grid;place-items:center;background:#fa3f38;color:#fff;font-size:15px;font-weight:600}
+.business-v2 .v2-booking-summary[data-status=checked_in] .v2-booking-summary-avatar,.business-v2 .v2-booking-summary[data-status=completed] .v2-booking-summary-avatar{background:#22c55e}
+.business-v2 .v2-booking-summary[data-status=cancelled] .v2-booking-summary-avatar{background:#6b7280}
+.business-v2 .v2-booking-summary[data-status=missed_order] .v2-booking-summary-avatar{background:#b45309}
+.business-v2 .v2-booking-summary-name{display:grid;gap:1px;min-width:0;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .v2-booking-summary-name strong{font-size:14px;font-weight:600;line-height:1.45;letter-spacing:0;color:var(--v2-ink)}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .v2-booking-summary-name small{font-size:12px;font-weight:400;color:var(--v2-muted);line-height:1.45;letter-spacing:0}
+.business-v2 .v2-booking-summary-status{flex:none;max-width:42%;padding:4px 10px;border-radius:999px;background:var(--v2-track);color:var(--v2-muted);font-size:11px;font-weight:500;line-height:1.45;text-align:center;overflow-wrap:anywhere}
+.business-v2 .v2-booking-summary:is([data-status=confirmed],[data-status=checked_in],[data-status=completed]) .v2-booking-summary-status{color:var(--v2-positive);background:var(--v2-positive-bg)}
+.business-v2 .v2-booking-summary:is([data-status=pending],[data-status=missed_order]) .v2-booking-summary-status{color:var(--v2-gold);background:var(--v2-amber-bg)}
+.business-v2 .v2-booking-summary-ref{display:block;margin:10px 0;font-size:11px;font-weight:400;line-height:1.45;color:var(--v2-link);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.business-v2 .v2-booking-summary-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.business-v2 .v2-booking-summary-metrics>span{display:grid;align-content:center;justify-items:center;text-align:center;gap:2px;min-height:52px;min-width:0;padding:8px 4px;border-radius:10px;background:#111;overflow-wrap:anywhere}
+.business-v2[data-theme=light] .v2-booking-summary-metrics>span{background:#f6f6f6}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .v2-booking-summary-metrics small{font-size:11px;font-weight:400;color:var(--v2-muted);line-height:1.45;text-transform:none}
+.business-v2 .v2-booking-summary-metrics>span>span{font-size:12px;font-weight:400;line-height:1.45;color:var(--v2-ink)}
+.business-v2 .v2-booking-summary:active{border-color:var(--v2-link)}
+@media(min-width:900px){.business-v2 .reservation-page .v2-booking-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:360px){
+ .business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page .v2-booking-summary{padding:14px!important}
+ .business-v2 .v2-booking-summary-heading,.business-v2 .v2-booking-summary-identity{gap:8px}
+ .business-v2 .v2-booking-summary-avatar{width:36px;height:36px;flex-basis:36px;border-radius:12px}
+ .business-v2 .v2-booking-summary-status{padding-inline:7px}
+ .business-v2 .v2-booking-summary-metrics{gap:6px}
+}

@@ -455,7 +455,13 @@ try {
     await page.getByRole('button',{name:'View business health',exact:false}).click();
     await page.locator('.v2-health-score').getByRole('heading',{name:'Excellent',exact:true}).waitFor();assert.equal(await page.locator('.v2-score-ring strong').innerText(),'91');
     await nav.getByRole('button',{name:'Reservations',exact:true}).click();await page.getByRole('button',{name:'All reservations',exact:true}).click();
-    await page.getByRole('button',{name:'Booking details',exact:false}).click();await page.locator('.v2-booking-money strong').getByText('₦19,500.00',{exact:true}).waitFor();
+    const compactBooking=page.locator('.v2-booking-summary').first();
+    await compactBooking.waitFor();
+    assert.equal(await compactBooking.locator('.v2-booking-summary-metrics>span').count(),3);
+    assert.equal(await compactBooking.locator('.reservation-actions,.v2-booking-money').count(),0);
+    assert.ok(await compactBooking.evaluate(el=>el.getBoundingClientRect().height<190));
+    await compactBooking.focus();await page.keyboard.press('Enter');
+    await page.locator('.v2-booking-money strong').getByText('₦19,500.00',{exact:true}).waitFor();
     await page.getByRole('button',{name:'← Reservations',exact:true}).click();await page.getByRole('button',{name:'All reservations',exact:true}).waitFor();
     await nav.getByRole('button',{name:'Earnings',exact:true}).click();
     await page.getByRole('region',{name:'Ledger payable',exact:true}).getByText('₦320,000',{exact:true}).waitFor();await page.getByRole('region',{name:'Eligible for payout',exact:true}).getByText('Ready to withdraw',{exact:true}).waitFor();await page.getByRole('region',{name:'Eligible for payout',exact:true}).getByText('₦22,500',{exact:true}).waitFor();
