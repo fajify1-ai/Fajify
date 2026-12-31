@@ -20,7 +20,7 @@ export default function Authentication({business=false,register=false,registrati
  const {tr}=useCustomerLanguage();
  const merchant=useBusinessLanguage();
  const [challenge,setChallenge]=useState(false);
- const destination=business?'/business/dashboard':returnTo;
+ const destination=business?(registrationV2?'/business':'/business/dashboard'):returnTo;
  async function authenticate(mode:'signin'|'register',form:{email:string;password:string;name?:string;phone?:string;termsAccepted?:boolean;rememberMe?:boolean}){
   const result=await authPost(mode==='register'?'sign-up/email':'sign-in/email',{email:form.email,password:form.password,...(mode==='register'?{name:form.name,phoneNumber:form.phone,accountType:business?'business':'customer',termsAccepted:form.termsAccepted,callbackURL:window.location.origin}:{rememberMe:form.rememberMe===true})},business?'business':'customer').catch(error=>{
    if(!business&&mode==='signin')throw customerSignInError(error);
@@ -34,7 +34,7 @@ export default function Authentication({business=false,register=false,registrati
   const unverifiedBusiness=business&&registrationV2&&mode==='signin'&&user!==null&&typeof user==='object'&&'emailVerified' in user&&user.emailVerified===false;
   window.location.assign(mode==='register'?(business?'/business/onboarding':'/customer#home'):unverifiedBusiness?'/business/onboarding':destination);
  }
- if(challenge)return <div className={`auth-design${business?' auth-design-business':''}`}><section className="auth-body"><AuthForm mode="login" initialSecondFactor translate={business?merchant.tr:tr} returnTo={destination} audience={business?'business':'customer'}/></section></div>;
+ if(challenge)return <div className={`auth-design${business?' auth-design-business':''}`}><section className="auth-body"><AuthForm mode="login" initialSecondFactor translate={business?merchant.tr:tr} returnTo={business?'/business/dashboard':destination as CustomerReturnTo} audience={business?'business':'customer'}/></section></div>;
  const recover=()=>location.assign(business?'/business/recover':'/recover');
  return <CustomerAuthScreen onRecovery={recover} initialMode={register?'register':'signin'} businessExperience={business} onBack={()=>location.assign(business?'/business':'/')} onComplete={()=>{}} authenticate={authenticate}/>;
 }

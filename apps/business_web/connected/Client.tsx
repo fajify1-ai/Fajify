@@ -64,7 +64,7 @@ function replaceDashboardLocation(tab:Tab,hash=''){
  url.hash=hash;
  history.replaceState(history.state,'',url);
 }
-export default function BusinessClient({identity:initial,experienceHref,initialTab='Home',referenceReview=false,registrationV2=false}:{identity:Identity;experienceHref?:string;initialTab?:Tab;referenceReview?:boolean;registrationV2?:boolean}){
+export default function BusinessClient({identity:initial,experienceHref,initialTab='Home',referenceReview=false,registrationV2=false,firstRegistration=false}:{identity:Identity;experienceHref?:string;initialTab?:Tab;referenceReview?:boolean;registrationV2?:boolean;firstRegistration?:boolean}){
 const { tr, locale } = useBusinessLanguage();
    const {ready,accessLost,invalidateAccess,identity,memberships,selectionRequired,previousBusinessId,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
  const notificationCount=useUnreadNotifications(identity.subject);
@@ -121,7 +121,7 @@ const { tr, locale } = useBusinessLanguage();
  const [eventDestination,setEventDestination]=useState<{branchId:string;eventId?:string;create?:boolean}|null>(null);
  const [setupOverview,setSetupOverview]=useState(false);
  const [routeReady,setRouteReady]=useState(false);
- const startingSetup=!memberships.length&&!accountTabs.includes(tab);
+ const startingSetup=firstRegistration||!memberships.length&&!accountTabs.includes(tab);
  useEffect(()=>{
   if(!ready||!routeReady||location.hash)return;
   const url=new URL(location.href);
@@ -134,7 +134,7 @@ const { tr, locale } = useBusinessLanguage();
  useEffect(()=>{
   const restore=()=>{
    const route=new URL(location.href);
-   const savedTab=tabs.find(value=>value===route.searchParams.get('tab'));
+   const savedTab=firstRegistration?undefined:tabs.find(value=>value===route.searchParams.get('tab'));
    setTab(savedTab??initialTab);
    if(savedTab==='QR'&&route.hash.startsWith(eventScanPrefix)){
     const scope=restoreEventScanner(route.hash);
@@ -142,21 +142,21 @@ const { tr, locale } = useBusinessLanguage();
     else{setScannerEvent(null);setTab('Events');replaceDashboardLocation('Events');}
    }else setScannerEvent(null);
 
-   if(route.hash==='#business-management'){
+   if(!firstRegistration&&route.hash==='#business-management'){
     setTab('Business Management');
     replaceDashboardLocation('Business Management');
    }
-   const target=location.hash.match(/^#onboarding\/([a-f0-9-]{36})$/i)?.[1]??null;
+   const target=firstRegistration?null:location.hash.match(/^#onboarding\/([a-f0-9-]{36})$/i)?.[1]??null;
    setCorrection(target);
    setRegister(location.hash==='#onboarding'||target!==null);
-   const notificationTarget=location.hash.match(/^#notifications\/([a-f0-9-]{36})$/i)?.[1];
+   const notificationTarget=firstRegistration?null:location.hash.match(/^#notifications\/([a-f0-9-]{36})$/i)?.[1];
    if(notificationTarget){if(initial.memberships?.some(value=>value.resourceId===notificationTarget))setBusinessId(notificationTarget);setBranchId('');setTab('Notifications');replaceDashboardLocation('Notifications');}
   };
   window.addEventListener('hashchange',restore);
   restore();
   setRouteReady(true);
   return()=>window.removeEventListener('hashchange',restore);
- },[initial.memberships,initialTab]);
+ },[initial.memberships,initialTab,firstRegistration]);
  const editApplication=(id:string)=>{location.hash=`#onboarding/${id}`;};
  const closeRegistration=()=>{replaceDashboardLocation(tab);setRegister(false);setCorrection(null);};
  const [requestError,setRequestError]=useState('');
@@ -216,10 +216,10 @@ const { tr, locale } = useBusinessLanguage();
  }
  if(accessLost||homeSessionDenied)return <main className="business-loading-page"><State error="Sign in to continue." signInHref={signInHref}/></main>;
  if(!ready||!routeReady||(startingSetup&&!correction&&kyc.loading&&!kyc.data))return <BusinessPageLoading/>;
- if((selectionRequired||tab==='Switch business')&&memberships.length>1)return <BusinessSelector members={memberships} current={businessId||previousBusinessId} subject={identity.subject} version={version} light={light} onSessionLost={invalidateAccess} onBack={selectionRequired?undefined:()=>chooseTab(switchReturn)} onSelect={id=>{if(!memberships.some(member=>member.resourceId===id))return;setBusinessId(id);setBranchId('');setEventDestination(null);setScannerEvent(null);setScannerBooking(null);replaceDashboardLocation('Home');setTab('Home');window.scrollTo(0,0);}}/>;
+ if(!firstRegistration&&(selectionRequired||tab==='Switch business')&&memberships.length>1)return <BusinessSelector members={memberships} current={businessId||previousBusinessId} subject={identity.subject} version={version} light={light} onSessionLost={invalidateAccess} onBack={selectionRequired?undefined:()=>chooseTab(switchReturn)} onSelect={id=>{if(!memberships.some(member=>member.resourceId===id))return;setBusinessId(id);setBranchId('');setEventDestination(null);setScannerEvent(null);setScannerBooking(null);replaceDashboardLocation('Home');setTab('Home');window.scrollTo(0,0);}}/>;
  if(registrationV2&&!referenceReview&&!correction&&(register||startingSetup)){
   const legacy=()=> <div className="connected onboarding-shell business-v2-onboarding" data-theme={light?'light':'dark'}><DraftOnboarding submissionError={tr(requestError)} light={light} submitting={submitting} onComplete={apply} signInHref={startingSetup?signInHref:undefined} onBack={()=>{closeRegistration();if(startingSetup)setSetupOverview(true);}}/></div>;
-  return <ConnectedRegistration identity={identity} light={light} loginHref={signInHref} dashboardHref={dashboardHref} legacy={legacy} onExit={()=>{if(startingSetup){replaceDashboardLocation('My account');setTab('My account');}else closeRegistration();}}/>;
+  return <ConnectedRegistration firstRegistration={firstRegistration} identity={identity} light={light} loginHref={signInHref} dashboardHref={dashboardHref} legacy={legacy} onExit={()=>{if(firstRegistration){location.replace(signInHref);}else if(startingSetup){replaceDashboardLocation('My account');setTab('My account');}else closeRegistration();}}/>;
  }
  if(startingSetup&&!correction&&(setupOverview||!canStartDraft))return (
   <main className="connected onboarding-shell business-v2-onboarding" data-theme={light?'light':'dark'}>

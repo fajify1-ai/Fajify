@@ -1,3 +1,8 @@
 'use client';
 import ConnectedRegistration,{type MerchantSession} from '@faji/business-web/connected/ConnectedRegistration';
-export default function BusinessRegistration({verificationUser}:{verificationUser?:MerchantSession}={}){return <ConnectedRegistration verificationUser={verificationUser} onExit={()=>location.assign('/business')}/>;}
+import Client from '@faji/business-web/connected/client';
+import type {Identity} from '@faji/web-ui/types';
+import BusinessAuthPending from './BusinessAuthPending';
+export default function BusinessRegistration({verificationUser,identity,firstRegistration=false}:{verificationUser?:MerchantSession;identity?:Identity;firstRegistration?:boolean}={}){
+ return <ConnectedRegistration identity={identity} verificationUser={verificationUser} firstRegistration={firstRegistration} pending={<BusinessAuthPending/>} legacy={identity?()=> <Client registrationV2 experienceHref="/" identity={identity} firstRegistration/>:undefined} onExit={()=>location.assign('/business')}/>;
+}
