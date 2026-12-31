@@ -3,6 +3,7 @@ import {createServer,type Socket} from 'node:net';
 export async function registrationSmtpFixture(){
  const messages:{recipient:string;raw:string}[]=[];
  const sockets=new Set<Socket>();
+ const rejectOnce=new Set<string>();
  const server=createServer(socket=>{
   sockets.add(socket);socket.on('close',()=>sockets.delete(socket));
   socket.setEncoding('utf8');socket.write('220 synthetic-smtp ESMTP\r\n');
@@ -12,7 +13,7 @@ export async function registrationSmtpFixture(){
    while(buffer.includes('\r\n')){
     const end=buffer.indexOf('\r\n'),line=buffer.slice(0,end);buffer=buffer.slice(end+2);
     if(data){
-     if(line==='.'){messages.push({recipient,raw});data=false;raw='';socket.write('250 2.0.0 accepted\r\n');}
+     if(line==='.'){if(rejectOnce.delete(recipient))socket.write('554 Email address is not verified\r\n');else{messages.push({recipient,raw});socket.write('250 2.0.0 accepted\r\n');}data=false;raw='';}
      else raw+=line+'\r\n';
     }else if(/^(EHLO|HELO)/i.test(line))socket.write('250-synthetic-smtp\r\n250 8BITMIME\r\n');
     else if(/^MAIL FROM:/i.test(line)){recipient='';socket.write('250 ok\r\n');}
@@ -24,7 +25,7 @@ export async function registrationSmtpFixture(){
   });
  });
  await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
- return {url:`smtp://127.0.0.1:${(server.address() as {port:number}).port}`,messages,
+ return {url:`smtp://127.0.0.1:${(server.address() as {port:number}).port}`,messages, rejectNext(recipient:string){rejectOnce.add(recipient);},
   code(recipient:string){
    const last=messages.filter(m=>m.recipient===recipient).at(-1);
    // Nodemailer uses quoted-printable for UTF-8 text; the ASCII code itself is unchanged.
