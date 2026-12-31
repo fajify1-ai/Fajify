@@ -8,6 +8,7 @@ import request from 'supertest';
 import nodemailer from 'nodemailer';
 import type {NestExpressApplication} from '@nestjs/platform-express';
 import {AdminOperationsModule} from '../src/admin/admin.module';
+import {ADMIN_SCOPES} from '../src/admin/admin-scope.guard';
 import {IdentityModule} from '../src/auth/identity.module';
 import {BetterAuthService} from '../src/auth/better-auth.service';
 import {EmailDeliveryService,SES_SENDER,type SesSettings} from '../src/email/email-delivery.service';
@@ -70,6 +71,7 @@ before(async()=>{
   if(role==='platform-admin')await owner.query("INSERT INTO application_roles(identity_subject,role) VALUES($1,'platform-admin')",[id]);
  }
  await owner.query("INSERT INTO platform_admin_owner(identity_subject,configured_by) VALUES($1,'disposable-test')",[head]);
+ for(const scope of ADMIN_SCOPES)await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,$2,'disposable-test')",[head,scope]);
 });
 after(async()=>{if(app)await app.close();else await runtime.end();await owner.end();});
 

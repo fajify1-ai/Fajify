@@ -1183,5 +1183,15 @@
     "path": "admin/settings/email/activation",
     "method": "POST",
     "audience": "admin"
+  },
+  {
+    "path": "admin/settings/providers",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/providers/sms",
+    "method": "POST",
+    "audience": "admin"
   }
 ]

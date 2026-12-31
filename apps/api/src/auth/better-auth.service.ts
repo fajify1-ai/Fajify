@@ -1,7 +1,9 @@
-import {Inject, Injectable, OnModuleInit, UnauthorizedException, ForbiddenException, BadRequestException} from '@nestjs/common';
+import {Inject, Injectable, OnModuleInit, UnauthorizedException, ForbiddenException, BadRequestException,ServiceUnavailableException} from '@nestjs/common';
 import {Pool} from 'pg';
 import {drizzle} from 'drizzle-orm/node-postgres';
 import {EmailDeliveryService,emailEnabled} from '../email/email-delivery.service';
+import {resolveSmsSettings} from '../admin/provider-settings';
+import {sendRegistrationEmailOtp,confirmRegistrationEmailOtp} from './registration-email-otp';
 import {z} from 'zod';
 import {createHash} from 'node:crypto';
 import {trustedProxies,requestIp} from './request-ip';
@@ -34,7 +36,7 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
   const sendSms=async({phoneNumber,code}:{phoneNumber:string;code:string},purpose:string)=>{
      const budget=await this.pool.query<{attempts:number}>(`INSERT INTO auth_sms_budgets(phone_hash,attempts) VALUES($1,1) ON CONFLICT(phone_hash) DO UPDATE SET attempts=CASE WHEN auth_sms_budgets.window_started<now()-interval '1 hour' THEN 1 ELSE auth_sms_budgets.attempts+1 END,window_started=CASE WHEN auth_sms_budgets.window_started<now()-interval '1 hour' THEN now() ELSE auth_sms_budgets.window_started END RETURNING attempts`,[createHash('sha256').update(phoneNumber).digest('hex')]);
      if(budget.rows[0].attempts>3)throw new APIError('TOO_MANY_REQUESTS',{message:'Phone verification rate limited'});
-     const endpoint=process.env.FAJI_SMS_WEBHOOK_URL;const key=process.env.FAJI_SMS_WEBHOOK_SECRET;
+     const settings=await resolveSmsSettings(this.pool);const endpoint=settings?.url;const key=settings?.secret;
      if(!endpoint||!key||!(endpoint.startsWith('https://')||(process.env.NODE_ENV==='test'&&endpoint.startsWith('http://127.0.0.1:'))))throw new APIError('SERVICE_UNAVAILABLE',{message:'SMS delivery is not configured'});
      const response=await fetch(endpoint,{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify({phoneNumber,code,purpose}),redirect:'error',signal:AbortSignal.timeout(5000)});
      if(!response.ok)throw new APIError('SERVICE_UNAVAILABLE',{message:'SMS delivery failed'});
@@ -205,6 +207,16 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
   if(updated.rowCount!==1)throw new UnauthorizedException('Session changed during reauthentication');
   await this.pool.query("INSERT INTO identity_security_events(actor_subject,event_type) VALUES($1,'password_step_up')",[identity.subject]);
   return {verified:true};
+ }
+ async registrationEmailSend(identity:VerifiedIdentity){
+  const secret=process.env.BETTER_AUTH_SECRET;
+  if(!secret||secret.length<32||!await this.email.available())throw new ServiceUnavailableException('Email verification delivery is unavailable.');
+  return sendRegistrationEmailOtp(this.pool,identity,secret,(recipient,code)=>this.email.send('registration-otp',recipient,code));
+ }
+ async registrationEmailConfirm(identity:VerifiedIdentity,code:string){
+  const secret=process.env.BETTER_AUTH_SECRET;
+  if(!secret||secret.length<32)throw new ServiceUnavailableException('Email verification is unavailable.');
+  return confirmRegistrationEmailOtp(this.pool,identity,secret,code);
  }
  async unlinkPhone(headers:Headers){
   const identity=await this.verifyHeaders(headers);await this.requireStepUp(identity.sessionId!,identity.subject);

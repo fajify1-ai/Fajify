@@ -1,3 +1,4 @@
+import {PlatformSettingsOwnerGuard} from '../admin/platform-settings-owner.guard';
 import {AdminReadAuditGuard} from '../admin/admin-read-audit.guard';
 import {Body,Controller,Get,Header,Inject,Module,Param,ParseUUIDPipe,Post,Put,Query,Req,UseGuards} from '@nestjs/common';
 import {ApiBearerAuth,ApiBody,ApiCreatedResponse,ApiResponse,ApiOkResponse,ApiParam,ApiTags} from '@nestjs/swagger';
@@ -82,7 +83,7 @@ export class AdminLocationController {
 
 @ApiTags('mapping-settings') @ApiBearerAuth('session')
 @Controller({path:'admin/settings/maps',version:'1'})
-@UseGuards(IdentityGuard,AccountGuard,PrivilegedGuard,AdminScopeGuard,AdminRateGuard,AdminReadAuditGuard)
+@UseGuards(IdentityGuard,AccountGuard,PrivilegedGuard,PlatformSettingsOwnerGuard,AdminScopeGuard,AdminRateGuard,AdminReadAuditGuard)
 class MapSettingsController {
  constructor(@Inject(MappingBudget) private readonly budget:MappingBudget){}
  @Get() @Header('Cache-Control','no-store') @RequireAdminScope('integrations.read')
@@ -90,7 +91,7 @@ class MapSettingsController {
   const config=await this.budget.settings();
   return {configured:!!config,enabled:!!config?.enabled};
  }
- @Post() @ApiBody({type:MapUpdate}) @RequireAdminScopes('integrations.read','governance.write')
+ @Post() @Header('Cache-Control','no-store') @ApiBody({type:MapUpdate}) @RequireAdminScopes('integrations.read','governance.write')
  save(@Req() request:ActorRequest,@Body(validated(MapUpdate)) input:MapUpdate){
   return this.budget.update(request.identity.subject,input);
  }

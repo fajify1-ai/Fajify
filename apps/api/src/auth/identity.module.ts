@@ -1,3 +1,4 @@
+import {PlatformSettingsOwnerGuard} from '../admin/platform-settings-owner.guard';
 import {AdminScopeGuard} from '../admin/admin-scope.guard';
 import {AuthSecurityController} from './security.controller';
 import {Module} from '@nestjs/common';
@@ -16,6 +17,6 @@ import {AdminAccessController} from './admin-access.controller';
 import {OnboardingController} from './onboarding.controller';
 import {BusinessApprovalController} from './business-approval.controller';
 import {BusinessApprovalService} from './business-approval.service';
-@Module({controllers:[AuthSecurityController,SessionController,AdminAccessController,OnboardingController,BusinessApprovalController],providers:[{provide:SES_SENDER,useValue:smtpSend},EmailDeliveryService,AdminScopeGuard,BetterAuthService,{provide:IDENTITY_VERIFIER,useExisting:BetterAuthService},IdentityGuard,RolesGuard,AccessService,BusinessApprovalService,AccountGuard,ResourceGuard,PrivilegedGuard,AdminRateGuard],
- exports:[EmailDeliveryService,AdminScopeGuard,BetterAuthService,IDENTITY_VERIFIER,IdentityGuard,RolesGuard,AccessService,AccountGuard,ResourceGuard,PrivilegedGuard,AdminRateGuard]})
+@Module({controllers:[AuthSecurityController,SessionController,AdminAccessController,OnboardingController,BusinessApprovalController],providers:[{provide:SES_SENDER,useValue:smtpSend},EmailDeliveryService,PlatformSettingsOwnerGuard,AdminScopeGuard,BetterAuthService,{provide:IDENTITY_VERIFIER,useExisting:BetterAuthService},IdentityGuard,RolesGuard,AccessService,BusinessApprovalService,AccountGuard,ResourceGuard,PrivilegedGuard,AdminRateGuard],
+ exports:[EmailDeliveryService,PlatformSettingsOwnerGuard,AdminScopeGuard,BetterAuthService,IDENTITY_VERIFIER,IdentityGuard,RolesGuard,AccessService,AccountGuard,ResourceGuard,PrivilegedGuard,AdminRateGuard]})
 export class IdentityModule {}

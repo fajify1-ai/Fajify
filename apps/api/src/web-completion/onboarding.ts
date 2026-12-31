@@ -1,6 +1,7 @@
 import {optionalCoordinates} from '../location/coordinates';
+import {parseV2Setup,validateV2Submission,type V2Setup} from './v2-registration';
 import {BadRequestException} from '@nestjs/common';
-export type ApplicationSnapshot={businessName:string;category:string;services:string[];scale:string;contact:{fullName:string;email:string;phone:string};business:{registrationNumber:string;address:string};location:{city:string;area:string;landmark:string;latitude?:number;longitude?:number};verificationStatus:'not_reviewed'};
+export type ApplicationSnapshot={businessName:string;category:string;services:string[];scale:string;contact:{fullName:string;email:string;phone:string};business:{registrationNumber:string;address:string};location:{city:string;area:string;landmark:string;latitude?:number;longitude?:number};verificationStatus:'not_reviewed';v2?:V2Setup};
 /** Validate the complete application independently of the browser's current step. */
 export function applicationSnapshot(data:{step:number;businessName:string;fields?:string}):ApplicationSnapshot{
  let fields:Record<string,unknown>;
@@ -12,7 +13,9 @@ export function applicationSnapshot(data:{step:number;businessName:string;fields
  const businessName=data.businessName?.trim(),fullName=text('fullName',2,120),email=text('email',3,254),phone=text('phone',7,30);
  if(!businessName||businessName.length<2||businessName.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new BadRequestException('Invalid application contact details');
  if(!/^(?:0[1-9]\d{9}|\+234[1-9]\d{9}|\+(?!234)[1-9]\d{7,14})$/.test(phone.replace(/[\s()-]/g,'')))throw new BadRequestException('Enter an 11-digit Nigerian number or an international number with its country code');
- return {businessName,category,services:[...services].sort(),scale,contact:{fullName,email,phone},business:{registrationNumber:text('regNum',0,120),address:text('bizAddr',1,1000)},location:{city:text('city',1,120),area:text('lga',1,120),landmark:text('landmark',0,300),...optionalCoordinates(fields.latitude,fields.longitude)},verificationStatus:'not_reviewed'};
+ const setup=fields.v2===undefined?undefined:parseV2Setup(fields.v2);
+ if(setup)validateV2Submission(setup,services as string[],category);
+ return {businessName,category,services:[...services].sort(),scale,contact:{fullName,email,phone},business:{registrationNumber:text('regNum',0,120),address:text('bizAddr',1,1000)},location:{city:text('city',1,120),area:text('lga',1,120),landmark:text('landmark',0,300),...optionalCoordinates(fields.latitude,fields.longitude)},verificationStatus:'not_reviewed',...(setup?{v2:setup}:{})};
 }
 
 /** Seed corrections from the selected submission without touching the new-business draft. */

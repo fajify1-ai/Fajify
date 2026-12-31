@@ -8,6 +8,8 @@ const adminRoutes=new Set([
  'POST /api/v1/admin/finance/businesses/{businessId}/policies',
  'GET /api/v1/admin/settings/maps',
  'POST /api/v1/admin/settings/maps',
+ 'GET /api/v1/admin/settings/providers',
+ 'POST /api/v1/admin/settings/providers/sms',
  'GET /api/v1/admin/settings/email',
  'POST /api/v1/admin/settings/email',
  'POST /api/v1/admin/settings/email/test',

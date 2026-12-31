@@ -23,8 +23,10 @@ const viewScopes:Record<Exclude<AdminView,'access'>,readonly string[]>={
  settings:['integrations.read']
 };
 
+// The platform owner is not a delegated scope. Match all active ADMIN_SCOPES.
+const platformSettingsScopes=['operations.read','audit.read','governance.read','governance.write','identity.write','finance.read','finance.write','support.read','support.write','integrations.read','reports.read','monitoring.read','incidents.write','waitlist.read','business_waitlist.read'] as const;
 export function availableAdminViews(scopes:readonly string[],canManageAdmins:boolean):ReadonlySet<AdminView>{
  return new Set(adminViews.filter(view=>view==='access'
   ?canManageAdmins
-  :(view==='settings'&&canManageAdmins)||viewScopes[view].every(scope=>scopes.includes(scope))));
+  :view==='settings'?canManageAdmins&&platformSettingsScopes.every(scope=>scopes.includes(scope)):viewScopes[view].every(scope=>scopes.includes(scope))));
 }

@@ -13489,6 +13489,104 @@
           "admin-email-settings"
         ]
       }
+    },
+    "/api/auth/faji/registration-email/send": {
+      "post": {
+        "operationId": "AuthSecurityController_registrationEmailSend",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Send Business registration OTP to the authenticated account email",
+        "tags": [
+          "account-security"
+        ]
+      }
+    },
+    "/api/auth/faji/registration-email/verify": {
+      "post": {
+        "operationId": "AuthSecurityController_registrationEmailConfirm",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationOtpInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Verify ownership of the authenticated Business account email",
+        "tags": [
+          "account-security"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/providers": {
+      "get": {
+        "operationId": "AdminProviderSettingsController_status_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "platform-provider-settings"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/providers/sms": {
+      "post": {
+        "operationId": "AdminProviderSettingsController_save_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsSettingsInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "platform-provider-settings"
+        ]
+      }
     }
   },
   "info": {
@@ -16405,6 +16503,10 @@
           },
           "data": {
             "$ref": "#/components/schemas/WebDraftData"
+          },
+          "resumeApplicationId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
@@ -18323,6 +18425,9 @@
             "enum": [
               "not_reviewed"
             ]
+          },
+          "v2": {
+            "$ref": "#/components/schemas/WebRegistrationSetup"
           }
         },
         "required": [
@@ -20937,6 +21042,126 @@
         "required": [
           "revision",
           "enabled"
+        ]
+      },
+      "RegistrationOtpInput": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "SmsSettingsInputDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "secret": {
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "enabled",
+          "revision"
+        ]
+      },
+      "WebRegistrationHour": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "boolean"
+          },
+          "from": {
+            "minItems": 3,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "to": {
+            "minItems": 3,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "open",
+          "from",
+          "to"
+        ]
+      },
+      "WebRegistrationMenuItem": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "priceMinor"
+        ]
+      },
+      "WebRegistrationSetup": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "restaurant",
+              "tickets"
+            ]
+          },
+          "fixed": {
+            "type": "boolean"
+          },
+          "categoryLabel": {
+            "type": "string"
+          },
+          "hours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebRegistrationHour"
+            }
+          },
+          "menu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebRegistrationMenuItem"
+            }
+          }
+        },
+        "required": [
+          "stage",
+          "kind",
+          "fixed",
+          "categoryLabel",
+          "hours",
+          "menu"
         ]
       }
     }

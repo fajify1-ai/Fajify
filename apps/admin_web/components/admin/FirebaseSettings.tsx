@@ -3,6 +3,7 @@ import {useEffect,useState,type FormEvent} from 'react';
 import {adminRequest} from '../../lib/admin-api';
 import {Button} from '../ui/button';
 import {Input} from '../ui/input';
+import {confirmProviderAccess,ProviderReauthFields} from './ProviderReauth';
 
 type Status={configured:boolean;androidConfigured:boolean;enabled:boolean;projectId:string|null;revision:string};
 const path='admin/settings/firebase';
@@ -37,6 +38,7 @@ export default function FirebaseSettings({canWrite}:{canWrite:boolean}){
    const payload={revision:status.revision,enabled:data.has('enabled'),android,service};
    if(new TextEncoder().encode(JSON.stringify(payload)).length>65536)throw new Error('The combined configuration exceeds the 64 KB upload limit.');
    if(payload.enabled&&!status.enabled&&!window.confirm('Enable Business app push notifications? Saving validates the Firebase sender; it does not send a test notification.'))return;
+   await confirmProviderAccess(data);
    const next=await adminRequest<Status>(path,payload);
    form.reset();setStatus(next);
    setMessage(next.enabled?'Firebase sender verified by a dry run. Push notifications are enabled.':'Saved. Push notifications are off.');
@@ -55,6 +57,7 @@ export default function FirebaseSettings({canWrite}:{canWrite:boolean}){
   if(!window.confirm('Send one real test notification to the specified Business app device?'))return;
   setBusy(true);setError('');setMessage('');
   try{
+   await confirmProviderAccess(new FormData(form));
    await adminRequest<{accepted:true}>(path+'/test',{installation});
    form.reset();
    setMessage('Firebase accepted the test. Device receipt is not yet verified. Check the specified Business app device.');
@@ -76,6 +79,7 @@ export default function FirebaseSettings({canWrite}:{canWrite:boolean}){
    </label>
    <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" disabled={busy} defaultChecked={status.enabled}/>Enable push notifications</label>
    <p className="text-xs text-muted-foreground">Saving with push enabled validates sender permissions without delivering a test notification. Only enable after approval for this environment.</p>
+   <ProviderReauthFields busy={busy}/>
    <Button disabled={busy}>{busy?'Checking settings…':'Save push settings'}</Button>
   </form>:!error?<p>Checking settings…</p>:null}
   {canWrite&&status?.enabled&&<form onSubmit={sendTest} className="grid gap-3 border-t pt-4">
@@ -84,6 +88,7 @@ export default function FirebaseSettings({canWrite}:{canWrite:boolean}){
     <Input name="installation" required maxLength={36} disabled={busy} autoComplete="off"/>
     <span className="text-xs text-muted-foreground">Use an approved test device only. Enable push in the Android Business app, then use Copy push test device ID on its Notifications screen. If a test times out, check the device before retrying.</span>
    </label>
+   <ProviderReauthFields busy={busy}/>
    <Button disabled={busy}>Send test notification</Button>
   </form>}
   {message&&<p role="status">{message}</p>}

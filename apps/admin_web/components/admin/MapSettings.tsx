@@ -3,6 +3,7 @@ import {useState,useEffect,type FormEvent} from 'react';
 import {adminRequest} from '../../lib/admin-api';
 import {Button} from '../ui/button';
 import {Input} from '../ui/input';
+import {confirmProviderAccess,ProviderReauthFields} from './ProviderReauth';
 
 type Status={configured:boolean;enabled:boolean};
 const path='admin/settings/maps';
@@ -16,9 +17,10 @@ export default function MapSettings({canWrite}:{canWrite:boolean}){
   const browser=String(values.get('browser')).trim(),server=String(values.get('server')).trim();
   setBusy(true);setError('');setMessage('');
   try{
+   await confirmProviderAccess(values);
    const next=await adminRequest<Status>(path,{enabled:values.has('enabled'),...(browser?{browser}:{}),...(server?{server}:{})});
    setStatus(next);form.reset();setMessage(next.enabled?'Saved and enabled. Check the map and address search in onboarding.':'Saved. Google Maps is off.');
-  }catch(e){setError(e instanceof Error?e.message:'Could not save settings.')}finally{setBusy(false)}
+  }catch(e){setError(e instanceof Error?e.message:'Could not save settings.')}finally{form.reset();setBusy(false)}
  }
  return <section className="mx-auto grid max-w-xl gap-4 rounded-2xl border bg-card p-5 sm:p-7">
  <h2 className="text-xl font-semibold">Google Maps</h2>
@@ -31,6 +33,7 @@ export default function MapSettings({canWrite}:{canWrite:boolean}){
  <span className="text-xs text-muted-foreground">{k==='browser'?'Maps JavaScript API. Restrict to your web domains. This key is visible in browsers.':'Places API (New) and Geocoding API. Restrict to the API server IP.'}</span></label>)}
  <label className="flex items-center gap-2 text-sm"><input name="enabled" type="checkbox" defaultChecked={status.enabled}/>Enable Google Maps</label>
  <p className="text-xs text-muted-foreground">Up to 500 map loads, 500 address searches and 500 reverse lookups per month in Fajify. Set Google Cloud quotas to control costs. GPS and manual coordinates work while off.</p>
+ <ProviderReauthFields busy={busy}/>
  <Button disabled={busy}>{busy?'Saving…':'Save settings'}</Button></form>}
  {message&&<p role="status">{message}</p>}{error&&<p role="alert" className="text-destructive">{error}</p>}
  </section>

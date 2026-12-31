@@ -4285,6 +4285,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/faji/registration-email/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Business registration OTP to the authenticated account email */
+        post: operations["AuthSecurityController_registrationEmailSend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/faji/registration-email/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify ownership of the authenticated Business account email */
+        post: operations["AuthSecurityController_registrationEmailConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminProviderSettingsController_status_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/providers/sms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminProviderSettingsController_save_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5017,6 +5083,8 @@ export interface components {
         WebDraftView: {
             revision: number;
             data: components["schemas"]["WebDraftData"];
+            /** Format: uuid */
+            resumeApplicationId?: string;
         };
         DraftInput: {
             revision: number;
@@ -5530,6 +5598,7 @@ export interface components {
             location: components["schemas"]["WebApplicationLocation"];
             /** @enum {string} */
             verificationStatus: "not_reviewed";
+            v2?: components["schemas"]["WebRegistrationSetup"];
         };
         WebApplicationReviewDetail: {
             /** Format: uuid */
@@ -6205,6 +6274,33 @@ export interface components {
             /** Format: uuid */
             revision: string;
             enabled: boolean;
+        };
+        RegistrationOtpInput: {
+            code: string;
+        };
+        SmsSettingsInputDto: {
+            enabled: boolean;
+            revision: string;
+            url?: string;
+            secret?: string;
+        };
+        WebRegistrationHour: {
+            open: boolean;
+            from: string[];
+            to: string[];
+        };
+        WebRegistrationMenuItem: {
+            name: string;
+            priceMinor: number;
+        };
+        WebRegistrationSetup: {
+            stage: string;
+            /** @enum {string} */
+            kind: "restaurant" | "tickets";
+            fixed: boolean;
+            categoryLabel: string;
+            hours: components["schemas"]["WebRegistrationHour"][];
+            menu: components["schemas"]["WebRegistrationMenuItem"][];
         };
     };
     responses: never;
@@ -13889,6 +13985,82 @@ export interface operations {
                         canActivate?: boolean;
                     };
                 };
+            };
+        };
+    };
+    AuthSecurityController_registrationEmailSend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuthSecurityController_registrationEmailConfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationOtpInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminProviderSettingsController_status_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminProviderSettingsController_save_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmsSettingsInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

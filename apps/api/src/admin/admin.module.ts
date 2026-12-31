@@ -11,6 +11,7 @@ import {AcceptAdminInvitationController} from './admin-invitations.controller';
 import {AdminInvitationsService} from './admin-invitations.service';
 import {CompleteStaffPasswordResetController} from './admin-staff-passwords.controller';
 import {AdminStaffPasswordsService} from './admin-staff-passwords.service';
+import {AdminProviderSettingsController} from './admin-provider-settings.controller';
 import {AdminEmailSettingsController} from './admin-email-settings.controller';
 import {AdminAccessController} from './admin-access.controller';
 import {AdminGovernanceController,AdminSupportController,AdminIncidentController,AdminKycController} from './admin-workflows.controller';
@@ -34,7 +35,7 @@ import {WebCompletionModule} from '../web-completion/module';
 
 @Module({
  imports:[IdentityModule,CustomerModule,WebCompletionModule],
- controllers:[AdminEmailSettingsController,CustomerSupportNotificationsController,CustomerBookingRideController,AdminOperationsController,AdminAttentionController,AdminAccessController,AcceptAdminInvitationController,CompleteStaffPasswordResetController,AdminGovernanceController,AdminSupportController,AdminIncidentController,AdminKycController,AdminInsightsController,AdminDirectoryController,WaitlistController,AdminWaitlistController],
+ controllers:[AdminProviderSettingsController,AdminEmailSettingsController,CustomerSupportNotificationsController,CustomerBookingRideController,AdminOperationsController,AdminAttentionController,AdminAccessController,AcceptAdminInvitationController,CompleteStaffPasswordResetController,AdminGovernanceController,AdminSupportController,AdminIncidentController,AdminKycController,AdminInsightsController,AdminDirectoryController,WaitlistController,AdminWaitlistController],
  providers:[CustomerBookingRideService,BookingRideEmptyBodyGuard,CustomerSupportNotificationsService,SupportNoticeEmptyBodyGuard,WaitlistService,AdminReadAuditGuard,AdminEmptyBodyGuard,AdminScopeGuard,AdminOperationsService,AdminAccessService,AdminInvitationsService,AdminStaffPasswordsService,PlatformAdminOwnerGuard,AdminCommandService,AdminGovernanceService,AdminSupportService,
   AdminIncidentService,AdminInsightsService,AdminDirectoryService,AdminMonitorService]
 })

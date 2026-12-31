@@ -9,6 +9,7 @@ import {optionalCoordinates} from '../location/coordinates';
 import {firebaseSettings} from './firebase-settings';
 import {merchantInbox} from './merchant-inbox';
 import {formatCapturedReceipt,type CapturedReceiptRow} from './receipt';
+import {parseV2Setup} from './v2-registration';
 import {correctionDraft,type ApplicationSnapshot} from './onboarding';
 const hash=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
 @Injectable()
@@ -20,17 +21,42 @@ export class WebCompletionService {
  async draft(subject:string,newBusiness=false){
   // Keep optimistic concurrency intact when the previous draft was submitted.
   const result=await this.pool.query(`SELECT d.revision,d.data,d.updated_at,
-    EXISTS (SELECT 1 FROM web_business_submissions s
+    (SELECT s.application_id FROM web_business_submissions s
       WHERE s.subject=d.subject AND s.draft_revision=d.revision
-        AND s.submitted_at>=d.updated_at AND s.snapshot->>'businessName'=d.data->>'businessName') AS submitted
+        AND s.submitted_at>=d.updated_at AND s.snapshot->>'businessName'=d.data->>'businessName'
+      ORDER BY s.submitted_at DESC LIMIT 1) AS submitted_application
     FROM web_onboarding_drafts d WHERE d.subject=$1`,[subject]);
   const empty={step:1,businessName:'',fields:'{}'};
   if(!result.rows.length)return {revision:0,data:empty};
-  const {submitted,...draft}=result.rows[0];
-  return newBusiness&&submitted?{...draft,data:empty}:draft;
+  const {submitted_application,...draft}=result.rows[0];
+  // A V2 draft remains resumable until the browser confirms every evidence upload
+  // and clears the draft using its current revision. Legacy reset behaviour stays intact.
+  const fields=JSON.parse(draft.data.fields??'{}');
+  if(newBusiness&&submitted_application&&fields.v2!==undefined){
+   const pending=await this.pool.query("SELECT 1 FROM active_businesses WHERE id=$1 AND applicant_subject=$2 AND status='pending'",[submitted_application,subject]);
+   if(pending.rowCount)return {...draft,resumeApplicationId:submitted_application};
+  }
+  return newBusiness&&submitted_application?{...draft,data:empty}:draft;
  }
  async saveDraft(subject:string,input:DraftInput){
-  return this.saveDraftRow(this.pool,subject,input,false);
+  const client=await this.pool.connect();
+  try{
+   await client.query('BEGIN');
+   const previous=(await client.query('SELECT revision,data FROM web_onboarding_drafts WHERE subject=$1 FOR UPDATE',[subject])).rows[0];
+   if(previous&&previous.revision===input.revision&&JSON.parse(previous.data.fields??'{}').v2!==undefined){
+    const submitted=await client.query(`SELECT b.id FROM web_business_submissions s JOIN active_businesses b ON b.id=s.application_id
+     WHERE s.subject=$1 AND s.draft_revision=$2 AND b.status='pending' AND s.snapshot ? 'v2' LIMIT 1`,[subject,input.revision]);
+    if(submitted.rowCount){
+     const clearing=input.step===1&&input.businessName===''&&input.fields==='{}';
+     if(!clearing)throw new ConflictException('Finish the submitted application before changing this draft');
+     const evidence=(await client.query(`SELECT count(*) FILTER (WHERE document_type IN ('business_registration','business_nin','business_passport','business_drivers_license'))::int AS registration,
+      count(*) FILTER (WHERE document_type='business_photo')::int AS photos FROM web_verification_documents WHERE application_id=$1 AND subject=$2`,[submitted.rows[0].id,subject])).rows[0];
+     if(!evidence?.registration||!evidence?.photos)throw new ConflictException('Complete the business evidence before finishing this draft');
+    }
+   }
+   const result=await this.saveDraftRow(client,subject,input,false);
+   await client.query('COMMIT');return result;
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
  }
  async correction(subject:string,application:string){
   const result=await this.pool.query<{display_name:string;snapshot:ApplicationSnapshot|null;revision:number|null;data:unknown;updated_at:Date|null}>(`
@@ -56,9 +82,10 @@ export class WebCompletionService {
  }
  private async saveDraftRow(client:Pool|PoolClient,id:string,input:DraftInput,correction:boolean){
   let fields:Record<string,unknown>;try{fields=JSON.parse(input.fields??'{}');}catch{throw new BadRequestException('Invalid draft');}
-  const keys=['category','services','scale','fullName','email','phone','bizAddr','regNum','city','lga','landmark','idType'];
-  if(!fields||Array.isArray(fields)||typeof fields!=='object'||Object.keys(fields).some(key=>!keys.includes(key)&&key!=='latitude'&&key!=='longitude')||Object.entries(fields).filter(([key])=>key!=='latitude'&&key!=='longitude').some(([key,value])=>key==='services'?(!Array.isArray(value)||value.length>20||value.some(item=>typeof item!=='string'||item.length>64)):(typeof value!=='string'||value.length>1000)))throw new BadRequestException('Unexpected draft field');
+  const keys=['category','services','scale','fullName','email','phone','bizAddr','regNum','city','lga','landmark','idType','v2'];
+  if(!fields||Array.isArray(fields)||typeof fields!=='object'||Object.keys(fields).some(key=>!keys.includes(key)&&key!=='latitude'&&key!=='longitude')||Object.entries(fields).filter(([key])=>key!=='latitude'&&key!=='longitude'&&key!=='v2').some(([key,value])=>key==='services'?(!Array.isArray(value)||value.length>20||value.some(item=>typeof item!=='string'||item.length>64)):(typeof value!=='string'||value.length>1000)))throw new BadRequestException('Unexpected draft field');
   if(fields.idType!==undefined&&!['','business_registration','business_nin','business_passport','business_drivers_license'].includes(String(fields.idType)))throw new BadRequestException('Unsupported business evidence type');
+  if(fields.v2!==undefined){if(correction)throw new BadRequestException('Use the existing correction workflow');parseV2Setup(fields.v2);}
   optionalCoordinates(fields.latitude,fields.longitude);
   const table=correction?'web_business_correction_drafts':'web_onboarding_drafts';
   const column=correction?'application_id':'subject';

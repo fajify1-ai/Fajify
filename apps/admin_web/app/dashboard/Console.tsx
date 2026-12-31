@@ -30,6 +30,7 @@ import {Checkbox} from '../../components/ui/checkbox';
 import EmailSettings from '../../components/admin/EmailSettings';
 import FirebaseSettings from '../../components/admin/FirebaseSettings';
 import MapSettings from '../../components/admin/MapSettings';
+import ProviderSettings from '../../components/admin/ProviderSettings';
 import LocationReviews from '../../components/admin/LocationReviews';
 import {BusinessReviewDetails,approvalRequirements} from '../../components/admin/BusinessReviewDetails';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '../../components/ui/dialog';
@@ -378,7 +379,7 @@ export default function Console({initialView}:{initialView:AdminView}){
 
   {isBackendView(activeView)&&<AdminBackendViews view={activeView} canReadReports={allowedViews.has('reports')} canSuspendBusiness={access?.scopes.includes('governance.write')??false}/>}
   {activeView==='access'&&<AdminAccessWorkspace managerSubject={access?.managerSubject??null}/>}
-  {activeView==='settings'&&<div className="grid gap-6">{access?.canManageAdmins&&<EmailSettings/>}{access?.scopes.includes('integrations.read')&&<><MapSettings canWrite={access?.scopes.includes('governance.write')??false}/><FirebaseSettings canWrite={access?.scopes.includes('governance.write')??false}/></>}</div>}
+  {activeView==='settings'&&allowedViews.has('settings')&&<div className="grid gap-6"><EmailSettings/><MapSettings canWrite/><FirebaseSettings canWrite/><ProviderSettings/></div>}
 
 
   <Dialog open={selectedApplication!==null&&!inlineReview} onOpenChange={open=>{if(!open)setSelectedApplication(null);}}>
