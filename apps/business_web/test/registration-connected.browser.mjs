@@ -58,7 +58,9 @@ try{
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=','base64');
  await page.goto(origin+'/business/register');await title('Create your business account').waitFor();
  await fill('Full name','Synthetic Owner');await fill('Phone number','08012345678');await fill('Email address','synthetic@example.test');await fill('Password','SyntheticPassword123!');
- assert.equal(await page.getByLabel('NIN (National Identification Number)').isDisabled(),true);
+ assert.equal(await page.getByLabel('NIN (National Identification Number)').count(),0);
+ for(const width of [320,390,768,1363]){await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);}
+ await page.setViewportSize({width:390,height:900});
  await page.locator('#v2-consent').check();await click('Continue');await title('Check your email').waitFor();
  await page.getByText('We sent a 6-digit code to',{exact:false}).waitFor();
  await fill('Digit 1','000000');await click('Confirm');await page.getByText('Invalid verification code',{exact:true}).waitFor();
