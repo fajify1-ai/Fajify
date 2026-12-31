@@ -468,12 +468,13 @@ export default function MenuView({
           <div className="menu-toolbar">
             <h2>
               {resource.data
-                ? tr('{count} Menu items',{count:resource.data.length})
+                ? tr(resource.data.length===1?'{count} menu item':'{count} menu items',{count:resource.data.length})
                 : tr("Menu items")}
             </h2>
             {canManage && (
-              <button onClick={() => setSheet({ item: null })}>
-                {'+ '+tr('Add Menu Item')}
+              <button type="button" onClick={() => setSheet({ item: null })}>
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                <span>{tr('Add menu item')}</span>
               </button>
             )}
           </div>

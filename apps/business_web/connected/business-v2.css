@@ -1354,3 +1354,29 @@ html[data-merchant=light] .business-v2-auth-shell .v2-recovery-fields button.v2-
 @media(max-width:300px){
  .business-v2.merchant-shell[data-theme] .content .v2-reference-settings .v2-appearance-toggle>button{padding-inline:8px!important}
 }
+
+/* Reference Menu toolbar: a centred 16px count and measured 42px pill. */
+.business-v2.merchant-shell[data-theme] .content .menu-page .menu-toolbar{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;
+  margin:0;padding:0;grid-column:1/-1;
+}
+.business-v2.merchant-shell[data-theme] .content .menu-page .menu-toolbar>h2{
+  margin:0!important;padding:0;font-size:16px;font-weight:600;line-height:1.45;
+  letter-spacing:normal;min-width:0;
+}
+.business-v2.merchant-shell[data-theme] .content .menu-page .menu-toolbar>button{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:center;gap:8px;
+  min-height:42px!important;height:auto;padding:9px 18px!important;border:0;border-radius:999px;
+  font-size:14px;font-weight:600;line-height:1.45;letter-spacing:normal;white-space:nowrap;
+  background:#fa3f38!important;color:#fff!important;
+}
+.business-v2.merchant-shell[data-theme] .content .menu-page .menu-toolbar>button svg{width:16px;height:16px;flex:none;stroke:currentColor}
+@media(max-width:300px){
+  .business-v2.merchant-shell[data-theme] .content .menu-page .menu-toolbar{gap:8px}
+  .business-v2.merchant-shell[data-theme] .content .menu-page .menu-toolbar>h2{font-size:14px}
+  .business-v2.merchant-shell[data-theme] .content .menu-page .menu-toolbar>button{padding-inline:10px!important;font-size:13px;max-width:65%;white-space:normal}
+}
+@media(min-width:301px) and (max-width:340px){
+  .business-v2.merchant-shell[data-theme] .content .menu-page .menu-toolbar{gap:8px}
+  .business-v2.merchant-shell[data-theme] .content .menu-page .menu-toolbar>button{padding-inline:14px!important}
+}

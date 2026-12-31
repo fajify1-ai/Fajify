@@ -50,10 +50,12 @@ try{
   await create.click();
   await page.getByRole('heading',{name:'Lekki',exact:true}).first().waitFor();
   await page.getByRole('button',{name:'Menu',exact:true}).click();
-  assert.equal(await page.getByRole('button',{name:'+ Add Menu Item',exact:true}).evaluate(el=>getComputedStyle(el).borderRadius),'999px');
+  assert.equal(await page.getByRole('button',{name:'Add menu item',exact:true}).evaluate(el=>getComputedStyle(el).borderRadius),'999px');
+  const menuToolbar=await page.locator('.menu-toolbar').evaluate(el=>{const title=el.querySelector('h2').getBoundingClientRect(),button=el.querySelector('button').getBoundingClientRect();return {height:button.height,centred:Math.abs(title.y+title.height/2-button.y-button.height/2)<1};});
+  assert.deepEqual(menuToolbar,{height:42,centred:true});
   assert.equal(await page.getByText('Share this menu',{exact:true}).count(),0);
   async function menuService(name,price){
-   await page.getByRole('button',{name:'+ Add Menu Item',exact:true}).click();
+   await page.getByRole('button',{name:'Add menu item',exact:true}).click();
    const sheet=page.getByRole('dialog');
    await sheet.getByLabel('Name',{exact:true}).fill(name);
    await sheet.locator('select[name=kind]').selectOption('service');
@@ -90,7 +92,7 @@ try{
   await page.getByRole('heading',{name:'Reservations',exact:true}).waitFor();
   await page.getByRole('button',{name:'All reservations',exact:true}).click();
   assert.equal(await page.locator('.table-calendar,.additional-availability,.v2-calendar-setup').count(),0);
-  await page.getByText('Today at a glance',{exact:true}).waitFor();
+  assert.equal(await page.getByText('Today at a glance',{exact:true}).count(),0);
   const style=await page.getByRole('group',{name:'Filter reservations'}).evaluate(el=>({background:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderTopWidth}));
   assert.deepEqual(style,{background:'rgba(0, 0, 0, 0)',border:'0px'});
   const filters=page.getByRole('group',{name:'Filter reservations'});

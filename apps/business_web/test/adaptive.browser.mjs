@@ -779,7 +779,7 @@ try {
       await button(locale.close).click();
       assert.equal(await page.locator('html').getAttribute('lang'),locale.code+'-NG');
       await nav.getByRole('button',{name:copy.menu,exact:true}).click();
-      await button('+ '+copy.addItem).click();
+      await button(copy.addItem).click();
       const menuEditor=page.getByRole('dialog',{name:copy.addItem,exact:true});
       await menuEditor.getByLabel(copy.itemName,{exact:false}).waitFor();
       await menuEditor.getByRole('button',{name:copy.close,exact:true}).click();

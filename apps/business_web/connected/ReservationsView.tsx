@@ -495,19 +495,6 @@ export default function ReservationsView({
                 </>
               ) : (
                 <>
-                  <section className="reservation-card reservation-heading">
-                    <div>
-                      <h3>{tr("Today at a glance")}</h3>
-                      <p>{tr("Guest capacity")}</p>
-                    </div>
-                    <strong>
-                      {capacity(today).known
-                        ? capacity(today).reserved +
-                          ' / ' +
-                          capacity(today).total
-                        : tr("No active slots")}
-                    </strong>
-                  </section>
                   <div
                     className="reservation-filters"
                     role="group"
