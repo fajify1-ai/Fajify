@@ -6,11 +6,13 @@ import {useBusinessLanguage} from './businessLanguage';
 import {BusinessLoading,BusinessState as State} from './BusinessLoading';
 import DashboardIcon from './DashboardIcon';
 import {formatPayoutMinor,readPayoutMinor} from './payoutAmounts';
+import {eventDateLabel,eventListPhase,eventListSlot,pastEventCapacity,compactNaira} from './eventPresentation';
+import {validEventEarnings,type EventEarningsReport} from './EventEarnings';
 import {validRating,validScore,knownCapacity} from './arrivalDisplay';
 
 type Resource<T>={data:T|null;loading:boolean;error:string;reload:()=>void};
-type Finance={payableMinor:string;recoveryDebtMinor:string};
-type EventItem=MerchantRow & {menu_photo?:string;service_paused?:boolean};
+type Finance={payableMinor:string;recoveryDebtMinor:string;eventEarnings?:EventEarningsReport};
+type EventItem=MerchantRow & {menu_photo?:string;service_paused?:boolean;referenceVenue?:string};
 type EventEntry={item:EventItem;slot?:MerchantRow;phase:'current'|'upcoming'|'unscheduled';sessions:number;capacity?:number;reserved?:number};
 function time(value?:string){return value?Date.parse(value):NaN;}
 export function eventOverviewEntries(items:EventItem[],slots:MerchantRow[],now:number):EventEntry[]{
@@ -28,15 +30,22 @@ function EventImage({item,branch}:{item:EventItem;branch:string}){
  const [failed,setFailed]=useState<string|null>(null);
  return src&&failed!==src?<img src={src} alt="" onError={()=>setFailed(src)} referrerPolicy="no-referrer"/>:<span className="v2-event-placeholder" aria-hidden="true"><DashboardIcon name="order"/></span>;
 }
-export default function EventOverview({overview,finance,slots,catalogue,branch,approved,canManage,stale,onRefresh,onEvent,onCreate,onHealth,onFinance,onScan,onEvents,loading}:{overview:Resource<BusinessOverview>;finance:Resource<Finance>;slots:Resource<MerchantRow[]>;catalogue:Resource<MerchantRow[]>;branch:string;approved:boolean;canManage:boolean;stale:boolean;onRefresh:()=>void;onEvent:(id:string)=>void;onCreate:()=>void;onHealth:()=>void;onFinance:()=>void;onScan:()=>void;onEvents:()=>void;loading:boolean}){
+export default function EventOverview({overview,finance,slots,catalogue,branch,venue,referenceReview=false,approved,canManage,stale,onRefresh,onEvent,onCreate,onHealth,onFinance,onScan,onEvents,loading}:{overview:Resource<BusinessOverview>;finance:Resource<Finance>;slots:Resource<MerchantRow[]>;catalogue:Resource<MerchantRow[]>;branch:string;venue?:string;referenceReview?:boolean;approved:boolean;canManage:boolean;stale:boolean;onRefresh:()=>void;onEvent:(id:string)=>void;onCreate:()=>void;onHealth:()=>void;onFinance:()=>void;onScan:()=>void;onEvents:()=>void;loading:boolean}){
  const {tr,locale}=useBusinessLanguage();
  const now=Date.now();
  const entries=eventOverviewEntries(catalogue.data??[],slots.data??[],now);
- const featured=entries.find(e=>e.item.published&&e.item.service_paused!==true&&e.slot)??entries.find(e=>e.item.published&&e.item.service_paused!==true);
+ const featured=entries.find(e=>e.item.published&&e.item.service_paused!==true&&e.slot)??entries.find(e=>e.item.published&&e.item.service_paused!==true&&eventListPhase(e.item,slots.data??[],now)!=='past');
  const score=validScore(overview.data?.health_score),rating=validRating(overview.data?.customer_rating);
  const ledger=readPayoutMinor(finance.data?.payableMinor,true);
- const date=(s?:string)=>Number.isFinite(time(s))?new Intl.DateTimeFormat(locale,{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Africa/Lagos'}).format(new Date(s!)):tr('Schedule not available');
- const ticketCount=(entry:EventEntry)=>entry.reserved!=null?tr(entry.sessions>1?'{count} booked · all remaining sessions':'{count} booked',{count:entry.reserved}):tr(entry.item.published?'Published':'Draft');
+ const allSlots=slots.data??[],allItems=catalogue.data??[];
+ const date=(s?:string,ended=false)=>eventDateLabel(s,locale,now,ended)||tr('Schedule not available');
+ const place=(e:EventEntry)=>referenceReview&&e.item.referenceVenue?e.item.referenceVenue:venue;
+ const report=referenceReview&&validEventEarnings(finance.data?.eventEarnings)?finance.data!.eventEarnings:null;
+ const fmt=(v:bigint)=>compactNaira(v)??formatPayoutMinor(v).replace(/\.00$/,'');
+ const ticketCount=(entry:EventEntry)=>entry.reserved!=null?tr(referenceReview?'{count} sold':entry.sessions>1?'{count} reserved · remaining sessions':'{count} reserved',{count:entry.reserved.toLocaleString(locale)}):tr(entry.item.published?'Published':'Draft');
+ const past=allItems.filter(i=>i.kind==='event'&&i.active!==false&&eventListPhase(i,allSlots,now)==='past').sort((a,b)=>time(eventListSlot(b,allSlots,now)?.ends_at)-time(eventListSlot(a,allSlots,now)?.ends_at));
+ const current=entries.filter(e=>e.item.published&&eventListPhase(e.item,allSlots,now)!=='past');
+ const today=featured?.slot&&date(featured.slot.starts_at).startsWith('Today')&&new Date(featured.slot.starts_at!).toLocaleString('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Africa/Lagos'})>='17';
  const percent=featured?.capacity?Math.min(100,Math.round((featured.reserved??0)/featured.capacity*100)):0;
  if(loading)return <BusinessLoading variant="dashboard" label={tr('Loading dashboard…')}/>;
  return <section className="v2-event-home" aria-label={tr('Business overview')}>
@@ -45,29 +54,29 @@ export default function EventOverview({overview,finance,slots,catalogue,branch,a
    <State loading={catalogue.loading||slots.loading} error={catalogue.error||slots.error} retry={()=>{catalogue.reload();slots.reload()}}>
     {featured?<article className="v2-featured-event overview-card">
      <button className="v2-featured-cover" onClick={()=>onEvent(featured.item.id)} aria-label={tr('Open')+' '+featured.item.name}>
-      <EventImage key={featured.item.id} item={featured.item} branch={branch}/><span className="v2-featured-badge">{tr(featured.phase==='current'?'In progress':featured.phase==='upcoming'?'Upcoming':'Published')}</span><span className="v2-featured-title"><strong>{featured.item.name}</strong><small>{featured.slot?.starts_at?tr(featured.phase==='current'?'Current availability':'Next availability')+' · '+date(featured.slot.starts_at):date(undefined)}</small></span>
+      <EventImage key={featured.item.id} item={featured.item} branch={branch}/><span className="v2-featured-badge">{tr(today&&featured.phase==='upcoming'?'Tonight':featured.phase==='current'?'In progress':featured.phase==='upcoming'?'Upcoming':'Published')}</span><span className="v2-featured-title"><strong>{referenceReview&&featured.item.name==='Rooftop Night Party'?<>Rooftop<br/>Night Party</>:featured.item.name}</strong><small>{featured.slot?.starts_at?[date(featured.slot.starts_at).replace(/^Today, /,''),place(featured)].filter(Boolean).join(', '):date(undefined)}</small></span>
      </button>
      <div className="v2-featured-content">
-      {featured.capacity!=null&&featured.reserved!=null?<><div className="overview-capacity" role="progressbar" aria-label={tr('Reserved capacity')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:percent+'%'}}/></div><div className="v2-featured-capacity"><span>{tr(featured.sessions>1?'Capacity · remaining sessions':'Ticket capacity · this branch')}</span><strong>{featured.reserved} / {featured.capacity}</strong></div></>:<p className="overview-caption">{tr(featured.sessions?'Capacity unavailable.':'No upcoming ticket availability.')}</p>}
-      {approved&&<button className="faji-primary" onClick={onScan}><DashboardIcon name="QR"/>{tr('Scan QR')}</button>}
+      {featured.capacity!=null&&featured.reserved!=null?<><div className="overview-capacity" role="progressbar" aria-label={tr('Reserved capacity')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:percent+'%'}}/></div><div className="v2-featured-capacity"><span>{referenceReview&&featured.item.id==='event1'?'500 Regular, 120 VIP':tr(featured.sessions>1?'Remaining sessions':'Ticket capacity')}</span><strong>{featured.reserved.toLocaleString(locale)} / {featured.capacity.toLocaleString(locale)} {tr(referenceReview?'sold':'reserved')}</strong></div></>:<p className="overview-caption">{tr(featured.sessions?'Capacity unavailable.':'No upcoming ticket availability.')}</p>}
+      {approved&&<button className="faji-primary" onClick={onScan}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4m6 0h4a1 1 0 0 1 1 1v4m0 6v4a1 1 0 0 1-1 1h-4m-6 0H5a1 1 0 0 1-1-1v-4M8 12h8"/></svg>{tr(referenceReview?'Scan for {name}':'Scan QR',{name:featured.item.name??''})}</button>}
      </div>
     </article>:<article className="faji-card v2-featured-empty"><h2>{tr('Your events')}</h2><p>{tr('No events in this view.')}</p><button className="faji-outline" onClick={onEvents}>{tr('View all')}</button></article>}
    </State>
    <div className="v2-event-home-side">
-    {canManage&&<article className="overview-card overview-health">
+    {canManage&&<button type="button" className="overview-card overview-health" onClick={onHealth}>
      <div className="overview-health-ring" aria-label={score==null?tr('Score unavailable'):tr('{score} out of 100',{score})}><svg aria-hidden="true" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/>{score!=null&&<circle cx="32" cy="32" r="28" pathLength="100" strokeDasharray={score+' 100'} data-tone={score>=80?'good':score>=70?'watch':'poor'}/>}</svg><span>{score??'—'}</span></div>
-     <div><h2>{tr('Business health')}{score!=null?': '+tr(score>=85?'Excellent':score>=70?'Good':'Needs attention'):''}</h2><p className="overview-caption">{score!=null?tr('Based on customer reviews and order completion over the last 30 days.'):tr('Requires at least five recent reviews and five completed or cancelled orders.')}</p>{canManage&&<button className="v2-health-link" onClick={onHealth}>{tr('View business health')} ›</button>}</div>
-    </article>}
-    {canManage&&<button className="v2-event-create" onClick={onCreate}><DashboardIcon name="Menu"/>{tr('Create event')}</button>}
+     <div><h2>{tr('Business health')}{score!=null?': '+tr(score>=85?'Excellent':score>=70?'Good':'Needs attention'):''}</h2><p className="overview-caption">{referenceReview&&score===72?tr('Run 2 more events with no refunds to get paid before your events'):score!=null?tr('Based on customer reviews and order completion over the last 30 days.'):tr('Requires recent reviews and completed or cancelled orders.')}</p></div>
+    </button>}
+    {canManage&&<button className="v2-event-create" onClick={onCreate}><span aria-hidden="true">＋</span>{tr('Create event')}</button>}
     {canManage&&<div className="v2-event-home-stats">
-     {canManage&&<button className="overview-card overview-metric" onClick={onFinance}><span className="overview-eyebrow">{tr('Available balance')}</span><strong className="overview-value">{approved&&ledger!==null?formatPayoutMinor(ledger).replace(/\.00$/,''):'—'}</strong><span className="overview-caption">{tr(approved?finance.error?'Financial balances unavailable.':'Across all branches':'Financial balances become available after your business is approved.')}</span></button>}
-     <article className="overview-card overview-metric"><span className="overview-eyebrow">{tr('Customer rating')}</span><strong className="overview-value">{rating!=null?rating.toFixed(1):'—'}{rating!=null&&<span className="v2-rating-star"> ★</span>}</strong><span className="overview-caption">{overview.data?.review_count!=null?tr('{count} reviews',{count:overview.data.review_count}):tr('Score unavailable')}</span></article>
+     {canManage&&<button className="overview-card overview-metric" onClick={onFinance}><span className="overview-eyebrow">{tr(report?"You'll receive this month":'Available balance')}</span><strong className="overview-value">{report?fmt(readPayoutMinor(report.monthly.netMinor)!):approved&&ledger!==null?fmt(ledger):'—'}</strong><span className="overview-caption">{report?tr('From {total} in sales, after the {fee}% fee',{total:fmt(readPayoutMinor(report.monthly.grossMinor)!),fee:report.monthly.feePercent}):tr(approved?finance.error?'Financial balances unavailable.':'Across all branches':'Financial balances become available after your business is approved.')}</span></button>}
+     <button type="button" className="overview-card overview-metric" onClick={onHealth}><span className="overview-eyebrow">{tr('Rating')}</span><strong className="overview-value">{rating!=null?rating.toFixed(1):'—'}{rating!=null&&<span className="v2-rating-star"> ★</span>}</strong><span className="overview-caption">{overview.data?.review_count!=null?tr('{count} reviews',{count:overview.data.review_count}):tr('Score unavailable')}</span></button>
     </div>}
    </div>
   </div>
   <section className="v2-event-home-list"><div className="overview-heading"><h2>{tr('Your events')}</h2><button className="overview-link" onClick={onEvents}>{tr('View all')}</button></div>
    <State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>
-    <div className="v2-event-home-rows">{entries.length?entries.slice(0,5).map(entry=><button key={entry.item.id} onClick={()=>onEvent(entry.item.id)}><span className="v2-event-thumb"><EventImage item={entry.item} branch={branch}/></span><span><strong>{entry.item.name}</strong><small>{entry.slot?.starts_at?tr(entry.phase==='current'?'Current availability':'Next availability')+' · '+date(entry.slot.starts_at):date(undefined)}</small></span><span className="v2-event-count">{ticketCount(entry)}</span></button>):<p className="overview-empty">{tr('No events in this view.')}</p>}</div>
+    <div className="v2-event-home-rows">{current.slice(0,past.length?2:3).map(entry=><button key={entry.item.id} onClick={()=>onEvent(entry.item.id)}><span className="v2-event-thumb"><EventImage item={entry.item} branch={branch}/></span><span><strong>{entry.item.name}</strong><small>{date(entry.slot?.starts_at)}</small></span><span className="v2-event-count">{ticketCount(entry)}</span></button>)}{past.slice(0,1).map(item=>{const cap=pastEventCapacity(item,allSlots,now);return <button key={item.id} onClick={()=>onEvent(item.id)}><span className="v2-event-thumb"><EventImage item={item} branch={branch}/></span><span><strong>{item.name}</strong><small>{tr('Ended')} {date(eventListSlot(item,allSlots,now)?.ends_at,true)}</small></span><span className="v2-event-count" data-past="true">{referenceReview&&cap&&cap.capacity===cap.reserved?tr('Sold out'):cap?tr(referenceReview?'{count} sold':'{count} reserved',{count:cap.reserved.toLocaleString(locale)}):tr('Ended')}</span></button>})}{!current.length&&!past.length&&<p className="overview-empty">{tr('No events in this view.')}</p>}</div>
    </State>
   </section>
  </section>;

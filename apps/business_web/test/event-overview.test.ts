@@ -27,3 +27,20 @@ test('current session is distinct from upcoming while remaining-session capacity
  ],now);
  assert.equal(entry.phase,'current');assert.equal(entry.sessions,2);assert.equal(entry.slot?.id,'current');assert.equal(entry.capacity,50);assert.equal(entry.reserved,32);
 });
+
+import {eventListPhase,eventListSlot,pastEventCapacity,compactNaira,eventDateLabel} from '../connected/eventPresentation';
+test('ticketing filters distinguish drafts, scheduled and truly ended events without fabricating capacity',()=>{
+ const now=Date.parse('2026-12-31T12:00Z'),item={id:'a',kind:'event',published:true};
+ const ended={id:'s',catalogue_id:'a',starts_at:'2026-12-30T18:00Z',ends_at:'2026-12-30T20:00Z',capacity:100,reserved:30};
+ const future={...ended,id:'f',starts_at:'2026-12-31T18:00Z',ends_at:'2026-12-31T20:00Z'};
+ assert.equal(eventListPhase(item,[ended],now),'past');
+ assert.equal(eventListPhase(item,[ended,future],now),'upcoming');
+ assert.equal(eventListPhase(item,[],now),'upcoming');
+ assert.equal(eventListPhase(item,[{...ended,ends_at:'invalid'}],now),'upcoming');
+ assert.equal(eventListPhase({...item,published:false},[ended],now),'drafts');
+ assert.equal(eventListSlot(item,[ended,future],now)?.id,'f');
+ assert.deepEqual(pastEventCapacity(item,[ended],now),{capacity:100,reserved:30});
+ assert.equal(pastEventCapacity(item,[ended,future],now),null);
+ assert.equal(compactNaira(BigInt(1347800000)),'₦13.48M');
+ assert.equal(eventDateLabel('2026-12-31T19:00Z','en-NG',now),'Today, 8 PM');
+});
