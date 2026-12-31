@@ -632,11 +632,15 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
  const authenticated={...headers,...auth(merchant)};
  const send=()=>api().post('/api/auth/faji/registration-email/send').set(authenticated).send({});
  const verify=(code:string)=>api().post('/api/auth/faji/registration-email/verify').set(authenticated).send({code});
- assert.notEqual((await send()).status,201,'email verification requires fresh authentication');
+ assert.equal((await api().post('/api/auth/faji/registration-email/send').send({})).status,401,'an authenticated Business session is required');
  assert.equal((await api().post('/api/auth/faji/registration-email/send').set(auth(customer)).send({})).status,403,'Customer cannot use Business registration OTP');
- assert.equal((await api().post('/api/auth/faji/step-up').set(authenticated).send({password})).status,201);
+
  assert.equal((await api().post('/api/auth/faji/registration-email/send').set(authenticated).send({email:'other@example.test'})).status,400,'no caller-supplied recipient');
- assert.equal((await send()).status,201);
+ registrationMail.rejectNext(email);
+ assert.equal((await send()).status,503,'provider rejection remains a failure');
+ assert.equal(registrationMail.code(email),'');
+ assert.equal((await owner.query("SELECT count(*)::int AS n FROM auth_verification WHERE identifier LIKE 'faji:business-registration-email:v1:%'")).rows[0].n,0,'rejected delivery invalidates the unsent challenge');
+ assert.equal((await send()).status,201,'retry uses the existing account without another password proof');
  const code=registrationMail.code(email);assert.match(code,/^\d{6}$/);
  const stored=(await owner.query("SELECT value FROM auth_verification WHERE identifier LIKE 'faji:business-registration-email:v1:%'")).rows.at(-1)?.value;
  const parsedStored=JSON.parse(stored);assert.match(parsedStored.digest,/^[a-f0-9]{64}$/);assert.notEqual(parsedStored.digest,code);assert.equal(parsedStored.attempts,0);
@@ -644,12 +648,12 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
  assert.equal((await verify(code==='000000'?'111111':'000000')).status,400,'wrong code rejected');
  const otherSignup=await api().post('/api/auth/sign-up/email').set('x-faji-client-ip','198.51.100.212').send({name:'Other synthetic owner',email:`other-otp-${randomUUID()}@example.test`,password,accountType:'business',termsAccepted:true});
  assert.equal(otherSignup.status,200);const other={id:otherSignup.body.user.id,token:otherSignup.body.token};
- assert.equal((await api().post('/api/auth/faji/step-up').set(auth(other)).send({password})).status,201);
+
  assert.equal((await api().post('/api/auth/faji/registration-email/verify').set(auth(other)).send({code})).status,400,'another freshly authenticated unverified account cannot use this proof');
  assert.equal((await api().get('/api/auth/get-session').set(auth(other))).body.user.emailVerified,false);
  const linked=await verify(code);assert.equal(linked.status,201,JSON.stringify(linked.body));
  const account=await api().get('/api/auth/get-session').set(authenticated);
- assert.equal(account.body.user.emailVerified,true);assert.equal(account.body.user.phoneNumberVerified,false);
+ assert.equal(account.body.user.emailVerified,true);assert.equal((await owner.query('SELECT count(*)::int AS n FROM auth_session WHERE user_id=$1 AND step_up_at IS NOT NULL',[merchant.id])).rows[0].n,0,'email verification must not grant password or MFA step-up');assert.equal(account.body.user.phoneNumberVerified,false);
  assert.equal(account.body.user.phoneNumber,null);assert.equal(account.body.user.registrationPhone,phone);
  assert.equal((await owner.query("SELECT count(*)::int AS n FROM auth_verification WHERE identifier LIKE 'faji:business-registration-email:v1:%'")).rows[0].n,0);
  assert.equal((await owner.query("SELECT count(*)::int AS n FROM identity_security_events WHERE actor_subject=$1 AND event_type='business_registration_email_verified'",[merchant.id])).rows[0].n,1);
@@ -725,7 +729,7 @@ test('Business email OTP is expiring, attempt-limited, and unavailable when deli
  const signup=await api().post('/api/auth/sign-up/email').set(headers).send({name:'Synthetic OTP limit owner',email,password,phoneNumber:'+2348012345200',accountType:'business',termsAccepted:true});
  assert.equal(signup.status,200);const merchant={id:signup.body.user.id,token:signup.body.token};
  const authenticated={...headers,...auth(merchant)};
- assert.equal((await api().post('/api/auth/faji/step-up').set(authenticated).send({password})).status,201);
+
  const send=()=>api().post('/api/auth/faji/registration-email/send').set(authenticated).send({});
  const verify=(code:string)=>api().post('/api/auth/faji/registration-email/verify').set(authenticated).send({code});
  const prefix="identifier LIKE 'faji:business-registration-email:v1:%'";
@@ -740,7 +744,8 @@ test('Business email OTP is expiring, attempt-limited, and unavailable when deli
  assert.equal((await verify(code)).status,400,'attempt exhaustion invalidates the correct code');
  assert.equal((await send()).status,201);
  await owner.query(`UPDATE auth_verification SET created_at=now()-interval '31 seconds' WHERE ${prefix}`);
- assert.equal((await send()).status,429,'hourly quota survives challenge rotation');
+ await owner.query("DELETE FROM auth_rate_limit WHERE key LIKE 'faji:business-registration-email:v1:budget:%'");
+ assert.equal((await send()).status,429,'hourly quota survives challenge rotation and Better Auth rate table pruning');
  const account=await api().get('/api/auth/get-session').set(authenticated);
  assert.equal(account.body.user.emailVerified,false);assert.equal(account.body.user.phoneNumberVerified,false);
 });

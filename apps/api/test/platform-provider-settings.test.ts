@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {ForbiddenException} from '@nestjs/common';
+import {ForbiddenException,Logger} from '@nestjs/common';
 import type {ExecutionContext} from '@nestjs/common';
 import type {Pool} from 'pg';
 import {ADMIN_SCOPES} from '../src/admin/admin-scope.guard';
@@ -85,4 +85,17 @@ test('Admin navigation restricts direct settings links to the owner with every s
  assert.equal(availableAdminViews(ADMIN_SCOPES,false).has('settings'),false);
  assert.equal(availableAdminViews(ADMIN_SCOPES.filter(s=>s!=='governance.write'),true).has('settings'),false);
  assert.equal(availableAdminViews(ADMIN_SCOPES,true).has('settings'),true);
+});
+
+test('registration email provider rejection logs only a bounded diagnostic and leaves delivery unconfirmed',async()=>{
+ const restore=setEnv({FAJI_MANAGED_EMAIL_ENABLED:'true',FAJI_EMAIL_DELIVERY_ENABLED:'true',FAJI_EMAIL_ENCRYPTION_KEY:'34'.repeat(32),FAJI_SES_SENDER_DOMAIN:'example.test'});
+ const prior=Logger.warn,logs:unknown[]=[];Logger.warn=(message:unknown)=>{logs.push(message);};
+ try{
+  const active=sealSes({region:'eu-north-1',port:465,sender:'auth@example.test',username:'A'.repeat(20),password:'B'.repeat(40)});
+  const pool={query:async()=>({rows:[{active_config:active}]})} as unknown as Pool;
+  const service=new EmailDeliveryService(pool,async()=>{throw Object.assign(Error('private message contains 012345 merchant@example.test'),{command:'DATA',responseCode:554,response:'554 Email address is not verified. merchant@example.test'});});
+  await assert.rejects(service.send('registration-otp','merchant@example.test','012345'),/Email configuration or delivery is unavailable/);
+  assert.deepEqual(logs.map(x=>JSON.parse(String(x))),[{event:'registration_email_delivery_failed',phase:'delivery',code:'SMTP_IDENTITY_UNVERIFIED',stage:'message',smtpStatus:554}]);
+  assert.ok(!JSON.stringify(logs).includes('merchant@example.test'));assert.ok(!JSON.stringify(logs).includes('012345'));
+ }finally{Logger.warn=prior;restore();}
 });

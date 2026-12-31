@@ -1,10 +1,10 @@
-import {BadRequestException,ConflictException,Inject,Injectable,Optional,ServiceUnavailableException,HttpException} from '@nestjs/common';
+import {BadRequestException,ConflictException,Inject,Injectable,Optional,Logger,ServiceUnavailableException,HttpException} from '@nestjs/common';
 import {createCipheriv,createDecipheriv,hkdfSync,randomBytes} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import nodemailer from 'nodemailer';
 import {DATABASE_POOL} from '../tokens';
 import {emailTemplate,type EmailKind} from './email-templates';
-import {SesTestFailureException} from './ses-diagnostics';
+import {SesTestFailureException,diagnoseSesFailure} from './ses-diagnostics';
 
 export const SES_TLS_PORTS=[465,587,2465,2587] as const;
 export type SesTlsPort=(typeof SES_TLS_PORTS)[number];
@@ -135,6 +135,7 @@ export class EmailDeliveryService {
   try{const row=await this.row(this.pool);return !!row.active_config&&!!openSes(row.active_config);}catch{return false;}
  }
  async send(kind:EmailKind,to:string,url?:string,token?:string){
+  let phase:'configuration'|'delivery'='configuration';
   try{
    if(!emailEnabled())throw serviceUnavailable();
    const message=emailTemplate(kind,url,token);
@@ -142,12 +143,15 @@ export class EmailDeliveryService {
     const row=await this.row(this.pool);
     if(!row.active_config)throw serviceUnavailable();
     const config=openSes(row.active_config);
-    await this.sender(config,{from:{name:'Fajify',address:config.sender},to,...message});
+    phase='delivery';await this.sender(config,{from:{name:'Fajify',address:config.sender},to,...message});
    }else{
     if(!this.legacy)throw serviceUnavailable();
-    const result=await this.legacy.sendMail({from:process.env.AUTH_EMAIL_FROM??'Faji <auth@localhost>',to,...message});
+    phase='delivery';const result=await this.legacy.sendMail({from:process.env.AUTH_EMAIL_FROM??'Faji <auth@localhost>',to,...message});
     if(!result.accepted.length||result.rejected.length)throw serviceUnavailable();
    }
-  }catch{throw serviceUnavailable();}
+  }catch(error){
+   if(kind==='registration-otp')Logger.warn(JSON.stringify({event:'registration_email_delivery_failed',phase,...(phase==='delivery'?diagnoseSesFailure(error):{code:'EMAIL_CONFIGURATION_UNAVAILABLE'})}),'EmailDeliveryService');
+   throw serviceUnavailable();
+  }
  }
 }
