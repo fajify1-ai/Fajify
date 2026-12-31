@@ -1,6 +1,7 @@
 'use client';
 import type {CustomerReturnTo} from './return-to';
-import {useState} from 'react';
+import {useState,useTransition} from 'react';
+import {useRouter} from 'next/navigation';
 import {AuthPostError,authPost} from '@faji/web-auth/client';
 import {AuthForm} from '@faji/web-auth/form';
 import CustomerAuthScreen from '../webapp/screens/CustomerAuthScreen';
@@ -20,7 +21,9 @@ export default function Authentication({business=false,register=false,registrati
  const {tr}=useCustomerLanguage();
  const merchant=useBusinessLanguage();
  const [challenge,setChallenge]=useState(false);
- const destination=business?(registrationV2?'/business':'/business/dashboard'):returnTo;
+ const router=useRouter();
+ const [handoff,startHandoff]=useTransition();
+ const destination=business?(registrationV2?'/business/onboarding?entry=login':'/business/dashboard'):returnTo;
  async function authenticate(mode:'signin'|'register',form:{email:string;password:string;name?:string;phone?:string;termsAccepted?:boolean;rememberMe?:boolean}){
   const result=await authPost(mode==='register'?'sign-up/email':'sign-in/email',{email:form.email,password:form.password,...(mode==='register'?{name:form.name,phoneNumber:form.phone,accountType:business?'business':'customer',termsAccepted:form.termsAccepted,callbackURL:window.location.origin}:{rememberMe:form.rememberMe===true})},business?'business':'customer').catch(error=>{
    if(!business&&mode==='signin')throw customerSignInError(error);
@@ -32,9 +35,10 @@ export default function Authentication({business=false,register=false,registrati
   // identity and email verification before rendering onboarding or workspace.
   const user=result.user;
   const unverifiedBusiness=business&&registrationV2&&mode==='signin'&&user!==null&&typeof user==='object'&&'emailVerified' in user&&user.emailVerified===false;
+  if(business&&registrationV2){startHandoff(()=>router.replace(unverifiedBusiness?'/business/onboarding':destination));return;}
   window.location.assign(mode==='register'?(business?'/business/onboarding':'/customer#home'):unverifiedBusiness?'/business/onboarding':destination);
  }
- if(challenge)return <div className={`auth-design${business?' auth-design-business':''}`}><section className="auth-body"><AuthForm mode="login" initialSecondFactor translate={business?merchant.tr:tr} returnTo={business?'/business/dashboard':destination as CustomerReturnTo} audience={business?'business':'customer'}/></section></div>;
+ if(challenge)return <div className={`auth-design${business?' auth-design-business':''}`}><section className="auth-body"><AuthForm mode="login" initialSecondFactor translate={business?merchant.tr:tr} returnTo={business?'/business/dashboard':destination as CustomerReturnTo} onAuthenticated={business&&registrationV2?()=>startHandoff(()=>router.replace(destination)):undefined} handoffPending={handoff} audience={business?'business':'customer'}/></section></div>;
  const recover=()=>location.assign(business?'/business/recover':'/recover');
- return <CustomerAuthScreen onRecovery={recover} initialMode={register?'register':'signin'} businessExperience={business} onBack={()=>location.assign(business?'/business':'/')} onComplete={()=>{}} authenticate={authenticate}/>;
+ return <CustomerAuthScreen onRecovery={recover} initialMode={register?'register':'signin'} businessExperience={business} onBack={()=>location.assign(business?'/business':'/')} onComplete={()=>{}} authenticate={authenticate} handoffPending={handoff}/>;
 }

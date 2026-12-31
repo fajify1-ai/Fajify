@@ -4,8 +4,10 @@ import {chromium} from 'playwright';
 import {createServer} from 'node:http';
 import assert from 'node:assert/strict';
 const origin=process.env.REGISTRATION_TEST_ORIGIN??'http://127.0.0.1:3191';
+assert.ok(['127.0.0.1','localhost'].includes(new URL(origin).hostname),'Synthetic registration test must run locally');
+const secureCookie=origin.startsWith('https:')?'; Secure':'';
 const port=4191,uid='synthetic-business-user',id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false,slowVerification=false;
+let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false,slowVerification=false,requireMfa=false;
 const calls=[];
 const ticketing=process.env.REGISTRATION_KIND==='tickets';
 const mobileVenue=process.env.REGISTRATION_FIXED==='false';
@@ -15,17 +17,20 @@ const api=createServer(async(req,res)=>{
  const route=new URL(req.url,'http://127.0.0.1').pathname,method=req.method;
  const auth=(req.headers.cookie??'').includes('better-auth.session_token=synthetic');
  calls.push([method,route]);
- if(slowVerification&&['/api/v1/auth/me','/api/auth/get-session'].includes(route))await new Promise(resolve=>setTimeout(resolve,550));
+ if(slowVerification&&['/api/v1/auth/me','/api/auth/get-session','/api/v1/business/onboarding/draft/current'].includes(route))await new Promise(resolve=>setTimeout(resolve,550));
  let status=200,result;
  if(route==='/api/auth/sign-up/email'){
   assert.equal(body.accountType,'business');assert.equal(body.termsAccepted,true);assert.equal(body.password,'SyntheticPassword123!');assert.equal(body.phoneNumber,'+2348012345678');assert.equal('nin'in body,false);assert.equal('confirmPassword'in body,false);
   user={id:uid,accountType:'business',name:body.name,email:body.email,registrationPhone:body.phoneNumber,phoneNumber:null,phoneNumberVerified:false,emailVerified:false};
-  result={user};res.setHeader('set-cookie','better-auth.session_token=synthetic; Path=/; HttpOnly; SameSite=Lax');
+  result={user};res.setHeader('set-cookie','better-auth.session_token=synthetic; Path=/; HttpOnly; SameSite=Lax'+secureCookie);
  }else if(route==='/api/auth/sign-in/email'){
   assert.equal(body.email,user.email);assert.equal(body.password,'SyntheticPassword123!');
-  result={user};res.setHeader('set-cookie','better-auth.session_token=synthetic; Path=/; HttpOnly; SameSite=Lax');
+  if(requireMfa){result={twoFactorRedirect:true};}
+  else{result={user};res.setHeader('set-cookie','better-auth.session_token=synthetic; Path=/; HttpOnly; SameSite=Lax'+secureCookie);}
+ }else if(route==='/api/auth/two-factor/verify-totp'){
+  assert.equal(body.code,'123456');requireMfa=false;result={user};res.setHeader('set-cookie','better-auth.session_token=synthetic; Path=/; HttpOnly; SameSite=Lax'+secureCookie);
  }else if(route==='/api/auth/sign-out'){
-  assert.ok(auth);if(!failedSignout){failedSignout=true;status=503;result={message:'Temporary signout outage'};}else{result={success:true};res.setHeader('set-cookie','better-auth.session_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax');}
+  assert.ok(auth);if(!failedSignout){failedSignout=true;status=503;result={message:'Temporary signout outage'};}else{result={success:true};res.setHeader('set-cookie','better-auth.session_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax'+secureCookie);}
  }else if(route==='/api/auth/get-session'){if(sessionUnavailable){status=503;result={message:'Session unavailable'};}else result=auth?{user,session:{id:'synthetic-session',userId:uid,expiresAt:new Date(Date.now()+3600000).toISOString()}}:null;}
  else if(route==='/api/v1/auth/me') {if(!auth){status=401;result={message:'Unauthorized'};}else result={subject:uid,accountType:'business',roles:[],memberships:applied?[{resourceType:'business',resourceId:id,role:'owner',status:'pending'}]:[],accountKyc:{status:kyc}};}
  else if(!auth){status=401;result={message:'Unauthorized'};}
@@ -58,7 +63,7 @@ const api=createServer(async(req,res)=>{
 await new Promise(resolve=>api.listen(port,'127.0.0.1',resolve));
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'/tmp/chromium',args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
 try{
- const page=await browser.newPage({viewport:{width:390,height:900}});
+ const page=await browser.newPage({viewport:{width:390,height:900},ignoreHTTPSErrors:origin.startsWith('https:')});
  page.setDefaultTimeout(30000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
  // Record even transient dashboard/customer skeletons before the auth page settles.
  await page.addInitScript(()=>{
@@ -158,7 +163,7 @@ try{
  await page.goto(origin+'/business/dashboard?tab=My%20account');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();
  await page.goto(origin+'/business/login');await page.waitForLoadState('networkidle');
  await click('Show password');await page.getByRole('button',{name:'Hide password',exact:true}).waitFor();await click('Hide password');
- await page.locator('input[type=email]').fill('synthetic@example.test');await fill('Password','SyntheticPassword123!');const directRoutes=[];const recordRoute=request=>{if(request.isNavigationRequest()&&request.frame()===page.mainFrame())directRoutes.push(new URL(request.url()).pathname)};page.on('request',recordRoute);slowVerification=true;await click('Log in');
+ await page.locator('input[type=email]').fill('synthetic@example.test');await fill('Password','SyntheticPassword123!');const directRoutes=[];const recordRoute=request=>{if(request.method()==='GET'&&new URL(request.url()).pathname.startsWith('/business/'))directRoutes.push(new URL(request.url()).pathname)};page.on('request',recordRoute);slowVerification=true;await click('Log in');
  await title('Check your email').waitFor();await page.waitForLoadState('networkidle');slowVerification=false;page.off('request',recordRoute);await noSkeleton();assert.ok(directRoutes.includes('/business/onboarding'));assert.ok(!directRoutes.includes('/business/dashboard'));assert.equal(await page.locator('.merchant-shell').count(),0);
  assert.equal(calls.filter(([,route])=>route==='/api/auth/sign-up/email').length,1);
  assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Sign out',exact:true}).count(),0);
@@ -178,7 +183,7 @@ try{
  };
  const direct=async(label)=>{
   for(const path of ['/business/dashboard?tab=My%20account']){
-   await page.goto(origin+path);await title(label).waitFor();assert.equal(new URL(page.url()).pathname,'/business/onboarding');await noSkeleton();assert.equal(await page.locator('.merchant-shell').count(),0);
+   await page.goto(origin+path);await title(label).waitFor();await page.waitForLoadState('networkidle');assert.equal(new URL(page.url()).pathname,'/business/onboarding');await noSkeleton();assert.equal(await page.locator('.merchant-shell').count(),0);
   }
   await rejectDashboard(label);
  };
@@ -200,6 +205,42 @@ try{
  assert.equal(await page.locator('.reg-wrap').evaluate(el=>getComputedStyle(el).animationName),'registration-step-in');
  await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('.reg-wrap').evaluate(el=>getComputedStyle(el).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
  await noSkeleton();
+ // A returning owner must see only login and the actual saved step. Delay
+ // identity, session and draft reads so any intermediate frame is detectable.
+ for(const [width,height,theme] of [[390,844,'light'],[768,1024,'dark'],[1363,900,'light']]){
+  await page.context().clearCookies();
+  await page.goto(origin+'/business/login');
+  await title('Welcome back').waitFor();
+  await page.setViewportSize({width,height});
+  await page.evaluate(theme=>{localStorage.setItem('fajify:merchant-theme',theme);},theme);
+  await page.reload();await title('Welcome back').waitFor();await page.waitForLoadState('networkidle');
+  await fill('Email address','synthetic@example.test');await fill('Password','SyntheticPassword123!');
+  await page.evaluate(()=>{
+   window.resumeFrames=[];window.resumeRecording=true;
+   const scan=()=>{if(!window.resumeRecording)return;
+    const reg=document.querySelector('.reg-journey'),login=document.querySelector('[data-account=business]');
+    const frame=document.querySelector('.business-auth-pending,.customer-boot-frame,.business-loading-page,.merchant-shell')?'interstitial':reg?'registration:'+reg.dataset.regScreen:login?'login':'blank';
+    if(window.resumeFrames.at(-1)!==frame)window.resumeFrames.push(frame);
+    requestAnimationFrame(scan);
+   };requestAnimationFrame(scan);
+  });
+  const requestsBefore=calls.length;slowVerification=true;
+  await click('Log in');await title('Your fees').waitFor();await page.waitForTimeout(350);
+  slowVerification=false;
+  assert.deepEqual(await page.evaluate(()=>{window.resumeRecording=false;return window.resumeFrames;}),['login','registration:fees']);
+  assert.equal(await page.locator('.reg-journey').getAttribute('data-theme'),theme);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(calls.slice(requestsBefore).filter(([,route])=>route==='/api/v1/business/onboarding/draft/current').length,1);
+  await rejectDashboard('Resumed saved registration');await noSkeleton();
+ }
+ await page.setViewportSize({width:390,height:900});
+ // An enrolled Business account follows the same safe handoff after MFA.
+ requireMfa=true;await page.context().clearCookies();
+ await page.goto(origin+'/business/login');await title('Welcome back').waitFor();await page.waitForLoadState('networkidle');
+ await fill('Email address','synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');
+ await title('Verify your second factor').waitFor();await fill('Verification code','123456');
+ slowVerification=true;await click('Continue');await title('Your fees').waitFor();slowVerification=false;
+ await noSkeleton();assert.equal(await page.locator('.merchant-shell').count(),0);
  await direct('Your fees');
  await page.goBack();await title('Your fees').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
  await click('Back');await title('What do you want to do?').waitFor();await click('Continue');await title('Your fees').waitFor();await click('Continue');
@@ -226,5 +267,10 @@ try{
  await page.getByRole('button',{name:/Upload CAC certificate/}).click({noWaitAfter:true});await file('cac.pdf','application/pdf',Buffer.from('%PDF-1.4\nSynthetic certificate\n%%EOF'));await click('Continue');await title('Confirm your location').waitFor();
  await page.getByRole('button',{name:/Take a photo of your storefront/}).click({noWaitAfter:true});await file('front.png','image/png',png);await click('Submit for review');await title("We're checking your details").waitFor();
  assert.equal(documents.length,2);assert.equal(applyCount,1);assert.equal(emailSends,2);assert.ok(!calls.some(([,route])=>route==='/api/auth/faji/step-up'));assert.ok(!calls.some(([,route])=>route.includes('phone-number/')));assert.equal(draft.data.step,1);await noSkeleton();await click('Go to my dashboard');await page.locator('.merchant-shell').waitFor();assert.equal(new URL(page.url()).pathname,'/business/dashboard');assert.deepEqual(errors,[]);
+ // A completed account still lands in its workspace rather than restarting registration.
+ await page.context().clearCookies();await page.goto(origin+'/business/login');await title('Welcome back').waitFor();await page.waitForLoadState('networkidle');
+ await fill('Email address','synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');
+ await page.waitForURL('**/business/dashboard');await page.locator('.merchant-shell').waitFor();assert.equal(await page.locator('.reg-journey').count(),0);
+ assert.deepEqual(errors,[]);
  console.log('PASS V2 '+(ticketing?(mobileVenue?'ticketing changing venue':'ticketing fixed venue'):'restaurant')+': signup, OTP, every-stage access gate, back and resume, document retry, one application, dashboard only after completion.');
 }finally{await browser.close();await new Promise(resolve=>api.close(resolve));}

@@ -1,5 +1,5 @@
 'use client';
-import {Fragment,useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
+import {Fragment,useEffect,useLayoutEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {authPost,authClient} from '@faji/web-auth/client';
 import {passwordsMatch} from '@faji/web-auth/password';
 import {PasswordField} from './PasswordField';
@@ -18,13 +18,26 @@ import './registration-journey.css';
 
 export type MerchantSession={id:string;name:string;email:string;emailVerified?:boolean;registrationPhone?:string|null;phoneNumber?:string|null;phoneNumberVerified?:boolean};
 type Kyc={status:string;documents?:unknown[]};
-type Props={identity?:Identity;firstRegistration?:boolean;pending?:ReactNode;verificationUser?:MerchantSession;light?:boolean;loginHref?:'/login'|'/business/login';dashboardHref?:string;onExit:()=>void;legacy?:()=>ReactNode};
+export type RegistrationBootstrap={draft:SavedDraft;kycStatus:string};
+type Props={identity?:Identity;firstRegistration?:boolean;initialRegistration?:RegistrationBootstrap;pending?:ReactNode;verificationUser?:MerchantSession;light?:boolean;loginHref?:'/login'|'/business/login';dashboardHref?:string;onExit:()=>void;legacy?:()=>ReactNode};
 const empty:SavedDraft={revision:0,data:{step:1,businessName:'',fields:'{}'}};
 const defaultSetup:Setup={stage:'goals',kind:'restaurant',fixed:true,categoryLabel:'',hours:initialHours,menu:[]};
 const draftPath='business/onboarding/draft/current';
 const phoneFrom=(u:MerchantSession)=>u.phoneNumberVerified&&u.phoneNumber?u.phoneNumber:u.registrationPhone??'';
 function readFields(draft:SavedDraft){return JSON.parse(draft.data.fields??'{}') as Partial<DraftFields>;}
 export default function ConnectedRegistration(props:Props){
+ // The authenticated server route supplies the exact owned draft and KYC status.
+ // Render it on first paint rather than switching from a client loading screen.
+ // Existing dashboard/legacy callers continue to validate and load client-side.
+ if(props.initialRegistration&&props.identity&&props.verificationUser?.id===props.identity.subject&&props.verificationUser.emailVerified===true){
+  const {draft,kycStatus}=props.initialRegistration;
+  const fields=readFields(draft);
+  if(!fields.v2&&(draft.data.step>1||Object.keys(fields).length>0)&&props.legacy)return props.legacy();
+  return <Journey key={props.identity.subject} {...props} initial={draft} user={props.verificationUser} kycStatus={kycStatus}/>;
+ }
+ return <ClientRegistration {...props}/>;
+}
+function ClientRegistration(props:Props){
  const session=authClient.useSession();
  const saved=useResource<{data:SavedDraft}>(props.identity?draftPath+'?newBusiness=true':null);
  const kyc=useResource<{data:Kyc}>(props.identity?'business/onboarding/account/kyc':null);
@@ -60,8 +73,9 @@ function Journey({identity,firstRegistration,light,loginHref='/business/login',d
  const [foodName,setFoodName]=useState(''),[foodPrice,setFoodPrice]=useState(''),[foodEdit,setFoodEdit]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[completed,setCompleted]=useState('');
  const lock=useRef(false),revision=useRef(initial.revision),savedPayload=useRef(''),application=useRef<string|null>(initial.resumeApplicationId??null),root=useRef<HTMLElement>(null);
- const [theme,setTheme]=useState<'light'|'dark'>(light?'light':'dark');
- useEffect(()=>{if(light!==undefined)setTheme(light?'light':'dark');else setTheme(documentTheme());},[light]);
+ const [theme,setTheme]=useState<'light'|'dark'|undefined>(light===undefined?undefined:light?'light':'dark');
+ const resuming=Boolean(firstRegistration||user);
+ useLayoutEffect(()=>{if(light!==undefined)setTheme(light?'light':'dark');else setTheme(documentTheme(resuming));},[light,resuming]);
  useEffect(()=>{window.scrollTo(0,0);root.current?.querySelector('h1')?.focus({preventScroll:true});},[screen]);
  useEffect(()=>{if(!cooldownUntil)return;const tick=()=>setSeconds(Math.max(0,Math.ceil((cooldownUntil-Date.now())/1000)));tick();const timer=window.setInterval(tick,1000);return ()=>window.clearInterval(timer);},[cooldownUntil]);
  const startCooldown=()=>{setSeconds(30);setCooldownUntil(Date.now()+30000);};
@@ -178,4 +192,13 @@ function Journey({identity,firstRegistration,light,loginHref='/business/login',d
  }
  return <main ref={root} className="reg-journey" data-reg-screen={screen} data-theme={theme}><Fragment key={screen}>{content}</Fragment><input ref={fileRef} type="file" hidden onChange={e=>{const f=e.target.files?.[0],callback=fileCallback.current;if(f&&callback)void run(async()=>callback(await snapshotEvidence(f)));e.target.value='';}}/></main>;
 }
-function documentTheme(){return typeof document!=='undefined'&&document.documentElement.dataset.merchant==='light'?'light':'dark';}
+function documentTheme(onboarding=false){
+ if(typeof document==='undefined')return 'dark';
+ if(onboarding){
+  // The root script runs on full loads, not an in-app login handoff.
+  // Preserve the same default and explicit preference on both paths.
+  let selected:string|null=null;try{selected=localStorage.getItem('fajify:merchant-theme');}catch{}
+  const theme=selected==='light'?'light':'dark';document.documentElement.dataset.merchant=theme;return theme;
+ }
+ return document.documentElement.dataset.merchant==='light'?'light':'dark';
+}
