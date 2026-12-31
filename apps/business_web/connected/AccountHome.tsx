@@ -8,9 +8,8 @@ import {useBusinessLanguage} from './businessLanguage';
 import {BusinessLoading,BusinessState} from './BusinessLoading';
 import NavIcon from './NavIcon';
 import {Store} from './Portfolio';
-import {formatPayoutMinor,readPayoutMinor} from './payoutAmounts';
+import {formatPayoutMinor} from './payoutAmounts';
 import {accountMonthTotal,readAccountMonth} from './accountModel';
-import type {MerchantRow} from '@faji/web-ui/types';
 
 export function AccountLink({icon,label,tail,onClick,chevron=true}:{icon:string;label:string;tail?:string;onClick:()=>void;chevron?:boolean}){
  return <button type="button" data-account-action={icon} data-chevron={chevron} onClick={onClick}><span className="v2-account-icon">{icon==='store'?<Store/>:icon==='shield'||icon==='bank'||icon==='activity'?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon==='shield'?'M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7zM8 12l3 3 5-6':icon==='bank'?'M3 9l9-6 9 6H3m2 12h14M6 18v-6m6 6v-6m6 6v-6':'M4 12h4l3-8 3 16 3-8h3'}/></svg>:<NavIcon id={icon} active={false} color="currentColor"/>}</span><span className="v2-account-row-label">{label}</span>{tail&&<small>{tail}</small>}{chevron&&<span className="v2-account-chevron" aria-hidden="true">›</span>}</button>;
@@ -72,16 +71,6 @@ export function AccountTeamLink({root,onClick}:{root:string;onClick:()=>void}){
  const count=roster.data&&!roster.error?new Set(roster.data.map(row=>row.identity_subject)).size:undefined;
  return <AccountLink icon="staff" label={tr('Team')} tail={count===undefined?undefined:tr('{count} people',{count})} onClick={onClick}/>;
 }
-type StoreData={name?:string;display_name?:string;summary?:string;address?:string;verified?:boolean;brand_images?:Record<string,string>};
-export function AccountStorePreview({branch,items,back}:{branch:string;items:MerchantRow[];back:()=>void}){
- const {tr}=useBusinessLanguage();
- const resource=useScoped<StoreData>(branch+'/presentation');
- const [filter,setFilter]=useState('all');
- const active=items.filter(row=>row.published===true&&row.active!==false);
- const kinds=Array.from(new Set(active.map(item=>item.kind).filter((value):value is string=>!!value)));
- return <section className="v2-store-preview"><p className="v2-store-banner">{tr('Preview: this is how customers see you')}</p><BusinessState loading={resource.loading} error={resource.error} retry={resource.reload}>{resource.data&&<div className="v2-store-card">{resource.data.brand_images?.cover&&<img src={resource.data.brand_images.cover} alt=""/>}<div><h2>{resource.data.name||resource.data.display_name}</h2>{resource.data.verified&&<small>{tr('Verified')} ✓</small>}<p>{resource.data.address}</p>{resource.data.summary&&<p>{resource.data.summary}</p>}</div></div>}</BusinessState><div className="v2-store-filters" role="group" aria-label={tr('Categories')}>{['all',...kinds].map(kind=><button key={kind} aria-pressed={kind===filter} onClick={()=>setFilter(kind)}>{tr(kind==='all'?'All':kind.charAt(0).toUpperCase()+kind.slice(1))}</button>)}</div><div className="v2-store-items">{active.filter(item=>filter==='all'||item.kind===filter).map(item=>{const amount=readPayoutMinor(item.price_minor);return <article key={item.id}><strong>{item.name}</strong>{amount!==null&&item.currency==='NGN'&&<span>{formatPayoutMinor(amount)}</span>}</article>})}</div>{!active.length&&<p>{tr('No published items')}</p>}<button className="v2-account-start" onClick={back}>{tr('Back to my dashboard')}</button></section>;
-}
-
 /* There is no merchant audit-read contract. Keep the reference filter layout
    visible but non-actionable until authorized, attributable activity exists. */
 export function AccountActivityLog(){

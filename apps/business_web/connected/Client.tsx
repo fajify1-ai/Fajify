@@ -13,7 +13,8 @@ import {Portfolio,BranchPicker,Store} from './Portfolio';
 import BusinessSelector from './BusinessSelector';
 import {workspaceInitials} from './businessSelectorModel';
 import {MyAccount,PersonalProfile} from './MyAccount';
-import {AccountPortfolio,AccountLink,AccountTeamLink,AccountStorePreview,AccountActivityLog} from './AccountHome';
+import {AccountPortfolio,AccountLink,AccountTeamLink,AccountActivityLog} from './AccountHome';
+import {AccountStorePreview,AccountVerificationOverview} from './AccountReferencePages';
 import LocalizedSecurity from './LocalizedSecurity';
 import './workspace.css';
 import './reservations.css';
@@ -270,9 +271,9 @@ const { tr, locale } = useBusinessLanguage();
   </section>
  </div>}
  {tab==='Activity log'&&(canManage?<AccountActivityLog/>:<State error="This operation requires owner or manager access."/>)}
- {tab==='View my store'&&(canManage&&selectedBranch&&canTransact?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}><AccountStorePreview key={branch} branch={branch} items={catalogue.data??[]} back={()=>chooseTab('Home')}/></State>:<State error="Store preview unavailable"/>)}
+ {tab==='View my store'&&(canManage&&selectedBranch&&canTransact?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}><AccountStorePreview key={branch} branch={branch} items={catalogue.data??[]} venue={showBranch&&branchName?workspaceTitle+' '+branchName:workspaceTitle} referenceReview={referenceReview} back={()=>chooseTab('My account')} dashboard={()=>chooseTab('Home')}/></State>:<State error="Store preview unavailable"/>)}
  {tab==='Payout account'&&(isOwner&&canTransact?<Payouts key={root} root={root} owner={isOwner} finance={finance} bankOnly eventFocused={eventFocused}/>:<State error="Payout account unavailable"/>)}
- {tab==='ID and business check'&&<section className="workspace-list"><div className="v2-account-links"><AccountLink icon="account" label={tr('Owner ID')} tail={kyc.data?.data.status?tr(kyc.data.data.status):undefined} onClick={()=>chooseTab('Identity verification')}/>{isOwner&&<AccountLink icon="shield" label={tr('Business registration')} tail={business.data?.status?tr(business.data.status):undefined} onClick={()=>chooseTab('Verification')}/>} {canManage&&selectedBranch&&<AccountLink icon="branches" label={tr('Location')} onClick={()=>chooseTab('Location')}/>} {isOwner&&<AccountLink icon="bank" label={tr('Bank account')} onClick={()=>chooseTab('Payout account')}/>}</div></section>}
+ {tab==='ID and business check'&&<AccountVerificationOverview key={root+':'+selectedBranch} root={root} branch={selectedBranch?branch:null} businessStatus={verificationStatus} kycStatus={kyc.data?.data.status} owner={isOwner} manage={canManage} referenceReview={referenceReview} open={chooseTab} back={()=>chooseTab('My account')}/>}
  {tab==='Support'&&<section className="workspace-list account-help">
   <article><h2>{tr("Frequently asked questions")}</h2>
    <details><summary>{tr("When do I get paid?")}</summary><p>{tr("Eligible balances and settlement status are shown in Earnings.")}</p></details>
