@@ -14,6 +14,7 @@ import BusinessSelector from './BusinessSelector';
 import {workspaceInitials} from './businessSelectorModel';
 import {MyAccount,PersonalProfile} from './MyAccount';
 import {AccountPortfolio,AccountLink,AccountTeamLink,AccountActivityLog} from './AccountHome';
+import {ConnectedReviews} from './ConnectedReviews';
 import {AccountStorePreview,AccountVerificationOverview} from './AccountReferencePages';
 import LocalizedSecurity from './LocalizedSecurity';
 import './workspace.css';
@@ -258,7 +259,7 @@ const { tr, locale } = useBusinessLanguage();
    {memberships.length>0&&<><h2 className="v2-account-label">{tr('THIS BUSINESS')}</h2><div className="v2-account-links">
     {!eventFocused&&canManage&&selectedBranch&&<AccountLink icon="tab2" label={tr('Reservation setup')} onClick={()=>chooseTab('Reservation setup')}/>}
     {canManage&&<AccountTeamLink root={root} key={root} onClick={()=>chooseTab('Staff')}/>}
-    {canManage&&<AccountLink icon="activity" label={tr('Activity log')} tail={tr('Who did what')} onClick={()=>chooseTab('Activity log')}/>}
+    {canManage&&<AccountLink icon="activity" label={tr('Activity log')} tail={tr('Who did what')} disabled={!referenceReview} onClick={()=>chooseTab('Activity log')}/>}
     {canManage&&canTransact&&selectedBranch&&<AccountLink icon="store" label={tr('View my store')} tail={tr('As customers see it')} chevron={false} onClick={()=>chooseTab('View my store')}/>}
    </div></>}
    <h2 className="v2-account-label">{tr('FINANCE')}</h2><div className="v2-account-links">
@@ -271,7 +272,7 @@ const { tr, locale } = useBusinessLanguage();
   </section>
  </div>}
  {tab==='Activity log'&&(canManage?<AccountActivityLog/>:<State error="This operation requires owner or manager access."/>)}
- {tab==='View my store'&&(canManage&&selectedBranch&&canTransact?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}><AccountStorePreview key={branch} branch={branch} items={catalogue.data??[]} venue={showBranch&&branchName?workspaceTitle+' '+branchName:workspaceTitle} referenceReview={referenceReview} back={()=>chooseTab('My account')} dashboard={()=>chooseTab('Home')}/></State>:<State error="Store preview unavailable"/>)}
+ {tab==='View my store'&&(canManage&&selectedBranch&&canTransact?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}><AccountStorePreview key={branch} branch={branch} branchId={selectedBranch} businessId={businessId} items={catalogue.data??[]} venue={showBranch&&branchName?workspaceTitle+' '+branchName:workspaceTitle} referenceReview={referenceReview} back={()=>chooseTab('My account')} dashboard={()=>chooseTab('Home')}/></State>:<State error="Store preview unavailable"/>)}
  {tab==='Payout account'&&(isOwner&&canTransact?<Payouts key={root} root={root} owner={isOwner} finance={finance} bankOnly eventFocused={eventFocused}/>:<State error="Payout account unavailable"/>)}
  {tab==='ID and business check'&&<AccountVerificationOverview key={root+':'+selectedBranch} root={root} branch={selectedBranch?branch:null} businessStatus={verificationStatus} kycStatus={kyc.data?.data.status} owner={isOwner} manage={canManage} referenceReview={referenceReview} open={chooseTab} back={()=>chooseTab('My account')}/>}
  {tab==='Support'&&<section className="workspace-list account-help">
@@ -290,10 +291,11 @@ const { tr, locale } = useBusinessLanguage();
  {tab==='Select branch'&&<BranchPicker key={businessId} rows={available} current={selectedBranch} select={id=>{setBranchId(id);chooseTab('Home')}} manage={()=>chooseTab('Branches')}/>}
  {tab==='Add branch'&&canManage&&<BranchEditor key={`BranchEditor:${root}`} root={root} refresh={()=>{branches.reload();chooseTab('Branches')}}/>}
  {tab==='Branches'&&!branches.loading&&!branches.error&&<><Branches key={`Branches:${root}`} root={root} rows={(branches.data??[]).filter(b=>b.business_id===businessId)} owner={isOwner} manage={canManage} refresh={branches.reload} add={()=>chooseTab('Add branch')}/>{!canManage&&<div className="v2-account-links"><AccountLink icon="orders" label={tr('Orders')} onClick={()=>chooseTab('Orders')}/><AccountLink icon="services" label={tr('Services')} onClick={()=>chooseTab('Services')}/><AccountLink icon="store" label={tr('Business Management')} onClick={()=>chooseTab('Business Management')}/></div>}{canManage&&<div className="v2-account-links"><AccountLink icon="settings" label={tr('Business settings')} onClick={()=>chooseTab('Settings')}/><AccountLink icon="store" label={tr('Business Management')} onClick={()=>chooseTab('Business Management')}/></div>}</>}
- {tab==='QR'&&!branches.loading&&(selectedBranch&&canTransact?<GuestScanner key={`GuestScanner:${branch}`} branch={branch} onSuccess={reservations.reload} close={closeScanner} initialId={scannerBooking?.branchId===selectedBranch&&scannerBooking.businessId===businessId?scannerBooking.id:undefined}/>:<p>{tr("Select an active branch of an approved business to verify a ticket.")}</p>)}
-  {tab==='Health'&&canManage&&(referenceReview&&!eventFocused?<ReferenceHealth key={root} name={businessName} branches={(branches.data??[]).filter(row=>row.business_id===businessId)} selected={selectedBranch} onReviews={()=>chooseTab('Reviews')}/>:<BusinessHealth overview={overview} onReports={()=>chooseTab('Reports')} onSettings={()=>chooseTab('Settings')}/>)}
+ {tab==='QR'&&!branches.loading&&(selectedBranch&&canTransact?<GuestScanner key={`GuestScanner:${branch}`} branch={branch} onSuccess={()=>{reservations.reload();catalogue.reload();slots.reload();}} close={closeScanner} initialId={scannerBooking?.branchId===selectedBranch&&scannerBooking.businessId===businessId?scannerBooking.id:undefined}/>:<p>{tr("Select an active branch of an approved business to verify a ticket.")}</p>)}
+  {tab==='Health'&&canManage&&(referenceReview&&!eventFocused?<ReferenceHealth key={root} name={businessName} branches={(branches.data??[]).filter(row=>row.business_id===businessId)} selected={selectedBranch} onReviews={()=>chooseTab('Reviews')}/>:<BusinessHealth overview={overview} onReviews={selectedBranch?()=>chooseTab('Reviews'):undefined} onReports={()=>chooseTab('Reports')} onSettings={()=>chooseTab('Settings')}/>)}
  {tab==='Reviews'&&canManage&&referenceReview&&<ReferenceReviews/>}
- {tab==='Reviews'&&(!canManage||!referenceReview)&&<State error="Reviews unavailable"/>}
+ {tab==='Reviews'&&canManage&&!referenceReview&&selectedBranch&&<ConnectedReviews key={branch} branchId={selectedBranch}/>}
+ {tab==='Reviews'&&(!canManage||!selectedBranch)&&<State error="Reviews unavailable"/>}
   {tab==='Health'&&!canManage&&<p role="status">{tr('Business health is available to owners and managers.')}</p>}
  {special?null:!memberships.length?(tab==='Notifications'?null:tab==='Verification'?<section className="business-workspace-setup"><AccountVerification onSubmitted={()=>{kyc.reload();void notificationCount.refresh();}}/><ApplicationRecovery onEdit={editApplication} onSubmitted={id=>{setBusinessId(id);setBranchId('');business.reload();kyc.reload();chooseTab('Notifications');}}/><button className="faji-primary" disabled={!['pending','verified'].includes(kyc.data?.data.status??'')} onClick={()=>{location.hash='#onboarding';setRegister(true);}}>{tr("Register your business")}</button></section>:<section className="business-workspace-setup"><h2>{tr('Finish business setup to use {section}',{section:locale==='en-NG'?tab.toLowerCase():tr(tab)})}</h2><p>{tr("This section becomes available after you add a business to your workspace. Your account and Business dashboard remain accessible while you complete verification.")}</p><button className="faji-primary" onClick={()=>chooseTab('Verification')}>{tr("Continue business setup")}</button></section>):<>
  {tab==='Home'&&business.data?.status==='pending'&&<section className="business-workspace-setup">

@@ -6,6 +6,7 @@ import {useBusinessLanguage} from './businessLanguage';
 import {BusinessLoading,BusinessState as State} from './BusinessLoading';
 import DashboardIcon from './DashboardIcon';
 import {formatPayoutMinor,readPayoutMinor} from './payoutAmounts';
+import {useMerchantEventData,eventDisplayRows} from './merchantEventData';
 import {eventDateLabel,eventListPhase,eventListSlot,pastEventCapacity,compactNaira} from './eventPresentation';
 import {validEventEarnings,type EventEarningsReport} from './EventEarnings';
 import {validRating,validScore,knownCapacity} from './arrivalDisplay';
@@ -33,31 +34,34 @@ function EventImage({item,branch}:{item:EventItem;branch:string}){
 export default function EventOverview({overview,finance,slots,catalogue,branch,venue,referenceReview=false,approved,canManage,stale,onRefresh,onEvent,onCreate,onHealth,onFinance,onScan,onEvents,loading}:{overview:Resource<BusinessOverview>;finance:Resource<Finance>;slots:Resource<MerchantRow[]>;catalogue:Resource<MerchantRow[]>;branch:string;venue?:string;referenceReview?:boolean;approved:boolean;canManage:boolean;stale:boolean;onRefresh:()=>void;onEvent:(id:string)=>void;onCreate:()=>void;onHealth:()=>void;onFinance:()=>void;onScan:()=>void;onEvents:()=>void;loading:boolean}){
  const {tr,locale}=useBusinessLanguage();
  const now=Date.now();
- const entries=eventOverviewEntries(catalogue.data??[],slots.data??[],now);
- const featured=entries.find(e=>e.item.published&&e.item.service_paused!==true&&e.slot)??entries.find(e=>e.item.published&&e.item.service_paused!==true&&eventListPhase(e.item,slots.data??[],now)!=='past');
+ const remote=useMerchantEventData(branch,catalogue.data??[],canManage,!referenceReview);
+ const allSlots=referenceReview?slots.data??[]:eventDisplayRows(remote.events),allItems=catalogue.data??[];
+ const entries=eventOverviewEntries(allItems,allSlots,now);
+ const featured=entries.find(e=>e.item.published&&e.item.service_paused!==true&&e.slot)??entries.find(e=>e.item.published&&e.item.service_paused!==true&&eventListPhase(e.item,allSlots,now)!=='past');
  const score=validScore(overview.data?.health_score),rating=validRating(overview.data?.customer_rating);
  const ledger=readPayoutMinor(finance.data?.payableMinor,true);
- const allSlots=slots.data??[],allItems=catalogue.data??[];
  const date=(s?:string,ended=false)=>eventDateLabel(s,locale,now,ended)||tr('Schedule not available');
  const place=(e:EventEntry)=>referenceReview&&e.item.referenceVenue?e.item.referenceVenue:venue;
  const report=referenceReview&&validEventEarnings(finance.data?.eventEarnings)?finance.data!.eventEarnings:null;
  const fmt=(v:bigint)=>compactNaira(v)??formatPayoutMinor(v).replace(/\.00$/,'');
- const ticketCount=(entry:EventEntry)=>entry.reserved!=null?tr(referenceReview?'{count} sold':entry.sessions>1?'{count} reserved · remaining sessions':'{count} reserved',{count:entry.reserved.toLocaleString(locale)}):tr(entry.item.published?'Published':'Draft');
+ const stock=featured?remote.events[featured.item.id]?.inventory:null;
+ const ticketCount=(entry:EventEntry)=>{const read=remote.events[entry.item.id]?.inventory;return read?tr('{count} sold',{count:read.issued.toLocaleString(locale)}):referenceReview&&entry.reserved!=null?tr('{count} sold',{count:entry.reserved.toLocaleString(locale)}):tr(entry.item.published?'Published':'Draft')};
  const past=allItems.filter(i=>i.kind==='event'&&i.active!==false&&eventListPhase(i,allSlots,now)==='past').sort((a,b)=>time(eventListSlot(b,allSlots,now)?.ends_at)-time(eventListSlot(a,allSlots,now)?.ends_at));
  const current=entries.filter(e=>e.item.published&&eventListPhase(e.item,allSlots,now)!=='past');
  const today=featured?.slot&&date(featured.slot.starts_at).startsWith('Today')&&new Date(featured.slot.starts_at!).toLocaleString('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Africa/Lagos'})>='17';
  const percent=featured?.capacity?Math.min(100,Math.round((featured.reserved??0)/featured.capacity*100)):0;
  if(loading)return <BusinessLoading variant="dashboard" label={tr('Loading dashboard…')}/>;
  return <section className="v2-event-home" aria-label={tr('Business overview')}>
-  {stale&&<div className="overview-stale"><p role="status">{tr('Some dashboard data could not be refreshed. Showing the last verified results.')}</p><button className="overview-link" onClick={onRefresh}>{tr('Retry dashboard refresh')}</button></div>}
+  {remote.error&&<div className="overview-stale"><p role="status">{tr(remote.error)}</p><button className="overview-link" onClick={remote.reload}>{tr('Try again')}</button></div>}
+  {stale&&<div className="overview-stale"><p role="status">{tr('Some dashboard data could not be refreshed. Showing the last verified results.')}</p><button className="overview-link" onClick={()=>{onRefresh();remote.reload()}}>{tr('Retry dashboard refresh')}</button></div>}
   <div className="v2-event-home-main">
-   <State loading={catalogue.loading||slots.loading} error={catalogue.error||slots.error} retry={()=>{catalogue.reload();slots.reload()}}>
+   <State loading={catalogue.loading||(referenceReview?slots.loading:remote.loading)} error={catalogue.error||(referenceReview?slots.error:'')} retry={()=>{catalogue.reload();slots.reload();remote.reload()}}>
     {featured?<article className="v2-featured-event overview-card">
      <button className="v2-featured-cover" onClick={()=>onEvent(featured.item.id)} aria-label={tr('Open')+' '+featured.item.name}>
       <EventImage key={featured.item.id} item={featured.item} branch={branch}/><span className="v2-featured-badge">{tr(today&&featured.phase==='upcoming'?'Tonight':featured.phase==='current'?'In progress':featured.phase==='upcoming'?'Upcoming':'Published')}</span><span className="v2-featured-title"><strong>{referenceReview&&featured.item.name==='Rooftop Night Party'?<>Rooftop<br/>Night Party</>:featured.item.name}</strong><small>{featured.slot?.starts_at?[date(featured.slot.starts_at).replace(/^Today, /,''),place(featured)].filter(Boolean).join(', '):date(undefined)}</small></span>
      </button>
      <div className="v2-featured-content">
-      {featured.capacity!=null&&featured.reserved!=null?<><div className="overview-capacity" role="progressbar" aria-label={tr('Reserved capacity')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:percent+'%'}}/></div><div className="v2-featured-capacity"><span>{referenceReview&&featured.item.id==='event1'?'500 Regular, 120 VIP':tr(featured.sessions>1?'Remaining sessions':'Ticket capacity')}</span><strong>{featured.reserved.toLocaleString(locale)} / {featured.capacity.toLocaleString(locale)} {tr(referenceReview?'sold':'reserved')}</strong></div></>:<p className="overview-caption">{tr(featured.sessions?'Capacity unavailable.':'No upcoming ticket availability.')}</p>}
+      {featured.capacity!=null&&featured.reserved!=null?<><div className="overview-capacity" role="progressbar" aria-label={tr('Reserved capacity')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:percent+'%'}}/></div><div className="v2-featured-capacity"><span>{referenceReview&&featured.item.id==='event1'?'500 Regular, 120 VIP':stock?tr('{count} held',{count:stock.held.toLocaleString(locale)}):tr('Ticket capacity')}</span><strong>{(stock?.issued??featured.reserved).toLocaleString(locale)} / {featured.capacity.toLocaleString(locale)} {tr(stock||referenceReview?'sold':'reserved')}</strong></div></>:<p className="overview-caption">{tr(featured.sessions?'Capacity unavailable.':'No upcoming ticket availability.')}</p>}
       {approved&&<button className="faji-primary" onClick={onScan}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4m6 0h4a1 1 0 0 1 1 1v4m0 6v4a1 1 0 0 1-1 1h-4m-6 0H5a1 1 0 0 1-1-1v-4M8 12h8"/></svg>{tr(referenceReview?'Scan for {name}':'Scan QR',{name:featured.item.name??''})}</button>}
      </div>
     </article>:<article className="faji-card v2-featured-empty"><h2>{tr('Your events')}</h2><p>{tr('No events in this view.')}</p><button className="faji-outline" onClick={onEvents}>{tr('View all')}</button></article>}
@@ -75,7 +79,7 @@ export default function EventOverview({overview,finance,slots,catalogue,branch,v
    </div>
   </div>
   <section className="v2-event-home-list"><div className="overview-heading"><h2>{tr('Your events')}</h2><button className="overview-link" onClick={onEvents}>{tr('View all')}</button></div>
-   <State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>
+   <State loading={catalogue.loading||remote.loading} error={catalogue.error} retry={()=>{catalogue.reload();remote.reload()}}>
     <div className="v2-event-home-rows">{current.slice(0,past.length?2:3).map(entry=><button key={entry.item.id} onClick={()=>onEvent(entry.item.id)}><span className="v2-event-thumb"><EventImage item={entry.item} branch={branch}/></span><span><strong>{entry.item.name}</strong><small>{date(entry.slot?.starts_at)}</small></span><span className="v2-event-count">{ticketCount(entry)}</span></button>)}{past.slice(0,1).map(item=>{const cap=pastEventCapacity(item,allSlots,now);return <button key={item.id} onClick={()=>onEvent(item.id)}><span className="v2-event-thumb"><EventImage item={item} branch={branch}/></span><span><strong>{item.name}</strong><small>{tr('Ended')} {date(eventListSlot(item,allSlots,now)?.ends_at,true)}</small></span><span className="v2-event-count" data-past="true">{referenceReview&&cap&&cap.capacity===cap.reserved?tr('Sold out'):cap?tr(referenceReview?'{count} sold':'{count} reserved',{count:cap.reserved.toLocaleString(locale)}):tr('Ended')}</span></button>})}{!current.length&&!past.length&&<p className="overview-empty">{tr('No events in this view.')}</p>}</div>
    </State>
   </section>

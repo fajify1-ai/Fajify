@@ -307,3 +307,14 @@ test('public venue cover bridge preserves bounded JPEG bytes without session coo
   globalThis.fetch=async()=>upstream();assert.equal((await platformProxy(req(path),'unified')).status,503);
  }
 });
+
+test('Business V2 reads existing public venue and ticket inventory projections only',()=>{
+ for(const path of ['discovery/venues/example','discovery/venues/example/reviews','discovery/events/example/availability']){
+  assert.ok(allowedRoute(path,'GET','business'));
+  assert.ok(allowedRoute(path,'GET','customer'));
+  assert.ok(allowedRoute(path,'GET','unified'));
+  assert.equal(allowedRoute(path,'POST','business'),false);
+  assert.equal(allowedRoute(path,'PATCH','business'),false);
+ }
+ assert.equal(allowedRoute('customer/payments/example','GET','business'),false);
+});

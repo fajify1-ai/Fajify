@@ -7,7 +7,7 @@ export default function BusinessRecovery({backHref='/login'}:{backHref?:string})
  const {tr}=useBusinessLanguage();
  return <AuthShell mode="recover" backHref={backHref}><main className="auth-form-page">
   <h1>{tr('Reset your password')}</h1>
-  <p className="v2-recovery-unavailable">{tr('Password recovery is unavailable until email or SMS delivery is enabled.')}</p>
+  <p className="v2-recovery-unavailable">{tr('Password recovery is unavailable.')}</p>
   <div className="v2-recovery-fields">
    <label>{tr('Phone or email')}<input placeholder={tr('Phone or email')} autoComplete="off"/></label>
    <button type="button" className="v2-recovery-send" disabled>{tr('Send me a code')}</button>

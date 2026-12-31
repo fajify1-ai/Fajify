@@ -68,6 +68,8 @@ for(const [path,operations] of Object.entries(paths)){
    (path.startsWith('/api/v1/businesses/')||path.startsWith('/api/v1/business/onboarding'))&&!path.endsWith('/review')?'business':null;
   if(path==='/api/v1/mapping/web-load'&&method==='post')audience='all';
   if(path==='/api/v1/auth/me')audience='both';
+  // Existing public read-only projections are used by the merchant's event and store previews.
+  if(method==='get'&&['/api/v1/discovery/venues/{id}','/api/v1/discovery/venues/{id}/reviews','/api/v1/discovery/events/{id}/availability'].includes(path))audience='both';
   if(audience)rules.push({path:path.replace('/api/v1/',''),method:method.toUpperCase(),audience});
  }
 }

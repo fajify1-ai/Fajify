@@ -217,12 +217,12 @@
   {
     "path": "discovery/venues/{id}",
     "method": "GET",
-    "audience": "customer"
+    "audience": "both"
   },
   {
     "path": "discovery/venues/{id}/reviews",
     "method": "GET",
-    "audience": "customer"
+    "audience": "both"
   },
   {
     "path": "discovery/plans",
@@ -487,7 +487,7 @@
   {
     "path": "discovery/events/{id}/availability",
     "method": "GET",
-    "audience": "customer"
+    "audience": "both"
   },
   {
     "path": "customer/payments/{id}",

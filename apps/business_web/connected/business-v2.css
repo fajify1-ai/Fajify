@@ -1716,3 +1716,6 @@ html[data-merchant=light] .business-v2-auth-shell .v2-recovery-fields button.v2-
 .business-v2.merchant-shell[data-theme] .v2-event-home-list .overview-heading .overview-link{min-height:30px;line-height:1.45;padding:6px 0!important}
 @media(max-width:350px){.business-v2.merchant-shell[data-theme] .v2-event-home .v2-featured-content .faji-primary{font-size:13px;padding-inline:6px!important}.business-v2.merchant-shell[data-theme] .v2-event-home .overview-health{padding:14px!important;gap:10px}}
 .business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Home] .merchant-page-heading .workspace-back{display:none!important}
+
+/* Existing merchant actions remain visible but cannot simulate unsupported mutations. */
+.business-v2 .v2-account-links button:disabled,.business-v2 .store-ref-page button:disabled,.business-v2 .v2-health-reference button:disabled{cursor:not-allowed;opacity:.55}
