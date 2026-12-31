@@ -23,6 +23,7 @@ export function weeklySlots(hours:Hours[]){
  return slots;
 }
 export function legacyCategory(kind:Setup['kind'],label:string){
+ if(!label)return 'other'; // No subtype supplied; do not guess one.
  if(kind==='restaurant')return label==='Hotel'?'hotel':label==='Other'?'other':'restaurant';
  return label==='Cinema'?'cinema':label==='Fun park'?'park':label==='Other'?'other':'venue';
 }

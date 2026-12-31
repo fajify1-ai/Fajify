@@ -21,3 +21,5 @@ test('phone normalization and overnight Sunday hours',()=>{
  assert.ok(validPhone('08012345678'));assert.ok(!validPhone('1234567'));
  assert.deepEqual(weeklySlots(setup.hours),[{weekday:0,opensMinute:1320,closesMinute:1440},{weekday:1,opensMinute:0,closesMinute:120}]);
 });
+
+test('no subtype is invented for a reservation or ticketing business',()=>{assert.equal(legacyCategory('restaurant',''),'other');assert.equal(legacyCategory('tickets',''),'other');assert.equal(legacyCategory('tickets','Cinema'),'cinema');});
