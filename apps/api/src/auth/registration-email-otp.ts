@@ -17,7 +17,7 @@ function parseCode(value:string):StoredCode|null{
 async function transaction<T>(pool:Pool,fn:(c:PoolClient)=>Promise<T>){
  const c=await pool.connect();try{await c.query('BEGIN');const result=await fn(c);await c.query('COMMIT');return result;}catch(error){await c.query('ROLLBACK');throw error;}finally{c.release();}
 }
-/** Recheck the same authenticated, still-active Business user and recent password/MFA proof under the account lock. */
+/** Recheck the same still-active authenticated Business session. Login (including enrolled MFA) remains independent; email possession is proved by the OTP, which grants no privileged step-up. */
 async function lockAccount(client:PoolClient,identity:VerifiedIdentity):Promise<Proof>{
  if(identity.accountType!=='business'||!identity.sessionId)throw new ForbiddenException('Business session required');
  const result=await client.query<Proof>(`SELECT u.email,u.email_verified FROM auth_user u
@@ -28,22 +28,21 @@ async function lockAccount(client:PoolClient,identity:VerifiedIdentity):Promise<
    AND NOT a.suspended AND NOT p.suspended AND s.expires_at>now()
    AND (a.revoked_after IS NULL OR a.revoked_after<s.created_at)
    AND NOT EXISTS(SELECT 1 FROM revoked_identity_sessions r WHERE r.identity_subject=u.id AND r.session_id=s.id)
-   AND s.step_up_at>now()-interval '5 minutes'
-   AND (NOT u.two_factor_enabled OR s.mfa_verified_at>now()-interval '5 minutes')
   FOR UPDATE OF u FOR SHARE OF a,p,s`,[identity.subject,identity.sessionId]);
- if(result.rowCount!==1)throw new ForbiddenException('Reauthenticate with password and your enrolled factor');
+ if(result.rowCount!==1)throw new ForbiddenException('Business session required');
  return result.rows[0];
 }
-/** Shared durable per-account quota, independent of IP and retries. No emails or codes in keys. */
-async function budget(c:PoolClient,secret:string,subject:string,action:'send'|'verify',limit:number){
- const key=prefix+':budget:'+action+':'+hmac(secret,'budget',subject,action);
- const result=await c.query<{count:number}>(`INSERT INTO auth_rate_limit(id,key,count,last_request)
-  VALUES($1,$2,1,(extract(epoch from clock_timestamp())*1000)::bigint)
-  ON CONFLICT(key) DO UPDATE SET
-   count=CASE WHEN auth_rate_limit.last_request<EXCLUDED.last_request-3600000 THEN 1 ELSE LEAST(auth_rate_limit.count+1,1000000) END,
-   last_request=CASE WHEN auth_rate_limit.last_request<EXCLUDED.last_request-3600000 THEN EXCLUDED.last_request ELSE auth_rate_limit.last_request END
-  RETURNING count`,[randomUUID(),key]);
- return result.rows[0].count<=limit;
+/** Under the same account lock, count and record actual attempts in the persistent
+ * security ledger. Better Auth prunes its own rate-limit table on shorter windows,
+ * so it cannot safely store this independent one-hour budget. No email or code is logged.
+ */
+async function budget(c:PoolClient,subject:string,action:'send'|'verify',limit:number){
+ const event=action==='send'?'business_registration_email_send_attempt':'business_registration_email_verify_attempt';
+ const result=await c.query<{total:number}>(`SELECT count(*)::int AS total FROM identity_security_events
+  WHERE actor_subject=$1 AND event_type=$2 AND occurred_at>now()-interval '1 hour'`,[subject,event]);
+ if(result.rows[0].total>=limit)return false;
+ await c.query('INSERT INTO identity_security_events(actor_subject,event_type) VALUES($1,$2)',[subject,event]);
+ return true;
 }
 async function currentCode(c:PoolClient,key:string){
  return (await c.query<Verification>(`SELECT id,value,expires_at<=now() AS expired,created_at>now()-interval '30 seconds' AS cooldown
@@ -58,7 +57,7 @@ export async function sendRegistrationEmailOtp(pool:Pool,identity:VerifiedIdenti
   if(account.email_verified)return {kind:'verified'};
   const previous=await currentCode(c,key);
   if(previous?.cooldown)return {kind:'cooldown'};
-  if(!await budget(c,secret,identity.subject,'send',3))return {kind:'rate'};
+  if(!await budget(c,identity.subject,'send',3))return {kind:'rate'};
   const code=String(randomInt(0,1_000_000)).padStart(6,'0'),id=randomUUID();
   const value=JSON.stringify({digest:hashCode(secret,identity.subject,account.email,code),attempts:0});
   await c.query('DELETE FROM auth_verification WHERE identifier=$1',[key]);
@@ -82,7 +81,7 @@ export async function confirmRegistrationEmailOtp(pool:Pool,identity:VerifiedIde
  const result=await transaction<'verified'|'rate'|'invalid'>(pool,async c=>{
   const account=await lockAccount(c,identity);
   if(account.email_verified)return 'verified'; // Idempotent after a confirmed verification response is lost.
-  if(!await budget(c,secret,identity.subject,'verify',10))return 'rate';
+  if(!await budget(c,identity.subject,'verify',10))return 'rate';
   const current=await currentCode(c,key),stored=current&&parseCode(current.value);
   if(!current||current.expired||!stored||stored.attempts>=3){
    await c.query('DELETE FROM auth_verification WHERE identifier=$1',[key]);return 'invalid';

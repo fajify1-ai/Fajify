@@ -1,4 +1,4 @@
-import {Inject, Injectable, OnModuleInit, UnauthorizedException, ForbiddenException, BadRequestException,ServiceUnavailableException} from '@nestjs/common';
+import {Inject, Injectable, OnModuleInit, Logger, UnauthorizedException, ForbiddenException, BadRequestException,ServiceUnavailableException} from '@nestjs/common';
 import {Pool} from 'pg';
 import {drizzle} from 'drizzle-orm/node-postgres';
 import {EmailDeliveryService,emailEnabled} from '../email/email-delivery.service';
@@ -218,7 +218,7 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
  }
  async registrationEmailSend(identity:VerifiedIdentity){
   const secret=process.env.BETTER_AUTH_SECRET;
-  if(!secret||secret.length<32||!await this.email.available())throw new ServiceUnavailableException('Email verification delivery is unavailable.');
+  if(!secret||secret.length<32||!await this.email.available()){Logger.warn(JSON.stringify({event:'registration_email_delivery_failed',phase:'configuration',code:'EMAIL_CONFIGURATION_UNAVAILABLE'}),'BetterAuthService');throw new ServiceUnavailableException('Email verification delivery is unavailable.');}
   return sendRegistrationEmailOtp(this.pool,identity,secret,(recipient,code)=>this.email.send('registration-otp',recipient,code));
  }
  async registrationEmailConfirm(identity:VerifiedIdentity,code:string){

@@ -47,7 +47,7 @@ function Journey({identity,light,loginHref='/business/login',dashboardHref='/bus
  const [stack,setStack]=useState<V2Stage[]>([]);
  const [accountUser,setAccountUser]=useState(user);
  const [name,setName]=useState(user?.name??''),[email,setEmail]=useState(user?.email??''),[phone,setPhone]=useState(user?(phoneFrom(user)||parsed.phone||''):''),[password,setPassword]=useState(''),[confirmation,setConfirmation]=useState(''),[agreed,setAgreed]=useState(false),[policy,setPolicy]=useState<'terms'|'privacy'|null>(null);
- const [digits,setDigits]=useState<string[]>(Array(6).fill('')),[sent,setSent]=useState(false),[requested,setRequested]=useState(false),[factor,setFactor]=useState('');
+ const [digits,setDigits]=useState<string[]>(Array(6).fill('')),[sent,setSent]=useState(false),[cooldownUntil,setCooldownUntil]=useState(0),[seconds,setSeconds]=useState(0);
  const digitsRefs=useRef<Array<HTMLInputElement|null>>([]);
  const fileRef=useRef<HTMLInputElement>(null),fileCallback=useRef<((file:File)=>void)|null>(null);
  const [businessName,setBusinessName]=useState(initial.data.businessName),[address,setAddress]=useState(parsed.bizAddr??''),[city,setCity]=useState(parsed.city??''),[area,setArea]=useState(parsed.lga??''),[landmark]=useState(parsed.landmark??''),[scale,setScale]=useState(parsed.scale??'');
@@ -60,6 +60,9 @@ function Journey({identity,light,loginHref='/business/login',dashboardHref='/bus
  const [theme,setTheme]=useState<'light'|'dark'>(light?'light':'dark');
  useEffect(()=>{if(light!==undefined)setTheme(light?'light':'dark');else setTheme(documentTheme());},[light]);
  useEffect(()=>{window.scrollTo(0,0);root.current?.querySelector('h1')?.focus({preventScroll:true});},[screen]);
+ useEffect(()=>{if(!cooldownUntil)return;const tick=()=>setSeconds(Math.max(0,Math.ceil((cooldownUntil-Date.now())/1000)));tick();const timer=window.setInterval(tick,1000);return ()=>window.clearInterval(timer);},[cooldownUntil]);
+ const startCooldown=()=>{setSeconds(30);setCooldownUntil(Date.now()+30000);};
+
  const run=async(work:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await work();}catch(e){setError(e instanceof Error?e.message:'Unable to continue. Try again.');}finally{lock.current=false;setBusy(false);}};
  const update=(patch:Partial<Setup>)=>setSetup(old=>({...old,...patch}));
  const fields=():DraftFields=>({category:legacyCategory(setup.kind,setup.categoryLabel),services:setup.kind==='restaurant'?['reservations',...(setup.menu.length?['ordering']:[])]:['tickets'],scale,fullName:name,email,phone:normalizePhone(phone),regNum:registered?regNum:'',bizAddr:address,city,lga:area,landmark,idType:registered?'business_registration':'business_nin',...point});
@@ -82,7 +85,7 @@ function Journey({identity,light,loginHref='/business/login',dashboardHref='/bus
   if(screen==='code'){
    // Account already exists. Cancel the authenticated registration session, not the
    // account; login will resume verification. A failed sign-out must stay here.
-   void run(async()=>{const result=await authClient.signOut();if(result.error)throw Error('Sign out failed. Please retry.');setPassword('');setFactor('');setDigits(Array(6).fill(''));location.replace(loginHref);});return;
+   void run(async()=>{const result=await authClient.signOut();if(result.error)throw Error('Unable to go back. Please try again.');setPassword('');setDigits(Array(6).fill(''));location.replace(loginHref);});return;
   }
   if(screen==='signup'||screen==='goals'||screen==='in-review'){onExit();return;}
   const fallback:Partial<Record<V2Stage,V2Stage>>={fees:'goals','r-place':'fees','r-hours':'r-place','r-tables':'r-hours','r-rules':'r-tables','r-food':'r-rules','t-place':'fees','t-venue':'t-place',payout:setup.kind==='restaurant'?'r-food':setup.fixed?'t-venue':'t-place',verify:'payout','owner-id':'verify',cac:'verify',location:'verify'};
@@ -95,22 +98,19 @@ function Journey({identity,light,loginHref='/business/login',dashboardHref='/bus
   const u=result.user as MerchantSession|undefined;
   if(!u?.id)throw Error('Account creation could not be confirmed. Sign in to continue.');
   setAccountUser(u);setEmail(u.email);setName(u.name);setPhone(normalizePhone(phone));setConfirmation('');setScreen('code');
-  // The password is needed for existing security step-up, not saved or sent in a draft.
-  await authPost('faji/step-up',{password},'business');setPassword('');
-  const sent=await authPost('faji/registration-email/send',{},'business');
-  if(sent.sent!==true)throw Error('Email delivery could not be confirmed. Sign in to continue.');
-  setSent(true);setRequested(true);
+  setPassword('');
+  await requestCode();
  });};
- function sendCode(){void run(async()=>{
-  if(!accountUser?.email)throw Error('Sign in to continue.');
-  if(password){await authPost('faji/step-up',{password,code:factor||undefined},'business');setPassword('');setFactor('');}
-  const response=await authPost('faji/registration-email/send',{},'business');
-  if(response.verified===true){await finishEmailVerification();return;}
-  if(response.sent!==true)throw Error('Email delivery could not be confirmed.');
-  setDigits(Array(6).fill(''));setSent(true);setRequested(true);digitsRefs.current[0]?.focus();
- });}
- function confirmCode(){void run(async()=>{
-  if(password){await authPost('faji/step-up',{password,code:factor||undefined},'business');setPassword('');setFactor('');}
+ async function requestCode(){
+  try{
+   const response=await authPost('faji/registration-email/send',{},'business');
+   if(response.verified===true){await finishEmailVerification();return;}
+   if(response.sent!==true)throw Error('We couldn’t send the code. Please try again.');
+   setDigits(Array(6).fill(''));setSent(true);startCooldown();digitsRefs.current[0]?.focus();
+  }catch(error){if(error instanceof Error&&error.message==='Wait 30 seconds before requesting another code.')startCooldown();throw error;}
+ }
+ function sendCode(){if(seconds>0)return;void run(async()=>{if(!accountUser?.email)throw Error('Sign in to continue.');await requestCode();});}
+ function confirmCode(){if(digits.some(d=>!d))return;void run(async()=>{
   await authPost('faji/registration-email/verify',{code:digits.join('')},'business');
   await finishEmailVerification();
  });}
@@ -156,7 +156,7 @@ function Journey({identity,light,loginHref='/business/login',dashboardHref='/bus
  let content:ReactNode;
  switch(screen){
  case 'signup':content=<AuthFrame back={back}><Progress step={1} auth back={back}/><h1>Create your business account</h1><p className="reg-auth-intro">Set up your business in a few minutes. Run more than one? Add each with the same email and pick one when you log in.</p><form onSubmit={submitSignup} method="post" action="/api/auth/unavailable"><Field auth label="Full name" value={name} onChange={setName}/><Field auth label="Phone number" value={phone} onChange={setPhone} type="tel" mode="tel" placeholder="+234"/><Field auth label="Email address" value={email} onChange={setEmail} type="email"/><PasswordField label="Password" value={password} onChange={setPassword} placeholder="At least 12 characters" disabled={busy}/><PasswordField label="Confirm password" value={confirmation} onChange={setConfirmation} placeholder="Re-enter your password" confirmation disabled={busy}/><div className="reg-terms"><input type="checkbox" id="v2-consent" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/><div><label htmlFor="v2-consent">I agree to the Fajify Business</label>{' '}<button className="reg-link" type="button" onClick={()=>setPolicy('terms')}>Terms and Conditions</button>{' and '}<button className="reg-link" type="button" onClick={()=>setPolicy('privacy')}>Privacy Policy</button>.</div></div><p className="reg-auth-lock"><Icon name="lock" size={16}/><span>Publishing, bookings and payouts stay locked until your business verification is approved.</span></p><Action type="submit" disabled={busy||!agreed||!validPhone(phone)||password.length<12||!confirmation||name.trim().length<2||!email.includes('@')}>Continue</Action>{status}</form><div className="reg-or">or continue with</div><div className="reg-social"><button disabled type="button"><GoogleMark/>Google</button><button disabled type="button"><AppleMark/>Apple</button></div><p className="reg-auth-bottom">Already have an account? <a className="reg-link" href={loginHref}>Log in</a></p>{policy&&<BusinessPolicyPage policy={policy} onClose={()=>setPolicy(null)}/>}</AuthFrame>;break;
- case 'code':content=<AuthFrame back={back} center><Progress step={2} auth back={back}/><h1>Check your email</h1><p className="reg-code-intro">{sent?'We sent a 6-digit code to':'Send a 6-digit code to'} <strong>{accountUser?.email??email}</strong>.</p><div className="reg-code">{digits.map((digit,i)=><input key={i} ref={el=>{digitsRefs.current[i]=el}} aria-label={'Digit '+(i+1)} value={digit} inputMode="numeric" autoComplete={i===0?'one-time-code':'off'} onChange={e=>{const value=e.target.value.replace(/\D/g,'');setDigits(old=>{const next=[...old];if(!value)next[i]='';else value.slice(0,6-i).split('').forEach((v,j)=>next[i+j]=v);return next;});if(value)digitsRefs.current[Math.min(5,i+value.length)]?.focus();}} onPaste={e=>{e.preventDefault();const code=e.clipboardData.getData('text').replace(/\D/g,'').slice(0,6);setDigits(Array.from({length:6},(_,j)=>code[j]??''));digitsRefs.current[Math.min(5,code.length)]?.focus();}}/>)}</div>{(!sent||error)&&<><Field auth label="Password" type="password" value={password} onChange={setPassword}/><Field auth label="Authenticator code (if enabled)" value={factor} onChange={setFactor} mode="numeric"/></>}<Action disabled={busy||digits.some(d=>!d)} onClick={confirmCode}>Confirm</Action><p className="reg-auth-bottom"><button type="button" className="reg-link" disabled={busy||!accountUser?.email} onClick={sendCode}>{requested?'Send a new code':'Send code'}</button></p>{status}<SignOut signInHref={loginHref}/></AuthFrame>;break;
+ case 'code':content=<AuthFrame back={back} center><Progress step={2} auth back={back}/><h1>Check your email</h1><p className="reg-code-intro">{sent?'We sent a 6-digit code to':'Enter the 6-digit code for'} <strong>{accountUser?.email??email}</strong>.</p><form className="reg-otp-form" method="post" action="/api/auth/unavailable" onSubmit={e=>{e.preventDefault();confirmCode();}}><div className="reg-code" role="group" aria-label="Verification code">{digits.map((digit,i)=><input key={i} ref={el=>{digitsRefs.current[i]=el}} aria-label={'Digit '+(i+1)} value={digit} inputMode="numeric" autoComplete={i===0?'one-time-code':'off'} disabled={busy} onChange={e=>{const value=e.target.value.replace(/\D/g,'');setDigits(old=>{const next=[...old];if(!value)next[i]='';else value.slice(0,6-i).split('').forEach((v,j)=>next[i+j]=v);return next;});if(value)digitsRefs.current[Math.min(5,i+value.length)]?.focus();}} onPaste={e=>{e.preventDefault();const code=e.clipboardData.getData('text').replace(/\D/g,'').slice(0,6);setDigits(Array.from({length:6},(_,j)=>code[j]??''));digitsRefs.current[Math.min(5,code.length)]?.focus();}} onKeyDown={e=>{if(e.key==='Backspace'&&!digit&&i>0)digitsRefs.current[i-1]?.focus();if(e.key==='ArrowLeft'&&i>0)digitsRefs.current[i-1]?.focus();if(e.key==='ArrowRight'&&i<5)digitsRefs.current[i+1]?.focus();}}/>)}</div><Action type="submit" disabled={busy||digits.some(d=>!d)}>{busy?'Please wait…':'Confirm'}</Action>{status}<div className="reg-otp-resend"><span>Didn't receive a code?</span><button type="button" className="reg-link" disabled={busy||seconds>0||!accountUser?.email} onClick={sendCode}>{seconds>0?'Resend in '+seconds+'s':'Resend code'}</button></div></form></AuthFrame>;break;
  case 'goals':content=page('What do you want to do?','Pick one. To do both, add a second business later from Account.',<><div className="reg-tiles reg-three"><Tile icon="table" title="Take reservations" sub="Restaurants, bars and lounges" active={setup.kind==='restaurant'} onClick={()=>update({kind:'restaurant',categoryLabel:'',menu:[]})}/><Tile icon="ticket" title="Sell tickets" sub="Parties, shows, galleries, cinemas" active={setup.kind==='tickets'} onClick={()=>update({kind:'tickets',categoryLabel:'',menu:[]})}/><button className="reg-tile" disabled><IconBox name="bag"/><strong>Takeaway</strong><span className="reg-tile-copy">Food for pickup</span></button></div><Chips label="What type of business is it?" options={categories[setup.kind]} value={setup.categoryLabel} onChange={categoryLabel=>update({categoryLabel})}/>{!phoneFrom(accountUser??{id:'',name:'',email:''})&&<Field label="Phone number" value={phone} onChange={setPhone} mode="tel" type="tel" placeholder="+234"/>}<Chips label="Business size" options={['Solo','Small','Medium','Enterprise']} value={scale?scale[0].toUpperCase()+scale.slice(1):''} onChange={v=>setScale(v.toLowerCase())}/>{action('fees',!setup.categoryLabel||!scale||!validPhone(phone))}</>,3,true);break;
  case 'fees':content=page('Your fees',undefined,<><Card className="reg-fee"><div className="reg-fee-main"><div><div>{setup.kind==='restaurant'?'For each reservation':'For each ticket you sell'}</div><div className="reg-fee-rate"><b>—</b></div><p>Applicable Fajify fees are shown in your business earnings and before a sale is completed.</p></div><IconBox name={setup.kind==='restaurant'?'table':'ticket'}/></div></Card>{action(setup.kind==='restaurant'?'r-place':'t-place')}</>,4);break;
  case 'r-place':content=page('Your place','This is what guests see when they find you.',<>{placeFields}{action('r-hours',!validPlace)}</>,5);break;
