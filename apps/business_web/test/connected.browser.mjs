@@ -88,7 +88,13 @@ try{
   assert.equal(await page.getByRole('dialog').count(),0);
   await page.getByRole('button',{name:'Reservations',exact:true}).click();
   await page.getByRole('heading',{name:'Reservations',exact:true}).waitFor();
-  assert.equal(await page.locator('.table-calendar,.additional-availability').count(),0);
+  await page.getByRole('button',{name:'All reservations',exact:true}).click();
+  assert.equal(await page.locator('.table-calendar,.additional-availability,.v2-calendar-setup').count(),0);
+  await page.getByRole('button',{name:'Calendar',exact:true}).click();
+  await page.locator('.v2-calendar-setup').waitFor();
+  await page.locator('.v2-calendar-setup').click();
+  await page.locator('.table-calendar[open]').waitFor();
+  await page.getByRole('button',{name:'Back',exact:true}).click();
   await page.locator('.merchant-nav').getByRole('button',{name:'Account',exact:true}).click();
   await page.locator('.v2-account-links').getByRole('button',{name:'Services',exact:true}).click();
   await page.locator('.additional-availability > summary').click();

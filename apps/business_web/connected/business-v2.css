@@ -1066,3 +1066,98 @@ html[data-merchant=light] .business-v2-auth-shell .v2-recovery-fields button.v2-
 @media(hover:hover){.business-v2 .menu-row[data-editable=true]:has(.menu-edit-target:hover){border-color:var(--v2-muted)}}
 .business-v2 .menu-edit-hint{text-align:center;color:var(--v2-muted);font-size:12px;margin:4px 0 0;padding:8px 0}
 @media(prefers-reduced-motion:reduce){.business-v2 .menu-row[data-editable=true]{transition:none}}
+
+/* Calendar: reference card order, single-column mobile with the original desktop split. */
+.business-v2.merchant-shell[data-theme] .bookings-page .reservation-page[data-view=calendar]{gap:14px;--cal-booked:#211716;--cal-booked-edge:#3a2a28;--cal-inset:#111;--cal-dot-free:#4ade80;--cal-dot-filling:#f5c451;--cal-dot-near:#ff7069}
+.business-v2.merchant-shell[data-theme=light] .bookings-page .reservation-page[data-view=calendar]{--cal-booked:#fff1f0;--cal-booked-edge:#fbd3d0;--cal-inset:#f6f6f6}
+.business-v2 .reservation-page .v2-calendar-setup{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px}
+.business-v2 .reservation-page .v2-calendar-setup span{display:grid;gap:4px}
+.business-v2 .reservation-page .v2-calendar-setup strong{font-size:14px;font-weight:650;letter-spacing:0}
+.business-v2 .reservation-page .v2-calendar-setup small{font-size:12px;color:var(--v2-muted);letter-spacing:0}
+.business-v2 .reservation-page .v2-calendar-setup svg{flex:none}
+.business-v2.merchant-shell[data-theme] .bookings-page .reservation-page[data-view=calendar] :is(.month-card,.v2-day-summary,.v2-calendar-availability){padding:18px;border-radius:var(--v2-radius)}
+.business-v2 .reservation-page[data-view=calendar] .reservation-month{margin-bottom:10px}
+.business-v2 .reservation-page[data-view=calendar] .reservation-month h2{font-size:16px;font-weight:var(--v2-title-weight);letter-spacing:-.015em}
+.business-v2 .reservation-page[data-view=calendar] .reservation-month p{font-size:11px;margin-top:2px;color:var(--v2-muted)}
+.business-v2.merchant-shell[data-theme] .bookings-page .reservation-page[data-view=calendar] .reservation-month button{background:var(--cal-inset);border-radius:50%;width:40px;height:40px;min-width:40px;min-height:40px;color:var(--v2-ink)}
+.business-v2 .bookings-page .reservation-page[data-view=calendar] .reservation-calendar{gap:4px}
+.business-v2 .bookings-page .reservation-page[data-view=calendar] .reservation-calendar>small{padding:4px 0 6px;font-size:11px;color:var(--v2-muted)}
+.business-v2.merchant-shell[data-theme] .bookings-page .reservation-page[data-view=calendar] .reservation-calendar button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;height:52px;min-height:52px;padding:6px 0;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--v2-ink);font-size:13px;line-height:1.45;position:relative}
+.business-v2.merchant-shell[data-theme] .bookings-page .reservation-page[data-view=calendar] .reservation-calendar button.has-bookings{background:var(--cal-booked);border-color:var(--cal-booked-edge)}
+.business-v2.merchant-shell[data-theme] .bookings-page .reservation-page[data-view=calendar] .reservation-calendar button strong{font-size:13px;font-weight:400;letter-spacing:0;text-decoration:none}
+.business-v2.merchant-shell[data-theme] .bookings-page .reservation-page[data-view=calendar] .reservation-calendar button small{font-size:9px;color:var(--v2-muted);font-weight:400;line-height:1.45}
+.business-v2.merchant-shell[data-theme] .bookings-page .reservation-page[data-view=calendar] .reservation-calendar button[aria-pressed=true]{background:#fa3f38;border-color:#fa3f38;border-radius:10px;box-shadow:none;color:#fff}
+.business-v2.merchant-shell[data-theme] .bookings-page .reservation-page[data-view=calendar] .reservation-calendar button[aria-pressed=true] :is(strong,small){color:#fff;font-weight:400}
+.business-v2.merchant-shell[data-theme=light] .bookings-page .reservation-page[data-view=calendar] .reservation-calendar button[aria-pressed=true] strong{color:#1c1c1e}
+.business-v2 .reservation-page[data-view=calendar] [data-load=available]{--dot:var(--cal-dot-free)}
+.business-v2 .reservation-page[data-view=calendar] [data-load=filling]{--dot:var(--cal-dot-filling)}
+.business-v2 .reservation-page[data-view=calendar] [data-load=near]{--dot:var(--cal-dot-near)}
+.business-v2 .bookings-page .reservation-page[data-view=calendar] .reservation-calendar button:not([data-load=none]):after{position:absolute;top:5px;right:6px;width:5px;height:5px;box-shadow:none}
+.business-v2 .bookings-page .reservation-page[data-view=calendar] .capacity-key{border:0;padding:0;margin:10px 0 0;gap:6px 13px;font-size:11px;color:var(--v2-muted)}
+.business-v2 .reservation-page[data-view=calendar] .capacity-key span:before{width:6px;height:6px;margin-right:4px}
+.business-v2 .reservation-page[data-view=calendar] .day-agenda{gap:12px}
+.business-v2 .reservation-page[data-view=calendar] .v2-day-summary h3,.business-v2 .reservation-page .v2-calendar-availability h2,.business-v2 .reservation-page .v2-calendar-upcoming h2{font-size:16px;font-weight:var(--v2-title-weight);letter-spacing:-.015em;line-height:1.4}
+.business-v2 .reservation-page[data-view=calendar] .v2-day-summary p{font-size:12px;margin-top:3px;color:var(--v2-muted)}
+.business-v2 .reservation-page[data-view=calendar] .v2-day-summary .reservation-progress{margin:12px 0;height:8px;background:var(--v2-track);border-radius:999px}
+.business-v2 .reservation-page[data-view=calendar] .v2-day-summary .reservation-details{gap:10px}
+.business-v2 .reservation-page[data-view=calendar] .v2-day-summary .reservation-details>div{background:var(--cal-inset);padding:14px 2px;border-radius:12px;gap:2px}
+.business-v2 .reservation-page[data-view=calendar] .v2-day-summary .reservation-details strong{font-size:16px;font-weight:650}
+.business-v2 .reservation-page[data-view=calendar] .v2-day-summary .reservation-details small{font-size:11px;color:var(--v2-muted)}
+.business-v2 .reservation-page[data-view=calendar] .v2-day-summary .reservation-details>div:last-child strong{color:var(--v2-positive)}
+.business-v2 .reservation-page .v2-calendar-availability>p,.business-v2 .reservation-page .v2-calendar-upcoming>p{color:var(--v2-muted);margin:4px 0 10px;font-size:12px;line-height:1.5}
+.business-v2 .reservation-page .v2-calendar-seating-list{border:1px solid var(--v2-edge);border-radius:18px;overflow:hidden}
+.business-v2 .reservation-page .v2-calendar-seating-list:empty{display:none}
+.business-v2 .reservation-page .v2-calendar-seating{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:15px 16px}
+.business-v2 .reservation-page .v2-calendar-seating+.v2-calendar-seating{border-top:1px solid var(--v2-edge)}
+.business-v2 .reservation-page .v2-calendar-seating h3{font-size:14px;font-weight:650;letter-spacing:0}
+.business-v2 .reservation-page .v2-calendar-seating p{font-size:12px;color:var(--v2-muted);margin-top:3px}
+.business-v2 .v2-calendar-switch-wrap{display:grid;justify-items:end;gap:4px;text-align:right}
+.business-v2 .v2-calendar-switch-wrap button{background:var(--v2-track);border:0;border-radius:999px;width:44px;height:26px;padding:4px;display:flex;align-items:center;position:relative}
+.business-v2 .v2-calendar-switch-wrap button[aria-checked=true]{background:var(--v2-red);justify-content:flex-end}
+.business-v2 .v2-calendar-switch-wrap button span{width:18px;height:18px;background:#fff;border-radius:50%}
+.business-v2 .v2-calendar-switch-wrap button::before{content:"";position:absolute;inset:-9px 0}
+.business-v2 .v2-calendar-switch-wrap small{font-size:11px;color:var(--v2-muted)}
+.business-v2 .v2-calendar-switch-wrap small[data-open=true]{color:var(--v2-positive)}
+.business-v2 .v2-calendar-switch-wrap button:disabled{opacity:.6}
+.business-v2 .reservation-page .v2-calendar-slot-error{grid-column:1/-1;color:var(--v2-link)}
+.business-v2.merchant-shell[data-theme] .bookings-page .reservation-page .v2-calendar-guests{padding:0;overflow:hidden}
+.business-v2 .reservation-page .v2-calendar-guest{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:15px 16px}
+.business-v2 .reservation-page .v2-calendar-guest+.v2-calendar-guest{border-top:1px solid var(--v2-edge)}
+.business-v2 .reservation-page .v2-calendar-guest .reservation-avatar{width:42px;height:42px;border-radius:13px;font-size:15px;font-weight:600}
+.business-v2 .v2-calendar-guest .reservation-avatar[data-avatar="1"]{background:#361959}
+.business-v2 .v2-calendar-guest .reservation-avatar[data-avatar="2"]{background:#115d6d}
+.business-v2 .reservation-page .v2-calendar-guest h3{font-size:14px;font-weight:650;letter-spacing:0}
+.business-v2 .reservation-page .v2-calendar-guest p,.business-v2 .reservation-page .v2-calendar-arrival{font-size:11px;color:var(--v2-muted);line-height:1.45;margin-top:4px}
+.business-v2 .reservation-page .v2-calendar-guest-action,.business-v2 .v2-calendar-confirm button{background:var(--v2-red);color:#fff;border-radius:999px;min-height:38px;padding:6px 13px;font-size:13px;font-weight:600}
+.business-v2 .v2-calendar-confirm{grid-column:1/-1;border:1px solid var(--v2-edge);border-radius:12px;padding:12px;display:flex;flex-wrap:wrap;gap:8px}
+.business-v2 .v2-calendar-confirm :is(strong,p){width:100%}
+.business-v2 .v2-calendar-confirm button:last-child{background:var(--cal-inset);color:var(--v2-ink)}
+@media(min-width:900px){
+ .business-v2.merchant-shell .bookings-page .reservation-page[data-view=calendar]{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"scan tabs" "calendar agenda";column-gap:16px;row-gap:14px}
+ .business-v2.merchant-shell .bookings-page .reservation-page[data-view=calendar][data-setup=true]{grid-template-areas:"setup tabs" "scan tabs" "calendar agenda"}
+ .business-v2 .reservation-page[data-view=calendar] .v2-calendar-setup{grid-area:setup}
+ .business-v2 .reservation-page[data-view=calendar] .reservation-checkin{grid-area:scan}
+ .business-v2 .reservation-page[data-view=calendar] .reservation-tabs{grid-area:tabs;align-self:start}
+ .business-v2 .reservation-page[data-view=calendar] .month-card{grid-area:calendar}
+ .business-v2 .reservation-page[data-view=calendar] .day-agenda{grid-area:agenda}
+ .business-v2 .reservation-page[data-view=calendar]>:is(.business-loading,.business-resource-state){grid-column:1/-1}
+}
+@media(max-width:360px){
+ .business-v2.merchant-shell[data-theme] .bookings-page .reservation-page[data-view=calendar] :is(.month-card,.v2-day-summary,.v2-calendar-availability){padding:12px}
+ .business-v2 .bookings-page .reservation-page[data-view=calendar] .reservation-calendar{gap:2px}
+ .business-v2 .reservation-page .v2-calendar-seating,.business-v2 .reservation-page .v2-calendar-guest{padding:12px;gap:8px}
+ .business-v2 .reservation-page .v2-calendar-guest{grid-template-columns:auto minmax(0,1fr)}
+ .business-v2 .reservation-page .v2-calendar-guest-action{grid-column:2;justify-self:start}
+}
+
+/* Override older V1 light-theme rules only on the reference reservation page. */
+.business-v2.merchant-shell[data-theme] .content.bookings-page>.merchant-page-heading h1{font-size:21px;font-weight:var(--v2-title-weight);letter-spacing:-.02em;color:var(--v2-ink)}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-checkin{background:#251716!important;border:1px solid #412623!important;color:var(--v2-link)!important}
+.business-v2.merchant-shell[data-theme=light] .content.bookings-page .reservation-checkin{background:#fff1f0!important;border-color:#fbd3d0!important}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-checkin strong{color:var(--v2-link)!important;font-size:14px;font-weight:400}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-checkin small{color:var(--v2-link)!important;opacity:.8;font-size:11px}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-tabs{background:var(--v2-field)!important;border:1px solid var(--v2-edge)!important;box-shadow:none}
+.business-v2.merchant-shell[data-theme=light] .content.bookings-page .reservation-tabs{background:#fff!important}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-tabs button[aria-pressed=true]{color:white!important;box-shadow:none!important;font-weight:600}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .v2-day-summary .reservation-details{background:none!important;padding:0!important;margin:0!important}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .v2-calendar-switch-wrap small[data-open=true]{color:var(--v2-positive)!important}

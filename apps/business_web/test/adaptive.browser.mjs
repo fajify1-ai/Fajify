@@ -284,7 +284,7 @@ async function reservationRegression() {
   for (let cycle = 0; cycle < 4; cycle++) {
     await click('Reservations');
     await page.getByRole('button',{name:'All reservations',exact:true}).click();
-    assert.equal(await page.locator('.table-calendar,.additional-availability').count(),0);
+    assert.equal(await page.locator('.table-calendar,.additional-availability,.v2-calendar-setup').count(),0);
     await click('Services');
     const panel = page.locator('.table-calendar');
     await panel.waitFor();
@@ -670,7 +670,7 @@ try {
           const nextLabel=await next.getAttribute('aria-label');
           await next.click();
           assert.equal(await selected.getAttribute('aria-label'),nextLabel);
-          const colors={fill:'rgb(252, 232, 231)',label:'rgb(150, 33, 29)',edge:'rgb(184, 43, 37)'};
+          const colors={fill:'rgb(250, 63, 56)',label:'rgb(28, 28, 30)',edge:'rgb(250, 63, 56)'};
           await page.waitForFunction(({label,fill})=>{
             const el=document.querySelector('.reservation-calendar button[aria-pressed=true]');
             return el?.getAttribute('aria-label')===label&&getComputedStyle(el).backgroundColor===fill;
@@ -682,7 +682,7 @@ try {
           }));
           assert.deepEqual(style,colors);
           const tabs=shell.getByRole('group',{name:'Reservation view'});
-          assert.equal(await tabs.getByRole('button',{name:'Calendar',pressed:true}).evaluate(el=>getComputedStyle(el).color),'rgb(189, 37, 32)');
+          assert.equal(await tabs.getByRole('button',{name:'Calendar',pressed:true}).evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)');
           await tabs.getByRole('button',{name:'All reservations',exact:true}).click();
           assert.equal(await tabs.getByRole('button',{name:'All reservations',pressed:true}).isVisible(),true);
           assert.equal(await shell.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

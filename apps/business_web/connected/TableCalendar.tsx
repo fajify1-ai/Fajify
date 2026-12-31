@@ -30,13 +30,13 @@ function TimeSelect({name,minutes}:{name:string;minutes:number}){
  </select></span>;
 }
 
-export default function TableCalendar({branch,item,refresh,hours}:{
- branch:string;item?:TableItem;refresh:()=>void;hours:()=>void;
+export default function TableCalendar({branch,item,refresh,hours,initialExpanded=false}:{
+ branch:string;item?:TableItem;refresh:()=>void;hours:()=>void;initialExpanded?:boolean;
 }){
  const [dates,setDates]=useState(()=>Object.values(item?.special_dates??{}).map((value,index)=>({...value,key:String(index)})));
  const nextKey=useRef(dates.length);
  const [weekday,setWeekday]=useState(item?.price_minor?String(Number(item.price_minor)/100):"");
- const [expanded,setExpanded]=useState(false);
+ const [expanded,setExpanded]=useState(initialExpanded);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
  const [error,setError]=useState('');

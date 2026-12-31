@@ -1,6 +1,6 @@
 'use client';
 import { useBusinessLanguage } from './businessLanguage';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Action, platform } from '@faji/web-ui/client';
 import type { MerchantRow } from '@faji/web-ui/types';
 import { BusinessState } from './BusinessLoading';
@@ -46,12 +46,39 @@ const statusLabel = (status: string) =>
   status === 'missed_order' ? 'Missed Order' : status === 'checked_in'
     ? 'Checked in'
     : status.charAt(0).toUpperCase() + status.slice(1);
+type CalendarSlot=MerchantRow & {in_schedule?:boolean};
+type CalendarItem=MerchantRow & {service_paused?:boolean};
+function SeatingSwitch({slot,item,branch,canManage,reload,range}:{slot:CalendarSlot;item?:CalendarItem;branch:string;canManage:boolean;reload:()=>void;range:string}){
+  const {tr}=useBusinessLanguage();
+  const lock=useRef(false);
+  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const active=slot.active===true,known=typeof slot.active==='boolean';
+  const available=knownCapacity(slot.capacity,slot.reserved)&&Number(slot.reserved)<Number(slot.capacity);
+  const eligible=!!item?.published&&!item.service_paused&&available;
+  async function toggle(){
+    if(lock.current||!known||!canManage||slot.in_schedule===false||!branch)return;
+    lock.current=true;setBusy(true);setError('');
+    try{await platform(branch+'/availability/'+slot.id,{active:!active},'PATCH');reload();}
+    catch(e){setError(e instanceof Error?e.message:tr("Unable to save."));}
+    finally{lock.current=false;setBusy(false);}
+  }
+  const title=item?.name?item.name+' · '+range:range;
+  return <div className="v2-calendar-seating">
+    <div><h3>{title}</h3><p>{tr(!known?"Availability unavailable":!active?"Closed. Guests cannot book this time.":eligible?"Open. Guests can book this time.":"Availability on. Check remaining seats and service settings.")}</p></div>
+    <div className="v2-calendar-switch-wrap">
+      <button type="button" role="switch" aria-label={tr('Take bookings for {time}',{time:title})} aria-checked={active} disabled={!known||!canManage||busy||slot.in_schedule===false} onClick={()=>void toggle()}><span/></button>
+      <small data-open={active&&eligible}>{tr(busy?"Saving…":!known?"Availability unavailable":active?(eligible?"Taking bookings":"Availability on"):"Not taking bookings")}</small>
+    </div>
+    {error&&<p role="alert" className="v2-calendar-slot-error">{tr(error)}</p>}
+  </div>;
+}
 export default function ReservationsView({
   reservations,
   slots,
   catalogue,
   branch,
   onCheckIn,
+  onSetup,
   canManage=false,
   initialReservationId,
 }: {
@@ -60,6 +87,7 @@ export default function ReservationsView({
   catalogue: MerchantRow[];
   branch: string;
   onCheckIn: () => void;
+  onSetup?: () => void;
   canManage?:boolean;
   initialReservationId?:string;
 }) {
@@ -81,10 +109,15 @@ export default function ReservationsView({
     { total: number; reserved: number; known: boolean }
   >();
   for (const slot of slots.data ?? []) {
-    if (!slot.active || !slot.starts_at||!Number.isFinite(Date.parse(slot.starts_at))) continue;
+    if (!slot.starts_at||!Number.isFinite(Date.parse(slot.starts_at))) continue;
+    // Closed times stop new bookings, not already committed guests.
+    if(slot.active!==true && !(typeof slot.reserved==='number'&&slot.reserved>0))continue;
     const key = dateKey(slot.starts_at),
       c = totals.get(key) ?? { total: 0, reserved: 0, known: true };
-    if(knownCapacity(slot.capacity,slot.reserved)){c.total += slot.capacity!;c.reserved += slot.reserved!;}else c.known=false;
+    if(knownCapacity(slot.capacity,slot.reserved)){
+      c.total += slot.active===true?slot.capacity!:slot.reserved!;
+      c.reserved += slot.reserved!;
+    }else c.known=false;
     totals.set(key, c);
   }
   for (const row of rows) {
@@ -98,7 +131,7 @@ export default function ReservationsView({
   const dayRows = (day: string) => days.get(day) ?? [];
   const capacity = (day: string) =>
     totals.get(day) ?? { total: 0, reserved: 0, known: false };
-  const [expanded, setExpanded] = useState(false);
+  const [confirmGuest,setConfirmGuest]=useState<string|null>(null);
   const [detailId,setDetailId]=useState<string|null>(initialReservationId??null);
   const detailRow=rows.find(row=>row.id===detailId);
   const { reload: reloadRows } = reservations,
@@ -128,7 +161,7 @@ export default function ReservationsView({
       .slice(0, 7);
     setMonth(next);
     setSelected(next === today.slice(0, 7) ? today : next + '-01');
-    setExpanded(false);
+    setConfirmGuest(null);
   };
   const refresh = () => {
     reservations.reload();
@@ -227,7 +260,7 @@ export default function ReservationsView({
   const summary = (day: string) => {
     const c = capacity(day);
     return (
-      <section className="reservation-card">
+      <section className="reservation-card v2-day-summary">
         <div className="reservation-heading">
           <div>
             <h3>
@@ -241,7 +274,7 @@ export default function ReservationsView({
               {tr(dayRows(day).length===1?'{count} booking':'{count} bookings',{count:dayRows(day).length})}
             </p>
           </div>
-          <span>{tr("Guest capacity")}</span>
+          <span>{tr("Seats")}</span>
         </div>
         {c.known ? (
           <>
@@ -261,13 +294,13 @@ export default function ReservationsView({
             </div>
             <div className="reservation-details">
               {[
-                [c.total, 'Capacity'],
-                [c.reserved, 'Reserved'],
-                [Math.max(0, c.total - c.reserved), 'Remaining'],
+                [c.total, 'Seats'],
+                [c.reserved, 'Booked'],
+                [Math.max(0, c.total - c.reserved), 'Free'],
               ].map(([value, label]) => (
                 <div key={label}>
                   <strong>{value}</strong>
-                  <small title={label==='Reserved'?tr("Includes temporary holds"):undefined}>{tr(String(label))}</small>
+                  <small title={label==='Booked'?tr("Includes temporary holds"):label==='Seats'?tr("Open seating capacity plus existing reservations in closed times."):undefined}>{tr(String(label))}</small>
                 </div>
               ))}
             </div>
@@ -280,7 +313,8 @@ export default function ReservationsView({
   };
   if(detailId)return <section className="v2-booking-detail" aria-label={tr("Booking details")}><button type="button" className="v2-back" onClick={()=>{setDetailId(null);window.scrollTo(0,0)}}>← {tr("Reservations")}</button><h1>{tr("Booking details")}</h1><BusinessState loading={reservations.loading||slots.loading} error={reservations.error||slots.error} retry={refresh}>{detailRow?card(detailRow,true):<p role="status">{tr("Booking details unavailable")}</p>}</BusinessState><button type="button" className="faji-outline" disabled={!branch} onClick={onCheckIn}>{tr("Scan guest QR to check in")}</button></section>;
   return (
-    <section className="reservation-page" data-view={view}>
+    <section className="reservation-page" data-view={view} data-setup={view==='calendar'&&canManage&&!!onSetup&&!!branch}>
+      {view==='calendar'&&canManage&&onSetup&&branch&&<button type="button" className="reservation-card v2-calendar-setup" onClick={onSetup}><span><strong>{tr("Reservation setup")}</strong><small>{tr("Tables, price and booking times")}</small></span><Chevron/></button>}
       <button
         className="reservation-checkin"
         disabled={!branch}
@@ -370,7 +404,7 @@ export default function ReservationsView({
                             aria-pressed={selected === day}
                             aria-current={day === today ? 'date' : undefined}
                             data-load={
-                              !c.known
+                              !c.known||!count
                                 ? 'none'
                                 : c.reserved >= c.total * 0.9
                                   ? 'near'
@@ -386,63 +420,57 @@ export default function ReservationsView({
                             className={count ? 'has-bookings' : ''}
                             onClick={() => {
                               setSelected(day);
-                              setExpanded(false);
+                              setConfirmGuest(null);
                             }}
                           >
                             <strong>{i + 1}</strong>
                             {count > 0 && <small>{tr('{count} bk',{count})}</small>}
-                            {c.known && (
-                              <small>
-                                {c.reserved}/{c.total}
-                              </small>
-                            )}
+
                           </button>
                         );
                       })}
                     </div>
                     <div className="capacity-key">
-                      <span data-load="available">{tr("Available")}</span>
+                      <span data-load="available">{tr("Free")}</span>
                       <span data-load="filling">{tr("Filling up")}</span>
-                      <span data-load="near">{tr("Near full")}</span>
+                      <span data-load="near">{tr("Almost full")}</span>
                     </div>
                   </section>
                   <div className="day-agenda">
                     {summary(selected)}
-                    <div className="table-seats" aria-label={tr("Remaining seats by time")}>
-                      {slots.data.filter(s=>s.starts_at&&Number.isFinite(Date.parse(s.starts_at))&&dateKey(s.starts_at)===selected&&Date.parse(s.starts_at)>Date.now()).map(s=>{
-                        const item=catalogue.find(i=>i.id===s.catalogue_id);
-                        const clock={hour:'2-digit',minute:'2-digit'} as const;
-                        return <div className="seating" key={s.id}>
-                          <div><strong>{format(s.starts_at!,clock)}{s.ends_at?' – '+format(s.ends_at,clock):''}</strong>
-                           <p>{item?.name} · {s.active?tr('{count} of {total} left',{count:Math.max(0,Number(s.capacity)-Number(s.reserved)),total:Number(s.capacity)}):tr("Closed")}</p>
-                          </div>
-                          {canManage&&(s as MerchantRow & {in_schedule?:boolean}).in_schedule!==false&&
-                           <Action translate={tr} label={s.active?tr("Close"):tr("Reopen")} run={()=>platform(branch+'/availability/'+s.id,{active:!s.active},'PATCH')} onSuccess={reloadSlots}/>}
-                        </div>;
-                      })}
-                    </div>
-                    {dayRows(selected).length > 0 ? (
-                      <>
-                        <button
-                          className="reservation-card disclosure"
-                          aria-expanded={expanded}
-                          aria-controls="day-bookings"
-                          onClick={() => setExpanded(!expanded)}
-                        >
-                          <Chevron direction="down"/>
-                          {tr(expanded
-                            ? dayRows(selected).length===1?'Hide {count} reservation':'Hide {count} reservations'
-                            : dayRows(selected).length===1?'View {count} reservation':'View {count} reservations',
-                            {count:dayRows(selected).length})}
-                          <small>{tr("Guest details and actions")}</small>
-                        </button>
-                        <div id="day-bookings" hidden={!expanded}>
-                          {dayRows(selected).map(row=>card(row))}
-                        </div>
-                      </>
-                    ) : (
-                      <p role="status">{tr("No reservations for this date.")}</p>
-                    )}
+                    <section className="reservation-card v2-calendar-availability">
+                      <h2>{tr("Take bookings on this day")}</h2>
+                      <p>{tr("Switch a time off when you're full or closed, for example a private event. Guests can't book that time, and people who already booked keep their table.")}</p>
+                      <div className="v2-calendar-seating-list">
+                        {slots.data.filter(s=>s.starts_at&&Number.isFinite(Date.parse(s.starts_at))&&dateKey(s.starts_at)===selected&&Date.parse(s.starts_at)>Date.now()).sort((a,b)=>Date.parse(a.starts_at!)-Date.parse(b.starts_at!)).map(s=>{
+                          const item=catalogue.find(i=>i.id===s.catalogue_id);
+                          const clock={hour:'2-digit',minute:'2-digit',hourCycle:'h23'} as const;
+                          const end=s.ends_at&&Number.isFinite(Date.parse(s.ends_at))?' – '+format(s.ends_at,clock):'';
+                          return <SeatingSwitch key={branch+s.id} slot={s} item={item} branch={branch} canManage={canManage} reload={reloadSlots} range={format(s.starts_at!,clock)+end}/>;
+                        })}
+                      </div>
+                      {!slots.data.some(s=>s.starts_at&&Number.isFinite(Date.parse(s.starts_at))&&dateKey(s.starts_at)===selected&&Date.parse(s.starts_at)>Date.now())&&<p className="v2-calendar-empty">{tr("No upcoming seatings on this date.")}</p>}
+                    </section>
+                    <section className="v2-calendar-upcoming" aria-label={tr("Upcoming reservations")}>
+                      <h2>{tr(selected<today?"Reservations":"Upcoming reservations")}</h2>
+                      <p>{tr("Confirm the guest, then scan their QR")}</p>
+                      {dayRows(selected).length>0?<div className="reservation-card v2-calendar-guests">
+                        {[...dayRows(selected)].sort((a,b)=>Date.parse(slotFor(a)?.starts_at??'')-Date.parse(slotFor(b)?.starts_at??'')).map((row,index)=>{
+                          const slot=slotFor(row),name=row.guest_name?.trim()||tr("Guest reservation");
+                          const arrival=reservationArrivalDisplay(slot?.starts_at,slot?.ends_at);
+                          const canCheckIn=row.status==='confirmed'&&arrival==='open';
+                          const time=slot?.starts_at&&Number.isFinite(Date.parse(slot.starts_at))?format(slot.starts_at,{hour:'numeric',minute:'2-digit',hour12:true}):'—';
+                          return <article className="v2-calendar-guest" key={row.id}>
+                            <span className="reservation-avatar" data-avatar={index%3} aria-hidden="true">{Array.from(name)[0].toUpperCase()}</span>
+                            <div><h3>{name}</h3><p>{time} · {row.guests!=null?tr('{count} guests',{count:row.guests}):tr("Guests unavailable")}{row.status!=='confirmed'?' · '+tr(statusLabel(row.status??'unknown')):''}</p>
+                              {row.status==='confirmed'&&arrival==='early'&&<small className="v2-calendar-arrival">{tr("Check-in opens 30 minutes before the reservation")}</small>}
+                            </div>
+                            <button type="button" className="v2-calendar-guest-action" onClick={()=>canCheckIn?setConfirmGuest(row.id):(setDetailId(row.id),window.scrollTo(0,0))}>{tr(canCheckIn?"Check in":"Booking details")}</button>
+                            {confirmGuest===row.id&&canCheckIn&&<div className="v2-calendar-confirm"><strong>{tr("Are you {name}?",{name})}</strong><p>{tr("Confirm the guest before scanning their QR.")}</p><button type="button" onClick={()=>{setConfirmGuest(null);onCheckIn();}}>{tr("Yes, scan their QR")}</button><button type="button" onClick={()=>setConfirmGuest(null)}>{tr("Not them")}</button></div>}
+                          </article>;
+                        })}
+                      </div>:<p role="status" className="v2-calendar-empty">{tr("No reservations for this date.")}</p>}
+                    </section>
                   </div>
                 </>
               ) : (
