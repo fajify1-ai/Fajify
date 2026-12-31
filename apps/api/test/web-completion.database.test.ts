@@ -20,6 +20,7 @@ import {BusinessModule} from '../src/business/business.module';
 import {WebCompletionModule} from '../src/web-completion/module';
 import {PaymentsModule} from '../src/payments/payments.module';
 import {WebCompletionService} from '../src/web-completion/service';
+import {OnboardingBankResolver} from '../src/web-completion/payout-account';
 import {DATABASE_POOL} from '../src/tokens';
 import {setupApi} from '../src/main';
 import {PaystackGateway} from '../src/payments/paystack.gateway';
@@ -31,6 +32,16 @@ import {CustomerService} from '../src/customer/customer.service';
 import {BusinessApprovalService} from '../src/auth/business-approval.service';
 import {registrationSmtpFixture} from './registration-smtp-fixture';
 let registrationMail:Awaited<ReturnType<typeof registrationSmtpFixture>>;
+const bankLookupCalls:string[]=[];
+const bankResolver=new OnboardingBankResolver(async(input,options)=>{
+ const url=new URL(String(input));assert.equal(url.origin,'https://api.paystack.co');assert.equal(options?.method,'GET');
+ bankLookupCalls.push(url.pathname);
+ if(url.pathname==='/bank')return Response.json({status:true,data:[{name:'Synthetic bank',code:'058',country:'Nigeria',currency:'NGN',active:true}]});
+ if(url.pathname==='/bank/resolve'){
+  return Response.json({status:true,data:{account_name:'Synthetic account owner',account_number:url.searchParams.get('account_number')}});
+ }
+ throw Error('Unexpected bank provider route in fixture');
+});
 import {ADMIN_SCOPES} from '../src/admin/admin-scope.guard';
 import {resolveSmsSettings} from '../src/admin/provider-settings';
 const owner=new Pool({connectionString:process.env.FAJI_DATABASE_URL}),runtime=new Pool({connectionString:process.env.FAJI_RUNTIME_DATABASE_URL});
@@ -42,7 +53,7 @@ before(async()=>{
  process.env.NODE_ENV='test';process.env.FAJI_TRUSTED_PROXY_CIDRS='127.0.0.1/32';process.env.BETTER_AUTH_SECRET='disposable-web-continuation-secret-over-thirty-two-characters';process.env.BETTER_AUTH_URL='http://localhost:3041';process.env.FAJI_WEB_ORIGINS='http://localhost:3000';process.env.FAJI_VERIFICATION_ENCRYPTION_KEY='12'.repeat(32);
  delete process.env.FAJI_BUSINESS_FCM_SERVICE_ACCOUNT;
  registrationMail=await registrationSmtpFixture();process.env.FAJI_MANAGED_EMAIL_ENABLED='false';process.env.FAJI_EMAIL_DELIVERY_ENABLED='true';process.env.SMTP_URL=registrationMail.url;process.env.AUTH_EMAIL_FROM='Fajify <test@example.test>';
- const module=await Test.createTestingModule({imports:[DatabaseModule,IdentityModule,WebCompletionModule,AdminOperationsModule,BusinessModule,LocationModule,PaymentsModule]}).overrideProvider(DATABASE_POOL).useValue(runtime).compile(); app=module.createNestApplication<NestExpressApplication>({bodyParser:false});app.use('/api/auth',(req:import('node:http').IncomingMessage,res:import('node:http').ServerResponse,next:(error?:unknown)=>void)=>{if((req as import('node:http').IncomingMessage&{originalUrl:string}).originalUrl.split('?')[0].startsWith('/api/auth/faji/'))return next();module.get(BetterAuthService).handle(req,res).catch(next);});app.useBodyParser('json',{limit:'8mb'});setupApi(app);await app.init();
+ const module=await Test.createTestingModule({imports:[DatabaseModule,IdentityModule,WebCompletionModule,AdminOperationsModule,BusinessModule,LocationModule,PaymentsModule]}).overrideProvider(DATABASE_POOL).useValue(runtime).overrideProvider(OnboardingBankResolver).useValue(bankResolver).compile(); app=module.createNestApplication<NestExpressApplication>({bodyParser:false});app.use('/api/auth',(req:import('node:http').IncomingMessage,res:import('node:http').ServerResponse,next:(error?:unknown)=>void)=>{if((req as import('node:http').IncomingMessage&{originalUrl:string}).originalUrl.split('?')[0].startsWith('/api/auth/faji/'))return next();module.get(BetterAuthService).handle(req,res).catch(next);});app.useBodyParser('json',{limit:'8mb'});setupApi(app);await app.init();
  let signupIp=1;
  async function signup(accountType:'business'|'customer'='business'){const result=await api().post('/api/auth/sign-up/email').set('x-faji-client-ip',`198.51.100.${signupIp++}`).send({name:'Disposable Web Test',email:`web-${randomUUID()}@example.test`,password:'Disposable-web-test-password-2026!',termsAccepted:true,accountType});assert.equal(result.status,200);return {id:result.body.user.id as string,token:result.body.token as string,email:result.body.user.email as string};}
  a=await signup();b=await signup();customer=await signup('customer');otherCustomer=await signup('customer');
@@ -497,6 +508,35 @@ test('maps settings are Head Administrator only, encrypt keys and only expose br
  assert.equal((await api().post(path).set(auth(actor)).send({enabled:false})).status,201);
  assert.equal((await api().post('/api/v1/mapping/web-load').set(auth(a)).send({})).status,503);
 });
+test('fee schedule routes require Head Admin step-up and let a verified pre-membership applicant read the exact live defaults',async()=>{
+ const head=await settingsHead(),delegated=await scopedReviewer(),adminPath='/api/v1/admin/finance/default-fees',businessPath='/api/v1/business/onboarding/fees';
+ for(const scope of ADMIN_SCOPES)await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,$2,'disposable-operator')",[delegated.id,scope]);
+ const post=(actor:{token:string},kind:string,input:unknown)=>api().post(adminPath+'/'+kind).set(auth(actor)).send(input as object);
+ const base={ticket:{commissionBps:800,version:1},reservation:{commissionBps:3000,version:1},order:{commissionBps:1000,version:1},package:{commissionBps:1000,version:1},other:{commissionBps:1000,version:1}};
+ assert.equal((await api().get(adminPath)).status,401);
+ assert.equal((await api().get(adminPath).set(auth(delegated))).status,403);
+ assert.equal((await post(delegated,'ticket',{commissionBps:850,expectedVersion:1})).status,403);
+ assert.equal((await api().get(businessPath).set(auth(customer))).status,403);
+ const signup=await api().post('/api/auth/sign-up/email').set('x-faji-client-ip','198.51.100.230').send({name:'Fee applicant',email:`fee-${randomUUID()}@example.test`,password:'Disposable-web-test-password-2026!',termsAccepted:true,accountType:'business'}).expect(200);
+ const applicant={id:signup.body.user.id,token:signup.body.token};
+ assert.equal((await api().get(businessPath).set(auth(applicant))).status,403);
+ await owner.query('UPDATE auth_user SET email_verified=true WHERE id=$1',[applicant.id]);
+ assert.equal((await owner.query('SELECT 1 FROM resource_memberships WHERE identity_subject=$1',[applicant.id])).rowCount,0);
+ const initial=await api().get(businessPath).set(auth(applicant));
+ assert.deepEqual(initial.body,{data:base});assert.equal(initial.headers['cache-control'],'no-store');
+ assert.deepEqual((await api().get(adminPath).set(auth(head))).body,{data:base});
+ await owner.query('UPDATE auth_session SET mfa_verified_at=NULL WHERE user_id=$1',[head.id]);
+ assert.equal((await post(head,'ticket',{commissionBps:850,expectedVersion:1})).status,403);
+ await owner.query('UPDATE auth_session SET step_up_at=now(),mfa_verified_at=now() WHERE user_id=$1',[head.id]);
+ assert.equal((await post(head,'ticket',{commissionBps:850,expectedVersion:1,owner:'forged'})).status,400);
+ assert.equal((await post(head,'invalid',{commissionBps:850,expectedVersion:1})).status,400);
+ const updated=await post(head,'ticket',{commissionBps:850,expectedVersion:1});
+ assert.deepEqual(updated.body,{data:{kind:'ticket',commissionBps:850,version:2}});
+ assert.equal((await post(head,'ticket',{commissionBps:700,expectedVersion:1})).status,409);
+ const expected={...base,ticket:{commissionBps:850,version:2}};
+ assert.deepEqual((await api().get(businessPath).set(auth(applicant))).body,{data:expected});
+ assert.equal((await owner.query("SELECT count(*)::int AS n FROM finance_operation_events WHERE resource_type='fee_default' AND resource_id='ticket:2' AND actor=$1",[head.id])).rows[0].n,1);
+});
 test('shared API keeps web cookie and mobile bearer sessions in sync without enabling provider payments or push',async()=>{
  const signIn=()=>api().post('/api/auth/sign-in/email').set('x-faji-client-ip','198.51.100.220')
   .set('x-faji-auth-audience','business').send({email:a.email,password:'Disposable-web-test-password-2026!'});
@@ -619,9 +659,64 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   const hours=Array.from({length:7},(_,i)=>({open:i===0,from:['10','00','PM'],to:['2','00','AM']}));
   const setup={stage:'location',kind:'restaurant',fixed:true,categoryLabel:'',hours,menu:[{name:'Synthetic rice',priceMinor:650000}]};
   const fields={category:'other',services:['reservations','ordering'],scale:'',fullName:'V2 synthetic owner',email,phone,regNum:'RC1234',bizAddr:'12 Synthetic Street',city:'Lagos',lga:'Ikeja',landmark:'',idType:'business_registration',v2:JSON.stringify(setup)};
-  const draft={revision:0,step:8,businessName:'V2 synthetic restaurant',fields:JSON.stringify(fields)};
-  const save=await api().put('/api/v1/business/onboarding/draft/current').set(authenticated).send(draft);
+  const draftRoute='/api/v1/business/onboarding/draft/current',bankRoute=draftRoute+'/payout-account';
+  const payoutDraft={revision:0,step:6,businessName:'V2 synthetic restaurant',fields:JSON.stringify({...fields,v2:JSON.stringify({...setup,stage:'payout'})})};
+  const initialPayout=await api().put(draftRoute).set(authenticated).send(payoutDraft);
+  assert.equal(initialPayout.status,200);let bankRevision=initialPayout.body.data.revision;
+  assert.equal((await api().get(bankRoute).set(authenticated)).body.data,null);
+  assert.equal((await api().get(bankRoute).set(auth(customer))).status,403);
+  assert.equal((await api().get(bankRoute).set(auth(other))).status,403,'an unverified business cannot read or enter bank details');
+  assert.equal((await api().get(bankRoute)).status,401);
+  const bank={bankName:'Synthetic bank',bankCode:'058',accountName:'Synthetic account owner',accountNumber:'0123456789'};
+  const storeBank=(body:object)=>api().put(bankRoute).set(authenticated).send(body);
+  assert.equal((await storeBank({...bank,draftRevision:bankRevision,verification:'verified'})).status,400);
+  assert.equal((await storeBank({...bank,draftRevision:bankRevision,accountNumber:'bad'})).status,400);
+  assert.equal((await api().get(bankRoute+'/banks').set(authenticated)).status,503,'no configured provider lookup');
+  assert.equal((await api().post(bankRoute+'/resolve').set(authenticated).send({draftRevision:bankRevision,bankCode:bank.bankCode,accountNumber:bank.accountNumber})).status,503);
+  assert.equal(bankLookupCalls.length,0);
+  const previousFlags={enabled:process.env.FAJI_ONBOARDING_BANK_RESOLUTION,key:process.env.PAYSTACK_SECRET_KEY};
+  process.env.FAJI_ONBOARDING_BANK_RESOLUTION='true';process.env.PAYSTACK_SECRET_KEY='sk_test_DisposableOnly';
+  try{
+   const banks=await api().get(bankRoute+'/banks').set(authenticated);
+   assert.equal(banks.status,200);assert.deepEqual(banks.body.data,[{name:'Synthetic bank',code:'058'}]);
+   const lookup=()=>api().post(bankRoute+'/resolve').set(authenticated).send({draftRevision:bankRevision,bankCode:bank.bankCode,accountNumber:bank.accountNumber});
+   for(let i=0;i<10;i++){const resolved=await lookup();assert.equal(resolved.status,200);assert.deepEqual(resolved.body.data,{accountName:bank.accountName,bankCode:bank.bankCode,accountNumber:bank.accountNumber});}
+   assert.equal((await lookup()).status,429);assert.equal(bankLookupCalls.length,11,'rate-limited attempt does not contact provider adapter');
+   assert.equal((await api().get(bankRoute).set(authenticated)).body.data,null,'lookup grants neither ownership nor storage');
+  }finally{
+   if(previousFlags.enabled===undefined)delete process.env.FAJI_ONBOARDING_BANK_RESOLUTION;else process.env.FAJI_ONBOARDING_BANK_RESOLUTION=previousFlags.enabled;
+   if(previousFlags.key===undefined)delete process.env.PAYSTACK_SECRET_KEY;else process.env.PAYSTACK_SECRET_KEY=previousFlags.key;
+  }
+  const parallelBank=await Promise.all([storeBank({...bank,draftRevision:bankRevision}),storeBank({...bank,draftRevision:bankRevision})]);
+  assert.deepEqual(parallelBank.map(response=>response.status).sort(),[200,409],'only one competing bank edit can advance the draft');
+  const savedBank=parallelBank.find(response=>response.status===200)!;
+  assert.deepEqual(savedBank.body.data,{draftRevision:bankRevision+1,verification:'manual'});
+  assert.equal((await storeBank({...bank,draftRevision:bankRevision})).status,409,'stale tab cannot overwrite bank details');
+  bankRevision=savedBank.body.data.draftRevision;
+  const resumedBank=await api().get(bankRoute).set(authenticated);
+  assert.equal(resumedBank.headers['cache-control'],'no-store');
+  assert.deepEqual(resumedBank.body.data,{...bank,draftRevision:bankRevision,verification:'manual',locked:false});
+  const otherProofHeaders={...auth(other),'x-faji-auth-audience':'business','x-faji-client-ip':'198.51.100.212'};
+  assert.equal((await api().post('/api/auth/faji/registration-email/send').set(otherProofHeaders).send({})).status,201);
+  const otherCode=registrationMail.code(otherSignup.body.user.email);assert.match(otherCode,/^\d{6}$/);
+  assert.equal((await api().post('/api/auth/faji/registration-email/verify').set(otherProofHeaders).send({code:otherCode})).status,201);
+  assert.equal((await api().get(bankRoute).set(otherProofHeaders)).body.data,null,'a different verified owner cannot read the saved bank details');
+  assert.equal((await api().put(bankRoute).set(otherProofHeaders).send({...bank,draftRevision:bankRevision})).status,409,'a different owner cannot write to this revision');
+  const leaked=(await owner.query("SELECT count(*)::int AS n FROM identity_security_events WHERE details LIKE $1 OR details LIKE $2",['%'+bank.accountNumber+'%','%'+bank.accountName+'%'])).rows[0].n;
+  assert.equal(leaked,0,'no bank details in identity audit events');
+  const draftData=(await api().get(draftRoute).set(authenticated)).body.data;
+  assert.equal(draftData.revision,bankRevision);assert.ok(!JSON.stringify(draftData).includes(bank.accountNumber));
+  const encrypted=(await owner.query('SELECT ciphertext,draft_revision FROM web_onboarding_payout_accounts WHERE subject=$1',[merchant.id])).rows[0];
+  assert.equal(encrypted.draft_revision,bankRevision);assert.ok(!encrypted.ciphertext.includes(bank.accountNumber));assert.ok(!encrypted.ciphertext.includes(bank.accountName));
+  const clearedBank=await storeBank({draftRevision:bankRevision,clear:true});assert.equal(clearedBank.status,200);assert.equal(clearedBank.body.data.verification,null);bankRevision=clearedBank.body.data.draftRevision;
+  assert.equal((await api().get(bankRoute).set(authenticated)).body.data,null);
+  const manuallyEntered={bankName:'Another synthetic bank',accountName:'Another synthetic account',accountNumber:'0987654321'};
+  const resaved=await storeBank({...manuallyEntered,draftRevision:bankRevision});assert.equal(resaved.status,200);bankRevision=resaved.body.data.draftRevision;
+  const draft={revision:bankRevision,step:8,businessName:'V2 synthetic restaurant',fields:JSON.stringify(fields)};
+  const save=await api().put(draftRoute).set(authenticated).send(draft);
   assert.equal(save.status,200,JSON.stringify(save.body));const revision=save.body.data.revision;
+  assert.deepEqual((await api().get(bankRoute).set(authenticated)).body.data,{...manuallyEntered,draftRevision:revision,verification:'manual',locked:false});
+  assert.equal((await storeBank({...bank,draftRevision:revision})).status,409,'mutations are allowed only at payout step');
   const apply=()=>api().post('/api/v1/business/onboarding').set(authenticated).send({displayName:draft.businessName,draftRevision:revision});
   assert.equal((await apply()).status,409,'cannot submit before owner evidence');
   const validPng='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=';
@@ -630,6 +725,15 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   const application=await apply();assert.equal(application.status,201,JSON.stringify(application.body));const id=application.body.id;
   const submitted=(await owner.query('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[id])).rows[0].snapshot;assert.equal(submitted.category,'other');assert.equal(submitted.scale,'');assert.equal(submitted.v2.categoryLabel,'');
   assert.equal((await apply()).body.id,id,'same revision does not create duplicate business');
+  assert.ok(!JSON.stringify(submitted).includes(manuallyEntered.accountNumber),'bank details are not in generic application snapshot');
+  const submittedBank=(await owner.query('SELECT subject,draft_revision,ciphertext FROM web_business_payout_submissions WHERE application_id=$1',[id])).rows[0];
+  assert.equal(submittedBank.subject,merchant.id);assert.equal(submittedBank.draft_revision,revision);assert.ok(!submittedBank.ciphertext.includes(manuallyEntered.accountNumber));
+  assert.equal((await owner.query('SELECT count(*)::int AS n FROM web_onboarding_payout_accounts WHERE subject=$1',[merchant.id])).rows[0].n,0);
+  assert.equal((await owner.query('SELECT count(*)::int AS n FROM merchant_recipients WHERE business_id=$1',[id])).rows[0].n,0,'no payout recipient or money movement');
+  assert.deepEqual((await api().get(bankRoute).set(authenticated)).body.data,{...manuallyEntered,draftRevision:revision,verification:'manual',locked:true});
+  assert.equal((await storeBank({draftRevision:revision,clear:true})).status,409,'submitted bank evidence cannot be changed or cleared');
+  await assert.rejects(runtime.query('UPDATE web_business_payout_submissions SET ciphertext=$2 WHERE application_id=$1',[id,Buffer.from('tamper')]),/permission denied/);
+
   const resume=await api().get('/api/v1/business/onboarding/draft/current?newBusiness=true').set(authenticated);
   assert.equal(resume.body.data.resumeApplicationId,id);
   const reset=()=>api().put('/api/v1/business/onboarding/draft/current').set(authenticated).send({revision,step:1,businessName:'',fields:'{}'});
@@ -646,6 +750,7 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   assert.equal((await reset()).status,200);
   const next=await api().get('/api/v1/business/onboarding/draft/current?newBusiness=true').set(authenticated);
   assert.equal(next.body.data.data.businessName,'');assert.equal(next.body.data.resumeApplicationId,undefined);
+  assert.equal((await api().get(bankRoute).set(authenticated)).body.data,null,'cleared new draft does not reuse the previous business bank account');
   assert.equal((await api().get('/api/v1/business/onboarding/'+id).set(authenticated)).body.status,'pending');
   // Same verified owner can add a separate ticketing business, retaining its own registered location.
   let nextRevision=next.body.data.revision;

@@ -1,5 +1,7 @@
 import {Pool} from 'pg';
 import {assertDisposable} from './disposable-target';
+import {grantOnboardingPayoutRuntime} from './grant-onboarding-payout-runtime';
+import {grantPlatformFeeRuntime} from './grant-platform-fee-runtime';
 export async function grantM5Runtime(pool:Pool,runtimeUrl:string){
  await assertDisposable(pool);return grantM5RuntimeGrants(pool,runtimeUrl);
 }
@@ -15,6 +17,8 @@ export async function grantM5RuntimeGrants(pool:Pool,runtimeUrl:string){
    await pool.query('REVOKE CONNECT ON DATABASE '+('"'+isolationUrl.pathname.slice(1).replaceAll('"','""')+'"')+' FROM '+quoted);
  }
  await pool.query('GRANT USAGE ON SCHEMA public TO '+quoted);
+ if((await pool.query("SELECT to_regclass('web_onboarding_payout_accounts') IS NOT NULL AS present")).rows[0].present)await grantOnboardingPayoutRuntime(pool,runtimeUrl);
+ if((await pool.query("SELECT to_regclass('platform_fee_defaults') IS NOT NULL AS present")).rows[0].present)await grantPlatformFeeRuntime(pool,runtimeUrl);
  await pool.query('GRANT SELECT,INSERT,UPDATE,DELETE ON auth_user,auth_session,auth_account,auth_verification,auth_rate_limit,auth_two_factor TO '+quoted);
  await pool.query('GRANT SELECT,INSERT,UPDATE ON auth_sms_budgets TO '+quoted);
  await pool.query('GRANT SELECT ON application_roles TO '+quoted);

@@ -5,6 +5,7 @@ import {Module} from '@nestjs/common';
 import {IdentityModule} from '../auth/identity.module';
 import {CustomerModule} from '../customer/customer.module';
 import {WebCompletionService} from './service';
+import {OnboardingBankResolver,OnboardingPayoutAccounts} from './payout-account';
 import {WebCustomerController,WebMerchantController,WebOnboardingController,WebEventDiscoveryController} from './controller';
-@Module({imports:[IdentityModule,CustomerModule],controllers:[FirebaseSettingsController,WebCustomerController,WebMerchantController,WebOnboardingController,WebEventDiscoveryController],providers:[AdminReadAuditGuard,WebCompletionService,BusinessPush],exports:[WebCompletionService]})
+@Module({imports:[IdentityModule,CustomerModule],controllers:[FirebaseSettingsController,WebCustomerController,WebMerchantController,WebOnboardingController,WebEventDiscoveryController],providers:[AdminReadAuditGuard,WebCompletionService,BusinessPush,OnboardingBankResolver,OnboardingPayoutAccounts],exports:[WebCompletionService]})
 export class WebCompletionModule {}

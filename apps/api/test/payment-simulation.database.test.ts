@@ -19,6 +19,7 @@ import type {VerifiedIdentity} from '../src/auth/identity.types';
 import {BusinessService} from '../src/business/business.service';
 import {CustomerService} from '../src/customer/customer.service';
 import {FinanceLedger} from '../src/payments/finance-ledger.service';
+import {PlatformFeeDefaults,purchaseFeeKind} from '../src/payments/fee-defaults';
 import {CommerceLifecycle} from '../src/payments/commerce-lifecycle.service';
 import {FinancialOperations} from '../src/payments/financial-operations.service';
 import {OrderIntentsService} from '../src/payments/order-intents.service';
@@ -45,7 +46,7 @@ const commerce=new CommerceLifecycle(ledger,customers);
 const gateway=new PaystackGateway();
 const operations=new FinancialOperations(ledger,commerce,gateway);
 const payments=new PaymentsService(runtime,gateway,commerce,operations);
-const preparations=new OrderIntentsService(customers);
+const preparations=new OrderIntentsService(customers,ledger);
 const reads=new PaymentReadsService(runtime);
 const merchant=new BusinessService(runtime,new AccessService(runtime));
 const suffix=randomUUID(),owner='sim-owner-'+suffix,customer='sim-customer-'+suffix,other='sim-other-'+suffix;
@@ -112,6 +113,9 @@ async function prepare(subject=customer,key=randomUUID()){
 
 test('simulated payment outcomes persist atomically, are terminal/idempotent, and never call a provider',async()=>{
  const succeeded=await prepare(),failed=await prepare(),cancelled=await prepare(),pending=await prepare();
+ const firstTerms=(await admin.query(`SELECT f.platform_default_kind AS kind,f.platform_default_version AS version,t.commission_minor::text,t.merchant_minor::text
+ FROM payment_terms t JOIN finance_policies f ON f.id=t.policy_id WHERE t.intent_id=$1`,[succeeded.id])).rows[0];
+ assert.deepEqual(firstTerms,{kind:'order',version:1,commission_minor:'1234',merchant_minor:'11111'});
  const capture=await Promise.all(Array.from({length:5},()=>payments.simulate('simulation-admin',succeeded.id,'succeeded')));
  assert.equal(capture.filter(result=>!result.replayed).length,1);
  assert.equal(capture.every(result=>result.status==='succeeded'&&result.mode==='simulated'),true);
@@ -268,8 +272,16 @@ test('customer checkout confirms reservations and group packages and issues tick
  const slot=async(catalogueId:string)=>(await merchant.createSlot(owner,business,branch,{catalogueId,startsAt,endsAt,capacity:6})).id as string;
  await admin.query('INSERT INTO business_event_config(catalogue_id,business_id,branch_id,starts_at,ends_at,max_guests) VALUES($1,$2,$3,$4,$5,10)',[event,business,branch,startsAt,endsAt]);
  await commerce.inventory(identity(owner),business,branch,event,4);
- for(const sourceId of [await slot(service),await slot(pack),event]){
+ const serviceSlot=await slot(service),packageSlot=await slot(pack);
+ for(const sourceId of [serviceSlot,packageSlot,event]){
   const hold=await commerce.hold(identity(customer),{kind:sourceId===event?'ticket':'reservation',sourceId,quantity:2,guestName:'Guest',requestKey:randomUUID()});
+  const expectedKind=sourceId===serviceSlot?'reservation':sourceId===packageSlot?'package':'ticket';
+  const expectedBps=expectedKind==='reservation'?3000:expectedKind==='package'?1000:800;
+  const terms=(await admin.query(`SELECT f.platform_default_kind AS kind,f.platform_default_version AS version,f.commission_bps,t.commission_minor::text,t.merchant_minor::text
+   FROM payment_terms t JOIN finance_policies f ON f.id=t.policy_id WHERE t.intent_id=$1`,[hold.paymentIntentId])).rows[0];
+  assert.deepEqual(terms,{kind:expectedKind,version:1,commission_bps:expectedBps,
+   commission_minor:(BigInt(hold.amountMinor)*BigInt(expectedBps)/10000n).toString(),
+   merchant_minor:(BigInt(hold.amountMinor)-BigInt(hold.amountMinor)*BigInt(expectedBps)/10000n).toString()});
   await verifyCheckout(hold.paymentIntentId,true);
   const row=(await admin.query('SELECT status,reservation_id FROM paid_holds WHERE id=$1',[hold.id])).rows[0];
   assert.equal(row.status,'confirmed');
@@ -301,16 +313,71 @@ test('failed order retries create one replacement and settle only that attempt',
  assert.equal((await customers.orderPayment(customer,original.order)).paymentIntentId,next.paymentIntentId);
 });
 
+
+test('platform default changes apply only to newly prepared sales, remain independent, and preserve order retry terms',async()=>{
+ const defaults=new PlatformFeeDefaults(runtime);
+ const starting=await defaults.list();
+ assert.deepEqual(starting,{ticket:{commissionBps:800,version:1},reservation:{commissionBps:3000,version:1},order:{commissionBps:1000,version:1},package:{commissionBps:1000,version:1},other:{commissionBps:1000,version:1}});
+ assert.equal(purchaseFeeKind(undefined),'other');
+ assert.equal(purchaseFeeKind('order'),'order');
+ assert.equal(purchaseFeeKind('reservation','package'),'package');
+ const historical=(await admin.query(`SELECT t.intent_id,t.policy_id,t.commission_minor::text,t.merchant_minor::text,
+    t.returned_minor::text,t.penalty_platform::text,t.penalty_business::text,t.resolution,t.allocated_at
+    FROM payment_intents p JOIN payment_terms t ON t.intent_id=p.id
+    WHERE p.business_id=$1 AND p.status='succeeded' ORDER BY t.intent_id`,[business])).rows;
+ assert.ok(historical.length>=4&&historical.some(row=>row.returned_minor!==null),'fixture includes captured and returned purchases');
+ const historicalIds=historical.map(row=>row.intent_id);
+ const oldEvent=(await admin.query(`SELECT h.catalogue_id FROM paid_holds h JOIN payment_terms t ON t.intent_id=h.intent_id
+    WHERE h.business_id=$1 AND h.kind='ticket' AND t.returned_minor IS NOT NULL LIMIT 1`,[business])).rows[0];
+ assert.ok(oldEvent);
+ const p=await prepare();
+ const prior=(await admin.query('SELECT policy_id,commission_minor::text,merchant_minor::text FROM payment_terms WHERE intent_id=$1',[p.id])).rows[0];
+ const race=await Promise.allSettled([defaults.update('fixture-head','order',{commissionBps:1250,expectedVersion:1}),defaults.update('fixture-head','order',{commissionBps:1250,expectedVersion:1})]);
+ assert.equal(race.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal((race.find(r=>r.status==='rejected') as PromiseRejectedResult).reason.status,409);
+ const changed=await defaults.list();
+ assert.deepEqual(changed,{...starting,order:{commissionBps:1250,version:2}});
+ assert.deepEqual((await admin.query('SELECT policy_id,commission_minor::text,merchant_minor::text FROM payment_terms WHERE intent_id=$1',[p.id])).rows[0],prior);
+ await payments.simulate('fixture-head',p.id,'failed');
+ const attempt=await commerce.retryOrder(identity(customer),p.order,p.id,randomUUID());
+ assert.deepEqual((await admin.query('SELECT policy_id,commission_minor::text,merchant_minor::text FROM payment_terms WHERE intent_id=$1',[attempt.paymentIntentId])).rows[0],prior);
+ const order=await customers.placeOrder(identity(customer),{branchId:branch,requestKey:randomUUID(),items:[{catalogueId:product,quantity:1,expectedPriceMinor:'12345'}]});
+ const next=await preparations.prepare(identity(customer),order.id,randomUUID());
+ const nextTerms=(await admin.query(`SELECT f.platform_default_kind AS kind,f.platform_default_version AS version,t.commission_minor::text
+ FROM payment_terms t JOIN finance_policies f ON f.id=t.policy_id WHERE t.intent_id=$1`,[next.paymentIntentId])).rows[0];
+ assert.deepEqual(nextTerms,{kind:'order',version:2,commission_minor:'1543'});
+ await defaults.update('fixture-head','order',{commissionBps:1000,expectedVersion:2});
+ await defaults.update('fixture-head','ticket',{commissionBps:850,expectedVersion:1});
+ const nextTicket=await commerce.hold(identity(customer),{kind:'ticket',sourceId:oldEvent.catalogue_id,quantity:1,guestName:'New ticket',requestKey:randomUUID()});
+ const revisedTicket=(await admin.query(`SELECT f.platform_default_kind AS kind,f.platform_default_version AS version,t.commission_minor::text
+ FROM payment_terms t JOIN finance_policies f ON f.id=t.policy_id WHERE t.intent_id=$1`,[nextTicket.paymentIntentId])).rows[0];
+ assert.deepEqual(revisedTicket,{kind:'ticket',version:2,commission_minor:(BigInt(nextTicket.amountMinor)*850n/10000n).toString()});
+ await commerce.checkout(identity(customer),nextTicket.paymentIntentId);
+ await payments.simulate('fixture-head',nextTicket.paymentIntentId,'succeeded');
+ await commerce.cancel(identity(customer),nextTicket.id);
+ await defaults.update('fixture-head','ticket',{commissionBps:800,expectedVersion:2});
+ assert.deepEqual((await admin.query(`SELECT intent_id,policy_id,commission_minor::text,merchant_minor::text,
+    returned_minor::text,penalty_platform::text,penalty_business::text,resolution,allocated_at
+    FROM payment_terms WHERE intent_id=ANY($1::uuid[]) ORDER BY intent_id`,[historicalIds])).rows,historical);
+ await commerce.checkout(identity(customer),next.paymentIntentId);
+ assert.deepEqual((await admin.query(`SELECT f.platform_default_kind AS kind,f.platform_default_version AS version,t.commission_minor::text
+ FROM payment_terms t JOIN finance_policies f ON f.id=t.policy_id WHERE t.intent_id=$1`,[next.paymentIntentId])).rows[0],nextTerms);
+ await assert.rejects(runtime.query("UPDATE platform_fee_defaults SET commission_bps=0 WHERE kind='order'"),{code:'42501'});
+ await assert.rejects(admin.query("DELETE FROM platform_fee_defaults WHERE kind='order' AND version=1"));
+ assert.equal((await admin.query("SELECT count(*)::int AS n FROM finance_operation_events WHERE resource_type='fee_default' AND actor='fixture-head'")).rows[0].n,4);
+});
+
 test('simulation defaults are isolated and never replace merchant terms',async()=>{
  const defaults=await operations.policies(business,10,0);
- assert.equal(defaults.length,1);
- assert.equal(defaults[0].commissionBps,1000);assert.equal(defaults[0].refundWindowHours,0);
+ assert.ok(defaults.length>=4);
+ assert.deepEqual(new Set(defaults.map(p=>p.platformDefaultKind)),new Set(['order','reservation','ticket','package']));
+ assert.ok(defaults.every(p=>p.refundWindowHours===0));
  await operations.policy('simulation-test-admin',business,policy);
  const next=await prepare();
  await payments.simulate('simulation-admin',next.id,'succeeded');
  const terms=(await admin.query('SELECT commission_minor::text FROM payment_terms WHERE intent_id=$1',[next.id])).rows[0];
  assert.equal(terms.commission_minor,'169');
- assert.equal((await operations.policies(business,10,0)).length,2);
+ assert.equal((await operations.policies(business,10,0)).length,defaults.length+1);
 });
 
 test('table calendar publishes Lagos hours, shares seats, preserves closures and gates purchases',async()=>{

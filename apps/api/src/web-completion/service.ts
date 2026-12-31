@@ -10,6 +10,7 @@ import {firebaseSettings} from './firebase-settings';
 import {merchantInbox} from './merchant-inbox';
 import {formatCapturedReceipt,type CapturedReceiptRow} from './receipt';
 import {parseV2Setup} from './v2-registration';
+import {advancePayoutDraft} from './payout-account';
 import {correctionDraft,type ApplicationSnapshot} from './onboarding';
 const hash=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
 @Injectable()
@@ -55,6 +56,7 @@ export class WebCompletionService {
     }
    }
    const result=await this.saveDraftRow(client,subject,input,false);
+   if(previous)await advancePayoutDraft(client,subject,input.revision,result.revision,JSON.parse(result.data.fields??'{}').v2!==undefined);
    await client.query('COMMIT');return result;
   }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
  }
