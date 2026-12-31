@@ -3,7 +3,7 @@ import {redirect} from 'next/navigation';
 import type {Identity} from '@faji/web-ui/types';
 import Client from '@faji/business-web/connected/client';
 import Registration from '../../../unified/BusinessRegistration';
-import {businessRegistrationContext,registrationV2Enabled} from '../../../unified/business-registration-access';
+import {businessRegistrationContext,businessRegistrationFees,businessRegistrationPayout,registrationV2Enabled} from '../../../unified/business-registration-access';
 
 export const dynamic='force-dynamic';
 export default async function Page({searchParams}:{searchParams:Promise<{entry?:string}>}){
@@ -14,7 +14,8 @@ export default async function Page({searchParams}:{searchParams:Promise<{entry?:
   if(registrationOnly){
    const status=(identity as Identity).accountKyc?.status;
    if(!draft||!status||!['unverified','pending','verified','rejected'].includes(status))throw Error('Registration status unavailable');
-   return <Registration identity={identity} verificationUser={user} firstRegistration initialRegistration={{draft,kycStatus:status}}/>;
+   const [bankBootstrap,feeDefaults]=await Promise.all([businessRegistrationPayout(draft),businessRegistrationFees(draft)]);
+   return <Registration identity={identity} verificationUser={user} firstRegistration initialRegistration={{draft,kycStatus:status,...bankBootstrap,feeDefaults}}/>;
   }
   if((await searchParams).entry==='login')redirect('/business/dashboard');
  }

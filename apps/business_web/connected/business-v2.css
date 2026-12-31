@@ -1750,3 +1750,13 @@ main[data-connected-auth][data-account=business][data-form=signin]>section:last-
  main[data-connected-auth][data-account=business][data-form=signin] .faji-social>div>button[type=button]:disabled{height:44px;min-height:44px}
  main[data-connected-auth][data-account=business][data-form=signin] .faji-social+p{margin-top:10px}
 }
+
+/* The global body uses legacy 100vh, which is taller than Chrome's visible
+   viewport while its mobile/tablet address bar is open. Scope the dynamic
+   height to entry/registration/selection screens; never hide vertical content. */
+body:has(:is(.business-v2-welcome,.reg-journey,.business-auth-pending,.v2-business-selector,.business-v2-auth-shell,.auth-design-business,main[data-connected-auth][data-account=business])){
+ min-height:100svh;min-height:100dvh;
+}
+.auth-design-business,.auth-design-business .auth-body,.business-v2-auth-shell.auth-design,.business-v2-auth-shell.auth-design .auth-body{
+ min-height:100svh;min-height:100dvh;
+}

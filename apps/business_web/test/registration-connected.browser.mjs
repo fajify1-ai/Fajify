@@ -7,8 +7,9 @@ const origin=process.env.REGISTRATION_TEST_ORIGIN??'http://127.0.0.1:3191';
 assert.ok(['127.0.0.1','localhost'].includes(new URL(origin).hostname),'Synthetic registration test must run locally');
 const secureCookie=origin.startsWith('https:')?'; Secure':'';
 const port=4191,uid='synthetic-business-user',id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false,slowVerification=false,requireMfa=false;
+let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false,slowVerification=false,requireMfa=false,bankDetails=null,applicationBank=null;
 const calls=[];
+let feeDefaults={ticket:{commissionBps:800,version:1},reservation:{commissionBps:3000,version:1},order:{commissionBps:1000,version:1},package:{commissionBps:1000,version:1},other:{commissionBps:1000,version:1}};
 const ticketing=process.env.REGISTRATION_KIND==='tickets';
 const mobileVenue=process.env.REGISTRATION_FIXED==='false';
 const api=createServer(async(req,res)=>{
@@ -37,17 +38,31 @@ const api=createServer(async(req,res)=>{
  else if(route==='/api/auth/faji/step-up'){throw Error('OTP page must not require password step-up');}
  else if(route==='/api/auth/faji/registration-email/send'){assert.deepEqual(body,{});emailSends++;if(emailSends===1){status=503;result={message:'Provider rejected delivery'};}else result={sent:true,verified:false};}
  else if(route==='/api/auth/faji/registration-email/verify'){assert.deepEqual(Object.keys(body),['code']);if(body.code!=='123456'){status=400;result={message:'Invalid verification code'};}else{user={...user,emailVerified:true};verified=true;result={verified:true};}}
- else if(route==='/api/v1/business/onboarding/draft/current'){
+ else if(route==='/api/v1/business/onboarding/fees'){result={data:feeDefaults};}
+ else if(route==='/api/v1/business/onboarding/draft/current/payout-account/banks'){
+  result={data:ticketing?[{name:'GTBank',code:'058'},{name:'Access Bank',code:'044'}]:[]};
+ }else if(route==='/api/v1/business/onboarding/draft/current/payout-account/resolve'){
+  assert.equal(body.draftRevision,draft.revision);assert.ok(ticketing);
+  if(body.accountNumber==='0123456789')result={data:{bankCode:body.bankCode,accountNumber:body.accountNumber,accountName:'Synthetic bank name'}};
+  else{status=503;result={message:'Lookup unavailable'};}
+ }else if(route==='/api/v1/business/onboarding/draft/current/payout-account'){
+  if(method==='PUT'){
+   assert.equal(body.draftRevision,draft.revision);assert.equal(JSON.parse(JSON.parse(draft.data.fields).v2).stage,'payout');
+   if(body.clear)bankDetails=null;
+   else{assert.equal(body.accountNumber.length,10);bankDetails={bankName:body.bankName,accountName:body.accountName,accountNumber:body.accountNumber,...(body.bankCode?{bankCode:body.bankCode}:{})};}
+   draft={...draft,revision:draft.revision+1};result={data:{draftRevision:draft.revision,verification:bankDetails?'manual':null}};
+  }else result={data:bankDetails?{...bankDetails,draftRevision:draft.revision,verification:'manual',locked:applied}:null};
+ }else if(route==='/api/v1/business/onboarding/draft/current'){
   if(method==='PUT'){
    assert.equal(body.revision,draft.revision);assert.ok(body.step<=8);const fields=JSON.parse(body.fields);
    for(const forbidden of ['password','otp','nin','accountNumber','file'])assert.equal(forbidden in fields,false);
-   draft={revision:draft.revision+1,data:{step:body.step,businessName:body.businessName,fields:body.fields}};
+   draft={revision:draft.revision+1,data:{step:body.step,businessName:body.businessName,fields:body.fields}};if(body.fields==='{}')bankDetails=null;
    result={data:draft};
   }else result={data:{...draft,...(applied&&draft.data.step===8?{resumeApplicationId:id}:{})}};
  }else if(route==='/api/v1/business/onboarding/account/kyc')result={data:{status:kyc,documents:[]}};
  else if(route==='/api/v1/business/onboarding/account/kyc/documents'){assert.equal(body.mime,'image/png');kyc='pending';result={data:{status:kyc}};}
  else if(route==='/api/v1/business/onboarding'&&method==='POST'){
-  assert.equal(verified,true);assert.equal(kyc,'pending');assert.equal(body.draftRevision,draft.revision);assert.equal(draft.data.step,8);applyCount++;applied=true;
+  assert.equal(verified,true);assert.equal(kyc,'pending');assert.equal(body.draftRevision,draft.revision);assert.equal(draft.data.step,8);applyCount++;applied=true;applicationBank=bankDetails;assert.equal(applicationBank.accountName,'Manually confirmed name');
   const f=JSON.parse(draft.data.fields),v2=JSON.parse(f.v2);assert.equal(v2.kind,ticketing?'tickets':'restaurant');assert.equal(v2.categoryLabel,'');assert.equal(f.category,'other');assert.equal(f.scale,'');if(ticketing){assert.equal(v2.fixed,!mobileVenue);assert.deepEqual(f.services,['tickets']);}else{assert.equal(v2.menu[0].name,'Rice');assert.equal(v2.menu[0].priceMinor,650000);}result={id,status:'pending'};status=201;
  }else if(route===`/api/v1/business/onboarding/${id}/verification-documents`&&method==='POST'){
   if(body.documentType==='business_photo'&&!failedUpload){failedUpload=true;status=503;result={message:'Temporary outage'};}
@@ -72,6 +87,20 @@ try{
   new MutationObserver(scan).observe(document,{childList:true,characterData:true,subtree:true});scan();
  });
  const noSkeleton=async()=>assert.equal(await page.evaluate(()=>window.authSkeletonSeen),false,'Unexpected skeleton while opening an auth screen');
+ const watchExit=async(stage)=>page.evaluate(stage=>{
+  window.exitFrames=[];window.exitRecording=true;window.exitStart=performance.timeOrigin;
+  const scan=()=>{if(!window.exitRecording)return;
+   const reg=document.querySelector('.reg-journey'),login=document.querySelector('[data-account=business]');
+   const frame=document.querySelector('.business-auth-pending,.customer-boot-frame,.business-loading-page,.merchant-shell')?'interstitial':reg?'registration:'+reg.dataset.regScreen:login?'login':'blank';
+   if(window.exitFrames.at(-1)!==frame)window.exitFrames.push(frame);requestAnimationFrame(scan);
+  };requestAnimationFrame(scan);
+ },stage);
+ const assertExit=async(stage)=>{
+  await page.waitForTimeout(250);
+  assert.deepEqual(await page.evaluate(()=>{window.exitRecording=false;return window.exitFrames;}),['registration:'+stage,'login']);
+  assert.equal(await page.evaluate(()=>window.exitStart===performance.timeOrigin),true,'Logout must stay in the same document');
+  assert.equal(await page.evaluate(async()=>await (await fetch('/api/auth/get-session')).json()),null);
+ };
  const title=text=>page.getByRole('heading',{name:text,exact:true});
  const click=name=>page.getByRole('button',{name,exact:true}).click();
  const fill=(name,value)=>page.getByLabel(name,{exact:true}).fill(value);
@@ -157,7 +186,7 @@ try{
  assert.ok(!calls.some(([,route])=>route.startsWith('/api/v1/business/')||route==='/api/auth/update-user'||route==='/api/auth/change-password'));
  // The arrow cancels this registration session, not the account. Sign-in resumes OTP.
  await click('Back');await page.getByText('Unable to go back. Please try again.',{exact:true}).waitFor();await title('Check your email').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
- await click('Back');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();await noSkeleton();
+ await watchExit('code');await click('Back');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();await assertExit('code');await noSkeleton();
  assert.equal(new URL(page.url()).pathname,'/business/login');assert.equal(await page.locator('.merchant-shell').count(),0);
  assert.ok(calls.some(([,route])=>route==='/api/auth/sign-out'));
  await page.goto(origin+'/business/dashboard?tab=My%20account');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();
@@ -181,17 +210,46 @@ try{
   assert.ok(!calls.slice(callsBefore).some(([,route])=>route.includes('/overview')||route.includes('/account/notifications')||route==='/api/auth/update-user'||route==='/api/auth/change-password'));
   assert.equal(await page.locator('.merchant-shell').count(),0);
  };
+ const checkStageFit=async(label)=>{
+  const original=page.viewportSize();
+  const originalTheme=await page.locator('.reg-journey').getAttribute('data-theme');
+  for(const [width,height] of [[320,568],[390,844],[768,1024],[1024,768],[1363,900]])for(const theme of ['dark','light']){
+   await page.setViewportSize({width,height});
+   await page.locator('.reg-journey').evaluate((el,theme)=>{el.dataset.theme=theme;},theme);
+   await page.evaluate(()=>document.fonts.ready);
+   const geometry=await page.evaluate(()=>{
+    window.scrollTo(0,0);
+    const wrap=document.querySelector('.reg-journey .reg-wrap');
+    const contentHeight=Math.ceil(wrap.getBoundingClientRect().height);
+    const pad=parseFloat(getComputedStyle(wrap).paddingBottom);
+    const doc=document.documentElement;
+    const scrollHeight=Math.max(doc.scrollHeight,document.body.scrollHeight);
+    window.scrollTo(0,100000);
+    return {contentHeight,pad,scrollHeight,viewport:innerHeight,scrollY,overflow:doc.scrollWidth-innerWidth};
+   });
+   assert.ok(geometry.pad<=40,label+' has unnecessary bottom spacing '+JSON.stringify(geometry));
+   assert.ok(geometry.overflow<=1,label+' overflows horizontally '+JSON.stringify(geometry));
+   assert.ok(geometry.scrollHeight<=Math.max(geometry.viewport,geometry.contentHeight)+2,label+' has extra vertical space '+JSON.stringify(geometry));
+   if(geometry.contentHeight<=geometry.viewport+1)assert.ok(geometry.scrollY<=1,label+' scrolls despite fitting '+width+'x'+height+' '+JSON.stringify(geometry));
+   else assert.ok(geometry.scrollY>=geometry.contentHeight-geometry.viewport-3,label+' long form cannot fully scroll '+JSON.stringify(geometry));
+   if(label==='Verify your business'&&width>=768)assert.ok(geometry.scrollY<=1,'Tablet verification page must not scroll');
+  }
+  if(original)await page.setViewportSize(original);
+  await page.locator('.reg-journey').evaluate((el,theme)=>{if(theme)el.dataset.theme=theme;else delete el.dataset.theme;},originalTheme);
+  await page.evaluate(()=>window.scrollTo(0,0));
+ };
  const direct=async(label)=>{
   for(const path of ['/business/dashboard?tab=My%20account']){
    await page.goto(origin+path);await title(label).waitFor();await page.waitForLoadState('networkidle');assert.equal(new URL(page.url()).pathname,'/business/onboarding');await noSkeleton();assert.equal(await page.locator('.merchant-shell').count(),0);
   }
+  await checkStageFit(label);
   await rejectDashboard(label);
  };
  await direct('What do you want to do?');
  const bypass=await page.evaluate(async()=>{const r=await fetch('/api/platform/business/onboarding',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({displayName:'Incomplete application'})});return [r.status,(await r.json()).code]});
  assert.deepEqual(bypass,[400,'REGISTRATION_DRAFT_REQUIRED']);assert.equal(applyCount,0);
  for(const path of ['/account-security?experience=business','/business/demo-payout','/business/dashboard#business-management','/business/login','/business/verification','/business/onboarding?tab=Password%20and%20security#business-management']){await page.goto(origin+path);await title('What do you want to do?').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);}
- await click('Back');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();await page.waitForLoadState('networkidle');
+ await watchExit('goals');await click('Back');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();await assertExit('goals');await page.waitForLoadState('networkidle');
  await page.locator('input[type=email]').fill('synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');await title('What do you want to do?').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
  for(const [width,height] of [[320,568],[390,844],[768,1024],[1363,900]])for(const theme of ['dark','light']){
   await page.setViewportSize({width,height});
@@ -203,6 +261,11 @@ try{
  assert.equal(await page.getByRole('button',{name:'Continue',exact:true}).isDisabled(),true);await page.getByRole('button',{name:ticketing?/Sell tickets/:/Take reservations/}).click();
  assert.equal(await page.getByText('What type of business is it?',{exact:true}).count(),0);assert.equal(await page.getByText('Business size',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Sign out',exact:true}).count(),0);await click('Continue');await title('Your fees').waitFor();
  assert.equal(await page.locator('.reg-wrap').evaluate(el=>getComputedStyle(el).animationName),'registration-step-in');
+ await page.locator('.reg-fee-rate').getByText(ticketing?'8%':'30%',{exact:true}).waitFor();
+ assert.equal(await page.locator('.reg-fee-example strong').textContent(),ticketing?'₦9,200':'₦3,500');
+ assert.equal(await page.getByText('No sign-up cost and no monthly fee. You only pay when you sell.',{exact:true}).count(),1);
+ // Simulate the admin publishing a new default while the owner is away.
+ feeDefaults={...feeDefaults,[ticketing?'ticket':'reservation']:{commissionBps:ticketing?950:2800,version:2}};
  await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('.reg-wrap').evaluate(el=>getComputedStyle(el).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
  await noSkeleton();
  // A returning owner must see only login and the actual saved step. Delay
@@ -226,6 +289,8 @@ try{
   });
   const requestsBefore=calls.length;slowVerification=true;
   await click('Log in');await title('Your fees').waitFor();await page.waitForTimeout(350);
+  assert.equal(await page.locator('.reg-fee-rate b').textContent(),ticketing?'9.5%':'28%');
+  assert.equal(await page.locator('.reg-fee-example strong').textContent(),ticketing?'₦9,050':'₦3,600');
   slowVerification=false;
   assert.deepEqual(await page.evaluate(()=>{window.resumeRecording=false;return window.resumeFrames;}),['login','registration:fees']);
   assert.equal(await page.locator('.reg-journey').getAttribute('data-theme'),theme);
@@ -255,7 +320,34 @@ try{
   await direct('Opening hours');await click('Save and continue');await title('Tables and seats').waitFor();await direct('Tables and seats');await click('Continue');await title('Booking rules').waitFor();await direct('Booking rules');await click('Continue');await title('Food add-ons').waitFor();await direct('Food add-ons');
   await click('Add food item');await fill('Food name','Rice');await fill('Price (₦)','6500');await click('Add food item');await click('Continue');
  }
- await title('Where should we pay you?').waitFor();await direct('Where should we pay you?');assert.equal(await page.getByLabel('Account number').isDisabled(),true);await click('Continue');await title('Verify your business').waitFor();await direct('Verify your business');
+ await title('Where should we pay you?').waitFor();await direct('Where should we pay you?');
+ await page.getByLabel('Bank',{exact:true}).waitFor();
+ if(ticketing){
+  await page.getByLabel('Bank',{exact:true}).selectOption('code:058');
+  await fill('Account number','0123456789');await page.getByText('Account name found',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Account name',{exact:true}).inputValue(),'Synthetic bank name');
+  await fill('Account number','0123456788');await page.getByText('Enter or confirm the account name manually.',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Account name',{exact:true}).inputValue(),'');
+ }else{
+  await page.getByLabel('Bank',{exact:true}).selectOption('other');
+  await fill('Bank name','Synthetic manual bank');await fill('Account number','0123456788');
+ }
+ await fill('Account name','Manually confirmed name');await click('Continue');await title('Verify your business').waitFor();
+ assert.equal(bankDetails.accountName,'Manually confirmed name');assert.equal(bankDetails.accountNumber,'0123456788');
+ assert.ok(!draft.data.fields.includes('0123456788'));assert.ok(!draft.data.fields.includes('Manually confirmed name'));
+ const bankRow=page.getByRole('button',{name:/Bank account/});
+ assert.equal(await bankRow.isEnabled(),true);assert.match(await bankRow.textContent(),/Details saved · verification pending/);
+ assert.ok(!(await page.locator('.reg-journey').innerText()).includes('0123456788'));
+ await bankRow.click();await title('Where should we pay you?').waitFor();
+ await page.getByLabel('Account name',{exact:true}).waitFor();await page.waitForLoadState('networkidle');
+ assert.equal(await page.getByLabel('Account name',{exact:true}).inputValue(),'Manually confirmed name');
+ await page.context().clearCookies();await page.goto(origin+'/business/login');await title('Welcome back').waitFor();await page.waitForLoadState('networkidle');
+ await fill('Email address','synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');
+ await title('Where should we pay you?').waitFor();
+ assert.equal(await page.getByLabel('Account number',{exact:true}).inputValue(),'0123456788');
+ assert.equal(await page.getByLabel('Account name',{exact:true}).inputValue(),'Manually confirmed name');
+ await click('Continue');await title('Verify your business').waitFor();await direct('Verify your business');
+ assert.match(await page.getByRole('button',{name:/Bank account/}).textContent(),/Details saved · verification pending/);
  await page.getByRole('button',{name:/Owner ID/}).click();await title('Owner ID').waitFor();await direct('Owner ID');
  await page.getByRole('button',{name:/Upload government-issued ID/}).click({noWaitAfter:true});await file('owner.png','image/png',png);await click('Continue');await title('Business registration').waitFor();await direct('Business registration');
  await fill('RC or BN number','RC123456');await page.getByRole('button',{name:/Upload CAC certificate/}).click({noWaitAfter:true});await file('cac.pdf','application/pdf',Buffer.from('%PDF-1.4\nSynthetic certificate\n%%EOF'));await click('Continue');await title('Confirm your location').waitFor();await rejectDashboard('Confirm your location');if(ticketing&&mobileVenue)await place();

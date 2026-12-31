@@ -4,7 +4,7 @@ import {headers} from 'next/headers';
 import {redirect} from 'next/navigation';
 import {authConfiguration,authCookies} from '@faji/web-auth/config';
 import type {Identity} from '@faji/web-ui/types';
-import type {RegistrationBootstrap,MerchantSession} from '@faji/business-web/connected/ConnectedRegistration';
+import type {RegistrationBootstrap,MerchantSession,PayoutAccount,RegistrationFeeDefaults} from '@faji/business-web/connected/ConnectedRegistration';
 
 type RegistrationDraft=RegistrationBootstrap['draft'];
 type SessionUser=MerchantSession&{accountType:'customer'|'business'|'admin';emailVerified:boolean};
@@ -69,6 +69,25 @@ export async function businessRegistrationContext(identity:RegistrationIdentity,
  const incoming=await headers();
  return {user,...await incompleteRegistration(identity,incoming.get('cookie')??'',loadDraft)};
 }
+export async function businessRegistrationFees(draft:RegistrationDraft):Promise<RegistrationFeeDefaults|undefined>{
+ const fields=JSON.parse(draft.data.fields??'{}');
+ if(typeof fields.v2!=='string'||JSON.parse(fields.v2).stage!=='fees'||draft.resumeApplicationId)return undefined;
+ const incoming=await headers();
+ const result=await readUpstream<{data:RegistrationFeeDefaults}>('/api/v1/business/onboarding/fees',incoming.get('cookie')??'');
+ if(!result.data)throw Error('Registration fees unavailable');
+ return result.data;
+}
+export async function businessRegistrationPayout(draft:RegistrationDraft):Promise<{payoutAccount?:PayoutAccount|null;bankSaved?:boolean}>{
+ const fields=JSON.parse(draft.data.fields??'{}');
+ const stage=typeof fields.v2==='string'?JSON.parse(fields.v2).stage:null;
+ if(!['payout','verify','owner-id','cac','location'].includes(stage)&&!draft.resumeApplicationId)return {};
+ const incoming=await headers();
+ const result=await readUpstream<{data:PayoutAccount|null}>('/api/v1/business/onboarding/draft/current/payout-account',incoming.get('cookie')??'');
+ if(result.data!==null&&(!result.data||result.data.draftRevision!==draft.revision))throw Error('Registration bank details unavailable');
+ // After the payout step only the presence of saved evidence is needed.
+ // Never serialize the account number into another registration screen.
+ return {bankSaved:Boolean(result.data),...(stage==='payout'&&!draft.resumeApplicationId?{payoutAccount:result.data}:{})};
+}
 export async function businessLandingPath(identity:RegistrationIdentity){
  return registrationV2Enabled()&&(await businessRegistrationContext(identity)).registrationOnly?'/business/onboarding':'/business/dashboard';
 }
@@ -84,7 +103,11 @@ function permitsOnboarding(request:Request){
  const base='/api/platform/business/onboarding/';
  if(!path.startsWith(base))return false;
  const rest=path.slice(base.length);
+ if(rest==='fees')return method==='GET';
  if(rest==='draft/current')return ['GET','PUT'].includes(method);
+ if(rest==='draft/current/payout-account')return ['GET','PUT'].includes(method);
+ if(rest==='draft/current/payout-account/banks')return method==='GET';
+ if(rest==='draft/current/payout-account/resolve')return method==='POST';
  if(rest==='account/kyc')return method==='GET';
  if(rest==='account/kyc/documents'||rest==='location-search')return method==='POST';
  return /^[a-f0-9-]{36}(?:\/verification-documents)?$/i.test(rest)&&(method==='GET'||method==='POST'&&rest.endsWith('/verification-documents'));

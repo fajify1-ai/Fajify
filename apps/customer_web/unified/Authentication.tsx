@@ -1,6 +1,6 @@
 'use client';
 import type {CustomerReturnTo} from './return-to';
-import {useState,useTransition} from 'react';
+import {useLayoutEffect,useState,useTransition} from 'react';
 import {useRouter} from 'next/navigation';
 import {AuthPostError,authPost} from '@faji/web-auth/client';
 import {AuthForm} from '@faji/web-auth/form';
@@ -23,6 +23,11 @@ export default function Authentication({business=false,register=false,registrati
  const [challenge,setChallenge]=useState(false);
  const router=useRouter();
  const [handoff,startHandoff]=useTransition();
+ useLayoutEffect(()=>{
+  if(!business||!registrationV2)return;
+  let selected:string|null=null;try{selected=localStorage.getItem('fajify:merchant-theme');}catch{}
+  document.documentElement.dataset.merchant=selected==='dark'?'dark':'light';
+ },[business,registrationV2]);
  const destination=business?(registrationV2?'/business/onboarding?entry=login':'/business/dashboard'):returnTo;
  async function authenticate(mode:'signin'|'register',form:{email:string;password:string;name?:string;phone?:string;termsAccepted?:boolean;rememberMe?:boolean}){
   const result=await authPost(mode==='register'?'sign-up/email':'sign-in/email',{email:form.email,password:form.password,...(mode==='register'?{name:form.name,phoneNumber:form.phone,accountType:business?'business':'customer',termsAccepted:form.termsAccepted,callbackURL:window.location.origin}:{rememberMe:form.rememberMe===true})},business?'business':'customer').catch(error=>{
