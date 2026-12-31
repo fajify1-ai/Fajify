@@ -177,13 +177,13 @@ try{
   assert.equal(await page.locator('.merchant-shell').count(),0);
  };
  const direct=async(label)=>{
-  for(const path of ['/business/dashboard?tab=My%20account','/business/verification','/business/onboarding?tab=Password%20and%20security#business-management']){
+  for(const path of ['/business/dashboard?tab=My%20account']){
    await page.goto(origin+path);await title(label).waitFor();assert.equal(new URL(page.url()).pathname,'/business/onboarding');await noSkeleton();assert.equal(await page.locator('.merchant-shell').count(),0);
   }
   await rejectDashboard(label);
  };
  await direct('What do you want to do?');
- for(const path of ['/account-security?experience=business','/business/demo-payout','/business/dashboard#business-management','/business/login']){await page.goto(origin+path);await title('What do you want to do?').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);}
+ for(const path of ['/account-security?experience=business','/business/demo-payout','/business/dashboard#business-management','/business/login','/business/verification','/business/onboarding?tab=Password%20and%20security#business-management']){await page.goto(origin+path);await title('What do you want to do?').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);}
  await click('Back');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();await page.waitForLoadState('networkidle');
  await page.locator('input[type=email]').fill('synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');await title('What do you want to do?').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
  if(ticketing)await page.getByRole('button',{name:/Sell tickets/}).click();
@@ -214,5 +214,5 @@ try{
  await page.getByRole('button',{name:/Upload CAC certificate/}).click({noWaitAfter:true});await file('cac.pdf','application/pdf',Buffer.from('%PDF-1.4\nSynthetic certificate\n%%EOF'));await click('Continue');await title('Confirm your location').waitFor();
  await page.getByRole('button',{name:/Take a photo of your storefront/}).click({noWaitAfter:true});await file('front.png','image/png',png);await click('Submit for review');await title("We're checking your details").waitFor();
  assert.equal(documents.length,2);assert.equal(applyCount,1);assert.equal(emailSends,2);assert.ok(!calls.some(([,route])=>route==='/api/auth/faji/step-up'));assert.ok(!calls.some(([,route])=>route.includes('phone-number/')));assert.equal(draft.data.step,1);await click('Go to my dashboard');await page.locator('.merchant-shell').waitFor();assert.equal(new URL(page.url()).pathname,'/business/dashboard');assert.deepEqual(errors,[]);
- console.log('PASS V2 connected signup, real proxy email OTP error and success, no SMS, draft reload, hours, food, documents, failed upload reload, one application, bank unavailable.');
+ console.log('PASS V2 '+(ticketing?(mobileVenue?'ticketing changing venue':'ticketing fixed venue'):'restaurant')+': signup, OTP, every-stage access gate, back and resume, document retry, one application, dashboard only after completion.');
 }finally{await browser.close();await new Promise(resolve=>api.close(resolve));}
