@@ -1330,3 +1330,27 @@ html[data-merchant=light] .business-v2-auth-shell .v2-recovery-fields button.v2-
  .business-v2.merchant-shell[data-theme] .reservation-page .v2-calendar-guest>.reservation-avatar{width:36px;height:36px}
  .business-v2.merchant-shell[data-theme] .reservation-page .v2-calendar-guest-action{padding:6px 8px;font-size:12px}
 }
+
+/* Source-measured appearance segment: equal halves, 3px inset, 12px text.
+   Keep the active navigation red identical to the prototype in both themes. */
+.business-v2.merchant-shell[data-theme] .content .v2-reference-settings .v2-appearance-toggle{
+  display:grid;grid-auto-flow:column;grid-auto-columns:1fr;align-items:center;gap:0;
+  width:max-content;max-width:56%;min-width:0;padding:3px;border:1px solid #2b2b2b;
+  border-radius:999px;background:#141414;color:var(--v2-muted);font-size:12px;
+}
+.business-v2.merchant-shell[data-theme=light] .content .v2-reference-settings .v2-appearance-toggle{background:#fff;border-color:#ececec}
+.business-v2.merchant-shell[data-theme] .content .v2-reference-settings .v2-appearance-toggle>button{
+  min-height:0!important;height:auto!important;width:auto!important;min-width:0;
+  padding:6px 12px!important;border:0!important;border-radius:999px;
+  font-size:12px;line-height:1.45;letter-spacing:normal;font-weight:400;
+  color:var(--v2-muted);background:transparent;display:block;white-space:nowrap;
+}
+.business-v2.merchant-shell[data-theme] .content .v2-reference-settings .v2-appearance-toggle>button[aria-pressed=true]{background:#fa3f38;color:#fff;font-weight:600}
+.business-v2.merchant-shell.merchant-dashboard[data-theme] .content .merchant-nav button[aria-current=page]{
+  color:#fa3f38!important;background:#2b201f!important;font-weight:400!important;font-size:11px!important;border-radius:14px;
+}
+.business-v2.merchant-shell.merchant-dashboard[data-theme=light] .content .merchant-nav button[aria-current=page]{background:transparent!important;font-weight:600!important}
+.business-v2.merchant-shell.merchant-dashboard[data-theme] .content .merchant-nav button[aria-current=page] svg{color:#fa3f38!important;stroke:#fa3f38!important}
+@media(max-width:300px){
+ .business-v2.merchant-shell[data-theme] .content .v2-reference-settings .v2-appearance-toggle>button{padding-inline:8px!important}
+}
