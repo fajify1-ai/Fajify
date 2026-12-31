@@ -4,7 +4,7 @@ import {adminRequest,type AdminPage} from '../../lib/admin-api';
 
 type Policy={cancellationBps:number;missedPlatformBps:number;missedBusinessBps:number;version:number;commissionBps:number;fixedCommissionMinor:number|null;holdMinutes:number;
  cancellationCutoffMinutes:number;refundWindowHours:number;settlementDelayHours:number;
- gatewayFeeBearer:string;payoutFeeBearer:string};
+ gatewayFeeBearer:string;payoutFeeBearer:string;platformDefaultKind?:string|null;platformDefaultVersion?:number|null};
 type Business={id:string;name:string;status:string;policy:Policy|null};
 const defaults:Policy={version:0,commissionBps:1000,fixedCommissionMinor:null,holdMinutes:10,
  cancellationBps:1000,missedPlatformBps:500,missedBusinessBps:500,cancellationCutoffMinutes:0,refundWindowHours:0,settlementDelayHours:0,gatewayFeeBearer:'platform',payoutFeeBearer:'platform'};
@@ -41,11 +41,12 @@ export default function BusinessPolicies(){
   return ()=>{live=false;};
  },[revision]);
  const business=rows.find(b=>b.id===selected),policy=business?.policy??defaults;
+ const customPolicy=!!business?.policy&&!business.policy.platformDefaultKind;
  const visible=rows.filter(b=>(b.name+' '+b.id).toLowerCase().includes(search.trim().toLowerCase()));
  return <section className="mb-6 space-y-4 rounded-xl border bg-card p-5">
   <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">Business payment policies</h2>
    <button disabled={busy||loading} onClick={()=>{setMessage('');select('');setLoading(true);reload(v=>v+1);}}>Refresh</button></div>
-  <p className="text-sm text-muted-foreground">Default commission is 10%. Changes apply to new payment terms. Existing bookings keep their original terms.</p>
+  <p className="text-sm text-muted-foreground">Businesses without a custom policy use category-specific platform defaults. A business policy overrides those defaults across the business’s services for new payment terms. Existing bookings keep their original terms.</p>
   <input className={input} type="search" placeholder="Search by business or ID" aria-label="Find a business" value={search} onChange={e=>setSearch(e.target.value)}/>
   <div className="grid gap-5 lg:grid-cols-2">
    <div className="max-h-96 overflow-y-auto rounded-xl border">
@@ -53,7 +54,7 @@ export default function BusinessPolicies(){
      <button key={b.id} disabled={busy} aria-pressed={b.id===selected} onClick={()=>{select(b.id);setMessage('');}}
       className="flex w-full items-center justify-between gap-3 border-b p-3 text-left hover:bg-accent aria-pressed:bg-accent">
       <span className="min-w-0 break-words">{b.name}<small className="block break-all text-muted-foreground">{b.status} · {b.id}</small></span>
-      <strong>{fee(b.policy??defaults)}</strong>
+      <strong>{b.policy&&!b.policy.platformDefaultKind?fee(b.policy):"Category defaults"}</strong>
      </button>)}
    </div>
    {!business?<p>Select a business to review its terms.</p>:business.status!=='approved'?<p>Payment policies can be changed after business approval.</p>:
@@ -75,11 +76,11 @@ export default function BusinessPolicies(){
       setRows(list=>list.map(b=>b.id===business.id?{...b,policy:updated}:b));setMessage('Saved for '+business.name+' · Version '+updated.version);
      }catch(e){setMessage(e instanceof Error?e.message:'Unable to save terms.');}finally{setBusy(false);}
     }}>
-     <h3 className="font-semibold">{business.name} · {policy.version?'Version '+policy.version:'Platform defaults'}</h3>
+     <h3 className="font-semibold">{business.name} · {customPolicy?'Business override · Version '+policy.version:'Category defaults'}</h3>
      <div className="grid gap-3 sm:grid-cols-2">
       <label>Commission method<select className={input} name="method" defaultValue={policy.fixedCommissionMinor==null?'percent':'fixed'}>
        <option value="percent">Percentage (%)</option><option value="fixed">Fixed per payment (₦)</option></select></label>
-      <label>Commission<input className={input} name="fee" required type="number" min="0" step="0.01" defaultValue={(policy.fixedCommissionMinor??policy.commissionBps)/100}/></label>
+      <label>Commission<input className={input} name="fee" required type="number" min="0" step="0.01" placeholder={!customPolicy?"Enter a custom rate":undefined} defaultValue={customPolicy?(policy.fixedCommissionMinor??policy.commissionBps)/100:undefined}/></label>
       {penalties.map(([key,label])=><label key={key}>{label}<input className={input} name={key} type="number" required min="0" max="100" step="0.01" defaultValue={policy[key]/100}/></label>)}
       {fields.map(([key,title,min,max])=><label key={key}>{title}<input className={input} type="number" required name={key} min={min} max={max} defaultValue={policy[key]}/></label>)}
      </div>

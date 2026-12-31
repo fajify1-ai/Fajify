@@ -31,6 +31,7 @@ import EmailSettings from '../../components/admin/EmailSettings';
 import FirebaseSettings from '../../components/admin/FirebaseSettings';
 import MapSettings from '../../components/admin/MapSettings';
 import ProviderSettings from '../../components/admin/ProviderSettings';
+import DefaultFeeSettings from '../../components/admin/DefaultFeeSettings';
 import LocationReviews from '../../components/admin/LocationReviews';
 import {BusinessReviewDetails,approvalRequirements} from '../../components/admin/BusinessReviewDetails';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '../../components/ui/dialog';
@@ -379,7 +380,7 @@ export default function Console({initialView}:{initialView:AdminView}){
 
   {isBackendView(activeView)&&<AdminBackendViews view={activeView} canReadReports={allowedViews.has('reports')} canSuspendBusiness={access?.scopes.includes('governance.write')??false}/>}
   {activeView==='access'&&<AdminAccessWorkspace managerSubject={access?.managerSubject??null}/>}
-  {activeView==='settings'&&allowedViews.has('settings')&&<div className="grid gap-6"><EmailSettings/><MapSettings canWrite/><FirebaseSettings canWrite/><ProviderSettings/></div>}
+  {activeView==='settings'&&allowedViews.has('settings')&&<div className="grid gap-6"><DefaultFeeSettings/><EmailSettings/><MapSettings canWrite/><FirebaseSettings canWrite/><ProviderSettings/></div>}
 
 
   <Dialog open={selectedApplication!==null&&!inlineReview} onOpenChange={open=>{if(!open)setSelectedApplication(null);}}>

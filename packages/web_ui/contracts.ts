@@ -4351,6 +4351,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/finance/default-fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminFeeDefaultsController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/finance/default-fees/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminFeeDefaultsController_update_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/onboarding/fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OnboardingFeeDefaultsController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/onboarding/draft/current/payout-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WebOnboardingController_payoutAccount_v1"];
+        put: operations["WebOnboardingController_savePayoutAccount_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/onboarding/draft/current/payout-account/banks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WebOnboardingController_payoutBanks_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/onboarding/draft/current/payout-account/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WebOnboardingController_resolvePayoutAccount_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6301,6 +6397,10 @@ export interface components {
             categoryLabel: string;
             hours: components["schemas"]["WebRegistrationHour"][];
             menu: components["schemas"]["WebRegistrationMenuItem"][];
+        };
+        FeeInput: {
+            commissionBps: number;
+            expectedVersion: number;
         };
     };
     responses: never;
@@ -9036,6 +9136,9 @@ export interface operations {
                             holdMinutes: number;
                             /** Format: date-time */
                             createdAt: string;
+                            /** @enum {string|null} */
+                            platformDefaultKind?: "ticket" | "reservation" | "order" | "package" | "other" | null;
+                            platformDefaultVersion?: number | null;
                         } | null;
                         payments: {
                             /** Format: uuid */
@@ -9170,6 +9273,9 @@ export interface operations {
                         holdMinutes: number;
                         /** Format: date-time */
                         createdAt: string;
+                        /** @enum {string|null} */
+                        platformDefaultKind?: "ticket" | "reservation" | "order" | "package" | "other" | null;
+                        platformDefaultVersion?: number | null;
                     }[];
                 };
             };
@@ -9228,6 +9334,9 @@ export interface operations {
                         holdMinutes: number;
                         /** Format: date-time */
                         createdAt: string;
+                        /** @enum {string|null} */
+                        platformDefaultKind?: "ticket" | "reservation" | "order" | "package" | "other" | null;
+                        platformDefaultVersion?: number | null;
                     };
                 };
             };
@@ -13358,6 +13467,9 @@ export interface operations {
                                 holdMinutes: number;
                                 /** Format: date-time */
                                 createdAt: string;
+                                /** @enum {string|null} */
+                                platformDefaultKind?: "ticket" | "reservation" | "order" | "package" | "other" | null;
+                                platformDefaultVersion?: number | null;
                             } | null;
                         }[];
                         nextOffset?: number | null;
@@ -14061,6 +14173,248 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AdminFeeDefaultsController_list_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            ticket: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            reservation: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            order: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            package: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            other: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AdminFeeDefaultsController_update_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "ticket" | "reservation" | "order" | "package" | "other";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeeInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            commissionBps: number;
+                            version: number;
+                            /** @enum {string} */
+                            kind: "ticket" | "reservation" | "order" | "package" | "other";
+                        };
+                    };
+                };
+            };
+        };
+    };
+    OnboardingFeeDefaultsController_list_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            ticket: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            reservation: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            order: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            package: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            other: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    WebOnboardingController_payoutAccount_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            bankName: string;
+                            accountName: string;
+                            accountNumber: string;
+                            bankCode?: string;
+                            draftRevision: number;
+                            /** @enum {string} */
+                            verification: "manual";
+                            locked: boolean;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    WebOnboardingController_savePayoutAccount_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    draftRevision: number;
+                    bankName: string;
+                    accountName: string;
+                    accountNumber: string;
+                    bankCode?: string;
+                } | {
+                    draftRevision: number;
+                    /** @enum {boolean} */
+                    clear: true;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            draftRevision: number;
+                            /** @enum {string|null} */
+                            verification: "manual" | null;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    WebOnboardingController_payoutBanks_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            name: string;
+                            code: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    WebOnboardingController_resolvePayoutAccount_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    draftRevision: number;
+                    bankCode: string;
+                    accountNumber: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            bankCode: string;
+                            accountNumber: string;
+                            accountName: string;
+                        };
+                    };
+                };
             };
         };
     };
