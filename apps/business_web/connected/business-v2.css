@@ -1380,3 +1380,139 @@ html[data-merchant=light] .business-v2-auth-shell .v2-recovery-fields button.v2-
   .business-v2.merchant-shell[data-theme] .content .menu-page .menu-toolbar{gap:8px}
   .business-v2.merchant-shell[data-theme] .content .menu-page .menu-toolbar>button{padding-inline:14px!important}
 }
+
+/* Reservation setup, measured from the reference: individual cards without
+   a redundant enclosing panel. Live seat-based fields retain their meanings. */
+.business-v2.merchant-shell[data-theme][data-business-tab="Reservation setup"] .content{max-width:540px!important;width:100%;padding:30px 16px calc(140px + env(safe-area-inset-bottom))!important}
+.business-v2.merchant-shell[data-theme][data-business-tab="Reservation setup"] .content .merchant-page-heading{margin-bottom:18px!important}
+.business-v2.merchant-shell[data-theme][data-business-tab="Reservation setup"] .content .merchant-page-heading .venue-title{display:block;font-size:11px;font-weight:500;letter-spacing:.1em;line-height:1.45;color:#fa3f38;margin:0 0 4px 50px}
+.business-v2.merchant-shell[data-theme][data-business-tab="Reservation setup"] .content .merchant-page-heading h1{font-size:21px;font-weight:700;letter-spacing:-.02em;line-height:1.4;gap:10px;flex-wrap:nowrap;margin:0!important}
+.business-v2.merchant-shell[data-theme][data-business-tab="Reservation setup"] .content .workspace-back{margin:0!important;padding:0!important;width:40px;height:40px;min-width:40px;min-height:40px;background:var(--v2-card);color:#fa3f38;border:0;border-radius:50%}
+.business-v2.merchant-shell[data-theme] .content .v2-service-configuration{display:block;min-width:0;width:100%;margin:0;padding:0}
+.business-v2.merchant-shell[data-theme] .content .v2-reservation-setup,.business-v2.merchant-shell[data-theme] .content .v2-flat-reservation-setup>form{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0!important;padding:0!important;border:0!important;border-radius:0;background:transparent!important;box-shadow:none!important;width:100%;min-width:0
+}
+.business-v2.merchant-shell[data-theme] .content .v2-reservation-setup .setup-reference-card,
+.business-v2.merchant-shell[data-theme] .content .v2-flat-reservation-setup form>section{
+ background:var(--v2-card);border:1px solid var(--v2-edge);border-radius:var(--v2-radius);padding:18px!important;margin:0!important;box-shadow:none;min-width:0
+}
+.business-v2.merchant-shell[data-theme] .content .v2-reservation-setup .setup-reference-card>h2,
+.business-v2.merchant-shell[data-theme] .content .v2-flat-reservation-setup form>section>h3{font-size:16px;font-weight:700;line-height:1.45;letter-spacing:normal;margin:0 0 12px!important;color:var(--v2-ink)}
+.business-v2.merchant-shell[data-theme] .content .v2-reservation-setup .setup-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.business-v2.merchant-shell[data-theme] .content .v2-reservation-setup label{display:grid;gap:4px;margin:0 0 10px!important;min-width:0;color:var(--v2-muted);font-size:11px;line-height:1.45;font-weight:400;letter-spacing:.06em;text-transform:uppercase}
+.business-v2.merchant-shell[data-theme] .content .v2-reservation-setup label input,
+.business-v2.merchant-shell[data-theme] .content .v2-flat-reservation-setup :is(input:not([type=checkbox]),select){
+ width:100%;min-width:0;min-height:41.75px;height:41.75px;box-sizing:border-box;background:#111;border:1px solid #2b2b2b;color:#f5f5f5;
+ border-radius:10px;padding:9px 12px!important;font-family:inherit;font-size:15px;line-height:1.45;font-weight:400;letter-spacing:normal;text-transform:none
+}
+.business-v2.merchant-shell[data-theme=light] .content .v2-reservation-setup label input,
+.business-v2.merchant-shell[data-theme=light] .content .v2-flat-reservation-setup :is(input:not([type=checkbox]),select){background:#fff;border-color:#e4e4e4;color:#1c1c1e}
+.business-v2.merchant-shell[data-theme] .content :is(.v2-reservation-setup,.v2-flat-reservation-setup) input:not([type=checkbox]):focus{outline:1.5px solid #fa3f38;outline-offset:2px}
+.business-v2.merchant-shell[data-theme] .content .v2-reservation-setup .setup-reference-caption{font-size:11px;line-height:1.45;margin:-4px 0 0!important;padding:0;color:var(--v2-muted)}
+.business-v2.merchant-shell[data-theme] .content .setup-reference-links{display:grid;grid-column:1/-1;border:1px solid var(--v2-edge);border-radius:var(--v2-radius);background:var(--v2-card);overflow:hidden}
+.business-v2.merchant-shell[data-theme] .content .setup-reference-links>button{width:100%;min-height:56px;display:flex;align-items:center;gap:12px;background:transparent;color:var(--v2-ink);padding:14px 16px!important;text-align:left;font-size:14px;line-height:1.45;font-weight:400;border:0}
+.business-v2.merchant-shell[data-theme] .content .setup-reference-links>button+button{border-top:1px solid var(--v2-edge)}
+.business-v2.merchant-shell[data-theme] .content .setup-reference-links>button svg{flex:none;width:20px;height:20px;color:var(--v2-ink);transform:none}
+.business-v2.merchant-shell[data-theme] .content .setup-reference-links>button svg:last-child{width:16px;height:16px;color:var(--v2-muted)}
+.business-v2.merchant-shell[data-theme] .content .setup-link-text{min-width:0;flex:1}
+.business-v2.merchant-shell[data-theme] .content .setup-link-tail{font-size:12px;color:var(--v2-muted);text-align:end;max-width:40%;min-width:0}
+.business-v2.merchant-shell[data-theme] .content .setup-cancel h2{font-size:14px!important;font-weight:600!important}
+.business-v2.merchant-shell[data-theme] .content .setup-cancel dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:8px 12px;margin:0;font-size:12px;line-height:1.45}
+.business-v2.merchant-shell[data-theme] .content .setup-cancel dt{color:var(--v2-muted);min-width:0;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .content .setup-cancel dd{margin:0;text-align:end;max-width:178px;min-width:0;color:var(--v2-ink)}
+.business-v2.merchant-shell[data-theme] .content .setup-reference-save,
+.business-v2.merchant-shell[data-theme] .content .v2-flat-reservation-setup .setup-save{display:block;width:100%;min-height:50px;height:50px;border:0;border-radius:14px;background:#fa3f38!important;color:#fff!important;font-size:15px;font-weight:600;line-height:1.45;letter-spacing:normal;padding:13px!important;margin:8px 0 10px}
+.business-v2.merchant-shell[data-theme=light] .content .setup-reference-save,
+.business-v2.merchant-shell[data-theme=light] .content .v2-flat-reservation-setup .setup-save{border-radius:999px}
+.business-v2.merchant-shell[data-theme] .content .v2-flat-reservation-setup[open]{max-width:none!important;background:transparent!important;border:0!important;border-radius:0;padding:0!important;margin:0!important;box-shadow:none!important}
+.business-v2.merchant-shell[data-theme] .content .v2-flat-reservation-setup>summary{display:none!important}
+.business-v2.merchant-shell[data-theme] .content .v2-flat-reservation-setup form>section{gap:10px}
+.business-v2.merchant-shell[data-theme] .content .v2-flat-reservation-setup form>section>h3{margin-bottom:2px!important}
+.business-v2.merchant-shell[data-theme] .content .v2-flat-reservation-setup form>section label{font-size:11px;font-weight:400;letter-spacing:.045em;line-height:1.45;gap:4px}
+.business-v2.merchant-shell[data-theme] .content .v2-flat-reservation-setup footer{border:0;padding:0;margin:0}
+.business-v2.merchant-shell[data-theme] .content .v2-flat-reservation-setup .date-options{margin:0}
+.business-v2.merchant-shell[data-theme] .content .v2-reservation-setup>p[role=alert]{padding:0;margin:0;color:var(--v2-link);font-size:13px}
+@media(max-width:399px){
+ .business-v2.merchant-shell[data-theme] .content .setup-cancel dl{grid-template-columns:minmax(0,1fr) minmax(0,.75fr)}
+}
+@media(max-width:300px){
+ .business-v2.merchant-shell[data-theme] .content .v2-reservation-setup .setup-reference-card,.business-v2.merchant-shell[data-theme] .content .v2-flat-reservation-setup form>section{padding:14px!important}
+ .business-v2.merchant-shell[data-theme] .content .v2-reservation-setup label{letter-spacing:.025em}
+}
+/* Shared bookings-page centering paddings must not shrink this dedicated form. */
+.business-v2.merchant-shell[data-theme][data-business-tab="Reservation setup"] .content .bookings-page.v2-service-configuration{width:100%;max-width:none!important;min-width:0;padding:0!important;margin:0!important}
+
+/* Compact reference-style team and business-health pages. */
+.business-v2.merchant-shell[data-theme][data-business-tab="Staff"] .content,
+.business-v2.merchant-shell[data-theme][data-business-tab="Health"] .content,
+.business-v2.merchant-shell[data-theme][data-business-tab="Reviews"] .content{max-width:540px!important}
+.business-v2.merchant-shell[data-theme] .content .v2-team-reference{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;max-width:508px;margin:0 auto;min-width:0}
+.business-v2.merchant-shell[data-theme] .content .v2-team-activity{text-align:left;min-height:38px;padding:6px 0;color:var(--v2-link);font-size:13px;font-weight:400}
+.business-v2.merchant-shell[data-theme] .content .team-invite{padding:18px!important;border:1px solid var(--v2-edge);border-radius:var(--v2-radius);background:var(--v2-card);min-width:0;box-shadow:none}
+.business-v2.merchant-shell[data-theme] .content .team-invite h2,.business-v2.merchant-shell[data-theme] .content .team-section-title h2{font-size:16px;font-weight:700;margin:0 0 12px!important;line-height:1.45;letter-spacing:normal}
+.business-v2.merchant-shell[data-theme] .content .team-invite form{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+.business-v2.merchant-shell[data-theme] .content .team-invite form>label{display:grid;gap:4px;letter-spacing:.06em;text-transform:uppercase;font-size:11px;font-weight:400;color:var(--v2-muted);padding:0!important;margin:0!important;border:0!important}
+.business-v2.merchant-shell[data-theme] .content .team-invite :is(input:not([type=hidden]),select){background:#111;border:1px solid #2b2b2b;border-radius:10px;font-size:15px;line-height:1.45;font-weight:400;min-height:42px;padding:9px 12px!important;color:var(--v2-ink);width:100%;min-width:0}
+.business-v2.merchant-shell[data-theme=light] .content .team-invite :is(input:not([type=hidden]),select){background:#fff;border-color:#e4e4e4}
+.business-v2.merchant-shell[data-theme] .content .team-invite form p,.business-v2.merchant-shell[data-theme] .content .team-invite>p{font-size:12px;color:var(--v2-muted);line-height:1.5;padding:0!important;margin:0 0 10px!important}
+.business-v2.merchant-shell[data-theme] .content .team-role-label{font-size:11px;color:var(--v2-muted);letter-spacing:.06em;text-transform:uppercase}
+.business-v2.merchant-shell[data-theme] .content .team-role-pills,.business-v2.merchant-shell[data-theme] .content .health-location-pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.business-v2.merchant-shell[data-theme] .content :is(.team-role-pills,.health-location-pills)>button{font-size:12px;font-weight:400;min-height:30px;padding:6px 12px!important;border:1px solid var(--v2-edge);border-radius:999px;color:var(--v2-ink);background:var(--v2-field);white-space:normal}
+.business-v2.merchant-shell[data-theme] .content :is(.team-role-pills,.health-location-pills)>button[aria-pressed=true]{background:#fa3f38!important;color:white;font-weight:600;border-color:#fa3f38}
+.business-v2.merchant-shell[data-theme] .content .team-invite :is(.setup-reference-save,.branch-primary){width:100%;min-height:50px;margin:8px 0 0!important;background:#fa3f38!important;color:white;border:0;border-radius:14px;font-size:15px;font-weight:600}
+.business-v2.merchant-shell[data-theme] .content .team-section-title h2{margin:0 0 3px!important}
+.business-v2.merchant-shell[data-theme] .content .team-section-title p{font-size:12px;line-height:1.5;color:var(--v2-muted);margin:0!important}
+.business-v2.merchant-shell[data-theme] .content .team-reference-list{display:grid;border:1px solid var(--v2-edge);border-radius:var(--v2-radius);background:var(--v2-card);overflow:hidden}
+.business-v2.merchant-shell[data-theme] .content .team-person-row,.business-v2.merchant-shell[data-theme] .content .team-role-row{display:flex;align-items:center;text-align:left;gap:12px;padding:16px!important;background:transparent;color:var(--v2-ink);border:0;min-width:0}
+.business-v2.merchant-shell[data-theme] .content .team-reference-list>button+button{border-top:1px solid var(--v2-edge)}
+.business-v2.merchant-shell[data-theme] .content .team-person-row:disabled{opacity:1;cursor:default}
+.business-v2.merchant-shell[data-theme] .content .team-person-avatar,.business-v2.merchant-shell[data-theme] .content .v2-team-avatar{width:38px;height:38px;flex:0 0 38px;border-radius:13px;background:#361959;color:white;display:grid;place-items:center;font-size:13px;font-weight:600}
+.business-v2.merchant-shell[data-theme] .content .team-person-avatar[data-role="Security at the door"]{background:#115d6d}
+.business-v2.merchant-shell[data-theme] .content .team-person-text,.business-v2.merchant-shell[data-theme] .content .team-role-row>span{display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .content .team-person-text strong,.business-v2.merchant-shell[data-theme] .content .team-role-row strong{font-size:14px;font-weight:400}
+.business-v2.merchant-shell[data-theme] .content .team-person-text small,.business-v2.merchant-shell[data-theme] .content .team-role-row small{font-size:12px;color:var(--v2-muted);line-height:1.45}
+.business-v2.merchant-shell[data-theme] .content .team-person-badge{font-size:11px;line-height:1.45;color:var(--v2-muted);background:var(--v2-field);border-radius:99px;padding:5px 10px;max-width:45%;min-width:0;text-align:center;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .content .team-person-badge[data-role=Owner]{background:var(--v2-tint);color:var(--v2-link)}
+.business-v2.merchant-shell[data-theme] .content .team-role-row svg,.business-v2.merchant-shell[data-theme] .content .team-person-row svg{flex:none;color:var(--v2-muted);width:16px;height:16px}
+.business-v2.merchant-shell[data-theme] .content .team-roles-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.business-v2.merchant-shell[data-theme] .content .team-roles-title>button{color:var(--v2-link);white-space:nowrap;font-size:13px}
+.business-v2.merchant-shell[data-theme] .content .team-owner-note{display:flex;align-items:center;gap:10px;padding:18px;border:1px solid var(--v2-edge);border-radius:var(--v2-radius);background:var(--v2-card);font-size:12px;color:var(--v2-muted)}
+.business-v2.merchant-shell[data-theme] .content .team-owner-note svg{flex:none}
+.business-v2.merchant-shell[data-theme] .content .team-reference-dialog{width:min(92vw,460px);max-height:85svh;overflow:auto;border:1px solid var(--v2-edge);border-radius:18px;color:var(--v2-ink);background:var(--v2-card);padding:18px}
+.business-v2.merchant-shell[data-theme] .content .team-reference-dialog form{border:0;padding:0;background:transparent;display:grid;gap:10px}
+.business-v2.merchant-shell[data-theme] .content .team-reference-dialog form label{display:grid;gap:5px;font-size:12px}
+.business-v2.merchant-shell[data-theme] .content .team-reference-dialog form label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}
+.business-v2.merchant-shell[data-theme] .content .team-reference-dialog button:not(.setup-reference-save){min-height:40px;color:var(--v2-link)}
+.business-v2.merchant-shell[data-theme] .content .team-reference-dialog .setup-reference-save{width:100%;background:#fa3f38;color:#fff;border-radius:14px;min-height:48px}
+.business-v2.merchant-shell[data-theme] .content .v2-health-reference{gap:12px}
+.business-v2.merchant-shell[data-theme] .content .health-reference-intro{font-size:12px;line-height:1.5;color:var(--v2-muted);margin:-4px 0 0}
+.business-v2.merchant-shell[data-theme] .content .health-horizontal-score{display:grid;grid-template-columns:84px minmax(0,1fr);gap:16px;align-items:center;justify-items:start;text-align:left;padding:18px!important}
+.business-v2.merchant-shell[data-theme] .content .health-horizontal-score>.v2-score-ring{width:84px;height:84px}
+.business-v2.merchant-shell[data-theme] .content .health-horizontal-score>.v2-score-ring strong{font-size:22px;font-weight:700;letter-spacing:normal}
+.business-v2.merchant-shell[data-theme] .content .health-horizontal-score h2{font-size:16px;font-weight:700;line-height:1.45;letter-spacing:normal;margin:0 0 4px!important}
+.business-v2.merchant-shell[data-theme] .content .health-horizontal-score p{font-size:12px;color:var(--v2-muted);line-height:1.5;margin:0!important;max-width:none}
+.business-v2.merchant-shell[data-theme] .content .health-reference-factors{padding:0!important;overflow:hidden}
+.business-v2.merchant-shell[data-theme] .content .health-factor-row{width:100%;display:flex;align-items:center;text-align:left;gap:12px;padding:16px;min-height:69px;border:0;background:none;color:var(--v2-ink)}
+.business-v2.merchant-shell[data-theme] .content .health-factor-row+.health-factor-row{border-top:1px solid var(--v2-edge)}
+.business-v2.merchant-shell[data-theme] .content .health-factor-row svg{width:20px;height:20px;flex:none;color:var(--v2-ink)}
+.business-v2.merchant-shell[data-theme] .content .health-factor-row button svg:last-child{width:16px}
+.business-v2.merchant-shell[data-theme] .content .health-factor-copy{flex:1;display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .content .health-factor-copy strong{font-size:14px;font-weight:400}
+.business-v2.merchant-shell[data-theme] .content .health-factor-copy small{font-size:12px;color:var(--v2-muted);line-height:1.45}
+.business-v2.merchant-shell[data-theme] .content .health-factor-tail{font-size:13px;font-weight:600;max-width:44%;text-align:center;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .content .health-factor-tail[data-tone]{border-radius:999px;padding:5px 10px;font-size:11px;font-weight:500}
+.business-v2.merchant-shell[data-theme] .content .health-factor-tail[data-tone=good]{background:#183126;color:#4fcf81}
+.business-v2.merchant-shell[data-theme] .content .health-factor-tail[data-tone=watch]{background:#3a2f19;color:#f5cb65}
+.business-v2.merchant-shell[data-theme=light] .content .health-factor-tail[data-tone=good]{background:#e5f7eb;color:#16834b}
+.business-v2.merchant-shell[data-theme=light] .content .health-factor-tail[data-tone=watch]{background:#fff5db;color:#875500}
+.business-v2.merchant-shell[data-theme] .content .health-reference-tips{display:grid;gap:10px;padding:18px!important}
+.business-v2.merchant-shell[data-theme] .content .health-reference-tips h2{font-size:16px;font-weight:700;margin:0!important}
+.business-v2.merchant-shell[data-theme] .content .health-reference-tips p{display:flex;align-items:center;gap:10px;font-size:13px;line-height:1.45;margin:0!important;min-width:0}
+.business-v2.merchant-shell[data-theme] .content .health-reference-tips p svg{color:var(--v2-link);flex:none;width:18px;height:18px}
+.business-v2.merchant-shell[data-theme] .content .health-benefit{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--v2-muted)}
+.business-v2.merchant-shell[data-theme] .content .health-benefit strong{color:var(--v2-ink);font-weight:500}
+@media(max-width:340px){
+ .business-v2.merchant-shell[data-theme] .content .team-person-row,.business-v2.merchant-shell[data-theme] .content .health-factor-row{gap:8px;padding:14px!important}
+ .business-v2.merchant-shell[data-theme] .content .health-horizontal-score{grid-template-columns:76px minmax(0,1fr);gap:12px}
+ .business-v2.merchant-shell[data-theme] .content .health-horizontal-score>.v2-score-ring{width:76px;height:76px}
+}

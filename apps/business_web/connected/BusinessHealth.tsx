@@ -3,6 +3,7 @@ import type {BusinessOverview} from '@faji/web-ui/types';
 import {useBusinessLanguage} from './businessLanguage';
 import {validRating,validScore} from './arrivalDisplay';
 import {BusinessState as State} from './BusinessLoading';
+import {HealthRing,HealthFactor,HealthGlyph} from './ReferenceHealth';
 
 type Resource={data:BusinessOverview|null;loading:boolean;error:string;reload:()=>void};
 export default function BusinessHealth({overview,onReports,onSettings}:{overview:Resource;onReports:()=>void;onSettings:()=>void}){
@@ -12,24 +13,16 @@ export default function BusinessHealth({overview,onReports,onSettings}:{overview
  const rating=validRating(data?.customer_rating);
  return <State loading={overview.loading} error={overview.error||(!data&&!overview.loading?tr("Business health unavailable"):"")} retry={overview.reload}>
   {data&&<section className="v2-health-detail">
-   <article className="faji-card v2-health-score">
-    <div className="v2-score-ring" role="img" aria-label={value===undefined?tr('Score unavailable'):tr('{score} out of 100',{score:value})}>
-     <svg aria-hidden="true" viewBox="0 0 116 116"><circle cx="58" cy="58" r="50"/>{value!==undefined&&<circle className="v2-score-fill" cx="58" cy="58" r="50" pathLength="100" strokeDasharray={value+' 100'} data-tone={value>=80?'good':value>=70?'watch':'poor'}/>}</svg><strong>{value??'—'}</strong>
-    </div>
-    <h2>{value===undefined?tr('Score unavailable'):value>=85?tr('Excellent'):value>=70?tr('Good'):tr('Needs attention')}</h2>
-    <p>{value===undefined?tr('Requires at least five recent reviews and five completed or cancelled orders.'):tr('Based on customer reviews and order completion over the last 30 days.')}</p>
+   <article className="faji-card v2-health-score health-horizontal-score">
+    <HealthRing score={value??null}/><div><h2>{value===undefined?tr('Score unavailable'):value>=85?tr('Excellent'):value>=70?tr('Good'):tr('Needs attention')}</h2><p>{value===undefined?tr('Requires at least five recent reviews and five completed or cancelled orders.'):tr('Based on customer reviews and order completion over the last 30 days.')}</p></div>
    </article>
    <p className="v2-detail-caption">{tr('WHAT COUNTS')}</p>
-   <article className="faji-card v2-health-factors">
-    <div><span><strong>{tr('Customer rating')}</strong><small>{typeof data.review_count==='number'?tr('{count} customer reviews',{count:data.review_count}):tr('Review count unavailable')}</small></span><b>{rating!==null?rating.toFixed(1)+' / 5':'—'}</b></div>
-    <div><span><strong>{tr('Recent reviews')}</strong><small>{tr('Last 30 days')}</small></span><b>{data.health_review_count??'—'}</b></div>
-    <div><span><strong>{tr('Recent completed or cancelled orders')}</strong><small>{tr('Last 30 days')}</small></span><b>{data.health_order_count??'—'}</b></div>
+   <article className="faji-card health-reference-factors">
+    <HealthFactor icon="star" title={tr('Guest reviews')} description={typeof data.review_count==='number'?tr('{count} customer reviews',{count:data.review_count}):tr('Review count unavailable')} tail={rating!==null?rating.toFixed(1)+' / 5':'—'}/>
+    <HealthFactor icon="message" title={tr('Recent reviews')} description={tr('Last 30 days')} tail={String(data.health_review_count??'—')}/>
+    <HealthFactor icon="check" title={tr('Recent completed or cancelled orders')} description={tr('Last 30 days')} tail={String(data.health_order_count??'—')}/>
    </article>
-   <article className="faji-card v2-health-tips">
-    <h2>{tr('Keep your business running smoothly')}</h2>
-    <p>{tr('Keep opening hours and listings up to date, and review reservations and orders regularly.')}</p>
-    <div className="v2-page-links"><button onClick={onReports}>{tr('Reports')}</button><button onClick={onSettings}>{tr('Business settings')}</button></div>
-   </article>
+   <article className="faji-card health-reference-tips"><h2>{tr('How to raise it')}</h2><p><HealthGlyph name="trend"/><span>{tr('Keep opening hours and listings up to date, and review reservations and orders regularly.')}</span></p><div className="v2-page-links"><button onClick={onReports}>{tr('Reports')}</button><button onClick={onSettings}>{tr('Business settings')}</button></div></article>
   </section>}
  </State>;
 }
