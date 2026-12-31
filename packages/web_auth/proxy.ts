@@ -24,6 +24,8 @@ export async function proxyAuth(request:NextRequest,siteAudience?:'business'|'ad
   if(siteAudience!=='admin'&&['/api/auth/faji/accept-staff-invitation','/api/auth/faji/complete-staff-password-reset'].includes(authPath))
    return new Response(null,{status:404,headers:outgoing});
 
+  if(authPath.startsWith('/api/auth/faji/registration-email/')&&(siteAudience==='admin'||request.headers.get('x-faji-auth-audience')!=='business'||process.env.FAJI_BUSINESS_REGISTRATION_V2!=='true'))
+   return Response.json({code:'REGISTRATION_UNAVAILABLE',message:'Business registration verification is unavailable.'},{status:403,headers:outgoing});
   const target=new URL(request.nextUrl.pathname+request.nextUrl.search,api);
   if(target.origin!==api.origin)throw Error('Invalid upstream');
   const headers=new Headers();

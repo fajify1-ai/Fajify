@@ -5,7 +5,7 @@ if(!base)throw Error('Set FAJI_REGISTRATION_REVIEW_URL to a local, disconnected 
 const baseURL=new URL(base);
 if(!['127.0.0.1','localhost'].includes(baseURL.hostname))throw Error('Run the test against the local review only.');
 const screens={
- signup:'Create your business account',code:'Check your phone',goals:'What do you want to do?',fees:'Your fees',
+ signup:'Create your business account',code:'Check your email',goals:'What do you want to do?',fees:'Your fees',
  'r-place':'Your place','r-hours':'Opening hours','r-tables':'Tables and seats','r-rules':'Booking rules','r-food':'Food add-ons',
  't-place':'Do you have your own place?','t-venue':'Your place',payout:'Where should we pay you?',verify:'Verify your business',
  'owner-id':'Owner ID',cac:'Business registration',location:'Confirm your location','in-review':"We're checking your details",switch:'Which business?'

@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import assert from 'node:assert/strict';
 const origin=process.env.REGISTRATION_TEST_ORIGIN??'http://127.0.0.1:3191';
 const port=4191,uid='synthetic-business-user',id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,phoneSends=0;
+let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0;
 const calls=[];
 const api=createServer(async(req,res)=>{
  let raw='';for await(const c of req)raw+=c;
@@ -16,14 +16,14 @@ const api=createServer(async(req,res)=>{
  let status=200,result;
  if(route==='/api/auth/sign-up/email'){
   assert.equal(body.accountType,'business');assert.equal(body.termsAccepted,true);assert.equal(body.password,'SyntheticPassword123!');assert.equal(body.phoneNumber,'+2348012345678');assert.equal('nin'in body,false);
-  user={id:uid,name:body.name,email:body.email,registrationPhone:body.phoneNumber,phoneNumber:null,phoneNumberVerified:false};
+  user={id:uid,name:body.name,email:body.email,registrationPhone:body.phoneNumber,phoneNumber:null,phoneNumberVerified:false,emailVerified:false};
   result={user};res.setHeader('set-cookie','better-auth.session_token=synthetic; Path=/; HttpOnly; SameSite=Lax');
  }else if(route==='/api/auth/get-session')result=auth?{user,session:{id:'synthetic-session',userId:uid,expiresAt:new Date(Date.now()+3600000).toISOString()}}:null;
  else if(route==='/api/v1/auth/me') {if(!auth){status=401;result={message:'Unauthorized'};}else result={subject:uid,accountType:'business',roles:[],memberships:applied?[{resourceType:'business',resourceId:id,role:'owner',status:'pending'}]:[],accountKyc:{status:kyc}};}
  else if(!auth){status=401;result={message:'Unauthorized'};}
  else if(route==='/api/auth/faji/step-up'){assert.equal(body.password,'SyntheticPassword123!');result={verified:true};}
- else if(route==='/api/auth/phone-number/send-otp'){assert.equal(body.updatePhoneNumber,true);phoneSends++;result={status:true};}
- else if(route==='/api/auth/phone-number/verify'){assert.equal(body.updatePhoneNumber,true);assert.equal(body.disableSession,true);if(body.code!=='123456'){status=400;result={message:'Invalid verification code'};}else{user={...user,phoneNumber:body.phoneNumber,phoneNumberVerified:true};verified=true;result={status:true,user};}}
+ else if(route==='/api/auth/faji/registration-email/send'){assert.deepEqual(body,{});emailSends++;result={sent:true,verified:false};}
+ else if(route==='/api/auth/faji/registration-email/verify'){assert.deepEqual(Object.keys(body),['code']);if(body.code!=='123456'){status=400;result={message:'Invalid verification code'};}else{user={...user,emailVerified:true};verified=true;result={verified:true};}}
  else if(route==='/api/v1/business/onboarding/draft/current'){
   if(method==='PUT'){
    assert.equal(body.revision,draft.revision);assert.ok(body.step<=8);const fields=JSON.parse(body.fields);
@@ -59,7 +59,7 @@ try{
  await page.goto(origin+'/business/register');await title('Create your business account').waitFor();
  await fill('Full name','Synthetic Owner');await fill('Phone number','08012345678');await fill('Email address','synthetic@example.test');await fill('Password','SyntheticPassword123!');
  assert.equal(await page.getByLabel('NIN (National Identification Number)').isDisabled(),true);
- await page.locator('#v2-consent').check();await click('Continue');await title('Check your phone').waitFor();
+ await page.locator('#v2-consent').check();await click('Continue');await title('Check your email').waitFor();
  await page.getByText('We sent a 6-digit code to',{exact:false}).waitFor();
  await fill('Digit 1','000000');await click('Confirm');await page.getByText('Invalid verification code',{exact:true}).waitFor();
  await fill('Digit 1','123456');await click('Confirm');await title('What do you want to do?').waitFor();
@@ -78,6 +78,6 @@ try{
  await page.getByRole('button',{name:/Business registration/}).click();await title('Business registration').waitFor();
  await page.getByRole('button',{name:/Upload CAC certificate/}).click({noWaitAfter:true});await file('cac.pdf','application/pdf',Buffer.from('%PDF-1.4\nSynthetic certificate\n%%EOF'));await click('Continue');await title('Confirm your location').waitFor();
  await page.getByRole('button',{name:/Take a photo of your storefront/}).click({noWaitAfter:true});await file('front.png','image/png',png);await click('Submit for review');await title("We're checking your details").waitFor();
- assert.equal(documents.length,2);assert.equal(applyCount,1);assert.equal(phoneSends,1);assert.equal(draft.data.step,1);assert.deepEqual(errors,[]);
- console.log('PASS V2 connected signup, real proxy OTP error and success, draft reload, hours, food, documents, failed upload reload, one application, bank unavailable.');
+ assert.equal(documents.length,2);assert.equal(applyCount,1);assert.equal(emailSends,1);assert.ok(!calls.some(([,route])=>route.includes('phone-number/')));assert.equal(draft.data.step,1);assert.deepEqual(errors,[]);
+ console.log('PASS V2 connected signup, real proxy email OTP error and success, no SMS, draft reload, hours, food, documents, failed upload reload, one application, bank unavailable.');
 }finally{await browser.close();await new Promise(resolve=>api.close(resolve));}

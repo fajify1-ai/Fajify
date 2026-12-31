@@ -6,7 +6,7 @@ export type Setup={stage:V2Stage;kind:'restaurant'|'tickets';fixed:boolean;categ
 export type DraftFields={category:string;services:string[];scale:string;fullName:string;email:string;phone:string;regNum:string;bizAddr:string;city:string;lga:string;landmark:string;idType:string;latitude?:number;longitude?:number;v2?:string};
 export type SavedDraft={revision:number;resumeApplicationId?:string;data:{step:number;businessName:string;fields?:string}};
 export function normalizePhone(raw:string){const v=raw.replace(/[\s()-]/g,'');return /^0[1-9]\d{9}$/.test(v)?'+234'+v.slice(1):v;}
-export function validPhone(raw:string){return /^\+[1-9]\d{6,14}$/.test(normalizePhone(raw));}
+export function validPhone(raw:string){return /^(?:\+234[1-9]\d{9}|\+(?!234)[1-9]\d{7,14})$/.test(normalizePhone(raw));}
 export function toMinute(value:string[]){return (Number(value[0])%12+(value[2]==='PM'?12:0))*60+Number(value[1]);}
 /** Split midnight/overnight at the calendar-day boundary without losing Sunday→Monday. */
 export function weeklySlots(hours:Hours[]){

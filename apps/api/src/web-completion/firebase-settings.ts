@@ -4,6 +4,7 @@ import {IsBoolean,IsOptional,IsString,IsUUID,MaxLength} from 'class-validator';
 import {createCipheriv,createDecipheriv,createPrivateKey,hkdfSync,randomBytes} from 'node:crypto';
 import type {Pool} from 'pg';
 import {DATABASE_POOL} from '../tokens';
+import {PlatformSettingsOwnerGuard} from '../admin/platform-settings-owner.guard';
 import {AdminReadAuditGuard} from '../admin/admin-read-audit.guard';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
@@ -83,7 +84,7 @@ export function status(config:Settings|null){
 
 @ApiTags('firebase-settings') @ApiBearerAuth('session')
 @Controller({path:'admin/settings/firebase',version:'1'})
-@UseGuards(IdentityGuard,AccountGuard,PrivilegedGuard,AdminScopeGuard,AdminRateGuard,AdminReadAuditGuard)
+@UseGuards(IdentityGuard,AccountGuard,PrivilegedGuard,PlatformSettingsOwnerGuard,AdminScopeGuard,AdminRateGuard,AdminReadAuditGuard)
 export class FirebaseSettingsController {
  constructor(@Inject(DATABASE_POOL)private readonly pool:Pool){}
  @Get() @Header('Cache-Control','no-store') @RequireAdminScope('integrations.read')

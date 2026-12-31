@@ -83,7 +83,7 @@ const viewCopy:Record<AdminView,{title:string;description:string}>={
  audit:{title:'Audit history',description:'Review security events and audited privileged commands.'},
  integrations:{title:'Data consistency',description:'Inspect read-only cross-domain consistency checks.'},
  access:{title:'Admin access',description:'Grant or revoke Platform Admin status and explicit operational scopes.'},
- settings:{title:'Platform settings',description:'Manage Google Maps and address search.'}
+ settings:{title:'Platform settings',description:'Head Administrator controls for email, Maps, push and optional SMS integration.'}
 };
 
 export function AdminShell({
@@ -94,6 +94,7 @@ export function AdminShell({
  payments,
  paymentsMore,
  canManageAdmins,
+ canManagePlatformSettings,
  onInspectApplication,
  children
 }:{
@@ -104,6 +105,7 @@ export function AdminShell({
  payments:Payment[];
  paymentsMore:boolean;
  canManageAdmins:boolean;
+ canManagePlatformSettings:boolean;
  onInspectApplication:(application:Application)=>void;
  children:ReactNode;
 }){
@@ -114,7 +116,7 @@ export function AdminShell({
  const [theme,setTheme]=useState<'light'|'dark'>('light');
  const [signingOut,setSigningOut]=useState(false);
  const page=viewCopy[activeView];
- const navMatches=useMemo(()=>navigation.flatMap(group=>group.items).filter(item=>item.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),[query]);
+ const navMatches=useMemo(()=>navigation.flatMap(group=>group.items).filter(item=>(item.id!=='access'||canManageAdmins)&&(item.id!=='settings'||canManagePlatformSettings)).filter(item=>item.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),[query,canManageAdmins,canManagePlatformSettings]);
  const applicationMatches=useMemo(()=>query.trim()?applications.filter(item=>item.displayName.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())||item.id.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).slice(0,5):[],[applications,query]);
  const paymentMatches=useMemo(()=>query.trim()?payments.filter(item=>item.id.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).slice(0,5):[],[payments,query]);
  const pendingCount=applications.length+payments.length;
@@ -137,6 +139,7 @@ export function AdminShell({
  },[]);
 
  function navigate(view:AdminView){
+  if((view==='access'&&!canManageAdmins)||(view==='settings'&&!canManagePlatformSettings))return;
   onNavigate(view);
   setMobileOpen(false);
   setSearchOpen(false);
@@ -187,7 +190,7 @@ export function AdminShell({
     {navigation.map(group=><div key={group.label}>
      {!hideLabels&&<p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[.14em] text-muted-foreground">{group.label}</p>}
      <div className="space-y-1">
-      {group.items.filter(item=>item.id!=='access'||canManageAdmins).map(item=>{
+      {group.items.filter(item=>(item.id!=='access'||canManageAdmins)&&(item.id!=='settings'||canManagePlatformSettings)).map(item=>{
        const Icon=item.icon,active=activeView===item.id;
        return <button key={item.id} type="button" aria-current={active?'page':undefined} aria-label={hideLabels?item.label:undefined} title={hideLabels?item.label:undefined} onClick={()=>navigate(item.id)} className={cn('group flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-medium transition-colors',active?'bg-[var(--sidebar-active)] text-accent-foreground':'text-[var(--sidebar-foreground)] hover:bg-muted',!item.available&&!active&&'opacity-80')}>
         <Icon className={cn('size-[17px] shrink-0',active?'text-primary':'text-[var(--sidebar-muted)]')}/>

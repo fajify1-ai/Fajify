@@ -4061,6 +4061,120 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/faji/registration-email/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Business registration OTP to the authenticated account email */
+        post: operations["AuthSecurityController_registrationEmailSend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/faji/registration-email/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify ownership of the authenticated Business account email */
+        post: operations["AuthSecurityController_registrationEmailConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminEmailSettingsController_status_v1"];
+        put?: never;
+        post: operations["AdminEmailSettingsController_draft_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminEmailSettingsController_test_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/email/activation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminEmailSettingsController_activate_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminProviderSettingsController_status_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/providers/sms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminProviderSettingsController_save_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5843,6 +5957,34 @@ export interface components {
             categoryLabel: string;
             hours: components["schemas"]["WebRegistrationHour"][];
             menu: components["schemas"]["WebRegistrationMenuItem"][];
+        };
+        RegistrationOtpInput: {
+            code: string;
+        };
+        EmailDraft: {
+            /** Format: uuid */
+            revision: string;
+            region: string;
+            /** @enum {number} */
+            port: 465 | 587 | 2465 | 2587;
+            sender: string;
+            username: string;
+            password: string;
+        };
+        EmailRevision: {
+            /** Format: uuid */
+            revision: string;
+        };
+        EmailActivation: {
+            /** Format: uuid */
+            revision: string;
+            enabled: boolean;
+        };
+        SmsSettingsInputDto: {
+            enabled: boolean;
+            revision: string;
+            url?: string;
+            secret?: string;
         };
     };
     responses: never;
@@ -13052,6 +13194,242 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuthSecurityController_registrationEmailSend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuthSecurityController_registrationEmailConfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationOtpInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminEmailSettingsController_status_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        managed?: boolean;
+                        configured?: boolean;
+                        revision?: string | null;
+                        draft?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        active?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        testedAt?: string | null;
+                        canActivate?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminEmailSettingsController_draft_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailDraft"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        managed?: boolean;
+                        configured?: boolean;
+                        revision?: string | null;
+                        draft?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        active?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        testedAt?: string | null;
+                        canActivate?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminEmailSettingsController_test_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailRevision"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        managed?: boolean;
+                        configured?: boolean;
+                        revision?: string | null;
+                        draft?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        active?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        testedAt?: string | null;
+                        canActivate?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminEmailSettingsController_activate_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailActivation"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        managed?: boolean;
+                        configured?: boolean;
+                        revision?: string | null;
+                        draft?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        active?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        testedAt?: string | null;
+                        canActivate?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminProviderSettingsController_status_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminProviderSettingsController_save_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmsSettingsInputDto"];
+            };
+        };
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

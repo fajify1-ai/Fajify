@@ -39,6 +39,9 @@ import {Button} from '../../components/ui/button';
 import {Card,CardContent,CardDescription,CardHeader,CardTitle} from '../../components/ui/card';
 import {Checkbox} from '../../components/ui/checkbox';
 import MapSettings from '../../components/admin/MapSettings';
+import EmailSettings from '../../components/admin/EmailSettings';
+import FirebaseSettings from '../../components/admin/FirebaseSettings';
+import ProviderSettings from '../../components/admin/ProviderSettings';
 import LocationReviews from '../../components/admin/LocationReviews';
 import {BusinessReviewDetails,approvalRequirements} from '../../components/admin/BusinessReviewDetails';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '../../components/ui/dialog';
@@ -156,6 +159,7 @@ function QueueChart({applications}:{applications:Application[]}){
 export default function Console(){
  const [activeView,setActiveView]=useState<AdminView>('overview');
  const [canManageAdmins,setCanManageAdmins]=useState(false);
+ const [canManagePlatformSettings,setCanManagePlatformSettings]=useState(false);
  const [managerSubject,setManagerSubject]=useState<string|null>(null);
  const [accessManagerError,setAccessManagerError]=useState<string|null>(null);
  const [applications,setApplications]=useState<QueueState<Application>>({items:[],nextOffset:null,loading:true,loadingMore:false,error:null});
@@ -175,6 +179,7 @@ export default function Console(){
   let active=true;
   void adminRequest<{canManageAdmins:boolean;managerSubject:string|null}>('admin/access/manager').then(result=>{
    if(active){setCanManageAdmins(result.canManageAdmins);setManagerSubject(result.managerSubject);}
+   if(result.canManageAdmins)void adminRequest('admin/settings/providers').then(()=>{if(active)setCanManagePlatformSettings(true);}).catch(()=>{if(active)setCanManagePlatformSettings(false);});
   }).catch(error=>{
    if(active)setAccessManagerError(error instanceof Error?error.message:'Admin access management could not be verified.');
   });
@@ -330,7 +335,7 @@ export default function Console(){
  const searchApplications=useMemo(()=>applications.items.slice(0,50),[applications.items]);
  const activitySummary=applications.items.length+payments.items.length;
 
- return <AdminShell activeView={activeView} onNavigate={setActiveView} applications={searchApplications} applicationsMore={applications.nextOffset!==null} payments={payments.items} paymentsMore={payments.nextOffset!==null} canManageAdmins={canManageAdmins} onInspectApplication={inspect}>
+ return <AdminShell activeView={activeView} onNavigate={setActiveView} applications={searchApplications} applicationsMore={applications.nextOffset!==null} payments={payments.items} paymentsMore={payments.nextOffset!==null} canManageAdmins={canManageAdmins} canManagePlatformSettings={canManagePlatformSettings} onInspectApplication={inspect}>
   {activeView==='overview'&&<div className="space-y-5">
    {accessManagerError&&<p role="status" className="rounded-lg border border-warning-foreground/15 bg-warning p-3 text-sm text-warning-foreground">Admin access management could not be verified: {accessManagerError}</p>}
    <section aria-label="Operational metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
@@ -390,7 +395,7 @@ export default function Console(){
 
   {isBackendView(activeView)&&<AdminBackendViews view={activeView}/>}
   {activeView==='access'&&canManageAdmins&&<AdminAccessWorkspace managerSubject={managerSubject}/>}
-  {activeView==='settings'&&<MapSettings/>}
+  {activeView==='settings'&&canManagePlatformSettings&&<div className="grid gap-6"><EmailSettings/><MapSettings/><FirebaseSettings canWrite/><ProviderSettings/></div>}
 
   <Dialog open={selectedApplication!==null} onOpenChange={open=>{if(!open)setSelectedApplication(null);}}>
    <DialogContent className="flex flex-col gap-4 overflow-hidden sm:max-w-4xl">
