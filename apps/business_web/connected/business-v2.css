@@ -1161,3 +1161,20 @@ html[data-merchant=light] .business-v2-auth-shell .v2-recovery-fields button.v2-
 .business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-tabs button[aria-pressed=true]{color:white!important;box-shadow:none!important;font-weight:600}
 .business-v2.merchant-shell[data-theme] .content.bookings-page .v2-day-summary .reservation-details{background:none!important;padding:0!important;margin:0!important}
 .business-v2.merchant-shell[data-theme] .content.bookings-page .v2-calendar-switch-wrap small[data-open=true]{color:var(--v2-positive)!important}
+
+/* Keep the guest-list title and supporting line together, as in the reference. */
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page .v2-calendar-upcoming>h2{margin:0!important;line-height:1.4}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page .v2-calendar-upcoming>p{margin:4px 0 10px!important;line-height:1.45}
+
+/* One moving indicator, rather than two independently fading red buttons. */
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page .reservation-tabs{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:4px;overflow:hidden}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page .reservation-tabs::before{content:"";position:absolute;z-index:-1;inset:4px auto 4px 4px;width:calc((100% - 8px)/2);border-radius:999px;background:var(--v2-red);transform:translateX(0);transition:transform 240ms cubic-bezier(.2,.75,.25,1);pointer-events:none}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page[data-view=all] .reservation-tabs::before{transform:translateX(100%)}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page .reservation-tabs button{position:relative;background:transparent!important;box-shadow:none!important;transition:none!important;border:0}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page .reservation-tabs button[aria-pressed=false]{color:var(--v2-muted)!important}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page .reservation-tabs button:focus-visible{outline-offset:-3px}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page .reservation-filters{background:transparent!important;border:0!important;border-radius:0;box-shadow:none;gap:7px;padding:0 0 2px;scrollbar-width:none}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page .reservation-filters::-webkit-scrollbar{display:none}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page .reservation-filters button{padding:7px 12px;min-height:38px;background:var(--v2-card);border:1px solid var(--v2-edge);color:var(--v2-ink);font-weight:400;border-radius:999px}
+.business-v2.merchant-shell[data-theme] .content.bookings-page .reservation-page .reservation-filters button[aria-pressed=true]{background:var(--v2-red)!important;color:#fff!important;border-color:transparent;font-weight:600}
+@media(prefers-reduced-motion:reduce){.business-v2 .reservation-page .reservation-tabs::before{transition:none!important}}

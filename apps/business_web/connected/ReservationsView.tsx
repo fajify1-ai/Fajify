@@ -35,11 +35,9 @@ const dateKey = (date: string | Date) => {
 };
 const statuses = [
   'All',
-  'pending',
   'confirmed',
   'checked_in',
   'missed_order',
-  'completed',
   'cancelled',
 ] as const;
 const statusLabel = (status: string) =>
@@ -475,31 +473,18 @@ export default function ReservationsView({
                 </>
               ) : (
                 <>
-                  <section className="reservation-card reservation-heading">
-                    <div>
-                      <h3>{tr("Today at a glance")}</h3>
-                      <p>{tr("Guest capacity")}</p>
-                    </div>
-                    <strong>
-                      {capacity(today).known
-                        ? capacity(today).reserved +
-                          ' / ' +
-                          capacity(today).total
-                        : tr("No active slots")}
-                    </strong>
-                  </section>
                   <div
                     className="reservation-filters"
                     role="group"
                     aria-label={tr("Filter reservations")}
                   >
-                    {statuses.filter(status=>status!=='pending'||filter==='pending'||rows.some(row=>row.status==='pending')).map((status) => (
+                    {statuses.map((status) => (
                       <button
                         key={status}
                         aria-pressed={filter === status}
                         onClick={() => setFilter(status)}
                       >
-                        {tr(statusLabel(status))}{' '}
+                        {tr(status==='missed_order'?'No-show':statusLabel(status))}{' '}
                         {status === 'All'
                           ? rows.length
                           : rows.filter((r) => r.status === status).length}
