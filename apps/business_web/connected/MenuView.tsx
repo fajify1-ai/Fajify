@@ -5,7 +5,6 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { money, platform, useResource, requestKey } from '@faji/web-ui/client';
 import type { MerchantRow } from '@faji/web-ui/types';
 import { BusinessState } from './BusinessLoading';
-import { MediaEditor } from './Features';
 export type DraftKind = 'product' | 'service' | 'event' | 'package';
 
 type Item = MerchantRow & {
@@ -57,7 +56,6 @@ function MenuRow({
   canTransact,
   reload,
   onEdit,
-  mediaVersion,
 }: {
   item: Item;
   branch: string;
@@ -65,7 +63,6 @@ function MenuRow({
   canTransact: boolean;
   reload: () => void;
   onEdit: () => void;
-  mediaVersion: number;
 }) {
   const { tr } = useBusinessLanguage();
   const [busy, setBusy] = useState(false),
@@ -94,7 +91,7 @@ function MenuRow({
   }
   return (
     <article className="menu-row" data-editable={canManage || undefined}>
-      <Thumbnail key={mediaVersion} branch={branch} item={item} />
+      <Thumbnail branch={branch} item={item} />
       <div className="menu-item-info">
         <h2 className="menu-item-name">{item.name}</h2>
         <p>{item.menu_category || tr(({product:'Product',service:'Service',package:'Package',event:'Event'} as Record<string,string>)[item.kind??''] ?? item.kind??'')}</p>
@@ -143,7 +140,6 @@ export function MenuSheet({
   eventFlow=false,
   onClose,
   reload,
-  onMediaSaved,
 }: {
   branch: string;
   item: Item | null;
@@ -154,7 +150,6 @@ export function MenuSheet({
   initialKind?: DraftKind;
   eventFlow?: boolean;
   reload: (message: string, id: string) => void;
-  onMediaSaved?: () => void;
 }) {
   const { tr } = useBusinessLanguage();
   const dialog = useRef<HTMLDialogElement>(null),
@@ -437,7 +432,6 @@ export function MenuSheet({
         </button>
         {item&&<button type="button" className="menu-archive" disabled={busy} onClick={()=>{setError('');setArchiving(true);}}>{tr("Archive item")}</button>}
       </form>
-      {item && onMediaSaved && !archiving && <div className="menu-media"><MediaEditor branch={branch} item={item.id} onSaved={onMediaSaved}/></div>}
     </dialog>
   );
 }
@@ -458,7 +452,6 @@ export default function MenuView({
 }) {
   const { tr } = useBusinessLanguage();
   const [notice, setNotice] = useState('');
-  const [mediaVersion, setMediaVersion] = useState(0);
   const [sheet, setSheet] = useState<{ item: Item | null; kind?: DraftKind } | null>(
     initialDraftKind ? { item: null, kind: initialDraftKind } : null,
   );
@@ -507,7 +500,6 @@ export default function MenuView({
                   resource.reload();
                 }}
                 onEdit={() => setSheet({ item })}
-                mediaVersion={mediaVersion}
               />
             ))}
             {resource.data?.length === 0 && (
@@ -530,7 +522,6 @@ export default function MenuView({
             resource.reload();
             setNotice(msg);
           }}
-          onMediaSaved={() => setMediaVersion(version => version + 1)}
           onClose={() => setSheet(null)}
         />
       )}

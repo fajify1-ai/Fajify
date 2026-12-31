@@ -157,7 +157,7 @@
 .business-v2 .menu-row .menu-thumbnail{height:52px;width:52px;border-radius:12px}
 .business-v2 .menu-row{grid-template-columns:52px minmax(0,1fr) auto!important;min-height:88px;padding:14px!important}
 .business-v2 .menu-row .menu-availability button[aria-checked=true]{background:var(--v2-red)}
-.business-v2 .menu-page .menu-toolbar button{border-radius:999px}
+.business-v2.merchant-shell[data-theme] .content .menu-page .menu-toolbar > button{border-radius:999px}
 .business-v2 .menu-sheet{max-width:510px}
 .business-v2 .payout-page .payout-card{border-radius:18px}
 .business-v2 .payout-page .payout-metric.is-primary{background:var(--v2-tint);border-color:color-mix(in srgb,var(--v2-link) 25%,var(--v2-edge));border-radius:16px}

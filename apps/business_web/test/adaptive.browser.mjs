@@ -283,6 +283,9 @@ async function reservationRegression() {
   // Regression: duplicate sibling keys previously left orphaned setup panels on Home.
   for (let cycle = 0; cycle < 4; cycle++) {
     await click('Reservations');
+    await page.getByRole('button',{name:'All reservations',exact:true}).click();
+    assert.equal(await page.locator('.table-calendar,.additional-availability').count(),0);
+    await click('Services');
     const panel = page.locator('.table-calendar');
     await panel.waitFor();
     assert.equal(await panel.count(), 1, 'single reservation setup panel');
@@ -323,7 +326,7 @@ async function reservationPublishing() {
   await waitHeaderStatus('Under review');
   await click('My account');
   await page.getByRole('button',{name:/Dark mode/}).click();
-  await click('Reservations');
+  await click('Services');
   const additional = page.locator('.additional-availability');
   await additional.locator(':scope > summary').click();
   const card = additional.locator('.faji-card').first();
@@ -332,7 +335,7 @@ async function reservationPublishing() {
 
   statuses[0] = 'approved';
   await load();
-  if (await additional.count() === 0) await click('Reservations');
+  if (await additional.count() === 0) await click('Services');
   await additional.locator(':scope > summary').click();
   await wait('This branch has no published services or packages yet.');
   assert.equal(await button('Save changes').isDisabled(),true);
@@ -367,18 +370,18 @@ async function reservationPublishing() {
 
   const calendar = page.locator('.table-calendar');
   if (!(await calendar.evaluate(el=>el.open))) await calendar.locator('summary').click();
-  await calendar.getByLabel('Seats per seating').fill('4');
-  await calendar.getByLabel('Fee per guest (₦)',{exact:true}).fill('1000');
-  await calendar.getByLabel('Maximum guests').fill('5');
-  await click('Publish table reservations');
-  await calendar.getByRole('alert').filter({hasText:'maximum at or below seats per seating'}).waitFor();
+  await calendar.getByLabel('Venue capacity (guests)').fill('4');
+  await calendar.getByLabel('Weekday (₦)',{exact:true}).fill('1000');
+  await calendar.getByLabel('Guests per seating',{exact:true}).fill('5');
+  await calendar.getByRole('button',{name:'Save changes',exact:true}).click();
+  await calendar.getByRole('alert').filter({hasText:'Guests per seating cannot exceed venue capacity.'}).waitFor();
   assert.equal(calendarRequests,0);
-  await calendar.getByLabel('Maximum guests').fill('4');
-  await click('Publish table reservations');
+  await calendar.getByLabel('Guests per seating',{exact:true}).fill('4');
+  await calendar.getByRole('button',{name:'Save changes',exact:true}).click();
   await calendar.getByRole('alert').filter({hasText:'Capacity is below seats already booked or held.'}).waitFor();
-  await calendar.getByLabel('Seats per seating').fill('8');
-  await click('Publish table reservations');
-  await wait('Reservation calendar saved. Select a date to review available seats.');
+  await calendar.getByLabel('Venue capacity (guests)').fill('8');
+  await calendar.getByRole('button',{name:'Save changes',exact:true}).click();
+  await wait('Changes saved.');
   assert.equal(calendarRequest.capacity,8);
   assert.equal(calendarRequest.priceMinor,100000);
   console.log('PASS reservation publishing, typed catalogue creation, Lagos time and pending/approved dark mode');
@@ -811,7 +814,7 @@ try {
         await page.getByRole('button',{name:new RegExp(mode+' mode')}).click();
         await click('Home');
         await reservationRegression();
-        await click('Reservations');
+        await click('Services');
         const panel=page.locator('.table-calendar');
         await panel.waitFor();
         assert.equal(await panel.count(),1);

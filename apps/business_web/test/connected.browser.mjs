@@ -50,6 +50,8 @@ try{
   await create.click();
   await page.getByRole('heading',{name:'Lekki',exact:true}).first().waitFor();
   await page.getByRole('button',{name:'Menu',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'+ Add Menu Item',exact:true}).evaluate(el=>getComputedStyle(el).borderRadius),'999px');
+  assert.equal(await page.getByText('Share this menu',{exact:true}).count(),0);
   async function menuService(name,price){
    await page.getByRole('button',{name:'+ Add Menu Item',exact:true}).click();
    const sheet=page.getByRole('dialog');
@@ -74,6 +76,7 @@ try{
   await freeRow.locator('.menu-thumbnail').click({position:{x:15,y:15},force:true});
   await page.getByRole('dialog',{name:'Edit Menu Item'}).waitFor();
   assert.equal(await page.getByRole('dialog').getByLabel('Name',{exact:true}).inputValue(),freeName);
+  assert.equal(await page.getByRole('dialog').getByText('Additional photos',{exact:true}).count(),0);
   await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
   await freeRow.getByRole('button',{name:freeName,exact:true}).focus();
   await page.keyboard.press('Enter');
@@ -84,8 +87,12 @@ try{
   await page.getByRole('switch',{name:'Publication of '+freeName,checked:true}).waitFor();
   assert.equal(await page.getByRole('dialog').count(),0);
   await page.getByRole('button',{name:'Reservations',exact:true}).click();
-  await page.getByText('Manage availability',{exact:true}).click();
-  await page.locator('select[name=catalogueId]').selectOption(created.id);await page.locator('input[name=start]').fill(new Date(Date.now()+86400000).toISOString().slice(0,16));await page.locator('input[name=end]').fill(new Date(Date.now()+90000000).toISOString().slice(0,16));await page.locator('input[name=capacity]').fill('20');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByText('Saved by the server.',{exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Reservations',exact:true}).waitFor();
+  assert.equal(await page.locator('.table-calendar,.additional-availability').count(),0);
+  await page.locator('.merchant-nav').getByRole('button',{name:'Account',exact:true}).click();
+  await page.locator('.v2-account-links').getByRole('button',{name:'Services',exact:true}).click();
+  await page.locator('.additional-availability > summary').click();
+  await page.getByLabel('Published service or package',{exact:true}).selectOption(created.id);await page.locator('input[name=start]').fill(new Date(Date.now()+86400000).toISOString().slice(0,16));await page.locator('input[name=end]').fill(new Date(Date.now()+90000000).toISOString().slice(0,16));await page.locator('input[name=capacity]').fill('20');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByText('Saved by the server.',{exact:true}).waitFor();
   if(process.env.BUSINESS_TEST_OFFERING_FILE)await writeFile(process.env.BUSINESS_TEST_OFFERING_FILE,JSON.stringify({id:created.id}));
   await page.getByRole('button',{name:'Home',exact:true}).click();
   for(const width of [390,768,1440]){await page.setViewportSize({width,height:1000});await page.screenshot({path:`${output}/business-dashboard-${width}.png`,fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
