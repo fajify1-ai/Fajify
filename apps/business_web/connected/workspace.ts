@@ -19,6 +19,15 @@ export function accessible(identity: Identity) {
   }
   return [...map.values()];
 }
+// This is a presentation choice, not a service enablement or permissions grant.
+ // An existing branch catalogue remains authoritative for mixed/legacy businesses;
+ // a saved ticket registration allows a new branch to use the event dashboard
+ // before its first event exists.
+export function eventWorkspace(registrationKind:unknown, items:readonly Pick<MerchantRow,'kind'>[]|null|undefined) {
+  const rows=items??[];
+  return rows.every(item=>item.kind==='event'||item.kind==='package')&&
+    (rows.some(item=>item.kind==='event')||registrationKind==='tickets');
+}
 export function locations(rows: MerchantRow[], id: string) {
   return rows.filter((row) => row.business_id === id && row.active === true);
 }

@@ -418,13 +418,13 @@ export class CommerceLifecycle {
   const rows=(await this.ledger.pool.query('SELECT t.id,t.nonce,t.key_id,t.state,t.redeemed_at,h.catalogue_id,h.id AS hold_id,e.starts_at,e.ends_at FROM issued_tickets t JOIN paid_holds h ON h.id=t.hold_id JOIN business_event_config e ON e.catalogue_id=h.catalogue_id WHERE h.customer_subject=$1 ORDER BY t.created_at DESC,t.id DESC LIMIT $2 OFFSET $3',[subject,limit,offset])).rows;
   return rows.map(t=>({id:t.id,holdId:t.hold_id,eventId:t.catalogue_id,status:t.state,startsAt:t.starts_at,endsAt:t.ends_at,redeemedAt:t.redeemed_at,qrToken:t.state==='issued'?ticketToken(t.id,t.nonce,t.key_id):undefined}));
  }
- async redeem(who:VerifiedIdentity,business:string,branch:string,token:string){
-  return this.admit(who,business,branch,parseTicketToken(token));
+ async redeem(who:VerifiedIdentity,business:string,branch:string,token:string,eventId?:string){
+  return this.admit(who,business,branch,parseTicketToken(token),eventId);
  }
- async admit(who:VerifiedIdentity,business:string,branch:string,parsed:{id:string;nonce?:string;keyId?:string}){
+ async admit(who:VerifiedIdentity,business:string,branch:string,parsed:{id:string;nonce?:string;keyId?:string},eventId?:string){
   return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.merchant(c,who.subject,business,branch);
    if(!(await c.query('SELECT 1 FROM business_branches WHERE business_id=$1 AND id=$2 AND active FOR SHARE',[business,branch])).rowCount)throw new NotFoundException('Branch unavailable');
-   if(parsed.nonce===undefined){
+   if(parsed.nonce===undefined&&eventId===undefined){
     const reservation=(await c.query('SELECT id,status,availability_id FROM business_reservations WHERE id=$1 AND business_id=$2 AND branch_id=$3 FOR UPDATE',[parsed.id,business,branch])).rows[0];
     if(reservation){
      if(reservation.status!=='confirmed')throw new ConflictException('Reservation already used or cancelled');
@@ -436,7 +436,7 @@ export class CommerceLifecycle {
    }
    const t=(await c.query(`SELECT t.*,h.business_id,h.branch_id,h.status AS hold_status,e.starts_at<=now() AS started,e.ends_at>now() AS open
     FROM issued_tickets t JOIN paid_holds h ON h.id=t.hold_id JOIN business_event_config e ON e.catalogue_id=h.catalogue_id
-    WHERE t.id=$1 AND h.business_id=$2 AND h.branch_id=$3 FOR UPDATE OF t`,[parsed.id,business,branch])).rows[0];
+    WHERE t.id=$1 AND h.business_id=$2 AND h.branch_id=$3 AND ($4::uuid IS NULL OR h.catalogue_id=$4) FOR UPDATE OF t`,[parsed.id,business,branch,eventId??null])).rows[0];
    if(!t||(parsed.nonce!==undefined&&(t.nonce!==parsed.nonce||t.key_id!==parsed.keyId)))throw new NotFoundException('Ticket not found');
    if(t.state!=='issued'||t.hold_status!=='confirmed'||!t.started||!t.open)throw new ConflictException('Ticket unavailable or already redeemed');
    await c.query("UPDATE issued_tickets SET state='redeemed',redeemed_at=now(),redeemed_by=$2 WHERE id=$1",[t.id,who.subject]);await this.ledger.event(c,'ticket',t.id,'redeemed',who.subject);return {id:t.id,status:'redeemed'};

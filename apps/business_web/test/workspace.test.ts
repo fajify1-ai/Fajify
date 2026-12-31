@@ -69,3 +69,19 @@ test('selector categorizes only valid complete published-listing counts and uses
  assert.equal(workspaceInitials('  Island Vibes Ltd  '),'IV');
  assert.equal(workspaceInitials('Bukka'),'B');
 });
+
+test('ticket registration selects ticketing workspace before first listing while live catalogue preserves mixed and legacy routing',async()=>{
+ const {eventWorkspace}=await import('../connected/workspace');
+ assert.equal(eventWorkspace('tickets',[]),true);
+ assert.equal(eventWorkspace('tickets',null),true);
+ assert.equal(eventWorkspace('restaurant',[]),false);
+ assert.equal(eventWorkspace(undefined,[]),false);
+ assert.equal(eventWorkspace('invalid',[]),false);
+ assert.equal(eventWorkspace('tickets',[{kind:'package'}]),true);
+ assert.equal(eventWorkspace(undefined,[{kind:'package'}]),false);
+ assert.equal(eventWorkspace(undefined,[{kind:'event'}]),true);
+ assert.equal(eventWorkspace('restaurant',[{kind:'event'},{kind:'package'}]),true);
+ assert.equal(eventWorkspace('tickets',[{kind:'event'},{kind:'service'}]),false);
+ assert.equal(eventWorkspace('tickets',[{kind:'product'}]),false);
+ assert.equal(eventWorkspace('tickets',[{}]),false);
+});

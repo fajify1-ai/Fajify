@@ -5150,6 +5150,11 @@ export interface components {
         M5RedeemInput: {
             /** @description Opaque QR token; do not log */
             token: string;
+            /**
+             * Format: uuid
+             * @description Restrict admission to this event
+             */
+            eventId?: string;
         };
         M5SimulatedPayment: {
             /** Format: uuid */
@@ -5888,6 +5893,11 @@ export interface components {
         GuestIdInput: {
             /** Format: uuid */
             id: string;
+            /**
+             * Format: uuid
+             * @description Restrict admission to this event
+             */
+            eventId?: string;
         };
         SimulationPayoutInput: {
             /** Format: uuid */
@@ -6524,7 +6534,34 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        catalogue_id: string;
+                        /** Format: uuid */
+                        business_id: string;
+                        /** Format: uuid */
+                        branch_id: string;
+                        /** Format: date-time */
+                        starts_at: string;
+                        /** Format: date-time */
+                        ends_at: string;
+                        max_guests: number;
+                        inventory: {
+                            capacity: number;
+                            issued: number;
+                            held: number;
+                            remaining: number;
+                            /** Format: date-time */
+                            startsAt: string;
+                            /** Format: date-time */
+                            endsAt: string;
+                            /** Format: date-time */
+                            saleClosesAt: string | null;
+                            saleEligible: boolean;
+                        } | null;
+                    };
+                };
             };
         };
     };

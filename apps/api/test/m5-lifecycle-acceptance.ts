@@ -183,6 +183,34 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
    await assert.rejects(()=>commerce.redeem(identity(owner),f.business,f.branch,tickets[1].qrToken!),{status:409});
    assert.equal((await admin.query('SELECT issued FROM ticket_inventory WHERE catalogue_id=$1',[f.event])).rows[0].issued,1);
   });
+  await t.test('event-scoped scans reject simultaneous same-branch event and reservation IDs before mutation',async()=>{
+   const f=await fixture();
+   const otherEvent=(await merchant.createItem(owner,f.business,f.branch,{name:'Another simultaneous event',kind:'event',priceMinor:10001,published:true})).id as string;
+   await admin.query("INSERT INTO business_event_config(catalogue_id,business_id,branch_id,starts_at,ends_at,max_guests) VALUES($1,$2,$3,now()+interval '1 day',now()+interval '2 days',10)",[otherEvent,f.business,f.branch]);
+   await commerce.inventory(identity(owner),f.business,f.branch,otherEvent,2);
+   const first=await commerce.hold(identity(a),{kind:'ticket',sourceId:f.event,quantity:2,guestName:'Fixture',requestKey:randomUUID()});
+   const second=await commerce.hold(identity(a),{kind:'ticket',sourceId:otherEvent,quantity:1,guestName:'Fixture',requestKey:randomUUID()});
+   for(const h of [first,second]){await checkout(h.paymentIntentId);await capture(h.paymentIntentId);}
+   await timeFixture('business_event_config',f.event);await timeFixture('business_event_config',otherEvent);
+   const tickets=await commerce.tickets(a,100,0);
+   const one=tickets.filter(v=>v.holdId===first.id),two=tickets.find(v=>v.holdId===second.id)!;
+   assert.equal(one.length,2);assert.ok(two);
+   await assert.rejects(()=>commerce.admit(identity(owner),f.business,f.branch,{id:two.id},f.event),{status:404});
+   await assert.rejects(()=>commerce.redeem(identity(owner),f.business,f.branch,two.qrToken!,f.event),{status:404});
+   assert.deepEqual((await admin.query('SELECT state,redeemed_at,redeemed_by FROM issued_tickets WHERE id=$1',[two.id])).rows,[{state:'issued',redeemed_at:null,redeemed_by:null}]);
+   assert.equal((await commerce.admit(identity(owner),f.business,f.branch,{id:one[0].id},f.event)).status,'redeemed');
+   assert.equal((await commerce.redeem(identity(owner),f.business,f.branch,one[1].qrToken!,f.event)).status,'redeemed');
+   await assert.rejects(()=>commerce.redeem(identity(owner),f.business,f.branch,one[1].qrToken!,f.event),{status:409});
+   // General branch scanners remain compatible with callers that do not select one event.
+   assert.equal((await commerce.redeem(identity(owner),f.business,f.branch,two.qrToken!)).status,'redeemed');
+   await admin.query("UPDATE business_availability SET starts_at=now()+interval '20 minutes',ends_at=now()+interval '1 hour' WHERE id=$1",[f.slot]);
+   const reservation=await commerce.hold(identity(a),{kind:'reservation',sourceId:f.slot,quantity:1,guestName:'Fixture',requestKey:randomUUID()});
+   await checkout(reservation.paymentIntentId);await capture(reservation.paymentIntentId);
+   const id=(await admin.query('SELECT reservation_id FROM paid_holds WHERE id=$1',[reservation.id])).rows[0].reservation_id;
+   await assert.rejects(()=>commerce.admit(identity(owner),f.business,f.branch,{id},f.event),{status:404});
+   assert.equal((await admin.query('SELECT status FROM business_reservations WHERE id=$1',[id])).rows[0].status,'confirmed');
+   assert.equal((await commerce.admit(identity(owner),f.business,f.branch,{id})).status,'checked_in');
+  });
   await t.test('simulated-payment refunds respect cancellation policy, settle internally, and reject cumulative excess',async()=>{
    const f=await fixture(),o=await order(f);await checkout(o.id);await capture(o.id);
    const partial={requestKey:randomUUID(),amountMinor:'3000',reason:'Synthetic partial refund'};

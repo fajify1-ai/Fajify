@@ -2,7 +2,7 @@ import {CheckoutProvider} from './checkout-provider';
 import {AdminScopeGuard,RequireAdminScope} from '../admin/admin-scope.guard';
 import {applyDecorators,BadRequestException,Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Query,Req,UseGuards,ValidationPipe,type Type,type CanActivate,type ExecutionContext} from '@nestjs/common';
 import {ApiBearerAuth,ApiBody,ApiOkResponse,ApiParam,ApiQuery,ApiResponse,ApiProperty,ApiPropertyOptional,ApiTags} from '@nestjs/swagger';
-import {IsBoolean,IsIn,IsInt,IsISO8601,IsOptional,IsString,IsUUID,Length,Matches,Max,Min} from 'class-validator';
+import {IsBoolean,IsIn,IsInt,IsISO8601,IsOptional,IsString,IsUUID,Length,Matches,Max,Min,ValidateIf} from 'class-validator';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {RequireAccountType} from '../auth/account-type.policy';
@@ -98,8 +98,12 @@ export class M5DisputeInput {
 export class M5InventoryInput {@ApiProperty({type:Number}) @IsInt() @Min(1) @Max(1000000) capacity!:number;}
 export class GuestIdInput {
  @ApiProperty({type:String,format:'uuid'}) @IsUUID('4') id!:string;
+ @ApiPropertyOptional({type:String,format:'uuid',description:'Restrict admission to this event'}) @ValidateIf((_,value)=>value!==undefined) @IsUUID('4') eventId?:string;
 }
-export class M5RedeemInput {@ApiProperty({type:String,description:'Opaque QR token; do not log'}) @IsString() @Length(1,300) token!:string;}
+export class M5RedeemInput {
+ @ApiProperty({type:String,description:'Opaque QR token; do not log'}) @IsString() @Length(1,300) token!:string;
+ @ApiPropertyOptional({type:String,format:'uuid',description:'Restrict admission to this event'}) @ValidateIf((_,value)=>value!==undefined) @IsUUID('4') eventId?:string;
+}
 class M5HoldResponse {
  @ApiPropertyOptional({type:String}) branchName?:string;
  @ApiPropertyOptional({type:String}) offeringName?:string;
@@ -222,11 +226,11 @@ export class M5MerchantController {
  @ApiOkResponse({schema:{type:'object',required:['id','status'],properties:{id:{type:'string',format:'uuid'},status:{type:'string',enum:['checked_in','redeemed']}}}})
  @ApiParam({name:'businessId',format:'uuid'}) @ApiParam({name:'branchId',format:'uuid'})
  admit(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())business:string,@Param('branchId',new ParseUUIDPipe())branch:string,@Body(strict(GuestIdInput))i:GuestIdInput){
-  return this.commerce.admit(r.identity,business,branch,{id:i.id});
+  return this.commerce.admit(r.identity,business,branch,{id:i.id},i.eventId);
  }
  @Post('branches/:branchId/tickets/redemption') @HttpCode(200) @ApiBody({type:M5RedeemInput}) @ApiOkResponse({schema:schemas.redeemed})
  @ApiParam({name:'businessId',format:'uuid'}) @ApiParam({name:'branchId',format:'uuid'})
- redeem(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())b:string,@Param('branchId',new ParseUUIDPipe())branch:string,@Body(strict(M5RedeemInput))i:M5RedeemInput){return this.commerce.redeem(r.identity,b,branch,i.token);}
+ redeem(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())b:string,@Param('branchId',new ParseUUIDPipe())branch:string,@Body(strict(M5RedeemInput))i:M5RedeemInput){return this.commerce.redeem(r.identity,b,branch,i.token,i.eventId);}
 }
 @ApiResponse({status:409,description:'Financial state conflict; unresolved provider evidence blocks money movement'}) @ApiResponse({status:503,description:'Provider unavailable; reconcile ambiguous writes before retry'})
 @ApiTags('finance-admin') @ApiBearerAuth('session')

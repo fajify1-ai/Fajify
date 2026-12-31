@@ -48,7 +48,7 @@ function Journey({identity,light,loginHref='/business/login',dashboardHref='/bus
  const [digits,setDigits]=useState<string[]>(Array(6).fill('')),[sent,setSent]=useState(false),[requested,setRequested]=useState(false),[factor,setFactor]=useState('');
  const digitsRefs=useRef<Array<HTMLInputElement|null>>([]);
  const fileRef=useRef<HTMLInputElement>(null),fileCallback=useRef<((file:File)=>void)|null>(null);
- const [businessName,setBusinessName]=useState(initial.data.businessName),[address,setAddress]=useState(parsed.bizAddr??''),[city,setCity]=useState(parsed.city??''),[area,setArea]=useState(parsed.lga??''),[landmark,setLandmark]=useState(parsed.landmark??''),[scale,setScale]=useState(parsed.scale??'');
+ const [businessName,setBusinessName]=useState(initial.data.businessName),[address,setAddress]=useState(parsed.bizAddr??''),[city,setCity]=useState(parsed.city??''),[area,setArea]=useState(parsed.lga??''),[landmark]=useState(parsed.landmark??''),[scale,setScale]=useState(parsed.scale??'');
  const [pendingPin,setPendingPin]=useState(false);
  const [point,setPoint]=useState<{latitude:number;longitude:number}|null>(()=>typeof parsed.latitude==='number'&&typeof parsed.longitude==='number'?{latitude:parsed.latitude,longitude:parsed.longitude}:null);
  const [regNum,setRegNum]=useState(parsed.regNum??''),[registered,setRegistered]=useState(parsed.idType!=='business_nin'),[ownerStatus,setOwnerStatus]=useState(kycStatus),[ownerFile,setOwnerFile]=useState<File|null>(null),[document,setDocument]=useState<File|null>(null),[front,setFront]=useState<File|null>(null),[photos,setPhotos]=useState<File[]>([]);

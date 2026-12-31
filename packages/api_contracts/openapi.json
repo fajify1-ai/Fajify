@@ -638,7 +638,92 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "catalogue_id",
+                    "business_id",
+                    "branch_id",
+                    "starts_at",
+                    "ends_at",
+                    "max_guests",
+                    "inventory"
+                  ],
+                  "properties": {
+                    "catalogue_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "business_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "branch_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "starts_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "ends_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "max_guests": {
+                      "type": "integer"
+                    },
+                    "inventory": {
+                      "type": "object",
+                      "nullable": true,
+                      "required": [
+                        "capacity",
+                        "issued",
+                        "held",
+                        "remaining",
+                        "startsAt",
+                        "endsAt",
+                        "saleClosesAt",
+                        "saleEligible"
+                      ],
+                      "properties": {
+                        "capacity": {
+                          "type": "integer"
+                        },
+                        "issued": {
+                          "type": "integer"
+                        },
+                        "held": {
+                          "type": "integer"
+                        },
+                        "remaining": {
+                          "type": "integer"
+                        },
+                        "startsAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "endsAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "saleClosesAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "saleEligible": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -16773,6 +16858,11 @@
           "token": {
             "type": "string",
             "description": "Opaque QR token; do not log"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Restrict admission to this event"
           }
         },
         "required": [
@@ -19617,6 +19707,11 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Restrict admission to this event"
           }
         },
         "required": [

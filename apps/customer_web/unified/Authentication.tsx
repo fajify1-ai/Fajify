@@ -27,7 +27,7 @@ export default function Authentication({business=false,register=false,returnTo='
    throw error;
   });
   if(result.twoFactorRedirect){setChallenge(true);return;}
-  if(business&&mode==='signin'){try{sessionStorage.setItem('fajify:business:choose-on-login','1')}catch{}}
+  if(business&&mode==='signin'){try{sessionStorage.setItem('fajify:business:choose-on-login','1')}catch{/* Optional storage may be unavailable. */}}
   window.location.assign(mode==='register'?(business?'/business/onboarding':'/customer#home'):destination);
  }
  if(challenge)return <div className={`auth-design${business?' auth-design-business':''}`}><section className="auth-body"><AuthForm mode="login" initialSecondFactor translate={business?merchant.tr:tr} returnTo={destination} audience={business?'business':'customer'}/></section></div>;

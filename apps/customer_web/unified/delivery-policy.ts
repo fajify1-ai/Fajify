@@ -17,3 +17,21 @@ export async function permitsBusinessRegistrationOtp(request:Request,enabled:boo
   return path.endsWith('/send')?keys.length===0:keys.length===1&&keys[0]==='code'&&typeof data.code==='string'&&/^\d{6}$/.test(data.code);
  }catch{return false;}
 }
+
+/** Existing email reset only, on the approved Business runtime. Never accept a
+ * caller-supplied callback, query token, arbitrary fields or another audience. */
+export async function permitsBusinessPasswordRecovery(request:Request,enabled:boolean,webOrigin:string|undefined){
+ if(!enabled||!webOrigin||request.method!=='POST'||request.headers.get('x-faji-auth-audience')!=='business')return false;
+ try{
+  const origin=new URL(webOrigin);
+  if(origin.pathname!=='/'||origin.search||origin.hash||origin.username||origin.password||!['https:','http:'].includes(origin.protocol))return false;
+  const url=new URL(request.url),path=url.pathname;
+  if(!['/api/auth/request-password-reset','/api/auth/reset-password'].includes(path)||url.search)return false;
+  const raw=await request.clone().text();
+  if(raw.length>1024)return false;
+  const data=JSON.parse(raw);
+  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==2)return false;
+  if(path.endsWith('/request-password-reset'))return typeof data.email==='string'&&data.email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)&&data.redirectTo===origin.origin+'/business/recover';
+  return typeof data.token==='string'&&/^[A-Za-z0-9_-]{24}$/.test(data.token)&&typeof data.newPassword==='string'&&data.newPassword.length>=12&&data.newPassword.length<=128;
+ }catch{return false;}
+}

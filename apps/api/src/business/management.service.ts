@@ -139,7 +139,26 @@ export class ManagementService {
 
  async event(actor:string,business:string,branch:string,item:string){
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
-   const result=await c.query('SELECT e.* FROM business_event_config e JOIN business_catalogue i ON i.id=e.catalogue_id AND i.business_id=e.business_id AND i.branch_id=e.branch_id WHERE e.catalogue_id=$1 AND e.business_id=$2 AND e.branch_id=$3 AND i.kind=\'event\'',[item,business,branch]);
+   // Merchant inventory remains readable for the exact event after its public sale ends,
+   // while public discovery and checkout rules remain separate and unchanged.
+   const result=await c.query(`SELECT e.*,
+    CASE WHEN t.catalogue_id IS NOT NULL THEN json_build_object(
+      'capacity',t.capacity,'issued',t.issued,'held',t.held,
+      'remaining',t.capacity-t.held-t.issued,'startsAt',e.starts_at,'endsAt',e.ends_at,
+      'saleClosesAt',e.starts_at-COALESCE(p.hold_minutes,CASE WHEN $4::boolean THEN 10 END)*interval '1 minute',
+      'saleEligible',($4::boolean AND i.active AND i.published AND i.currency='NGN'
+        AND b.active AND m.status='approved' AND i.price_minor BETWEEN 1 AND 9007199254740991
+        AND EXISTS (SELECT 1 FROM customer_catalogue public_item WHERE public_item.id=i.id)
+        AND NOT EXISTS (SELECT 1 FROM finance_environment WHERE environment<>'test'))
+    ) ELSE NULL END AS inventory
+    FROM business_event_config e
+    JOIN business_catalogue i ON i.id=e.catalogue_id AND i.business_id=e.business_id AND i.branch_id=e.branch_id
+    JOIN business_branches b ON b.id=e.branch_id AND b.business_id=e.business_id
+    JOIN active_businesses m ON m.id=e.business_id
+    LEFT JOIN ticket_inventory t ON t.catalogue_id=e.catalogue_id
+    LEFT JOIN LATERAL (SELECT hold_minutes FROM finance_policies WHERE business_id=e.business_id ORDER BY version DESC LIMIT 1) p ON true
+    WHERE e.catalogue_id=$1 AND e.business_id=$2 AND e.branch_id=$3 AND i.kind='event'`,
+    [item,business,branch,process.env.FAJI_PAYMENT_MODE==='simulated']);
    if(result.rowCount!==1)throw new NotFoundException('Event configuration unavailable');return result.rows[0];});
  }
  async packageComponents(actor:string,business:string,branch:string,item:string){

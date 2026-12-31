@@ -36,12 +36,15 @@ test('approved business manager can read workspace metadata, but pending manager
  const pool={query:async(sql:string,params:unknown[])=>{
   statements.push(sql);
   assert.deepEqual(params,['ae5d7bce-c422-4eae-bf45-e68e46c06c11','manager-subject']);
-  if(status==='approved')return {rowCount:1,rows:[{id:params[0],display_name:'Example',status,review_reason:null}]};
+  if(status==='approved')return {rowCount:1,rows:[{id:params[0],display_name:'Example',status,review_reason:null,registration_kind:'tickets'}]};
   return {rowCount:0,rows:[]};
  }} as unknown as Pool;
  const service=new BusinessApprovalService(pool);
- assert.equal((await service.getOwnWorkspace('manager-subject','ae5d7bce-c422-4eae-bf45-e68e46c06c11')).status,'approved');
+ const workspace=await service.getOwnWorkspace('manager-subject','ae5d7bce-c422-4eae-bf45-e68e46c06c11');
+ assert.equal(workspace.status,'approved');assert.equal(workspace.registration_kind,'tickets');
  assert.match(statements[0],/resource_memberships/);
+ assert.match(statements[0],/LEFT JOIN web_business_submissions s ON s.application_id=b.id/);
+ assert.match(statements[0],/snapshot #>> '\{v2,kind\}' IN \('restaurant','tickets'\)/);
  assert.match(statements[0],/m.role IN \('owner','manager','staff'\)/);
  assert.match(statements[0],/b.status='approved'/);
  status='pending';

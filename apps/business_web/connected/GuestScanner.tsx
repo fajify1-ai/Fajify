@@ -2,12 +2,13 @@
 import {useCallback,useRef,useState} from 'react';
 import {platform,PlatformError} from '@faji/web-ui/client';
 import {Camera} from './PickupVerifier';
+import {admissionPayload} from './eventScannerScope';
 import {useBusinessLanguage} from './businessLanguage';
 
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const prefix='fajify:reservation:';
 type Entry={id:string;status:'checked_in'|'redeemed'};
-export default function GuestScanner({branch,close,onSuccess,initialId}:{branch:string;close:()=>void;onSuccess:()=>void;initialId?:string}){
+export default function GuestScanner({branch,close,onSuccess,initialId,eventId}:{branch:string;close:()=>void;onSuccess:()=>void;initialId?:string;eventId?:string}){
  const {tr}=useBusinessLanguage();
  const [camera,setCamera]=useState(true),[value,setValue]=useState(initialId&&uuid.test(initialId)?initialId:''),[token,setToken]=useState('');
  const [busy,setBusy]=useState(false),lock=useRef(false);
@@ -28,17 +29,17 @@ export default function GuestScanner({branch,close,onSuccess,initialId}:{branch:
   if(!uuid.test(id)){setError('Enter the full ticket ID shown below the guest’s QR code.');return}
   lock.current=true;setBusy(true);setCamera(false);setError('');
   try{
-   const entry=await platform<Entry>(branch+'/tickets/'+(token?'redemption':'check-in'),token?{token}:{id});
-   if(entry.id!==id||!['checked_in','redeemed'].includes(entry.status))throw Error();
+   const entry=await platform<Entry>(branch+'/tickets/'+(token?'redemption':'check-in'),admissionPayload(id,token,eventId));
+   if(entry.id!==id||(eventId?entry.status!=='redeemed':!['checked_in','redeemed'].includes(entry.status)))throw Error();
    setRecent(rows=>[entry,...rows].slice(0,5));onSuccess();
   }catch(e){
    const status=e instanceof PlatformError?e.status:0;
-   setError(status===404?'No matching ticket at this branch.':status===409?'Already used, cancelled or outside the admission window.':status===403?'You do not have access to this branch.':status===401?'Invalid ticket or expired session. Check the ticket and your sign-in.':'Could not confirm entry. Check the guest record before retrying.');
+   setError(status===404?(eventId?'No matching ticket for this event.':'No matching ticket at this branch.'):status===409?'Already used, cancelled or outside the admission window.':status===403?'You do not have access to this branch.':status===401?'Invalid ticket or expired session. Check the ticket and your sign-in.':'Could not confirm entry. Check the guest record before retrying.');
   }finally{setToken('');setValue('');setBusy(false);lock.current=false}
  }
  return <section className="guest-scanner">
   <div className="scan-toolbar"><strong>{tr("QR scanner")}</strong><button type="button" aria-label={tr("Close scanner")} disabled={busy} onClick={close}>×</button></div>
-  <p>{tr("Reservation check-in opens 30 minutes before the visit and closes when the slot ends.")}</p>
+  <p>{tr(eventId?"Only tickets for this event can be redeemed here.":"Reservation check-in opens 30 minutes before the visit and closes when the slot ends.")}</p>
   {camera&&<div className="scan-window"><Camera label={tr("Scan guest ticket")} result={scan}/></div>}
   <p>{tr(camera?'Centre the guest’s QR code in the frame.':'Check the ticket ID before admitting the guest.')}</p>
   <button className="camera-switch" disabled={busy} onClick={()=>{setError('');setValue('');setToken('');setCamera(!camera)}}>{tr(camera?'Stop camera':'Scan another QR code')}</button>

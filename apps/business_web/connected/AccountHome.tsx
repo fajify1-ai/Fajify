@@ -5,7 +5,7 @@ import {useScoped,type Member} from './workspace';
 import {businessCard,type BusinessCard} from './BusinessSelector';
 import {workspaceInitials} from './businessSelectorModel';
 import {useBusinessLanguage} from './businessLanguage';
-import {BusinessLoading,BusinessState} from './BusinessLoading';
+import {BusinessLoading} from './BusinessLoading';
 import NavIcon from './NavIcon';
 import {Store} from './Portfolio';
 import {formatPayoutMinor} from './payoutAmounts';
