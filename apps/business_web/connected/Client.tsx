@@ -57,7 +57,7 @@ function replaceDashboardLocation(tab:Tab,hash=''){
  url.hash=hash;
  history.replaceState(history.state,'',url);
 }
-export default function BusinessClient({identity:initial,experienceHref,initialTab='Home'}:{identity:Identity;experienceHref?:string;initialTab?:Tab}){
+export default function BusinessClient({identity:initial,experienceHref,initialTab='Home',referenceReview=false}:{identity:Identity;experienceHref?:string;initialTab?:Tab;referenceReview?:boolean}){
 const { tr, locale } = useBusinessLanguage();
    const {ready,accessLost,invalidateAccess,identity,memberships,selectionRequired,previousBusinessId,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
  const notificationCount=useUnreadNotifications(identity.subject);
@@ -323,7 +323,7 @@ const { tr, locale } = useBusinessLanguage();
  </section>}
 
 
- {tab==='Finance'&&canManage&&canTransact&&<Payouts key={`Payouts:${root}`} root={root} owner={isOwner} finance={finance} eventFocused={eventFocused}/>}
+ {tab==='Finance'&&canManage&&canTransact&&<Payouts key={`Payouts:${root}`} root={root} owner={isOwner} finance={finance} eventFocused={eventFocused} referenceReview={referenceReview}/>}
  {tab==='Finance'&&business.data?.status!=='approved'?<section className="faji-card"><h2>{tr("Financial activity")}</h2><p>{tr("Financial actions are unavailable until this business is verified and approved for listing. The dashboard and setup tools remain available.")}</p></section>:null}
  {tab==='Verification'&&business.data&&<section className="faji-stack">{isOwner?<ApplicationRecovery key={businessId} business={business.data} onEdit={editApplication} onSubmitted={()=>{business.reload();chooseTab('Notifications')}}/>:<p>{businessName} · {business.data.status}</p>}</section>}
  {['Location','Profile','Gallery','Hours'].includes(tab)&&canManage&&(!selectedBranch?<p>{tr("Choose an active branch in Manage branches.")}</p>:tab==='Hours'?<OpeningHours key={`OpeningHours:${branch}`} branch={branch}/>:<VenueSettings key={branch+tab} branch={branch} page={tab}/>)}

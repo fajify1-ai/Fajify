@@ -32,3 +32,12 @@ test('event earnings never treats missing or contradictory reports as verified n
  assert.equal(validEventEarnings(report),true);
  for(const invalid of [null,{}, {...report,monthly:{...report.monthly,netMinor:'0'}},{...report,monthly:{...report.monthly,comingMinor:'0'}},{...report,next:{...report.next,date:'2026-12-30'}},{...report,payouts:[report.payouts[0],report.payouts[0]]},{...report,timing:{...report.timing,score:101}},{...report,bank:{...report.bank,lastFour:'1234567890'}}])assert.equal(validEventEarnings(invalid),false);
 });
+
+import {actualPayoutCopy,payoutPolicyCopy,referenceRestaurantPayoutCopy} from '../connected/payoutPolicyCopy';
+test('restaurant reference disclosure is opt-in only and never changes live or ticketing policy',()=>{
+ assert.equal(payoutPolicyCopy(false,true),referenceRestaurantPayoutCopy);
+ assert.equal(payoutPolicyCopy(false),actualPayoutCopy);
+ assert.equal(payoutPolicyCopy(true,true),actualPayoutCopy);
+ assert.match(referenceRestaurantPayoutCopy,/₦5,000 a table\. You get ₦3,500\./);
+ assert.match(referenceRestaurantPayoutCopy,/30 minutes/);
+});

@@ -7,6 +7,7 @@ import DashboardIcon from './DashboardIcon';
 import './payouts.css';
 import {EventEarnings,validEventEarnings,type EventEarningsReport} from './EventEarnings';
 import { formatPayoutMinor, parseWithdrawalAmount, readPayoutMinor } from './payoutAmounts';
+import { payoutPolicyCopy } from './payoutPolicyCopy';
 
 export type Finance = {
   eventEarnings?: EventEarningsReport;
@@ -103,8 +104,8 @@ function History({finance,eventFocused}: {finance:ReturnType<typeof useScoped<Fi
   </section>;
 }
 
-export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=false }: {
-  root: string; owner: boolean; finance: ReturnType<typeof useScoped<Finance>>; eventFocused?:boolean; bankOnly?:boolean;
+export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=false,referenceReview=false }: {
+  root: string; owner: boolean; finance: ReturnType<typeof useScoped<Finance>>; eventFocused?:boolean; bankOnly?:boolean; referenceReview?:boolean;
 }) {
   const { tr, locale } = useBusinessLanguage();
   const summary = useScoped<Summary>(root + '/settlement-summary');
@@ -216,10 +217,10 @@ export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=fals
       </div>
     </details>:<div className="payout-card payout-bank-card"><div className="payout-bank-row">{bankRow}</div>{summary.error&&<BusinessState error={summary.error} retry={summary.reload}/>}</div>}
   </section>;
-  const policy=<details className="payout-card payout-disclosure payout-policy" open={eventFocused||undefined}>
+  const policy=<details className="payout-card payout-disclosure payout-policy" open={eventFocused||referenceReview||undefined}>
     <summary>{tr('How you get paid')}</summary>
-    <p>{tr('Fulfilled orders, completed visits and events are subject to settlement delays, refunds, fees, disputes and recovery debt.')}</p>
-    {typeof data?.policy?.settlementDelayHours==='number'&&Number.isSafeInteger(data.policy.settlementDelayHours)&&data.policy.settlementDelayHours>=0&&
+    <p>{tr(payoutPolicyCopy(eventFocused,referenceReview))}</p>
+    {!(referenceReview&&!eventFocused)&&typeof data?.policy?.settlementDelayHours==='number'&&Number.isSafeInteger(data.policy.settlementDelayHours)&&data.policy.settlementDelayHours>=0&&
       <div className="payout-policy-line"><span>{tr('Settlement delay')}</span><strong>{tr('{count} hours',{count:data.policy.settlementDelayHours})}</strong></div>}
     <button className="payout-button" type="button" disabled={busy||Boolean(review)} onClick={()=>{finance.reload();summary.reload();}}>{tr('Refresh balances')}</button>
   </details>;
