@@ -7,6 +7,8 @@ const origin=process.env.REGISTRATION_TEST_ORIGIN??'http://127.0.0.1:3191';
 const port=4191,uid='synthetic-business-user',id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false,slowVerification=false;
 const calls=[];
+const ticketing=process.env.REGISTRATION_KIND==='tickets';
+const mobileVenue=process.env.REGISTRATION_FIXED==='false';
 const api=createServer(async(req,res)=>{
  let raw='';for await(const c of req)raw+=c;
  let body;try{body=raw?JSON.parse(raw):null;}catch{body=null;}
@@ -41,11 +43,12 @@ const api=createServer(async(req,res)=>{
  else if(route==='/api/v1/business/onboarding/account/kyc/documents'){assert.equal(body.mime,'image/png');kyc='pending';result={data:{status:kyc}};}
  else if(route==='/api/v1/business/onboarding'&&method==='POST'){
   assert.equal(verified,true);assert.equal(kyc,'pending');assert.equal(body.draftRevision,draft.revision);assert.equal(draft.data.step,8);applyCount++;applied=true;
-  const f=JSON.parse(draft.data.fields),v2=JSON.parse(f.v2);assert.equal(v2.kind,'restaurant');assert.equal(v2.menu[0].name,'Rice');assert.equal(v2.menu[0].priceMinor,650000);result={id,status:'pending'};status=201;
+  const f=JSON.parse(draft.data.fields),v2=JSON.parse(f.v2);assert.equal(v2.kind,ticketing?'tickets':'restaurant');if(ticketing){assert.equal(v2.fixed,!mobileVenue);assert.deepEqual(f.services,['tickets']);}else{assert.equal(v2.menu[0].name,'Rice');assert.equal(v2.menu[0].priceMinor,650000);}result={id,status:'pending'};status=201;
  }else if(route===`/api/v1/business/onboarding/${id}/verification-documents`&&method==='POST'){
   if(body.documentType==='business_photo'&&!failedUpload){failedUpload=true;status=503;result={message:'Temporary outage'};}
   else{if(!documents.some(x=>x.base64===body.base64))documents.push(body);result={data:{stored:true}};}
  }else if(route===`/api/v1/business/onboarding/${id}`||route===`/api/v1/business/onboarding/${id}/workspace`)result={id,status:'pending',display_name:'Synthetic Restaurant'};
+ else if(route==='/api/auth/update-user'||route==='/api/auth/change-password')result={success:true};
  else if(route.endsWith('/unread-count'))result={data:{unread:0}};
  else if(route.endsWith('/branches')||route.endsWith('/catalogue')||route.endsWith('/hours')||route.endsWith('/orders')||route.endsWith('/availability'))result=[];
  else if(route.endsWith('/overview'))result={branches:0,orders:0,reservations:0,catalogue_items:0,fulfilled_order_total_minor:'0'};
@@ -70,6 +73,7 @@ try{
  const file=async(name,type,buffer)=>page.locator('input[type=file]').setInputFiles({name,mimeType:type,buffer});
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=','base64');
  const checkFit=async(label,selector)=>{
+  if(process.env.REGISTRATION_FAST==='true')return;
   for(const [width,height] of [[320,568],[360,640],[390,844],[768,1024],[1024,768],[1363,768],[1363,900]])for(const theme of ['dark','light']){
    await page.setViewportSize({width,height});await page.evaluate(theme=>{document.documentElement.dataset.merchant=theme;const reg=document.querySelector('.reg-journey');if(reg)reg.dataset.theme=theme;},theme);await page.evaluate(()=>document.fonts.ready);
    await page.waitForTimeout(70);
@@ -160,21 +164,55 @@ try{
  assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Sign out',exact:true}).count(),0);
  await fill('Digit 1','000000');await click('Confirm');await page.getByText('Invalid verification code',{exact:true}).waitFor();
  await fill('Digit 1','123456');await click('Confirm');await title('What do you want to do?').waitFor();
- await click('Restaurant');await click('Small');await click('Continue');await title('Your fees').waitFor();await click('Continue');await title('Your place').waitFor();
- await fill('Business name','Synthetic Restaurant');await fill('Address','12 Synthetic Street');await fill('City','Lagos');await fill('Area / LGA','Ikeja');await click('Continue');await title('Opening hours').waitFor();
- for(const width of [320,390,768,1363]){await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);}
- await page.reload();await title('Opening hours').waitFor();await click('Save and continue');await title('Tables and seats').waitFor();await click('Continue');await title('Booking rules').waitFor();await click('Continue');await title('Food add-ons').waitFor();
- await click('Add food item');await fill('Food name','Rice');await fill('Price (₦)','6500');await click('Add food item');await click('Continue');await title('Where should we pay you?').waitFor();assert.equal(await page.getByLabel('Account number').isDisabled(),true);await click('Continue');await title('Verify your business').waitFor();
- await page.getByRole('button',{name:/Owner ID/}).click();await title('Owner ID').waitFor();
- await page.getByRole('button',{name:/Upload government-issued ID/}).click({noWaitAfter:true});await file('owner.png','image/png',png);await click('Continue');await title('Business registration').waitFor();
- await fill('RC or BN number','RC123456');await page.getByRole('button',{name:/Upload CAC certificate/}).click({noWaitAfter:true});await file('cac.pdf','application/pdf',Buffer.from('%PDF-1.4\nSynthetic certificate\n%%EOF'));await click('Continue');await title('Confirm your location').waitFor();
+ const rejectDashboard=async(label)=>{
+  const callsBefore=calls.length;
+  const result=await page.evaluate(async()=>Promise.all([
+   fetch('/api/platform/business/onboarding/account/notifications'),
+   fetch('/api/platform/businesses/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/overview'),
+   fetch('/api/auth/update-user',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'Should not change'})}),
+   fetch('/api/auth/change-password',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({currentPassword:'SyntheticPassword123!',newPassword:'NotApplied123456'})}),
+  ].map(async item=>{const response=await item;return [response.status,(await response.json()).code]})));
+  assert.deepEqual(result,Array(4).fill([403,'REGISTRATION_INCOMPLETE']),label);
+  assert.ok(!calls.slice(callsBefore).some(([,route])=>route.includes('/overview')||route.includes('/account/notifications')||route==='/api/auth/update-user'||route==='/api/auth/change-password'));
+  assert.equal(await page.locator('.merchant-shell').count(),0);
+ };
+ const direct=async(label)=>{
+  for(const path of ['/business/dashboard?tab=My%20account','/business/verification','/business/onboarding?tab=Password%20and%20security#business-management']){
+   await page.goto(origin+path);await title(label).waitFor();assert.equal(new URL(page.url()).pathname,'/business/onboarding');await noSkeleton();assert.equal(await page.locator('.merchant-shell').count(),0);
+  }
+  await rejectDashboard(label);
+ };
+ await direct('What do you want to do?');
+ for(const path of ['/account-security?experience=business','/business/demo-payout','/business/dashboard#business-management','/business/login']){await page.goto(origin+path);await title('What do you want to do?').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);}
+ await click('Back');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();await page.waitForLoadState('networkidle');
+ await page.locator('input[type=email]').fill('synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');await title('What do you want to do?').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
+ if(ticketing)await page.getByRole('button',{name:/Sell tickets/}).click();
+ await click(ticketing?'Concerts and parties':'Restaurant');await click('Small');await click('Continue');await title('Your fees').waitFor();
+ await direct('Your fees');
+ await page.goBack();await title('Your fees').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
+ await click('Back');await title('What do you want to do?').waitFor();await click('Continue');await title('Your fees').waitFor();await click('Continue');
+ const place=async()=>{await fill('Business name','Synthetic Restaurant');await fill('Address','12 Synthetic Street');await fill('City','Lagos');await fill('Area / LGA','Ikeja');};
+ if(ticketing){
+  await title('Do you have your own place?').waitFor();await direct('Do you have your own place?');
+  await page.getByRole('button',{name:mobileVenue?/No, it changes/:/Yes, I have a place/}).click();
+  if(!mobileVenue){await title('Your place').waitFor();await direct('Your place');await place();await click('Continue');}
+ }else{
+  await title('Your place').waitFor();await direct('Your place');await place();await click('Continue');await title('Opening hours').waitFor();
+  for(const width of [320,390,768,1363]){await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);}
+  await direct('Opening hours');await click('Save and continue');await title('Tables and seats').waitFor();await direct('Tables and seats');await click('Continue');await title('Booking rules').waitFor();await direct('Booking rules');await click('Continue');await title('Food add-ons').waitFor();await direct('Food add-ons');
+  await click('Add food item');await fill('Food name','Rice');await fill('Price (₦)','6500');await click('Add food item');await click('Continue');
+ }
+ await title('Where should we pay you?').waitFor();await direct('Where should we pay you?');assert.equal(await page.getByLabel('Account number').isDisabled(),true);await click('Continue');await title('Verify your business').waitFor();await direct('Verify your business');
+ await page.getByRole('button',{name:/Owner ID/}).click();await title('Owner ID').waitFor();await direct('Owner ID');
+ await page.getByRole('button',{name:/Upload government-issued ID/}).click({noWaitAfter:true});await file('owner.png','image/png',png);await click('Continue');await title('Business registration').waitFor();await direct('Business registration');
+ await fill('RC or BN number','RC123456');await page.getByRole('button',{name:/Upload CAC certificate/}).click({noWaitAfter:true});await file('cac.pdf','application/pdf',Buffer.from('%PDF-1.4\nSynthetic certificate\n%%EOF'));await click('Continue');await title('Confirm your location').waitFor();await rejectDashboard('Confirm your location');if(ticketing&&mobileVenue)await place();
  await page.getByRole('button',{name:/Take a photo of your storefront/}).click({noWaitAfter:true});await file('front.png','image/png',png);await click('Submit for review');await page.locator('.reg-connection-error').waitFor();
  assert.equal(applyCount,1,await page.getByRole('alert').allTextContents());assert.equal(documents.length,1);
  // Reload after a partial submission; the owned pending application is resumed.
- await page.reload();await title('Verify your business').waitFor();
+ await page.goto(origin+'/business/dashboard?tab=My%20account');await title('Verify your business').waitFor();await rejectDashboard('Incomplete evidence');await noSkeleton();
  await page.getByRole('button',{name:/Business registration/}).click();await title('Business registration').waitFor();
  await page.getByRole('button',{name:/Upload CAC certificate/}).click({noWaitAfter:true});await file('cac.pdf','application/pdf',Buffer.from('%PDF-1.4\nSynthetic certificate\n%%EOF'));await click('Continue');await title('Confirm your location').waitFor();
  await page.getByRole('button',{name:/Take a photo of your storefront/}).click({noWaitAfter:true});await file('front.png','image/png',png);await click('Submit for review');await title("We're checking your details").waitFor();
- assert.equal(documents.length,2);assert.equal(applyCount,1);assert.equal(emailSends,2);assert.ok(!calls.some(([,route])=>route==='/api/auth/faji/step-up'));assert.ok(!calls.some(([,route])=>route.includes('phone-number/')));assert.equal(draft.data.step,1);assert.deepEqual(errors,[]);
+ assert.equal(documents.length,2);assert.equal(applyCount,1);assert.equal(emailSends,2);assert.ok(!calls.some(([,route])=>route==='/api/auth/faji/step-up'));assert.ok(!calls.some(([,route])=>route.includes('phone-number/')));assert.equal(draft.data.step,1);await click('Go to my dashboard');await page.locator('.merchant-shell').waitFor();assert.equal(new URL(page.url()).pathname,'/business/dashboard');assert.deepEqual(errors,[]);
  console.log('PASS V2 connected signup, real proxy email OTP error and success, no SMS, draft reload, hours, food, documents, failed upload reload, one application, bank unavailable.');
 }finally{await browser.close();await new Promise(resolve=>api.close(resolve));}

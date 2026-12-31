@@ -3,6 +3,8 @@ import {isIP} from 'node:net';
 import {headers} from 'next/headers';
 import {redirect} from 'next/navigation';
 import {authConfiguration,authCookies} from '@faji/web-auth/config';
+import type {Identity} from '@faji/web-ui/types';
+type RegistrationDraft={revision:number;resumeApplicationId?:string;data:{step:number;businessName:string;fields?:string}};
 import type {MerchantSession} from '@faji/business-web/connected/ConnectedRegistration';
 
 type SessionUser=MerchantSession&{accountType:'customer'|'business'|'admin';emailVerified:boolean};
@@ -10,7 +12,7 @@ const responseHeaders={'cache-control':'no-store','x-content-type-options':'nosn
 const registrationAuthPaths=new Set([
  '/api/auth/get-session','/api/auth/sign-out','/api/auth/sign-in/email','/api/auth/sign-up/email',
  '/api/auth/two-factor/verify-totp','/api/auth/two-factor/verify-backup-code',
- '/api/auth/faji/step-up','/api/auth/faji/registration-email/send','/api/auth/faji/registration-email/verify',
+ '/api/auth/faji/registration-email/send','/api/auth/faji/registration-email/verify',
 ]);
 export function registrationV2Enabled(){return process.env.FAJI_BUSINESS_REGISTRATION_V2==='true';}
 async function sessionUser(cookie:string,clientIp:string|null):Promise<SessionUser|null>{
@@ -37,11 +39,51 @@ export async function businessRegistrationUser(subject:string):Promise<SessionUs
  if(!user||user.id!==subject||user.accountType!=='business')throw Error('Business session verification unavailable');
  return user;
 }
-export async function businessLandingPath(subject:string){
- return registrationV2Enabled()&&!(await businessRegistrationUser(subject)).emailVerified?'/business/onboarding':'/business/dashboard';
+type RegistrationIdentity=Pick<Identity,'subject'|'memberships'>;
+async function readUpstream<T>(path:string,cookie:string):Promise<T>{
+ const response=await fetch(new URL(path,authConfiguration().api),{headers:{cookie:authCookies(cookie)},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+ if(!response.ok)throw Error('Registration status unavailable');
+ return await response.json() as T;
 }
-export async function requireBusinessEmailVerified(subject:string){
- if(registrationV2Enabled()&&!(await businessRegistrationUser(subject)).emailVerified)redirect('/business/onboarding');
+function validMemberships(identity:RegistrationIdentity){
+ if(!Array.isArray(identity.memberships))throw Error('Registration membership status unavailable');
+ return identity.memberships.filter(m=>m.resourceType==='business'&&(m.status==='approved'||m.role==='owner'&&['pending','rejected'].includes(m.status)));
+}
+async function incompleteRegistration(identity:RegistrationIdentity,cookie:string){
+ const members=validMemberships(identity);
+ if(!members.length)return true;
+ // A newly submitted first application creates a pending membership before its
+ // evidence uploads finish. Do not treat that provisional membership as completion.
+ if(members.some(m=>m.status!=='pending')||new Set(members.map(m=>m.resourceId)).size!==1)return false;
+ const {data}=await readUpstream<{data:RegistrationDraft}>('/api/v1/business/onboarding/draft/current?newBusiness=true',cookie);
+ if(!data||!Number.isInteger(data.revision)||!data.data)throw Error('Registration draft unavailable');
+ return data.resumeApplicationId===members[0].resourceId;
+}
+export async function businessRegistrationContext(identity:RegistrationIdentity){
+ const user=await businessRegistrationUser(identity.subject);
+ if(!user.emailVerified)return {user,registrationOnly:true};
+ const incoming=await headers();
+ return {user,registrationOnly:await incompleteRegistration(identity,incoming.get('cookie')??'')};
+}
+export async function businessLandingPath(identity:RegistrationIdentity){
+ return registrationV2Enabled()&&(await businessRegistrationContext(identity)).registrationOnly?'/business/onboarding':'/business/dashboard';
+}
+export async function requireBusinessRegistrationComplete(identity:RegistrationIdentity){
+ if(registrationV2Enabled()&&(await businessRegistrationContext(identity)).registrationOnly)redirect('/business/onboarding');
+}
+function permitsOnboarding(request:Request){
+ const path=new URL(request.url).pathname;
+ const method=request.method;
+ if(path==='/api/platform/auth/me')return method==='GET';
+ if(path==='/api/platform/mapping/web-load')return method==='POST'||method==='GET';
+ if(path==='/api/platform/business/onboarding')return method==='POST';
+ const base='/api/platform/business/onboarding/';
+ if(!path.startsWith(base))return false;
+ const rest=path.slice(base.length);
+ if(rest==='draft/current')return ['GET','PUT'].includes(method);
+ if(rest==='account/kyc')return method==='GET';
+ if(rest==='account/kyc/documents'||rest==='location-search')return method==='POST';
+ return /^[a-f0-9-]{36}(?:\/verification-documents)?$/i.test(rest)&&(method==='GET'||method==='POST'&&rest.endsWith('/verification-documents'));
 }
 /** No Business V2 settings or operations can use an unfinished registration cookie.
  * Preserve existing behavior outside this opt-in deployment. Public and anonymous
@@ -54,6 +96,12 @@ export async function registrationAccessRejection(request:Request,kind:'auth'|'p
  try{
   const user=await sessionUser(request.headers.get('cookie')??'',request.headers.get('x-faji-client-ip'));
   if(user?.accountType==='business'&&user.emailVerified!==true)return Response.json({code:'EMAIL_VERIFICATION_REQUIRED',message:'Verify your email to continue.'},{status:403,headers:responseHeaders});
+  if(user?.accountType==='business'&&(kind==='auth'||!permitsOnboarding(request))){
+   const cookie=request.headers.get('cookie')??'';
+   const identity=await readUpstream<RegistrationIdentity&{accountType:string}>('/api/v1/auth/me',cookie);
+   if(identity.subject!==user.id||identity.accountType!=='business')throw Error('Business identity mismatch');
+   if(await incompleteRegistration(identity,cookie))return Response.json({code:'REGISTRATION_INCOMPLETE',message:'Complete your business registration to continue.'},{status:403,headers:responseHeaders});
+  }
   return null;
  }catch{return Response.json({code:'SESSION_UNAVAILABLE',message:'Session verification is temporarily unavailable. Please try again.'},{status:503,headers:responseHeaders});}
 }

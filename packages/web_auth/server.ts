@@ -6,7 +6,7 @@ async function identityResponse(cookie:string,admin=false){
  const {api}=authConfiguration();
  return fetch(new URL(admin?'/api/v1/auth/admin-session':'/api/v1/auth/me',api),{headers:{cookie},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
 }
-export interface ServerIdentity {subject:string;roles:string[];accountType:'customer'|'business'|'admin'|null;}
+export interface ServerIdentity {subject:string;roles:string[];accountType:'customer'|'business'|'admin'|null;memberships?:{resourceType:'business';resourceId:string;role:'owner'|'manager'|'staff';status:'pending'|'approved'|'rejected'}[];}
 /** Resume only a server-validated session; anonymous presentation needs no API configuration. */
 export async function optionalIdentity(){
  const incoming=await headers(),cookie=authCookies(incoming.get('cookie')??'');
