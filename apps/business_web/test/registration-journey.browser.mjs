@@ -28,6 +28,15 @@ try{
    assert.equal(await heading(screen).innerText(),screens[screen],screen);
    const geometry=await page.locator('.reg-journey').evaluate(el=>({body:document.documentElement.scrollWidth,outer:innerWidth,root:el.scrollWidth,rootWidth:el.clientWidth,form:[...el.querySelectorAll('input,select,button')].filter(x=>{let r=x.getBoundingClientRect();return r.width&&r.height}).every(x=>{let r=x.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1})}));
    assert.ok(geometry.body<=width&&geometry.root<=geometry.rootWidth+1&&geometry.form,screen+' '+theme+' '+width+' '+JSON.stringify(geometry));
+   if(screen==='r-hours'){
+    const time=await page.locator('.reg-time').first().evaluate(el=>{
+      const [label,first]=el.children, lr=label.getBoundingClientRect(),sr=first.getBoundingClientRect();
+      return {stacked:sr.top>=lr.bottom+3,selects:Array.from(el.querySelectorAll('select')).map(x=>({width:x.getBoundingClientRect().width,appearance:getComputedStyle(x).appearance}))};
+    });
+    assert.equal(time.stacked,width<=520,'mobile time captions match the reference');
+    assert.deepEqual(time.selects.map(x=>Math.round(x.width)),[44,48,52]);
+    assert.ok(time.selects.every(x=>x.appearance==='none'),'native arrow cannot clip the selected value');
+   }
    if(width===1363){
     const actual=await heading(screen).evaluate(el=>{let c=getComputedStyle(el);return [c.fontSize,c.fontWeight,c.color]});
     assert.equal(actual[0],['signup','code'].includes(screen)?'23px':['r-hours','verify','owner-id','cac','location','switch'].includes(screen)?'20px':'21px',screen);

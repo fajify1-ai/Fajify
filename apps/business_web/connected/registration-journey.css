@@ -227,13 +227,6 @@
  .reg-journey .reg-auth{padding-inline:12px}
  .reg-journey .reg-glass{padding-inline:16px}
  .reg-journey .reg-card{padding:14px}
- .reg-journey .reg-time>span:first-child{width:46px}
- .reg-journey .reg-hour-row{grid-template-columns:38px minmax(0,1fr) 44px}
- .reg-journey .reg-time-select:nth-child(2) select{width:40px}
- .reg-journey .reg-time-select:nth-child(3) select{width:43px}
- .reg-journey .reg-time-select:nth-child(4) select{width:47px}
- .reg-journey .reg-time{gap:1px}
- .reg-journey .reg-time-select{gap:1px}
  .reg-journey .reg-code{gap:6px}
  .reg-journey .reg-code input{height:48px}
  .reg-journey .reg-stepper{gap:7px}
@@ -280,3 +273,25 @@
 .reg-journey .v2-policy-page button:focus-visible{outline:2px solid #fa3f38;outline-offset:3px}
 
 .reg-journey[data-reg-screen=switch] .reg-page-header+.reg-sub{margin-bottom:14px}
+
+/* Match the actual prototype's narrow hours layout: each caption sits above
+   its own full-sized time controls, while day and switch stay vertically centred.
+   Explicit chevrons reserve text space on Android and other native selects. */
+.reg-journey .reg-time select{
+ appearance:none;-webkit-appearance:none;padding:3px 15px 3px 7px;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5' stroke='%23f5f5f5' stroke-width='1.1' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E");
+ background-position:right 3px center;background-repeat:no-repeat;background-size:12px 12px;
+}
+.reg-journey[data-theme=light] .reg-time select{
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5' stroke='%231c1c1e' stroke-width='1.1' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E");
+}
+@media(max-width:520px){
+ .reg-journey[data-reg-screen=r-hours] .reg-wrap{padding-inline:16px}
+ .reg-journey .reg-hour-row{grid-template-columns:52px minmax(0,1fr) 44px}
+ .reg-journey .reg-time{display:grid;grid-template-columns:max-content max-content max-content;justify-content:start;gap:6px 3px}
+ .reg-journey .reg-time>span:first-child{grid-column:1/-1;width:auto}
+ .reg-journey .reg-time+.reg-time{margin-top:6px}
+ .reg-journey .reg-time-select:nth-child(2) select{width:44px}
+ .reg-journey .reg-time-select:nth-child(3) select{width:48px}
+ .reg-journey .reg-time-select:nth-child(4) select{width:52px}
+}
