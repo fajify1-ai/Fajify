@@ -1,0 +1,38 @@
+name: Business V2 registration immutable web artifact
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-business:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f316dcb4dc129f328a39ea0282ece123c645b374
+          persist-credentials: false
+      - name: Verify approved source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "f316dcb4dc129f328a39ea0282ece123c645b374"
+          test "$(git rev-parse HEAD^{tree})" = "00ab7da19e8217178f458e82b989f5258423bb06"
+          test -z "$(git status --porcelain)"
+      - name: Build only Business web image
+        run: |
+          set -euo pipefail
+          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=customer_web --label org.opencontainers.image.revision=f316dcb4dc129f328a39ea0282ece123c645b374 -t fajify-business-v2:f316dcb4dc129f328a39ea0282ece123c645b374 .
+      - name: Package immutable image
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          printf '%s\n' 'f316dcb4dc129f328a39ea0282ece123c645b374' > release/revision
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' fajify-business-v2:f316dcb4dc129f328a39ea0282ece123c645b374 > release/images
+          docker save fajify-business-v2:f316dcb4dc129f328a39ea0282ece123c645b374 | gzip -1 > release/business-image.tar.gz
+          (cd release && sha256sum revision images business-image.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: business-v2-f316dcb4dc129f328a39ea0282ece123c645b374
+          path: release/
+          if-no-files-found: error
+          retention-days: 3
