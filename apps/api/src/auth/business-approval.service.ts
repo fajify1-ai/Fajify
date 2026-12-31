@@ -3,6 +3,7 @@ import {optionalCoordinates} from '../location/coordinates';
 import {BadRequestException,ConflictException,Inject,Injectable,NotFoundException} from '@nestjs/common';
 import {Pool,type PoolClient} from 'pg';
 import {createHash} from 'node:crypto';
+import {registrationSlots} from '../web-completion/v2-registration';
 import {applicationSnapshot} from '../web-completion/onboarding';
 import {DATABASE_POOL} from '../tokens';
 export type BusinessStatus='pending'|'approved'|'rejected';
@@ -48,6 +49,12 @@ export class BusinessApprovalService {
     if(!draft.rows[0]||draft.rows[0].revision!==draftRevision)throw new ConflictException('Draft changed. Reload before submitting.');
     const snapshot=applicationSnapshot(draft.rows[0].data);
     if(snapshot.businessName!==name.trim())throw new BadRequestException('Business name must match the saved application');
+    if(snapshot.v2){
+     const identity=await client.query("SELECT u.name,u.email,u.phone_number,u.phone_number_verified,k.status FROM auth_user u LEFT JOIN account_kyc_verifications k ON k.identity_subject=u.id WHERE u.id=$1 FOR SHARE OF u",[subject]);
+     const account=identity.rows[0];
+     if(!account?.phone_number_verified||account.phone_number!==snapshot.contact.phone||account.email.toLowerCase()!==snapshot.contact.email.toLowerCase()||account.name.trim()!==snapshot.contact.fullName)throw new ConflictException('Verify your account phone before submitting');
+     if(!['pending','verified'].includes(account.status))throw new ConflictException('Submit your owner identity document first');
+    }
     const hash=createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
     const previous=await client.query("SELECT b.id,b.status FROM web_business_submissions s JOIN active_businesses b ON b.id=s.application_id WHERE s.subject=$1 AND s.content_hash=$2 AND b.status IN ('pending','approved') ORDER BY b.created_at DESC LIMIT 1",[subject,hash]);
     if(previous.rows[0]){await client.query('COMMIT');return previous.rows[0];}
@@ -60,7 +67,13 @@ export class BusinessApprovalService {
     ON CONFLICT(identity_subject,resource_type,resource_id,role) DO UPDATE SET active=true`,[subject,row.rows[0].id]);
    if(submission){
     const {businessName,business,contact}=submission.snapshot;
-    await client.query('INSERT INTO business_branches(business_id,name,address,contact_email,is_default,registered_location) VALUES($1,$2,$3,$4,true,true)',[row.rows[0].id,businessName,business.address,contact.email]);
+    const branch=(await client.query('INSERT INTO business_branches(business_id,name,address,contact_email,is_default,registered_location) VALUES($1,$2,$3,$4,true,true) RETURNING id',[row.rows[0].id,businessName,business.address,contact.email])).rows[0].id;
+    const setup=submission.snapshot.v2;
+    if(setup?.kind==='restaurant'){
+     for(const slot of registrationSlots(setup))await client.query('INSERT INTO business_branch_hours(business_id,branch_id,weekday,opens_minute,closes_minute) VALUES($1,$2,$3,$4,$5)',[row.rows[0].id,branch,slot.weekday,slot.opensMinute,slot.closesMinute]);
+     await client.query('UPDATE business_branches SET hours_configured=true WHERE id=$1',[branch]);
+     for(const item of setup.menu)await client.query("INSERT INTO business_catalogue(business_id,branch_id,name,kind,price_minor,published,currency,menu_category) VALUES($1,$2,$3,'product',$4,false,'NGN','Food')",[row.rows[0].id,branch,item.name,item.priceMinor]);
+    }
    }
    if(submission)await client.query('INSERT INTO web_business_submissions(application_id,subject,draft_revision,content_hash,snapshot) VALUES($1,$2,$3,$4,$5)',[row.rows[0].id,subject,draftRevision,submission.hash,JSON.stringify(submission.snapshot)]);
    await client.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business_applied',$2)",[subject,row.rows[0].id]);

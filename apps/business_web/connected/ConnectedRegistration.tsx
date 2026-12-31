@@ -1,0 +1,164 @@
+'use client';
+import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
+import {authPost,authClient} from '@faji/web-auth/client';
+import {BusinessPolicyPage} from '@faji/web-auth/businessPolicy';
+import {platform,useResource} from '@faji/web-ui/client';
+import {LocationPicker,type BusinessPlace,isCoordinate} from '@faji/web-ui/location';
+import {BusinessPageLoading} from './BusinessLoading';
+import {journey} from './journeys';
+import {snapshotEvidence,verificationUploadPayload} from './verificationUpload';
+import {Action,AuthFrame,Card,Chips,Field,Icon,IconBox,CheckCircle,Progress,Tile,Toggle,Drop,Page,GoogleMark,AppleMark,categories,days,initialHours} from './RegistrationJourney';
+import {buildDraft,legacyCategory,normalizePhone,validPhone,weeklySlots,v2Stages,type V2Stage,type Setup,type SavedDraft,type DraftFields} from './registrationConnection';
+import {save} from './workspace';
+import {SignOut} from '@faji/web-auth/form';
+import type {Identity} from '@faji/web-ui/types';
+import './registration-journey.css';
+
+type MerchantSession={id:string;name:string;email:string;registrationPhone?:string|null;phoneNumber?:string|null;phoneNumberVerified?:boolean};
+type Kyc={status:string;documents?:unknown[]};
+type Props={identity?:Identity;light?:boolean;loginHref?:'/login'|'/business/login';dashboardHref?:string;onExit:()=>void;legacy?:()=>ReactNode};
+const empty:SavedDraft={revision:0,data:{step:1,businessName:'',fields:'{}'}};
+const defaultSetup:Setup={stage:'goals',kind:'restaurant',fixed:true,categoryLabel:'',hours:initialHours,menu:[]};
+const draftPath='business/onboarding/draft/current';
+const phoneFrom=(u:MerchantSession)=>u.phoneNumberVerified&&u.phoneNumber?u.phoneNumber:u.registrationPhone??'';
+function readFields(draft:SavedDraft){return JSON.parse(draft.data.fields??'{}') as Partial<DraftFields>;}
+export default function ConnectedRegistration(props:Props){
+ const session=authClient.useSession();
+ const saved=useResource<{data:SavedDraft}>(props.identity?draftPath+'?newBusiness=true':null);
+ const kyc=useResource<{data:Kyc}>(props.identity?'business/onboarding/account/kyc':null);
+ if(props.identity){
+  if(session.isPending||saved.loading||kyc.loading)return <BusinessPageLoading/>;
+  if(!session.data?.user||session.data.user.id!==props.identity.subject||!saved.data||!kyc.data)return <main className="reg-journey" data-theme={props.light?'light':'dark'}><div className="reg-wrap"><h1>Unable to load registration</h1><p role="alert">{saved.error||kyc.error||'Sign in to continue.'}</p><Action onClick={()=>location.reload()}>Try again</Action><SignOut signInHref={props.loginHref}/></div></main>;
+  const draft=saved.data.data,fields=readFields(draft);
+  // Existing V1/Flutter drafts and per-application corrections are never silently converted.
+  if(!fields.v2&&(draft.data.step>1||Object.keys(fields).length>0)&&props.legacy)return props.legacy();
+  return <Journey key={props.identity.subject} {...props} initial={draft} user={session.data.user as MerchantSession} kycStatus={kyc.data.data.status}/>;
+ }
+ return <Journey {...props} initial={empty}/>;
+}
+
+function Journey({identity,light,loginHref='/business/login',dashboardHref='/business/dashboard',onExit,initial,user,kycStatus='unverified'}:Props&{initial:SavedDraft;user?:MerchantSession;kycStatus?:string}){
+ const parsed=readFields(initial);
+ const restored=parsed.v2?JSON.parse(parsed.v2) as Setup:defaultSetup;
+ const [setup,setSetup]=useState<Setup>(restored);
+ const [screen,setScreen]=useState<V2Stage|'signup'|'code'|'in-review'>(user?(user.phoneNumberVerified?(initial.resumeApplicationId?'verify':v2Stages.includes(restored.stage)?restored.stage:'goals'):'code'):'signup');
+ const [stack,setStack]=useState<V2Stage[]>([]);
+ const [accountUser,setAccountUser]=useState(user);
+ const [name,setName]=useState(user?.name??''),[email,setEmail]=useState(user?.email??''),[phone,setPhone]=useState(user?phoneFrom(user):''),[password,setPassword]=useState(''),[agreed,setAgreed]=useState(false),[policy,setPolicy]=useState<'terms'|'privacy'|null>(null);
+ const [digits,setDigits]=useState<string[]>(Array(6).fill('')),[sent,setSent]=useState(false),[requested,setRequested]=useState(false),[factor,setFactor]=useState('');
+ const digitsRefs=useRef<Array<HTMLInputElement|null>>([]);
+ const fileRef=useRef<HTMLInputElement>(null),fileCallback=useRef<((file:File)=>void)|null>(null);
+ const [businessName,setBusinessName]=useState(initial.data.businessName),[address,setAddress]=useState(parsed.bizAddr??''),[city,setCity]=useState(parsed.city??''),[area,setArea]=useState(parsed.lga??''),[landmark,setLandmark]=useState(parsed.landmark??''),[scale,setScale]=useState(parsed.scale??'');
+ const [pendingPin,setPendingPin]=useState(false);
+ const [point,setPoint]=useState<{latitude:number;longitude:number}|null>(()=>typeof parsed.latitude==='number'&&typeof parsed.longitude==='number'?{latitude:parsed.latitude,longitude:parsed.longitude}:null);
+ const [regNum,setRegNum]=useState(parsed.regNum??''),[registered,setRegistered]=useState(parsed.idType!=='business_nin'),[ownerStatus,setOwnerStatus]=useState(kycStatus),[ownerFile,setOwnerFile]=useState<File|null>(null),[document,setDocument]=useState<File|null>(null),[front,setFront]=useState<File|null>(null),[photos,setPhotos]=useState<File[]>([]);
+ const [foodName,setFoodName]=useState(''),[foodPrice,setFoodPrice]=useState(''),[foodEdit,setFoodEdit]=useState(false);
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[completed,setCompleted]=useState('');
+ const lock=useRef(false),revision=useRef(initial.revision),savedPayload=useRef(''),application=useRef<string|null>(initial.resumeApplicationId??null),root=useRef<HTMLElement>(null);
+ const [theme,setTheme]=useState<'light'|'dark'>(light?'light':'dark');
+ useEffect(()=>{if(light!==undefined)setTheme(light?'light':'dark');else setTheme(documentTheme());},[light]);
+ useEffect(()=>{window.scrollTo(0,0);root.current?.querySelector('h1')?.focus({preventScroll:true});},[screen]);
+ const run=async(work:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await work();}catch(e){setError(e instanceof Error?e.message:'Unable to continue. Try again.');}finally{lock.current=false;setBusy(false);}};
+ const update=(patch:Partial<Setup>)=>setSetup(old=>({...old,...patch}));
+ const fields=():DraftFields=>({category:legacyCategory(setup.kind,setup.categoryLabel),services:setup.kind==='restaurant'?['reservations',...(setup.menu.length?['ordering']:[])]:['tickets'],scale,fullName:name,email,phone:normalizePhone(phone),regNum:registered?regNum:'',bizAddr:address,city,lga:area,landmark,idType:registered?'business_registration':'business_nin',...point});
+ async function persist(next:V2Stage,complete=false,patch?:Partial<Setup>){
+  const draftSetup={...setup,...patch,stage:next};
+  if(application.current&&!complete){setSetup(draftSetup);return;}
+  const data=buildDraft(revision.current,businessName,fields(),draftSetup,complete);
+  const serialized=JSON.stringify({step:data.step,businessName:data.businessName,fields:data.fields});
+  if(savedPayload.current!==serialized){
+   const result=await journey<SavedDraft>(draftPath,data,'PUT');
+   if(!Number.isInteger(result?.revision)||result.revision<=revision.current)throw Error('Draft save could not be confirmed.');
+   revision.current=result.revision;savedPayload.current=serialized;
+  }
+  setSetup(draftSetup);
+ }
+ function go(next:V2Stage,patch?:Partial<Setup>){if(lock.current)return;void run(async()=>{await persist(next,false,patch);if(v2Stages.includes(screen as V2Stage))setStack(s=>[...s,screen as V2Stage]);setScreen(next);});}
+ function back(){
+  if(busy)return;
+  if(application.current){setScreen('verify');return;}
+  if(screen==='signup'||screen==='code'||screen==='goals'||screen==='in-review'){onExit();return;}
+  const fallback:Partial<Record<V2Stage,V2Stage>>={fees:'goals','r-place':'fees','r-hours':'r-place','r-tables':'r-hours','r-rules':'r-tables','r-food':'r-rules','t-place':'fees','t-venue':'t-place',payout:setup.kind==='restaurant'?'r-food':setup.fixed?'t-venue':'t-place',verify:'payout','owner-id':'verify',cac:'verify',location:'verify'};
+  const next=stack.at(-1)??fallback[screen];if(next)void run(async()=>{await persist(next);setStack(s=>s.slice(0,-1));setScreen(next);});else onExit();
+ }
+ const submitSignup=(e:FormEvent)=>{e.preventDefault();void run(async()=>{
+  if(!agreed||!validPhone(phone)||password.length<12||name.trim().length<2||!/^\S+@\S+\.\S+$/.test(email))throw Error('Complete your account details.');
+  const result=await authPost('sign-up/email',{name:name.trim(),email:email.trim(),password,phoneNumber:normalizePhone(phone),accountType:'business',termsAccepted:true,callbackURL:window.location.origin},'business');
+  const u=result.user as MerchantSession|undefined;
+  if(!u?.id)throw Error('Account creation could not be confirmed. Sign in to continue.');
+  setAccountUser(u);setPhone(normalizePhone(phone));setScreen('code');
+  // The password is needed for existing security step-up, not saved or sent in a draft.
+  await authPost('faji/step-up',{password},'business');setPassword('');
+  await authPost('phone-number/send-otp',{phoneNumber:normalizePhone(phone),updatePhoneNumber:true},'business');
+  setSent(true);setRequested(true);
+ });};
+ function sendCode(){void run(async()=>{
+  if(!validPhone(phone))throw Error('Enter your phone number with its country code.');
+  if(password){await authPost('faji/step-up',{password,code:factor||undefined},'business');setPassword('');setFactor('');}
+  await authPost('phone-number/send-otp',{phoneNumber:normalizePhone(phone),updatePhoneNumber:true},'business');
+  setDigits(Array(6).fill(''));setSent(true);setRequested(true);digitsRefs.current[0]?.focus();
+ });}
+ function confirmCode(){void run(async()=>{
+  if(password){await authPost('faji/step-up',{password,code:factor||undefined},'business');setPassword('');setFactor('');}
+  await authPost('phone-number/verify',{phoneNumber:normalizePhone(phone),code:digits.join(''),updatePhoneNumber:true,disableSession:true},'business');
+  const current=await authClient.getSession();
+  const u=current.data?.user as MerchantSession|undefined;
+  if(!u?.phoneNumberVerified||u.phoneNumber!==normalizePhone(phone)||u.id!==accountUser?.id)throw Error('Phone verification could not be confirmed.');
+  setDigits(Array(6).fill(''));setAccountUser(u);
+  if(!identity){location.assign(dashboardHref.replace(/dashboard$/,'onboarding'));return;}
+  setScreen(restored.stage);
+ });}
+ const readyOwner=['pending','verified'].includes(ownerStatus);
+ const setFile=(accept:string,onFile:(file:File)=>void)=>{const input=fileRef.current;if(!input||busy)return;fileCallback.current=onFile;input.accept=accept;input.value='';input.click();};
+ const photosGrid=()=> <><div className="reg-label">Photos</div><div className="reg-photo-grid">{photos.map((f,i)=><button key={i} className="reg-photo-placeholder" type="button" onClick={()=>setPhotos(old=>old.filter((_,j)=>i!==j))} aria-label={'Remove '+f.name}><Icon name="check"/><span>{f.name.slice(0,20)}</span></button>)}<button type="button" className="reg-photo-add" disabled={busy||photos.length>=5} onClick={()=>setFile('image/jpeg,image/png',f=>setPhotos(old=>[...old,f]))}><Icon name="plus"/><span>Add photo</span></button></div></>;
+ const action=(next:V2Stage,disabled=false,label='Continue')=><Action disabled={busy||disabled} onClick={()=>go(next)}>{label}</Action>;
+ const page=(title:string,subtitle:string|undefined,children:ReactNode,step?:number,wide=false)=><Page title={title} subtitle={subtitle} step={step} back={back} wide={wide}>{children}{error&&<p className="reg-connection-error" role="alert">{error}</p>}</Page>;
+ const validPlace=businessName.trim().length>=2&&address.trim().length>2&&city.trim().length>0&&area.trim().length>0;
+ const placeFields=<><Field label="Business name" disabled={!!application.current} maxLength={120} value={businessName} onChange={setBusinessName}/><Field label="Address" disabled={!!application.current} maxLength={1000} value={address} onChange={v=>{setAddress(v);setPoint(null);}}/><Field label="City" disabled={!!application.current} maxLength={120} value={city} onChange={v=>{setCity(v);setPoint(null);}}/><Field label="Area / LGA" disabled={!!application.current} maxLength={120} value={area} onChange={v=>{setArea(v);setPoint(null);}}/>{photosGrid()}</>;
+ const rows=(label:string,sub:string,icon:'id'|'document'|'pin'|'bank',done:boolean,target?:V2Stage)=><button className="reg-verify-row" disabled={busy||!target} onClick={()=>target&&go(target)}><IconBox name={icon}/><span className="reg-row-copy"><strong>{label}</strong><span className="reg-muted reg-small">{sub}</span></span>{done&&<span className="reg-green-badge">Added</span>}{target&&<Icon name="chevron" size={15}/>}</button>;
+ async function submit(){
+  if(pendingPin||!readyOwner||!document||!front||!validPlace||!scale||!setup.categoryLabel)throw Error('Complete the identity, business document and location details.');
+  const evidence=await Promise.all([{file:document,type:registered?'business_registration':'business_nin'},...photos.map(file=>({file,type:'business_photo'})),{file:front,type:'business_photo'}].map(async value=>verificationUploadPayload(value.file,value.type)));
+  if(evidence.some((item,i)=>evidence.slice(0,i).some(previous=>previous.base64===item.base64&&previous.documentType!==item.documentType)))throw Error('Use a different photo from your business document.');
+  if(!application.current){
+   await persist('location',true);
+   const resumeUrl=new URL(window.location.href);resumeUrl.hash='onboarding';history.replaceState(history.state,'',resumeUrl);
+   const result=await platform<{id:string;status:string}>('business/onboarding',{displayName:businessName.trim(),draftRevision:revision.current});
+   if(!result.id||result.status!=='pending')throw Error('Business submission could not be confirmed.');
+   application.current=result.id;
+   const url=new URL(window.location.href);url.hash='onboarding';history.replaceState(history.state,'',url);
+  }
+  for(const file of evidence){
+   const stored=await journey<{stored:boolean}>(`business/onboarding/${application.current}/verification-documents`,file);
+   if(!stored.stored)throw Error('Document upload could not be confirmed. Retry.');
+  }
+  const confirmed=await platform<{id:string;status:string}>(`business/onboarding/${application.current}`);
+  if(confirmed.id!==application.current||confirmed.status!=='pending')throw Error('Review status changed. Check your dashboard.');
+  const reset=await journey<SavedDraft>(draftPath,{revision:revision.current,step:1,businessName:'',fields:'{}'},'PUT');
+  if(reset.revision<=revision.current)throw Error('Registration completion could not be confirmed. Check your dashboard.');
+  setCompleted(confirmed.id);setDocument(null);setFront(null);setPhotos([]);setScreen('in-review');
+ }
+ const status=<>{error&&<p role="alert" className="reg-connection-error">{error}</p>}</>;
+ let content:ReactNode;
+ switch(screen){
+ case 'signup':content=<AuthFrame back={back}><Progress step={1} auth back={back}/><h1>Create your business account</h1><p className="reg-auth-intro">Set up your business in a few minutes. Run more than one? Add each with the same email and pick one when you log in.</p><form onSubmit={submitSignup}><Field auth label="Full name" value={name} onChange={setName}/><Field auth label="Phone number" value={phone} onChange={setPhone} type="tel" mode="tel" placeholder="+234"/><Field auth label="Email address" value={email} onChange={setEmail} type="email"/><Field auth label="NIN (National Identification Number)" value="" onChange={()=>{}} disabled placeholder="11 digits"/><p className="reg-auth-hint">Submit your government-issued ID during business verification.</p><Field auth label="Password" maxLength={128} value={password} onChange={setPassword} type="password" placeholder="At least 12 characters"/><div className="reg-terms"><input type="checkbox" id="v2-consent" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/><div><label htmlFor="v2-consent">I agree to the Fajify Business</label>{' '}<button className="reg-link" type="button" onClick={()=>setPolicy('terms')}>Terms and Conditions</button>{' and '}<button className="reg-link" type="button" onClick={()=>setPolicy('privacy')}>Privacy Policy</button>.</div></div><p className="reg-auth-lock"><Icon name="lock" size={16}/><span>Publishing, bookings and payouts stay locked until your business verification is approved.</span></p><Action type="submit" disabled={busy||!agreed||!validPhone(phone)||password.length<12||name.trim().length<2||!email.includes('@')}>Continue</Action>{status}</form><div className="reg-or">or continue with</div><div className="reg-social"><button disabled type="button"><GoogleMark/>Google</button><button disabled type="button"><AppleMark/>Apple</button></div><p className="reg-auth-bottom">Already have an account? <a className="reg-link" href={loginHref}>Log in</a></p>{policy&&<BusinessPolicyPage policy={policy} onClose={()=>setPolicy(null)}/>}</AuthFrame>;break;
+ case 'code':content=<AuthFrame back={back} center><Progress step={2} auth back={back}/><h1>Check your phone</h1><p className="reg-code-intro">{sent?'We sent a 6-digit code to':'Send a 6-digit code to'} <strong>{phone.replace(/\d{3}(\d{4})$/,'*** $1')}</strong>.</p>{!phone&&<Field auth label="Phone number" type="tel" value={phone} onChange={setPhone}/>}<div className="reg-code">{digits.map((digit,i)=><input key={i} ref={el=>{digitsRefs.current[i]=el}} aria-label={'Digit '+(i+1)} value={digit} inputMode="numeric" autoComplete={i===0?'one-time-code':'off'} onChange={e=>{const value=e.target.value.replace(/\D/g,'');setDigits(old=>{const next=[...old];if(!value)next[i]='';else value.slice(0,6-i).split('').forEach((v,j)=>next[i+j]=v);return next;});if(value)digitsRefs.current[Math.min(5,i+value.length)]?.focus();}} onPaste={e=>{e.preventDefault();const code=e.clipboardData.getData('text').replace(/\D/g,'').slice(0,6);setDigits(Array.from({length:6},(_,j)=>code[j]??''));digitsRefs.current[Math.min(5,code.length)]?.focus();}}/>)}</div>{(!sent||error)&&<><Field auth label="Password" type="password" value={password} onChange={setPassword}/><Field auth label="Authenticator code (if enabled)" value={factor} onChange={setFactor} mode="numeric"/></>}<Action disabled={busy||!sent||digits.some(d=>!d)} onClick={confirmCode}>Confirm</Action><p className="reg-auth-bottom"><button type="button" className="reg-link" disabled={busy||!validPhone(phone)} onClick={sendCode}>{requested?'Send a new code':'Send code'}</button></p>{status}<SignOut signInHref={loginHref}/></AuthFrame>;break;
+ case 'goals':content=page('What do you want to do?','Pick one. To do both, add a second business later from Account.',<><div className="reg-tiles reg-three"><Tile icon="table" title="Take reservations" sub="Restaurants, bars and lounges" active={setup.kind==='restaurant'} onClick={()=>update({kind:'restaurant',categoryLabel:'',menu:[]})}/><Tile icon="ticket" title="Sell tickets" sub="Parties, shows, galleries, cinemas" active={setup.kind==='tickets'} onClick={()=>update({kind:'tickets',categoryLabel:'',menu:[]})}/><button className="reg-tile" disabled><IconBox name="bag"/><strong>Takeaway</strong><span className="reg-tile-copy">Food for pickup</span></button></div><Chips label="What type of business is it?" options={categories[setup.kind]} value={setup.categoryLabel} onChange={categoryLabel=>update({categoryLabel})}/><Chips label="Business size" options={['Solo','Small','Medium','Enterprise']} value={scale?scale[0].toUpperCase()+scale.slice(1):''} onChange={v=>setScale(v.toLowerCase())}/>{action('fees',!setup.categoryLabel||!scale)}</>,3,true);break;
+ case 'fees':content=page('Your fees',undefined,<><Card className="reg-fee"><div className="reg-fee-main"><div><div>{setup.kind==='restaurant'?'For each reservation':'For each ticket you sell'}</div><div className="reg-fee-rate"><b>—</b></div><p>Applicable Fajify fees are shown in your business earnings and before a sale is completed.</p></div><IconBox name={setup.kind==='restaurant'?'table':'ticket'}/></div></Card>{action(setup.kind==='restaurant'?'r-place':'t-place')}</>,4);break;
+ case 'r-place':content=page('Your place','This is what guests see when they find you.',<>{placeFields}{action('r-hours',!validPlace)}</>,5);break;
+ case 'r-hours':content=page('Opening hours',undefined,<><p className="reg-hours-intro">Set your own opening and closing time for each day. Switch a day off to close it.</p><div className="reg-hours">{days.map((day,i)=><div className="reg-hour-row" key={day}><strong>{day}</strong><div>{setup.hours[i].open?(['from','to'] as const).map(key=><div className="reg-time" key={key}><span>{key==='from'?'Opens':'Closes'}</span>{[Array.from({length:12},(_,h)=>String(h+1)),Array.from({length:12},(_,m)=>String(m*5).padStart(2,'0')),['AM','PM']].map((options,j)=><span key={j} className="reg-time-select">{j===1&&<b>:</b>}<select aria-label={day+' '+key+' '+j} value={setup.hours[i][key][j]} onChange={e=>update({hours:setup.hours.map((h,k)=>k===i?{...h,[key]:h[key].map((v,l)=>l===j?e.target.value:v)}:h)})}>{options.map(v=><option key={v}>{v}</option>)}</select></span>)}</div>):<span className="reg-muted reg-small">Closed</span>}</div><Toggle checked={setup.hours[i].open} label={day+' open'} onChange={open=>update({hours:setup.hours.map((h,k)=>k===i?{...h,open}:h)})}/></div>)}</div><p className="reg-hours-foot">Guests can only book on open days and hours.</p><Action disabled={busy||!setup.hours.some(h=>h.open)} onClick={()=>{try{weeklySlots(setup.hours);go('r-tables');}catch(e){setError((e as Error).message);}}}>Save and continue</Action></>);break;
+ case 'r-tables':content=page('Tables and seats','Set up your seating in Reservations.',<><Card className="reg-count-card"><div><strong>Tables</strong><div className="reg-muted reg-small">Tables people can book</div></div><span className="reg-muted">—</span></Card><Card className="reg-count-card"><div><strong>Seats per table</strong><div className="reg-muted reg-small">Most people at one table</div></div><span className="reg-muted">—</span></Card>{action('r-rules')}</>,6);break;
+ case 'r-rules':content=page('Booking rules','Set your available booking times in Reservations.',<><Card className="reg-rule-fee"><div className="reg-flex"><span>Table fee</span><strong>—</strong></div></Card>{action('r-food')}</>,7);break;
+ case 'r-food':content=page('Food add-ons','Add menu items to your business. Items stay unpublished until you publish them.',<><div className="reg-list">{setup.menu.map((item,i)=><div className="reg-food-row" key={i}><IconBox name="food"/><div className="reg-row-copy"><strong>{item.name}</strong><span className="reg-price">₦{(item.priceMinor/100).toLocaleString('en-NG')}</span></div><button className="reg-link" type="button" onClick={()=>update({menu:setup.menu.filter((_,j)=>j!==i)})}>Remove</button></div>)}</div>{foodEdit?<Card><Field label="Food name" value={foodName} onChange={setFoodName}/><Field label="Price (₦)" value={foodPrice} onChange={setFoodPrice} mode="decimal"/><Action disabled={foodName.trim().length<2||foodName.trim().length>160||!/^\d{1,8}(\.\d{1,2})?$/.test(foodPrice)||Number(foodPrice)<=0} onClick={()=>{update({menu:[...setup.menu,{name:foodName.trim(),priceMinor:Math.round(Number(foodPrice)*100)}]});setFoodName('');setFoodPrice('');setFoodEdit(false);}}>Add food item</Action></Card>:<Action secondary disabled={setup.menu.length>=10} onClick={()=>setFoodEdit(true)}><Icon name="plus" size={15}/>Add food item</Action>}{action('payout',foodEdit)}</>,8);break;
+ case 't-place':content=page('Do you have your own place?','Like a gallery, club or cinema.',<div className="reg-tiles reg-two"><Tile icon="venue" title="Yes, I have a place" sub="Add the address once and use it for every event" onClick={()=>go('t-venue',{fixed:true})}/><Tile icon="pin" title="No, it changes" sub="Add the venue when you create each event" onClick={()=>go('payout',{fixed:false})}/></div>,5,true);break;
+ case 't-venue':content=page(setup.fixed?'Your place':'Your business',setup.fixed?'Buyers see this on your event pages.':'Enter your registered business address.',<>{placeFields}<Field label="How many people fit" value="" onChange={()=>{}} disabled mode="numeric"/>{action('payout',!validPlace)}</>,6);break;
+ case 'payout':content=page('Where should we pay you?',undefined,<><label className="reg-field"><span>Bank</span><select disabled><option>Choose bank</option></select></label><Field label="Account number" value="" onChange={()=>{}} disabled/><Card className="reg-lock-card"><Icon name="lock" size={16}/>Only the owner can change this later.</Card>{action('verify')}</>,9);break;
+ case 'verify':content=page('Verify your business','This keeps guests and hosts safe. You can look around now. You can go live once we approve you.',<><div className="reg-list">{rows('Owner ID','Government-issued ID','id',readyOwner,'owner-id')}{rows('Business registration','CAC or recognised alternative ID','document',!!document,'cac')}{rows('Location','Address and a photo of the front','pin',!!front,'location')}{rows('Bank account','Name must match your ID','bank',false)}</div><Action disabled={busy||!readyOwner||!document||!front||!validPlace} onClick={()=>void run(submit)}>Submit for review</Action></>);break;
+ case 'owner-id':content=page('Owner ID','We check that the person setting this up is real.',<>{readyOwner?<Card className="reg-lock-card"><CheckCircle/>{ownerStatus==='verified'?'Identity verified':'Identity document under review'}</Card>:<><Drop title={ownerFile?ownerFile.name:'Upload government-issued ID'} sub="JPEG, PNG or PDF · up to 5 MB" done={!!ownerFile} onClick={()=>setFile('image/jpeg,image/png,application/pdf',setOwnerFile)} icon="id"/><Card className="reg-lock-card"><Icon name="lock" size={16}/>We only use this to confirm it's you. Guests never see it.</Card></>}<Action disabled={busy||(!readyOwner&&!ownerFile)} onClick={()=>void run(async()=>{if(!readyOwner&&ownerFile){const result=await journey<{status:string}>('business/onboarding/account/kyc/documents',await verificationUploadPayload(ownerFile));if(result.status!=='pending')throw Error('Identity upload could not be confirmed.');setOwnerStatus('pending');setOwnerFile(null);}await persist('cac');setScreen('cac');})}>Continue</Action></>);break;
+ case 'cac':content=page('Business registration',undefined,<><Chips label="Is your business registered with CAC?" options={["Yes, it's registered",'Not yet']} value={registered?"Yes, it's registered":'Not yet'} onChange={v=>{if(!application.current){setRegistered(v!=='Not yet');setDocument(null);}}}/>{registered&&<Field label="RC or BN number" disabled={!!application.current} maxLength={120} value={regNum} onChange={setRegNum} placeholder="e.g. RC 1234567"/>}<Drop title={document?document.name:registered?'Upload CAC certificate':'Upload accepted alternative national ID'} sub="JPEG, PNG or PDF · up to 5 MB" done={!!document} onClick={()=>setFile('image/jpeg,image/png,application/pdf',setDocument)} icon="document"/>{action('location',!document||(registered&&!regNum.trim()))}</>);break;
+ case 'location':content=page('Confirm your location','So guests find you, and we know the place is real.',<>{setup.kind==='tickets'&&!setup.fixed&&<Field label="Business name" disabled={!!application.current} maxLength={120} value={businessName} onChange={setBusinessName}/>}<Field label="Address" disabled={!!application.current} maxLength={1000} value={address} onChange={v=>{setAddress(v);setPoint(null);}}/><Field label="City" disabled={!!application.current} maxLength={120} value={city} onChange={v=>{setCity(v);setPoint(null);}}/><Field label="Area / LGA" disabled={!!application.current} maxLength={120} value={area} onChange={v=>{setArea(v);setPoint(null);}}/>{!application.current&&<LocationPicker onPending={setPendingPin} value={point} address={address} lookup={input=>platform('business/onboarding/location-search',input)} onConfirm={(place:BusinessPlace)=>{if(isCoordinate(place))setPoint({latitude:place.latitude,longitude:place.longitude});if(place.address)setAddress(place.address);if(place.city)setCity(place.city);if(place.area)setArea(place.area);}}/>}<div className="reg-label reg-photo-label">Photo of the front</div><Drop title={front?front.name:'Take a photo of your storefront or venue'} sub="Show the sign or entrance" done={!!front} onClick={()=>setFile('image/jpeg,image/png',setFront)}/><Action disabled={busy||!validPlace||pendingPin||!front||!document||!readyOwner} onClick={()=>void run(submit)}>Submit for review</Action></>);break;
+ case 'in-review':content=<div className="reg-wrap reg-in-review"><div className="reg-hourglass"><Icon name="hourglass" size={32}/></div><h1 className="reg-title">We're checking your details</h1><p className="reg-detail-sub">Your application and documents are under review.</p><Card className="reg-review-card"><strong>You can do now</strong>{['Set up events and menu','Manage your business details'].map(label=><div key={label}><span className="reg-green"><Icon name="check" size={16}/></span>{label}</div>)}<strong>Unlocks after approval</strong>{['Publish events and sell tickets','Take bookings'].map(label=><div key={label} className="reg-muted"><Icon name="lock" size={16}/>{label}</div>)}</Card><Action disabled={!completed} onClick={()=>{if(accountUser?.id)save('fajify:business:'+accountUser.id,completed);location.assign(dashboardHref);}}>Go to my dashboard</Action></div>;break;
+ }
+ return <main ref={root} className="reg-journey" data-reg-screen={screen} data-theme={theme}>{content}<input ref={fileRef} type="file" hidden onChange={e=>{const f=e.target.files?.[0],callback=fileCallback.current;if(f&&callback)void run(async()=>callback(await snapshotEvidence(f)));e.target.value='';}}/>{identity&&screen!=='code'&&screen!=='in-review'&&<div className="reg-connected-signout"><SignOut signInHref={loginHref}/></div>}</main>;
+}
+function documentTheme(){return typeof document!=='undefined'&&document.documentElement.dataset.merchant==='light'?'light':'dark';}

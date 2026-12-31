@@ -5,5 +5,5 @@ import Client from '@faji/business-web/connected/client';
 export const dynamic='force-dynamic';
 export default async function Page(){
  const identity=await requireIdentity('/business/login','business','/customer#home');
- return <Client experienceHref="/" identity={identity as Identity}/>;
+ return <Client registrationV2={process.env.FAJI_BUSINESS_REGISTRATION_V2==='true'} experienceHref="/" identity={identity as Identity}/>;
 }

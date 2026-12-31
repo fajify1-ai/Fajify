@@ -4793,6 +4793,8 @@ export interface components {
         WebDraftView: {
             revision: number;
             data: components["schemas"]["WebDraftData"];
+            /** Format: uuid */
+            resumeApplicationId?: string;
         };
         DraftInput: {
             revision: number;
@@ -5306,6 +5308,7 @@ export interface components {
             location: components["schemas"]["WebApplicationLocation"];
             /** @enum {string} */
             verificationStatus: "not_reviewed";
+            v2?: components["schemas"]["WebRegistrationSetup"];
         };
         WebApplicationReviewDetail: {
             /** Format: uuid */
@@ -5822,6 +5825,24 @@ export interface components {
             revision: string;
             service?: string;
             android?: string;
+        };
+        WebRegistrationHour: {
+            open: boolean;
+            from: string[];
+            to: string[];
+        };
+        WebRegistrationMenuItem: {
+            name: string;
+            priceMinor: number;
+        };
+        WebRegistrationSetup: {
+            stage: string;
+            /** @enum {string} */
+            kind: "restaurant" | "tickets";
+            fixed: boolean;
+            categoryLabel: string;
+            hours: components["schemas"]["WebRegistrationHour"][];
+            menu: components["schemas"]["WebRegistrationMenuItem"][];
         };
     };
     responses: never;

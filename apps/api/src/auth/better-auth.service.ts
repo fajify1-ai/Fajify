@@ -112,6 +112,14 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
      const state=await this.pool.query('SELECT 1 FROM account_access a JOIN user_profiles p USING(identity_subject) WHERE a.identity_subject=$1 AND NOT a.suspended AND NOT p.suspended AND (a.revoked_after IS NULL OR a.revoked_after<$2)',[existing.user.id,existing.session.createdAt]);
      if(state.rowCount!==1)throw new APIError('FORBIDDEN',{message:'Account unavailable'});
     }
+    // Registration links an actual phone to an authenticated Business account.
+    // Do not let the update flag bypass the session, audience or password proof.
+    if(['/phone-number/send-otp','/phone-number/verify'].includes(ctx.path)&&ctx.body?.updatePhoneNumber&&ctx.headers?.get('x-faji-auth-audience')==='business'){
+     if(!existing)throw new APIError('UNAUTHORIZED',{message:'Sign in required'});
+     const merchant=await this.pool.query("SELECT 1 FROM auth_user u JOIN account_access a ON a.identity_subject=u.id WHERE u.id=$1 AND u.account_type='business' AND a.account_type='business' AND NOT a.suspended",[existing.user.id]);
+     if(merchant.rowCount!==1)throw new APIError('FORBIDDEN',{message:'Business session required'});
+     await this.requireStepUp(existing.session.id,existing.user.id);
+    }
     if(ctx.path==='/phone-number/verify'&&!ctx.body?.updatePhoneNumber){
      const enrolled=await this.pool.query('SELECT 1 FROM auth_user WHERE phone_number=$1 AND two_factor_enabled',[ctx.body?.phoneNumber]);
      if(enrolled.rowCount)throw new APIError('FORBIDDEN',{message:'Use password sign-in and your second factor'});

@@ -46,6 +46,7 @@
     "./styles.css": "./webapp/styles.css",
     "./connected/styles.css": "./connected/styles.css",
     "./feature.css": "./webapp/feature.css",
-    "./connected/RegistrationJourney": "./connected/RegistrationJourney.tsx"
+    "./connected/RegistrationJourney": "./connected/RegistrationJourney.tsx",
+    "./connected/ConnectedRegistration": "./connected/ConnectedRegistration.tsx"
   }
 }

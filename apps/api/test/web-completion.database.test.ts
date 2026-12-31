@@ -36,7 +36,7 @@ before(async()=>{
  await assertDisposable(owner);await applyMigrations(owner);await grantM7Runtime(owner,process.env.FAJI_RUNTIME_DATABASE_URL!);
  process.env.NODE_ENV='test';process.env.FAJI_TRUSTED_PROXY_CIDRS='127.0.0.1/32';process.env.BETTER_AUTH_SECRET='disposable-web-continuation-secret-over-thirty-two-characters';process.env.BETTER_AUTH_URL='http://localhost:3041';process.env.FAJI_WEB_ORIGINS='http://localhost:3000';process.env.FAJI_VERIFICATION_ENCRYPTION_KEY='12'.repeat(32);
  delete process.env.FAJI_BUSINESS_FCM_SERVICE_ACCOUNT;
- const module=await Test.createTestingModule({imports:[DatabaseModule,IdentityModule,WebCompletionModule,AdminOperationsModule,BusinessModule,LocationModule,PaymentsModule]}).overrideProvider(DATABASE_POOL).useValue(runtime).compile(); app=module.createNestApplication<NestExpressApplication>({bodyParser:false});app.use('/api/auth',(req:import('node:http').IncomingMessage,res:import('node:http').ServerResponse,next:(error?:unknown)=>void)=>{module.get(BetterAuthService).handle(req,res).catch(next);});app.useBodyParser('json',{limit:'8mb'});setupApi(app);await app.init();
+ const module=await Test.createTestingModule({imports:[DatabaseModule,IdentityModule,WebCompletionModule,AdminOperationsModule,BusinessModule,LocationModule,PaymentsModule]}).overrideProvider(DATABASE_POOL).useValue(runtime).compile(); app=module.createNestApplication<NestExpressApplication>({bodyParser:false});app.use('/api/auth',(req:import('node:http').IncomingMessage,res:import('node:http').ServerResponse,next:(error?:unknown)=>void)=>{if((req as import('node:http').IncomingMessage&{originalUrl:string}).originalUrl.split('?')[0].startsWith('/api/auth/faji/'))return next();module.get(BetterAuthService).handle(req,res).catch(next);});app.useBodyParser('json',{limit:'8mb'});setupApi(app);await app.init();
  let signupIp=1;
  async function signup(accountType:'business'|'customer'='business'){const result=await api().post('/api/auth/sign-up/email').set('x-faji-client-ip',`198.51.100.${signupIp++}`).send({name:'Disposable Web Test',email:`web-${randomUUID()}@example.test`,password:'Disposable-web-test-password-2026!',termsAccepted:true,accountType});assert.equal(result.status,200);return {id:result.body.user.id as string,token:result.body.token as string,email:result.body.user.email as string};}
  a=await signup();b=await signup();customer=await signup('customer');otherCustomer=await signup('customer');
@@ -543,4 +543,82 @@ test('legacy Firebase admin endpoints preserve the serving contract without enab
  assert.equal((await api().post(route+'/test').set(auth(actor)).send({installation:randomUUID()})).status,400);
  const state=(await owner.query('SELECT enabled,encrypted_config FROM business_firebase_settings')).rows[0];
  assert.equal(state.enabled,false);assert.ok(!state.encrypted_config.includes('BEGIN PRIVATE KEY'));
+});
+
+test('V2 registration links phone, saves resumable draft, creates real branch hours and draft food, and retains approval gates',async()=>{
+ const {createServer}=await import('node:http');
+ const phone='+2348012345199',password='Disposable-v2-registration-password!',email=`v2-${randomUUID()}@example.test`;
+ let code='';
+ const sms=createServer((req,res)=>{let raw='';req.on('data',c=>raw+=c);req.on('end',()=>{const data=JSON.parse(raw);if(data.phoneNumber===phone&&data.purpose==='phone-verification')code=data.code;res.writeHead(200);res.end('ok');});});
+ await new Promise<void>(resolve=>sms.listen(0,'127.0.0.1',resolve));
+ const priorUrl=process.env.FAJI_SMS_WEBHOOK_URL,priorSecret=process.env.FAJI_SMS_WEBHOOK_SECRET;
+ process.env.FAJI_SMS_WEBHOOK_URL=`http://127.0.0.1:${(sms.address() as {port:number}).port}`;process.env.FAJI_SMS_WEBHOOK_SECRET='disposable-registration-sms-secret';
+ try{
+  const headers={'x-faji-auth-audience':'business','x-faji-client-ip':'198.51.100.199'};
+  const signup=await api().post('/api/auth/sign-up/email').set(headers).send({name:'V2 synthetic owner',email,password,phoneNumber:phone,accountType:'business',termsAccepted:true});
+  assert.equal(signup.status,200,JSON.stringify(signup.body));
+  const merchant={id:signup.body.user.id,token:signup.body.token};
+  const authenticated={...headers,...auth(merchant)};
+  const send=()=>api().post('/api/auth/phone-number/send-otp').set(authenticated).send({phoneNumber:phone,updatePhoneNumber:true});
+  assert.notEqual((await send()).status,200,'linking phone requires fresh authentication');
+  assert.equal((await api().post('/api/auth/faji/step-up').set(authenticated).send({password})).status,201);
+  assert.equal((await send()).status,200);
+  assert.match(code,/^\d{6}$/);
+  const linked=await api().post('/api/auth/phone-number/verify').set(authenticated).send({phoneNumber:phone,code,updatePhoneNumber:true,disableSession:true});
+  assert.equal(linked.status,200,JSON.stringify(linked.body));
+  const account=await api().get('/api/auth/get-session').set(authenticated);
+  assert.equal(account.body.user.phoneNumberVerified,true);
+  const hours=Array.from({length:7},(_,i)=>({open:i===0,from:['10','00','PM'],to:['2','00','AM']}));
+  const setup={stage:'location',kind:'restaurant',fixed:true,categoryLabel:'Restaurant',hours,menu:[{name:'Synthetic rice',priceMinor:650000}]};
+  const fields={category:'restaurant',services:['reservations','ordering'],scale:'small',fullName:'V2 synthetic owner',email,phone,regNum:'RC1234',bizAddr:'12 Synthetic Street',city:'Lagos',lga:'Ikeja',landmark:'',idType:'business_registration',v2:JSON.stringify(setup)};
+  const draft={revision:0,step:8,businessName:'V2 synthetic restaurant',fields:JSON.stringify(fields)};
+  const save=await api().put('/api/v1/business/onboarding/draft/current').set(authenticated).send(draft);
+  assert.equal(save.status,200,JSON.stringify(save.body));const revision=save.body.data.revision;
+  const apply=()=>api().post('/api/v1/business/onboarding').set(authenticated).send({displayName:draft.businessName,draftRevision:revision});
+  assert.equal((await apply()).status,409,'cannot submit before owner evidence');
+  const validPng='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=';
+  const ownerDoc=await api().post('/api/v1/business/onboarding/account/kyc/documents').set(authenticated).send({name:'owner.png',mime:'image/png',base64:validPng});
+  assert.equal(ownerDoc.status,200,JSON.stringify(ownerDoc.body));
+  const application=await apply();assert.equal(application.status,201,JSON.stringify(application.body));const id=application.body.id;
+  assert.equal((await apply()).body.id,id,'same revision does not create duplicate business');
+  const resume=await api().get('/api/v1/business/onboarding/draft/current?newBusiness=true').set(authenticated);
+  assert.equal(resume.body.data.resumeApplicationId,id);
+  const reset=()=>api().put('/api/v1/business/onboarding/draft/current').set(authenticated).send({revision,step:1,businessName:'',fields:'{}'});
+  assert.equal((await reset()).status,409,'incomplete evidence prevents losing the resumable draft');
+  const branch=(await owner.query('SELECT id,hours_configured FROM business_branches WHERE business_id=$1',[id])).rows[0];assert.equal(branch.hours_configured,true);
+  const savedHours=(await owner.query('SELECT weekday,opens_minute,closes_minute FROM business_branch_hours WHERE branch_id=$1 ORDER BY weekday,opens_minute',[branch.id])).rows;
+  assert.deepEqual(savedHours,[{weekday:1,opens_minute:1320,closes_minute:1440},{weekday:2,opens_minute:0,closes_minute:120}]);
+  const items=(await owner.query('SELECT name,published,price_minor FROM business_catalogue WHERE business_id=$1',[id])).rows;assert.equal(items.length,1);assert.equal(items[0].published,false);assert.equal(items[0].price_minor,'650000');
+  assert.equal((await api().get('/api/v1/business/onboarding/'+id).set(auth(b))).status,404);
+  const url='/api/v1/business/onboarding/'+id+'/verification-documents';
+  const pdf=Buffer.from('%PDF-1.4\nSynthetic registration evidence\n%%EOF').toString('base64');
+  assert.equal((await api().post(url).set(authenticated).send({name:'cac.pdf',mime:'application/pdf',base64:pdf,documentType:'business_registration'})).status,200);
+  assert.equal((await api().post(url).set(authenticated).send({name:'front.png',mime:'image/png',base64:validPng,documentType:'business_photo'})).status,200);
+  assert.equal((await reset()).status,200);
+  const next=await api().get('/api/v1/business/onboarding/draft/current?newBusiness=true').set(authenticated);
+  assert.equal(next.body.data.data.businessName,'');assert.equal(next.body.data.resumeApplicationId,undefined);
+  assert.equal((await api().get('/api/v1/business/onboarding/'+id).set(authenticated)).body.status,'pending');
+  // Same verified owner can add a separate ticketing business, retaining its own registered location.
+  let nextRevision=next.body.data.revision;
+  for(const fixed of [true,false]){
+   const ticket={...setup,kind:'tickets',fixed,categoryLabel:'Cinema',menu:[]};
+   const name=fixed?'V2 synthetic fixed cinema':'V2 synthetic roaming promoter';
+   const ticketDraft=await api().put('/api/v1/business/onboarding/draft/current').set(authenticated).send({revision:nextRevision,step:8,businessName:name,fields:JSON.stringify({...fields,category:'cinema',services:['tickets'],v2:JSON.stringify(ticket)})});
+   assert.equal(ticketDraft.status,200,JSON.stringify(ticketDraft.body));nextRevision=ticketDraft.body.data.revision;
+   const savedTicket=await api().post('/api/v1/business/onboarding').set(authenticated).send({displayName:name,draftRevision:nextRevision});
+   assert.equal(savedTicket.status,201,JSON.stringify(savedTicket.body));assert.notEqual(savedTicket.body.id,id);
+   const ticketId=savedTicket.body.id;
+   assert.equal((await owner.query('SELECT count(*)::int AS n FROM business_branch_hours WHERE business_id=$1',[ticketId])).rows[0].n,0);
+   assert.equal((await owner.query('SELECT count(*)::int AS n FROM business_catalogue WHERE business_id=$1',[ticketId])).rows[0].n,0);
+   const ticketUrl='/api/v1/business/onboarding/'+ticketId+'/verification-documents';
+   assert.equal((await api().post(ticketUrl).set(authenticated).send({name:'cac.pdf',mime:'application/pdf',base64:pdf,documentType:'business_registration'})).status,200);
+   assert.equal((await api().post(ticketUrl).set(authenticated).send({name:'front.png',mime:'image/png',base64:validPng,documentType:'business_photo'})).status,200);
+   const cleared=await api().put('/api/v1/business/onboarding/draft/current').set(authenticated).send({revision:nextRevision,step:1,businessName:'',fields:'{}'});
+   assert.equal(cleared.status,200);nextRevision=cleared.body.data.revision;
+  }
+ }finally{
+  if(priorUrl===undefined)delete process.env.FAJI_SMS_WEBHOOK_URL;else process.env.FAJI_SMS_WEBHOOK_URL=priorUrl;
+  if(priorSecret===undefined)delete process.env.FAJI_SMS_WEBHOOK_SECRET;else process.env.FAJI_SMS_WEBHOOK_SECRET=priorSecret;
+  await new Promise<void>((resolve,reject)=>sms.close(error=>error?reject(error):resolve()));
+ }
 });

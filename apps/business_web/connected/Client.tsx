@@ -44,6 +44,7 @@ import NavIcon from './NavIcon';
 import FajifyLogo from '../webapp/components/FajifyLogo';
 import {BusinessOptions} from './BusinessOptions';
 import DraftOnboarding from './DraftOnboarding';
+import ConnectedRegistration from './ConnectedRegistration';
 import type {BusinessSubmission} from '../webapp/screens/BusinessOnboardingScreen';
 import {journey} from './journeys';
 import {verificationUploadPayload} from './verificationUpload';
@@ -62,7 +63,7 @@ function replaceDashboardLocation(tab:Tab,hash=''){
  url.hash=hash;
  history.replaceState(history.state,'',url);
 }
-export default function BusinessClient({identity:initial,experienceHref,initialTab='Home',referenceReview=false}:{identity:Identity;experienceHref?:string;initialTab?:Tab;referenceReview?:boolean}){
+export default function BusinessClient({identity:initial,experienceHref,initialTab='Home',referenceReview=false,registrationV2=false}:{identity:Identity;experienceHref?:string;initialTab?:Tab;referenceReview?:boolean;registrationV2?:boolean}){
 const { tr, locale } = useBusinessLanguage();
    const {ready,accessLost,invalidateAccess,identity,memberships,selectionRequired,previousBusinessId,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
  const notificationCount=useUnreadNotifications(identity.subject);
@@ -207,6 +208,10 @@ const { tr, locale } = useBusinessLanguage();
  if(accessLost||homeSessionDenied)return <main className="business-loading-page"><State error="Sign in to continue." signInHref={signInHref}/></main>;
  if(!ready||!routeReady||(startingSetup&&!correction&&kyc.loading&&!kyc.data))return <BusinessPageLoading/>;
  if((selectionRequired||tab==='Switch business')&&memberships.length>1)return <BusinessSelector members={memberships} current={businessId||previousBusinessId} subject={identity.subject} version={version} light={light} onSessionLost={invalidateAccess} onBack={selectionRequired?undefined:()=>chooseTab(switchReturn)} onSelect={id=>{if(!memberships.some(member=>member.resourceId===id))return;setBusinessId(id);setBranchId('');setEventDestination(null);setScannerEvent(null);setScannerBooking(null);replaceDashboardLocation('Home');setTab('Home');window.scrollTo(0,0);}}/>;
+ if(registrationV2&&!referenceReview&&!correction&&(register||startingSetup)){
+  const legacy=()=> <div className="connected onboarding-shell business-v2-onboarding" data-theme={light?'light':'dark'}><DraftOnboarding submissionError={tr(requestError)} light={light} submitting={submitting} onComplete={apply} signInHref={startingSetup?signInHref:undefined} onBack={()=>{closeRegistration();if(startingSetup)setSetupOverview(true);}}/></div>;
+  return <ConnectedRegistration identity={identity} light={light} loginHref={signInHref} dashboardHref={dashboardHref} legacy={legacy} onExit={()=>{if(startingSetup){replaceDashboardLocation('My account');setTab('My account');}else closeRegistration();}}/>;
+ }
  if(startingSetup&&!correction&&(setupOverview||!canStartDraft))return (
   <main className="connected onboarding-shell business-v2-onboarding" data-theme={light?'light':'dark'}>
    <section className="first-business-setup">

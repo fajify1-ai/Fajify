@@ -15419,6 +15419,10 @@
           },
           "data": {
             "$ref": "#/components/schemas/WebDraftData"
+          },
+          "resumeApplicationId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
@@ -17337,6 +17341,9 @@
             "enum": [
               "not_reviewed"
             ]
+          },
+          "v2": {
+            "$ref": "#/components/schemas/WebRegistrationSetup"
           }
         },
         "required": [
@@ -19313,6 +19320,91 @@
         "required": [
           "enabled",
           "revision"
+        ]
+      },
+      "WebRegistrationHour": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "boolean"
+          },
+          "from": {
+            "minItems": 3,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "to": {
+            "minItems": 3,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "open",
+          "from",
+          "to"
+        ]
+      },
+      "WebRegistrationMenuItem": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "priceMinor"
+        ]
+      },
+      "WebRegistrationSetup": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "restaurant",
+              "tickets"
+            ]
+          },
+          "fixed": {
+            "type": "boolean"
+          },
+          "categoryLabel": {
+            "type": "string"
+          },
+          "hours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebRegistrationHour"
+            }
+          },
+          "menu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebRegistrationMenuItem"
+            }
+          }
+        },
+        "required": [
+          "stage",
+          "kind",
+          "fixed",
+          "categoryLabel",
+          "hours",
+          "menu"
         ]
       }
     }

@@ -295,3 +295,10 @@
  .reg-journey .reg-time-select:nth-child(3) select{width:48px}
  .reg-journey .reg-time-select:nth-child(4) select{width:52px}
 }
+/* Connected form feedback, no review-only claims or mock credentials. */
+.reg-journey .reg-connection-error{margin:12px 0;color:var(--reg-accent);font-size:13px;overflow-wrap:anywhere}
+.reg-journey .reg-connected-signout{max-width:540px;margin:0 auto;padding:0 16px 30px;text-align:center}
+.reg-journey .reg-connected-signout button{background:none;border:0;color:var(--reg-muted);text-decoration:underline}
+.reg-journey .reg-photo-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;overflow:hidden;font-size:11px;overflow-wrap:anywhere}
+.reg-journey .reg-photo-placeholder span{max-width:100%}
+.reg-journey .reg-verify-row:disabled{opacity:.7}

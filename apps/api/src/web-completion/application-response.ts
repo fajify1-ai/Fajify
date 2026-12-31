@@ -16,6 +16,23 @@ export class WebApplicationLocation {
  @ApiPropertyOptional({type:Number,minimum:-180,maximum:180}) longitude?:number;
 
 }
+export class WebRegistrationHour {
+ @ApiProperty({type:Boolean}) open!:boolean;
+ @ApiProperty({type:[String],minItems:3,maxItems:3}) from!:string[];
+ @ApiProperty({type:[String],minItems:3,maxItems:3}) to!:string[];
+}
+export class WebRegistrationMenuItem {
+ @ApiProperty({type:String}) name!:string;
+ @ApiProperty({type:Number}) priceMinor!:number;
+}
+export class WebRegistrationSetup {
+ @ApiProperty({type:String}) stage!:string;
+ @ApiProperty({enum:['restaurant','tickets']}) kind!:'restaurant'|'tickets';
+ @ApiProperty({type:Boolean}) fixed!:boolean;
+ @ApiProperty({type:String}) categoryLabel!:string;
+ @ApiProperty({type:()=>[WebRegistrationHour]}) hours!:WebRegistrationHour[];
+ @ApiProperty({type:()=>[WebRegistrationMenuItem]}) menu!:WebRegistrationMenuItem[];
+}
 export class WebApplicationSnapshot {
  @ApiProperty({type:String}) businessName!:string;
  @ApiProperty({type:String}) category!:string;
@@ -25,6 +42,7 @@ export class WebApplicationSnapshot {
  @ApiProperty({type:()=>WebApplicationBusiness}) business!:WebApplicationBusiness;
  @ApiProperty({type:()=>WebApplicationLocation}) location!:WebApplicationLocation;
  @ApiProperty({enum:['not_reviewed']}) verificationStatus!:'not_reviewed';
+ @ApiPropertyOptional({type:()=>WebRegistrationSetup}) v2?:WebRegistrationSetup;
 }
 export class WebBusinessReviewDocument {
  @ApiProperty({type:String,format:'uuid'}) id!:string;

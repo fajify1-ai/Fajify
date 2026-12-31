@@ -1,5 +1,5 @@
 import {applyDecorators,type Type} from '@nestjs/common';
-import {ApiExtraModels,ApiOkResponse,ApiProperty,getSchemaPath} from '@nestjs/swagger';
+import {ApiExtraModels,ApiOkResponse,ApiProperty,ApiPropertyOptional,getSchemaPath} from '@nestjs/swagger';
 import {RECEIPT_PAYMENT_MODES,type ReceiptPaymentMode} from './receipt';
 export class WebDraftData {
  @ApiProperty({type:Number}) step!:number;
@@ -9,6 +9,7 @@ export class WebDraftData {
 export class WebDraftView {
  @ApiProperty({type:Number}) revision!:number;
  @ApiProperty({type:()=>WebDraftData}) data!:WebDraftData;
+ @ApiPropertyOptional({type:String,format:'uuid'}) resumeApplicationId?:string;
 }
 export class WebApplication {
  @ApiProperty({type:String}) id!:string;
