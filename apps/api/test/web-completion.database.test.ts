@@ -617,8 +617,8 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
  assert.equal((await verify(code)).status,201,'idempotent confirmation does not issue a new session or proof');
  assert.equal((await owner.query("SELECT count(*)::int AS n FROM identity_security_events WHERE actor_subject=$1 AND event_type='business_registration_email_verified'",[merchant.id])).rows[0].n,1);
   const hours=Array.from({length:7},(_,i)=>({open:i===0,from:['10','00','PM'],to:['2','00','AM']}));
-  const setup={stage:'location',kind:'restaurant',fixed:true,categoryLabel:'Restaurant',hours,menu:[{name:'Synthetic rice',priceMinor:650000}]};
-  const fields={category:'restaurant',services:['reservations','ordering'],scale:'small',fullName:'V2 synthetic owner',email,phone,regNum:'RC1234',bizAddr:'12 Synthetic Street',city:'Lagos',lga:'Ikeja',landmark:'',idType:'business_registration',v2:JSON.stringify(setup)};
+  const setup={stage:'location',kind:'restaurant',fixed:true,categoryLabel:'',hours,menu:[{name:'Synthetic rice',priceMinor:650000}]};
+  const fields={category:'other',services:['reservations','ordering'],scale:'',fullName:'V2 synthetic owner',email,phone,regNum:'RC1234',bizAddr:'12 Synthetic Street',city:'Lagos',lga:'Ikeja',landmark:'',idType:'business_registration',v2:JSON.stringify(setup)};
   const draft={revision:0,step:8,businessName:'V2 synthetic restaurant',fields:JSON.stringify(fields)};
   const save=await api().put('/api/v1/business/onboarding/draft/current').set(authenticated).send(draft);
   assert.equal(save.status,200,JSON.stringify(save.body));const revision=save.body.data.revision;
@@ -628,6 +628,7 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   const ownerDoc=await api().post('/api/v1/business/onboarding/account/kyc/documents').set(authenticated).send({name:'owner.png',mime:'image/png',base64:validPng});
   assert.equal(ownerDoc.status,200,JSON.stringify(ownerDoc.body));
   const application=await apply();assert.equal(application.status,201,JSON.stringify(application.body));const id=application.body.id;
+  const submitted=(await owner.query('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[id])).rows[0].snapshot;assert.equal(submitted.category,'other');assert.equal(submitted.scale,'');assert.equal(submitted.v2.categoryLabel,'');
   assert.equal((await apply()).body.id,id,'same revision does not create duplicate business');
   const resume=await api().get('/api/v1/business/onboarding/draft/current?newBusiness=true').set(authenticated);
   assert.equal(resume.body.data.resumeApplicationId,id);
@@ -649,9 +650,9 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   // Same verified owner can add a separate ticketing business, retaining its own registered location.
   let nextRevision=next.body.data.revision;
   for(const fixed of [true,false]){
-   const ticket={...setup,kind:'tickets',fixed,categoryLabel:'Cinema',menu:[]};
+   const ticket={...setup,kind:'tickets',fixed,categoryLabel:'',menu:[]};
    const name=fixed?'V2 synthetic fixed cinema':'V2 synthetic roaming promoter';
-   const ticketDraft=await api().put('/api/v1/business/onboarding/draft/current').set(authenticated).send({revision:nextRevision,step:8,businessName:name,fields:JSON.stringify({...fields,category:'cinema',services:['tickets'],v2:JSON.stringify(ticket)})});
+   const ticketDraft=await api().put('/api/v1/business/onboarding/draft/current').set(authenticated).send({revision:nextRevision,step:8,businessName:name,fields:JSON.stringify({...fields,category:'other',services:['tickets'],v2:JSON.stringify(ticket)})});
    assert.equal(ticketDraft.status,200,JSON.stringify(ticketDraft.body));nextRevision=ticketDraft.body.data.revision;
    const savedTicket=await api().post('/api/v1/business/onboarding').set(authenticated).send({displayName:name,draftRevision:nextRevision});
    assert.equal(savedTicket.status,201,JSON.stringify(savedTicket.body));assert.notEqual(savedTicket.body.id,id);
@@ -664,6 +665,19 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
    const cleared=await api().put('/api/v1/business/onboarding/draft/current').set(authenticated).send({revision:nextRevision,step:1,businessName:'',fields:'{}'});
    assert.equal(cleared.status,200);nextRevision=cleared.body.data.revision;
   }
+  await app.get(WebCompletionService).decideKyc('synthetic-admin',merchant.id,'verified');
+  await new BusinessApprovalService(runtime).review('synthetic-admin',id,'rejected','Correct the submitted business contact.');
+  const correction='/api/v1/business/onboarding/'+id+'/correction-draft';
+  const correctionResult=await api().get(correction).set(authenticated);
+  assert.equal(correctionResult.status,200);
+  const oldCorrection=correctionResult.body.data;
+  assert.equal(JSON.parse(oldCorrection.data.fields).scale,'');
+  const revised=await api().put(correction).set(authenticated).send({...oldCorrection.data,revision:oldCorrection.revision,businessName:'Corrected synthetic business'});
+  assert.equal(revised.status,200,JSON.stringify(revised.body));
+  const resubmitted=await api().post('/api/v1/business/onboarding/'+id+'/resubmit').set(authenticated).send({draftRevision:revised.body.data.revision});
+  assert.equal(resubmitted.status,201,JSON.stringify(resubmitted.body));
+  const corrected=(await owner.query('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[id])).rows[0].snapshot;
+  assert.equal(corrected.scale,'');assert.equal(corrected.category,'other');
 });
 
 test('Business email OTP is expiring, attempt-limited, and unavailable when delivery is disabled',async()=>{
