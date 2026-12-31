@@ -96,6 +96,12 @@ export async function registrationAccessRejection(request:Request,kind:'auth'|'p
  try{
   const user=await sessionUser(request.headers.get('cookie')??'',request.headers.get('x-faji-client-ip'));
   if(user?.accountType==='business'&&user.emailVerified!==true)return Response.json({code:'EMAIL_VERIFICATION_REQUIRED',message:'Verify your email to continue.'},{status:403,headers:responseHeaders});
+  // The connected wizard always submits an actual saved revision. Do not let a
+  // bare legacy create request manufacture membership through the V2 web proxy.
+  if(user?.accountType==='business'&&kind==='platform'&&request.method==='POST'&&new URL(request.url).pathname==='/api/platform/business/onboarding'){
+   const draft=await request.clone().json().catch(()=>null);
+   if(!Number.isSafeInteger(draft?.draftRevision)||draft.draftRevision<1)return Response.json({code:'REGISTRATION_DRAFT_REQUIRED',message:'Complete your business registration before submitting.'},{status:400,headers:responseHeaders});
+  }
   if(user?.accountType==='business'&&(kind==='auth'||!permitsOnboarding(request))){
    const cookie=request.headers.get('cookie')??'';
    const identity=await readUpstream<RegistrationIdentity&{accountType:string}>('/api/v1/auth/me',cookie);

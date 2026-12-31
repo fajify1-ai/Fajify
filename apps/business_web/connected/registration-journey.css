@@ -391,3 +391,9 @@
  .reg-journey[data-reg-screen=code] .reg-auth-head{margin-bottom:10px}
  .reg-journey[data-reg-screen=code] .reg-glass{padding-block:16px}
 }
+
+/* Keep the page background stable while each completed step enters. */
+@keyframes registration-step-in{from{opacity:.88;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:no-preference){
+ .reg-journey[data-reg-screen]>.reg-wrap,.reg-journey[data-reg-screen]>.reg-auth>.reg-glass{animation:registration-step-in 220ms cubic-bezier(.2,.65,.3,1) both}
+}

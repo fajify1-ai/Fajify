@@ -63,8 +63,8 @@ try{
  // Record even transient dashboard/customer skeletons before the auth page settles.
  await page.addInitScript(()=>{
   window.authSkeletonSeen=false;
-  const scan=()=>{if(document.querySelector('.customer-boot-frame,.business-loading-page,.merchant-shell'))window.authSkeletonSeen=true;};
-  new MutationObserver(scan).observe(document,{childList:true,subtree:true});scan();
+  const scan=()=>{if(document.querySelector('.customer-boot-frame,.business-loading-page,.merchant-shell')||Array.from(document.querySelectorAll('h1')).some(h=>['Access unavailable','Unable to load registration'].includes(h.textContent?.trim())))window.authSkeletonSeen=true;};
+  new MutationObserver(scan).observe(document,{childList:true,characterData:true,subtree:true});scan();
  });
  const noSkeleton=async()=>assert.equal(await page.evaluate(()=>window.authSkeletonSeen),false,'Unexpected skeleton while opening an auth screen');
  const title=text=>page.getByRole('heading',{name:text,exact:true});
@@ -159,7 +159,7 @@ try{
  await page.goto(origin+'/business/login');await page.waitForLoadState('networkidle');
  await click('Show password');await page.getByRole('button',{name:'Hide password',exact:true}).waitFor();await click('Hide password');
  await page.locator('input[type=email]').fill('synthetic@example.test');await fill('Password','SyntheticPassword123!');const directRoutes=[];const recordRoute=request=>{if(request.isNavigationRequest()&&request.frame()===page.mainFrame())directRoutes.push(new URL(request.url()).pathname)};page.on('request',recordRoute);slowVerification=true;await click('Log in');
- await title('Check your email').waitFor();slowVerification=false;page.off('request',recordRoute);await noSkeleton();assert.ok(directRoutes.includes('/business/onboarding'));assert.ok(!directRoutes.includes('/business/dashboard'));assert.equal(await page.locator('.merchant-shell').count(),0);
+ await title('Check your email').waitFor();await page.waitForLoadState('networkidle');slowVerification=false;page.off('request',recordRoute);await noSkeleton();assert.ok(directRoutes.includes('/business/onboarding'));assert.ok(!directRoutes.includes('/business/dashboard'));assert.equal(await page.locator('.merchant-shell').count(),0);
  assert.equal(calls.filter(([,route])=>route==='/api/auth/sign-up/email').length,1);
  assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Sign out',exact:true}).count(),0);
  await fill('Digit 1','000000');await click('Confirm');await page.getByText('Invalid verification code',{exact:true}).waitFor();
@@ -183,11 +183,16 @@ try{
   await rejectDashboard(label);
  };
  await direct('What do you want to do?');
+ const bypass=await page.evaluate(async()=>{const r=await fetch('/api/platform/business/onboarding',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({displayName:'Incomplete application'})});return [r.status,(await r.json()).code]});
+ assert.deepEqual(bypass,[400,'REGISTRATION_DRAFT_REQUIRED']);assert.equal(applyCount,0);
  for(const path of ['/account-security?experience=business','/business/demo-payout','/business/dashboard#business-management','/business/login','/business/verification','/business/onboarding?tab=Password%20and%20security#business-management']){await page.goto(origin+path);await title('What do you want to do?').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);}
  await click('Back');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();await page.waitForLoadState('networkidle');
  await page.locator('input[type=email]').fill('synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');await title('What do you want to do?').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
  if(ticketing)await page.getByRole('button',{name:/Sell tickets/}).click();
  await click(ticketing?'Concerts and parties':'Restaurant');await click('Small');await click('Continue');await title('Your fees').waitFor();
+ assert.equal(await page.locator('.reg-wrap').evaluate(el=>getComputedStyle(el).animationName),'registration-step-in');
+ await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('.reg-wrap').evaluate(el=>getComputedStyle(el).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
+ await noSkeleton();
  await direct('Your fees');
  await page.goBack();await title('Your fees').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
  await click('Back');await title('What do you want to do?').waitFor();await click('Continue');await title('Your fees').waitFor();await click('Continue');
@@ -213,6 +218,6 @@ try{
  await page.getByRole('button',{name:/Business registration/}).click();await title('Business registration').waitFor();
  await page.getByRole('button',{name:/Upload CAC certificate/}).click({noWaitAfter:true});await file('cac.pdf','application/pdf',Buffer.from('%PDF-1.4\nSynthetic certificate\n%%EOF'));await click('Continue');await title('Confirm your location').waitFor();
  await page.getByRole('button',{name:/Take a photo of your storefront/}).click({noWaitAfter:true});await file('front.png','image/png',png);await click('Submit for review');await title("We're checking your details").waitFor();
- assert.equal(documents.length,2);assert.equal(applyCount,1);assert.equal(emailSends,2);assert.ok(!calls.some(([,route])=>route==='/api/auth/faji/step-up'));assert.ok(!calls.some(([,route])=>route.includes('phone-number/')));assert.equal(draft.data.step,1);await click('Go to my dashboard');await page.locator('.merchant-shell').waitFor();assert.equal(new URL(page.url()).pathname,'/business/dashboard');assert.deepEqual(errors,[]);
+ assert.equal(documents.length,2);assert.equal(applyCount,1);assert.equal(emailSends,2);assert.ok(!calls.some(([,route])=>route==='/api/auth/faji/step-up'));assert.ok(!calls.some(([,route])=>route.includes('phone-number/')));assert.equal(draft.data.step,1);await noSkeleton();await click('Go to my dashboard');await page.locator('.merchant-shell').waitFor();assert.equal(new URL(page.url()).pathname,'/business/dashboard');assert.deepEqual(errors,[]);
  console.log('PASS V2 '+(ticketing?(mobileVenue?'ticketing changing venue':'ticketing fixed venue'):'restaurant')+': signup, OTP, every-stage access gate, back and resume, document retry, one application, dashboard only after completion.');
 }finally{await browser.close();await new Promise(resolve=>api.close(resolve));}

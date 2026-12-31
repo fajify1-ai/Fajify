@@ -78,3 +78,9 @@ main[data-connected-auth] [role=alert]{padding:12px 16px;border-radius:12px;back
 .business-auth-pending-retry{width:min(100%,360px);padding:20px;border:1px solid #ffffff32;border-radius:22px;background:#191919bd;text-align:center;backdrop-filter:blur(20px)}
 .business-auth-pending-retry p{margin:0 0 12px}
 .business-auth-pending-retry button{min-height:44px;padding:10px 24px;border-radius:999px;background:#fa3f38;color:white;font-weight:600}
+
+.business-auth-pending-onboarding{background:#0a0a0a;color:#f5f5f5}
+html[data-merchant=light] .business-auth-pending-onboarding{background:#f7f7f7;color:#1c1c1e}
+html[data-merchant=light] .business-auth-pending-onboarding .business-auth-pending-brand img{filter:brightness(0)}
+html[data-merchant=light] .business-auth-pending-onboarding .business-auth-pending-brand span{border-color:#d2d2d2}
+html[data-merchant=light] .business-auth-pending-onboarding .business-auth-pending-retry{background:#fff;border-color:#ececec}
