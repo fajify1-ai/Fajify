@@ -304,3 +304,12 @@
 .reg-journey .reg-verify-row:disabled{opacity:.7}
 
 .reg-journey .reg-code-intro strong{overflow-wrap:anywhere}
+
+/* Password and confirmation use the existing 51px pill, with separate reveal controls. */
+.reg-journey .reg-password-label>label{font-size:13px;font-weight:500;color:var(--auth-muted);line-height:1.45}
+.reg-journey .reg-password-field{position:relative;display:flex;align-items:center;min-width:0;height:51.2px;border:1px solid rgba(250,63,56,.58);border-radius:999px;background:var(--auth-input)}
+.reg-journey .reg-password-field input{flex:1;min-width:0;width:0;height:100%;padding:13px 4px 13px 18px;background:transparent;border:0;outline:none;box-shadow:none;color:var(--auth-text)}
+.reg-journey .reg-password-field:focus-within{outline:2px solid #fa3f38;outline-offset:2px}
+.reg-journey .reg-password-field input:focus{border:0;outline:none;box-shadow:none}
+.reg-journey .reg-password-field .reg-password-toggle{color:var(--auth-text);flex:none;border-radius:999px;margin-inline-end:4px!important}
+.reg-journey .reg-password-field .reg-password-toggle:focus-visible{outline:2px solid #fa3f38;outline-offset:-3px}
