@@ -222,7 +222,6 @@
 .v2-welcome-primary,.v2-welcome-login{display:grid;place-items:center;min-height:50px;border-radius:999px;text-decoration:none;color:#fff;font-size:14px;font-weight:600;border:1px solid transparent}
 .v2-welcome-primary{background:#fa3f38}
 .v2-welcome-login{background:#ffffff22;border-color:#ffffff65;backdrop-filter:blur(10px)}
-.v2-welcome-explore{text-align:center;min-height:44px;display:grid;place-items:center;text-decoration:underline;color:#fff;font-size:13px;font-weight:600}
 .business-v2-welcome :is(button,a):focus-visible{outline:2px solid white;outline-offset:3px}
 @keyframes v2-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 /* Scope the unified auth change to the Business experience only. */
@@ -1726,4 +1725,28 @@ main[data-connected-auth][data-account=business] .auth-credentials label span:ha
 }
 main[data-connected-auth][data-account=business] .auth-credentials label span:has(>input)>input{
  min-width:0;width:0;flex:1 1 0%;padding-inline-end:4px
+}
+
+
+/* Full-height Business entry screens; expand naturally only when content
+   genuinely needs more space (keyboard, text zoom, or a very short display). */
+.business-v2-welcome{box-sizing:border-box;min-height:100dvh;padding-top:max(76px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom));overflow:clip}
+main[data-connected-auth][data-account=business][data-form=signin]{min-height:100dvh}
+main[data-connected-auth][data-account=business][data-form=signin]>section:first-child{height:100dvh!important;min-height:0!important}
+main[data-connected-auth][data-account=business][data-form=signin]>section:last-child{min-height:100dvh;box-sizing:border-box;padding-top:max(18px,env(safe-area-inset-top))!important;padding-bottom:max(18px,env(safe-area-inset-bottom))!important}
+@media(max-height:720px){
+ .business-v2-welcome{padding-top:64px;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+ .v2-welcome-copy{min-height:0}
+ .v2-welcome-body{gap:8px}
+ main[data-connected-auth][data-account=business][data-form=signin]>section:last-child{padding-top:max(10px,env(safe-area-inset-top))!important;padding-bottom:max(10px,env(safe-area-inset-bottom))!important;gap:10px!important}
+ main[data-connected-auth][data-account=business][data-form=signin]>section:last-child>div:last-child{padding:16px 18px!important}
+ main[data-connected-auth][data-account=business][data-form=signin] h2+p{margin-bottom:10px!important}
+ main[data-connected-auth][data-account=business][data-form=signin] .auth-credentials{gap:9px;margin-top:8px}
+ main[data-connected-auth][data-account=business][data-form=signin] .auth-credentials>label{gap:4px}
+ main[data-connected-auth][data-account=business][data-form=signin] .auth-credentials>label>:is(input:not([type=checkbox]),span:has(input)){height:46px;min-height:46px}
+ main[data-connected-auth][data-account=business][data-form=signin] form button[type=submit]{height:46px;min-height:46px;margin-top:0}
+ main[data-connected-auth][data-account=business][data-form=signin] .faji-social{margin-top:10px}
+ main[data-connected-auth][data-account=business][data-form=signin] .faji-social>p{margin-bottom:10px}
+ main[data-connected-auth][data-account=business][data-form=signin] .faji-social>div>button[type=button]:disabled{height:44px;min-height:44px}
+ main[data-connected-auth][data-account=business][data-form=signin] .faji-social+p{margin-top:10px}
 }

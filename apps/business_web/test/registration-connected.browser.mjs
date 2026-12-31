@@ -61,8 +61,23 @@ try{
  const fill=(name,value)=>page.getByLabel(name,{exact:true}).fill(value);
  const file=async(name,type,buffer)=>page.locator('input[type=file]').setInputFiles({name,mimeType:type,buffer});
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=','base64');
+ const checkFit=async(label,selector)=>{
+  for(const [width,height] of [[320,568],[360,640],[390,844],[768,1024],[1024,768],[1363,768],[1363,900]])for(const theme of ['dark','light']){
+   await page.setViewportSize({width,height});await page.evaluate(theme=>{document.documentElement.dataset.merchant=theme;const reg=document.querySelector('.reg-journey');if(reg)reg.dataset.theme=theme;},theme);await page.evaluate(()=>document.fonts.ready);
+   await page.waitForTimeout(70);
+   const dims=await page.evaluate(selector=>{const e=document.querySelector(selector),r=e.getBoundingClientRect();return {scroll:document.documentElement.scrollHeight,body:document.body.scrollHeight,viewport:innerHeight,width:document.documentElement.scrollWidth,expectedWidth:innerWidth,top:r.top,bottom:r.bottom}},selector);
+   assert.ok(dims.scroll<=height+1 && dims.width<=width && dims.top>=0 && dims.bottom<=height+1, label+' does not fit '+width+'x'+height+': '+JSON.stringify(dims));
+  }
+  await page.setViewportSize({width:390,height:900});
+  console.log('Viewport fit:',label);
+ };
+ await page.goto(origin+'/business');await page.getByRole('heading',{name:'Grow your business with Fajify'}).waitFor();
+ for(let i=1;i<=3;i++){await click('Slide '+i);await checkFit('welcome slide '+i,'.v2-welcome-body');}
+ assert.equal(await page.getByRole('link',{name:'Create an account',exact:true}).count(),1);
+ assert.equal(await page.getByText('Take a look around first').count(),0);
  // The actual Business login has a reveal control in the same pill.
  await page.goto(origin+'/business/login');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();
+ await checkFit('login','main[data-account=business]>section:last-child>div:last-child');
  const loginPassword=page.getByLabel('Password',{exact:true});
  await loginPassword.fill('SyntheticPassword123!');
  for(const width of [320,390,768,1363])for(const theme of ['dark','light']){
@@ -74,6 +89,9 @@ try{
  await click('Show password');assert.equal(await loginPassword.getAttribute('type'),'text');await click('Hide password');assert.equal(await loginPassword.getAttribute('type'),'password');
  await page.setViewportSize({width:390,height:900});
  await page.goto(origin+'/business/register');await title('Create your business account').waitFor();
+ await checkFit('signup','.reg-glass');
+ await page.setViewportSize({width:390,height:420});const continueButton=page.getByRole('button',{name:'Continue',exact:true});await continueButton.scrollIntoViewIfNeeded();assert.ok(await continueButton.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}));
+ await page.setViewportSize({width:390,height:900});
  await fill('Full name','Synthetic Owner');await fill('Phone number','08012345678');await fill('Email address','synthetic@example.test');await fill('Password','SyntheticPassword123!');
  assert.equal(await page.getByLabel('NIN (National Identification Number)').count(),0);
  for(const width of [320,390,768,1363])for(const theme of ['dark','light']){
@@ -95,8 +113,10 @@ try{
  assert.equal(calls.filter(([,route])=>route==='/api/auth/sign-up/email').length,0);
  await fill('Confirm password','SyntheticPassword123!');await click('Continue');await title('Check your email').waitFor();
  await page.getByText('We couldn’t send the code. Please try again.',{exact:true}).waitFor();
+ await checkFit('otp error','.reg-glass');
  assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);assert.equal(await page.getByText('Authenticator code (if enabled)').count(),0);assert.equal(await page.getByRole('button',{name:'Sign out',exact:true}).count(),0);
  await click('Resend code');await page.getByText('We sent a 6-digit code to',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:/Resend in/}).isDisabled(),true);
+ await checkFit('otp sent','.reg-glass');
  // An active registration session must not enter settings by URL, reload or API.
  for(const path of ['/business/dashboard?tab=My%20account','/business/dashboard?tab=Password%20and%20security','/business/verification','/account-security?experience=business']){
   await page.goto(origin+path);await title('Check your email').waitFor();
