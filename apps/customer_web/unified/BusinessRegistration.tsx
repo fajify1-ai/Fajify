@@ -1,3 +1,3 @@
 'use client';
-import ConnectedRegistration from '@faji/business-web/connected/ConnectedRegistration';
-export default function BusinessRegistration(){return <ConnectedRegistration onExit={()=>location.assign('/business')}/>;}
+import ConnectedRegistration,{type MerchantSession} from '@faji/business-web/connected/ConnectedRegistration';
+export default function BusinessRegistration({verificationUser}:{verificationUser?:MerchantSession}={}){return <ConnectedRegistration verificationUser={verificationUser} onExit={()=>location.assign('/business')}/>;}

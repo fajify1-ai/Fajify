@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import assert from 'node:assert/strict';
 const origin=process.env.REGISTRATION_TEST_ORIGIN??'http://127.0.0.1:3191';
 const port=4191,uid='synthetic-business-user',id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0;
+let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false;
 const calls=[];
 const api=createServer(async(req,res)=>{
  let raw='';for await(const c of req)raw+=c;
@@ -16,9 +16,14 @@ const api=createServer(async(req,res)=>{
  let status=200,result;
  if(route==='/api/auth/sign-up/email'){
   assert.equal(body.accountType,'business');assert.equal(body.termsAccepted,true);assert.equal(body.password,'SyntheticPassword123!');assert.equal(body.phoneNumber,'+2348012345678');assert.equal('nin'in body,false);assert.equal('confirmPassword'in body,false);
-  user={id:uid,name:body.name,email:body.email,registrationPhone:body.phoneNumber,phoneNumber:null,phoneNumberVerified:false,emailVerified:false};
+  user={id:uid,accountType:'business',name:body.name,email:body.email,registrationPhone:body.phoneNumber,phoneNumber:null,phoneNumberVerified:false,emailVerified:false};
   result={user};res.setHeader('set-cookie','better-auth.session_token=synthetic; Path=/; HttpOnly; SameSite=Lax');
- }else if(route==='/api/auth/get-session')result=auth?{user,session:{id:'synthetic-session',userId:uid,expiresAt:new Date(Date.now()+3600000).toISOString()}}:null;
+ }else if(route==='/api/auth/sign-in/email'){
+  assert.equal(body.email,user.email);assert.equal(body.password,'SyntheticPassword123!');
+  result={user};res.setHeader('set-cookie','better-auth.session_token=synthetic; Path=/; HttpOnly; SameSite=Lax');
+ }else if(route==='/api/auth/sign-out'){
+  assert.ok(auth);if(!failedSignout){failedSignout=true;status=503;result={message:'Temporary signout outage'};}else{result={success:true};res.setHeader('set-cookie','better-auth.session_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax');}
+ }else if(route==='/api/auth/get-session'){if(sessionUnavailable){status=503;result={message:'Session unavailable'};}else result=auth?{user,session:{id:'synthetic-session',userId:uid,expiresAt:new Date(Date.now()+3600000).toISOString()}}:null;}
  else if(route==='/api/v1/auth/me') {if(!auth){status=401;result={message:'Unauthorized'};}else result={subject:uid,accountType:'business',roles:[],memberships:applied?[{resourceType:'business',resourceId:id,role:'owner',status:'pending'}]:[],accountKyc:{status:kyc}};}
  else if(!auth){status=401;result={message:'Unauthorized'};}
  else if(route==='/api/auth/faji/step-up'){assert.equal(body.password,'SyntheticPassword123!');result={verified:true};}
@@ -90,6 +95,36 @@ try{
  assert.equal(calls.filter(([,route])=>route==='/api/auth/sign-up/email').length,0);
  await fill('Confirm password','SyntheticPassword123!');await click('Continue');await title('Check your email').waitFor();
  await page.getByText('We sent a 6-digit code to',{exact:false}).waitFor();
+ // An active registration session must not enter settings by URL, reload or API.
+ for(const path of ['/business/dashboard?tab=My%20account','/business/dashboard?tab=Password%20and%20security','/business/verification','/account-security?experience=business']){
+  await page.goto(origin+path);await title('Check your email').waitFor();
+  assert.equal(new URL(page.url()).pathname,'/business/onboarding');
+  assert.equal(await page.locator('.merchant-shell').count(),0);
+ }
+ await page.reload();await title('Check your email').waitFor();
+ const denied=await page.evaluate(async()=>Promise.all([
+  fetch('/api/platform/business/onboarding/account/kyc'),
+  fetch('/api/platform/business/onboarding/draft/current'),
+  fetch('/api/auth/update-user',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'Should not change'})}),
+  fetch('/api/auth/change-password',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({currentPassword:'SyntheticPassword123!',newPassword:'NotApplied123456'})}),
+ ].map(async pending=>{const response=await pending;return [response.status,(await response.json()).code]})));
+ assert.deepEqual(denied,Array(4).fill([403,'EMAIL_VERIFICATION_REQUIRED']));
+ sessionUnavailable=true;
+ const unavailable=await page.evaluate(async()=>{const response=await fetch('/api/platform/business/onboarding/account/kyc');return [response.status,(await response.json()).code]});
+ sessionUnavailable=false;assert.deepEqual(unavailable,[503,'SESSION_UNAVAILABLE']);
+ assert.ok(!calls.some(([,route])=>route.startsWith('/api/v1/business/')||route==='/api/auth/update-user'||route==='/api/auth/change-password'));
+ // The arrow cancels this registration session, not the account. Sign-in resumes OTP.
+ await click('Back');await page.getByText('Sign out failed. Please retry.',{exact:true}).waitFor();await title('Check your email').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
+ await click('Back');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();
+ assert.equal(new URL(page.url()).pathname,'/business/login');assert.equal(await page.locator('.merchant-shell').count(),0);
+ assert.ok(calls.some(([,route])=>route==='/api/auth/sign-out'));
+ await page.goto(origin+'/business/dashboard?tab=My%20account');await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();
+ await page.goto(origin+'/business/login');await page.waitForLoadState('networkidle');
+ await click('Show password');await page.getByRole('button',{name:'Hide password',exact:true}).waitFor();await click('Hide password');
+ await page.locator('input[type=email]').fill('synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');
+ await title('Check your email').waitFor();assert.equal(await page.locator('.merchant-shell').count(),0);
+ assert.equal(calls.filter(([,route])=>route==='/api/auth/sign-up/email').length,1);
+ await fill('Password','SyntheticPassword123!');
  await fill('Digit 1','000000');await click('Confirm');await page.getByText('Invalid verification code',{exact:true}).waitFor();
  await fill('Digit 1','123456');await click('Confirm');await title('What do you want to do?').waitFor();
  await click('Restaurant');await click('Small');await click('Continue');await title('Your fees').waitFor();await click('Continue');await title('Your place').waitFor();
