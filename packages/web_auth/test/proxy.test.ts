@@ -108,3 +108,12 @@ test('Business and Rider auth proxies accept their own origin and issue host-onl
   assert.doesNotMatch(cookies[0],/;\s*domain=/i);
  }
 });
+
+test('admin staff invitation and password-reset endpoints stay unavailable on Business and unified ingress',async()=>{
+ setup();let fetches=0;globalThis.fetch=async()=>{fetches++;return Response.json({})};
+ for(const name of ['accept-staff-invitation','complete-staff-password-reset'])for(const trailing of ['','/'])for(const audience of ['business',undefined] as const){
+  const request=new NextRequest('https://app.example.test/api/auth/faji/'+name+trailing,{method:'POST',headers:{origin:'https://app.example.test','content-type':'application/json'},body:'{}'});
+  assert.equal((await proxyAuth(request,audience)).status,404);
+ }
+ assert.equal(fetches,0);
+});

@@ -18,6 +18,12 @@ export async function proxyAuth(request:NextRequest,siteAudience?:'business'|'ad
   const upstreamOrigin=trustedUpstreamOrigin(requestOrigin,[origin],api,origin,request.nextUrl.origin);
   if(request.method==='POST'&&!upstreamOrigin)return Response.json({code:'UNTRUSTED_ORIGIN',message:'This site is not authorized to start authentication.'},{status:403,headers:outgoing});
   if(!request.nextUrl.pathname.startsWith('/api/auth/'))return new Response(null,{status:404,headers:outgoing});
+  // Preserve the already-deployed admin-only staff invitation/reset boundary.
+  // Business V2 uses the same API but must never proxy these privileged routes.
+  const authPath=decodeURIComponent(request.nextUrl.pathname).replace(/\/+$/,'');
+  if(siteAudience!=='admin'&&['/api/auth/faji/accept-staff-invitation','/api/auth/faji/complete-staff-password-reset'].includes(authPath))
+   return new Response(null,{status:404,headers:outgoing});
+
   const target=new URL(request.nextUrl.pathname+request.nextUrl.search,api);
   if(target.origin!==api.origin)throw Error('Invalid upstream');
   const headers=new Headers();
