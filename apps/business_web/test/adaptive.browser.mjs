@@ -441,6 +441,16 @@ try {
           await nav.getByRole('button',{name:label,exact:true}).click();
           assert.equal(await nav.getByRole('button',{name:label,exact:true}).getAttribute('aria-current'),'page');
           assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+          if(label==='Reservations'){
+            const rows=await page.locator('.v2-calendar-guest').evaluateAll(guests=>guests.map(row=>{const avatar=row.querySelector('.reservation-avatar').getBoundingClientRect(),action=row.querySelector('.v2-calendar-guest-action').getBoundingClientRect(),box=row.getBoundingClientRect();return {inline:Math.abs(avatar.y+avatar.height/2-action.y-action.height/2)<2,inside:action.right<=box.right};}));
+            assert.ok(rows.every(row=>row.inline&&row.inside),'calendar check-in stays on the guest row');
+          }
+          if(label==='Account'){
+            const select=page.locator('.v2-setting-row select');await select.waitFor();
+            assert.equal(Math.round(await select.evaluate(el=>el.getBoundingClientRect().height)),34,'reference language selector height');
+            const previewLabel=page.locator('[data-account-action=store][data-chevron=false] small');
+            if(await previewLabel.count())assert.ok(await previewLabel.evaluate(el=>el.getBoundingClientRect().height<=parseFloat(getComputedStyle(el).lineHeight)+1),'store preview label stays on one line');
+          }
           if(output&&width===1440)await page.screenshot({path:output+'/v2-'+label.toLowerCase()+'-'+theme.toLowerCase()+'.png'});
         }
         for(const target of ['Orders','Services','Events','Business settings','Notifications']){

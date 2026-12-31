@@ -252,7 +252,7 @@ const { tr, locale } = useBusinessLanguage();
     {!eventFocused&&canManage&&selectedBranch&&<AccountLink icon="tab2" label={tr('Reservation setup')} onClick={()=>chooseTab('Reservation setup')}/>}
     {canManage&&<AccountTeamLink root={root} key={root} onClick={()=>chooseTab('Staff')}/>}
     {canManage&&<AccountLink icon="activity" label={tr('Activity log')} tail={tr('Who did what')} onClick={()=>chooseTab('Activity log')}/>}
-    {canManage&&canTransact&&selectedBranch&&<AccountLink icon="store" label={tr('View my store')} tail={tr('As customers see it')} onClick={()=>chooseTab('View my store')}/>}
+    {canManage&&canTransact&&selectedBranch&&<AccountLink icon="store" label={tr('View my store')} tail={tr('As customers see it')} chevron={false} onClick={()=>chooseTab('View my store')}/>}
    </div></>}
    <h2 className="v2-account-label">{tr('FINANCE')}</h2><div className="v2-account-links">
     {canManage&&<AccountLink icon="reports" label={tr('Earnings')} onClick={()=>chooseTab('Finance')}/>}

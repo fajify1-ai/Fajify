@@ -34,7 +34,7 @@ export function useUnreadNotifications(subject:string){
 export function NotificationBell({unread,onOpen}:{unread:number|null;onOpen:()=>void}){
   const { tr } = useBusinessLanguage();
  return <button type="button" className="merchant-icon-button merchant-notification-bell" aria-label={tr("Notifications")} aria-describedby="merchant-unread-description" onClick={onOpen}>
-  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M10 21a2 2 0 0 0 4 0"/></svg>
   {unread!==null&&unread>0&&<span className="merchant-unread-badge" data-testid="merchant-unread-count" aria-hidden="true">{unread>99?'99+':unread}</span>}
   <span id="merchant-unread-description" className="sr-only">{unread===null?tr("Unread count unavailable"):tr("{count} unread notifications", { count: unread })}</span>
  </button>;

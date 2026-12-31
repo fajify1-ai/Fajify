@@ -1289,3 +1289,44 @@ html[data-merchant=light] .business-v2-auth-shell .v2-recovery-fields button.v2-
 .business-v2.merchant-shell[data-business-tab="My account"] .content .v2-account-month{gap:3px}
 .business-v2.merchant-shell[data-business-tab="My account"] .content .v2-account-month>span,.business-v2.merchant-shell[data-business-tab="My account"] .content .v2-account-month>small{line-height:1.35}
 .business-v2.merchant-shell[data-business-tab="My account"] .content .v2-account-month>strong{line-height:1.2}
+
+/* Reference Account details at narrow/split-screen widths. */
+.business-v2.merchant-shell[data-theme][data-event-workspace=false] .merchant-topbar .merchant-avatar{background:#f59e0b;color:#181818;font-weight:600}
+.business-v2.merchant-shell[data-theme][data-event-workspace=true] .merchant-topbar .merchant-avatar{background:var(--v2-red);color:#fff;font-weight:600}
+.business-v2.merchant-shell[data-theme] .merchant-notification-bell{color:var(--v2-ink);background:transparent;border:0}
+.business-v2.merchant-shell[data-theme] .merchant-notification-bell svg{width:22px;height:22px;stroke-width:1.8}
+.business-v2.merchant-shell[data-theme] .merchant-notification-bell .merchant-unread-badge{background:var(--v2-red);color:#fff;min-width:18px;height:18px;border:0;font-weight:700;top:-2px;right:-2px}
+.business-v2.merchant-shell[data-theme=dark] .merchant-nav button[aria-current=page]{color:var(--v2-red)}
+.business-v2.merchant-shell[data-theme] .content .v2-account-links button[data-chevron=false] .v2-account-row-label{flex:1 1 auto}
+.business-v2.merchant-shell[data-theme] .content .v2-account-links button[data-chevron=false] small{max-width:none;flex:0 0 auto;white-space:nowrap;overflow-wrap:normal;text-align:end}
+.business-v2.merchant-shell[data-theme] .content .v2-reference-settings>:is(button,label,div)>svg{color:var(--v2-ink);stroke-width:1.8;width:19px;height:19px}
+.business-v2.merchant-shell[data-theme] .content .v2-reference-settings>button .v2-setting-chevron{font-size:20px;line-height:1;color:var(--v2-muted);flex:none}
+.business-v2.merchant-shell[data-theme] .content .v2-reference-settings>button .v2-setting-tail{margin-inline-start:auto;font-size:12px;color:var(--v2-muted)}
+.business-v2.merchant-shell[data-theme] .content .v2-reference-settings .v2-setting-row select{appearance:none;-webkit-appearance:none;flex:0 1 148px;width:148px;max-width:54%;min-width:0;min-height:34px!important;height:34px!important;border-radius:10px;border:1px solid var(--v2-edge);padding:5px 23px 5px 12px!important;font-size:14px;line-height:20px;font-weight:400;color:var(--v2-muted);background:var(--v2-field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%23a3a3a3' stroke-width='1.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 6px center}
+.business-v2.merchant-shell[data-theme=dark] .content .v2-reference-settings .v2-setting-row select{background-color:#111}
+.business-v2.merchant-shell[data-theme] .content .v2-reference-settings .v2-appearance-toggle>button[aria-pressed=true]{background:var(--v2-red);color:#fff;font-weight:600}
+.business-v2.merchant-shell[data-theme] .content .account-settings .account-exit button{color:var(--v2-link);font-weight:600}
+.business-v2.merchant-shell[data-theme] .content .v2-account-links button[data-chevron=false] small{font-size:12px}
+@media(max-width:300px){
+ .business-v2.merchant-shell[data-theme] .content .v2-account-links button[data-chevron=false] small{white-space:normal;max-width:48%;flex:0 1 auto}
+ .business-v2.merchant-shell[data-theme] .content .v2-reference-settings>button{gap:8px;padding-inline:12px!important}
+ .business-v2.merchant-shell[data-theme] .content .v2-reference-settings .v2-setting-row select{width:128px;flex-basis:128px}
+}
+
+/* Keep the check-in action on the same row, even inside a split-screen viewport. */
+.business-v2.merchant-shell[data-theme] .reservation-page .v2-calendar-guest{grid-template-columns:40px minmax(0,1fr) minmax(0,max-content);align-items:center;column-gap:12px;row-gap:8px}
+.business-v2.merchant-shell[data-theme] .reservation-page .v2-calendar-guest>.reservation-avatar{width:40px;height:40px}
+.business-v2.merchant-shell[data-theme] .reservation-page .v2-calendar-guest>div:not(.v2-calendar-confirm){min-width:0;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .reservation-page .v2-calendar-guest h3{font-weight:600}
+.business-v2.merchant-shell[data-theme] .reservation-page .v2-calendar-guest p{font-size:12px;line-height:1.45}
+.business-v2.merchant-shell[data-theme] .reservation-page .v2-calendar-guest-action{grid-column:3;grid-row:1;justify-self:end;max-width:min(112px,30vw);white-space:normal;overflow-wrap:anywhere;min-width:0}
+.business-v2.merchant-shell[data-theme] .reservation-page .v2-calendar-confirm{grid-column:1/-1;grid-row:2}
+@media(max-width:399px){
+ .business-v2.merchant-shell[data-theme] .reservation-page .v2-calendar-guest{padding:12px;column-gap:10px}
+ .business-v2.merchant-shell[data-theme] .reservation-page .v2-calendar-guest-action{min-height:36px;padding:6px 12px;font-size:13px}
+}
+@media(max-width:300px){
+ .business-v2.merchant-shell[data-theme] .reservation-page .v2-calendar-guest{grid-template-columns:36px minmax(0,1fr) minmax(0,max-content);column-gap:7px;padding:10px}
+ .business-v2.merchant-shell[data-theme] .reservation-page .v2-calendar-guest>.reservation-avatar{width:36px;height:36px}
+ .business-v2.merchant-shell[data-theme] .reservation-page .v2-calendar-guest-action{padding:6px 8px;font-size:12px}
+}
