@@ -99,6 +99,8 @@ test('Better Auth: native bearer and web cookie lifecycle, recovery and authoriz
  INSERT INTO application_roles(identity_subject,role) VALUES('legacy-admin','platform-admin');`);
  await pool.query(readFileSync(resolve(__dirname,'../../../packages/database/migrations/0117_exclusive_account_types.sql'),'utf8'));
  await pool.query(readFileSync(resolve(__dirname,'../../../packages/database/migrations/0127_business_retirement.sql'),'utf8'));
+ // Live lineage has the staff-reset trigger and guard; this minimal test must install it too.
+ await pool.query(readFileSync(resolve(__dirname,'../../../packages/database/migrations/0141_admin_staff_password_resets.sql'),'utf8'));
  const legacyTypes=await pool.query<{id:string;account_type:string|null;roles:string[]}>('SELECT u.id,u.account_type,coalesce(array_agg(r.role) FILTER(WHERE r.role IS NOT NULL),ARRAY[]::text[]) AS roles FROM auth_user u LEFT JOIN application_roles r ON r.identity_subject=u.id WHERE u.id LIKE $1 GROUP BY u.id ORDER BY u.id',['legacy-%']);
  assert.deepEqual(legacyTypes.rows.map(row=>[row.id,row.account_type,row.roles.sort()]),[
   ['legacy-admin','admin',['platform-admin']],
@@ -201,6 +203,19 @@ test('Better Auth: native bearer and web cookie lifecycle, recovery and authoriz
   assert.equal((await getSession('customer')).status,401);
   assert.equal((await request(http).post('/api/auth/sign-in/email').set('x-faji-client-ip','198.51.100.20').set('x-faji-auth-audience','customer').send({email,password})).status,401);
   await pool.query('UPDATE account_access SET suspended=false WHERE identity_subject=$1',[subject]);
+  const recoveryMailCount=smtp.messages.length;
+  const recoveryUrl='http://localhost:3000/business/recover';
+  const recoveryRequest=(address:string,ip:string)=>request(http).post('/api/auth/request-password-reset').set('Origin','http://localhost:3000').set('x-faji-client-ip',ip).set('x-faji-auth-audience','business').send({email:address,redirectTo:recoveryUrl});
+  const unknownBusinessRecovery=await recoveryRequest('unknown-business@example.test','198.51.100.50');
+  const customerAsBusinessRecovery=await recoveryRequest(email,'198.51.100.51');
+  assert.equal(unknownBusinessRecovery.status,200);
+  assert.equal(customerAsBusinessRecovery.status,200);
+  assert.deepEqual(customerAsBusinessRecovery.body,unknownBusinessRecovery.body,'wrong-audience and unknown-email responses are indistinguishable');
+  for(let i=0;i<3;i++)assert.equal((await recoveryRequest('unknown-business@example.test','198.51.100.57')).status,200);
+  assert.equal((await recoveryRequest('unknown-business@example.test','198.51.100.57')).status,429,'Better Auth preserves its recovery request rate limit');
+  assert.equal(smtp.messages.length,recoveryMailCount);
+  assert.equal((await pool.query("SELECT 1 FROM auth_verification WHERE identifier LIKE 'reset-password:%'")).rowCount,0,'no token issued for another audience');
+
   assert.equal((await request(http).post('/api/auth/request-password-reset').send({email,redirectTo:'http://localhost:3000/reset-password'})).status,200);
   const verification=await pool.query("SELECT value FROM auth_verification WHERE identifier LIKE 'reset-password:%'");
   assert.equal(verification.rowCount,1);
@@ -208,6 +223,8 @@ test('Better Auth: native bearer and web cookie lifecycle, recovery and authoriz
   const records=await pool.query("SELECT identifier FROM auth_verification WHERE identifier LIKE 'reset-password:%'");
   const resetToken=records.rows[0].identifier.slice('reset-password:'.length);
   const nextPassword=password+'-new';
+  const crossAudienceReset=await request(http).post('/api/auth/reset-password').set('x-faji-client-ip','198.51.100.52').set('x-faji-auth-audience','business').send({token:resetToken,newPassword:nextPassword});
+  assert.equal(crossAudienceReset.status,400,'Business cannot consume an existing Customer recovery token');
   const reset=await request(http).post('/api/auth/reset-password').send({token:resetToken,newPassword:nextPassword});
   assert.equal(reset.status,200,JSON.stringify(reset.body));
   assert.equal((await request(http).get('/api/v1/auth/me').set(auth(token))).status,401,'reset revokes prior sessions');
@@ -222,6 +239,29 @@ test('Better Auth: native bearer and web cookie lifecycle, recovery and authoriz
   assert.equal((await request(http).post('/api/auth/sign-out').set('Origin','http://localhost:3000').set('Cookie',browserCookie).send({})).status,200);
   assert.equal((await request(http).get('/api/v1/auth/me').set('Cookie',browserCookie)).status,401,'logout revokes browser session');
   assert.equal((await request(http).get('/api/v1/auth/me').set(auth(nextToken))).status,401,'logout revokes native token');
+  const beforeBusinessMail=smtp.messages.length;
+  const businessRequest=await recoveryRequest(businessEmail,'198.51.100.53');
+  assert.equal(businessRequest.status,200);
+  assert.deepEqual(businessRequest.body,unknownBusinessRecovery.body);
+  for(let i=0;i<100&&smtp.messages.length===beforeBusinessMail;i++)await new Promise(resolve=>setTimeout(resolve,30));
+  assert.equal(smtp.messages.length,beforeBusinessMail+1,'only the matched Business account receives a recovery email');
+  const businessRecovery=(await pool.query("SELECT identifier FROM auth_verification WHERE identifier LIKE 'reset-password:%' AND value=(SELECT id FROM auth_user WHERE email=$1)",[businessEmail])).rows[0];
+  assert.ok(businessRecovery);
+  const businessToken=businessRecovery.identifier.slice('reset-password:'.length);
+  assert.match(businessToken,/^[A-Za-z0-9_-]{24}$/);
+  const businessMail=smtp.messages.at(-1)!;
+  assert.ok(businessMail.includes(businessEmail),'recovery mail uses account-owned email');
+  // The URL may be quoted-printable encoded; the opaque token is included
+  // in the plaintext MIME part and in the callback, and the reset UI accepts it.
+  const businessLink=await request(http).get('/api/auth/reset-password/'+businessToken).query({callbackURL:recoveryUrl});
+  assert.equal(businessLink.status,302);
+  assert.equal(new URL(businessLink.headers.location).searchParams.get('token'),businessToken);
+  assert.equal(new URL(businessLink.headers.location).pathname,'/business/recover');
+  const businessReset=(token:string,ip:string)=>request(http).post('/api/auth/reset-password').set('Origin','http://localhost:3000').set('x-faji-client-ip',ip).set('x-faji-auth-audience','business').send({token,newPassword:nextPassword});
+  assert.equal((await businessReset(businessToken,'198.51.100.54')).status,200);
+  assert.equal((await request(http).get('/api/v1/auth/me').set(auth(businessCreated.body.token))).status,401,'Business reset revokes prior session');
+  assert.equal((await businessReset(businessToken,'198.51.100.55')).status,400,'Business reset token cannot be replayed');
+  assert.equal((await request(http).post('/api/auth/sign-in/email').set('x-faji-client-ip','198.51.100.56').set('x-faji-auth-audience','business').send({email:businessEmail,password:nextPassword})).status,200);
   const another=await request(http).post('/api/auth/sign-in/email').set('x-faji-client-ip','198.51.100.17').set('x-faji-auth-audience','customer').send({email,password:nextPassword});
   await pool.query("UPDATE auth_session SET expires_at=now()-interval '1 second'");
   assert.equal((await request(http).get('/api/v1/auth/me').set(auth(another.body.token))).status,401,'expired session rejected');

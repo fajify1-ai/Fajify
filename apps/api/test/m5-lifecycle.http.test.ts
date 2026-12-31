@@ -23,11 +23,11 @@ const id='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
 async function fixture(){
  const calls:any[]=[];let used=0;const now=Math.floor(Date.now()/1000);
  const pool={query:async(sql:string,args?:unknown[])=>{if(sql.includes('admin_scope_grants'))return {rows:[{scope:args?.[1]??'finance.write'}],rowCount:1};if(sql.includes('customer_request_buckets'))return {rows:[{used:++used}]};calls.push({sql,args});return {rows:[],rowCount:0};}};
- const commerce={ledger:{pool},hold:async(who:any,input:any)=>{calls.push({who,input});return {id,paymentIntentId:id,...input,status:'held'};},checkout:async(who:any,payment:string)=>{calls.push({who,payment});return {paymentIntentId:payment,state:'pending',status:'pending',mode:'simulated',checkoutEnabled:false};},holds:async()=>[],tickets:async()=>[],cancel:async()=>({id,status:'cancelled'})};
+ const commerce={ledger:{pool},hold:async(who:any,input:any)=>{calls.push({who,input});return {id,paymentIntentId:id,...input,status:'held'};},checkout:async(who:any,payment:string)=>{calls.push({who,payment});return {paymentIntentId:payment,state:'pending',status:'pending',mode:'simulated',checkoutEnabled:false};},holds:async()=>[],tickets:async()=>[],cancel:async()=>({id,status:'cancelled'}),admit:async(who:any,business:string,branch:string,input:any,eventId?:string)=>{calls.push({who,business,branch,input,eventId});return {id,status:'redeemed'};},redeem:async(who:any,business:string,branch:string,token:string,eventId?:string)=>{calls.push({who,business,branch,token,eventId});return {id,status:'redeemed'};}};
  const finance={policy:async(actor:string,business:string,input:any)=>{calls.push({actor,business,input});return {id,...input};},customerRefunds:async()=>[],overview:async()=>({}),policies:async()=>[]};
  const payments={simulate:async(actor:string,paymentId:string,outcome:string)=>{calls.push({actor,paymentId,outcome});return {paymentIntentId:paymentId,status:outcome,replayed:false,mode:'simulated'};}};
  const module=await Test.createTestingModule({controllers:[M5CustomerController,M5MerchantController,M5AdminController],providers:[IdentityGuard,AccountGuard,PrivilegedGuard,AdminRateGuard,CustomerWriteGuard,
-  {provide:IDENTITY_VERIFIER,useValue:{verifyAccessToken:async(token:string)=>({subject:token,issuedAt:token==='stale'?now-301:now-2,expiresAt:now+600,sessionId:token,roles:token==='customer'?['customer']:['platform-admin'],accountType:token==='customer'?'customer':'admin',authorizedParty:'faji-admin-web',authContext:token==='nomfa'?'1':'faji-mfa',authTime:token==='stale'?now-301:now-2})}},
+  {provide:IDENTITY_VERIFIER,useValue:{verifyAccessToken:async(token:string)=>({subject:token,issuedAt:token==='stale'?now-301:now-2,expiresAt:now+600,sessionId:token,roles:token==='customer'?['customer']:['platform-admin'],accountType:token==='customer'?'customer':token==='business'?'business':'admin',authorizedParty:'faji-admin-web',authContext:token==='nomfa'?'1':'faji-mfa',authTime:token==='stale'?now-301:now-2})}},
   {provide:AccessService,useValue:{state:async(subject:string)=>({suspended:subject==='suspended',revokedAfter:null}),sessionRevoked:async(_s:string,session:string)=>session==='revoked',allowPrivilegedRequest:async(s:string)=>s!=='limited'}},
   {provide:DATABASE_POOL,useValue:pool},{provide:CommerceLifecycle,useValue:commerce},{provide:FinancialOperations,useValue:finance},{provide:FinanceLedger,useValue:{pool}},{provide:PaymentsService,useValue:payments},{provide:CheckoutProvider,useValue:{start:async()=> 'pending'}}
  ]}).compile();const app=module.createNestApplication();setupApi(app);await app.init();return {app,calls,reset:()=>{used=0;}};
@@ -111,5 +111,24 @@ test('customer checkout cannot dictate a provider result or mark a pending payme
   assert.equal(response.status,200);
   assert.equal(response.body.status,'pending');
   assert.equal(calls.length,1);
+ }finally{await app.close();}
+});
+
+test('merchant scan HTTP validates and forwards optional event scope on both redemption paths',async()=>{
+ const {app,calls,reset}=await fixture(),eventId='bc5363d2-2d76-4526-a747-303217c53c9b';
+ const post=(route:string,token='business')=>request(app.getHttpServer()).post('/api/v1/businesses/'+id+'/branches/'+id+'/tickets/'+route).set('Authorization','Bearer '+token);
+ try{
+  for(const [route,input] of [['check-in',{id}],['redemption',{token:'fixture'}]] as const){
+   calls.length=0;
+   for(const eventId of [null,'',0,'not-a-uuid']){
+    reset();assert.equal((await post(route).send({...input,eventId})).status,400);
+   }
+   assert.equal(calls.length,0);
+   reset();assert.equal((await post(route,'customer').send({...input,eventId})).status,403);
+   reset();assert.equal((await post(route).send({...input,eventId})).status,200);
+   assert.equal(calls.at(-1).eventId,eventId);
+   reset();assert.equal((await post(route).send(input)).status,200);
+   assert.equal(calls.at(-1).eventId,undefined);
+  }
  }finally{await app.close();}
 });

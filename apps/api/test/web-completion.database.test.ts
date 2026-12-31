@@ -301,6 +301,49 @@ test('public event availability exposes only configured active approved inventor
  await owner.query('UPDATE business_catalogue SET published=true WHERE id=$1',[event]);await owner.query("UPDATE business_onboarding SET status='rejected' WHERE id=$1",[business]);assert.equal((await api().get(path)).status,404);await owner.query("UPDATE business_onboarding SET status='approved' WHERE id=$1",[business]);
 });
 
+test('merchant event details retain scoped issued and held inventory after public sale closes',async()=>{
+ const branch=randomUUID(),sibling=randomUUID(),event=randomUUID(),draftEvent=randomUUID(),mode=process.env.FAJI_PAYMENT_MODE;
+ const previous=(await owner.query('SELECT status FROM business_onboarding WHERE id=$1',[business])).rows[0].status;
+ process.env.FAJI_PAYMENT_MODE='simulated';
+ try{
+  await owner.query("UPDATE business_onboarding SET status='approved' WHERE id=$1",[business]);
+  await owner.query("INSERT INTO business_branches(id,business_id,name,address) VALUES($1,$3,'Merchant ticket inventory','Disposable location'),($2,$3,'Other merchant branch','Disposable location')",[branch,sibling,business]);
+  await owner.query("INSERT INTO business_catalogue(id,business_id,branch_id,name,kind,price_minor,currency,published) VALUES($1,$3,$4,'Merchant ticket stock','event',1250,'NGN',true),($2,$3,$4,'Draft without inventory','event',1250,'NGN',false)",[event,draftEvent,business,branch]);
+  await owner.query("INSERT INTO business_event_config(catalogue_id,business_id,branch_id,starts_at,ends_at,max_guests) VALUES($1,$3,$4,now()+interval '2 days',now()+interval '3 days',100),($2,$3,$4,now()+interval '2 days',now()+interval '3 days',100)",[event,draftEvent,business,branch]);
+  await owner.query('INSERT INTO ticket_inventory(catalogue_id,capacity,issued,held) VALUES($1,100,73,4)',[event]);
+  const merchant=`/api/v1/businesses/${business}/branches/${branch}/events/${event}`,publicPath=`/api/v1/discovery/events/${event}/availability`;
+  const details=await api().get(merchant).set(auth(a));assert.equal(details.status,200,JSON.stringify(details.body));
+  assert.equal(details.headers['cache-control'],'no-store');assert.equal(details.body.catalogue_id,event);
+  assert.deepEqual(Object.keys(details.body.inventory).sort(),['capacity','endsAt','held','issued','remaining','saleClosesAt','saleEligible','startsAt']);
+  assert.deepEqual([details.body.inventory.capacity,details.body.inventory.issued,details.body.inventory.held,details.body.inventory.remaining],[100,73,4,23]);
+  const p=(await owner.query('SELECT hold_minutes FROM finance_policies WHERE business_id=$1 ORDER BY version DESC LIMIT 1',[business])).rows[0];
+  assert.equal(Date.parse(details.body.inventory.startsAt)-Date.parse(details.body.inventory.saleClosesAt),(p?.hold_minutes??10)*60_000);
+  assert.equal(details.body.inventory.saleEligible,true);
+  assert.equal((await api().get(publicPath)).status,200);
+  assert.equal((await api().get(merchant)).status,401);
+  assert.equal((await api().get(merchant).set(auth(customer))).status,403);
+  assert.equal((await api().get(merchant).set(auth(b))).status,403);
+  assert.equal((await api().get(merchant.replace(branch,sibling)).set(auth(a))).status,404);
+  assert.equal((await api().get(merchant.replace(event,draftEvent)).set(auth(a))).body.inventory,null);
+  await owner.query("UPDATE business_branches SET paused_services=ARRAY['event'] WHERE id=$1",[branch]);
+  const paused=await api().get(merchant).set(auth(a));assert.equal(paused.status,200);assert.equal(paused.body.inventory.issued,73);assert.equal(paused.body.inventory.saleEligible,false);
+  assert.equal((await api().get(publicPath)).status,404);
+  await owner.query("UPDATE business_branches SET paused_services='{}' WHERE id=$1",[branch]);
+  await owner.query("UPDATE business_catalogue SET price_minor=0 WHERE id=$1",[event]);
+  assert.equal((await api().get(merchant).set(auth(a))).body.inventory.saleEligible,false);
+  await owner.query("UPDATE business_catalogue SET price_minor=1250 WHERE id=$1",[event]);
+  await owner.query("UPDATE business_onboarding SET admin_suspended=true WHERE id=$1",[business]);
+  try{const suspended=await api().get(merchant).set(auth(a));assert.equal(suspended.status,200);assert.equal(suspended.body.inventory.issued,73);assert.equal(suspended.body.inventory.saleEligible,false);assert.equal((await api().get(publicPath)).status,404);}
+  finally{await owner.query("UPDATE business_onboarding SET admin_suspended=false WHERE id=$1",[business]);}
+  await owner.query("UPDATE business_event_config SET starts_at=now()-interval '2 days',ends_at=now()-interval '1 day' WHERE catalogue_id=$1",[event]);
+  const past=await api().get(merchant).set(auth(a));assert.equal(past.status,200);assert.equal(past.body.inventory.issued,73);assert.equal(past.body.inventory.held,4);assert.ok(Date.parse(past.body.inventory.endsAt)<Date.now());
+  assert.equal((await api().get(publicPath)).status,404);
+ }finally{
+  if(mode===undefined)delete process.env.FAJI_PAYMENT_MODE;else process.env.FAJI_PAYMENT_MODE=mode;
+  await owner.query('UPDATE business_onboarding SET status=$2 WHERE id=$1',[business,previous]);
+ }
+});
+
 test('branch location remains published until scoped review approves the exact revision',async()=>{
  const branch=(await owner.query(
   "INSERT INTO business_branches(business_id,name,address) VALUES($1,'Location approval fixture','Old published address') RETURNING id",[business])).rows[0].id;
@@ -642,6 +685,12 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   const next=await api().get('/api/v1/business/onboarding/draft/current?newBusiness=true').set(authenticated);
   assert.equal(next.body.data.data.businessName,'');assert.equal(next.body.data.resumeApplicationId,undefined);
   assert.equal((await api().get('/api/v1/business/onboarding/'+id).set(authenticated)).body.status,'pending');
+  const restaurantWorkspace=await api().get('/api/v1/business/onboarding/'+id+'/workspace').set(authenticated);
+  assert.equal(restaurantWorkspace.status,200,JSON.stringify(restaurantWorkspace.body));
+  assert.equal(restaurantWorkspace.body.registration_kind,'restaurant');
+  const legacyWorkspace=await api().get('/api/v1/business/onboarding/'+business+'/workspace').set(auth(a));
+  assert.equal(legacyWorkspace.status,200,JSON.stringify(legacyWorkspace.body));
+  assert.equal(legacyWorkspace.body.registration_kind,null);
   // Same verified owner can add a separate ticketing business, retaining its own registered location.
   let nextRevision=next.body.data.revision;
   for(const fixed of [true,false]){
@@ -652,6 +701,14 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
    const savedTicket=await api().post('/api/v1/business/onboarding').set(authenticated).send({displayName:name,draftRevision:nextRevision});
    assert.equal(savedTicket.status,201,JSON.stringify(savedTicket.body));assert.notEqual(savedTicket.body.id,id);
    const ticketId=savedTicket.body.id;
+   const workspace=await api().get('/api/v1/business/onboarding/'+ticketId+'/workspace').set(authenticated);
+   assert.equal(workspace.status,200,JSON.stringify(workspace.body));
+   assert.equal(workspace.body.registration_kind,'tickets');
+   assert.deepEqual(Object.keys(workspace.body).sort(),['display_name','id','registration_kind','review_reason','status']);
+   const foreignWorkspace=await api().get('/api/v1/business/onboarding/'+ticketId+'/workspace').set(auth(b));
+   assert.ok([403,404].includes(foreignWorkspace.status));
+   assert.equal(foreignWorkspace.body.registration_kind,undefined);
+
    assert.equal((await owner.query('SELECT count(*)::int AS n FROM business_branch_hours WHERE business_id=$1',[ticketId])).rows[0].n,0);
    assert.equal((await owner.query('SELECT count(*)::int AS n FROM business_catalogue WHERE business_id=$1',[ticketId])).rows[0].n,0);
    const ticketUrl='/api/v1/business/onboarding/'+ticketId+'/verification-documents';
