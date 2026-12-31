@@ -31,9 +31,9 @@ export function registrationSlots(setup:V2Setup){
 }
 export function validateV2Submission(setup:V2Setup,services:string[],category?:string){
  const allowed=setup.kind==='restaurant'?['Restaurant','Lounge','Bar','Club','Café','Hotel','Other']:['Concerts and parties','Cinema','Fun park','Comedy and shows','Gallery or museum','Sports and games','Other'];
- const expectedCategory=setup.kind==='restaurant'?(setup.categoryLabel==='Hotel'?'hotel':setup.categoryLabel==='Other'?'other':'restaurant'):(setup.categoryLabel==='Cinema'?'cinema':setup.categoryLabel==='Fun park'?'park':setup.categoryLabel==='Other'?'other':'venue');
+ const expectedCategory=!setup.categoryLabel?'other':setup.kind==='restaurant'?(setup.categoryLabel==='Hotel'?'hotel':setup.categoryLabel==='Other'?'other':'restaurant'):(setup.categoryLabel==='Cinema'?'cinema':setup.categoryLabel==='Fun park'?'park':setup.categoryLabel==='Other'?'other':'venue');
  const expected=setup.kind==='restaurant'?['reservations',...(setup.menu.length?['ordering']:[])]:['tickets'];
- if(setup.stage!=='location'||!allowed.includes(setup.categoryLabel)||(category!==undefined&&category!==expectedCategory)||services.length!==expected.length||expected.some(service=>!services.includes(service))||
+ if(setup.stage!=='location'||(setup.categoryLabel!==''&&!allowed.includes(setup.categoryLabel))||(category!==undefined&&category!==expectedCategory)||services.length!==expected.length||expected.some(service=>!services.includes(service))||
   (setup.kind==='tickets'&&setup.menu.length))throw new BadRequestException('Complete registration setup');
  registrationSlots(setup);
 }
