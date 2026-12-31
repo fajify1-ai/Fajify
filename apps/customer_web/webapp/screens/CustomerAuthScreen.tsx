@@ -12,17 +12,19 @@ type AuthMode = "signin" | "register"
 type Props = {
   initialMode: AuthMode
   onBack: () => void
+  handoffPending?: boolean
   onComplete: () => void
   authenticate?: (mode: AuthMode, form: {name:string;email:string;phone:string;password:string;termsAccepted:boolean;rememberMe:boolean}) => Promise<void>
   onRecovery?: () => void
   businessExperience?: boolean
 }
 
-export default function CustomerAuthScreen({ initialMode, onBack, onComplete, authenticate, onRecovery, businessExperience = false }: Props) {
+export default function CustomerAuthScreen({ initialMode, onBack, onComplete, authenticate, onRecovery, businessExperience = false, handoffPending = false }: Props) {
   const { code, choose, tr } = useCustomerLanguage()
   const business = useBusinessLanguage()
   const t = businessExperience ? business.tr : tr
-  const [busy,setBusy] = useState(false)
+  const [submitting,setBusy] = useState(false)
+  const busy = submitting || handoffPending
   const [error,setError] = useState('')
   const [mode, setMode] = useState<AuthMode>(initialMode)
   const [showPassword, setShowPassword] = useState(false)

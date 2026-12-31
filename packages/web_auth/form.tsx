@@ -5,7 +5,7 @@ import {BusinessPolicyConsent,BusinessVerificationNotice} from './businessPolicy
 import {useState,useEffect,type FormEvent} from 'react';
 import {authClient,authPost} from './client';
 import {passwordsMatch} from './password';
-export function AuthForm({mode,initialSecondFactor=false,returnTo='/dashboard',audience,translate=(message)=>message}:{mode:'login'|'register'|'recover'|'reset'|'phone'|'phone-reset';initialSecondFactor?:boolean;returnTo?:'/ride'|'/dashboard'|'/customer'|'/customer#home'|`/customer#inviteFriends/${string}`|`/receipts/${string}`|'/business/dashboard'|'/business/dashboard#onboarding';audience?:'customer'|'business';translate?:(message:string)=>string}){
+export function AuthForm({mode,initialSecondFactor=false,returnTo='/dashboard',audience,onAuthenticated,handoffPending=false,translate=(message)=>message}:{mode:'login'|'register'|'recover'|'reset'|'phone'|'phone-reset';initialSecondFactor?:boolean;returnTo?:'/ride'|'/dashboard'|'/customer'|'/customer#home'|`/customer#inviteFriends/${string}`|`/receipts/${string}`|'/business/dashboard'|'/business/dashboard#onboarding';audience?:'customer'|'business';onAuthenticated?:()=>void;handoffPending?:boolean;translate?:(message:string)=>string}){
  const business=audience==='business';
  const [resetToken,setResetToken]=useState('');
  const [termsAccepted,setTermsAccepted]=useState(false);
@@ -13,7 +13,8 @@ export function AuthForm({mode,initialSecondFactor=false,returnTo='/dashboard',a
  const [showPassword,setShowPassword]=useState(false);
   const [showConfirm,setShowConfirm]=useState(false);
  useEffect(()=>{if(mode==='reset'){const url=new URL(window.location.href);setResetToken(url.searchParams.get('token')??'');url.searchParams.delete('token');window.history.replaceState(null,'',url.pathname+url.search+url.hash);}},[mode]);
- const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[mfa,setMfa]=useState(initialSecondFactor),[backup,setBackup]=useState(false),[sent,setSent]=useState(false);
+ const [submitting,setBusy]=useState(false),[message,setMessage]=useState(''),[mfa,setMfa]=useState(initialSecondFactor),[backup,setBackup]=useState(false),[sent,setSent]=useState(false);
+ const busy=submitting||handoffPending;
  async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();if(busy)return;
   if(mode==='register'){
@@ -27,7 +28,7 @@ export function AuthForm({mode,initialSecondFactor=false,returnTo='/dashboard',a
    if(data.twoFactorRedirect){setMfa(true);return;}
    if((mode==='phone'||mode==='phone-reset')&&!sent){setSent(true);setMessage('Enter the verification code sent to your phone.');return;}
    if(mode==='phone-reset'){setMessage('Password updated. Sign in.');return;}
-   if(mode==='login'||mode==='phone'||mode==='register'){if(business&&(mode==='login'||mode==='phone')){try{sessionStorage.setItem('fajify:business:choose-on-login','1')}catch{}}window.location.assign(returnTo);}
+   if(mode==='login'||mode==='phone'||mode==='register'){if(business&&(mode==='login'||mode==='phone')){try{sessionStorage.setItem('fajify:business:choose-on-login','1')}catch{}}if(onAuthenticated)onAuthenticated();else window.location.assign(returnTo);}
    else setMessage(mode==='recover'?'If the account exists, a recovery email has been sent.':'Password updated. You can sign in.');
   }catch(error){setMessage(error instanceof Error?error.message:'Authentication unavailable');}finally{setBusy(false);}
  }
