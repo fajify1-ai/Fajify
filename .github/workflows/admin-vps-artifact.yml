@@ -1,38 +1,397 @@
-name: Isolated Admin deployment artifacts
+name: Fajify Business and Customer Ticketing Release Acceptance
 on:
-  push:
-    branches: [fix/admin-vps-isolated]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build-admin-pair:
+  api-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_PASSWORD: disposable_ci
+          POSTGRES_DB: fajify_m8_test_ticket
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fajify_m8_test_ticket"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      FAJI_DISPOSABLE_DATABASE: fajify_m8_test_ticket
+      FAJI_DATABASE_URL: postgresql://postgres:disposable_ci@127.0.0.1:5432/fajify_m8_test_ticket
+      FAJI_RUNTIME_DATABASE_URL: postgresql://faji_runtime:disposable_runtime@127.0.0.1:5432/fajify_m8_test_ticket
+      REDIS_URL: redis://127.0.0.1:1
+      FAJI_RIDE_STORAGE_ENABLED: 'false'
+      FAJI_BACKGROUND_JOBS_ENABLED: 'false'
+      FAJI_SMS_DELIVERY_ENABLED: 'false'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 0b1934dd5f3798fbc0578fcb27e0bf72ee57cf70
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Rehearse exact atomic schema and legacy writer compatibility
-        run: bash tooling/rehearse-admin-vps-migration.sh
-      - name: Build immutable API and Admin images
+          cache: pnpm
+      - name: Verify and initialize disposable database
+        run: |
+          test "$(git rev-parse HEAD^{tree})" = "5a4f94c7066b9fecca14a62b430acecd235e70d3"
+          docker exec -i ${{ job.services.db.id }} psql -U postgres -d fajify_m8_test_ticket -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE faji_runtime LOGIN PASSWORD 'disposable_runtime' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+          COMMENT ON DATABASE fajify_m8_test_ticket IS 'fajify:m8:disposable';
+          CREATE DATABASE fajify_auth_test_recovery;
+          SQL
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/api typecheck
+      - run: env -u FAJI_RIDE_STORAGE_ENABLED pnpm --filter @faji/api test
+      - name: Real PostgreSQL onboarding regression tests
+        run: pnpm --filter @faji/api exec node --import tsx --test test/web-completion.database.test.ts
+
+      - name: Better Auth real email token flow with local SMTP sink
+        env:
+          FAJI_AUTH_TEST_DATABASE_URL: postgresql://postgres:disposable_ci@127.0.0.1:5432/fajify_auth_test_recovery
+        run: pnpm --filter @faji/api exec node --import tsx --test test/better-auth.database.test.ts
+
+
+
+      - name: Verify generated contracts and route allowlist
+        env:
+          NODE_ENV: test
+          FAJI_PAYMENT_MODE: simulated
+          BETTER_AUTH_SECRET: disposable-fajify-contract-export-secret-long-enough
+          BETTER_AUTH_URL: http://127.0.0.1:3001
+          FAJI_WEB_ORIGINS: http://127.0.0.1:3000
+        run: |
+          pnpm --filter @faji/api contracts
+          pnpm --filter @faji/web-ui generate:contracts
+          pnpm --filter @faji/web-ui check:routes
+          git diff --exit-code -- packages/api_contracts/openapi.json packages/web_ui/contracts.ts packages/web_ui/routes.json
+
+  financial-and-admission:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [payment-simulation.database.test.ts, event-door-staff.database.test.ts, m5-payment-acceptance.ts, m5-lifecycle-acceptance.ts]
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_PASSWORD: disposable_ci
+          POSTGRES_DB: fajify_m5_test_ticket
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fajify_m5_test_ticket"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      FAJI_DISPOSABLE_DATABASE: fajify_m5_test_ticket
+      FAJI_DATABASE_URL: postgresql://postgres:disposable_ci@127.0.0.1:5432/fajify_m5_test_ticket
+      FAJI_RUNTIME_DATABASE_URL: postgresql://faji_runtime:disposable_runtime@127.0.0.1:5432/fajify_m5_test_ticket
+      REDIS_URL: redis://127.0.0.1:1
+      FAJI_RIDE_STORAGE_ENABLED: 'false'
+      FAJI_BACKGROUND_JOBS_ENABLED: 'false'
+      FAJI_SMS_DELIVERY_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0b1934dd5f3798fbc0578fcb27e0bf72ee57cf70
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Verify and initialize disposable database
+        run: |
+          test "$(git rev-parse HEAD^{tree})" = "5a4f94c7066b9fecca14a62b430acecd235e70d3"
+          docker exec -i ${{ job.services.db.id }} psql -U postgres -d fajify_m5_test_ticket -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE faji_runtime LOGIN PASSWORD 'disposable_runtime' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+          COMMENT ON DATABASE fajify_m5_test_ticket IS 'fajify:m5:disposable';
+          CREATE DATABASE unrelated_m1_sentinel;
+          REVOKE CONNECT ON DATABASE unrelated_m1_sentinel FROM PUBLIC;
+          SQL
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/api exec node --import tsx --test test/${{ matrix.suite }}
+
+  shared-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0b1934dd5f3798fbc0578fcb27e0bf72ee57cf70
+          persist-credentials: false
+      - name: Verify exact tested source
         run: |
           set -euo pipefail
-          docker build --target runtime -f infrastructure/deployment/staging/api.Dockerfile --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-api:$GITHUB_SHA" .
-          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=admin_web --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-dashboard:$GITHUB_SHA" .
-      - name: Package with source and immutable image identities
+          test "$(git rev-parse HEAD)" = "0b1934dd5f3798fbc0578fcb27e0bf72ee57cf70"
+          test "$(git rev-parse HEAD^{tree})" = "5a4f94c7066b9fecca14a62b430acecd235e70d3"
+          test -z "$(git status --porcelain)"
+      - name: Build scoped image
+        run: |
+          set -euo pipefail
+          docker build -f infrastructure/deployment/staging/api.Dockerfile --target runtime --label org.opencontainers.image.revision=0b1934dd5f3798fbc0578fcb27e0bf72ee57cf70 -t fajify-admin-api:0b1934dd5f3798fbc0578fcb27e0bf72ee57cf70 .
+      - name: Package immutable artifact
         run: |
           set -euo pipefail
           mkdir -p release
-          printf '%s\n' "$GITHUB_SHA" > release/revision
-          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" > release/images
-          docker save "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" | gzip -1 > release/admin-images.tar.gz
-          node tooling/prepare-admin-vps-migration.mjs > release/admin-migration.sql
-          (cd release && sha256sum revision images admin-images.tar.gz admin-migration.sql > SHA256SUMS)
+          printf '%s\n' '0b1934dd5f3798fbc0578fcb27e0bf72ee57cf70' > release/revision
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' fajify-admin-api:0b1934dd5f3798fbc0578fcb27e0bf72ee57cf70 > release/images
+          docker save fajify-admin-api:0b1934dd5f3798fbc0578fcb27e0bf72ee57cf70 | gzip -1 > release/api-image.tar.gz
+          (cd release && sha256sum revision images api-image.tar.gz > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: admin-pair-${{ github.sha }}
+          name: shared-api-0b1934dd5f3798fbc0578fcb27e0bf72ee57cf70
           path: release/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 3
+
+
+  business-v2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 17735b847dd24feb55a70cdb6de6c2a97cbcf596
+          persist-credentials: false
+      - name: Verify exact tested source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "17735b847dd24feb55a70cdb6de6c2a97cbcf596"
+          test "$(git rev-parse HEAD^{tree})" = "1959b25e84801e2ef580797850fbc40576a5865d"
+          test -z "$(git status --porcelain)"
+      - name: Build scoped image
+        run: |
+          set -euo pipefail
+          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=customer_web --label org.opencontainers.image.revision=17735b847dd24feb55a70cdb6de6c2a97cbcf596 -t fajify-business-v2:17735b847dd24feb55a70cdb6de6c2a97cbcf596 .
+      - name: Package immutable artifact
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          printf '%s\n' '17735b847dd24feb55a70cdb6de6c2a97cbcf596' > release/revision
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' fajify-business-v2:17735b847dd24feb55a70cdb6de6c2a97cbcf596 > release/images
+          docker save fajify-business-v2:17735b847dd24feb55a70cdb6de6c2a97cbcf596 | gzip -1 > release/business-image.tar.gz
+          (cd release && sha256sum revision images business-image.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: business-v2-17735b847dd24feb55a70cdb6de6c2a97cbcf596
+          path: release/
+          if-no-files-found: error
+          retention-days: 3
+  registration-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: restaurant
+            fixed: 'true'
+          - kind: tickets
+            fixed: 'true'
+          - kind: tickets
+            fixed: 'false'
+    env:
+      FAJI_BUSINESS_REGISTRATION_V2: 'true'
+      FAJI_ALLOW_INTERNAL_HTTP: 'true'
+      FAJI_API_URL: http://127.0.0.1:4191
+      FAJI_WEB_ORIGIN: https://127.0.0.1:3220
+      REGISTRATION_TEST_ORIGIN: https://127.0.0.1:3220
+      REGISTRATION_KIND: ${{ matrix.kind }}
+      REGISTRATION_FIXED: ${{ matrix.fixed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 17735b847dd24feb55a70cdb6de6c2a97cbcf596
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: test "$(git rev-parse HEAD^{tree})" = "1959b25e84801e2ef580797850fbc40576a5865d"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/business-web test
+      - run: pnpm --filter @faji/web-auth test
+      - run: pnpm --filter @faji/web-ui test
+      - run: pnpm --filter @faji/web-ui check:routes
+      - run: pnpm --filter @faji/business-web typecheck
+      - run: pnpm --filter @faji/customer-web build
+      - run: pnpm --filter @faji/business-web exec playwright install --with-deps chromium
+      - name: Browser checks against synthetic upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CHROMIUM_PATH="$(pnpm --filter @faji/business-web exec node -e 'console.log(require("playwright").chromium.executablePath())')"
+          mkdir -p /tmp/faji-qa-tls
+          openssl req -x509 -newkey rsa:2048 -keyout /tmp/faji-qa-tls/key.pem -out /tmp/faji-qa-tls/cert.pem -nodes -days 1 -subj '/CN=127.0.0.1' >/dev/null 2>&1
+          cat >/tmp/faji-qa-tls/proxy.cjs <<'JS'
+          const https=require('node:https'),http=require('node:http'),fs=require('node:fs');
+          https.createServer({key:fs.readFileSync('/tmp/faji-qa-tls/key.pem'),cert:fs.readFileSync('/tmp/faji-qa-tls/cert.pem')},(req,res)=>{
+            const out=http.request({hostname:'127.0.0.1',port:3219,method:req.method,path:req.url,headers:{...req.headers,'x-forwarded-proto':'https','x-forwarded-host':req.headers.host}},up=>{res.writeHead(up.statusCode,up.headers);up.pipe(res);});
+            out.on('error',()=>{res.statusCode=502;res.end('Local upstream unavailable');});req.pipe(out);
+          }).listen(3220,'127.0.0.1');
+          JS
+          pnpm --filter @faji/customer-web start -H 127.0.0.1 -p 3219 >/tmp/faji-next.log 2>&1 & app=$!
+          node /tmp/faji-qa-tls/proxy.cjs & tls=$!
+          trap 'kill "$app" "$tls" 2>/dev/null || true; tail -30 /tmp/faji-next.log' EXIT
+          for i in $(seq 1 40); do if curl -kfsS https://127.0.0.1:3220/business/login >/dev/null; then break; fi; sleep 1; done
+          curl -kfsS https://127.0.0.1:3220/business/login >/dev/null
+          export REGISTRATION_CAPTURE_DIR="$RUNNER_TEMP/registration-captures"
+          mkdir -p "$REGISTRATION_CAPTURE_DIR"
+          for defer in true false; do
+            REGISTRATION_DEFER_LOCATION="$defer" pnpm --filter @faji/business-web exec node test/registration-connected.browser.mjs
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workspace-ui-checks-${{ matrix.kind }}-${{ matrix.fixed }}
+          path: |
+            ${{ runner.temp }}/registration-captures/hours-*.png
+            ${{ runner.temp }}/registration-captures/food-*.png
+            ${{ runner.temp }}/registration-captures/workspace-home-*.png
+          if-no-files-found: error
+          retention-days: 3
+
+  recovery-history-door-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      FAJI_BUSINESS_REGISTRATION_V2: 'true'
+      FAJI_ALLOW_INTERNAL_HTTP: 'true'
+      FAJI_API_URL: http://127.0.0.1:4198
+      FAJI_WEB_ORIGIN: https://127.0.0.1:3220
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 17735b847dd24feb55a70cdb6de6c2a97cbcf596
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: test "$(git rev-parse HEAD^{tree})" = "1959b25e84801e2ef580797850fbc40576a5865d"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/business-web test
+      - run: pnpm --filter @faji/customer-web test
+      - run: pnpm --filter @faji/web-auth test
+      - run: pnpm --filter @faji/customer-web build
+      - run: pnpm --filter @faji/business-web exec playwright install --with-deps chromium
+      - name: Recovery real unified login route, synthetic API
+        run: |
+          set -euo pipefail
+          export CHROMIUM_PATH="$(pnpm --filter @faji/business-web exec node -e 'console.log(require("playwright").chromium.executablePath())')"
+          mkdir -p /tmp/faji-qa-tls
+          openssl req -x509 -newkey rsa:2048 -keyout /tmp/faji-qa-tls/key.pem -out /tmp/faji-qa-tls/cert.pem -nodes -days 1 -subj '/CN=127.0.0.1' >/dev/null 2>&1
+          cat >/tmp/faji-qa-tls/proxy.cjs <<'JS'
+          const https=require('node:https'),http=require('node:http'),fs=require('node:fs');
+          https.createServer({key:fs.readFileSync('/tmp/faji-qa-tls/key.pem'),cert:fs.readFileSync('/tmp/faji-qa-tls/cert.pem')},(req,res)=>{
+            const out=http.request({hostname:'127.0.0.1',port:3219,method:req.method,path:req.url,headers:{...req.headers,'x-forwarded-proto':'https','x-forwarded-host':req.headers.host}},up=>{res.writeHead(up.statusCode,up.headers);up.pipe(res);});
+            out.on('error',()=>{res.statusCode=502;res.end('Local upstream unavailable');});req.pipe(out);
+          }).listen(3220,'127.0.0.1');
+          JS
+          pnpm --filter @faji/customer-web start -H 127.0.0.1 -p 3219 >/tmp/faji-next.log 2>&1 & app=$!
+          node /tmp/faji-qa-tls/proxy.cjs & tls=$!
+          trap 'kill "$app" "$tls" 2>/dev/null || true; tail -30 /tmp/faji-next.log' EXIT
+          for i in $(seq 1 40); do if curl -kfsS https://127.0.0.1:3220/business/login >/dev/null; then break; fi; sleep 1; done
+          curl -kfsS https://127.0.0.1:3220/business/login >/dev/null
+          RECOVERY_TEST_ORIGIN=https://127.0.0.1:3220 pnpm --filter @faji/business-web exec node test/recovery-connected.browser.mjs
+          EVENT_TEST_ORIGIN=https://127.0.0.1:3220 EVENT_TEST_API_PORT=4198 EVENT_TEST_TIER_AWARE=true pnpm --filter @faji/business-web exec node test/ticket-history.browser.mjs
+          EVENT_SCANNER_WEB_ORIGIN=https://127.0.0.1:3220 EVENT_SCANNER_API_PORT=4198 pnpm --filter @faji/business-web exec node test/event-scanner.browser.mjs
+          DOOR_WEB_ORIGIN=https://127.0.0.1:3220 DOOR_API_PORT=4198 pnpm --filter @faji/business-web exec node test/event-door-staff.browser.mjs
+
+  customer-ticket-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FAJI_ALLOW_INTERNAL_HTTP: 'true'
+      FAJI_API_URL: http://127.0.0.1:4191
+      FAJI_WEB_ORIGIN: https://127.0.0.1:3220
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: caeae502009ce3dd86a1df003942bee09335cdd3
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: test "$(git rev-parse HEAD^{tree})" = "16cea398ada21317ccefd508525e8d91db90a7d5"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/customer-web test
+      - run: pnpm --filter @faji/web-auth test
+      - run: pnpm --filter @faji/web-ui test
+      - run: pnpm --filter @faji/web-ui check:routes
+      - run: pnpm --filter @faji/customer-web typecheck
+      - run: pnpm --filter @faji/customer-web build
+      - run: pnpm --filter @faji/customer-web exec playwright install --with-deps chromium
+      - name: Buyer ticket checkout, discount, simulated payment and receipt
+        run: |
+          set -euo pipefail
+          export CHROMIUM_PATH="$(pnpm --filter @faji/customer-web exec node -e 'console.log(require("playwright").chromium.executablePath())')"
+          mkdir -p /tmp/faji-qa-tls
+          openssl req -x509 -newkey rsa:2048 -keyout /tmp/faji-qa-tls/key.pem -out /tmp/faji-qa-tls/cert.pem -nodes -days 1 -subj '/CN=127.0.0.1' >/dev/null 2>&1
+          cat >/tmp/faji-qa-tls/proxy.cjs <<'JS'
+          const https=require('node:https'),http=require('node:http'),fs=require('node:fs');
+          https.createServer({key:fs.readFileSync('/tmp/faji-qa-tls/key.pem'),cert:fs.readFileSync('/tmp/faji-qa-tls/cert.pem')},(req,res)=>{
+            const out=http.request({hostname:'127.0.0.1',port:3219,method:req.method,path:req.url,headers:{...req.headers,'x-forwarded-proto':'https','x-forwarded-host':req.headers.host}},up=>{res.writeHead(up.statusCode,up.headers);up.pipe(res);});
+            out.on('error',()=>{res.statusCode=502;res.end('Local upstream unavailable');});req.pipe(out);
+          }).listen(3220,'127.0.0.1');
+          JS
+          pnpm --filter @faji/customer-web start -H 127.0.0.1 -p 3219 >/tmp/faji-next.log 2>&1 & app=$!
+          node /tmp/faji-qa-tls/proxy.cjs & tls=$!
+          trap 'kill "$app" "$tls" 2>/dev/null || true; tail -30 /tmp/faji-next.log' EXIT
+          for i in $(seq 1 40); do if curl -kfsS https://127.0.0.1:3220/login >/dev/null; then break; fi; sleep 1; done
+          curl -kfsS https://127.0.0.1:3220/login >/dev/null
+          FAJI_WEB_TEST_ORIGIN=https://127.0.0.1:3220 FAJI_TICKET_FIXTURE_API_PORT=4191 pnpm --filter @faji/customer-web exec node test/ticket-checkout.browser.mjs
+
+  customer-v2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: caeae502009ce3dd86a1df003942bee09335cdd3
+          persist-credentials: false
+      - name: Verify exact tested source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "caeae502009ce3dd86a1df003942bee09335cdd3"
+          test "$(git rev-parse HEAD^{tree})" = "16cea398ada21317ccefd508525e8d91db90a7d5"
+          test -z "$(git status --porcelain)"
+      - name: Build scoped image
+        run: |
+          set -euo pipefail
+          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=customer_web --label org.opencontainers.image.revision=caeae502009ce3dd86a1df003942bee09335cdd3 -t fajify-customer-ticketing:caeae502009ce3dd86a1df003942bee09335cdd3 .
+      - name: Package immutable artifact
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          printf '%s\n' 'caeae502009ce3dd86a1df003942bee09335cdd3' > release/revision
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' fajify-customer-ticketing:caeae502009ce3dd86a1df003942bee09335cdd3 > release/images
+          docker save fajify-customer-ticketing:caeae502009ce3dd86a1df003942bee09335cdd3 | gzip -1 > release/customer-image.tar.gz
+          (cd release && sha256sum revision images customer-image.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: customer-v2-caeae502009ce3dd86a1df003942bee09335cdd3
+          path: release/
+          if-no-files-found: error
+          retention-days: 3
