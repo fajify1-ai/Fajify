@@ -72,15 +72,15 @@ test('recent reservations are sorted newest-first and capacity stays non-negativ
  assert.match(html,/0 places available/);
 });
 
-test('unapproved businesses see one clear finance restriction instead of generic permission errors',()=>{
+test('unapproved owners see real balances and rating cards, without a withdrawal action',()=>{
  const resource=<T,>(data:T|null,error='')=>({data,loading:false,error,reload(){}});
  const html=renderToStaticMarkup(React.createElement(Overview,{
   overview:resource({branches:1,catalogue_items:0,reservations:0,orders:0,fulfilled_order_total_minor:'0'}),
-  finance:resource(null,'Your account does not have permission for this operation.'),
+  finance:resource({payableMinor:'0',recoveryDebtMinor:'0',payments:[],batches:[]}),
   businessStatus:'pending',businessStatusLoading:false,
   slots:resource([]),reservations:resource([]),orders:resource([]),onTab(){},
  }));
- assert.equal((html.match(/Financial balances unavailable/g)??[]).length,1);
+ assert.match(html,/Available balance/);assert.match(html,/₦0/);assert.match(html,/View finances/);assert.doesNotMatch(html,/Withdraw/);
  assert.doesNotMatch(html,/Financial balances become available after your business is approved/);
  assert.doesNotMatch(html,/Your account does not have permission|Try again/);
 });

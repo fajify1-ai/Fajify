@@ -117,7 +117,7 @@ export default function ServicesView({
   const [error, setError] = useState('');
   const data = saved ?? resource.data;
   async function change(tool: Tool, enabled: boolean) {
-    if (busy || !editable) return;
+    if (busy || !editable || onPrepareDraft&&!tool.metric) return;
     setBusy(tool.id);
     setChanged(tool.id);
     setNotice('');
@@ -159,7 +159,7 @@ export default function ServicesView({
                   </h2>
                   <small>
                     {data.name || businessName} ·{' '}
-                    {editable
+                    {editable&&!onPrepareDraft
                       ? tr("Pausing affects new customer activity. Existing orders and bookings remain available.")
                       : onPrepareDraft
                         ? tr("Prepare drafts while your business is under review. Customer availability starts after approval.")
@@ -187,9 +187,7 @@ export default function ServicesView({
                         <h2>{tr(t.name)}</h2>
                         <p>{tr(t.description)}</p>
                       </div>
-                      {onPrepareDraft ? (
-                        <span className="service-status">{draftKind ? tr("Draft available") : tr("After approval")}</span>
-                      ) : t.metric ? (
+                      {t.metric ? (
                         <div className="service-toggle">
                           <span className="service-status">
                             {active ? tr("Enabled") : t.id === 'merchant_delivery' ? tr("Disabled") : tr("Paused")}
@@ -215,7 +213,7 @@ export default function ServicesView({
                         <p role="status">{notice}</p>
                       )}
                       {changed === t.id && error && <p role="alert">{tr(error)}</p>}
-                      {onPrepareDraft ? null : t.metric && active ? (
+                      {t.metric && active ? (
                         <div className="service-metrics">
                           <div>
                             <small>{t.label&&tr(t.label)}</small>
@@ -228,7 +226,7 @@ export default function ServicesView({
                             </div>
                           )}
                         </div>
-                      ) : editable ? (
+                      ) : editable&&(!onPrepareDraft||!!t.metric) ? (
                         <button
                           disabled={!!busy}
                           onClick={() => change(t, !active)}
@@ -257,7 +255,7 @@ export default function ServicesView({
                           →
                         </button>
                       )}
-                      {t.id === 'event' && (
+                      {t.id === 'event' && !onPrepareDraft && (
                         <button onClick={() => onTab('QR')}>
                           {tr('Redeem ticket')+' →'}
                         </button>

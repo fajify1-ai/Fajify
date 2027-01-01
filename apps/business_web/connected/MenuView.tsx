@@ -119,7 +119,7 @@ function MenuRow({
               ? item.service_paused
                 ? tr("Paused")
                 : tr("Available")
-              : tr("Off")}
+              : tr(canTransact?"Off":"Draft")}
         </small>
       </div>
       {error && (
@@ -428,7 +428,7 @@ export function MenuSheet({
         )}
         {error && <p role="alert">{tr(error)}</p>}
         <button className="menu-save" disabled={busy} type="submit">
-          {busy ? tr("Saving…") : forAvailability ? tr("Publish item") : eventFlow&&!item?tr("Save draft and continue"):tr("Save Item")}
+          {busy ? tr("Saving…") : forAvailability ? tr(canTransact?"Publish item":"Save draft") : eventFlow&&!item?tr("Save draft and continue"):tr("Save Item")}
         </button>
         {item&&<button type="button" className="menu-archive" disabled={busy} onClick={()=>{setError('');setArchiving(true);}}>{tr("Archive item")}</button>}
       </form>
@@ -458,9 +458,6 @@ export default function MenuView({
   useEffect(() => { if (initialDraftKind) onDraftOpened(); }, [initialDraftKind, onDraftOpened]);
   return (
     <section className="menu-page">
-      {!canTransact && (
-        <p role="status">{tr("Publishing requires business approval.")}</p>
-      )}
       {!branch ? (
         <p>{tr("Select a branch to manage menu items.")}</p>
       ) : (
@@ -504,7 +501,7 @@ export default function MenuView({
               />
             ))}
             {resource.data?.length === 0 && (
-              <p className="menu-photo-note">{tr("No menu items yet.")}</p>
+              <article className="faji-card v2-empty-state"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6m-6 4h6m-6 4h3"/></svg><h2>{tr("No menu items yet.")}</h2><p>{tr("Add your first menu item to build your catalogue.")}</p></article>
             )}
           </BusinessState>
           {canManage && !resource.loading && !resource.error && !!resource.data?.length && (

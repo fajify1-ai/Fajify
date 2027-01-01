@@ -96,12 +96,12 @@ const { tr, locale } = useBusinessLanguage();
  const businessScope=businessId&&!deniesWorkspaceAccess(business.errorStatus)?JSON.stringify([identity.subject,businessId,member?.role,member?.status]):undefined;
  const branchScope=businessScope&&selectedBranch?JSON.stringify([businessScope,selectedBranch,verificationStatus]):undefined;
  const overview=useScoped<BusinessOverview>(businessScope&&canManage?`${root}/overview`:null,0,businessScope);
- const finance=useScoped<Finance>(businessScope&&canManage&&verificationStatus==='approved'?`${root}/finance`:null,0,businessScope);
+ const finance=useScoped<Finance>(businessScope&&canManage&&(verificationStatus==='approved'||isOwner&&['pending','rejected'].includes(verificationStatus??''))?`${root}/finance`:null,0,businessScope);
  const canTransact=verificationStatus==='approved';
  const accountHours=useScoped<{weekday:number;opens_minute:number;closes_minute:number}[]>(tab==='My account'&&branchScope&&canManage&&activeBranch?branch+'/hours':null,version,branchScope);
  const openStatus=useMemo(()=>{if(!activeBranch||!accountHours.data||accountHours.error||accountHours.loading)return undefined;const parts=new Intl.DateTimeFormat('en-US',{timeZone:'Africa/Lagos',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());const part=(name:string)=>parts.find(p=>p.type===name)?.value;const day=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(part('weekday')??'');const minute=Number(part('hour'))*60+Number(part('minute'));return accountHours.data.some(row=>row.weekday===day&&row.opens_minute<=minute&&minute<row.closes_minute);},[activeBranch,accountHours.data,accountHours.error,accountHours.loading]);
  const catalogue=useScoped<MerchantRow[]>(branchScope?`${branch}/catalogue`:null,0,branchScope);
- const reservations=useScoped<MerchantRow[]>(branchScope&&canTransact?`${branch}/reservations`:null,0,branchScope),
+ const reservations=useScoped<MerchantRow[]>(branchScope?`${branch}/reservations`:null,0,branchScope),
   orders=useScoped<MerchantRow[]>(branchScope?`${branch}/orders`:null,0,branchScope),
   slots=useScoped<MerchantRow[]>(branchScope?`${branch}/availability`:null,0,branchScope);
  const homeResources=[overview,finance,reservations,orders,slots,catalogue];
@@ -315,32 +315,29 @@ const { tr, locale } = useBusinessLanguage();
  {tab==='Home'?!workspaceResolved?<State loading={business.loading||branches.loading||catalogue.loading} variant="dashboard" label={tr('Loading dashboard…')}/>:eventFocused?<EventOverview overview={homeSnapshotView(overview)} finance={homeSnapshotView(finance)} slots={homeSnapshotView(slots)} catalogue={homeCatalogue} branch={branch} venue={branchName} referenceReview={referenceReview} approved={canTransact} canManage={canManage} loading={business.loading||branches.loading} stale={homeResources.some(resource=>resource.staleData!==null)} onRefresh={refreshHome} onEvent={id=>{chooseTab('Events');setEventDestination({branchId:selectedBranch,eventId:id})}} onCreate={()=>{chooseTab('Events');setEventDestination({branchId:selectedBranch,create:true})}} onHealth={()=>chooseTab('Health')} onFinance={()=>chooseTab('Finance')} onScan={()=>chooseTab('QR')} onEvents={()=>chooseTab('Events')}/>:<Overview overview={homeSnapshotView(overview)} finance={homeSnapshotView(finance)} businessStatus={business.data?.status} businessStatusLoading={business.loading} workspaceLoading={business.loading||branches.loading} slots={homeSnapshotView(slots)} reservations={homeSnapshotView(reservations)} orders={homeSnapshotView(orders)} stale={homeResources.some(resource=>resource.staleData!==null)} onRefresh={refreshHome} eventFocused={eventFocused} eventItems={eventFocused?catalogue.data??[]:[]} owner={isOwner} canViewHealth={canManage} canManage={canManage} branchSelected={!!selectedBranch} onTab={value=>{if(value==='Menu'&&canManage&&selectedBranch){setDraftKind(eventFocused?'event':'product');}chooseTab(value)}}/>:null}
 
 
- {tab==='Reservations'?(canTransact?<ReservationsView canManage={canManage} key={`ReservationsView:${branch}:${noticeDestination?.recordId??''}`} initialReservationId={noticeDestination?.page==='Reservations'&&noticeDestination.businessId===businessId&&noticeDestination.branchId===selectedBranch?noticeDestination.recordId:undefined} reservations={reservations} slots={slots} catalogue={catalogue.data??[]} branch={selectedBranch?branch:''} venueName={branchName&&workspaceTitle!==branchName?workspaceTitle+' '+branchName:businessName} referenceReview={referenceReview} onCheckIn={id=>{chooseTab('QR');if(id)setScannerBooking({businessId,branchId:selectedBranch,id});}} onSetup={()=>chooseTab('Reservation setup')}/>:<p role="status">{tr("Reservations are available after business approval.")}</p>):null}
- {tab==='Reservation setup'&&canManage&&canTransact&&selectedBranch&&<section className="bookings-page v2-service-configuration">
+ {tab==='Reservations'?<ReservationsView canTransact={canTransact} canManage={canManage} key={`ReservationsView:${branch}:${noticeDestination?.recordId??''}`} initialReservationId={noticeDestination?.page==='Reservations'&&noticeDestination.businessId===businessId&&noticeDestination.branchId===selectedBranch?noticeDestination.recordId:undefined} reservations={reservations} slots={slots} catalogue={catalogue.data??[]} branch={selectedBranch?branch:''} venueName={branchName&&workspaceTitle!==branchName?workspaceTitle+' '+branchName:businessName} referenceReview={referenceReview} onCheckIn={id=>{chooseTab('QR');if(id)setScannerBooking({businessId,branchId:selectedBranch,id});}} onSetup={()=>chooseTab('Reservation setup')}/>:null}
+ {tab==='Reservation setup'&&canManage&&selectedBranch&&<section className="bookings-page v2-service-configuration">
   <State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>{catalogue.data&&(referenceReview?<ReferenceReservationSetup key={branch} branch={branch} items={catalogue.data} hours={()=>chooseTab('Hours')} menu={()=>chooseTab('Menu')} onSaved={()=>chooseTab(reservationSetupReturn)}/>:<TableCalendar key={`ReservationSetup:${branch}`} initialExpanded dedicated draft={registeredReservationDraft} branch={branch} item={(catalogue.data as TableItem[]).find(i=>i.reservation_capacity)} refresh={()=>{catalogue.reload();slots.reload();}} hours={()=>chooseTab('Hours')} menu={()=>chooseTab('Menu')}/>)}</State>
  </section>}
- {tab==='Reservation setup'&&(!canManage||!canTransact||!selectedBranch)&&<p role="status">{tr("Select an active branch of an approved business to manage reservations.")}</p>}
+ {tab==='Reservation setup'&&(!canManage||!selectedBranch)&&<p role="status">{tr("Choose an active branch to manage reservations.")}</p>}
  {tab==='Orders'?<OrdersView venueName={branchName&&workspaceTitle!==branchName?workspaceTitle+' '+branchName:businessName} catalogue={catalogue.data??[]} resource={orders} canTransact={canTransact} key={`OrdersView:${branch}:${noticeDestination?.recordId??''}`} initialOrderId={noticeDestination?.page==='Orders'&&noticeDestination.businessId===businessId&&noticeDestination.branchId===selectedBranch?noticeDestination.recordId:undefined} initialOrderStatus={noticeDestination?.page==='Orders'&&noticeDestination.businessId===businessId&&noticeDestination.branchId===selectedBranch?noticeDestination.recordStatus:undefined} branch={selectedBranch?branch:''}/>:null}
 
  {tab==='Menu'?<MenuView initialDraftKind={draftKind} onDraftOpened={()=>setDraftKind(undefined)} canTransact={canTransact} resource={catalogue} key={`MenuView:${branch}`} branch={selectedBranch?branch:''} canManage={canManage}/>:null}
  {tab==='Events'?<BusinessEvents key={`Events:${branch}`} branch={selectedBranch?branch:''} resource={catalogue} slots={slots} venue={branchName} referenceReview={referenceReview} initialEventId={eventDestination?.branchId===selectedBranch?eventDestination.eventId:undefined} initialCreate={eventDestination?.branchId===selectedBranch&&eventDestination.create===true} canManage={canManage} canTransact={canTransact} onScan={id=>{chooseTab('QR');setScannerEvent({branchId:selectedBranch,eventId:id})}}/>:null}
- {tab==='Services'?<ServicesView key={`ServicesView:${branch}`} branch={selectedBranch?branch:""} editable={canManage&&canTransact} businessName={businessName} onTab={chooseTab} onPrepareDraft={canManage&&business.data?.status==='pending'?kind=>{setDraftKind(kind);chooseTab('Menu');}:undefined}/>:null}
+ {tab==='Services'?<ServicesView key={`ServicesView:${branch}`} branch={selectedBranch?branch:""} editable={canManage} businessName={businessName} onTab={chooseTab} onPrepareDraft={canManage&&!canTransact?kind=>{setDraftKind(kind);chooseTab('Menu');}:undefined}/>:null}
  {tab==='Services'&&canManage&&selectedBranch&&<section className="bookings-page v2-service-configuration">
-  {canTransact&&selectedBranch&&catalogue.data&&<TableCalendar key={`TableCalendar:${branch}`} branch={branch} item={(catalogue.data as TableItem[]).find(i=>i.reservation_capacity)} refresh={()=>{catalogue.reload();slots.reload();}} hours={()=>chooseTab('Hours')}/>}
+  {selectedBranch&&catalogue.data&&<TableCalendar key={`TableCalendar:${branch}`} branch={branch} item={(catalogue.data as TableItem[]).find(i=>i.reservation_capacity)} refresh={()=>{catalogue.reload();slots.reload();}} hours={()=>chooseTab('Hours')}/>}
  <details className="reservation-card additional-availability">
   <summary>{tr("Additional availability & ticket inventory")}</summary>
   <State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>
-   {canTransact&&catalogue.data
-    ?<SlotEditor branch={branch} items={catalogue.data} reloadItems={catalogue.reload} refresh={slots.reload}/>
-    :!canTransact&&<section className="faji-card mt-5"><h2>{tr("One-off service or package")}</h2><p>{tr("Publish a service or package and add availability after business approval.")}</p></section>}
+   {catalogue.data&&<SlotEditor canTransact={canTransact} branch={branch} items={catalogue.data} reloadItems={catalogue.reload} refresh={slots.reload}/>}
    <SlotControls canTransact={canTransact} branch={branch} slots={(slots.data??[]).filter(s=>!(s as MerchantRow & {generated?:boolean}).generated)} items={catalogue.data??[]} reload={slots.reload}/>
   </State>
  </details>
  </section>}
 
 
- {tab==='Finance'&&canManage&&canTransact&&<Payouts key={`Payouts:${root}`} root={root} owner={isOwner} finance={finance} eventFocused={eventFocused} referenceReview={referenceReview}/>}
- {tab==='Finance'&&business.data?.status!=='approved'?<section className="faji-card"><h2>{tr("Financial activity")}</h2><p>{tr("Financial actions are unavailable until this business is verified and approved for listing. The dashboard and setup tools remain available.")}</p></section>:null}
+ {tab==='Finance'&&canManage&&<Payouts key={`Payouts:${root}:${canTransact}`} root={root} canWithdraw={canTransact} owner={isOwner} finance={finance} eventFocused={eventFocused} referenceReview={referenceReview}/>}
  {tab==='Verification'&&business.data&&<section className="faji-stack">{isOwner?<ApplicationRecovery key={businessId} business={business.data} onEdit={editApplication} onSubmitted={()=>{business.reload();chooseTab('Notifications')}}/>:<p>{businessName} · {business.data.status}</p>}</section>}
  {['Location','Profile','Gallery','Hours'].includes(tab)&&canManage&&(!selectedBranch?<p>{tr("Choose an active branch in Manage branches.")}</p>:tab==='Hours'?<OpeningHours key={`OpeningHours:${branch}`} branch={branch}/>:<VenueSettings key={branch+tab} branch={branch} page={tab} allowManualLocation={v2Setup&&business.data?.location_deferred===true}/>)}
  {tab==='Staff'&&canManage&&(referenceReview?<ReferenceTeam key={root} root={root} owner={isOwner} activity={()=>chooseTab('Activity log')}/>:<Staff key={`Staff:${root}`} root={root} owner={isOwner} approved={business.data?.status==='approved'} branches={branches.data??[]} activity={()=>chooseTab('Activity log')}/>)}
@@ -359,14 +356,14 @@ function MutationForm({title,children,submit,disabled}:{title:string;children:Re
 }
 
 
-function SlotEditor({branch,items,reloadItems,refresh}:{
- branch:string;items:TableItem[];reloadItems:()=>void;refresh:()=>void;
+function SlotEditor({branch,items,reloadItems,refresh,canTransact}:{
+ canTransact:boolean;branch:string;items:TableItem[];reloadItems:()=>void;refresh:()=>void;
 }){
   const { tr } = useBusinessLanguage();
  const [query,setQuery]=useState('');
  const [selected,setSelected]=useState('');
  const [creating,setCreating]=useState(false);
- const eligible=items.filter(item=>item.published&&!item.reservation_capacity&&(item.kind==='service'||item.kind==='package'));
+ const eligible=items.filter(item=>(!canTransact||item.published)&&!item.reservation_capacity&&(item.kind==='service'||item.kind==='package'));
  const matches=eligible.filter(item=>item.name?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
  const catalogueId=matches.some(item=>item.id===selected)?selected:'';
 
@@ -385,17 +382,17 @@ function SlotEditor({branch,items,reloadItems,refresh}:{
   }} disabled={!catalogueId}>
    <label>{tr("Search or enter an item name")}<input type="search" maxLength={160} value={query} onChange={event=>setQuery(event.target.value)}/></label>
    {matches.length>0
-    ?<label>{tr("Published service or package")}<select aria-label={tr("Published service or package")} value={catalogueId} onChange={event=>setSelected(event.target.value)}>
+    ?<label>{tr(canTransact?"Published service or package":"Service or package")}<select aria-label={tr(canTransact?"Published service or package":"Service or package")} value={catalogueId} onChange={event=>setSelected(event.target.value)}>
      <option value="">{tr("Select item")}</option>
      {matches.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}
     </select></label>
-    :<p role="status">{eligible.length?tr("No published items match your search."):tr("This branch has no published services or packages yet.")}</p>}
+    :<p role="status">{eligible.length?tr(canTransact?"No published items match your search.":"No items match your search."):tr(canTransact?"This branch has no published services or packages yet.":"No services or packages yet.")}</p>}
    <button type="button" className="faji-outline" onClick={()=>setCreating(true)}>{tr("Create a service or package")}</button>
    <label>{tr("Start (Lagos time)")}<input type="datetime-local" name="start" required/></label>
    <label>{tr("End (Lagos time)")}<input type="datetime-local" name="end" required/></label>
    <label>{tr("Capacity")}<input type="number" min={1} max={1000000} name="capacity" required/></label>
   </MutationForm>
-  {creating&&<MenuSheet branch={branch} item={null} items={items} canTransact
+  {creating&&<MenuSheet branch={branch} item={null} items={items} canTransact={canTransact}
    availabilityName={query.trim()} onClose={()=>setCreating(false)} reload={(_,id)=>{
     setQuery('');
     setSelected(id);

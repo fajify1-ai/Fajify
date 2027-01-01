@@ -4,7 +4,7 @@ import {platform,PlatformError} from '@faji/web-ui/client';
 import type {MerchantRow} from '@faji/web-ui/types';
 
 export type EventInventory={capacity:number;issued:number;held:number;remaining:number;startsAt:string;endsAt:string};
-type EventConfig={starts_at?:string;ends_at?:string;max_guests?:number};
+type EventConfig={starts_at?:string;ends_at?:string;max_guests?:number;inventory?:unknown};
 export type EventRead={id:string;start?:string;end?:string;inventory:EventInventory|null};
 const validWindow=(start:unknown,end:unknown):start is string=>typeof start==='string'&&typeof end==='string'&&Number.isFinite(Date.parse(start))&&Date.parse(end)>Date.parse(start);
 export function readInventory(value:unknown):EventInventory|null{
@@ -14,7 +14,7 @@ export function readInventory(value:unknown):EventInventory|null{
  return v;
 }
 export function readEvent(id:string,config:EventConfig|null,stock:unknown):EventRead{
- const inventory=readInventory(stock);
+ const inventory=readInventory(config?.inventory!==undefined?config.inventory:stock);
  if(inventory)return {id,start:inventory.startsAt,end:inventory.endsAt,inventory};
  return {id,start:validWindow(config?.starts_at,config?.ends_at)?config?.starts_at:undefined,end:validWindow(config?.starts_at,config?.ends_at)?config?.ends_at:undefined,inventory:null};
 }
