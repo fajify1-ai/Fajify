@@ -1,3 +1,4 @@
+import {recordMerchantActivity} from '../business/merchant-activity';
 import {BadRequestException,ConflictException,ForbiddenException,NotFoundException} from '@nestjs/common';
 import type {PoolClient} from 'pg';
 
@@ -49,7 +50,7 @@ export async function grantEventDoorStaff(c:PoolClient,actor:string,s:DoorEventS
  if(present.rowCount)throw new ConflictException('This person already has door access. Revoke the existing grant first.');
  const result=await c.query(`INSERT INTO event_door_staff(business_id,branch_id,event_id,identity_subject,starts_at,ends_at,granted_by)
  VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id,starts_at AS "startsAt",ends_at AS "endsAt"`,[s.businessId,s.branchId,s.eventId,subject,start,end,actor]);
- await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'event_door_staff_granted',$2)",[actor,JSON.stringify({...s,grantId:result.rows[0].id})]);
+ await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'event_door_staff_granted',$2)",[actor,JSON.stringify({...s,grantId:result.rows[0].id})]);await recordMerchantActivity(c,actor,s.businessId,s.branchId,'staff.door.granted');
  return {...result.rows[0],email:match.rows[0].email};
 }
 export async function revokeEventDoorStaff(c:PoolClient,actor:string,s:DoorEventScope,grantId:string){
@@ -63,7 +64,7 @@ export async function revokeEventDoorStaff(c:PoolClient,actor:string,s:DoorEvent
   if(previous.rowCount)return previous.rows[0];
   throw new NotFoundException('Door grant unavailable');
  }
- await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'event_door_staff_revoked',$2)",[actor,JSON.stringify({...s,grantId})]);
+ await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'event_door_staff_revoked',$2)",[actor,JSON.stringify({...s,grantId})]);await recordMerchantActivity(c,actor,s.businessId,s.branchId,'staff.door.revoked');
  return result.rows[0];
 }
 /** Revalidated in the same transaction immediately before ticket mutation.
