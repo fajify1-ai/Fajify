@@ -847,6 +847,8 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   // A new restaurant can defer both location evidence and bank details but cannot
   // become public until its location and photo have been independently reviewed.
   for(const deferredKind of ['restaurant','fixed tickets','mobile tickets'] as const){
+  // Each independent synthetic business starts a fresh request-budget window.
+  await owner.query("UPDATE customer_request_buckets SET window_start=window_start-1 WHERE customer_subject=$1",[merchant.id]);
   const isRestaurant=deferredKind==='restaurant',fixed=deferredKind!=='mobile tickets';
   const deferredName='Deferred synthetic '+deferredKind;
   const deferredSetup=isRestaurant?{...setup,locationDeferred:true}:{...setup,kind:'tickets',fixed,categoryLabel:'',menu:[],reservation:undefined,locationDeferred:true};
