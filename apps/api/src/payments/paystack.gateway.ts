@@ -1,6 +1,7 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {Inject,Injectable,Optional,ServiceUnavailableException,UnauthorizedException} from '@nestjs/common';
 import {checkoutUrl,providerId,providerRequest} from './finance-provider';
+import {liveSettlementTransport,requireLiveSettlement} from './live-settlement-gate';
 
 export type VerifiedCharge={id:string;reference:string;amountMinor:number|string;currency:string;environment:'test'|'live';feeMinor?:number};
 export const PAYMENT_PROVIDER_TEST_TRANSPORT=Symbol.for('FAJI_PAYMENT_PROVIDER_TEST_TRANSPORT');
@@ -11,6 +12,10 @@ export class PaystackGateway {
  constructor(@Optional() @Inject(PAYMENT_PROVIDER_TEST_TRANSPORT)private readonly testTransport?:typeof fetch){}
  private request(secret:string,path:string,method='GET',body?:unknown,transport?:typeof fetch){
   return providerRequest(secret,path,method,body,transport??this.testTransport??fetch);
+ }
+ private settlementRequest(path:string,method='GET',body?:unknown,live=false){
+  if(live)requireLiveSettlement();
+  return this.request(this.config().secret,path,method,body,live?this.testTransport??liveSettlementTransport:undefined);
  }
  private config(){
   const secret=process.env.PAYSTACK_SECRET_KEY;
@@ -46,10 +51,10 @@ export class PaystackGateway {
    if(!Array.isArray(d))throw new ServiceUnavailableException('Invalid refund response');rows.push(...d);if(d.length<100)return rows;
   }throw new ServiceUnavailableException('Refund reconciliation requires operator review: page limit exceeded');
  }
- async recipient(code:string){const d=await this.request(this.config().secret,'/transferrecipient/'+encodeURIComponent(code));if(d.recipient_code!==code||d.active!==true||d.currency!=='NGN'||d.domain!==this.environment())throw new ServiceUnavailableException('Recipient not eligible');return d;}
- async transfer(reference:string,amount:string,recipient:string){return this.request(this.config().secret,'/transfer','POST',{source:'balance',reference,amount:Number(amount),currency:'NGN',recipient,reason:'Fajify settlement'});}
- async transferStatus(reference:string){let d=await this.request(this.config().secret,'/transfer/verify/'+encodeURIComponent(reference));if(d.fee_charged==null&&typeof d.transfer_code==='string')d=await this.request(this.config().secret,'/transfer/'+encodeURIComponent(d.transfer_code));if(d.reference!==reference||d.domain!==this.environment())throw new ServiceUnavailableException('Transfer identity mismatch');return d;}
- async finalizeTransfer(code:string,otp:string){return this.request(this.config().secret,'/transfer/finalize_transfer','POST',{transfer_code:code,otp});}
+ async recipient(code:string,live=false){const d=await this.settlementRequest('/transferrecipient/'+encodeURIComponent(code),'GET',undefined,live);if(d.recipient_code!==code||d.active!==true||d.currency!=='NGN'||d.domain!==this.environment())throw new ServiceUnavailableException('Recipient not eligible');return d;}
+ async transfer(reference:string,amount:string,recipient:string,live=false){return this.settlementRequest('/transfer','POST',{source:'balance',reference,amount:Number(amount),currency:'NGN',recipient,reason:'Fajify settlement'},live);}
+ async transferStatus(reference:string,live=false){let d=await this.settlementRequest('/transfer/verify/'+encodeURIComponent(reference),'GET',undefined,live);if(d.fee_charged==null&&typeof d.transfer_code==='string')d=await this.settlementRequest('/transfer/'+encodeURIComponent(d.transfer_code),'GET',undefined,live);if(d.reference!==reference||d.domain!==this.environment())throw new ServiceUnavailableException('Transfer identity mismatch');return d;}
+ async finalizeTransfer(code:string,otp:string,live=false){return this.settlementRequest('/transfer/finalize_transfer','POST',{transfer_code:code,otp},live);}
  async dispute(id:string){const d=await this.request(this.config().secret,'/dispute/'+encodeURIComponent(id));if(providerId(d.id)!==id||d.domain!==this.environment())throw new ServiceUnavailableException('Dispute identity mismatch');return d;}
  async transaction(reference:string){return this.request(this.config().secret,'/transaction/verify/'+encodeURIComponent(reference));}
  async transactionDisputes(id:string){const d=await this.request(this.config().secret,'/dispute/transaction/'+encodeURIComponent(id));if(!Array.isArray(d))throw new ServiceUnavailableException('Invalid dispute response');return d;}

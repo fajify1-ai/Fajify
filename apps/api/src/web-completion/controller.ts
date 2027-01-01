@@ -1,5 +1,5 @@
 import {Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Put,Query,Req,UseGuards,BadRequestException} from '@nestjs/common';
-import {ApiProperty,ApiPropertyOptional,ApiBearerAuth,ApiBody,ApiTags,ApiQuery} from '@nestjs/swagger';
+import {ApiProperty,ApiPropertyOptional,ApiBearerAuth,ApiBody,ApiTags,ApiParam,ApiQuery,ApiOkResponse} from '@nestjs/swagger';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {ResourceGuard,RequireResource} from '../auth/resource.guard';
@@ -11,6 +11,15 @@ import {IsIn,IsOptional,IsUUID,IsBoolean,Matches} from 'class-validator';
 import {WebCompletionService} from './service';
 import * as Views from './responses';
 import {CartInput,DraftInput,HostedEventInput,InvitationAcceptance,MerchantMessageInput,MerchantSupportInput,PromotionInput,UploadInput} from './dto';
+import type {VerifiedIdentity} from '../auth/identity.types';
+import {OnboardingPayoutAccounts} from './payout-account';
+import {OnboardingNinEvidence} from './nin-evidence';
+import type {SchemaObject} from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
+const bankName:SchemaObject={type:'string',maxLength:160},bankCode:SchemaObject={type:'string',pattern:'^[0-9]{3,6}$'},accountNumber:SchemaObject={type:'string',pattern:'^[0-9]{10}$'},bankRevision:SchemaObject={type:'integer',minimum:1};
+const bankResult=(schema:SchemaObject):SchemaObject=>({type:'object',additionalProperties:false,required:['data'],properties:{data:schema}});
+const ninStatusSchema:SchemaObject={type:'object',additionalProperties:false,required:['status','method','acceptedForV2'],properties:{status:{type:'string',enum:['unverified','pending','verified','rejected']},method:{type:'string',nullable:true,enum:['nin','legacy']},acceptedForV2:{type:'boolean'}}};
+const identityFileSchema=(mime:string[]):SchemaObject=>({type:'object',additionalProperties:false,required:['mime','base64'],properties:{mime:{type:'string',enum:mime},base64:{type:'string',writeOnly:true,maxLength:6990508}}});
+
 type AuthRequest={identity:{subject:string}};
 class DeviceInput {
  @ApiProperty({type:String,format:'uuid'}) @IsUUID('4') installation!:string;
@@ -36,7 +45,30 @@ export class WebCustomerController {
 }
 @ApiTags('web-onboarding') @ApiBearerAuth('session') @Controller({path:'business/onboarding',version:'1'}) @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard) @RequireAccountType('business')
 export class WebOnboardingController {
- constructor(@Inject(WebCompletionService)private readonly service:WebCompletionService){}
+ constructor(@Inject(WebCompletionService)private readonly service:WebCompletionService,@Inject(OnboardingPayoutAccounts)private readonly payout:OnboardingPayoutAccounts,@Inject(OnboardingNinEvidence)private readonly nin:OnboardingNinEvidence){}
+ @Header('Cache-Control','no-store') @Get('draft/current/payout-account')
+ @ApiOkResponse({schema:bankResult({type:'object',nullable:true,additionalProperties:false,required:['bankName','accountName','accountNumber','draftRevision','verification','locked'],properties:{bankName,accountName:bankName,accountNumber,bankCode,draftRevision:bankRevision,verification:{type:'string',enum:['manual']},locked:{type:'boolean'}}})})
+ async payoutAccount(@Req()r:{identity:VerifiedIdentity}){return {data:await this.payout.read(r.identity)};}
+ @Header('Cache-Control','no-store') @Put('draft/current/payout-account')
+ @ApiBody({schema:{oneOf:[{type:'object',additionalProperties:false,required:['draftRevision','bankName','accountName','accountNumber'],properties:{draftRevision:{type:'integer',minimum:1},bankName:{type:'string',maxLength:160},accountName:{type:'string',maxLength:160},accountNumber:{type:'string',pattern:'^[0-9]{10}$'},bankCode:{type:'string',pattern:'^[0-9]{3,6}$'}}},{type:'object',additionalProperties:false,required:['draftRevision','clear'],properties:{draftRevision:{type:'integer',minimum:1},clear:{type:'boolean',enum:[true]}}}]}})
+ @ApiOkResponse({schema:bankResult({type:'object',additionalProperties:false,required:['draftRevision','verification'],properties:{draftRevision:bankRevision,verification:{type:'string',nullable:true,enum:['manual']}}})})
+ async savePayoutAccount(@Req()r:{identity:VerifiedIdentity},@Body()input:unknown){return {data:await this.payout.write(r.identity,input)};}
+ @Header('Cache-Control','no-store') @Get('draft/current/payout-account/banks')
+ @ApiOkResponse({schema:bankResult({type:'array',items:{type:'object',additionalProperties:false,required:['name','code'],properties:{name:bankName,code:bankCode}}})})
+ async payoutBanks(@Req()r:{identity:VerifiedIdentity}){return {data:await this.payout.banks(r.identity)};}
+ @Header('Cache-Control','no-store') @HttpCode(200) @Post('draft/current/payout-account/resolve')
+ @ApiBody({schema:{type:'object',additionalProperties:false,required:['draftRevision','bankCode','accountNumber'],properties:{draftRevision:{type:'integer',minimum:1},bankCode:{type:'string',pattern:'^[0-9]{3,6}$'},accountNumber:{type:'string',pattern:'^[0-9]{10}$'}}}})
+ @ApiOkResponse({schema:bankResult({type:'object',additionalProperties:false,required:['bankCode','accountNumber','accountName'],properties:{bankCode,accountNumber,accountName:bankName}})})
+ async resolvePayoutAccount(@Req()r:{identity:VerifiedIdentity},@Body()input:unknown){return {data:await this.payout.resolve(r.identity,input)};}
+ @Header('Cache-Control','no-store') @Get(':id/payout-account')
+ @ApiParam({name:'id',required:true,schema:{type:'string',format:'uuid'}})
+ @ApiOkResponse({schema:bankResult({type:'object',nullable:true,properties:{bankName,accountName:bankName,accountLast4:{type:'string',pattern:'^[0-9]{4}$'},verification:{type:'string',enum:['manual']}}})})
+ async applicationPayout(@Req()r:{identity:VerifiedIdentity},@Param('id',ParseUUIDPipe) id:string){return {data:await this.payout.applicationBank(r.identity,id)};}
+ @Header('Cache-Control','no-store') @Put(':id/payout-account')
+ @ApiParam({name:'id',required:true,schema:{type:'string',format:'uuid'}})
+ @ApiBody({schema:{type:'object',additionalProperties:false,required:['bankName','accountName','accountNumber'],properties:{bankName,accountName:bankName,accountNumber,bankCode}}})
+ @ApiOkResponse({schema:bankResult({type:'object',properties:{bankName,accountName:bankName,accountLast4:{type:'string',pattern:'^[0-9]{4}$'},verification:{type:'string',enum:['manual']}}})})
+ async saveApplicationPayout(@Req()r:{identity:VerifiedIdentity},@Param('id',ParseUUIDPipe) id:string,@Body()input:unknown){return {data:await this.payout.applicationBank(r.identity,id,input)};}
  @Header('Cache-Control','no-store') @Get('draft/current') @ApiQuery({name:'newBusiness',required:false,type:String}) @Views.journeyResponse(Views.WebDraftView) async draft(@Req()r:AuthRequest,@Query('newBusiness') newBusiness?:string){return {data:await this.service.draft(r.identity.subject,newBusiness==='true')};}
  @Put('draft/current') @ApiBody({type:DraftInput}) @Views.journeyResponse(Views.WebDraftView) async save(@Req()r:AuthRequest,@Body(validated(DraftInput))input:DraftInput){return {data:await this.service.saveDraft(r.identity.subject,input)};}
  @Header('Cache-Control','no-store') @Get(':id/correction-draft') @Views.journeyResponse(Views.WebDraftView)
@@ -55,6 +87,13 @@ export class WebOnboardingController {
  @Put('account/notifications/read-all') @Views.journeyResponse(Views.WebNotificationRead) async readAll(@Req()r:AuthRequest){return {data:await this.service.readAllNotifications(r.identity.subject,null)};}
  @Put('account/notifications/:id/read') @Views.journeyResponse(Views.WebNotificationRead) async read(@Req()r:AuthRequest,@Param('id')id:string){return {data:await this.service.readNotification(r.identity.subject,null,id)};}
  @Header('Cache-Control','no-store') @Get('applications/mine') @pagination() @Views.journeyResponse(Views.WebApplications) async applications(@Req()r:AuthRequest,@Query(validated(PageQuery))page:PageQuery){return {data:await this.service.applications(r.identity.subject,page)};}
+ @Header('Cache-Control','no-store') @Get('account/kyc/nin')
+ @ApiOkResponse({schema:bankResult(ninStatusSchema)})
+ async ninStatus(@Req()r:{identity:VerifiedIdentity}){return {data:await this.nin.status(r.identity)};}
+ @Header('Cache-Control','no-store') @HttpCode(200) @Post('account/kyc/nin')
+ @ApiBody({schema:{type:'object',additionalProperties:false,required:['draftRevision','nin','dateOfBirth','ninSlip','selfie'],properties:{draftRevision:{type:'integer',minimum:1},nin:{type:'string',pattern:'^[0-9]{11}$',writeOnly:true},dateOfBirth:{type:'string',format:'date',writeOnly:true},ninSlip:identityFileSchema(['image/jpeg','image/png','application/pdf']),selfie:identityFileSchema(['image/jpeg','image/png'])}}})
+ @ApiOkResponse({schema:bankResult(ninStatusSchema)})
+ async submitNin(@Req()r:{identity:VerifiedIdentity},@Body()input:unknown){return {data:await this.nin.submit(r.identity,input)};}
  @Header('Cache-Control','no-store') @Get('account/kyc') async kyc(@Req()r:AuthRequest){return {data:await this.service.kyc(r.identity.subject)};}
  @HttpCode(200) @Post('account/kyc/documents') @ApiBody({type:UploadInput}) async uploadKyc(@Req()r:AuthRequest,@Body(validated(UploadInput))input:UploadInput){if(input.documentType)throw new BadRequestException('Account identity documents do not use a business document type');return {data:await this.service.uploadKyc(r.identity.subject,input)};}
  @Header('Cache-Control','no-store') @Get('account/kyc/documents/:documentId') async kycDocument(@Req()r:AuthRequest,@Param('documentId',ParseUUIDPipe)id:string){return {data:await this.service.kycDocument(r.identity.subject,r.identity.subject,id)};}

@@ -36,7 +36,8 @@ async function main(){
   await service.reservationStatus(subject,business,branch,(winner.value as {id:string}).id,'cancelled');
   const released=await pool.query<{reserved:number}>('SELECT reserved FROM business_availability WHERE id=$1',[slot]);assert.equal(released.rows[0].reserved,0);
   const retryKey='m3-reserve-retry-001';
-  const retrySlot=(await service.createSlot(subject,business,branch,{catalogueId:item,startsAt:start,endsAt:end,capacity:1})).id as string;
+  await assert.rejects(service.createSlot(subject,business,branch,{catalogueId:item,startsAt:start,endsAt:end,capacity:1}),/overlaps/);
+  const retrySlot=(await service.createSlot(subject,business,branch,{catalogueId:item,startsAt:end,endsAt:new Date(Date.parse(end)+3600000).toISOString(),capacity:1})).id as string;
   const first=await service.reserve(subject,business,branch,{availabilityId:retrySlot,customerSubject:'retry-customer',guests:1,requestKey:retryKey});
   const second=await service.reserve(subject,business,branch,{availabilityId:retrySlot,customerSubject:'retry-customer',guests:1,requestKey:retryKey});
   assert.equal(first.id,second.id,'identical retry must return one reservation');

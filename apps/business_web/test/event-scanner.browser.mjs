@@ -1,0 +1,91 @@
+// Local production unified build, actual same-origin API proxy; all records are disposable.
+import {chromium} from 'playwright';
+import {createServer} from 'node:http';
+import assert from 'node:assert/strict';
+const origin=process.env.EVENT_SCANNER_WEB_ORIGIN??'http://127.0.0.1:3197',apiPort=Number(process.env.EVENT_SCANNER_API_PORT??4197),now=Date.now(),iso=h=>new Date(now+h*3600000).toISOString();
+assert.ok(['127.0.0.1','localhost'].includes(new URL(origin).hostname),'Disposable loopback origin required');
+const sessionCookie=new URL(origin).protocol==='https:'?'__Secure-better-auth.session_token':'better-auth.session_token';
+const biz='11111111-1111-4111-8111-111111111111',rest='22222222-2222-4222-8222-222222222222',b='33333333-3333-4333-8333-333333333333',rb='44444444-4444-4444-8444-444444444444';
+const event='55555555-5555-4555-8555-555555555555',draft='66666666-6666-4666-8666-666666666666',past='77777777-7777-4777-8777-777777777777';
+const table='88888888-8888-4888-8888-888888888888';
+const identity={subject:'fixture-owner',accountType:'business',roles:[],memberships:[biz,rest].map(resourceId=>({resourceType:'business',resourceId,role:'owner',status:'approved'}))};
+const catalogue=[{id:event,name:'Fixture Ticket',kind:'event',active:true,published:true,price_minor:'1000000',currency:'NGN'},{id:draft,name:'Fixture Draft',kind:'event',active:true,published:false,price_minor:'1000000',currency:'NGN'},{id:past,name:'Fixture Past',kind:'event',active:true,published:true,price_minor:'1000000',currency:'NGN'}];
+const restaurant=[{id:table,name:'Table reservation',kind:'service',active:true,published:true,price_minor:'500000',currency:'NGN',reservation_capacity:40,reservation_minutes:90,max_party:4,min_party:1,reservation_open:720,reservation_close:1320,advance_days:30},{id:'meal',name:'Fixture Meal',kind:'product',active:true,published:true,price_minor:'650000',currency:'NGN',menu_category:'Mains'}];
+const requests=[],scans=[];
+const wrongTicket='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',rightTicket='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const api=createServer(async(req,res)=>{
+ const pathname=new URL(req.url,'http://127.0.0.1').pathname.replace(/^\/api\/v1\//,'');const business=pathname.includes(rest)?rest:biz;const branch=business===rest?rb:b;let body,status=200;requests.push([req.method,pathname]);
+ if(pathname==='auth/me')body=identity;
+ else if(pathname.startsWith('business/onboarding/')&&pathname.endsWith('/workspace'))body={id:business,display_name:business===rest?'Connected Bistro':'Connected Events',status:'approved'};
+ else if(pathname.endsWith('/tickets/check-in')){
+  let raw='';for await(const chunk of req)raw+=chunk;
+  const input=JSON.parse(raw);scans.push({pathname,input});
+  assert.equal(req.method,'POST');
+  if(input.eventId!==event||input.id===wrongTicket){status=404;body={message:'Ticket not found'};}
+  else {body={id:input.id,status:'redeemed'};}
+ }
+ else if(pathname.endsWith('/branches'))body=[{id:branch,business_id:business,name:business===rest?'Lekki':'Victoria Island',active:true,address:'Lagos'}];
+ else if(pathname.endsWith('/catalogue'))body=business===rest?restaurant:catalogue;
+ else if(pathname.endsWith('/services'))body={listings:business===rest?restaurant:catalogue};
+ else if(pathname.endsWith('/overview'))body={branches:1,orders:0,reservations:0,catalogue_items:3,fulfilled_order_total_minor:'0',customer_rating:4.7,review_count:3,health_score:72};
+ else if(pathname.endsWith('/finance'))body={payableMinor:'12345000',recoveryDebtMinor:'0',payments:[{id:'pay123',created_at:iso(-2),amount_minor:'1000000',merchant_minor:'900000',status:'succeeded'}],batches:[]};
+ else if(pathname.endsWith('/settlement-summary'))body={environment:'simulated',recipient:true,eligibleMinor:'9000000'};
+ else if(pathname==='discovery/events/'+event+'/availability')body={data:{capacity:1000,issued:620,held:9,remaining:371,startsAt:iso(-1),endsAt:iso(3)}};
+ else if(pathname==='discovery/events/'+past+'/availability'){status=404;body={message:'Ticket availability is not published'};}
+ else if(pathname.endsWith('/ticket-classes'))body={items:[]};
+ else if(pathname.endsWith('/events/'+event))body={starts_at:iso(-1),ends_at:iso(3),max_guests:1000};
+ else if(pathname.endsWith('/events/'+draft))body={starts_at:iso(24),ends_at:iso(27),max_guests:200};
+ else if(pathname.endsWith('/events/'+past))body={starts_at:iso(-24),ends_at:iso(-21),max_guests:500};
+ else if(pathname.endsWith('/presentation'))body={name:'Lekki',display_name:'Connected Bistro',category:'restaurant',verified:true,address:'Lagos',brand_images:{}};
+ else if(pathname==='discovery/venues/'+rb)body={id:rb,businessId:rest,businessName:'Connected Bistro',name:'Lekki',timezone:'Africa/Lagos',rating:'4.70',reviewCount:3,hours:[{weekday:4,opensMinute:0,closesMinute:1440}],media:[]};
+ else if(pathname==='discovery/venues/'+rb+'/reviews')body={items:[{id:'review1',rating:5,author:'Verified customer',body:'Connected review',createdAt:iso(-1)}],nextOffset:null};
+ else if(pathname.endsWith('/promotions'))body={data:{items:[{id:'offer1',business_id:rest,title:'Connected lunch offer',description:'Actual offer',expires_at:iso(18)}],nextOffset:null}};
+ else if(pathname.endsWith('/verification-documents'))body={data:{items:[{id:'doc1',document_type:'business_registration',name:'cac.pdf',mime:'application/pdf'}],verificationStatus:'approved'}};
+ else if(pathname.endsWith('/location'))body={approved:{address:'Lagos',latitude:6.4,longitude:3.4},proposal:null,history:[]};
+ else if(pathname.endsWith('/kyc'))body={data:{status:'verified',documents:[]}};
+ else if(pathname.endsWith('/unread-count'))body={data:{unread:0}};
+ else if(pathname.endsWith('/notifications')||pathname.endsWith('/support'))body={data:{items:[],nextOffset:null}};
+ else if(pathname.endsWith('/media'))body={data:{items:[]}};
+ else if(pathname.endsWith('/availability'))body=business===biz?[{id:'wrong-generic-slot',catalogue_id:event,starts_at:iso(-1),ends_at:iso(3),active:true,capacity:1000,reserved:999}]:[];
+ else if(pathname.endsWith('/reservations')||pathname.endsWith('/orders')||pathname.endsWith('/hours')||pathname.endsWith('/staff'))body=[];
+ else if(pathname.endsWith('get-session'))body={user:{id:identity.subject,name:'Fixture owner',email:'owner@example.invalid',emailVerified:true,accountType:'business'},session:{userId:identity.subject}};
+ else {status=404;body={message:'Fixture route not found'};}
+ res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(body));
+});
+await new Promise(resolve=>api.listen(apiPort,'127.0.0.1',resolve));
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'/usr/bin/chromium',args:['--no-sandbox']});
+try{
+ const page=await browser.newPage({viewport:{width:390,height:900},ignoreHTTPSErrors:true});const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(20000);
+ await page.context().addCookies([{name:sessionCookie,value:'fixture',url:origin}]);
+ await page.goto(origin+'/dashboard');
+ await page.getByRole('button',{name:/Connected Events/}).click();
+ await page.getByText('620 / 1,000 sold',{exact:true}).waitFor();
+ // Featured Home action must also carry the event rather than start a general scanner.
+ await page.getByRole('button',{name:'Scan QR',exact:true}).click();
+ await page.getByText('Only tickets for this event can be redeemed here.').waitFor();
+ const input=()=>page.getByRole('textbox',{name:'Ticket ID',exact:true});
+ await input().fill(wrongTicket);await page.getByRole('button',{name:'Verify and check in'}).click();
+ await page.getByText('No matching ticket for this event.').waitFor();
+ assert.equal(await page.getByText('Ticket redeemed',{exact:true}).count(),0);
+ assert.deepEqual(scans.at(-1),{pathname:'businesses/'+biz+'/branches/'+b+'/tickets/check-in',input:{id:wrongTicket,eventId:event}});
+ await page.getByRole('button',{name:'Close scanner'}).click();
+ await page.getByRole('navigation',{name:'Merchant navigation'}).getByRole('button',{name:'Events',exact:true}).click();
+ await page.getByRole('button',{name:'Open Fixture Ticket',exact:true}).click();
+ await page.getByRole('button',{name:'Scan QR',exact:true}).click();
+ await page.getByText('Only tickets for this event can be redeemed here.').waitFor();
+ const hash=new URL(page.url()).hash;
+ assert.equal(hash,'#scan-event/'+biz+'/'+b+'/'+event+'/Events');
+ await page.reload();
+ await page.getByText('Only tickets for this event can be redeemed here.').waitFor();
+ await input().fill(rightTicket);await page.getByRole('button',{name:'Verify and check in'}).click();
+ await page.getByText('Ticket redeemed',{exact:true}).waitFor();
+ assert.deepEqual(scans.at(-1),{pathname:'businesses/'+biz+'/branches/'+b+'/tickets/check-in',input:{id:rightTicket,eventId:event}});
+ await page.getByRole('button',{name:'Close scanner'}).click();
+ await page.getByRole('heading',{name:'Fixture Ticket',exact:true}).waitFor();
+ // A stale event scope must not become a general branch scanner after a branch change.
+ await page.goto(origin+'/dashboard?tab=QR#scan-event/'+biz+'/'+rb+'/'+event+'/Events');
+ await page.getByText('Open this event in its original business and branch before scanning.').waitFor();
+ assert.equal(await input().count(),0);assert.equal(scans.length,2);
+ assert.deepEqual(errors,[]);
+ console.log('PASS: Home and event detail scans submit exact business/branch/event scope; wrong event and stale branch denied; reload preserves scope.');
+}finally{await browser.close();await new Promise(resolve=>api.close(resolve));}

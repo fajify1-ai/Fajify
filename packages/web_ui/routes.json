@@ -217,12 +217,12 @@
   {
     "path": "discovery/venues/{id}",
     "method": "GET",
-    "audience": "customer"
+    "audience": "both"
   },
   {
     "path": "discovery/venues/{id}/reviews",
     "method": "GET",
-    "audience": "customer"
+    "audience": "both"
   },
   {
     "path": "discovery/plans",
@@ -487,7 +487,7 @@
   {
     "path": "discovery/events/{id}/availability",
     "method": "GET",
-    "audience": "customer"
+    "audience": "both"
   },
   {
     "path": "customer/payments/{id}",
@@ -1091,6 +1091,301 @@
   },
   {
     "path": "discovery/venues/{id}/cover",
+    "method": "GET",
+    "audience": "customer"
+  },
+  {
+    "path": "admin/settings/firebase",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/firebase",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/firebase/test",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/access/admins/{subject}/status",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/access/staff-invitations",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/access/staff-invitations",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/access/staff-invitations/{id}/revoke",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/access/admins/{subject}/password-reset",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/directory/customers",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/directory/businesses",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/directory/businesses/{id}/activity",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/operations/attention",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/directory/businesses/{id}/suspension",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/directory/businesses/{id}/suspension",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/email",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/email",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/email/test",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/email/activation",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/providers",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/settings/providers/sms",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/finance/default-fees",
+    "method": "GET",
+    "audience": "admin"
+  },
+  {
+    "path": "admin/finance/default-fees/{kind}",
+    "method": "POST",
+    "audience": "admin"
+  },
+  {
+    "path": "business/onboarding/fees",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/draft/current/payout-account",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/draft/current/payout-account",
+    "method": "PUT",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/draft/current/payout-account/banks",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/draft/current/payout-account/resolve",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/kyc/nin",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/kyc/nin",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/{id}/payout-account",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/{id}/payout-account",
+    "method": "PUT",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/door-staff",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/door-staff",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/door-staff/revoke",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/ticket-classes",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/ticket-classes",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/ticket-classes/{classId}",
+    "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/promo-codes",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/promo-codes",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/promo-codes/{promoId}",
+    "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "customer/paid-holds/ticket-quote",
+    "method": "POST",
+    "audience": "customer"
+  },
+  {
+    "path": "discovery/events/{eventId}/ticket-classes",
+    "method": "GET",
+    "audience": "customer"
+  },
+  {
+    "path": "businesses/{businessId}/custom-roles",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/custom-roles",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/custom-roles/{roleId}",
+    "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/custom-roles/{roleId}/archive",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/custom-grants",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/custom-grants/{grantId}/revoke",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/custom-work/{area}",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/custom-work/bookings/{id}/status",
+    "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/custom-work/orders/{id}/status",
+    "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/custom-work/catalogue/{id}/name",
+    "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/activity",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/live-settlement",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/live-settlement/activate",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/live-settlement/withdraw",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/public-link",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/public-link",
+    "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "discovery/events/by-slug/{slug}",
     "method": "GET",
     "audience": "customer"
   }

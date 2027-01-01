@@ -1,8 +1,10 @@
 # Fajify — Faji Platform
 
-## Unified delivery experience
+## Application delivery architecture
 
-**Approved first-release target:** one public Fajify web application at `preview.fajify.com` and one installable Flutter Android application, each presenting Customer, Faji Business, and Faji Ride entry points. Customer and Business are active; Ride is Coming Soon. Administration remains a separate internal web console. Existing separate `apps/*` packages are implementation modules to reconcile, not evidence that unified packaging is complete. See [unified client experience](docs/architecture/UNIFIED_CLIENT_EXPERIENCE.md).
+Customer, Business V2, Ticketing, Admin and Rider/Dispatch are separate web applications, each with its own source workspace and independently deployable image. One shared NestJS API and PostgreSQL database serve the whole platform, including the existing independent Flutter clients. GitHub is the source of truth for this monorepo, and each release must identify the exact verified commit.
+
+See [Application architecture](docs/engineering/APPLICATION_ARCHITECTURE.md) for the current workspace, host and build mappings. Older unified packaging references are historical and are superseded by this architecture.
 
 **Unified lifestyle, hospitality, entertainment, commerce and mobility ecosystem.**
 
@@ -18,7 +20,7 @@ This repository follows the established Faji System Architecture & Engineering D
 
 ## Confirmed core stack
 - **Mobile:** Flutter / Dart (customer, business, combined ride/dispatch)
-- **Web:** Next.js / React / TypeScript (customer, admin, business, ride & dispatch)
+- **Web:** Next.js / React / TypeScript (customer, ticketing, admin, business, ride & dispatch)
 - **Backend:** NestJS / Node.js / TypeScript, modular monolith, REST/OpenAPI and WebSockets
 - **Database:** PostgreSQL / PostGIS; Drizzle ORM and SQL
 - **Identity:** Better Auth embedded in Faji applications, backed by Faji PostgreSQL

@@ -3,7 +3,10 @@ import {optionalCoordinates} from '../location/coordinates';
 import {BadRequestException,ConflictException,Inject,Injectable,NotFoundException} from '@nestjs/common';
 import {Pool,type PoolClient} from 'pg';
 import {createHash} from 'node:crypto';
+import {registrationSlots} from '../web-completion/v2-registration';
 import {applicationSnapshot} from '../web-completion/onboarding';
+import {attachPayoutDraft,rejectUnattachedPayout} from '../web-completion/payout-account';
+import {requireV2OwnerEvidence} from '../web-completion/nin-evidence';
 import {DATABASE_POOL} from '../tokens';
 export type BusinessStatus='pending'|'approved'|'rejected';
 @Injectable()
@@ -48,9 +51,17 @@ export class BusinessApprovalService {
     if(!draft.rows[0]||draft.rows[0].revision!==draftRevision)throw new ConflictException('Draft changed. Reload before submitting.');
     const snapshot=applicationSnapshot(draft.rows[0].data);
     if(snapshot.businessName!==name.trim())throw new BadRequestException('Business name must match the saved application');
+    if(snapshot.v2){
+     const identity=await client.query("SELECT u.name,u.email,u.email_verified,u.registration_phone,u.phone_number,u.phone_number_verified FROM auth_user u WHERE u.id=$1 FOR SHARE OF u",[subject]);
+     const account=identity.rows[0];
+     if(!account?.email_verified||account.email.toLowerCase()!==snapshot.contact.email.toLowerCase()||account.name.trim()!==snapshot.contact.fullName)throw new ConflictException('Verify your account email before submitting');
+     const contactPhone=account.phone_number_verified&&account.phone_number?account.phone_number:account.registration_phone;
+     if(contactPhone&&contactPhone!==snapshot.contact.phone)throw new ConflictException('Use the current account contact phone');
+    }
     const hash=createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
-    const previous=await client.query("SELECT b.id,b.status FROM web_business_submissions s JOIN active_businesses b ON b.id=s.application_id WHERE s.subject=$1 AND s.content_hash=$2 AND b.status IN ('pending','approved') ORDER BY b.created_at DESC LIMIT 1",[subject,hash]);
-    if(previous.rows[0]){await client.query('COMMIT');return previous.rows[0];}
+    const previous=await client.query("SELECT b.id,b.status,s.draft_revision FROM web_business_submissions s JOIN active_businesses b ON b.id=s.application_id WHERE s.subject=$1 AND s.content_hash=$2 AND b.status IN ('pending','approved') ORDER BY b.created_at DESC LIMIT 1",[subject,hash]);
+    if(snapshot.v2)await requireV2OwnerEvidence(client,subject,previous.rows[0]?.draft_revision===draftRevision);
+    if(previous.rows[0]){if(snapshot.v2)await rejectUnattachedPayout(client,subject);await client.query('COMMIT');return {id:previous.rows[0].id,status:previous.rows[0].status};}
     submission={snapshot,hash};
    }
    const row=await client.query<{id:string,status:BusinessStatus}>(
@@ -60,9 +71,16 @@ export class BusinessApprovalService {
     ON CONFLICT(identity_subject,resource_type,resource_id,role) DO UPDATE SET active=true`,[subject,row.rows[0].id]);
    if(submission){
     const {businessName,business,contact}=submission.snapshot;
-    await client.query('INSERT INTO business_branches(business_id,name,address,contact_email,is_default,registered_location) VALUES($1,$2,$3,$4,true,true)',[row.rows[0].id,businessName,business.address,contact.email]);
+    const setup=submission.snapshot.v2;
+    const branch=(await client.query('INSERT INTO business_branches(business_id,name,address,contact_email,is_default,registered_location,ticket_venue_capacity) VALUES($1,$2,$3,$4,true,true,$5) RETURNING id',[row.rows[0].id,businessName,business.address,contact.email,setup?.venueCapacity??null])).rows[0].id;
+    if(setup?.kind==='restaurant'){
+     for(const slot of registrationSlots(setup))await client.query('INSERT INTO business_branch_hours(business_id,branch_id,weekday,opens_minute,closes_minute) VALUES($1,$2,$3,$4,$5)',[row.rows[0].id,branch,slot.weekday,slot.opensMinute,slot.closesMinute]);
+     await client.query('UPDATE business_branches SET hours_configured=true WHERE id=$1',[branch]);
+     for(const item of setup.menu)await client.query("INSERT INTO business_catalogue(business_id,branch_id,name,kind,price_minor,published,currency,menu_category) VALUES($1,$2,$3,'product',$4,false,'NGN','Food')",[row.rows[0].id,branch,item.name,item.priceMinor]);
+    }
    }
    if(submission)await client.query('INSERT INTO web_business_submissions(application_id,subject,draft_revision,content_hash,snapshot) VALUES($1,$2,$3,$4,$5)',[row.rows[0].id,subject,draftRevision,submission.hash,JSON.stringify(submission.snapshot)]);
+   if(submission?.snapshot.v2&&draftRevision!==undefined)await attachPayoutDraft(client,subject,row.rows[0].id,draftRevision);
    await client.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business_applied',$2)",[subject,row.rows[0].id]);
    await client.query('COMMIT');
    return row.rows[0];
@@ -75,7 +93,7 @@ export class BusinessApprovalService {
  }
  async getOwnWorkspace(subject:string,id:string){
   const result=await this.pool.query(
-   "SELECT b.id,b.display_name,b.status,b.review_reason FROM active_businesses b JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active=true AND m.role IN ('owner','manager','staff') WHERE b.id=$1::uuid AND (b.status='approved' OR (m.role='owner' AND b.applicant_subject=$2))",
+   "SELECT b.id,b.display_name,b.status,b.review_reason,s.snapshot->'v2'->>'kind' AS registration_kind,CASE WHEN s.snapshot->'v2'->'reservation' IS NULL THEN NULL ELSE s.snapshot->'v2'->'reservation'||jsonb_build_object('opensMinute',COALESCE((SELECT min(h.opens_minute) FROM business_branch_hours h JOIN business_branches br ON br.id=h.branch_id WHERE br.business_id=b.id AND br.registered_location AND br.archived_at IS NULL),720),'closesMinute',COALESCE((SELECT max(h.closes_minute) FROM business_branch_hours h JOIN business_branches br ON br.id=h.branch_id WHERE br.business_id=b.id AND br.registered_location AND br.archived_at IS NULL),1320)) END AS reservation_setup,COALESCE(s.snapshot->'v2'->>'locationDeferred'='true',false) AS location_deferred,EXISTS(SELECT 1 FROM business_branches br JOIN branch_location_reviews r ON r.branch_id=br.id AND r.business_id=br.business_id WHERE br.business_id=b.id AND br.registered_location AND br.archived_at IS NULL AND r.status='approved') AS location_verified,EXISTS(SELECT 1 FROM web_verification_documents d WHERE d.application_id=b.id AND d.document_type='business_photo' AND d.mime IN ('image/jpeg','image/png')) AS location_photo_added,(SELECT id FROM business_branches WHERE business_id=b.id AND registered_location AND archived_at IS NULL ORDER BY is_default DESC,created_at,id LIMIT 1) AS registered_branch_id FROM active_businesses b LEFT JOIN web_business_submissions s ON s.application_id=b.id JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active=true AND m.role IN ('owner','manager','staff') WHERE b.id=$1::uuid AND (b.status='approved' OR (m.role='owner' AND b.applicant_subject=$2))",
    [id,subject]);
   if(!result.rowCount)throw new NotFoundException('Business workspace unavailable');
   return result.rows[0];
@@ -86,6 +104,11 @@ export class BusinessApprovalService {
     const evidence=await client.query(`SELECT count(*) FILTER(WHERE document_type IN ('business_registration','business_nin','business_passport','business_drivers_license') AND mime IN ('application/pdf','image/jpeg','image/png'))::int AS registration,
      count(*) FILTER(WHERE document_type='business_photo' AND mime IN ('image/jpeg','image/png'))::int AS photos FROM web_verification_documents WHERE application_id=$1`,[id]);
     if(!evidence.rows[0]||evidence.rows[0].registration<1||evidence.rows[0].photos<1)throw new ConflictException('A CAC or accepted alternative ID document and at least one business photo are required');
+    // A deferred map is not a verified location. Require the existing, independently
+    // approved registered-branch location before making this business public.
+    const deferred=(await client.query("SELECT 1 FROM web_business_submissions WHERE application_id=$1 AND snapshot->'v2'->>'kind' IN ('restaurant','tickets') AND snapshot->'v2'->>'locationDeferred'='true'",[id])).rowCount;
+    if(deferred&&!(await client.query("SELECT 1 FROM business_branches b JOIN branch_location_reviews r ON r.branch_id=b.id AND r.business_id=b.business_id WHERE b.business_id=$1 AND b.registered_location AND b.archived_at IS NULL AND r.status='approved'",[id])).rowCount)throw new ConflictException('Complete and approve the registered location before approving this business');
+
  }
  async resubmit(subject:string,id:string,draftRevision?:number){
   const client=await this.pool.connect();
@@ -103,7 +126,9 @@ export class BusinessApprovalService {
    if(draftRevision!==undefined){
     const draft=await client.query('SELECT revision,data FROM web_business_correction_drafts WHERE application_id=$1 FOR UPDATE',[id]);
     if(draft.rows[0]?.revision!==draftRevision)throw new ConflictException('Draft changed. Reload before submitting.');
-    const snapshot=applicationSnapshot(draft.rows[0].data);
+    // A previously accepted application without size must remain correctable.
+    const previous=await client.query<{unspecified:boolean}>("SELECT snapshot->>'scale'='' AS unspecified FROM web_business_submissions WHERE application_id=$1",[id]);
+    const snapshot=applicationSnapshot(draft.rows[0].data,previous.rows[0]?.unspecified===true);
     displayName=snapshot.businessName;
     await client.query('UPDATE business_branches SET name=$2,address=$3,contact_email=$4 WHERE business_id=$1 AND is_default AND registered_location',[id,displayName,snapshot.business.address,snapshot.contact.email]);
     const json=JSON.stringify(snapshot);
@@ -142,7 +167,7 @@ export class BusinessApprovalService {
       WHERE business_id=$1 AND archived_at IS NULL AND (registered_location OR lower(trim(address))=lower(trim($2)))
       ORDER BY registered_location DESC,is_default DESC,created_at,id LIMIT 1 FOR UPDATE`,[id,snapshot.business.address])).rows[0];
      await client.query('UPDATE business_branches SET is_default=false WHERE business_id=$1 AND is_default',[id]);
-     const branchId=setupBranch?.id??(await client.query('INSERT INTO business_branches(business_id,name,address,contact_email) VALUES($1,$2,$3,$4) RETURNING id',[id,snapshot.businessName,snapshot.business.address,snapshot.contact.email])).rows[0].id;
+     const branchId=setupBranch?.id??(await client.query('INSERT INTO business_branches(business_id,name,address,contact_email,ticket_venue_capacity) VALUES($1,$2,$3,$4,$5) RETURNING id',[id,snapshot.businessName,snapshot.business.address,snapshot.contact.email,snapshot.v2?.venueCapacity??null])).rows[0].id;
      await client.query('UPDATE business_branches SET is_default=true,registered_location=true WHERE id=$1',[branchId]);
      if(point.latitude!==undefined&&point.longitude!==undefined){
       if(!(await client.query("SELECT 1 FROM branch_location_reviews WHERE branch_id=$1 AND status='approved'",[branchId])).rowCount){

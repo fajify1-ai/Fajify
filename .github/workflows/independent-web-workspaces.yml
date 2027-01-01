@@ -1,0 +1,186 @@
+name: Independent application workspaces
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [review/canonical-application-architecture]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shared:
+    name: Shared source and contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm structure:check
+      - run: node tooling/check-web-workspace-boundaries.mjs
+      - run: node packages/web_ui/scripts/routes.mjs --check
+      - run: pnpm --filter ./packages/web_auth test
+      - run: pnpm --filter ./packages/web_ui test
+  web:
+    name: Build and check ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [business_web, customer_web, ticket_web, admin_web, ride_dispatch_web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter ./apps/${{ matrix.app }} build
+      - run: pnpm --filter ./apps/${{ matrix.app }} --if-present lint
+      - run: pnpm --filter ./apps/${{ matrix.app }} typecheck
+      - run: pnpm --filter ./apps/${{ matrix.app }} --if-present test
+      - name: Standalone cross-app trace check
+        run: |
+          set -eu
+          app="${{ matrix.app }}"
+          test -f "apps/$app/.next/standalone/apps/$app/server.js"
+          for other in business_web customer_web ticket_web admin_web ride_dispatch_web; do
+            if [ "$other" != "$app" ]; then
+              test ! -d "apps/$app/.next/standalone/apps/$other"
+            fi
+          done
+  api:
+    name: Shared API contracts and production dependency graph
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/api build
+      - run: pnpm --filter @faji/api lint
+      - run: pnpm --filter @faji/api typecheck
+      - run: env -u FAJI_RIDE_STORAGE_ENABLED pnpm --filter @faji/api test
+      - name: Verify generated API and web contracts
+        run: |
+          pnpm --filter @faji/api contracts
+          pnpm --filter @faji/web-ui generate:contracts
+          pnpm --filter @faji/web-ui check:routes
+          git diff --exit-code -- packages/api_contracts/openapi.json packages/web_ui/contracts.ts packages/web_ui/routes.json
+      - name: Build the shared API image
+        run: docker build -f infrastructure/deployment/staging/api.Dockerfile --target runtime --label org.opencontainers.image.revision="$GITHUB_SHA" -t "faji-api-check:$GITHUB_SHA" .
+      - name: Inspect its actual production dependency graph without a network
+        run: |
+          docker run --rm --network none --entrypoint node "faji-api-check:$GITHUB_SHA" -e 'const fs=require("fs"); const p="/app/node_modules/.pnpm"; const dirs=fs.readdirSync(p); const bad=dirs.filter(x=>/^(next|react|react-dom)@/.test(x)||(/^semver@/.test(x)&&x!=="semver@7.8.6")); if(bad.length)throw Error("Unexpected API production dependency graph: "+bad.join(",")); for(const x of dirs.filter(x=>/^semver@/.test(x)))if(require(p+"/"+x+"/node_modules/semver/package.json").version!=="7.8.6")throw Error("Unexpected semver version"); console.log("API image dependency graph accepted");'
+      - name: Package verified immutable API image
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          printf '%s\n' "$GITHUB_SHA" > release/revision
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "faji-api-check:$GITHUB_SHA" > release/images
+          docker save "faji-api-check:$GITHUB_SHA" | gzip -1 > release/shared-api.tar.gz
+          (cd release && sha256sum revision images shared-api.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shared-api-${{ github.sha }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+  web-images:
+    name: Independent Business and Customer Docker images (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [business_web, customer_web]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the scoped image and verify the installed app
+        run: |
+          set -eu
+          app="${{ matrix.app }}"
+          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP="$app" --label org.opencontainers.image.revision="$GITHUB_SHA" -t "faji-web-check:$GITHUB_SHA" .
+          docker run --rm --network none --entrypoint node "faji-web-check:$GITHUB_SHA" -e 'const fs=require("fs");const app=process.env.FAJI_WEB_APP; if(!fs.existsSync("/app/apps/"+app+"/server.js"))throw Error("Selected server missing");const other=fs.readdirSync("/app/apps").filter(x=>x!==app);if(other.length)throw Error("Unexpected frontend trace: "+other.join(","));console.log("Scoped image accepted: "+app)'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Test actual image through loopback TLS with synthetic fixtures
+        run: bash tooling/test-standalone-web-image.sh "${{ matrix.app }}" "faji-web-check:$GITHUB_SHA"
+      - name: Package verified independent web image
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          printf '%s\n' "$GITHUB_SHA" > release/revision
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "faji-web-check:$GITHUB_SHA" > release/images
+          docker save "faji-web-check:$GITHUB_SHA" | gzip -1 > release/web-image.tar.gz
+          (cd release && sha256sum revision images web-image.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app == 'business_web' && 'business-v2' || 'customer-v2' }}-${{ github.sha }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+  migration-replay:
+    name: Disposable database migration and replay
+    runs-on: ubuntu-latest
+    env:
+      FAJI_DISPOSABLE_DATABASE: fajify_m8_test_replay
+      FAJI_DATABASE_URL: postgresql://postgres:disposable_test_password@127.0.0.1:5432/fajify_m8_test_replay
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable_test_password
+          POSTGRES_DB: fajify_m8_test_replay
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fajify_m8_test_replay"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Replay the source-controlled migration chain twice
+        run: |
+          set -euo pipefail
+          db="${{ job.services.db.id }}"
+          docker exec -i "$db" psql -U postgres -d fajify_m8_test_replay -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE faji_runtime LOGIN PASSWORD 'disposable_runtime' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+          COMMENT ON DATABASE fajify_m8_test_replay IS 'fajify:m8:disposable';
+          SQL
+          pnpm --filter @faji/database migrate
+          digest() { docker exec "$db" psql -X -qAt -U postgres -d fajify_m8_test_replay -c "SELECT count(*)||':'||md5(string_agg(name||':'||checksum,',' ORDER BY name)) FROM _faji_migrations;"; }
+          first="$(digest)"
+          applied="${first%%:*}"
+          expected="$(find packages/database/migrations -maxdepth 1 -name '*.sql' | wc -l | tr -d ' ')"
+          test "$applied" = "$expected"
+          pnpm --filter @faji/database migrate
+          test "$(digest)" = "$first"
+          echo "Validated unchanged migration ledger $first"
+          git diff --exit-code -- packages/database/migrations

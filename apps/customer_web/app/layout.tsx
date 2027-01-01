@@ -3,8 +3,6 @@ import DocumentLanguage from '../unified/DocumentLanguage';
 import '../webapp/styles.css';
 import '../connected/styles.css';
 import '../connected/customer-polish.css';
-import '@faji/business-web/feature.css';
-import '@faji/business-web/connected/styles.css';
 import '../unified/auth.css';
 import './waitlist/waitlist.css';
 import './businesswaitlist/businesswaitlist.css';
@@ -16,15 +14,11 @@ export default function Layout({children}:{children:ReactNode}) { return <html l
  const root=document.documentElement;
  const read=k=>{try{return localStorage.getItem(k)}catch{return null}};
  const region={en:'en-NG',pcm:'pcm-NG',yo:'yo-NG',ig:'ig-NG',ha:'ha-NG',fr:'fr-FR'};
- const path=location.pathname;
- const merchant=path==='/business'||path.startsWith('/business/')||(path==='/account-security'&&new URLSearchParams(location.search).get('experience')==='business');
- const code=read(merchant?'fajify.business.language':'fajify.customer.language');
- if(Object.prototype.hasOwnProperty.call(region,code)&&!(merchant&&code==='fr')){
+ const code=read('fajify.customer.language');
+ if(Object.prototype.hasOwnProperty.call(region,code)){
   root.lang=region[code];
  }
- if(location.pathname==='/business'||location.pathname.startsWith('/business/')){
-  root.dataset.merchant=read('fajify:merchant-theme')==='light'?'light':'dark';
- }else if(['/login','/register','/recover','/reset-password','/phone-login','/phone-recovery'].includes(location.pathname)||location.pathname.startsWith('/customer')||location.pathname.startsWith('/dashboard')||location.pathname.startsWith('/receipts')||location.pathname==='/account-security'){
+ if(['/login','/register','/recover','/reset-password','/phone-login','/phone-recovery'].includes(location.pathname)||location.pathname.startsWith('/customer')||location.pathname.startsWith('/dashboard')||location.pathname.startsWith('/receipts')||location.pathname==='/account-security'){
   const mode=read('fajify:customer-theme');
   root.dataset.dark=String(mode==='dark');
  }

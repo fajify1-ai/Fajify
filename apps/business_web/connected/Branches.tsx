@@ -4,10 +4,12 @@ import { platform, useResource } from '@faji/web-ui/client';
 import { LocationPicker, type BusinessPlace } from '@faji/web-ui/location';
 import type { MerchantRow } from '@faji/web-ui/types';
 import { BranchLocation } from './BranchLocation';
+import {parseVenueCapacity} from './registrationConnection';
 
 type Branch = MerchantRow & {
   is_default?: boolean;
   location_required?: boolean;
+  ticket_venue_capacity?: number|null;
 };
 type Props = { root: string; refresh: () => void };
 
@@ -53,7 +55,7 @@ export function BranchEditor({ root, refresh }: Props) {
   }
   return (
     <form className="branch-form" onSubmit={submit}>
-      <h2>{tr("New branch")}</h2>
+      <h2>{tr("Add a location")}</h2>
       <p>
         {tr("Confirm the location of this branch. It will become active after location review.")}
       </p>
@@ -89,12 +91,14 @@ export function Branches({
   rows,
   manage,
   owner,
+  ticketing,
   refresh,
   add,
 }: {
   rows: Branch[];
   manage: boolean;
   owner: boolean;
+  ticketing?: boolean;
   add: () => void;
 } & Props) {
   const { tr, locale } = useBusinessLanguage();
@@ -159,7 +163,7 @@ export function Branches({
     <section className="branch-list">
       {manage && (
         <button className="branch-primary" onClick={add}>
-          {tr("+ Add branch")}
+          {tr("+ Add a location")}
         </button>
       )}
       <div className="business-options">
@@ -182,7 +186,7 @@ export function Branches({
       {rows
         .filter((b) => manage || b.active)
         .map((b) => (
-          <article key={b.id}>
+          <article key={b.id} className="v2-location-card">
             <h2>{b.name}</h2>
             <p>
               {b.is_default ? tr("Default branch") + " · " : ""}
@@ -196,14 +200,17 @@ export function Branches({
             {manage && (
               <>
                 <details>
-                  <summary>{tr("Edit branch")}</summary>
+                  <summary>{tr("Edit location")}</summary>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      void change(
-                        b,
-                        Object.fromEntries(new FormData(e.currentTarget)),
-                      );
+                      const values=Object.fromEntries(new FormData(e.currentTarget));
+                      if('ticketVenueCapacity' in values){
+                        const capacity=parseVenueCapacity(String(values.ticketVenueCapacity));
+                        if(capacity===null){setNotice('');setError(tr('Enter a venue capacity from 1 to 1,000,000.'));return;}
+                        // An empty optional field clears the cap; other branches are untouched.
+                        void change(b,{...values,ticketVenueCapacity:capacity??null});
+                      }else void change(b,values);
                     }}
                   >
                     <label>
@@ -217,6 +224,7 @@ export function Branches({
                       />
                     </label>
                     <ContactEmailField label={tr("Branch contact email")} initial={b.contact_email} />
+                    {(ticketing||b.ticket_venue_capacity!=null)&&<label>{tr("How many people fit")}<input name="ticketVenueCapacity" type="number" inputMode="numeric" min={1} max={1000000} step={1} defaultValue={b.ticket_venue_capacity??''}/></label>}
                     <button disabled={busy}>{tr("Save changes")}</button>
                   </form>
                 </details>

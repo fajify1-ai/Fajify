@@ -15,6 +15,7 @@ const homeRefreshOnly=process.env.WEB_HOME_REFRESH_ONLY==='1';
 const homeStaleOnly=process.env.WEB_HOME_STALE_ONLY==='1';
 const homeFailures=new Map();
 const floatingNavOnly=process.env.WEB_FLOATING_NAV_ONLY==='1';
+const v2Only=process.env.WEB_V2_ONLY==='1';
 let homeRevision=0, homeOverviewReads=0;
 const localizationOnly=process.env.WEB_LOCALIZATION_ONLY==='1';
 const brandOnly=localizationOnly||process.env.WEB_BRAND_ONLY==='1';
@@ -29,6 +30,10 @@ const memberships = () =>
 let uploads = 0, submissions = 0, branchPending = false, archived = false;
 const onboardingId = '39b54390-c615-4ab0-85d9-0b925742e013';
 const reservationItems = [];
+const v2Events=[{id:'event-fixture',kind:'event',published:true,active:true,name:'Reference Event',price_minor:'1200000',currency:'NGN',menu_category:'Events'}];
+const v2Config=new Map([['event-fixture',{starts_at:'2030-01-02T12:00:00Z',ends_at:'2030-01-02T15:00:00Z',max_guests:40}]]);
+const v2Inventory=new Map();
+let v2ScheduleWrites=0;
 let slotRequest, calendarRequest, calendarRequests = 0;
 const api = createServer(async (req, res) => {
   const path = req.url.split('?')[0],
@@ -103,6 +108,21 @@ const api = createServer(async (req, res) => {
       }
     }
   }
+  if(v2Only&&path.endsWith('/catalogue'))body=i===1?v2Events:[{id:'menu-fixture',kind:'product',published:true,active:true,name:'Fixture Meal',price_minor:'650000',currency:'NGN'}];
+  if(v2Only&&i===0&&path.endsWith('/reservations'))body=[{id:'reservation-v2',status:'confirmed',guest_name:'Ada Test',availability_id:'fixture-slot',guests:3,paid:true,total_minor:'1950000',currency:'NGN'}];
+  if(v2Only&&path.endsWith('/menu')&&req.method==='POST'&&i===1){
+    let raw='';for await(const chunk of req)raw+=chunk;const input=JSON.parse(raw);
+    const event={id:input.id??'event-created',kind:input.kind,published:input.published,active:true,name:input.name,price_minor:String(input.priceMinor),currency:'NGN',menu_category:input.category,description:input.description};
+    const at=v2Events.findIndex(row=>row.id===event.id);if(at>=0)v2Events[at]=event;else v2Events.push(event);body={id:event.id};
+  }
+  if(v2Only&&/\/events\/event-(fixture|created)$/.test(path)){
+    const eventId=path.split('/').at(-1);
+    if(req.method==='PATCH'){let raw='';for await(const chunk of req)raw+=chunk;const input=JSON.parse(raw);v2ScheduleWrites++;body={starts_at:input.startsAt,ends_at:input.endsAt,max_guests:input.maxGuests};v2Config.set(eventId,body);}
+    else if(v2Config.has(eventId))body=v2Config.get(eventId);
+    else{res.statusCode=404;body={message:'Event configuration unavailable'};}
+  }
+  if(v2Only&&/\/events\/event-(fixture|created)\/inventory$/.test(path)&&req.method==='POST'){let raw='';for await(const chunk of req)raw+=chunk;const input=JSON.parse(raw);v2Inventory.set(path.split('/').at(-2),input.capacity);body={capacity:input.capacity,issued:0,held:0};}
+
   if (path.endsWith('/media')) body = {data:{items:[]}};
   if (path.endsWith('/catalogue/fixture-menu') && req.method==='PATCH') {
     archived = true;
@@ -130,7 +150,9 @@ const api = createServer(async (req, res) => {
     {id:'qa-preparing-order',status:'accepted',payment_state:'simulated_paid',pickup_required:true,total_minor:'750000',currency:'NGN',items:[{name:'Accepted paid order',quantity:1,unit_price_minor:'750000'}]},
   ];
   if(brandOnly&&req.method==='PATCH'&&/\/orders\/[^/]+\/status$/.test(path)){orderStatusWrites++;body={status:'accepted'};}
-  if ((brandOnly||floatingNavOnly)&&path.endsWith('/services')) body={name:names[i],paused:[],requested:[],merchant_delivery:false,listings:{},bookings:0,orders:0,tickets:0,packages:0,rides:0,extras:0};
+  if ((brandOnly||floatingNavOnly||v2Only)&&path.endsWith('/services')) body={name:names[i],paused:[],requested:[],merchant_delivery:false,listings:v2Only?(i===1?{event:1}:{service:1,product:1}):{},bookings:0,orders:0,tickets:0,packages:0,rides:0,extras:0};
+  if(path.endsWith('/settlement-summary'))body={recipient:false,eligibleMinor:'2250000',environment:'simulated'};
+  if(path.endsWith('/support'))body={data:{items:[],nextOffset:null}};
   if (path.endsWith('/finance'))
     body = {
       payableMinor: homeStaleOnly&&i===1?'675000':'32000000',
@@ -197,7 +219,18 @@ await page
     { name: 'better-auth.session_token', value: 'fixture', url: origin },
   ]);
 const button = (name) => page.getByRole('button', { name, exact: true });
-const click = (name) => button(name).click();
+const openAccountLocations=async()=>{await page.locator('.merchant-nav button').last().click();await page.locator('.v2-account-locations button').first().click();};
+const openAccountOperation=async(name)=>{await openAccountLocations();const settings=page.locator('.v2-account-links button[data-account-action=settings]');if(await settings.count())await settings.click();await button(name).first().click();};
+const click = async (name) => {
+ if(name==='My account'){await page.locator('.merchant-nav button').last().click();return;}
+ if(name==='Finance'){const finance=page.locator('.merchant-nav').getByRole('button',{name:'Earnings',exact:true});if(await finance.count()){await finance.click();return;}}
+ const target=button(name);
+ if(await target.count()===1){await target.click();return;}
+ if(name==='Business Management'){await openAccountLocations();await button(name).click();return;}
+ if(name==='Bank and payout'){await page.locator('.merchant-nav').getByRole('button',{name:'Earnings',exact:true}).click();return;}
+ if(['Orders','Services','Events','Reports','Packages','Business settings'].includes(name)){await openAccountLocations();const direct=button(name);if(await direct.count()===1){await direct.click();return;}await button('Business settings').click();await button(name).click();return;}
+ await target.first().click();
+};
 const wait = (name) => page.getByText(name, { exact: true }).first().waitFor();
 const waitHeaderStatus = (status) =>
   page.locator('.merchant-branch-status').filter({ hasText: new RegExp('^'+status+'$') }).waitFor();
@@ -210,23 +243,20 @@ async function capture(name) {
     true,
     name,
   );
-  const list = page.locator('.workspace-list');
-  if (await list.count()) {
-    const box = await list.boundingBox();
-    const title = await page.locator('.merchant-page-heading').boundingBox();
-    const width = page.viewportSize().width;
-    assert.ok(Math.abs(2 * box.x + box.width - width) < 2, name + ' centered');
-    assert.ok(Math.abs(box.x - title.x) < 2, name + ' title alignment');
-    const group = await page.locator('.account-group').first().count();
-    if (group) {
-      const personal = await page.locator('.account-group').boundingBox();
-      const theme = await page.locator('.account-theme').boundingBox();
-      assert.ok(
-        width >= 760
-          ? theme.x >= personal.x + personal.width && Math.abs(theme.y - personal.y) < 1
-          : theme.y >= personal.y + personal.height,
-        name + ' account layout',
-      );
+  const account = page.locator('.v2-account-grid');
+  if(await account.count()){
+    const box=await account.boundingBox();
+    const title=await page.locator('.merchant-page-heading').boundingBox();
+    assert.ok(Math.abs(box.x-title.x)<2,name+' account title alignment');
+    const columns=account.locator(':scope > .v2-account-column');
+    const first=await columns.first().boundingBox(), second=await columns.last().boundingBox();
+    assert.ok(page.viewportSize().width>=760?second.x>=first.x+first.width-1:second.y>=first.y+first.height-1,name+' account layout');
+  }else{
+    const list=page.locator('.content > .workspace-list').first();
+    if(await list.count()){
+      const box=await list.boundingBox(),title=await page.locator('.merchant-page-heading').boundingBox(),width=page.viewportSize().width;
+      assert.ok(Math.abs(2*box.x+box.width-width)<2,name+' centered');
+      assert.ok(Math.abs(box.x-title.x)<2,name+' title alignment');
     }
   }
   if (output)
@@ -238,7 +268,12 @@ async function capture(name) {
 async function load() {
   await page.goto(origin + '/dashboard');
   if (!count) await wait('Set up your business');
-  if (count) await waitHeaderStatus('Open For Business');
+  if (count){
+    const choice=page.getByRole('heading',{name:'Which business?',exact:true});
+    await choice.or(page.locator('.merchant-topbar')).waitFor();
+    if(await choice.isVisible())await page.locator('.v2-business-choice-row').filter({hasText:'Shiro Lagos'}).click();
+    await waitHeaderStatus('Open For Business');
+  }
 }
 async function state(business, branch) {
   assert.equal(await button('Switch business').count(), Number(business));
@@ -248,6 +283,9 @@ async function reservationRegression() {
   // Regression: duplicate sibling keys previously left orphaned setup panels on Home.
   for (let cycle = 0; cycle < 4; cycle++) {
     await click('Reservations');
+    await page.getByRole('button',{name:'All reservations',exact:true}).click();
+    assert.equal(await page.locator('.table-calendar,.additional-availability,.v2-calendar-setup').count(),0);
+    await click('Services');
     const panel = page.locator('.table-calendar');
     await panel.waitFor();
     assert.equal(await panel.count(), 1, 'single reservation setup panel');
@@ -288,7 +326,7 @@ async function reservationPublishing() {
   await waitHeaderStatus('Under review');
   await click('My account');
   await page.getByRole('button',{name:/Dark mode/}).click();
-  await click('Reservations');
+  await click('Services');
   const additional = page.locator('.additional-availability');
   await additional.locator(':scope > summary').click();
   const card = additional.locator('.faji-card').first();
@@ -297,7 +335,7 @@ async function reservationPublishing() {
 
   statuses[0] = 'approved';
   await load();
-  if (await additional.count() === 0) await click('Reservations');
+  if (await additional.count() === 0) await click('Services');
   await additional.locator(':scope > summary').click();
   await wait('This branch has no published services or packages yet.');
   assert.equal(await button('Save changes').isDisabled(),true);
@@ -332,26 +370,149 @@ async function reservationPublishing() {
 
   const calendar = page.locator('.table-calendar');
   if (!(await calendar.evaluate(el=>el.open))) await calendar.locator('summary').click();
-  await calendar.getByLabel('Seats per seating').fill('4');
-  await calendar.getByLabel('Fee per guest (₦)',{exact:true}).fill('1000');
-  await calendar.getByLabel('Maximum guests').fill('5');
-  await click('Publish table reservations');
-  await calendar.getByRole('alert').filter({hasText:'maximum at or below seats per seating'}).waitFor();
+  await calendar.getByLabel('Venue capacity (guests)').fill('4');
+  await calendar.getByLabel('Weekday (₦)',{exact:true}).fill('1000');
+  await calendar.getByLabel('Guests per seating',{exact:true}).fill('5');
+  await calendar.getByRole('button',{name:'Save changes',exact:true}).click();
+  await calendar.getByRole('alert').filter({hasText:'Guests per seating cannot exceed venue capacity.'}).waitFor();
   assert.equal(calendarRequests,0);
-  await calendar.getByLabel('Maximum guests').fill('4');
-  await click('Publish table reservations');
+  await calendar.getByLabel('Guests per seating',{exact:true}).fill('4');
+  await calendar.getByRole('button',{name:'Save changes',exact:true}).click();
   await calendar.getByRole('alert').filter({hasText:'Capacity is below seats already booked or held.'}).waitFor();
-  await calendar.getByLabel('Seats per seating').fill('8');
-  await click('Publish table reservations');
-  await wait('Reservation calendar saved. Select a date to review available seats.');
+  await calendar.getByLabel('Venue capacity (guests)').fill('8');
+  await calendar.getByRole('button',{name:'Save changes',exact:true}).click();
+  await wait('Changes saved.');
   assert.equal(calendarRequest.capacity,8);
   assert.equal(calendarRequest.priceMinor,100000);
   console.log('PASS reservation publishing, typed catalogue creation, Lagos time and pending/approved dark mode');
 }
 try {
-  if (floatingNavOnly) {
+  if (v2Only) {
+    count=2;locations=2;
     const nav=page.getByRole('navigation',{name:'Merchant navigation'});
-    const names=['Home','Reservations','Orders','Menu','Services'];
+    const heading=page.locator('.merchant-page-heading h1');
+    // A fresh multi-business login must not render or fetch a default dashboard.
+    await page.setViewportSize({width:320,height:900});
+    await page.goto(origin+'/dashboard');
+    const picker=page.locator('.v2-business-selector');
+    const chooseBusiness=name=>picker.locator('.v2-business-choice-row').filter({hasText:name}).click();
+    await picker.locator('.v2-business-choice-row').nth(1).waitFor();
+    assert.equal(await picker.getByText('Takes reservations · Verified · 2 branches').count(),1);
+    assert.equal(await picker.getByText('Sells tickets · Verified · 1 branch').count(),1);
+    assert.equal(await nav.count(),0);
+    assert.equal(homeOverviewReads,0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await chooseBusiness('Shiro Lagos');
+    await waitHeaderStatus('Open For Business');
+    await page.locator('.v2-branch-pills').getByRole('button',{name:'Lekki'}).click();
+    await page.locator('.workspace-location').filter({hasText:'Lekki'}).waitFor();
+    await page.evaluate(()=>sessionStorage.setItem('fajify:business:choose-on-login','1'));
+    const beforeChoice=homeOverviewReads;
+    await page.reload();
+    await picker.locator('.v2-business-choice-row').nth(1).waitFor();
+    assert.equal(homeOverviewReads,beforeChoice);
+    assert.equal(await nav.count(),0);
+    await page.reload(); // Reloading before the choice does not dismiss it.
+    await picker.locator('.v2-business-choice-row').nth(1).waitFor();
+    await chooseBusiness('Shiro Market');
+    await nav.getByRole('button',{name:'Events',exact:true}).waitFor();
+    assert.equal(await button('Select branch').count(),0);
+    await page.reload();
+    await nav.getByRole('button',{name:'Events',exact:true}).waitFor();
+    assert.equal(await picker.count(),0);
+    await button('Switch business').click();
+    await chooseBusiness('Shiro Lagos');
+    await page.locator('.workspace-location').filter({hasText:'Lekki'}).waitFor();
+    console.log('PASS V2 new login selection, persisted choice, isolated branch selection and event navigation');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:900});await load();
+      await page.locator('.overview-revenue').waitFor();
+      assert.deepEqual(await nav.getByRole('button').allTextContents(),['Home','Reservations','Menu','Earnings','Account']);
+      for(const theme of ['Dark','Light']){
+        await nav.getByRole('button',{name:'Account',exact:true}).click();
+        await page.getByRole('button',{name:theme+' mode',exact:true}).click();
+        await nav.getByRole('button',{name:'Home',exact:true}).click();
+        assert.equal(await page.locator('.merchant-shell').getAttribute('data-theme'),theme.toLowerCase());
+        const geometry=await nav.evaluate(el=>{const b=el.getBoundingClientRect();return {width:innerWidth,left:b.left,right:innerWidth-b.right,bottom:innerHeight-b.bottom,direction:getComputedStyle(el).flexDirection,overflow:document.documentElement.scrollWidth>innerWidth};});
+        assert.equal(geometry.direction,'row');assert.equal(geometry.overflow,false);assert.ok(Math.abs(geometry.left-geometry.right)<2&&geometry.bottom>=9);
+        if(output)await page.screenshot({path:output+'/v2-home-'+theme.toLowerCase()+'-'+width+'.png'});
+        for(const label of ['Reservations','Menu','Earnings','Account']){
+          await nav.getByRole('button',{name:label,exact:true}).click();
+          assert.equal(await nav.getByRole('button',{name:label,exact:true}).getAttribute('aria-current'),'page');
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+          if(label==='Reservations'){
+            const rows=await page.locator('.v2-calendar-guest').evaluateAll(guests=>guests.map(row=>{const avatar=row.querySelector('.reservation-avatar').getBoundingClientRect(),action=row.querySelector('.v2-calendar-guest-action').getBoundingClientRect(),box=row.getBoundingClientRect();return {inline:Math.abs(avatar.y+avatar.height/2-action.y-action.height/2)<2,inside:action.right<=box.right};}));
+            assert.ok(rows.every(row=>row.inline&&row.inside),'calendar check-in stays on the guest row');
+          }
+          if(label==='Account'){
+            const select=page.locator('.v2-setting-row select');await select.waitFor();
+            assert.equal(Math.round(await select.evaluate(el=>el.getBoundingClientRect().height)),34,'reference language selector height');
+            const previewLabel=page.locator('[data-account-action=store][data-chevron=false] small');
+            if(await previewLabel.count())assert.ok(await previewLabel.evaluate(el=>el.getBoundingClientRect().height<=parseFloat(getComputedStyle(el).lineHeight)+1),'store preview label stays on one line');
+          }
+          if(output&&width===1440)await page.screenshot({path:output+'/v2-'+label.toLowerCase()+'-'+theme.toLowerCase()+'.png'});
+        }
+        for(const target of ['Orders','Services','Events','Business settings','Notifications']){
+          await nav.getByRole('button',{name:'Account',exact:true}).click();
+          if(target==='Notifications')await page.locator('.v2-reference-settings').getByRole('button',{name:/Notifications/}).click();else await click(target);
+          assert.ok((await heading.textContent()).includes(target));
+        }
+      }
+      console.log('PASS V2 restaurant workspace and navigation at '+width+'px in both themes');
+    }
+    await nav.getByRole('button',{name:'Home',exact:true}).click();
+    await page.getByRole('button',{name:'View business health',exact:false}).click();
+    await page.locator('.v2-health-score').getByRole('heading',{name:'Excellent',exact:true}).waitFor();assert.equal(await page.locator('.v2-score-ring strong').innerText(),'91');
+    await nav.getByRole('button',{name:'Reservations',exact:true}).click();await page.getByRole('button',{name:'All reservations',exact:true}).click();
+    const compactBooking=page.locator('.v2-booking-summary').first();
+    await compactBooking.waitFor();
+    assert.equal(await compactBooking.locator('.v2-booking-summary-metrics>span').count(),3);
+    assert.equal(await compactBooking.locator('.reservation-actions,.v2-booking-money').count(),0);
+    assert.ok(await compactBooking.evaluate(el=>el.getBoundingClientRect().height<190));
+    await compactBooking.focus();await page.keyboard.press('Enter');
+    await page.locator('.v2-booking-money strong').getByText('₦19,500.00',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'← Reservations',exact:true}).click();await page.getByRole('button',{name:'All reservations',exact:true}).waitFor();
+    await nav.getByRole('button',{name:'Earnings',exact:true}).click();
+    await page.getByRole('region',{name:'Ledger payable',exact:true}).getByText('₦320,000',{exact:true}).waitFor();await page.getByRole('region',{name:'Eligible for payout',exact:true}).getByText('Ready to withdraw',{exact:true}).waitFor();await page.getByRole('region',{name:'Eligible for payout',exact:true}).getByText('₦22,500',{exact:true}).waitFor();
+    await button('Switch business').click();await page.locator('.workspace-row').filter({hasText:'Shiro Market'}).click();
+    await page.locator('.overview-revenue').waitFor();
+    await nav.getByRole('button',{name:'Events',exact:true}).waitFor();
+    assert.deepEqual(await nav.getByRole('button').allTextContents(),['Home','Events','Earnings','Account']);
+    await nav.getByRole('button',{name:'Events',exact:true}).click();
+    await page.getByRole('heading',{name:'Reference Event',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Open ›',exact:true}).click();
+    await page.getByText('Maximum guests: 40',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Edit event',exact:true}).click();
+    await page.getByRole('dialog').waitFor();
+    await page.getByRole('button',{name:'Close',exact:true}).click();
+    await page.getByRole('button',{name:'When and where',exact:false}).first().click();
+    const start=page.getByLabel('Event start',{exact:true}),end=page.getByLabel('Event end',{exact:true});
+    assert.equal(await start.inputValue(),'2030-01-02T13:00');
+    await end.fill('2030-01-02T12:00');await page.getByRole('button',{name:'Save and continue',exact:true}).click();
+    await page.getByRole('alert').filter({hasText:'Enter a valid schedule'}).waitFor();assert.equal(v2ScheduleWrites,0);
+    await end.fill('2030-01-02T17:00');await page.getByLabel('Maximum guests',{exact:true}).fill('55');await page.getByRole('button',{name:'Save and continue',exact:true}).click();
+    await page.getByLabel('Ticket capacity',{exact:true}).waitFor();assert.equal(v2Config.get('event-fixture').ends_at,'2030-01-02T16:00:00.000Z');assert.equal(v2Config.get('event-fixture').max_guests,55);
+    await page.getByLabel('Ticket capacity',{exact:true}).fill('50');await page.getByRole('button',{name:/Save inventory:/i}).click();await page.getByText('Saved by the server.',{exact:true}).waitFor();assert.equal(v2Inventory.get('event-fixture'),50);
+    await page.getByRole('button',{name:'Review event',exact:false}).click();await page.getByText('Maximum guests: 55',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'← Events',exact:true}).click();
+    await page.getByRole('button',{name:/Create event/}).click();const draft=page.getByRole('dialog');
+    await draft.getByLabel('Event name',{exact:true}).fill('V2 draft event');await draft.getByLabel('Price (NGN)',{exact:true}).fill('8500');await draft.getByRole('button',{name:'Save draft and continue',exact:true}).click();await page.getByLabel('Event start',{exact:true}).waitFor();
+    assert.equal(v2Events.find(row=>row.id==='event-created').published,false);
+    await page.getByLabel('Event start',{exact:true}).fill('2030-02-03T13:00');await page.getByLabel('Event end',{exact:true}).fill('2030-02-03T16:00');await page.getByLabel('Maximum guests',{exact:true}).fill('20');await page.getByRole('button',{name:'Save and continue',exact:true}).click();
+    await page.getByLabel('Ticket capacity',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Review event',exact:false}).click();await page.getByText('Maximum guests: 20',{exact:true}).waitFor();
+    for(const width of [320,390,768]){
+      await page.setViewportSize({width,height:900});for(const mode of ['Dark','Light']){
+        await nav.getByRole('button',{name:'Account',exact:true}).click();await page.getByRole('button',{name:mode+' mode',exact:true}).click();await nav.getByRole('button',{name:'Events',exact:true}).click();await page.getByRole('button',{name:/All/}).click();
+        await page.locator('.v2-event-card').filter({hasText:'V2 draft event'}).getByRole('button',{name:'Open ›',exact:true}).click();await page.getByText('Maximum guests: 20',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      }
+    }
+    console.log('PASS V2 event-focused workspace, schedule validation, real contract writes, draft-only creation and compact detail themes');
+    assert.deepEqual(errors,[]);
+  } else if (floatingNavOnly) {
+    const nav=page.getByRole('navigation',{name:'Merchant navigation'});
+    const names=['Home','Reservations','Menu','Earnings','Account'];
     await page.emulateMedia({reducedMotion:'reduce'});
     for(const [width,height] of [[320,750],[390,844],[768,850],[1440,900]]) {
       await page.setViewportSize({width,height});
@@ -373,13 +534,8 @@ try {
         assert.equal(geometry.overflow,false);
         assert.ok(geometry.radius>=20 && geometry.shadow!=='none',JSON.stringify(geometry));
         assert.ok(geometry.targets.every(height=>height>=44),JSON.stringify(geometry));
-        if(width<1100){
-          assert.equal(geometry.direction,'row');
-          assert.ok(geometry.left>=9 && Math.abs(geometry.left-geometry.right)<1 && geometry.bottom>=9,JSON.stringify(geometry));
-        }else{
-          assert.equal(geometry.direction,'column');
-          assert.equal(geometry.left,12);
-        }
+        assert.equal(geometry.direction,'row');
+        assert.ok(geometry.left>=9 && Math.abs(geometry.left-geometry.right)<1 && geometry.bottom>=9,JSON.stringify(geometry));
         for(const name of names.slice(1)){
           const tab=nav.getByRole('button',{name,exact:true});
           await tab.click();
@@ -392,7 +548,7 @@ try {
         if(width===390) await capture('floating-business-nav-'+mode.toLowerCase());
       }
     }
-    console.log('PASS floating Business bottom navigation in both themes and unchanged desktop rail');
+    console.log('PASS V2 floating bottom navigation in both themes at every width');
   } else if (homeStaleOnly) {
     count=2;locations=2;
     await page.clock.install();
@@ -514,13 +670,13 @@ try {
         const shell=page.locator('.merchant-shell');
         await shell.locator('.overview-revenue').waitFor();
         assert.equal(await shell.getAttribute('data-theme'),mode.toLowerCase());
-        if(mode==='Light') assert.equal(await shell.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(240, 240, 244)');
+        if(mode==='Light') assert.equal(await shell.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(247, 247, 247)');
         const chrome=await shell.locator('.merchant-nav').evaluate(el=>{const box=el.getBoundingClientRect();return {left:box.left,right:box.right,top:box.top,direction:getComputedStyle(el).flexDirection,view:innerWidth}});
         assert.ok(chrome.left>=0&&chrome.right<=chrome.view,JSON.stringify(chrome));
-        assert.equal(chrome.direction,width>=1100?'column':'row');
+        assert.equal(chrome.direction,'row');
         assert.equal(await shell.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
         await page.getByRole('button',{name:'Select branch',exact:true}).waitFor();
-        await page.getByRole('button',{name:'Business Management',exact:true}).waitFor();
+        await openAccountLocations();await button('Business Management').waitFor();await click('Home');
         if(mode==='Light'){
           await click('Reservations');
           const calendar=shell.locator('.reservation-calendar');
@@ -530,7 +686,7 @@ try {
           const nextLabel=await next.getAttribute('aria-label');
           await next.click();
           assert.equal(await selected.getAttribute('aria-label'),nextLabel);
-          const colors={fill:'rgb(252, 232, 231)',label:'rgb(150, 33, 29)',edge:'rgb(184, 43, 37)'};
+          const colors={fill:'rgb(250, 63, 56)',label:'rgb(28, 28, 30)',edge:'rgb(250, 63, 56)'};
           await page.waitForFunction(({label,fill})=>{
             const el=document.querySelector('.reservation-calendar button[aria-pressed=true]');
             return el?.getAttribute('aria-label')===label&&getComputedStyle(el).backgroundColor===fill;
@@ -542,9 +698,9 @@ try {
           }));
           assert.deepEqual(style,colors);
           const tabs=shell.getByRole('group',{name:'Reservation view'});
-          assert.equal(await tabs.getByRole('button',{name:'Calendar',pressed:true}).evaluate(el=>getComputedStyle(el).color),'rgb(189, 37, 32)');
-          await tabs.getByRole('button',{name:'All Reservations',exact:true}).click();
-          assert.equal(await tabs.getByRole('button',{name:'All Reservations',pressed:true}).isVisible(),true);
+          assert.equal(await tabs.getByRole('button',{name:'Calendar',pressed:true}).evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)');
+          await tabs.getByRole('button',{name:'All reservations',exact:true}).click();
+          assert.equal(await tabs.getByRole('button',{name:'All reservations',pressed:true}).isVisible(),true);
           assert.equal(await shell.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
           await tabs.getByRole('button',{name:'Calendar',exact:true}).click();
           await selected.waitFor();
@@ -556,7 +712,8 @@ try {
         await pending.getByText('Payment pending · Wait for confirmation',{exact:true}).waitFor();
         assert.equal(await pending.getByRole('button',{name:'Accept',exact:true}).isEnabled(),false);
         await pending.getByRole('button',{name:'View details',exact:true}).click();
-        assert.equal(await pending.getByRole('button',{name:'Cancel order',exact:true}).isEnabled(),true);
+        assert.equal(await page.locator('.v2-order-detail').getByRole('button',{name:'Cancel order',exact:true}).isEnabled(),true);
+        await page.locator('.reference-detail-heading button').click();
         assert.equal(await row('Paid test order').getByRole('button',{name:'Accept',exact:true}).isEnabled(),true);
         assert.equal(await row('Counter sale test order').getByRole('button',{name:'Accept',exact:true}).isEnabled(),true);
         await button('Add order manually').waitFor();
@@ -597,7 +754,7 @@ try {
       await click('My account');
       await page.getByRole('button',{name:new RegExp(locale.theme+' mode')}).click();
       await page.getByRole('combobox',{name:'Language',exact:true}).selectOption(locale.code);
-      await nav.getByRole('button',{name:locale.orders,exact:true}).click();
+      await openAccountOperation(locale.orders);
       await page.getByRole('heading',{name:locale.orders,exact:true}).waitFor();
       await page.reload();
       await page.getByRole('heading',{name:locale.orders,exact:true}).waitFor();
@@ -609,7 +766,8 @@ try {
       assert.equal(await insideOrder('Accepted paid order',locale.start).isEnabled(),true);
       assert.equal(await insideOrder('Unpaid ready order',locale.verify).isEnabled(),false);
       await insideOrder('Payment pending test order',locale.more).click();
-      assert.equal(await insideOrder('Payment pending test order',locale.cancel).isEnabled(),true);
+      assert.equal(await page.locator('.v2-order-detail').getByRole('button',{name:locale.cancel,exact:true}).isEnabled(),true);
+      await page.locator('.reference-detail-heading button').click();
       const copy=coreCopy[locale.code];
       await button(locale.counter).click();
       await page.getByLabel(copy.manualName,{exact:true}).waitFor();
@@ -623,11 +781,11 @@ try {
       await button(locale.close).click();
       assert.equal(await page.locator('html').getAttribute('lang'),locale.code+'-NG');
       await nav.getByRole('button',{name:copy.menu,exact:true}).click();
-      await button('+ '+copy.addItem).click();
+      await button(copy.addItem).click();
       const menuEditor=page.getByRole('dialog',{name:copy.addItem,exact:true});
       await menuEditor.getByLabel(copy.itemName,{exact:false}).waitFor();
       await menuEditor.getByRole('button',{name:copy.close,exact:true}).click();
-      await nav.getByRole('button',{name:copy.services,exact:true}).click();
+      await button(locale.account).click();await openAccountOperation(copy.services);
       await page.getByRole('heading',{name:copy.booking,exact:true}).waitFor();
       await nav.getByRole('button',{name:copy.reservations,exact:true}).click();
       await page.getByText(copy.checkin,{exact:true}).waitFor();
@@ -674,7 +832,7 @@ try {
         await page.getByRole('button',{name:new RegExp(mode+' mode')}).click();
         await click('Home');
         await reservationRegression();
-        await click('Reservations');
+        await click('Services');
         const panel=page.locator('.table-calendar');
         await panel.waitFor();
         assert.equal(await panel.count(),1);
@@ -729,10 +887,10 @@ try {
     );
     await page.getByText('Light mode', { exact: false }).click();
     await capture('light-' + width);
-    await click('Help & Support');
+    await click('Help and support');
     await wait('Frequently asked questions');
     await click('Back');
-    await button('Help & Support').waitFor();
+    await button('Help and support').waitFor();
     await page.reload();
     await waitHeaderStatus('Open For Business');
     assert.equal(
@@ -812,7 +970,7 @@ try {
   }
   await click('Manage branches');
   await page.locator('.branch-list article').first().waitFor();
-  await page.getByText('+ Add branch',{exact:true}).click();
+  await page.getByText('+ Add a location',{exact:true}).click();
   for (const [label,value] of Object.entries({
     'Branch name':'Lekki','Contact email':'test@example.test'
   })) await page.getByLabel(label,{exact:true}).fill(value);

@@ -1,11 +1,11 @@
-/* Unify the customer and merchant credential pages without affecting the waitlist. */
+/* Customer credential pages, without affecting the waitlist. */
 main[data-connected-auth] {
  --paper:#fff; --ink:#201c20; --sub:#615d62; --field:#fbfaf9; --edge:#dcd8d6;
  --link:#bb2924; --wash:#f7f4f1; --tint:#fff0ed;
  color-scheme:light; background:var(--wash); color:var(--ink);
  display:grid;grid-template-columns:minmax(0,1fr);min-height:100svh;isolation:isolate;
 }
-html[data-merchant=dark] main[data-connected-auth],html[data-dark=true] main[data-connected-auth] {
+html[data-dark=true] main[data-connected-auth] {
  color-scheme:dark;--wash:#100f11;--paper:#1c1b1e;--ink:#faf8f6;--sub:#c1bcbf;
  --edge:#48454a;--field:#131215;--link:#ff8881;--tint:#3e2425;
 }

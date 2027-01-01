@@ -9,20 +9,23 @@ import {BusinessState} from './BusinessLoading';
 type Location=Coordinates&{address:string;city:string;area:string;landmark:string};
 type Revision={id:string;revision:number;status:'draft'|'pending'|'rejected'|'approved';proposed:Location;reason:string|null};
 type BranchView={approved:Partial<Location>;proposal:Revision|null;history:Revision[]};
-export function BranchLocation({branch}:{branch:string}){
+export function BranchLocation({branch,allowManual=false}:{branch:string;allowManual?:boolean}){
  const path=branch+'/location';
  const resource=useResource<BranchView>(path);
  return <BusinessState loading={resource.loading} error={resource.error} retry={resource.reload}>
-  {resource.data&&<LocationForm key={path+JSON.stringify(resource.data)} path={path} data={resource.data} reload={resource.reload}/>}
+  {resource.data&&<LocationForm key={path+JSON.stringify(resource.data)} path={path} data={resource.data} reload={resource.reload} allowManual={allowManual}/>}
  </BusinessState>;
 }
-function LocationForm({path,data,reload}:{path:string;data:BranchView;reload:()=>void}){
+function LocationForm({path,data,reload,allowManual}:{path:string;data:BranchView;reload:()=>void;allowManual:boolean}){
   const { tr } = useBusinessLanguage();
  const [pending,setPending]=useState(false);
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const proposal=data.proposal,initial=proposal?.proposed??(data.history[0]?.status==="rejected"?data.history[0].proposed:data.approved);
  const [location,setLocation]=useState<Partial<Location>>(initial);
- const point=isCoordinate(location as Coordinates)?location as Coordinates:null;
+ const [manual,setManual]=useState(false);
+ const [lat,setLat]=useState(initial.latitude==null?'':String(initial.latitude)),[lng,setLng]=useState(initial.longitude==null?'':String(initial.longitude));
+ const manualPoint=lat.trim()&&lng.trim()?{latitude:Number(lat),longitude:Number(lng)}:null;
+ const point=manual?isCoordinate(manualPoint)?manualPoint:null:isCoordinate(location as Coordinates)?location as Coordinates:null;
  const canSave=!!(point&&location.address&&location.city&&location.area&&!pending&&!busy);
  async function save(submit:boolean){
   if(!point||!canSave){setMessage(tr("Confirm the business location first."));return;}
@@ -50,7 +53,8 @@ function LocationForm({path,data,reload}:{path:string;data:BranchView;reload:()=
    <form className="faji-stack" onSubmit={event=>{event.preventDefault();void save((event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='submit');}}>
     <h3>{tr("Propose a location")}</h3>
     <LocationPicker translate={tr} address={location.address} onPending={setPending} value={point}
-     onConfirm={place=>setLocation({...place,landmark:''})} lookup={input=>platform('business/onboarding/location-search',input)}/>
+     onUnresolvedPoint={allowManual?p=>{setLat(String(p.latitude));setLng(String(p.longitude));setLocation(old=>({...old,...p}));setManual(true);setPending(false);}:undefined} onConfirm={place=>{setLocation({...place,landmark:''});setManual(false);}} lookup={input=>platform('business/onboarding/location-search',input)}/>
+    {allowManual&&<><button className="faji-outline" type="button" onClick={()=>{setManual(v=>!v);setPending(false);}}>{manual?'Use map instead':'Enter location manually'}</button>{manual&&<div className="faji-stack"><label>Address<input value={location.address??''} onChange={e=>setLocation(old=>({...old,address:e.target.value}))} maxLength={1000}/></label><label>City<input value={location.city??''} onChange={e=>setLocation(old=>({...old,city:e.target.value}))} maxLength={120}/></label><label>Area / LGA<input value={location.area??''} onChange={e=>setLocation(old=>({...old,area:e.target.value}))} maxLength={120}/></label><label>Latitude<input value={lat} onChange={e=>setLat(e.target.value)} inputMode="decimal"/></label><label>Longitude<input value={lng} onChange={e=>setLng(e.target.value)} inputMode="decimal"/></label></div>}</>}
     <div className="flex flex-wrap gap-2">
      <button className="faji-outline" type="submit" disabled={!canSave}>{tr("Save draft")}</button>
      <button className="faji-primary" type="submit" value="submit" disabled={!canSave}>{tr("Submit for review")}</button>

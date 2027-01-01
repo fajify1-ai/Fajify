@@ -638,7 +638,96 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "catalogue_id",
+                    "business_id",
+                    "branch_id",
+                    "starts_at",
+                    "ends_at",
+                    "max_guests",
+                    "inventory"
+                  ],
+                  "properties": {
+                    "catalogue_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "business_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "branch_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "starts_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "ends_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "max_guests": {
+                      "type": "integer"
+                    },
+                    "inventory": {
+                      "type": "object",
+                      "nullable": true,
+                      "required": [
+                        "capacity",
+                        "issued",
+                        "held",
+                        "remaining",
+                        "saleRemaining",
+                        "startsAt",
+                        "endsAt",
+                        "saleClosesAt",
+                        "saleEligible"
+                      ],
+                      "properties": {
+                        "capacity": {
+                          "type": "integer"
+                        },
+                        "issued": {
+                          "type": "integer"
+                        },
+                        "held": {
+                          "type": "integer"
+                        },
+                        "remaining": {
+                          "type": "integer"
+                        },
+                        "saleRemaining": {
+                          "type": "integer"
+                        },
+                        "startsAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "endsAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "saleClosesAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "saleEligible": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4681,6 +4770,21 @@
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
+                        },
+                        "platformDefaultKind": {
+                          "type": "string",
+                          "enum": [
+                            "ticket",
+                            "reservation",
+                            "order",
+                            "package",
+                            "other"
+                          ],
+                          "nullable": true
+                        },
+                        "platformDefaultVersion": {
+                          "type": "integer",
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -4805,6 +4909,212 @@
                           "createdAt"
                         ]
                       }
+                    },
+                    "accountMonth": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "month": {
+                          "type": "string"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "enum": [
+                            "NGN"
+                          ]
+                        },
+                        "netMinor": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+$"
+                        }
+                      },
+                      "required": [
+                        "month",
+                        "currency",
+                        "netMinor"
+                      ]
+                    },
+                    "eventLedger": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "month": {
+                          "type": "string"
+                        },
+                        "asOf": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "monthly": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "grossMinor": {
+                              "type": "string",
+                              "pattern": "^[0-9]+$"
+                            },
+                            "netMinor": {
+                              "type": "string",
+                              "pattern": "^-?[0-9]+$"
+                            },
+                            "feeMinor": {
+                              "type": "string",
+                              "pattern": "^-?[0-9]+$"
+                            },
+                            "unallocatedMinor": {
+                              "type": "string",
+                              "pattern": "^[0-9]+$"
+                            }
+                          },
+                          "required": [
+                            "grossMinor",
+                            "netMinor",
+                            "feeMinor",
+                            "unallocatedMinor"
+                          ]
+                        },
+                        "events": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "grossMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "netMinor": {
+                                "type": "string",
+                                "pattern": "^-?[0-9]+$"
+                              },
+                              "feeMinor": {
+                                "type": "string",
+                                "pattern": "^-?[0-9]+$"
+                              },
+                              "unallocatedMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "allGrossMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "allNetMinor": {
+                                "type": "string",
+                                "pattern": "^-?[0-9]+$"
+                              },
+                              "paidMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "pendingMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "uncertainMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "eligibleMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "heldMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "reviewMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "nextEligibleAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "nullable": true
+                              },
+                              "estimatedEligibleAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "grossMinor",
+                              "netMinor",
+                              "feeMinor",
+                              "unallocatedMinor",
+                              "id",
+                              "name",
+                              "allGrossMinor",
+                              "allNetMinor",
+                              "paidMinor",
+                              "pendingMinor",
+                              "uncertainMinor",
+                              "eligibleMinor",
+                              "heldMinor",
+                              "reviewMinor",
+                              "nextEligibleAt",
+                              "estimatedEligibleAt"
+                            ]
+                          }
+                        },
+                        "payouts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "eventId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "amountMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "date": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "environment": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "eventId",
+                              "title",
+                              "amountMinor",
+                              "status",
+                              "date",
+                              "environment"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "month",
+                        "asOf",
+                        "monthly",
+                        "events",
+                        "payouts"
+                      ]
                     }
                   },
                   "required": [
@@ -5082,6 +5392,21 @@
                       "createdAt": {
                         "type": "string",
                         "format": "date-time"
+                      },
+                      "platformDefaultKind": {
+                        "type": "string",
+                        "enum": [
+                          "ticket",
+                          "reservation",
+                          "order",
+                          "package",
+                          "other"
+                        ],
+                        "nullable": true
+                      },
+                      "platformDefaultVersion": {
+                        "type": "integer",
+                        "nullable": true
                       }
                     },
                     "required": [
@@ -5204,6 +5529,21 @@
                     "createdAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "platformDefaultKind": {
+                      "type": "string",
+                      "enum": [
+                        "ticket",
+                        "reservation",
+                        "order",
+                        "package",
+                        "other"
+                      ],
+                      "nullable": true
+                    },
+                    "platformDefaultVersion": {
+                      "type": "integer",
+                      "nullable": true
                     }
                   },
                   "required": [
@@ -8811,6 +9151,12 @@
                     "managerSubject": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   }
                 }
@@ -12260,6 +12606,21 @@
                               "createdAt": {
                                 "type": "string",
                                 "format": "date-time"
+                              },
+                              "platformDefaultKind": {
+                                "type": "string",
+                                "enum": [
+                                  "ticket",
+                                  "reservation",
+                                  "order",
+                                  "package",
+                                  "other"
+                                ],
+                                "nullable": true
+                              },
+                              "platformDefaultVersion": {
+                                "type": "integer",
+                                "nullable": true
                               }
                             },
                             "required": [
@@ -12501,6 +12862,3587 @@
         ],
         "tags": [
           "firebase-settings"
+        ]
+      }
+    },
+    "/api/v1/admin/access/admins/{subject}/status": {
+      "post": {
+        "operationId": "AdminAccessController_setStaffStatus_v1",
+        "parameters": [
+          {
+            "name": "subject",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminStaffStatusInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "changed": {
+                      "type": "boolean"
+                    },
+                    "previousSuspended": {
+                      "type": "boolean"
+                    },
+                    "suspended": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-access"
+        ]
+      }
+    },
+    "/api/v1/admin/access/staff-invitations": {
+      "get": {
+        "operationId": "AdminAccessController_staffInvitations_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminInvitationView"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-access"
+        ]
+      },
+      "post": {
+        "operationId": "AdminAccessController_inviteStaff_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminInvitationInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminInvitationIssuedView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-access"
+        ]
+      }
+    },
+    "/api/v1/admin/access/staff-invitations/{id}/revoke": {
+      "post": {
+        "operationId": "AdminAccessController_revokeStaffInvitation_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminInvitationCommandInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "changed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "changed"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-access"
+        ]
+      }
+    },
+    "/api/auth/faji/accept-staff-invitation": {
+      "post": {
+        "operationId": "AcceptAdminInvitationController_accept",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptAdminInvitationInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accepted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "accepted"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "admin-access"
+        ]
+      }
+    },
+    "/api/v1/admin/access/admins/{subject}/password-reset": {
+      "post": {
+        "operationId": "AdminAccessController_requireStaffPasswordReset_v1",
+        "parameters": [
+          {
+            "name": "subject",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffPasswordResetInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPasswordResetIssuedView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-access"
+        ]
+      }
+    },
+    "/api/auth/faji/complete-staff-password-reset": {
+      "post": {
+        "operationId": "CompleteStaffPasswordResetController_complete",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteStaffPasswordResetInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "completed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "completed"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "admin-access"
+        ]
+      }
+    },
+    "/api/v1/admin/directory/customers": {
+      "get": {
+        "operationId": "AdminDirectoryController_customers_v1",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "active",
+                "suspended"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerDirectoryPage"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-directory"
+        ]
+      }
+    },
+    "/api/v1/admin/directory/businesses": {
+      "get": {
+        "operationId": "AdminDirectoryController_businesses_v1",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "inactive",
+                "deleted",
+                "suspended"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessDirectoryPage"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-directory"
+        ]
+      }
+    },
+    "/api/v1/admin/directory/businesses/{id}/activity": {
+      "get": {
+        "operationId": "AdminDirectoryController_businessActivity_v1",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessActivityPage"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-directory"
+        ]
+      }
+    },
+    "/api/v1/admin/operations/attention": {
+      "get": {
+        "operationId": "AdminAttentionController_attention_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminAttentionQueueView"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-operations"
+        ]
+      }
+    },
+    "/api/v1/admin/directory/businesses/{id}/suspension": {
+      "get": {
+        "operationId": "AdminDirectoryController_suspensionPreview_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessSuspensionPreview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-directory"
+        ]
+      },
+      "post": {
+        "operationId": "AdminDirectoryController_suspension_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessSuspensionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessSuspensionResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-directory"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/email": {
+      "get": {
+        "operationId": "AdminEmailSettingsController_status_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "managed": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "revision": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "draft": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587,
+                            2465,
+                            2587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "active": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587,
+                            2465,
+                            2587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "testedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "canActivate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-email-settings"
+        ]
+      },
+      "post": {
+        "operationId": "AdminEmailSettingsController_draft_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "managed": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "revision": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "draft": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587,
+                            2465,
+                            2587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "active": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587,
+                            2465,
+                            2587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "testedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "canActivate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-email-settings"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/email/test": {
+      "post": {
+        "operationId": "AdminEmailSettingsController_test_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRevision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "managed": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "revision": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "draft": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587,
+                            2465,
+                            2587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "active": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587,
+                            2465,
+                            2587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "testedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "canActivate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-email-settings"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/email/activation": {
+      "post": {
+        "operationId": "AdminEmailSettingsController_activate_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailActivation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "managed": {
+                      "type": "boolean"
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "revision": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "draft": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587,
+                            2465,
+                            2587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "active": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "region": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "number",
+                          "enum": [
+                            465,
+                            587,
+                            2465,
+                            2587
+                          ]
+                        },
+                        "sender": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "testedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "canActivate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "admin-email-settings"
+        ]
+      }
+    },
+    "/api/auth/faji/registration-email/send": {
+      "post": {
+        "operationId": "AuthSecurityController_registrationEmailSend",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Send Business registration OTP to the authenticated account email",
+        "tags": [
+          "account-security"
+        ]
+      }
+    },
+    "/api/auth/faji/registration-email/verify": {
+      "post": {
+        "operationId": "AuthSecurityController_registrationEmailConfirm",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationOtpInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Verify ownership of the authenticated Business account email",
+        "tags": [
+          "account-security"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/providers": {
+      "get": {
+        "operationId": "AdminProviderSettingsController_status_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "platform-provider-settings"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/providers/sms": {
+      "post": {
+        "operationId": "AdminProviderSettingsController_save_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsSettingsInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "platform-provider-settings"
+        ]
+      }
+    },
+    "/api/v1/admin/finance/default-fees": {
+      "get": {
+        "operationId": "AdminFeeDefaultsController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "ticket",
+                        "reservation",
+                        "order",
+                        "package",
+                        "other"
+                      ],
+                      "properties": {
+                        "ticket": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "reservation": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "order": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "package": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "other": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "platform-fee-defaults"
+        ]
+      }
+    },
+    "/api/v1/admin/finance/default-fees/{kind}": {
+      "post": {
+        "operationId": "AdminFeeDefaultsController_update_v1",
+        "parameters": [
+          {
+            "name": "kind",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "ticket",
+                "reservation",
+                "order",
+                "package",
+                "other"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "commissionBps",
+                        "version"
+                      ],
+                      "properties": {
+                        "commissionBps": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10000
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "ticket",
+                            "reservation",
+                            "order",
+                            "package",
+                            "other"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "platform-fee-defaults"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/fees": {
+      "get": {
+        "operationId": "OnboardingFeeDefaultsController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "ticket",
+                        "reservation",
+                        "order",
+                        "package",
+                        "other"
+                      ],
+                      "properties": {
+                        "ticket": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "reservation": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "order": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "package": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        },
+                        "other": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "commissionBps",
+                            "version"
+                          ],
+                          "properties": {
+                            "commissionBps": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "business-onboarding"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/draft/current/payout-account": {
+      "get": {
+        "operationId": "WebOnboardingController_payoutAccount_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "additionalProperties": false,
+                      "required": [
+                        "bankName",
+                        "accountName",
+                        "accountNumber",
+                        "draftRevision",
+                        "verification",
+                        "locked"
+                      ],
+                      "properties": {
+                        "bankName": {
+                          "type": "string",
+                          "maxLength": 160
+                        },
+                        "accountName": {
+                          "type": "string",
+                          "maxLength": 160
+                        },
+                        "accountNumber": {
+                          "type": "string",
+                          "pattern": "^[0-9]{10}$"
+                        },
+                        "bankCode": {
+                          "type": "string",
+                          "pattern": "^[0-9]{3,6}$"
+                        },
+                        "draftRevision": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "verification": {
+                          "type": "string",
+                          "enum": [
+                            "manual"
+                          ]
+                        },
+                        "locked": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      },
+      "put": {
+        "operationId": "WebOnboardingController_savePayoutAccount_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "draftRevision",
+                      "bankName",
+                      "accountName",
+                      "accountNumber"
+                    ],
+                    "properties": {
+                      "draftRevision": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "bankName": {
+                        "type": "string",
+                        "maxLength": 160
+                      },
+                      "accountName": {
+                        "type": "string",
+                        "maxLength": 160
+                      },
+                      "accountNumber": {
+                        "type": "string",
+                        "pattern": "^[0-9]{10}$"
+                      },
+                      "bankCode": {
+                        "type": "string",
+                        "pattern": "^[0-9]{3,6}$"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "draftRevision",
+                      "clear"
+                    ],
+                    "properties": {
+                      "draftRevision": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "clear": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "draftRevision",
+                        "verification"
+                      ],
+                      "properties": {
+                        "draftRevision": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "verification": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            "manual"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/draft/current/payout-account/banks": {
+      "get": {
+        "operationId": "WebOnboardingController_payoutBanks_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "code"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 160
+                          },
+                          "code": {
+                            "type": "string",
+                            "pattern": "^[0-9]{3,6}$"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/draft/current/payout-account/resolve": {
+      "post": {
+        "operationId": "WebOnboardingController_resolvePayoutAccount_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "draftRevision",
+                  "bankCode",
+                  "accountNumber"
+                ],
+                "properties": {
+                  "draftRevision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "bankCode": {
+                    "type": "string",
+                    "pattern": "^[0-9]{3,6}$"
+                  },
+                  "accountNumber": {
+                    "type": "string",
+                    "pattern": "^[0-9]{10}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "bankCode",
+                        "accountNumber",
+                        "accountName"
+                      ],
+                      "properties": {
+                        "bankCode": {
+                          "type": "string",
+                          "pattern": "^[0-9]{3,6}$"
+                        },
+                        "accountNumber": {
+                          "type": "string",
+                          "pattern": "^[0-9]{10}$"
+                        },
+                        "accountName": {
+                          "type": "string",
+                          "maxLength": 160
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/account/kyc/nin": {
+      "get": {
+        "operationId": "WebOnboardingController_ninStatus_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "status",
+                        "method",
+                        "acceptedForV2"
+                      ],
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "unverified",
+                            "pending",
+                            "verified",
+                            "rejected"
+                          ]
+                        },
+                        "method": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            "nin",
+                            "legacy"
+                          ]
+                        },
+                        "acceptedForV2": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      },
+      "post": {
+        "operationId": "WebOnboardingController_submitNin_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "draftRevision",
+                  "nin",
+                  "dateOfBirth",
+                  "ninSlip",
+                  "selfie"
+                ],
+                "properties": {
+                  "draftRevision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "nin": {
+                    "type": "string",
+                    "pattern": "^[0-9]{11}$",
+                    "writeOnly": true
+                  },
+                  "dateOfBirth": {
+                    "type": "string",
+                    "format": "date",
+                    "writeOnly": true
+                  },
+                  "ninSlip": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "mime",
+                      "base64"
+                    ],
+                    "properties": {
+                      "mime": {
+                        "type": "string",
+                        "enum": [
+                          "image/jpeg",
+                          "image/png",
+                          "application/pdf"
+                        ]
+                      },
+                      "base64": {
+                        "type": "string",
+                        "writeOnly": true,
+                        "maxLength": 6990508
+                      }
+                    }
+                  },
+                  "selfie": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "mime",
+                      "base64"
+                    ],
+                    "properties": {
+                      "mime": {
+                        "type": "string",
+                        "enum": [
+                          "image/jpeg",
+                          "image/png"
+                        ]
+                      },
+                      "base64": {
+                        "type": "string",
+                        "writeOnly": true,
+                        "maxLength": 6990508
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "status",
+                        "method",
+                        "acceptedForV2"
+                      ],
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "unverified",
+                            "pending",
+                            "verified",
+                            "rejected"
+                          ]
+                        },
+                        "method": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            "nin",
+                            "legacy"
+                          ]
+                        },
+                        "acceptedForV2": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
+    },
+    "/api/v1/business/onboarding/{id}/payout-account": {
+      "get": {
+        "operationId": "WebOnboardingController_applicationPayout_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "bankName": {
+                          "type": "string",
+                          "maxLength": 160
+                        },
+                        "accountName": {
+                          "type": "string",
+                          "maxLength": 160
+                        },
+                        "accountLast4": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}$"
+                        },
+                        "verification": {
+                          "type": "string",
+                          "enum": [
+                            "manual"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      },
+      "put": {
+        "operationId": "WebOnboardingController_saveApplicationPayout_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "bankName",
+                  "accountName",
+                  "accountNumber"
+                ],
+                "properties": {
+                  "bankName": {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  "accountName": {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  "accountNumber": {
+                    "type": "string",
+                    "pattern": "^[0-9]{10}$"
+                  },
+                  "bankCode": {
+                    "type": "string",
+                    "pattern": "^[0-9]{3,6}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "bankName": {
+                          "type": "string",
+                          "maxLength": 160
+                        },
+                        "accountName": {
+                          "type": "string",
+                          "maxLength": 160
+                        },
+                        "accountLast4": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}$"
+                        },
+                        "verification": {
+                          "type": "string",
+                          "enum": [
+                            "manual"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/door-staff": {
+      "get": {
+        "operationId": "M5MerchantController_doorStaff_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventDoorStaffView"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-finance"
+        ]
+      },
+      "post": {
+        "operationId": "M5MerchantController_grantDoor_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventDoorStaffInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDoorStaffView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-finance"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/door-staff/revoke": {
+      "post": {
+        "operationId": "M5MerchantController_revokeDoor_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventDoorRevokeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDoorStaffView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-finance"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/ticket-classes": {
+      "get": {
+        "operationId": "MerchantTicketCommerceController_classes_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketClassList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      },
+      "post": {
+        "operationId": "MerchantTicketCommerceController_createClass_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketClassCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketClassView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/ticket-classes/{classId}": {
+      "patch": {
+        "operationId": "MerchantTicketCommerceController_updateClass_v1",
+        "parameters": [
+          {
+            "name": "classId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketClassUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketClassView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/promo-codes": {
+      "get": {
+        "operationId": "MerchantTicketCommerceController_promos_v1",
+        "parameters": [
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      },
+      "post": {
+        "operationId": "MerchantTicketCommerceController_createPromo_v1",
+        "parameters": [
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/promo-codes/{promoId}": {
+      "patch": {
+        "operationId": "MerchantTicketCommerceController_togglePromo_v1",
+        "parameters": [
+          {
+            "name": "promoId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoToggle"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      }
+    },
+    "/api/v1/customer/paid-holds/ticket-quote": {
+      "post": {
+        "operationId": "CustomerTicketQuoteController_quote_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketQuoteSelection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketQuoteView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "customer-ticketing"
+        ]
+      }
+    },
+    "/api/v1/discovery/events/{eventId}/ticket-classes": {
+      "get": {
+        "operationId": "PublicTicketCommerceController_classes_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicTicketClassList"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public-ticketing"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/custom-roles": {
+      "get": {
+        "operationId": "CustomRolesController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      },
+      "post": {
+        "operationId": "CustomRolesController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/custom-roles/{roleId}": {
+      "patch": {
+        "operationId": "CustomRolesController_update_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/custom-roles/{roleId}/archive": {
+      "post": {
+        "operationId": "CustomRolesController_archive_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/custom-grants": {
+      "post": {
+        "operationId": "CustomRolesController_grant_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/custom-grants/{grantId}/revoke": {
+      "post": {
+        "operationId": "CustomRolesController_revoke_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/{area}": {
+      "get": {
+        "operationId": "CustomRolesController_work_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/bookings/{id}/status": {
+      "patch": {
+        "operationId": "CustomRolesController_appointment_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppointmentStatus"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/orders/{id}/status": {
+      "patch": {
+        "operationId": "CustomRolesController_order_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FoodOrderStatus"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/catalogue/{id}/name": {
+      "patch": {
+        "operationId": "CustomRolesController_rename_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftName"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/activity": {
+      "get": {
+        "operationId": "MerchantActivityController_list_v1",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "range",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "today",
+                "yesterday",
+                "week",
+                "day"
+              ]
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "entries",
+                    "branches",
+                    "total",
+                    "people",
+                    "nextCursor",
+                    "startDate",
+                    "endDate"
+                  ],
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "actorName",
+                          "action",
+                          "branchName",
+                          "occurredAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "actorName": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "branchName": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "occurredAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "branches": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "people": {
+                      "type": "integer"
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "startDate": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "endDate": {
+                      "type": "string",
+                      "format": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-administration"
+        ]
+      }
+    },
+    "/api/v1/admin/finance/businesses/{businessId}/live-recipient-approval": {
+      "post": {
+        "operationId": "AdminLiveRecipientController_review_v1",
+        "parameters": [
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipientCode": {
+                    "type": "string"
+                  },
+                  "confirmOwnership": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                },
+                "required": [
+                  "recipientCode",
+                  "confirmOwnership"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "reviewId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "accountLast4": {
+                      "type": "string"
+                    },
+                    "eligibleMinor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "Live recipient review"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/live-settlement": {
+      "get": {
+        "operationId": "MerchantLiveSettlementController_status_v1",
+        "parameters": [
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "reviewId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "accountLast4": {
+                      "type": "string"
+                    },
+                    "eligibleMinor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "Merchant live settlements"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/live-settlement/activate": {
+      "post": {
+        "operationId": "MerchantLiveSettlementController_activate_v1",
+        "parameters": [
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reviewId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "reviewId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "reviewId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "accountLast4": {
+                      "type": "string"
+                    },
+                    "eligibleMinor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "Merchant live settlements"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/live-settlement/withdraw": {
+      "post": {
+        "operationId": "MerchantLiveSettlementController_withdraw_v1",
+        "parameters": [
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reviewId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "requestKey": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expectedAmountMinor": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reviewId",
+                  "requestKey",
+                  "expectedAmountMinor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "businessId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "amountMinor": {
+                      "type": "string"
+                    },
+                    "recoveredMinor": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "Merchant live settlements"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/public-link": {
+      "get": {
+        "operationId": "MerchantTicketCommerceController_link_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantEventLinkView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      },
+      "patch": {
+        "operationId": "MerchantTicketCommerceController_updateLink_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventLinkInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantEventLinkView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      }
+    },
+    "/api/v1/discovery/events/by-slug/{slug}": {
+      "get": {
+        "operationId": "PublicTicketCommerceController_resolveLink_v1",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicEventLinkView"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public-ticketing"
         ]
       }
     }
@@ -12858,6 +16800,13 @@
           },
           "contactEmail": {
             "type": "string"
+          },
+          "ticketVenueCapacity": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Fixed ticket venue capacity; null clears the limit"
           }
         }
       },
@@ -14964,6 +18913,18 @@
       "WebReceipt": {
         "type": "object",
         "properties": {
+          "ticketClassName": {
+            "type": "string"
+          },
+          "promoCode": {
+            "type": "string"
+          },
+          "subtotalMinor": {
+            "type": "string"
+          },
+          "discountMinor": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -15419,6 +19380,10 @@
           },
           "data": {
             "$ref": "#/components/schemas/WebDraftData"
+          },
+          "resumeApplicationId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
@@ -15886,6 +19851,13 @@
       "M5HoldInput": {
         "type": "object",
         "properties": {
+          "ticketClassId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "promoCode": {
+            "type": "string"
+          },
           "expectedAmountMinor": {
             "type": "string"
           },
@@ -15923,6 +19895,22 @@
       "M5HoldResponse": {
         "type": "object",
         "properties": {
+          "ticketClassId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ticketClassName": {
+            "type": "string"
+          },
+          "promoCode": {
+            "type": "string"
+          },
+          "subtotalMinor": {
+            "type": "string"
+          },
+          "discountMinor": {
+            "type": "string"
+          },
           "branchName": {
             "type": "string"
           },
@@ -16212,6 +20200,9 @@
       "M5TicketResponse": {
         "type": "object",
         "properties": {
+          "ticketClassName": {
+            "type": "string"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -16295,6 +20286,11 @@
           "token": {
             "type": "string",
             "description": "Opaque QR token; do not log"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Restrict admission to this event"
           }
         },
         "required": [
@@ -17267,6 +21263,10 @@
           "registrationNumber": {
             "type": "string"
           },
+          "certificateName": {
+            "type": "string",
+            "maxLength": 120
+          },
           "address": {
             "type": "string"
           }
@@ -17337,6 +21337,9 @@
             "enum": [
               "not_reviewed"
             ]
+          },
+          "v2": {
+            "$ref": "#/components/schemas/WebRegistrationSetup"
           }
         },
         "required": [
@@ -18913,6 +22916,18 @@
           },
           "accountKyc": {
             "$ref": "#/components/schemas/AccountKycResponse"
+          },
+          "doorEvents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoorEventAssignmentResponse"
+            }
+          },
+          "merchantAssignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MerchantAssignmentResponse"
+            }
           }
         },
         "required": [
@@ -19136,6 +23151,11 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Restrict admission to this event"
           }
         },
         "required": [
@@ -19313,6 +23333,1509 @@
         "required": [
           "enabled",
           "revision"
+        ]
+      },
+      "AdminStaffStatusInput": {
+        "type": "object",
+        "properties": {
+          "suspended": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$"
+          }
+        },
+        "required": [
+          "suspended",
+          "reason",
+          "requestKey"
+        ]
+      },
+      "AdminInvitationView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "name": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "revoked",
+              "expired"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "expiresAt",
+          "status"
+        ]
+      },
+      "AdminInvitationInput": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "scopes": {
+            "type": "array",
+            "maxItems": 15,
+            "items": {
+              "type": "string",
+              "enum": [
+                "operations.read",
+                "audit.read",
+                "governance.read",
+                "governance.write",
+                "identity.write",
+                "finance.read",
+                "finance.write",
+                "support.read",
+                "support.write",
+                "integrations.read",
+                "reports.read",
+                "monitoring.read",
+                "incidents.write",
+                "waitlist.read",
+                "business_waitlist.read"
+              ]
+            }
+          }
+        },
+        "required": [
+          "reason",
+          "requestKey",
+          "email",
+          "name",
+          "scopes"
+        ]
+      },
+      "AdminInvitationIssuedView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "unconfirmed",
+              "inactive"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "delivery"
+        ]
+      },
+      "AdminInvitationCommandInput": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$"
+          }
+        },
+        "required": [
+          "reason",
+          "requestKey"
+        ]
+      },
+      "AcceptAdminInvitationInput": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 80,
+            "maxLength": 80
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 12,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ]
+      },
+      "StaffPasswordResetInput": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$"
+          }
+        },
+        "required": [
+          "reason",
+          "requestKey"
+        ]
+      },
+      "StaffPasswordResetIssuedView": {
+        "type": "object",
+        "properties": {
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "unconfirmed",
+              "inactive"
+            ]
+          }
+        },
+        "required": [
+          "delivery"
+        ]
+      },
+      "CompleteStaffPasswordResetInput": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 80,
+            "maxLength": 80
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 12,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ]
+      },
+      "CustomerDirectoryEntry": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "suspended"
+            ]
+          },
+          "emailVerified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "createdAt",
+          "id",
+          "email",
+          "status",
+          "emailVerified"
+        ]
+      },
+      "CustomerDirectoryTotals": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "active": {
+            "type": "number"
+          },
+          "suspended": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "active",
+          "suspended"
+        ]
+      },
+      "CustomerDirectoryPage": {
+        "type": "object",
+        "properties": {
+          "matchingTotal": {
+            "type": "number"
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerDirectoryEntry"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/CustomerDirectoryTotals"
+          }
+        },
+        "required": [
+          "matchingTotal",
+          "nextCursor",
+          "items",
+          "totals"
+        ]
+      },
+      "BusinessDirectoryEntry": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "inactive",
+              "deleted",
+              "suspended"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "createdAt",
+          "id",
+          "status"
+        ]
+      },
+      "BusinessDirectoryTotals": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "approved": {
+            "type": "number"
+          },
+          "rejected": {
+            "type": "number"
+          },
+          "inactive": {
+            "type": "number"
+          },
+          "deleted": {
+            "type": "number"
+          },
+          "suspended": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "pending",
+          "approved",
+          "rejected",
+          "inactive",
+          "deleted",
+          "suspended"
+        ]
+      },
+      "BusinessDirectoryPage": {
+        "type": "object",
+        "properties": {
+          "matchingTotal": {
+            "type": "number"
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessDirectoryEntry"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/BusinessDirectoryTotals"
+          }
+        },
+        "required": [
+          "matchingTotal",
+          "nextCursor",
+          "items",
+          "totals"
+        ]
+      },
+      "BusinessActivityEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "order",
+              "reservation"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "branchName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "createdAt",
+          "branchName"
+        ]
+      },
+      "BusinessActivityPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessActivityEntry"
+            }
+          },
+          "nextOffset": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "nextOffset"
+        ]
+      },
+      "AdminAttentionQueueView": {
+        "type": "object",
+        "properties": {
+          "queue": {
+            "type": "string",
+            "enum": [
+              "business_approvals",
+              "account_kyc",
+              "location_reviews",
+              "support_cases",
+              "incidents"
+            ]
+          },
+          "count": {
+            "type": "number"
+          },
+          "oldestAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "urgentCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "queue",
+          "count",
+          "oldestAt",
+          "urgentCount"
+        ]
+      },
+      "BusinessSuspensionPreview": {
+        "type": "object",
+        "properties": {
+          "suspended": {
+            "type": "boolean"
+          },
+          "branches": {
+            "type": "number"
+          },
+          "activeBranches": {
+            "type": "number"
+          },
+          "openOrders": {
+            "type": "number"
+          },
+          "openReservations": {
+            "type": "number"
+          },
+          "unpaidHolds": {
+            "type": "number"
+          },
+          "issuedTickets": {
+            "type": "number"
+          },
+          "preview": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "suspended",
+          "branches",
+          "activeBranches",
+          "openOrders",
+          "openReservations",
+          "unpaidHolds",
+          "issuedTickets",
+          "preview"
+        ]
+      },
+      "BusinessSuspensionInput": {
+        "type": "object",
+        "properties": {
+          "suspended": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "preview": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$"
+          }
+        },
+        "required": [
+          "suspended",
+          "reason",
+          "preview",
+          "requestKey"
+        ]
+      },
+      "BusinessSuspensionResult": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "suspended": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "changed",
+          "suspended"
+        ]
+      },
+      "EmailDraft": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "region": {
+            "type": "string"
+          },
+          "port": {
+            "type": "number",
+            "enum": [
+              465,
+              587,
+              2465,
+              2587
+            ]
+          },
+          "sender": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "password": {
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "revision",
+          "region",
+          "port",
+          "sender",
+          "username",
+          "password"
+        ]
+      },
+      "EmailRevision": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "revision"
+        ]
+      },
+      "EmailActivation": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision",
+          "enabled"
+        ]
+      },
+      "RegistrationOtpInput": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "SmsSettingsInputDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "secret": {
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "enabled",
+          "revision"
+        ]
+      },
+      "WebRegistrationHour": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "boolean"
+          },
+          "from": {
+            "minItems": 3,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "to": {
+            "minItems": 3,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "open",
+          "from",
+          "to"
+        ]
+      },
+      "WebRegistrationMenuItem": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "priceMinor"
+        ]
+      },
+      "WebRegistrationSetup": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "restaurant",
+              "tickets"
+            ]
+          },
+          "fixed": {
+            "type": "boolean"
+          },
+          "categoryLabel": {
+            "type": "string"
+          },
+          "hours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebRegistrationHour"
+            }
+          },
+          "menu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebRegistrationMenuItem"
+            }
+          }
+        },
+        "required": [
+          "stage",
+          "kind",
+          "fixed",
+          "categoryLabel",
+          "hours",
+          "menu"
+        ]
+      },
+      "FeeInput": {
+        "type": "object",
+        "properties": {
+          "commissionBps": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483646
+          }
+        },
+        "required": [
+          "commissionBps",
+          "expectedVersion"
+        ]
+      },
+      "DoorEventAssignmentResponse": {
+        "type": "object",
+        "properties": {
+          "grantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "businessId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "branchName": {
+            "type": "string"
+          },
+          "eventName": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "grantId",
+          "businessId",
+          "branchId",
+          "eventId",
+          "businessName",
+          "branchName",
+          "eventName",
+          "startsAt",
+          "endsAt"
+        ]
+      },
+      "EventDoorStaffView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "scheduled",
+              "expired",
+              "revoked"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "EventDoorStaffInput": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "email",
+          "startsAt",
+          "endsAt"
+        ]
+      },
+      "EventDoorRevokeInput": {
+        "type": "object",
+        "properties": {
+          "grantId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "grantId"
+        ]
+      },
+      "TicketClassView": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "capacity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "held": {
+            "type": "number"
+          },
+          "issued": {
+            "type": "number"
+          },
+          "remaining": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "priceMinor",
+          "capacity",
+          "active",
+          "id",
+          "held",
+          "issued",
+          "remaining"
+        ]
+      },
+      "TicketClassList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketClassView"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "TicketClassCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "capacity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "name",
+          "priceMinor",
+          "capacity"
+        ]
+      },
+      "TicketClassUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "capacity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "priceMinor",
+          "capacity",
+          "active"
+        ]
+      },
+      "PromoView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "discountKind": {
+            "type": "string",
+            "enum": [
+              "percent",
+              "fixed"
+            ]
+          },
+          "discountValue": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usageLimit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "perPersonLimit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "eventIds": {
+            "description": "Empty list applies to every ticketed event in the selected branch",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "used": {
+            "type": "number"
+          },
+          "held": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "discountKind",
+          "discountValue",
+          "expiresAt",
+          "usageLimit",
+          "perPersonLimit",
+          "eventIds",
+          "id",
+          "active",
+          "used",
+          "held"
+        ]
+      },
+      "PromoList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromoView"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "PromoCreate": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "discountKind": {
+            "type": "string",
+            "enum": [
+              "percent",
+              "fixed"
+            ]
+          },
+          "discountValue": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usageLimit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "perPersonLimit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "eventIds": {
+            "description": "Empty list applies to every ticketed event in the selected branch",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "discountKind",
+          "discountValue",
+          "expiresAt",
+          "usageLimit",
+          "perPersonLimit",
+          "eventIds"
+        ]
+      },
+      "PromoToggle": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active"
+        ]
+      },
+      "TicketQuoteSelection": {
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "ticketClassId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "promoCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceId",
+          "quantity"
+        ]
+      },
+      "TicketQuoteView": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "string"
+          },
+          "subtotalMinor": {
+            "type": "string"
+          },
+          "discountMinor": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "NGN"
+            ]
+          },
+          "ticketClassName": {
+            "type": "string"
+          },
+          "promoCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "subtotalMinor",
+          "discountMinor",
+          "currency"
+        ]
+      },
+      "PublicTicketClassList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketClassView"
+            }
+          },
+          "legacy": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "legacy"
+        ]
+      },
+      "MerchantAssignmentResponse": {
+        "type": "object",
+        "properties": {
+          "grantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "businessId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "branchName": {
+            "type": "string"
+          },
+          "roleName": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "grantId",
+          "businessId",
+          "branchId",
+          "businessName",
+          "branchName",
+          "roleName",
+          "permissions",
+          "expiresAt"
+        ]
+      },
+      "RoleListResponse": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "roles",
+          "grants"
+        ]
+      },
+      "RoleInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "bookings.read",
+                "bookings.manage",
+                "orders.read",
+                "orders.manage",
+                "catalogue.read",
+                "catalogue.manage",
+                "events.read",
+                "activity.read"
+              ]
+            }
+          }
+        },
+        "required": [
+          "name",
+          "permissions"
+        ]
+      },
+      "RoleUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "bookings.read",
+                "bookings.manage",
+                "orders.read",
+                "orders.manage",
+                "catalogue.read",
+                "catalogue.manage",
+                "events.read",
+                "activity.read"
+              ]
+            }
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "permissions",
+          "version"
+        ]
+      },
+      "VersionInput": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "GrantInput": {
+        "type": "object",
+        "properties": {
+          "roleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "roleId",
+          "branchId",
+          "email"
+        ]
+      },
+      "AppointmentStatus": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "checked_in",
+              "completed"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "FoodOrderStatus": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "preparing",
+              "ready",
+              "fulfilled"
+            ]
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "DraftName": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "MerchantEventLinkView": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "published": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "slug",
+          "url",
+          "published"
+        ]
+      },
+      "EventLinkInput": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 64,
+            "description": "Unique event link letters, numbers and single hyphens; case-normalized"
+          }
+        },
+        "required": [
+          "slug"
+        ]
+      },
+      "PublicEventLinkRef": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "slug",
+          "eventId"
+        ]
+      },
+      "PublicEventLinkView": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relatedEvents": {
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicEventLinkRef"
+            }
+          }
+        },
+        "required": [
+          "slug",
+          "eventId",
+          "relatedEvents"
         ]
       }
     }

@@ -12,6 +12,11 @@ import {FinanceLedger} from './finance-ledger.service';
 import {CommerceLifecycle} from './commerce-lifecycle.service';
 import {FinancialOperations} from './financial-operations.service';
 import {M5CustomerController,M5MerchantController,M5AdminController} from './m5-lifecycle.controller';
+import {MerchantTicketCommerceController,CustomerTicketQuoteController,PublicTicketCommerceController} from './ticket-commerce.controller';
 import {FinanceJobs} from './finance-jobs.service';
-@Module({imports:[IdentityModule,CustomerModule],controllers:[CustomerPaymentsController,FinancePaymentsController,OrderIntentsController,M5CustomerController,M5MerchantController,M5AdminController],providers:[{provide:CheckoutProvider,useClass:SimulatedCheckoutProvider},PaymentsService,PaystackGateway,PaymentReadsService,OrderIntentsService,FinanceLedger,CommerceLifecycle,FinancialOperations,FinanceJobs],exports:[CommerceLifecycle,PaystackGateway,FinanceLedger]})
+import {AdminFeeDefaultsController} from './fee-defaults.controller';
+import {AdminReadAuditGuard} from '../admin/admin-read-audit.guard';
+import {AdminLiveRecipientController,MerchantLiveSettlementController} from './live-settlement.controller';
+import {PlatformSettingsOwnerGuard} from '../admin/platform-settings-owner.guard';
+@Module({imports:[IdentityModule,CustomerModule],controllers:[AdminLiveRecipientController,MerchantLiveSettlementController,CustomerPaymentsController,FinancePaymentsController,OrderIntentsController,M5CustomerController,M5MerchantController,M5AdminController,AdminFeeDefaultsController,MerchantTicketCommerceController,CustomerTicketQuoteController,PublicTicketCommerceController],providers:[{provide:CheckoutProvider,useClass:SimulatedCheckoutProvider},PaymentsService,PaystackGateway,PaymentReadsService,OrderIntentsService,FinanceLedger,CommerceLifecycle,FinancialOperations,FinanceJobs,AdminReadAuditGuard,PlatformSettingsOwnerGuard],exports:[CommerceLifecycle,PaystackGateway,FinanceLedger]})
 export class PaymentsModule {}

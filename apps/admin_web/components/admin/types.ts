@@ -1,4 +1,13 @@
-export type AdminView='overview'|'applications'|'account-kyc'|'payments'|'waitlist'|'business-waitlist'|'reviews'|'restrictions'|'support'|'incidents'|'monitoring'|'customers'|'businesses'|'rides'|'reports'|'audit'|'integrations'|'access'|'settings';
+export const adminViews=[
+ 'overview','applications','account-kyc','locations','payments','waitlist','business-waitlist','reviews','restrictions',
+ 'support','incidents','monitoring','customers','businesses','rides','reports','audit','integrations','access','settings'
+] as const;
+
+export type AdminView=typeof adminViews[number];
+
+export function adminView(value:unknown):AdminView{
+ return adminViews.find(view=>view===value)??'overview';
+}
 
 export type Application={
  id:string;
@@ -15,7 +24,7 @@ export type ApplicationDetails=Application & {
  verificationDocuments:{id:string;name:string;mime:string;documentType:string;createdAt:string;sizeBytes?:number}[];
  application:{
   category?:string;scale?:string;services?:string[];
-  business?:{registrationNumber?:string;address?:string};
+  business?:{registrationNumber?:string;certificateName?:string;address?:string};
   contact?:{fullName?:string;email?:string;phone?:string};
   location?:{city?:string;area?:string;address?:string;landmark?:string;latitude?:number;longitude?:number};
  }|null;

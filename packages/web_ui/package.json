@@ -18,7 +18,9 @@
     "./contracts": "./contracts.ts",
     "./types": "./types.ts",
     "./styles.css": "./styles.css",
-    "./demo": "./demo.tsx"
+    "./demo": "./demo.tsx",
+    "./ticket-storefront": "./ticket-storefront.tsx",
+    "./ticket-storefront.css": "./ticket-storefront.css"
   },
   "dependencies": {
     "@faji/web-auth": "workspace:*",

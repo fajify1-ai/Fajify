@@ -5,7 +5,6 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { money, platform, useResource, requestKey } from '@faji/web-ui/client';
 import type { MerchantRow } from '@faji/web-ui/types';
 import { BusinessState } from './BusinessLoading';
-import { MediaEditor } from './Features';
 export type DraftKind = 'product' | 'service' | 'event' | 'package';
 
 type Item = MerchantRow & {
@@ -91,16 +90,10 @@ function MenuRow({
     }
   }
   return (
-    <article className="menu-row">
+    <article className="menu-row" data-editable={canManage || undefined}>
       <Thumbnail branch={branch} item={item} />
       <div className="menu-item-info">
-        {canManage ? (
-          <button className="menu-item-name" onClick={onEdit}>
-            {item.name}
-          </button>
-        ) : (
-          <h2>{item.name}</h2>
-        )}
+        <h2 className="menu-item-name">{item.name}</h2>
         <p>{item.menu_category || tr(({product:'Product',service:'Service',package:'Package',event:'Event'} as Record<string,string>)[item.kind??''] ?? item.kind??'')}</p>
         <strong>
           {item.price_minor != null
@@ -108,6 +101,7 @@ function MenuRow({
             : tr("Price unavailable")}
         </strong>
       </div>
+      {canManage && <button type="button" className="menu-edit-target" aria-label={item.name??tr("Edit Menu Item")} aria-haspopup="dialog" onClick={onEdit}/>}
       <div className="menu-availability">
         <button
           role="switch"
@@ -125,7 +119,7 @@ function MenuRow({
               ? item.service_paused
                 ? tr("Paused")
                 : tr("Available")
-              : tr("Off")}
+              : tr(canTransact?"Off":"Draft")}
         </small>
       </div>
       {error && (
@@ -143,6 +137,7 @@ export function MenuSheet({
   canTransact,
   availabilityName,
   initialKind,
+  eventFlow=false,
   onClose,
   reload,
 }: {
@@ -153,6 +148,7 @@ export function MenuSheet({
   onClose: () => void;
   availabilityName?: string;
   initialKind?: DraftKind;
+  eventFlow?: boolean;
   reload: (message: string, id: string) => void;
 }) {
   const { tr } = useBusinessLanguage();
@@ -165,7 +161,7 @@ export function MenuSheet({
   const forAvailability = availabilityName !== undefined;
   const categories = Array.from(
     new Set([
-      ...(forAvailability ? ['Experiences'] : ['Mains', 'Starters', 'Drinks', 'Desserts']),
+      ...(eventFlow ? ['Events'] : forAvailability ? ['Experiences'] : ['Mains', 'Starters', 'Drinks', 'Desserts']),
       ...items.map((i) => i.menu_category).filter((c): c is string => !!c),
     ]),
   );
@@ -217,14 +213,14 @@ export function MenuSheet({
     setBusy(true);
     setError('');
     try {
-      const published = canTransact && (forAvailability || form.has('publish'));
+      const published = canTransact && !(eventFlow&&!item) && (forAvailability || form.has('publish'));
       const saved = await platform<{id:string}>(branch + '/menu', {
         id: item?.id,
         requestKey: key,
         name,
         priceMinor: minor,
         description: String(form.get('description')),
-        kind: item?.kind ?? String(form.get('kind')),
+        kind: item?.kind ?? (eventFlow?'event':String(form.get('kind'))),
         photo,
         category,
         published,
@@ -246,20 +242,22 @@ export function MenuSheet({
   return (
     <dialog
       ref={dialog}
-      className="menu-sheet"
+      className={'menu-sheet'+(eventFlow?' v2-event-editor':'')}
       aria-labelledby="menu-sheet-title"
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) onClose();
       }}
     >
-      <div className="menu-handle" />
+      {!eventFlow&&<div className="menu-handle" />}
+      {eventFlow&&<div className="v2-event-editor-top"><button type="button" disabled={busy} onClick={onClose} aria-label={tr("Close")}>×</button>{!item&&<><div role="progressbar" aria-label={tr("Step 1 of 3")} aria-valuemin={0} aria-valuemax={3} aria-valuenow={1}><span style={{width:"33.333%"}}/></div><small>1/3</small></>}</div>}
       <header>
-        <h2 id="menu-sheet-title">{forAvailability ? tr("Create a service or package") : item ? tr("Edit Menu Item") : tr("Add Menu Item")}</h2>
-        <button disabled={busy} onClick={onClose} aria-label={tr("Close")}>
+        <h2 id="menu-sheet-title">{eventFlow?tr(item?"Edit event":"The basics"):forAvailability ? tr("Create a service or package") : item ? tr("Edit Menu Item") : tr("Add Menu Item")}</h2>
+        {!eventFlow&&<button disabled={busy} onClick={onClose} aria-label={tr("Close")}>
           ×
-        </button>
+        </button>}
       </header>
+      {eventFlow&&!item&&<p className="v2-event-editor-subtitle">{tr("What buyers see first.")}</p>}
       {archiving && <section className="menu-archive-confirmation">
         <p>{tr('Archive {name}? It will be removed from this branch’s menu.',{name:item?.name??''})}</p>
         {error&&<p className="menu-error" role="alert">{tr(error)}</p>}
@@ -284,7 +282,7 @@ export function MenuSheet({
         }
       }}>
         <label>
-          {tr("Item photo")}
+          {tr(eventFlow?"Event flyer":"Item photo")}
           <span className="photo-target">
             {photo ? (
               <img src={photo} alt={tr("Item preview")} />
@@ -331,14 +329,14 @@ export function MenuSheet({
           </button>
         )}
         <label>
-          {tr("Name")}
+          {tr(eventFlow?"Event name":"Name")}
           <input
             name="name"
             required
             minLength={2}
             maxLength={160}
             defaultValue={item?.name ?? availabilityName}
-            placeholder={forAvailability ? tr("e.g. Sunday brunch") : tr("e.g. Grilled Snapper")}
+            placeholder={eventFlow?tr("e.g. Sunday brunch"):forAvailability ? tr("e.g. Sunday brunch") : tr("e.g. Grilled Snapper")}
             aria-invalid={fieldError?.name==='name'||undefined}
             aria-describedby={fieldError?.name==='name'?'menu-name-error':undefined}
           />
@@ -367,7 +365,7 @@ export function MenuSheet({
             aria-describedby={fieldError?.name==='category'?'menu-category-error':undefined}
             name="category"
             required
-            defaultValue={item?.menu_category ?? (forAvailability ? 'Experiences' : '')}
+            defaultValue={item?.menu_category ?? (eventFlow?'Events':forAvailability ? 'Experiences' : '')}
           >
             <option value="">{tr("Select a category")}</option>
             {categories.map((c) => (
@@ -396,7 +394,7 @@ export function MenuSheet({
         </label>
         <small id="menu-price-hint">{tr("Enter 0 for a complimentary item.")}</small>
         {fieldError?.name==='price'&&<p id="menu-price-error" className="menu-error" role="alert">{tr(fieldError.message)}</p>}
-        {!item && (
+        {!item && !eventFlow && (
           <label>
             {tr("Type")}
             <select name="kind" defaultValue={initialKind ?? (forAvailability ? 'service' : 'product')}>
@@ -415,21 +413,22 @@ export function MenuSheet({
             defaultValue={item?.description ?? ''}
           />
         </label>
-        {!forAvailability && <label className="publish-choice">
+        {!forAvailability && (!eventFlow||!!item) && <label className="publish-choice">
           <input
             name="publish"
             type="checkbox"
             disabled={!canTransact}
-            defaultChecked={canTransact && (item?.published ?? true)}
+            defaultChecked={canTransact && (item?.published ?? initialKind!=='event')}
           />
           {tr("Available to customers")}
         </label>}
+        {eventFlow&&!item&&<small>{tr("Save the event as a draft, then configure its schedule and ticket inventory.")}</small>}
         {!canTransact && (
           <small>{tr("Save as a draft until the business is approved.")}</small>
         )}
         {error && <p role="alert">{tr(error)}</p>}
         <button className="menu-save" disabled={busy} type="submit">
-          {busy ? tr("Saving…") : forAvailability ? tr("Publish item") : tr("Save Item")}
+          {busy ? tr("Saving…") : forAvailability ? tr(canTransact?"Publish item":"Save draft") : eventFlow&&!item?tr("Save draft and continue"):tr("Save Item")}
         </button>
         {item&&<button type="button" className="menu-archive" disabled={busy} onClick={()=>{setError('');setArchiving(true);}}>{tr("Archive item")}</button>}
       </form>
@@ -459,9 +458,6 @@ export default function MenuView({
   useEffect(() => { if (initialDraftKind) onDraftOpened(); }, [initialDraftKind, onDraftOpened]);
   return (
     <section className="menu-page">
-      {!canTransact && (
-        <p role="status">{tr("Publishing requires business approval.")}</p>
-      )}
       {!branch ? (
         <p>{tr("Select a branch to manage menu items.")}</p>
       ) : (
@@ -469,12 +465,13 @@ export default function MenuView({
           <div className="menu-toolbar">
             <h2>
               {resource.data
-                ? tr('{count} Menu items',{count:resource.data.length})
+                ? tr(resource.data.length===1?'{count} menu item':'{count} menu items',{count:resource.data.length})
                 : tr("Menu items")}
             </h2>
             {canManage && (
-              <button onClick={() => setSheet({ item: null })}>
-                {'+ '+tr('Add Menu Item')}
+              <button type="button" onClick={() => setSheet({ item: null })}>
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                <span>{tr('Add menu item')}</span>
               </button>
             )}
           </div>
@@ -504,13 +501,11 @@ export default function MenuView({
               />
             ))}
             {resource.data?.length === 0 && (
-              <p className="menu-photo-note">{tr("No menu items yet.")}</p>
+              <article className="faji-card v2-empty-state"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6m-6 4h6m-6 4h3"/></svg><h2>{tr("No menu items yet.")}</h2><p>{tr("Add your first menu item to build your catalogue.")}</p></article>
             )}
           </BusinessState>
-          {canManage && resource.data && (
-            <div className="menu-media">
-              <MediaEditor branch={branch} items={resource.data} />
-            </div>
+          {canManage && !resource.loading && !resource.error && !!resource.data?.length && (
+            <p className="menu-edit-hint">{tr("Tap to edit menu")}</p>
           )}
         </>
       )}

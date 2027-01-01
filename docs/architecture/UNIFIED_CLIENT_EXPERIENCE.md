@@ -1,5 +1,7 @@
 # Unified Fajify client experience — approved delivery target
 
+> Historical architecture decision, superseded by [independent application architecture](../engineering/APPLICATION_ARCHITECTURE.md). Do not use unified web build targets for new releases.
+
 **Decision:** 2026-11-16. **Scope:** target product experience and implementation reconciliation; not a claim that the current separate app packages have already been consolidated.
 
 ## User-facing product boundaries

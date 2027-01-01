@@ -1,4 +1,4 @@
-import {Inject,Injectable} from '@nestjs/common';
+import {ForbiddenException,Inject,Injectable} from '@nestjs/common';
 import {Pool} from 'pg';
 import {DATABASE_POOL} from '../tokens';
 export type ResourceType='business'|'branch'|'dispatch_area';
@@ -57,6 +57,36 @@ export class AccessService {
    ORDER BY m.resource_id,m.role`,[subject]);
   return result.rows.map(m=>({resourceType:'business',resourceId:m.resource_id,role:m.role,status:m.status}));
  }
+ /** Only active/future scoped door grants, never additional resource memberships.
+  * Session metadata is a navigation hint; every admission revalidates the grant. */
+ async doorEvents(subject:string){
+  const result=await this.pool.query(`SELECT g.id AS "grantId",g.business_id AS "businessId",g.branch_id AS "branchId",
+   g.event_id AS "eventId",b.display_name AS "businessName",br.name AS "branchName",i.name AS "eventName",
+   g.starts_at AS "startsAt",least(g.ends_at,e.ends_at) AS "endsAt"
+   FROM event_door_staff g
+   JOIN business_event_config e ON e.catalogue_id=g.event_id AND e.business_id=g.business_id AND e.branch_id=g.branch_id
+   JOIN active_businesses b ON b.id=g.business_id AND b.status='approved'
+   JOIN business_branches br ON br.id=g.branch_id AND br.business_id=g.business_id AND br.active AND br.archived_at IS NULL
+   JOIN business_catalogue i ON i.id=g.event_id AND i.business_id=g.business_id AND i.branch_id=g.branch_id AND i.active AND i.kind='event'
+   JOIN auth_user u ON u.id=g.identity_subject AND u.email_verified AND u.account_type='business'
+   JOIN account_access a ON a.identity_subject=g.identity_subject AND a.account_type='business' AND NOT a.suspended
+   JOIN user_profiles p ON p.identity_subject=g.identity_subject AND NOT p.suspended
+   WHERE g.identity_subject=$1 AND g.revoked_at IS NULL AND least(g.ends_at,e.ends_at)>clock_timestamp()
+     AND g.starts_at<least(g.ends_at,e.ends_at)
+   ORDER BY g.starts_at,g.id LIMIT 250`,[subject]);
+  return result.rows;
+ }
+ async customAssignments(subject:string){
+  const result=await this.pool.query(`SELECT g.id AS "grantId",g.business_id AS "businessId",g.branch_id AS "branchId",b.display_name AS "businessName",br.name AS "branchName",
+   r.name AS "roleName",r.permissions,g.expires_at AS "expiresAt"
+   FROM merchant_custom_grants g JOIN merchant_custom_roles r ON r.id=g.role_id AND r.business_id=g.business_id
+   JOIN active_businesses b ON b.id=g.business_id AND b.status='approved' JOIN business_branches br ON br.id=g.branch_id AND br.business_id=g.business_id AND br.active AND br.archived_at IS NULL
+   JOIN auth_user u ON u.id=g.identity_subject AND u.email_verified AND u.account_type='business'
+   JOIN account_access a ON a.identity_subject=g.identity_subject AND a.account_type='business' AND NOT a.suspended
+   JOIN user_profiles p ON p.identity_subject=g.identity_subject AND NOT p.suspended
+   WHERE g.identity_subject=$1 AND r.archived_at IS NULL AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>clock_timestamp())
+   ORDER BY g.business_id,g.branch_id,g.id LIMIT 250`,[subject]);return result.rows;
+ }
  async accountKycStatus(subject:string){
   const result=await this.pool.query<{status:string;rejection_reason:string|null;submitted_at:Date|null;reviewed_at:Date|null}>(
    "SELECT status,rejection_reason,submitted_at,reviewed_at FROM account_kyc_verifications WHERE identity_subject=$1",[subject]);
@@ -86,8 +116,12 @@ export class AccessService {
   const client=await this.pool.connect();
   try{
    await client.query('BEGIN');
-   const updated=await client.query('UPDATE account_access SET suspended=$2,revoked_after=CASE WHEN $2 THEN now() ELSE revoked_after END,updated_at=now() WHERE identity_subject=$1',[subject,suspended]);
-   if(updated.rowCount!==1)throw Error('Account not provisioned');
+   const updated=await client.query(`UPDATE account_access SET suspended=$2,
+    revoked_after=CASE WHEN $2 THEN now() ELSE revoked_after END,updated_at=now()
+    WHERE identity_subject=$1 AND account_type IS DISTINCT FROM 'admin'
+      AND NOT EXISTS (SELECT 1 FROM auth_user WHERE id=$1 AND account_type='admin')
+      AND NOT EXISTS (SELECT 1 FROM platform_admin_owner WHERE identity_subject=$1)`,[subject,suspended]);
+   if(updated.rowCount!==1)throw new ForbiddenException('Account unavailable for suspension through this workspace');
    await client.query('UPDATE user_profiles SET suspended=$2,updated_at=now() WHERE identity_subject=$1',[subject,suspended]);
    await client.query('INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,$2,$3)',[actor,suspended?'account_suspended':'account_reinstated',subject]);
    await client.query('COMMIT');

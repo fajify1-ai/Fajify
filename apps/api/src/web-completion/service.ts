@@ -9,28 +9,57 @@ import {optionalCoordinates} from '../location/coordinates';
 import {firebaseSettings} from './firebase-settings';
 import {merchantInbox} from './merchant-inbox';
 import {formatCapturedReceipt,type CapturedReceiptRow} from './receipt';
-import {correctionDraft,type ApplicationSnapshot} from './onboarding';
+import {parseV2Setup} from './v2-registration';
+import {advancePayoutDraft} from './payout-account';
+import {isNinEvidenceKind,openNinEvidence,requireNinReviewEvidence} from './nin-evidence';
+import {containsCertificateControl,correctionDraft,type ApplicationSnapshot} from './onboarding';
 const hash=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
 @Injectable()
 export class WebCompletionService {
  constructor(@Inject(DATABASE_POOL)private readonly pool:Pool,@Inject(AccessService)private readonly access:AccessService){}
  private async page(sql:string,values:unknown[],page:PageQuery){const rows=(await this.pool.query(sql+` LIMIT $${values.length+1} OFFSET $${values.length+2}`,[...values,page.limit+1,page.offset])).rows;return {items:rows.slice(0,page.limit),nextOffset:rows.length>page.limit?page.offset+page.limit:null};}
  async scope(subject:string,business:string){if(!await this.access.member(subject,'business',business,['owner','manager']))throw new ForbiddenException();}
- async eventAvailability(id:string){const row=(await this.pool.query(`SELECT t.capacity,t.issued,t.held,(t.capacity-t.held-t.issued) AS remaining,e.starts_at AS "startsAt",e.ends_at AS "endsAt" FROM ticket_inventory t JOIN business_event_config e ON e.catalogue_id=t.catalogue_id JOIN customer_catalogue c ON c.id=t.catalogue_id JOIN business_branches b ON b.id=c.branch_id JOIN active_businesses m ON m.id=c.business_id WHERE c.id=$1 AND c.active AND c.published AND b.active AND m.status='approved' AND e.ends_at>now()`,[id])).rows[0];if(!row)throw new NotFoundException('Ticket availability is not published');return row;}
+ async eventAvailability(id:string){const row=(await this.pool.query(`SELECT CASE WHEN classes.configured THEN t.held+t.issued+classes.sellable ELSE t.capacity END AS capacity,t.issued,t.held,CASE WHEN classes.configured THEN classes.sellable ELSE t.capacity-t.held-t.issued END AS remaining,e.starts_at AS "startsAt",e.ends_at AS "endsAt" FROM ticket_inventory t JOIN business_event_config e ON e.catalogue_id=t.catalogue_id CROSS JOIN LATERAL (SELECT count(*)>0 AS configured,COALESCE(sum(capacity-held-issued) FILTER(WHERE active),0)::int AS sellable FROM ticket_classes WHERE catalogue_id=t.catalogue_id) classes JOIN customer_catalogue c ON c.id=t.catalogue_id JOIN business_branches b ON b.id=c.branch_id JOIN active_businesses m ON m.id=c.business_id WHERE c.id=$1 AND c.active AND c.published AND b.active AND m.status='approved' AND e.ends_at>now()`,[id])).rows[0];if(!row)throw new NotFoundException('Ticket availability is not published');return row;}
  async draft(subject:string,newBusiness=false){
   // Keep optimistic concurrency intact when the previous draft was submitted.
   const result=await this.pool.query(`SELECT d.revision,d.data,d.updated_at,
-    EXISTS (SELECT 1 FROM web_business_submissions s
+    (SELECT s.application_id FROM web_business_submissions s
       WHERE s.subject=d.subject AND s.draft_revision=d.revision
-        AND s.submitted_at>=d.updated_at AND s.snapshot->>'businessName'=d.data->>'businessName') AS submitted
+        AND s.submitted_at>=d.updated_at AND s.snapshot->>'businessName'=d.data->>'businessName'
+      ORDER BY s.submitted_at DESC LIMIT 1) AS submitted_application
     FROM web_onboarding_drafts d WHERE d.subject=$1`,[subject]);
   const empty={step:1,businessName:'',fields:'{}'};
   if(!result.rows.length)return {revision:0,data:empty};
-  const {submitted,...draft}=result.rows[0];
-  return newBusiness&&submitted?{...draft,data:empty}:draft;
+  const {submitted_application,...draft}=result.rows[0];
+  // A V2 draft remains resumable until the browser confirms every evidence upload
+  // and clears the draft using its current revision. Legacy reset behaviour stays intact.
+  const fields=JSON.parse(draft.data.fields??'{}');
+  if(newBusiness&&submitted_application&&fields.v2!==undefined){
+   const pending=await this.pool.query("SELECT 1 FROM active_businesses WHERE id=$1 AND applicant_subject=$2 AND status='pending'",[submitted_application,subject]);
+   if(pending.rowCount)return {...draft,resumeApplicationId:submitted_application};
+  }
+  return newBusiness&&submitted_application?{...draft,data:empty}:draft;
  }
  async saveDraft(subject:string,input:DraftInput){
-  return this.saveDraftRow(this.pool,subject,input,false);
+  const client=await this.pool.connect();
+  try{
+   await client.query('BEGIN');
+   const previous=(await client.query('SELECT revision,data FROM web_onboarding_drafts WHERE subject=$1 FOR UPDATE',[subject])).rows[0];
+   if(previous&&previous.revision===input.revision&&JSON.parse(previous.data.fields??'{}').v2!==undefined){
+    const submitted=await client.query(`SELECT b.id,COALESCE(s.snapshot->'v2'->>'kind' IN ('restaurant','tickets') AND s.snapshot->'v2'->>'locationDeferred'='true',false) AS location_deferred FROM web_business_submissions s JOIN active_businesses b ON b.id=s.application_id
+     WHERE s.subject=$1 AND s.draft_revision=$2 AND b.status='pending' AND s.snapshot ? 'v2' LIMIT 1`,[subject,input.revision]);
+    if(submitted.rowCount){
+     const clearing=input.step===1&&input.businessName===''&&input.fields==='{}';
+     if(!clearing)throw new ConflictException('Finish the submitted application before changing this draft');
+     const evidence=(await client.query(`SELECT count(*) FILTER (WHERE document_type IN ('business_registration','business_nin','business_passport','business_drivers_license'))::int AS registration,
+      count(*) FILTER (WHERE document_type='business_photo')::int AS photos FROM web_verification_documents WHERE application_id=$1 AND subject=$2`,[submitted.rows[0].id,subject])).rows[0];
+     if(!evidence?.registration||(!evidence?.photos&&!submitted.rows[0].location_deferred))throw new ConflictException('Complete the business evidence before finishing this draft');
+    }
+   }
+   const result=await this.saveDraftRow(client,subject,input,false);
+   if(previous)await advancePayoutDraft(client,subject,input.revision,result.revision,JSON.parse(result.data.fields??'{}').v2!==undefined);
+   await client.query('COMMIT');return result;
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
  }
  async correction(subject:string,application:string){
   const result=await this.pool.query<{display_name:string;snapshot:ApplicationSnapshot|null;revision:number|null;data:unknown;updated_at:Date|null}>(`
@@ -56,9 +85,11 @@ export class WebCompletionService {
  }
  private async saveDraftRow(client:Pool|PoolClient,id:string,input:DraftInput,correction:boolean){
   let fields:Record<string,unknown>;try{fields=JSON.parse(input.fields??'{}');}catch{throw new BadRequestException('Invalid draft');}
-  const keys=['category','services','scale','fullName','email','phone','bizAddr','regNum','city','lga','landmark','idType'];
-  if(!fields||Array.isArray(fields)||typeof fields!=='object'||Object.keys(fields).some(key=>!keys.includes(key)&&key!=='latitude'&&key!=='longitude')||Object.entries(fields).filter(([key])=>key!=='latitude'&&key!=='longitude').some(([key,value])=>key==='services'?(!Array.isArray(value)||value.length>20||value.some(item=>typeof item!=='string'||item.length>64)):(typeof value!=='string'||value.length>1000)))throw new BadRequestException('Unexpected draft field');
+  const keys=['category','services','scale','fullName','email','phone','bizAddr','regNum','certificateName','city','lga','landmark','idType','v2'];
+  if(!fields||Array.isArray(fields)||typeof fields!=='object'||Object.keys(fields).some(key=>!keys.includes(key)&&key!=='latitude'&&key!=='longitude')||Object.entries(fields).filter(([key])=>key!=='latitude'&&key!=='longitude'&&key!=='v2').some(([key,value])=>key==='services'?(!Array.isArray(value)||value.length>20||value.some(item=>typeof item!=='string'||item.length>64)):(typeof value!=='string'||value.length>1000)))throw new BadRequestException('Unexpected draft field');
+  if(fields.certificateName!==undefined&&(typeof fields.certificateName!=='string'||fields.certificateName.length>120||containsCertificateControl(fields.certificateName)))throw new BadRequestException('Invalid certificate name');
   if(fields.idType!==undefined&&!['','business_registration','business_nin','business_passport','business_drivers_license'].includes(String(fields.idType)))throw new BadRequestException('Unsupported business evidence type');
+  if(fields.v2!==undefined){if(correction)throw new BadRequestException('Use the existing correction workflow');parseV2Setup(fields.v2);}
   optionalCoordinates(fields.latitude,fields.longitude);
   const table=correction?'web_business_correction_drafts':'web_onboarding_drafts';
   const column=correction?'application_id':'subject';
@@ -122,7 +153,8 @@ export class WebCompletionService {
   const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv);cipher.setAAD(Buffer.from('account-kyc:'+subject));const ciphertext=Buffer.concat([cipher.update(bytes),cipher.final()]);
   const client=await this.pool.connect();try{
    await client.query('BEGIN');
-   const state=await client.query("INSERT INTO account_kyc_verifications(identity_subject) VALUES($1) ON CONFLICT(identity_subject) DO UPDATE SET updated_at=now() RETURNING status",[subject]);
+   const state=await client.query("INSERT INTO account_kyc_verifications(identity_subject) VALUES($1) ON CONFLICT(identity_subject) DO UPDATE SET updated_at=now() RETURNING status,evidence_method",[subject]);
+   if(state.rows[0].evidence_method==='nin')throw new ConflictException('Use the NIN identity evidence workflow');
    if(state.rows[0].status==='verified')throw new ConflictException('Account KYC is already verified');
    if(state.rows[0].status==='rejected')await client.query('DELETE FROM account_kyc_documents WHERE identity_subject=$1',[subject]);
    const count=await client.query('SELECT count(*)::int AS n FROM account_kyc_documents WHERE identity_subject=$1',[subject]);
@@ -133,8 +165,14 @@ export class WebCompletionService {
    await client.query('COMMIT');return {status:'pending',document:result.rows[0]??null};
   }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
  }
- async kycDocument(actor:string,subject:string,id:string){
+ async kycDocument(actor:string,subject:string,id:string,privileged=false){
   const row=(await this.pool.query('SELECT * FROM account_kyc_documents WHERE id=$1 AND identity_subject=$2',[id,subject])).rows[0];if(!row)throw new NotFoundException();
+  if(isNinEvidenceKind(row.evidence_kind)){
+   if(!privileged)throw new NotFoundException();
+   const plain=openNinEvidence(row);
+   await this.pool.query("INSERT INTO audit_events(actor_subject,action,resource_type,resource_id) VALUES($1,'account_kyc.document_read','verification_document',$2)",[actor,id]);
+   return {id:row.id,name:row.name,mime:row.mime,base64:plain.toString('base64')};
+  }
   return this.decrypt(row,'account-kyc:'+subject,'account_kyc.document_read',actor,id);
  }
  async kycHistory(page:PageQuery){
@@ -178,14 +216,19 @@ export class WebCompletionService {
  }
  async decideKycInTransaction(client:PoolClient,actor:string,subject:string,decision:'verified'|'rejected',reason?:string){
   if(decision==='rejected'&&(!reason||reason.trim().length<8||reason.trim().length>500))throw new BadRequestException('A rejection reason of 8 to 500 characters is required');
+  const current=(await client.query("SELECT status,evidence_method FROM account_kyc_verifications WHERE identity_subject=$1 FOR UPDATE",[subject])).rows[0];
+  if(current?.status!=='pending')throw new ConflictException('Account KYC is not awaiting review');
+  if(decision==='verified'&&current.evidence_method==='nin')await requireNinReviewEvidence(client,subject,actor);
   const result=await client.query("UPDATE account_kyc_verifications SET status=$3,reviewer_subject=$1,reviewed_at=now(),rejection_reason=$4,updated_at=now() WHERE identity_subject=$2 AND status='pending' RETURNING identity_subject,status,rejection_reason",[actor,subject,decision,decision==='rejected'?reason!.trim():null]);
   if(!result.rowCount)throw new ConflictException('Account KYC is not awaiting review');
   await client.query('INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,$2,$3)',[actor,'account_kyc_'+decision,subject]);
   return result.rows[0];
  }
  async receipt(subject:string,id:string){
-  const row=(await this.pool.query<CapturedReceiptRow>(`SELECT p.id,p.amount_minor::text,p.currency,p.verified_at,r.evidence_source,p.environment
+  const row=(await this.pool.query<CapturedReceiptRow>(`SELECT p.id,p.amount_minor::text,p.currency,p.verified_at,r.evidence_source,p.environment,
+   h.ticket_class_name,h.ticket_promo_code,h.ticket_subtotal_minor::text,h.ticket_discount_minor::text
    FROM payment_intents p JOIN payment_receipts r ON r.intent_id=p.id JOIN ledger_entries l ON l.intent_id=p.id
+   LEFT JOIN paid_holds h ON h.intent_id=p.id AND h.customer_subject=p.customer_subject AND h.business_id=p.business_id AND h.kind='ticket'
    WHERE p.id=$1 AND p.customer_subject=$2 AND p.status='succeeded' AND l.amount_minor=p.amount_minor AND l.currency=p.currency`,[id,subject])).rows[0];
   if(!row)throw new NotFoundException('Payment receipt not found');
   return formatCapturedReceipt(row);
@@ -198,7 +241,7 @@ export class WebCompletionService {
  async invite(subject:string,event:string){if(!(await this.pool.query('SELECT id FROM web_customer_events WHERE id=$1 AND subject=$2',[event,subject])).rowCount)throw new NotFoundException();const token=randomBytes(32).toString('hex');const row=(await this.pool.query('INSERT INTO web_event_invitations(event_id,subject,token_hash) VALUES($1,$2,$3) RETURNING id,expires_at',[event,subject,hash(token)])).rows[0];return {...row,token,delivery:'share_link',grants:'event_attendance_only'};}
  async previewInvite(subject:string,token:string){const row=(await this.pool.query(`SELECT e.id,e.name,e.description,e.location,e.starts_at,e.ends_at,e.capacity FROM web_event_invitations i JOIN web_customer_events e ON e.id=i.event_id WHERE i.token_hash=$1 AND i.expires_at>now() AND e.ends_at>now() AND (i.accepted_subject IS NULL OR i.accepted_subject=$2)`,[hash(token),subject])).rows[0];if(!row)throw new NotFoundException();return row;}
  async acceptInvite(subject:string,token:string){const client=await this.pool.connect();try{await client.query('BEGIN');const row=(await client.query(`SELECT i.*,e.capacity,e.subject AS owner FROM web_event_invitations i JOIN web_customer_events e ON e.id=i.event_id WHERE i.token_hash=$1 AND i.expires_at>now() AND e.ends_at>now() FOR UPDATE OF e,i`,[hash(token)])).rows[0];if(!row)throw new NotFoundException();if(row.accepted_subject&&row.accepted_subject!==subject)throw new ConflictException('Invitation already used');const count=(await client.query('SELECT count(DISTINCT accepted_subject)::int AS n FROM web_event_invitations WHERE event_id=$1 AND accepted_subject IS NOT NULL',[row.event_id])).rows[0].n;const attending=await client.query('SELECT 1 FROM web_event_invitations WHERE event_id=$1 AND accepted_subject=$2 LIMIT 1',[row.event_id,subject]);if(!row.accepted_subject&&!attending.rowCount&&count>=row.capacity)throw new ConflictException('Event is full');await client.query('UPDATE web_event_invitations SET accepted_subject=$2,accepted_at=COALESCE(accepted_at,now()) WHERE id=$1',[row.id,subject]);await client.query('COMMIT');return {eventId:row.event_id,status:'accepted',bookingCreated:false};}catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}}
- async promotions(business:string|undefined,page:PageQuery){return this.page(`SELECT p.id,p.business_id,p.title,p.description,p.expires_at FROM web_merchant_promotions p JOIN active_businesses b ON b.id=p.business_id WHERE b.status='approved' AND p.active AND p.expires_at>now() AND ($1::uuid IS NULL OR p.business_id=$1) ORDER BY p.created_at DESC,p.id`,[business??null],page);}
+ async promotions(business:string|undefined,page:PageQuery){return this.page(`SELECT p.id,p.business_id,p.title,p.description,p.expires_at FROM web_merchant_promotions p JOIN active_businesses b ON b.id=p.business_id WHERE b.status='approved' AND NOT EXISTS (SELECT 1 FROM business_onboarding tenant WHERE tenant.id=b.id AND tenant.admin_suspended) AND p.active AND p.expires_at>now() AND ($1::uuid IS NULL OR p.business_id=$1) ORDER BY p.created_at DESC,p.id`,[business??null],page);}
  async createPromotion(subject:string,business:string,input:PromotionInput){await this.scope(subject,business);if(new Date(input.expiresAt).getTime()<=Date.now())throw new BadRequestException('Choose a future expiry');return (await this.pool.query('INSERT INTO web_merchant_promotions(business_id,title,description,expires_at) VALUES($1,$2,$3,$4) RETURNING id,business_id,title,description,expires_at',[business,input.title,input.description,input.expiresAt])).rows[0];}
  async packageOptions(subject:string,business:string,branch:string,item:string){await this.scope(subject,business);if(!(await this.pool.query("SELECT id FROM business_catalogue WHERE id=$1 AND branch_id=$2 AND business_id=$3 AND kind='package'",[item,branch,business])).rowCount)throw new NotFoundException();const row=(await this.pool.query('SELECT pricing_model,min_guests,max_guests FROM business_public_packages WHERE catalogue_id=$1 AND business_id=$2 AND branch_id=$3',[item,business,branch])).rows[0];const addons=(await this.pool.query('SELECT addon_id,max_quantity FROM business_package_addons WHERE package_id=$1 AND business_id=$2 AND branch_id=$3',[item,business,branch])).rows;return {configured:!!row,pricingModel:row?.pricing_model??'per_group',minGuests:row?.min_guests??1,maxGuests:row?.max_guests??10,addOns:addons.map(addon=>({catalogueId:addon.addon_id,maxQuantity:addon.max_quantity}))};}
  async publicProfile(subject:string,business:string,branch:string){await this.scope(subject,business);if(!(await this.pool.query('SELECT id FROM business_branches WHERE id=$1 AND business_id=$2',[branch,business])).rowCount)throw new NotFoundException();return (await this.pool.query('SELECT summary,city,public_phone,latitude,longitude FROM business_public_profiles WHERE branch_id=$1 AND business_id=$2',[branch,business])).rows[0]??{summary:'',city:'',public_phone:null,latitude:null,longitude:null};}

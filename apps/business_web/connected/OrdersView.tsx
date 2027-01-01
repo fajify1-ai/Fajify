@@ -6,6 +6,7 @@ import { useRef, useState, useEffect } from 'react';
 import { money, platform, useResource } from '@faji/web-ui/client';
 import type { MerchantRow } from '@faji/web-ui/types';
 import { BusinessState } from './BusinessLoading';
+import {DetailHeading} from './BookingDetail';
 const filters = [
   ['Active', ['placed', 'accepted', 'preparing', 'ready']],
   ['New', ['placed']],
@@ -47,16 +48,18 @@ function OrderCard({
   reload,
   canTransact,
   verify,
+  highlighted=false,detail=false,openDetails,back,venueName="",
 }: {
   verify: () => void;
+  highlighted?:boolean;
+  detail?:boolean;openDetails?:()=>void;back?:()=>void;venueName?:string;
   order: Order;
   branch: string;
   reload: () => void;
   canTransact: boolean;
 }) {
   const { tr, locale } = useBusinessLanguage();
-  const [open, setOpen] = useState(false),
-    [busy, setBusy] = useState(false),
+  const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const lock = useRef(false),
     status = order.status ?? '',
@@ -93,8 +96,21 @@ function OrderCard({
       setBusy(false);
     }
   }
+  if(detail)return <section className="v2-order-detail booking-reference-detail" aria-label={tr("Order details")}>
+    <DetailHeading venue={venueName} title={tr("Order details")} back={()=>back?.()}/>
+    <article className="booking-reference-card order-detail-identity" data-notification-order={highlighted||undefined}>
+      <div className="booking-ref-profile"><span className="booking-ref-avatar" aria-hidden="true">{(order.walk_in_name||title).slice(0,1).toUpperCase()}</span><div><h2>{order.walk_in_name||title}</h2><p>{tr(order.delivery?'Branch delivery':'Order')}</p></div><span className="booking-ref-pill" data-status={status==='fulfilled'?'completed':status==='cancelled'?'cancelled':'confirmed'}>{tr(labels[status]??'Unknown')}</span></div>
+      <p className="booking-ref-id">ORD#{order.id}</p><div className="booking-ref-metrics"><div><small>{tr('Date')}</small><strong>{order.created_at?new Intl.DateTimeFormat(locale,{timeZone:'Africa/Lagos',weekday:'short',day:'numeric',month:'short'}).format(new Date(order.created_at)):'—'}</strong></div><div><small>{tr('Time')}</small><strong>{order.created_at?new Intl.DateTimeFormat(locale,{timeZone:'Africa/Lagos',hour:'numeric',minute:'2-digit',hour12:true}).format(new Date(order.created_at)).toUpperCase():'—'}</strong></div><div><small>{tr('Items')}</small><strong>{order.items?.reduce((sum,item)=>sum+item.quantity,0)??'—'}</strong></div></div>
+      {order.delivery&&<p className="booking-ref-arrival">{order.delivery_address}</p>}
+    </article>
+    <article className="booking-reference-card booking-ref-food"><h2>{tr('Order items')}</h2>{order.items?.length?order.items.map((item,i)=><div className="booking-ref-money-row" key={i}><span>{item.name} × {item.quantity}</span><span>{money(item.unit_price_minor,order.currency)} {tr("each")}</span></div>):<p>{tr("Item details unavailable.")}</p>}</article>
+    <article className="booking-reference-card booking-ref-finance"><h2>{tr('Money')}</h2><div className="booking-ref-total"><span>{tr('Order total')}</span><strong>{order.total_minor!=null?money(order.total_minor,order.currency):tr('Amount unavailable')}</strong></div><p id={paymentNoteId}>{tr(paymentLabel(order,terminal))}</p></article>
+    {action&&<div className="booking-ref-actions"><button type="button" className="booking-ref-primary order-detail-primary" disabled={busy||paymentBlocked} aria-describedby={showPaymentBlock?paymentNoteId:undefined} onClick={()=>status==='ready'&&order.pickup_required?verify():void update(action[0])}>{tr(busy?'Updating…':status==='ready'&&order.pickup_required?(order.delivery?'Verify delivery':'Verify pickup'):action[1])}</button><button type="button" className="booking-ref-secondary booking-ref-danger" disabled={busy} onClick={()=>{if(window.confirm(tr('Cancel this order?')))void update('cancelled');}}>{tr('Cancel order')}</button></div>}
+    {status==='fulfilled'&&<p className="booking-ref-arrival">{order.pickup_verified_at?order.delivery?tr("Delivery verified ✓"):tr("Pickup verified ✓"):tr("Completed ✓")}</p>}
+    {error&&<p role="alert">{tr(error)}</p>}
+  </section>;
   return (
-    <article className={'order-card is-' + status}>
+    <article className={'order-card is-' + status} data-notification-order={highlighted||undefined} onClick={event=>{if(event.target instanceof Element&&!event.target.closest('button,a,input,select,textarea,label'))openDetails?.();}}>
       <div className="order-heading">
         <div>
           <h2>{title}</h2>
@@ -112,8 +128,8 @@ function OrderCard({
             : tr("Amount unavailable")}
         </strong>
         <div className="order-actions">
-          <button aria-expanded={open} onClick={() => setOpen(!open)}>
-            {tr(open ? 'Hide details' : 'View details')}
+          <button type="button" onClick={openDetails}>
+            {tr('View details')}
           </button>
           {action && (
             <button
@@ -140,36 +156,6 @@ function OrderCard({
           )}
         </div>
       </div>
-      {open && (
-        <div className="order-details">
-          {!showPaymentBlock&&<p>{tr(paymentLabel(order, terminal))}</p>}
-          <p>{tr('Order reference: {id}',{id:order.id})}</p>
-          <p>{tr('Placed: {date}',{date})}</p>
-          {order.items?.length ? (
-            <ul>
-              {order.items.map((item, i) => (
-                <li key={i}>
-                  {item.quantity} × {item.name} ·{' '}
-                  {money(item.unit_price_minor, order.currency)} {tr("each")}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>{tr("Item details unavailable.")}</p>
-          )}
-          {action && (
-            <button
-              disabled={busy}
-              onClick={() => {
-                if (window.confirm(tr('Cancel this order?')))
-                  void update('cancelled');
-              }}
-            >
-              {tr('Cancel order')}
-            </button>
-          )}
-        </div>
-      )}
       {error && <p role="alert">{tr(error)}</p>}
     </article>
   );
@@ -179,15 +165,18 @@ export default function OrdersView({
   branch,
   resource,
   canTransact,
+  initialOrderId,initialOrderStatus,venueName="",
 }: {
   branch: string;
   canTransact: boolean;
   catalogue?: MerchantRow[];
   resource: ReturnType<typeof useResource<Order[]>>;
+  initialOrderId?: string; initialOrderStatus?:string;venueName?:string;
 }) {
   const { tr } = useBusinessLanguage();
-  const [filter, setFilter] = useState('Active');
+  const [filter, setFilter] = useState(initialOrderStatus==='fulfilled'?'Completed':initialOrderStatus==='cancelled'?'Cancelled':'Active');
   const [verify, setVerify] = useState<string | null>(null);
+ const [detailId,setDetailId]=useState<string|null>(initialOrderId??null);
   const [receipt, setReceipt] = useState('');
   const [created, setCreated] = useState('');
   const { reload } = resource;
@@ -210,11 +199,14 @@ export default function OrdersView({
       panel.current?.scrollIntoView({ block: 'center' });
   }, [verify, receipt]);
   const rows = resource.data ?? [];
+  const scrolledTarget=useRef<string|null>(null);
+  useEffect(()=>{if(initialOrderId&&resource.data&&scrolledTarget.current!==initialOrderId){const target=document.querySelector('[data-notification-order=true]');if(target){target.scrollIntoView({block:'center'});scrolledTarget.current=initialOrderId;}}},[initialOrderId,resource.data]);
   const matches = (row: Order, states: readonly string[]) =>
     states.includes(row.status ?? '');
   const visible = rows.filter((row) =>
     matches(row, filters.find((f) => f[0] === filter)?.[1] ?? []),
   );
+  if(detailId){const row=rows.find(order=>order.id===detailId);return <BusinessState loading={resource.loading} error={resource.error} retry={reload}>{row?<OrderCard key={row.id} detail order={row} branch={branch} canTransact={canTransact} reload={reload} venueName={venueName} highlighted={row.id===initialOrderId} back={()=>{setDetailId(null);window.scrollTo(0,0)}} verify={()=>{setDetailId(null);setReceipt('');setVerify(row.id);}}/>:<section className="v2-order-detail"><DetailHeading title={tr('Order details')} back={()=>setDetailId(null)}/><p>{tr('Order unavailable')}</p></section>}</BusinessState>;}
   return (
     <section className="orders-page">
       {canTransact && branch && (
@@ -310,12 +302,11 @@ export default function OrdersView({
             ))}
           </div>
           {visible.map((order) => (
-            <OrderCard
+            <OrderCard key={order.id} highlighted={order.id===initialOrderId} openDetails={()=>{setDetailId(order.id);window.scrollTo(0,0);}}
               verify={() => {
                 setReceipt('');
                 setVerify(order.id);
               }}
-              key={order.id}
               order={order}
               branch={branch}
               reload={resource.reload}

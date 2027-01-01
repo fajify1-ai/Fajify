@@ -11,6 +11,7 @@ type BrowsePlan = {
   image:string
   inclusions:string[]
   price:number
+  priceLabel?:string
   currency?:string
   minPeople?:number
   maxPeople:number
@@ -283,7 +284,7 @@ export default function BrowsePlansScreen({
                         style={{ background: bg, borderColor: border, color: ink, maxWidth: 100 }}>
                         {PEOPLE_OPTIONS.map(o => <option key={o} value={o}>{code==='en' ? o : tr(o==='1 person' ? '{count} person' : '{count} people',{count:o.split(' ')[0]})}</option>)}
                       </select>}
-                  <span className="text-base font-extrabold" style={{ color: accent }}>{fmt(plan.price,plan.currency ?? 'NGN',locale) ?? tr('Price unavailable')}</span>
+                  <span className="text-base font-extrabold" style={{ color: accent }}>{plan.priceLabel??fmt(plan.price,plan.currency ?? 'NGN',locale)??tr('Price unavailable')}</span>
                 </div>
                 <button
                   onClick={() => {if(onBook){onBook(plan.id);return;}setPendingPlanId(plan.id);setCalOpen(true)}}

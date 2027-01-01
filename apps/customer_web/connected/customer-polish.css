@@ -277,3 +277,5 @@ html[data-dark=true] .customer-shell {
   .customer-shell .customer-browse-budget-row button {padding-inline:10px}
   .customer-shell .customer-browse-filter-row>details {align-self:flex-end}
 }
+
+.customer-ticket-promo{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}.customer-ticket-promo label{flex:1 1 160px;min-width:0}.customer-ticket-promo button{flex:0 0 auto;min-height:42px}.customer-ticket-class-options{list-style:none;margin:0;padding:0;display:grid;gap:0}.customer-ticket-class-options li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--app-line);font-size:14px}.customer-ticket-class-options li span{min-width:0;overflow-wrap:anywhere}.customer-ticket-class-options small{display:block;color:var(--customer-secondary);font-size:12px;margin-top:3px}

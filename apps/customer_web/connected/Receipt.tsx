@@ -10,7 +10,8 @@ import {customerReceiptLoginPath, customerReceiptPath} from '../unified/return-t
 import {CustomerAction as Action} from './CustomerUI';
 import {CustomerState as State} from './LoadingFallback';
 
-type Receipt = Schema<'WebReceipt'> & {payment_mode?: 'simulated' | 'test' | 'live'};
+import {metadataAmounts,type TicketMetadata} from './ticketCheckout';
+type Receipt = Schema<'WebReceipt'> & TicketMetadata & {payment_mode?: 'simulated' | 'test' | 'live'};
 type ReceiptState = {kind: 'loading' | 'signed-out' | 'unavailable' | 'error'} | {kind: 'ready'; receipt: Receipt};
 
 function ReceiptDownload({receipt, qr}: {receipt: Receipt; qr: SVGSVGElement}) {
@@ -35,6 +36,7 @@ function receiptMode(receipt: Receipt) {
 export function ReceiptDetails({receipt}: {receipt: Receipt}) {
  const {locale, tr} = useCustomerLanguage();
  const mode = receiptMode(receipt);
+ const pricing=metadataAmounts(receipt,receipt.amount_minor);
  const instant = new Date(receipt.verified_at);
  const readableTime = !Number.isNaN(instant.getTime());
  const time = readableTime ? instant.toLocaleString(locale, {dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos'}) + ' (Lagos)' : tr('Time unavailable');
@@ -48,6 +50,9 @@ export function ReceiptDetails({receipt}: {receipt: Receipt}) {
   <dl>
    <div><dt>{tr(dateLabel)}</dt><dd>{readableTime ? <time dateTime={instant.toISOString()}>{time}</time> : time}</dd></div>
    <div><dt>{tr('Payment reference')}</dt><dd className="customer-receipt-reference">{receipt.id}</dd></div>
+   {receipt.ticketClassName&&<div><dt>{tr('Ticket class')}</dt><dd>{receipt.ticketClassName}</dd></div>}
+   {receipt.promoCode&&<div><dt>{tr('Promo code')}</dt><dd>{receipt.promoCode}</dd></div>}
+   {pricing&&BigInt(pricing.discount)>BigInt(0)&&<><div><dt>{tr('Subtotal')}</dt><dd>{money(pricing.subtotal,receipt.currency)}</dd></div><div><dt>{tr('Discount')}</dt><dd>−{money(pricing.discount,receipt.currency)}</dd></div></>}
   </dl>
  </div>;
 }

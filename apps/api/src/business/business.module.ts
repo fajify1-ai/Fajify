@@ -4,5 +4,9 @@ import {BusinessController} from './business.controller';
 import {BusinessService} from './business.service';
 import {ManagementController} from './management.controller';
 import {ManagementService} from './management.service';
-@Module({imports:[IdentityModule],controllers:[BusinessController,ManagementController],providers:[BusinessService,ManagementService]})
+import {CustomRolesService} from './custom-roles.service';
+import {CustomRolesController} from './custom-roles.controller';
+import {MerchantActivityController} from './merchant-activity.controller';
+import {MerchantActivityService} from './merchant-activity.service';
+@Module({imports:[IdentityModule],controllers:[BusinessController,ManagementController,CustomRolesController,MerchantActivityController],providers:[BusinessService,ManagementService,CustomRolesService,MerchantActivityService]})
 export class BusinessModule {}

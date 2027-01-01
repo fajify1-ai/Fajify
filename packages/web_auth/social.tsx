@@ -1,10 +1,10 @@
 /** Presentation only. No provider scripts, network requests or form submission. */
-export function SocialOptions({register,translate=(message)=>message}:{register:boolean;translate?:(message:string)=>string}){
+export function SocialOptions({register,business=false,translate=(message)=>message}:{register:boolean;business?:boolean;translate?:(message:string)=>string}){
  const label=translate(register?'Social sign-up':'Social sign-in');
  const comingSoon=translate('Coming soon');
  const unavailable=translate('coming soon');
  return <div className="faji-social" role="group" aria-label={`${label} ${unavailable}`}>
-  <p>{label} · {comingSoon}</p>
+  <p>{business?translate("or continue with"):<>{label} · {comingSoon}</>}</p>
   <div>
    <button type="button" disabled aria-label={`Google, ${unavailable}`}>
     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">

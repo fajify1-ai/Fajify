@@ -1,13 +1,14 @@
 'use client';
 import { useBusinessLanguage } from './businessLanguage';
 
-import {useCallback,useEffect,useRef,useState} from 'react';
-import {Action,More,usePages} from '@faji/web-ui/client';
+import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
+import {More,usePages} from '@faji/web-ui/client';
 import {BusinessState as State} from './BusinessLoading';
 import {journey} from './journeys';
+import {notificationPage} from './notificationDestination';
 
 const inboxPath='business/onboarding/account/notifications';
-export type BusinessNotice={id:string;businessId:string|null;businessName:string|null;kind:string;title:string;description:string|null;created_at:string;read:boolean};
+export type BusinessNotice={id:string;businessId:string|null;businessName:string|null;kind:string;title:string;description:string|null;created_at:string;read:boolean;branchId?:string|null;resourceId?:string|null};
 
 /** Keep the last confirmed count while refreshing; discard obsolete requests. */
 export function useUnreadNotifications(subject:string){
@@ -33,16 +34,24 @@ export function useUnreadNotifications(subject:string){
 export function NotificationBell({unread,onOpen}:{unread:number|null;onOpen:()=>void}){
   const { tr } = useBusinessLanguage();
  return <button type="button" className="merchant-icon-button merchant-notification-bell" aria-label={tr("Notifications")} aria-describedby="merchant-unread-description" onClick={onOpen}>
-  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M10 21a2 2 0 0 0 4 0"/></svg>
   {unread!==null&&unread>0&&<span className="merchant-unread-badge" data-testid="merchant-unread-count" aria-hidden="true">{unread>99?'99+':unread}</span>}
   <span id="merchant-unread-description" className="sr-only">{unread===null?tr("Unread count unavailable"):tr("{count} unread notifications", { count: unread })}</span>
  </button>;
 }
-export default function BusinessNotifications({onRead,onReview}:{onRead:()=>void;onReview:(row:BusinessNotice)=>void}){
-  const { tr, locale } = useBusinessLanguage();
- const [filter,setFilter]=useState<'all'|'unread'|'read'>('all');
- const [markAllBusy,setMarkAllBusy]=useState(false);
- const [markAllError,setMarkAllError]=useState('');
+function NoticeIcon({kind}:{kind:string}){
+ const page=notificationPage(kind);
+ return <span className="merchant-notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24">
+ {page==='Events'?<path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4V7Zm8 0v2m0 6v2"/>:page==='Reservations'?<><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></>:page==='Orders'?<><path d="M6 7h12l1 14H5L6 7Zm3 0V5a3 3 0 0 1 6 0v2"/></>:page==='Health'?<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z"/>:page==='Verification'||page==='Identity verification'?<><path d="M12 3l8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Z"/><path d="m8 12 3 3 5-6"/></>:page==='Finance'?<><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 8h15m3 3h-6a3 3 0 0 0 0 6h6m-6-3h.01"/></>:page==='Location'?<><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2"/></>:page==='Support'?<path d="M4 5h16v12H9l-5 4V5Z"/>:<><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></>}
+ </svg></span>;
+}
+export default function BusinessNotifications({onRead,onReview,actions}:{onRead:()=>void;onReview:(row:BusinessNotice)=>Promise<boolean>|boolean;actions?:ReactNode}){
+ const { tr,locale }=useBusinessLanguage();
+ const filters=['all','unread','read'] as const;
+ const [filter,setFilter]=useState<(typeof filters)[number]>('all');
+ const [busy,setBusy]=useState<string|null>(null),busyRef=useRef(false);
+ const [error,setError]=useState('');
+ const [detail,setDetail]=useState<BusinessNotice|null>(null);
  const resource=usePages<{items:BusinessNotice[];nextOffset:number|null}>(`${inboxPath}?state=${filter}`,true);
  const [confirmed,setConfirmed]=useState<Set<string>>(()=>new Set());
  const read=async(row:BusinessNotice)=>{
@@ -50,58 +59,52 @@ export default function BusinessNotifications({onRead,onReview}:{onRead:()=>void
   await journey(inboxPath+'/'+encodeURIComponent(row.id)+'/read',{},'PUT');
   setConfirmed(previous=>new Set([...previous,row.id]));onRead();
  };
- const markAll=async()=>{
-  if(markAllBusy)return;
-  setMarkAllBusy(true);setMarkAllError('');
-  try{
-   await journey(inboxPath+'/read-all',{},'PUT');
-   setConfirmed(new Set(resource.data?.items.map(row=>row.id)??[]));
-   resource.reload();onRead();
-  }catch(error){setMarkAllError(error instanceof Error?error.message:tr("Unable to mark notifications as read."));}
-  finally{setMarkAllBusy(false);}
+ const run=async(id:string,action:()=>Promise<void>)=>{
+  if(busyRef.current)return;
+  busyRef.current=true;setBusy(id);setError('');
+  try{await action();}catch(reason){setError(reason instanceof Error?reason.message:tr('Unable to mark notifications as read.'));}
+  finally{busyRef.current=false;setBusy(null);}
  };
- const category=(kind:string)=>{
-  if(kind==='account_verification')return {icon:'account',label:"Account",tone:'pending'};
-  if(kind==='business_verification')return {icon:'verification',label:"Business",tone:'pending'};
-  if(kind==='location')return {icon:'location',label:"Location",tone:'info'};
-  if(kind.includes('approved')||kind.includes('verified')||kind.includes('success'))return {icon:'success',label:"Success",tone:'success'};
-  if(kind.includes('rejected')||kind.includes('failed')||kind.includes('denied'))return {icon:'alert',label:"Review",tone:'rejected'};
-  if(kind==='support')return {icon:'support',label:"Support",tone:'info'};
-  return {icon:'info',label:"Update",tone:'info'};
+ const markAll=()=>run('all',async()=>{
+  await journey(inboxPath+'/read-all',{},'PUT');
+  setConfirmed(new Set(resource.data?.items.map(row=>row.id)??[]));resource.reload();onRead();
+ });
+ const open=(row:BusinessNotice)=>run(row.id,async()=>{
+  await read(row);
+  if(!notificationPage(row.kind)||!await onReview(row)){setDetail(row);resource.reload();}
+ });
+ const mark=(row:BusinessNotice)=>run(row.id,async()=>{await read(row);resource.reload();});
+ const items=(resource.data?.items??[]).filter(row=>filter==='all'||(filter==='unread'?!row.read&&!confirmed.has(row.id):row.read||confirmed.has(row.id)));
+ const date=(raw:string)=>{
+  const d=new Date(raw);if(!Number.isFinite(d.getTime()))return '';
+  const opts={timeZone:'Africa/Lagos'} as const;
+  const day=new Intl.DateTimeFormat('en-CA',{...opts,year:'numeric',month:'2-digit',day:'2-digit'});
+  if(day.format(d)===day.format(new Date()))return new Intl.DateTimeFormat(locale,{...opts,hour:'numeric',minute:'2-digit'}).format(d);
+  if(day.format(d)===day.format(new Date(Date.now()-86400000)))return tr('Yesterday');
+  return new Intl.DateTimeFormat(locale,{...opts,day:'numeric',month:'short'}).format(d);
  };
- return <section className="verification-notification-list" aria-label={tr("Business notifications")}>
-  <div className="merchant-notification-header">
-   <p>{tr("Updates from your account and businesses.")}</p>
-   <button type="button" className="merchant-notification-text-button" onClick={()=>{resource.reload();onRead();}}>{tr("Refresh")}</button>
-  </div>
-  <div className="merchant-notification-toolbar">
-   <div className="merchant-notification-filters" role="tablist" aria-label={tr("Notification filter")}>
-    {(['all','unread','read'] as const).map(value=><button key={value} type="button" role="tab" aria-selected={filter===value} className={filter===value?'is-active':''} onClick={()=>setFilter(value)}>{tr({all:'All',unread:'Unread',read:'Read'}[value])}</button>)}
-   </div>
-   <button type="button" className="merchant-notification-text-button" disabled={markAllBusy} onClick={markAll}>{markAllBusy?tr("Marking…"):tr("Mark all as read")}</button>
-  </div>
-  {markAllError&&<p className="merchant-notification-error" role="alert">{markAllError}</p>}
-  <State loading={resource.loading} error={resource.error} retry={resource.reload}>
-   {resource.data?.items.length===0&&<div className="merchant-notification-empty"><span aria-hidden="true">•</span><p>{filter==='unread'?tr("No unread notifications."):filter==='read'?tr("No read notifications yet."):tr("No notifications yet.")}</p></div>}
-   {resource.data?.items.map(row=>{
+ return <section className="verification-notification-list v2-notifications" aria-label={tr("Business notifications")}>
+  <div className="merchant-notification-header"><p>{tr("Updates from your account and businesses.")}</p><button type="button" className="merchant-notification-text-button" disabled={busy!==null} onClick={markAll}>{busy==='all'?tr("Marking…"):tr("Mark all as read")}</button></div>
+  {actions}
+  <div className="merchant-notification-toolbar"><div className="merchant-notification-filters" role="tablist" aria-label={tr("Notification filter")}>
+    {filters.map((value,index)=><button key={value} type="button" role="tab" id={'notice-filter-'+value} aria-controls="notice-panel" tabIndex={filter===value?0:-1} aria-selected={filter===value} className={filter===value?'is-active':''} onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?filters.length-1:(index+(event.key==='ArrowRight'?1:-1)+filters.length)%filters.length;setFilter(filters[next]);event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('#notice-filter-'+filters[next])?.focus();}} onClick={()=>setFilter(value)}>{tr({all:'All',unread:'Unread',read:'Read'}[value])}</button>)}
+  </div></div>
+  {error&&<p className="merchant-notification-error" role="alert">{error}</p>}
+  <div role="tabpanel" id="notice-panel" aria-labelledby={`notice-filter-${filter}`} tabIndex={0} className="v2-notification-panel"><State loading={resource.loading} error={resource.error} retry={resource.reload}>
+   {resource.data&&items.length===0&&<p className="merchant-notification-empty">{filter==='unread'?tr("No unread notifications."):filter==='read'?tr("No read notifications yet."):tr("No notifications yet.")}</p>}
+   {items.map(row=>{
     const isRead=row.read||confirmed.has(row.id);
-    const review=row.kind==='account_verification'?tr("Review account KYC"):row.kind==='business_verification'?tr("Review business verification"):row.kind==='location'?tr("Review location"):null;
-     const meta=category(row.kind);
-     return <article className={`merchant-notice tone-${meta.tone}${isRead?' is-read':' is-unread'}`} key={row.id} data-notification-id={row.id} data-category={meta.label}>
-      <div className={`merchant-notice-icon is-${meta.tone}`} aria-hidden="true">
-       {meta.icon==='success'?<svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg>:meta.icon==='alert'?<svg viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.3 4.5 3.2 17a2 2 0 0 0 1.7 3h14.2a2 2 0 0 0 1.7-3L13.7 4.5a2 2 0 0 0-3.4 0Z"/></svg>:meta.icon==='location'?<svg viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2"/></svg>:<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>}
-      </div>
-      <div className="merchant-notice-copy">
-       <div className="merchant-notice-title"><strong>{row.title}</strong>{!isRead&&<span className="merchant-unread-dot" aria-label={tr("Unread")}/>}</div>
-       {row.description&&<p>{row.description}</p>}
-       <p className="merchant-notice-meta"><span>{tr(meta.label)}</span>{row.businessName&&<span>{row.businessName}</span>}<time dateTime={row.created_at}>{new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short'}).format(new Date(row.created_at))}</time></p>
+    return <article className={`merchant-notice${isRead?' is-read':' is-unread'}`} key={row.id} data-notification-id={row.id}>
+     <button type="button" className="merchant-notice-open" disabled={busy!==null} onClick={()=>open(row)} aria-label={row.title} aria-describedby={'notice-meta-'+row.id}/>
+     <NoticeIcon kind={row.kind}/>
+     <div className="merchant-notice-copy"><strong className="merchant-notice-title">{row.title}</strong>
+      <p className="merchant-notice-meta" id={'notice-meta-'+row.id}>{[row.description,row.businessName].filter(Boolean).join(' · ')}{(row.description||row.businessName)&&date(row.created_at)?' · ':''}<time dateTime={row.created_at}>{date(row.created_at)}</time></p>
      </div>
-     <div className="merchant-notice-actions">
-      {review&&(isRead?<button type="button" className="faji-outline" onClick={()=>onReview(row)}>{review}</button>:<Action translate={tr} label={review} run={()=>read(row)} onSuccess={()=>onReview(row)}/>)}
-      {isRead?<span className="merchant-read-label">{tr("Read")}</span>:<Action translate={tr} label={tr("Mark as read")} run={()=>read(row)}/>}
-     </div>
+     {!isRead&&<button type="button" className="merchant-notice-mark" disabled={busy!==null} onClick={()=>mark(row)}>{busy===row.id?tr("Marking…"):tr("Mark as read")}</button>}
+     <span className="merchant-notice-chevron" aria-hidden="true">›</span>
     </article>;
    })}
-  </State><More translate={tr} resource={resource}/>
+  </State><More translate={tr} resource={resource}/></div>
+  {detail&&<div className="faji-card merchant-notice-detail" role="status"><strong>{detail.title}</strong>{detail.description&&<p>{detail.description}</p>}<p>{tr('Notification destination unavailable')}</p><button type="button" className="faji-outline" onClick={()=>setDetail(null)}>{tr('Done')}</button></div>}
  </section>;
 }

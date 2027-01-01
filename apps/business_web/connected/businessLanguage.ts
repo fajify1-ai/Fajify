@@ -4,11 +4,55 @@ import {createLanguagePreference,displayLocale,fillMessage,languagePreferences,t
 import core from './businessCoreTranslations';
 import management from './businessManagementTranslations';
 import auth from './businessAuthTranslations';
+import financeAccount from './financeAccountTranslations';
+import ticketLinks from './businessTicketLinkTranslations';
 
 export const languages = { en: 'English', pcm: 'Nigerian Pidgin', yo: 'Yorùbá', ig: 'Igbo', ha: 'Hausa' };
 type Language = keyof typeof languages;
 const index = { pcm: 0, yo: 1, ig: 2, ha: 3 };
 const messages: Record<string, [string, string, string, string]> = {
+    'Password and security': ['Password and safety','Ọ̀rọ̀ aṣínà àti ààbò','Okwuntughe na nchekwa','Kalmar sirri da tsaro'],
+    'Appearance': ['Appearance','Ìrísí','Ọdịdị','Kamanni'],
+    'Dark': ['Dark','Dúdú','Ọchịchịrị','Duhu'],
+    'Light': ['Light','Ìmọ́lẹ̀','Ìhè','Haske'],
+    'FINANCE': ['MONEY','ÌṢÚNÁ','EGO','KUƊI'],
+    '{count} new': ['{count} new','{count} tuntun','{count} ọhụrụ','{count} sababbi'],
+    'Forgotten password?': ['You forget password?','Ṣé o gbàgbé ọ̀rọ̀ aṣínà?','Ị chefuru okwuntughe?','Ka manta kalmar sirri?'],
+    'New to Fajify Business?': ['New for Fajify Business?','Ṣé o tuntun sí Fajify Business?','Ị bụ onye ọhụrụ na Fajify Business?','Sabon zuwa Fajify Business?'],
+    'Change password': ['Change password','Yí ọ̀rọ̀ aṣínà padà','Gbanwee okwuntughe','Canza kalmar sirri'],
+    'New password': ['New password','Ọ̀rọ̀ aṣínà tuntun','Okwuntughe ọhụrụ','Sabuwar kalmar sirri'],
+    'Second factor (if enabled)': ['Second factor (if e dey on)','Ìfàṣẹ̀sí kejì (bí ó bá wà)','Nkwenye nke abụọ (ọ bụrụ na agbanyere ya)','Tabbaci na biyu (idan an kunna)'],
+    'Publishing, bookings and payouts stay locked until your business verification is approved.': ['Publishing, bookings and payouts dey locked until dem approve your business verification.','Títẹ̀ jáde, ìfipamọ́ àti ìsanwó wà ní títìpa títí ìjẹ́rìí ìṣòwò rẹ fi gba ìfọwọ́sí.','Mbipụta, ndebanye na ịkwụ ụgwọ ga-adị mkpọchi ruo mgbe akwadoro nkwenye azụmahịa gị.','Wallafawa, ajiyar wuri da biyan kuɗi suna kulle har sai an amince da tabbatar da kasuwancinka.'],
+    'View business health': ['See how business dey go','Wo ìlera ìṣòwò','Lee ọnọdụ azụmahịa','Duba yanayin kasuwanci'],
+    'WHAT COUNTS': ['WETIN MATTER','OHUN TÓ ṢE PÀTÀKÌ','IHE DỊ MKPA','ABIN DA YAKE DA MUHIMMANCI'],
+    'Recent reviews': ['Recent reviews','Àwọn àyẹ̀wò àìpẹ́','Nyocha ndị ọhụrụ','Sabbin sharhi'],
+    'Recent completed or cancelled orders': ['Orders wey finish or cancel recently','Àwọn ọ̀dà tí a parí tàbí fagilé láìpẹ́','Ọdà ndị e mechara ma ọ bụ kagbuo n’oge na-adịbeghị anya','Oda da aka kammala ko soke kwanan nan'],
+    'When and where': ['When and where','Ìgbà àti ibi','Mgbe na ebe','Lokaci da wuri'],
+    'The basics': ['The basics','Àwọn ìpìlẹ̀','Ihe ndị bụ isi','Abubuwan asali'],
+    'Event flyer': ['Event flyer','Àwòrán ìpolówó ìṣẹ̀lẹ̀','Foto mgbasa mmemme','Hoton tallan taro'],
+    'Event name': ['Event name','Orúkọ ìṣẹ̀lẹ̀','Aha mmemme','Sunan taro'],
+    'Save draft and continue': ['Save draft and continue','Fi àkọ́kọ́ pamọ́ kí o tẹ̀síwájú','Chekwaa draft wee gaa n’ihu','Ajiye daftari sannan ci gaba'],
+    'Save the event as a draft, then configure its schedule and ticket inventory.': ['Save the event as draft, then set the time and tickets.','Fi ìṣẹ̀lẹ̀ pamọ́ gẹ́gẹ́ bí àkọ́kọ́, lẹ́yìn náà ṣètò àkókò àti tíkẹ́ẹ̀tì.','Chekwaa mmemme dịka draft, wee hazie oge na tiketi.','Ajiye taron a matsayin daftari, sannan saita lokaci da tikiti.'],
+    'Review event': ['Review event','Ṣàyẹ̀wò ìṣẹ̀lẹ̀','Nyochaa mmemme','Duba taro'],
+    'Booking details': ['Booking details','Àlàyé ìfipamọ́','Nkọwa ndebanye','Bayanin ajiyar wuri'],
+    'Booking total': ['Booking total','Àpapọ̀ owó ìfipamọ́','Ngụkọta ego ndebanye','Jimillar ajiyar wuri'],
+    'Payment status unavailable': ['Payment status no dey available','Ipo ìsanwó kò sí','Ọnọdụ ịkwụ ụgwọ adịghị','Babu matsayin biyan kuɗi'],
+    'Enter a valid schedule and maximum guest count.': ['Enter correct time and guest limit.','Tẹ àkókò tó tọ́ àti iye àlejò tó pọ̀jù.','Tinye oge ziri ezi na oke ndị ọbịa.','Shigar da ingantaccen lokaci da iyakar baƙi.'],
+    'Account': ['Account', 'Àkọọ́lẹ̀', 'Akaụntụ', 'Asusu'],
+    'Events': ['Events', 'Àwọn ìṣẹ̀lẹ̀', 'Mmemme', 'Abubuwan da za su faru'],
+    'Create event': ['Create event', 'Ṣẹ̀dá ìṣẹ̀lẹ̀', 'Mepụta mmemme', 'Ƙirƙiri taro'],
+    'Edit event': ['Edit event', 'Ṣàtúnṣe ìṣẹ̀lẹ̀', 'Dezie mmemme', 'Gyara taro'],
+    'Event details': ['Event details', 'Àlàyé ìṣẹ̀lẹ̀', 'Nkọwa mmemme', 'Bayanin taro'],
+    'Drafts': ['Drafts', 'Àwọn àkọ́kọ́', 'Ndebanye na-emeghị', 'Tsare-tsare'],
+    'Published': ['Published', 'Tí a tẹ̀ jáde', 'E bipụtara', 'An wallafa'],
+    'You, your business and settings': ['You, your business and settings', 'Ìwọ, ìṣòwò rẹ àti ètò', 'Gị, azụmahịa na ntọala gị', 'Kai, kasuwancinka da saituna'],
+    'Everything you are selling': ['Everything wey you dey sell', 'Gbogbo ohun tí o ń tà', 'Ihe niile ị na-ere', 'Duk abin da kake sayarwa'],
+    'Your sales and payouts': ['Your sales and money', 'Títà àti ìsanwó rẹ', 'Ahịa na ịkwụ ụgwọ gị', 'Tallace-tallace da kuɗin fita'],
+    'MY BUSINESSES': ['MY BUSINESSES', 'ÀWỌN ÌṢÒWÒ MI', 'AZỤMAHỊA M', 'KASUWANCINA'],
+    'THIS BUSINESS': ['THIS BUSINESS', 'ÌṢÒWÒ YÌÍ', 'AZỤMAHỊA A', 'WANNAN KASUWANCIN'],
+    'SETTINGS': ['SETTINGS', 'ÈTÒ', 'NTOALA', 'SAITUNA'],
+    'Create your business account': ['Create your business account', 'Ṣẹ̀dá àkọọ́lẹ̀ ìṣòwò rẹ', 'Mepụta akaụntụ azụmahịa gị', 'Ƙirƙiri asusun kasuwancinka'],
+    'Log in to manage your bookings, tickets and payouts.': ['Log in to manage your bookings, tickets and payouts.', 'Wọlé láti ṣàkóso ìfipamọ́, tíkẹ́ẹ̀tì àti ìsanwó rẹ.', 'Banye ijikwa ndebanye, tiketi na ịkwụ ụgwọ gị.', 'Shiga don sarrafa ajiyar wuri, tikiti da biyan kuɗi.'],
     'Home': ['Home', 'Ilé', 'Ụlọ', 'Gida'],
     'Reservations': ['Bookings', 'Ìfipamọ́', 'Ndebanye', 'Ajiyar wuri'],
     'Orders': ['Orders', 'Àwọn Ọ́dà', 'Ọdà', 'Oda'],
@@ -118,7 +162,30 @@ const messages: Record<string, [string, string, string, string]> = {
     'Verify and complete': ['Confirm and finish', 'Jẹ́rìí kí o sì parí', 'Kwenye ma mechaa', 'Tabbatar sannan a kammala'],
     'Manage menu items and pricing': ['Manage items and prices', 'Ṣàkóso ọjà àti iye owó', 'Jikwaa ihe na ọnụahịa', 'Sarrafa kaya da farashi'],
 };
-const dictionary=Object.assign(Object.create(null) as Record<string,readonly string[]>,messages,auth,core,management);
+// V2 uses the reference's concise wording in every supported business language.
+Object.assign(messages,{
+  'or continue with':['or continue with','tàbí tẹ̀síwájú pẹ̀lú','ma ọ bụ gaa n’ihu na','ko ci gaba da'],
+  'Your password':['Your password','Ọ̀rọ̀ aṣínà rẹ','Okwuntughe gị','Kalmar sirrinka'],
+  'Set up your business in a few minutes. Run more than one? Add each with the same email and pick one when you log in.':['Set up your business in few minutes. Get more than one? Add each with the same email and choose one when you log in.','Ṣètò ìṣòwò rẹ ní ìṣẹ́jú díẹ̀. Ṣé o ní ju ọ̀kan lọ? Lo ímeèlì kan náà fún ọkọọkan, kí o sì yan ọ̀kan nígbà tó o bá wọlé.','Hazie azụmahịa gị n’ime nkeji ole na ole. Ị nwere ihe karịrị otu? Tinye nke ọ bụla site na otu email ma họrọ otu mgbe ị banyere.','Saita kasuwancinka cikin ƴan mintuna. Kana da fiye da ɗaya? Ƙara kowanne da imel ɗaya, ka zaɓi ɗaya lokacin shiga.'],
+  'Account creation, step 1 of 9':['Open account, step 1 of 9','Ṣíṣí àkọọ́lẹ̀, ìgbésẹ̀ 1 nínú 9','Imepe akaụntụ, nzọụkwụ 1 n’ime 9','Buɗe asusu, mataki na 1 cikin 9'],
+  'See and manage guest bookings':['Check and manage bookings','Ṣàyẹ̀wò kí o sì ṣàkóso ìfipamọ́','Lelee ma jikwaa ndebanye ndị ọbịa','Duba ka sarrafa ajiyar baƙi'],
+  'Customer reviews and order completion · Last 30 days':['Customer reviews and orders wey finish · Last 30 days','Àyẹ̀wò oníbàárà àti ìparí ọ̀dà · Ọjọ́ 30 tó kọjá','Nyocha ndị ahịa na mmecha ọ̀dà · Ụbọchị 30 gara aga','Sharhin abokan ciniki da kammala oda · Kwanaki 30 da suka wuce'],
+  '{name} arrives at {time}':['{name} dey arrive by {time}','{name} yóò dé ní {time}','{name} ga-abịa na {time}','{name} zai iso da {time}'],
+  'Bank transfers unavailable':['Bank transfer no dey available','Gbigbe owó sí báńkì kò sí','Nnyefe ego ụlọ akụ adịghị','Babu hanyar tura kuɗi zuwa banki'],
+  'No bank transfer will be sent.':['No money go enter bank.','A kò ní fi owó ránṣẹ́ sí báńkì.','E nweghị ego a ga-eziga n’ụlọ akụ.','Ba za a aika kuɗi zuwa banki ba.'],
+  'Withdraw {amount}?':['Withdraw {amount}?','Yọ {amount}?','Wepụ {amount}?','Cire {amount}?'],
+  'Confirm withdrawal':['Confirm withdrawal','Jẹ́rìí yíyọ owó','Kwenye iwepụ ego','Tabbatar da cire kuɗi'],
+  'Withdrawal recorded · {amount} · {reference}. No bank transfer was sent.':['Withdrawal don record · {amount} · {reference}. No money enter bank.','A ti kọ yíyọ owó sílẹ̀ · {amount} · {reference}. A kò fi owó ránṣẹ́ sí báńkì.','E dekọrọ iwepụ ego · {amount} · {reference}. E zigaghị ego n’ụlọ akụ.','An rubuta cire kuɗi · {amount} · {reference}. Ba a aika kuɗi zuwa banki ba.'],
+  'This records the withdrawal in your balance. No bank transfer will be sent.':['This go record withdrawal for your balance. No money go enter bank.','Èyí yóò kọ yíyọ owó sílẹ̀ nínú ìwọ̀ntúnwọ̀nsì rẹ. A kò ní fi owó ránṣẹ́ sí báńkì.','Nke a ga-edekọ iwepụ ego n’ego gị. E nweghị ego a ga-eziga n’ụlọ akụ.','Wannan zai rubuta cire kuɗi a ma’aunin asusunka. Ba za a aika kuɗi zuwa banki ba.'],
+  'Contact support for account setup.':['Contact support to set up account.','Kàn sí ẹ̀ka ìrànlọ́wọ́ láti ṣètò àkọọ́lẹ̀.','Kpọtụrụ ndị nkwado ka hazie akaụntụ.','Tuntuɓi tallafi don saita asusu.'],
+  'How you get paid':['How you go collect money','Bí o ṣe ń gba owó','Otu esi akwụ gị ụgwọ','Yadda ake biyanka'],
+  'Help and support':['Help and support','Ìrànlọ́wọ́ àti àtìlẹ́yìn','Enyemaka na nkwado','Taimako da tallafi'],
+  'Scan guest QR to check in':['Scan guest QR to check in','Ṣàyẹ̀wò QR àlejò láti forúkọ wọlé','Nyochaa QR onye ọbịa ka ọ banye','Duba QR na baƙo don shiga'],
+  'Check their booking at the door':['Check their booking for door','Ṣàyẹ̀wò ìfipamọ́ wọn ní ẹnu-ọ̀nà','Lelee ndebanye ha n’ọnụ ụzọ','Duba ajiyarsu a ƙofa'],
+  'Tap a day to see bookings':['Tap day to see bookings','Tẹ ọjọ́ kan láti wo ìfipamọ́','Pịa ụbọchị ka ị hụ ndebanye','Taɓa rana don ganin ajiyar wuri'],
+  'All reservations':['All reservations','Gbogbo ìfipamọ́','Ndebanye niile','Dukkan ajiyar wuri']
+});
+const dictionary=Object.assign(Object.create(null) as Record<string,readonly string[]>,messages,auth,core,management,financeAccount,ticketLinks);
 const preference=createLanguagePreference(Object.keys(languages) as Language[],languagePreferences.business);
 export function useBusinessLanguage() {
  const code=preference.useCode();

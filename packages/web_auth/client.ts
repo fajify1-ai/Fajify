@@ -29,6 +29,15 @@ export async function authPost(path:string,body:Record<string,unknown>,audience?
  const text=await response.text();
  let data:unknown;
  try{data=text?JSON.parse(text):null;}catch{data=null;}
+ if(!response.ok&&['faji/registration-email/send','faji/registration-email/verify'].includes(path)){
+  const nested=isRecord(data)&&isRecord(data.error)?data.error:null;
+  const safe=new Set(['Wait 30 seconds before requesting another code.','Too many codes requested. Try again later.','Too many verification attempts. Try again later.','Invalid or expired verification code. Request a new code if needed.','Reauthenticate with password and your enrolled factor','Enter the six-digit verification code.']);
+  const detail=nested&&typeof nested.message==='string'?nested.message:undefined;
+  // These exact messages are actionable and reveal no provider, credential or OTP details.
+  const message=detail&&safe.has(detail)?detail:
+   response.status===400?'Invalid verification code':response.status===401||response.status===403?'Sign in again or reauthenticate to continue.':response.status===429?'Too many requests. Please try again later.':path.endsWith('/send')?'We couldn’t send the code. Please try again.':'We couldn’t verify the code. Please try again.';
+  throw new AuthPostError(message,nested&&typeof nested.code==='string'?nested.code:undefined);
+ }
  if(!response.ok)throw new AuthPostError(
   isRecord(data)&&typeof data.message==='string'?data.message:`Authentication failed (${response.status}). Please try again.`,
   isRecord(data)&&typeof data.code==='string'?data.code:undefined,

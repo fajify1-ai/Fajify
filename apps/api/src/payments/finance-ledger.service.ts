@@ -59,14 +59,14 @@ export class FinanceLedger {
   await c.query(`INSERT INTO finance_jobs(kind,resource_id,next_at) VALUES($1,$2,now()+$3*interval '1 second')
    ON CONFLICT(kind,resource_id) DO UPDATE SET state='queued',attempts=0,next_at=EXCLUDED.next_at,last_error=NULL WHERE finance_jobs.state<>'running'`,[kind,id,delay]);
  }
- async policy(c:PoolClient,business:string){
-  const row=(await c.query('SELECT * FROM finance_policies WHERE business_id=$1 ORDER BY version DESC LIMIT 1',[business])).rows[0];
+ async policy(c:PoolClient,business:string,includeMarketplaceDefaults=true){
+  const row=(await c.query('SELECT * FROM finance_policies WHERE business_id=$1 AND ($2::boolean OR platform_default_kind IS NULL) ORDER BY version DESC LIMIT 1',[business,includeMarketplaceDefaults])).rows[0];
   if(!row)throw new ConflictException('An approved financial policy is required');return row;
  }
  async terms(c:PoolClient,p:FinanceIntent,policyId?:string){
   let row=(await c.query('SELECT t.*,f.cancellation_bps,f.missed_platform_bps,f.missed_business_bps,f.gateway_fee_bearer,f.settlement_delay_hours,f.refund_window_hours,f.cancellation_cutoff_minutes,f.hold_minutes FROM payment_terms t JOIN finance_policies f ON f.id=t.policy_id WHERE t.intent_id=$1',[p.id])).rows[0];
   if(!row){
-   const policy=policyId?(await c.query('SELECT * FROM finance_policies WHERE id=$1 AND business_id=$2',[policyId,p.business_id])).rows[0]:await this.policy(c,p.business_id);
+   const policy=policyId?(await c.query('SELECT * FROM finance_policies WHERE id=$1 AND business_id=$2',[policyId,p.business_id])).rows[0]:await this.policy(c,p.business_id,false);
    if(!policy)throw new ConflictException('Invalid financial policy');
    const amount=minor(p.amount_minor);
    const fixed=policy.fixed_commission_minor==null?null:BigInt(policy.fixed_commission_minor);

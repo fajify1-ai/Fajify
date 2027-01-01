@@ -1,5 +1,5 @@
 import {applyDecorators,type Type} from '@nestjs/common';
-import {ApiExtraModels,ApiOkResponse,ApiProperty,getSchemaPath} from '@nestjs/swagger';
+import {ApiExtraModels,ApiOkResponse,ApiProperty,ApiPropertyOptional,getSchemaPath} from '@nestjs/swagger';
 import {RECEIPT_PAYMENT_MODES,type ReceiptPaymentMode} from './receipt';
 export class WebDraftData {
  @ApiProperty({type:Number}) step!:number;
@@ -9,6 +9,7 @@ export class WebDraftData {
 export class WebDraftView {
  @ApiProperty({type:Number}) revision!:number;
  @ApiProperty({type:()=>WebDraftData}) data!:WebDraftData;
+ @ApiPropertyOptional({type:String,format:'uuid'}) resumeApplicationId?:string;
 }
 export class WebApplication {
  @ApiProperty({type:String}) id!:string;
@@ -41,6 +42,10 @@ export class WebUploadResult {
  @ApiProperty({type:String}) verificationStatus!:string;
 }
 export class WebReceipt {
+ @ApiPropertyOptional({type:String}) ticketClassName?:string;
+ @ApiPropertyOptional({type:String}) promoCode?:string;
+ @ApiPropertyOptional({type:String}) subtotalMinor?:string;
+ @ApiPropertyOptional({type:String}) discountMinor?:string;
  @ApiProperty({type:String}) id!:string;
  @ApiProperty({type:String}) amount_minor!:string;
  @ApiProperty({type:String}) currency!:string;

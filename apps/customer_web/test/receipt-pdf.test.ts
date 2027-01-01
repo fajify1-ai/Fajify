@@ -38,3 +38,12 @@ test('receipt PDF is generated as a single branded document using supplied local
   assert.equal(doc.getAuthor(),'Fajify');
   assert.equal(doc.getPageCount(),1);
 });
+
+
+test('tiered discounted receipt keeps exact final total and supports arbitrary class names',async()=>{
+ const discounted={...fixture,amount_minor:'900000',subtotalMinor:'1000000',discountMinor:'100000',ticketClassName:'VIP – Ìbàdàn 🎟️',promoCode:'VIP10'};
+ assert.equal(receiptPdfDetails(discounted).displayedAmount,'NGN 9,000.00');
+ const bytes=await buildReceiptPdf(discounted,pixel,pixel);
+ const {PDFDocument}=await import('pdf-lib');
+ assert.equal((await PDFDocument.load(bytes)).getPageCount(),1);
+});

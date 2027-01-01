@@ -10,7 +10,7 @@ export type BusinessEvidence={file:File;documentType:string};
 export type BusinessSubmission={businessName:string;evidence?:BusinessEvidence[]};
 type Props = { translate?: (copy:string,values?:MessageValues)=>string; submissionError?:string; light?:boolean; onComplete: (draft?: BusinessSubmission) => void | Promise<void>; onBack: () => void; connected?: boolean; submitting?: boolean; initialDraft?: OnboardingDraft; correction?:boolean; onDraftChange?: (draft:OnboardingDraft)=>void }
 
-const RED = '#CE2823'
+const RED = '#FA3F38'
 
 const CATEGORIES = [
   { id: 'restaurant', emoji: '🍽', label: 'Restaurant / Bar',       sub: 'Dine-in, takeout, cocktail bar' },
@@ -184,13 +184,13 @@ export default function BusinessOnboardingScreen({ translate, submissionError,li
 
 
   const s: S = {
-    bg:      dark ? '#080808' : '#F8F8F8',
-    surface: dark ? '#1A1A1A' : '#FFFFFF',
-    ink:     dark ? '#F0F0F0' : '#1A1A1A',
-    muted:   connected ? (dark ? '#AAA' : '#666666') : (dark ? '#777' : '#888888'),
-    border:  dark ? '#2A2A2A' : '#EEEEEE',
-    inputBg: dark ? '#222'    : '#F4F4F6',
-    subBg:   dark ? '#141414' : '#F0F0F4',
+    bg:      dark ? '#0A0A0A' : '#F7F7F7',
+    surface: dark ? '#191919' : '#FFFFFF',
+    ink:     dark ? '#F5F5F5' : '#1C1C1E',
+    muted:   dark ? '#A3A3A3' : '#737373',
+    border:  dark ? '#2B2B2B' : '#E9E9E9',
+    inputBg: dark ? '#141414' : '#F4F4F4',
+    subBg:   dark ? '#141414' : '#F2F2F2',
     dark,
   }
 
@@ -271,7 +271,7 @@ export default function BusinessOnboardingScreen({ translate, submissionError,li
               }}>
               <div className="h-5 w-5 rounded-[6px] flex items-center justify-center shrink-0 transition-all"
                 style={{
-                  background: active ? RED : (s.dark ? '#2A2A2A' : '#EEEEEE'),
+                  background: active ? RED : (s.dark ? '#2B2B2B' : '#E9E9E9'),
                   border: `1.5px solid ${active ? RED : s.border}`,
                 }}>
                 {active && (

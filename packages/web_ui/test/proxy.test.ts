@@ -190,6 +190,7 @@ test('Admin bridge exposes only reviewed admin workflows and preserves the stric
   ['admin/access/manager','GET'],
   ['admin/access/admins','GET'],
   ['admin/access/grants','POST'],
+  ['admin/access/admins/staff-id/status','POST'],
   ['admin/waitlist','GET'],
   ['admin/waitlist/business','GET'],
   ['admin/operations/audit','GET'],
@@ -232,6 +233,7 @@ test('Admin bridge exposes only reviewed admin workflows and preserves the stric
  ] as const)assert.equal(allowedRoute(path,method,'admin'),false,`${method} ${path}`);
  assert.equal(allowedRoute('admin/finance/simulations','GET','unified'),false);
  assert.equal(allowedRoute('admin/access/grants','POST','unified'),false);
+ assert.equal(allowedRoute('admin/access/admins/staff-id/status','POST','unified'),false);
  setup();let target='';
  globalThis.fetch=async(input)=>{target=String(input);return Response.json({items:[],nextOffset:null});};
  const response=await platformProxy(req('admin/finance/simulations?limit=20&offset=0'),'admin');
@@ -306,4 +308,245 @@ test('public venue cover bridge preserves bounded JPEG bytes without session coo
   ()=>new Response(new Uint8Array(33001),{headers:{'content-type':'image/jpeg'}})]){
   globalThis.fetch=async()=>upstream();assert.equal((await platformProxy(req(path),'unified')).status,503);
  }
+});
+
+test('Business V2 reads existing public venue and ticket inventory projections only',()=>{
+ for(const path of ['discovery/venues/example','discovery/venues/example/reviews','discovery/events/example/availability']){
+  assert.ok(allowedRoute(path,'GET','business'));
+  assert.ok(allowedRoute(path,'GET','customer'));
+  assert.ok(allowedRoute(path,'GET','unified'));
+  assert.equal(allowedRoute(path,'POST','business'),false);
+  assert.equal(allowedRoute(path,'PATCH','business'),false);
+ }
+ assert.equal(allowedRoute('customer/payments/example','GET','business'),false);
+});
+
+test('NIN submission explains safe failures and never echoes confidential validation detail',async()=>{
+ setup();const path='business/onboarding/account/kyc/nin';
+ for(const [status,detail,expected] of [
+  [400,'Use separate NIN slip and selfie images','Use a separate selfie and NIN slip.'],
+  [400,'private identity data must not be returned','Check the 11-digit NIN, date of birth and both evidence files. Each file must be complete and no larger than 5 MB.'],
+  [409,'NIN evidence is awaiting manual review','Your NIN evidence is already under review. Refresh the page to continue.'],
+ ] as const){
+  globalThis.fetch=async()=>Response.json({error:{message:detail}},{status});
+  const response=await platformProxy(req(path,'POST','https://customer.test','{}'),'unified');
+  assert.equal(response.status,status);assert.equal((await response.json()).message,expected);
+ }
+});
+
+test('two five MiB NIN files fit the dedicated route, while unrelated request limits stay unchanged',async()=>{
+ setup();
+ const base64=Buffer.alloc(5*1024*1024).toString('base64');
+ const body=JSON.stringify({draftRevision:1,nin:'01234567890',dateOfBirth:'1990-01-01',ninSlip:{mime:'application/pdf',base64},selfie:{mime:'image/jpeg',base64}});
+ let forwards=0;
+ globalThis.fetch=async(_url,init)=>{forwards++;assert.equal(init?.body,body);return Response.json({data:{acceptedForV2:true}});};
+ assert.equal((await platformProxy(req('business/onboarding/account/kyc/nin','POST','https://customer.test',body),'unified')).status,200);
+ const tooLarge=await platformProxy(req('business/onboarding/account/kyc/nin','POST','https://customer.test',body+' '.repeat(150_000)),'unified');
+ assert.equal(tooLarge.status,413);assert.match((await tooLarge.json()).message,/5 MB each/);
+ assert.equal((await platformProxy(req('business/onboarding/account/kyc/documents','POST','https://customer.test',body),'unified')).status,413);
+ assert.equal(forwards,1);
+});
+
+test('ticket bridge exposes only fixed scoped messages and denies unrelated audiences',async()=>{
+ setup();
+ const caller='customer/paid-holds/ticket-quote',merchant='businesses/abc/branches/def/promo-codes';
+ globalThis.fetch=async()=>Response.json({error:{message:'Promo code usage limit reached'}},{status:409});
+ let response=await platformProxy(req(caller,'POST','https://customer.test','{}'),'customer');
+ assert.equal(response.status,409);assert.deepEqual(await response.json(),{message:'Promo code usage limit reached'});
+ response=await platformProxy(req(merchant,'POST','https://customer.test','{}'),'customer');assert.equal(response.status,404);
+ globalThis.fetch=async()=>Response.json({error:{message:'private upstream token or guest detail'}},{status:409});
+ response=await platformProxy(req(caller,'POST','https://customer.test','{}'),'customer');
+ assert.equal(response.status,409);assert.ok(!(await response.text()).includes('private upstream token'));
+});
+
+test('finance account bridge relays only reviewed errors on exact merchant routes',async()=>{
+ setup();const path='businesses/abc/live-settlement/withdraw';
+ globalThis.fetch=async()=>Response.json({error:{message:'Eligible balance changed. Refresh before withdrawing.'}},{status:409});
+ let response=await platformProxy(req(path,'POST','https://customer.test','{}'),'business');
+ assert.equal(response.status,409);assert.deepEqual(await response.json(),{message:'Eligible balance changed. Refresh before withdrawing.'});
+ response=await platformProxy(req(path,'POST','https://customer.test','{}'),'customer');assert.equal(response.status,404);
+ globalThis.fetch=async()=>Response.json({error:{message:'sensitive unreviewed provider details'}},{status:409});
+ response=await platformProxy(req(path,'POST','https://customer.test','{}'),'business');assert.equal(response.status,409);assert.ok(!(await response.text()).includes('sensitive unreviewed'));
+});
+
+test('merchant event public-link bridge is scoped and reports only fixed validation errors',async()=>{
+ setup();const path='businesses/abc/branches/def/events/ghi/public-link',lookup='discovery/events/by-slug/lagospoolparty';
+ assert.equal(allowedRoute(path,'GET','business'),true);assert.equal(allowedRoute(path,'PATCH','business'),true);
+ assert.equal(allowedRoute(path,'PATCH','customer'),false);assert.equal(allowedRoute(path,'PATCH','admin'),false);
+ assert.equal(allowedRoute(lookup,'GET','customer'),true);assert.equal(allowedRoute(lookup,'POST','customer'),false);
+ globalThis.fetch=async()=>Response.json({error:{message:'This event link is already taken'}},{status:409});
+ let response=await platformProxy(req(path,'PATCH','https://customer.test','{"slug":"lagospoolparty"}'),'business');
+ assert.equal(response.status,409);assert.deepEqual(await response.json(),{message:'This event link is already taken'});
+ response=await platformProxy(req(path,'PATCH','https://customer.test','{}'),'customer');assert.equal(response.status,404);
+ globalThis.fetch=async()=>Response.json({error:{message:'private merchant identity'}},{status:409});
+ response=await platformProxy(req(path,'PATCH','https://customer.test','{}'),'business');assert.equal(response.status,409);assert.ok(!(await response.text()).includes('private merchant identity'));
+});
+
+test('Firebase settings and test routes are Admin-only with exact methods',async()=>{
+ setup();
+ const routes=[['admin/settings/firebase','GET'],['admin/settings/firebase','POST'],['admin/settings/firebase/test','POST']] as const;
+ globalThis.fetch=async()=>{throw Error('Forbidden request reached upstream');};
+ for(const [path,method] of routes){
+  assert.ok(allowedRoute(path,method,'admin'));
+  for(const audience of ['customer','business','unified'] as const){
+   assert.equal(allowedRoute(path,method,audience),false);
+   assert.equal((await platformProxy(req(path,method,'https://customer.test',method==='POST'?'{}':undefined),audience)).status,404);
+  }
+ }
+ assert.equal(allowedRoute('admin/settings/firebase/test','GET','admin'),false);
+ assert.equal(allowedRoute('admin/settings/firebase','DELETE','admin'),false);
+ assert.equal((await platformProxy(req('admin/settings/firebase','POST','https://evil.test','{}'),'admin')).status,403);
+ assert.equal((await platformProxy(req('admin/settings/firebase','POST','https://customer.test','x'.repeat(65537)),'admin')).status,413);
+});
+
+test('Firebase bridge forwards the revision and explicit settings but returns only status fields',async()=>{
+ setup();
+ const status={configured:true,androidConfigured:true,enabled:false,projectId:'faji-test',revision:'01234567-89ab-4cde-8fab-0123456789ab'};
+ const payload={revision:'empty',enabled:false,android:'synthetic android config',service:'synthetic private key'};
+ let calls=0;
+ globalThis.fetch=async(input,init)=>{
+  calls++;
+  assert.equal(String(input),'http://127.0.0.1:3001/api/v1/admin/settings/firebase');
+  assert.equal(new Headers(init?.headers).get('cookie'),'__Secure-better-auth.session_token=opaque');
+  assert.equal(new Headers(init?.headers).get('authorization'),null);
+  assert.equal(init?.redirect,'manual');
+  if(init?.method==='POST')assert.deepEqual(JSON.parse(String(init.body)),payload);
+  return Response.json({...status,service:payload.service,token:'synthetic device token'});
+ };
+ for(const method of ['GET','POST'] as const){
+  const response=await platformProxy(req('admin/settings/firebase',method,'https://customer.test',method==='POST'?JSON.stringify(payload):undefined),'admin');
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  assert.deepEqual(await response.json(),status);
+ }
+ assert.equal(calls,2);
+});
+
+test('Firebase bridge keeps known validation messages and suppresses unexpected secret text',async()=>{
+ setup();
+ const path='admin/settings/firebase';
+ const known='Both files must belong to the same Firebase project.';
+ globalThis.fetch=async()=>Response.json({error:{message:known}},{status:400});
+ const response=await platformProxy(req(path,'POST','https://customer.test','{}'),'admin');
+ assert.deepEqual(await response.json(),{message:known});
+ globalThis.fetch=async()=>Response.json({message:'PRIVATE KEY synthetic-secret'},{status:400});
+ const unexpected=await platformProxy(req(path,'POST','https://customer.test','{}'),'admin');
+ assert.equal(unexpected.status,400);
+ assert.ok(!(await unexpected.text()).includes('synthetic-secret'));
+ globalThis.fetch=async()=>Response.json({configured:true,androidConfigured:true,enabled:true,projectId:'faji-test',revision:'synthetic-secret'});
+ const malformed=await platformProxy(req(path),'admin');
+ assert.equal(malformed.status,503);
+ assert.ok(!(await malformed.text()).includes('synthetic-secret'));
+});
+
+test('Firebase test acceptance does not disclose token or claim device delivery',async()=>{
+ setup();
+ const path='admin/settings/firebase/test';
+ const installation='01234567-89ab-4cde-8fab-0123456789ab';
+ globalThis.fetch=async(input,init)=>{
+  assert.equal(String(input),'http://127.0.0.1:3001/api/v1/'+path);
+  assert.deepEqual(JSON.parse(String(init?.body)),{installation});
+  return Response.json({accepted:true,token:'synthetic device token',delivered:true});
+ };
+ const response=await platformProxy(req(path,'POST','https://customer.test',JSON.stringify({installation})),'admin');
+ assert.deepEqual(await response.json(),{accepted:true});
+ globalThis.fetch=async()=>Response.json({message:'sensitive provider response'},{status:503});
+ const rejected=await platformProxy(req(path,'POST','https://customer.test',JSON.stringify({installation})),'admin');
+ assert.equal(rejected.status,503);
+ assert.deepEqual(await rejected.json(),{message:'Firebase could not accept the test notification. Check the sender settings and try again.'});
+ globalThis.fetch=async()=>Response.json({accepted:false});
+ const invalid=await platformProxy(req(path,'POST','https://customer.test',JSON.stringify({installation})),'admin');
+ assert.equal(invalid.status,503);
+});
+
+test('staff invitation management is only available through the Admin platform bridge',()=>{
+ for(const [path,method] of [
+  ['admin/access/staff-invitations','GET'],['admin/access/staff-invitations','POST'],
+  ['admin/access/staff-invitations/invite-one/revoke','POST']
+ ]){
+  assert.equal(allowedRoute(path,method,'admin'),true);
+  for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,method,audience),false);
+ }
+});
+test('staff password reset issuance is isolated to the Admin platform bridge',()=>{
+ const path='admin/access/admins/staff-fixture/password-reset';
+ assert.equal(allowedRoute(path,'POST','admin'),true);
+ for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,'POST',audience),false);
+});
+test('customer and business directories and business activity are private Admin reads',()=>{
+ for(const path of ['admin/directory/customers','admin/directory/businesses','admin/directory/businesses/fixture/activity']){
+  assert.equal(allowedRoute(path,'GET','admin'),true);
+  assert.equal(allowedRoute(path,'POST','admin'),false);
+  for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,'GET',audience),false);
+ }
+});
+test('the attention summary is a private Admin read',()=>{
+ const path='admin/operations/attention';
+ assert.equal(allowedRoute(path,'GET','admin'),true);
+ assert.equal(allowedRoute(path,'POST','admin'),false);
+ for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,'GET',audience),false);
+});
+
+test('staff suspension and restoration route is private Admin-only',()=>{
+ const path='admin/access/admins/staff-fixture/status';
+ assert.equal(allowedRoute(path,'POST','admin'),true);
+ assert.equal(allowedRoute(path,'GET','admin'),false);
+ for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,'POST',audience),false);
+});
+
+test('business-wide sales pause preview and command are Admin-only',()=>{
+ const path='admin/directory/businesses/fixture/suspension';
+ for(const method of ['GET','POST']){
+  assert.equal(allowedRoute(path,method,'admin'),true);
+  for(const audience of ['business','customer','unified'] as const)assert.equal(allowedRoute(path,method,audience),false);
+ }
+ assert.equal(allowedRoute(path,'DELETE','admin'),false);
+});
+
+test('sales-pause conflict exposes only the known safe message',async()=>{
+ setup();
+ const path='businesses/fixture/branches/fixture/orders';
+ globalThis.fetch=async()=>Response.json({error:{message:'Business sales are paused'}},{status:409});
+ const response=await platformProxy(req(path,'POST','https://customer.test','{}'),'business');
+ assert.equal(response.status,409);
+ assert.deepEqual(await response.json(),{message:'Business sales are paused'});
+ globalThis.fetch=async()=>Response.json({error:{message:'Business sales are paused: private details'}},{status:409});
+ const rejected=await platformProxy(req(path,'POST','https://customer.test','{}'),'business');
+ assert.equal(rejected.status,409);
+ assert.ok(!(await rejected.text()).includes('private details'));
+});
+
+test('Email configuration routes are Admin-only and redact all nested SMTP credentials',async()=>{
+ setup();
+ const base='admin/settings/email';
+ const paths=[[base,'GET'],[base,'POST'],[base+'/test','POST'],[base+'/activation','POST']] as const;
+ globalThis.fetch=async()=>{throw Error('Denied request forwarded');};
+ for(const [path,method] of paths){
+  assert.ok(allowedRoute(path,method,'admin'));
+  for(const audience of ['customer','business','unified'] as const){
+   assert.equal(allowedRoute(path,method,audience),false);
+   assert.equal((await platformProxy(req(path,method,'https://customer.test',method==='POST'?'{}':undefined),audience)).status,404);
+  }
+ }
+ assert.equal((await platformProxy(req(base,'POST','https://evil.test','{}'),'admin')).status,403);
+ const clean={region:'eu-north-1',port:2465,sender:'auth@fajify.test'};
+ const status={managed:true,configured:true,revision:'01234567-89ab-4cde-8fab-0123456789ab',draft:clean,active:clean,testedAt:'2026-01-01T00:00:00.000Z',canActivate:true};
+ globalThis.fetch=async()=>Response.json({...status,username:'secret',password:'secret',active:{...clean,password:'secret'},draft:{...clean,username:'secret'}});
+ for(const [path,method] of paths){
+  const response=await platformProxy(req(path,method,'https://customer.test',method==='POST'?'{}':undefined),'admin');
+  assert.equal(response.status,200);assert.deepEqual(await response.json(),status);
+ }
+ globalThis.fetch=async()=>Response.json({error:{message:'secret credentials'}},{status:400});
+ const failure=await platformProxy(req(base,'POST','https://customer.test','{}'),'admin');
+ assert.equal(failure.status,400);assert.doesNotMatch(await failure.text(),/secret credentials/);
+});
+
+test('Managed test returns only fixed SES failure categories, never provider response text',async()=>{
+ setup();
+ globalThis.fetch=async()=>Response.json({error:{code:'SMTP_PERMISSION_DENIED',message:'sensitive-raw-provider-text'}},{status:503});
+ const response=await platformProxy(req('admin/settings/email/test','POST','https://customer.test','{}'),'admin');
+ assert.equal(response.status,503);assert.deepEqual(await response.json(),{message:'SES denied permission to send. Check the SMTP user SendRawEmail policy.'});
+ globalThis.fetch=async()=>Response.json({error:{code:'sensitive-raw-provider-text',message:'sensitive-raw-provider-text'}},{status:503});
+ const unknown=await platformProxy(req('admin/settings/email/test','POST','https://customer.test','{}'),'admin');
+ assert.equal(unknown.status,503);assert.doesNotMatch(await unknown.text(),/sensitive-raw-provider-text/);
 });

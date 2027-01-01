@@ -4061,6 +4061,808 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/access/admins/{subject}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminAccessController_setStaffStatus_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access/staff-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminAccessController_staffInvitations_v1"];
+        put?: never;
+        post: operations["AdminAccessController_inviteStaff_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access/staff-invitations/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminAccessController_revokeStaffInvitation_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/faji/accept-staff-invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AcceptAdminInvitationController_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access/admins/{subject}/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminAccessController_requireStaffPasswordReset_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/faji/complete-staff-password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CompleteStaffPasswordResetController_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminDirectoryController_customers_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/businesses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminDirectoryController_businesses_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/businesses/{id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminDirectoryController_businessActivity_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/operations/attention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminAttentionController_attention_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/directory/businesses/{id}/suspension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminDirectoryController_suspensionPreview_v1"];
+        put?: never;
+        post: operations["AdminDirectoryController_suspension_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminEmailSettingsController_status_v1"];
+        put?: never;
+        post: operations["AdminEmailSettingsController_draft_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminEmailSettingsController_test_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/email/activation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminEmailSettingsController_activate_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/faji/registration-email/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Business registration OTP to the authenticated account email */
+        post: operations["AuthSecurityController_registrationEmailSend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/faji/registration-email/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify ownership of the authenticated Business account email */
+        post: operations["AuthSecurityController_registrationEmailConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminProviderSettingsController_status_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/providers/sms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminProviderSettingsController_save_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/finance/default-fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminFeeDefaultsController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/finance/default-fees/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminFeeDefaultsController_update_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/onboarding/fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OnboardingFeeDefaultsController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/onboarding/draft/current/payout-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WebOnboardingController_payoutAccount_v1"];
+        put: operations["WebOnboardingController_savePayoutAccount_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/onboarding/draft/current/payout-account/banks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WebOnboardingController_payoutBanks_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/onboarding/draft/current/payout-account/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WebOnboardingController_resolvePayoutAccount_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/onboarding/account/kyc/nin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WebOnboardingController_ninStatus_v1"];
+        put?: never;
+        post: operations["WebOnboardingController_submitNin_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/onboarding/{id}/payout-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WebOnboardingController_applicationPayout_v1"];
+        put: operations["WebOnboardingController_saveApplicationPayout_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/door-staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["M5MerchantController_doorStaff_v1"];
+        put?: never;
+        post: operations["M5MerchantController_grantDoor_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/door-staff/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["M5MerchantController_revokeDoor_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/ticket-classes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MerchantTicketCommerceController_classes_v1"];
+        put?: never;
+        post: operations["MerchantTicketCommerceController_createClass_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/ticket-classes/{classId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["MerchantTicketCommerceController_updateClass_v1"];
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/promo-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MerchantTicketCommerceController_promos_v1"];
+        put?: never;
+        post: operations["MerchantTicketCommerceController_createPromo_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/promo-codes/{promoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["MerchantTicketCommerceController_togglePromo_v1"];
+        trace?: never;
+    };
+    "/api/v1/customer/paid-holds/ticket-quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomerTicketQuoteController_quote_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/events/{eventId}/ticket-classes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicTicketCommerceController_classes_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/custom-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomRolesController_list_v1"];
+        put?: never;
+        post: operations["CustomRolesController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/custom-roles/{roleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CustomRolesController_update_v1"];
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/custom-roles/{roleId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomRolesController_archive_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/custom-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomRolesController_grant_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/custom-grants/{grantId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomRolesController_revoke_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/{area}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomRolesController_work_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/bookings/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CustomRolesController_appointment_v1"];
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/orders/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CustomRolesController_order_v1"];
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/catalogue/{id}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CustomRolesController_rename_v1"];
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MerchantActivityController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/finance/businesses/{businessId}/live-recipient-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminLiveRecipientController_review_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/live-settlement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MerchantLiveSettlementController_status_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/live-settlement/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MerchantLiveSettlementController_activate_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/live-settlement/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MerchantLiveSettlementController_withdraw_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/public-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MerchantTicketCommerceController_link_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["MerchantTicketCommerceController_updateLink_v1"];
+        trace?: never;
+    };
+    "/api/v1/discovery/events/by-slug/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicTicketCommerceController_resolveLink_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4154,6 +4956,8 @@ export interface components {
             name?: string;
             active?: boolean;
             contactEmail?: string;
+            /** @description Fixed ticket venue capacity; null clears the limit */
+            ticketVenueCapacity?: number | null;
         };
         CatalogueUpdate: {
             name?: string;
@@ -4681,6 +5485,10 @@ export interface components {
             items: components["schemas"]["WebPromotion"][];
         };
         WebReceipt: {
+            ticketClassName?: string;
+            promoCode?: string;
+            subtotalMinor?: string;
+            discountMinor?: string;
             id: string;
             amount_minor: string;
             currency: string;
@@ -4793,6 +5601,8 @@ export interface components {
         WebDraftView: {
             revision: number;
             data: components["schemas"]["WebDraftData"];
+            /** Format: uuid */
+            resumeApplicationId?: string;
         };
         DraftInput: {
             revision: number;
@@ -4915,6 +5725,9 @@ export interface components {
             checkoutEnabled: false;
         };
         M5HoldInput: {
+            /** Format: uuid */
+            ticketClassId?: string;
+            promoCode?: string;
             expectedAmountMinor?: string;
             /** @enum {string} */
             kind: "reservation" | "ticket";
@@ -4925,6 +5738,12 @@ export interface components {
             requestKey: string;
         };
         M5HoldResponse: {
+            /** Format: uuid */
+            ticketClassId?: string;
+            ticketClassName?: string;
+            promoCode?: string;
+            subtotalMinor?: string;
+            discountMinor?: string;
             branchName?: string;
             offeringName?: string;
             /** Format: date-time */
@@ -5008,6 +5827,7 @@ export interface components {
             nextOffset: number | null;
         };
         M5TicketResponse: {
+            ticketClassName?: string;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -5034,6 +5854,11 @@ export interface components {
         M5RedeemInput: {
             /** @description Opaque QR token; do not log */
             token: string;
+            /**
+             * Format: uuid
+             * @description Restrict admission to this event
+             */
+            eventId?: string;
         };
         M5SimulatedPayment: {
             /** Format: uuid */
@@ -5287,6 +6112,7 @@ export interface components {
         };
         WebApplicationBusiness: {
             registrationNumber: string;
+            certificateName?: string;
             address: string;
         };
         WebApplicationLocation: {
@@ -5306,6 +6132,7 @@ export interface components {
             location: components["schemas"]["WebApplicationLocation"];
             /** @enum {string} */
             verificationStatus: "not_reviewed";
+            v2?: components["schemas"]["WebRegistrationSetup"];
         };
         WebApplicationReviewDetail: {
             /** Format: uuid */
@@ -5714,6 +6541,8 @@ export interface components {
             accountType?: "customer" | "business" | "admin" | null;
             memberships: components["schemas"]["BusinessMembershipResponse"][];
             accountKyc: components["schemas"]["AccountKycResponse"];
+            doorEvents?: components["schemas"]["DoorEventAssignmentResponse"][];
+            merchantAssignments?: components["schemas"]["MerchantAssignmentResponse"][];
         };
         PickupProof: {
             code: string;
@@ -5771,6 +6600,11 @@ export interface components {
         GuestIdInput: {
             /** Format: uuid */
             id: string;
+            /**
+             * Format: uuid
+             * @description Restrict admission to this event
+             */
+            eventId?: string;
         };
         SimulationPayoutInput: {
             /** Format: uuid */
@@ -5822,6 +6656,390 @@ export interface components {
             revision: string;
             service?: string;
             android?: string;
+        };
+        AdminStaffStatusInput: {
+            suspended: boolean;
+            reason: string;
+            requestKey: string;
+        };
+        AdminInvitationView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            name: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @enum {string} */
+            status: "pending" | "accepted" | "revoked" | "expired";
+        };
+        AdminInvitationInput: {
+            reason: string;
+            requestKey: string;
+            /** Format: email */
+            email: string;
+            name: string;
+            scopes: ("operations.read" | "audit.read" | "governance.read" | "governance.write" | "identity.write" | "finance.read" | "finance.write" | "support.read" | "support.write" | "integrations.read" | "reports.read" | "monitoring.read" | "incidents.write" | "waitlist.read" | "business_waitlist.read")[];
+        };
+        AdminInvitationIssuedView: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            delivery: "sent" | "unconfirmed" | "inactive";
+        };
+        AdminInvitationCommandInput: {
+            reason: string;
+            requestKey: string;
+        };
+        AcceptAdminInvitationInput: {
+            token: string;
+            /** Format: password */
+            password: string;
+        };
+        StaffPasswordResetInput: {
+            reason: string;
+            requestKey: string;
+        };
+        StaffPasswordResetIssuedView: {
+            /** @enum {string} */
+            delivery: "sent" | "unconfirmed" | "inactive";
+        };
+        CompleteStaffPasswordResetInput: {
+            token: string;
+            /** Format: password */
+            password: string;
+        };
+        CustomerDirectoryEntry: {
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            /** Format: email */
+            email: string;
+            /** @enum {string} */
+            status: "active" | "suspended";
+            emailVerified: boolean;
+        };
+        CustomerDirectoryTotals: {
+            total: number;
+            active: number;
+            suspended: number;
+        };
+        CustomerDirectoryPage: {
+            matchingTotal: number;
+            nextCursor: string | null;
+            items: components["schemas"]["CustomerDirectoryEntry"][];
+            totals: components["schemas"]["CustomerDirectoryTotals"];
+        };
+        BusinessDirectoryEntry: {
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected" | "inactive" | "deleted" | "suspended";
+        };
+        BusinessDirectoryTotals: {
+            total: number;
+            pending: number;
+            approved: number;
+            rejected: number;
+            inactive: number;
+            deleted: number;
+            suspended: number;
+        };
+        BusinessDirectoryPage: {
+            matchingTotal: number;
+            nextCursor: string | null;
+            items: components["schemas"]["BusinessDirectoryEntry"][];
+            totals: components["schemas"]["BusinessDirectoryTotals"];
+        };
+        BusinessActivityEntry: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "order" | "reservation";
+            status: string;
+            /** Format: date-time */
+            createdAt: string;
+            branchName: string;
+        };
+        BusinessActivityPage: {
+            items: components["schemas"]["BusinessActivityEntry"][];
+            nextOffset: number | null;
+        };
+        AdminAttentionQueueView: {
+            /** @enum {string} */
+            queue: "business_approvals" | "account_kyc" | "location_reviews" | "support_cases" | "incidents";
+            count: number;
+            /** Format: date-time */
+            oldestAt: string | null;
+            urgentCount: number;
+        };
+        BusinessSuspensionPreview: {
+            suspended: boolean;
+            branches: number;
+            activeBranches: number;
+            openOrders: number;
+            openReservations: number;
+            unpaidHolds: number;
+            issuedTickets: number;
+            preview: string;
+        };
+        BusinessSuspensionInput: {
+            suspended: boolean;
+            reason: string;
+            preview: string;
+            requestKey: string;
+        };
+        BusinessSuspensionResult: {
+            changed: boolean;
+            suspended: boolean;
+        };
+        EmailDraft: {
+            /** Format: uuid */
+            revision: string;
+            region: string;
+            /** @enum {number} */
+            port: 465 | 587 | 2465 | 2587;
+            sender: string;
+            username: string;
+            password: string;
+        };
+        EmailRevision: {
+            /** Format: uuid */
+            revision: string;
+        };
+        EmailActivation: {
+            /** Format: uuid */
+            revision: string;
+            enabled: boolean;
+        };
+        RegistrationOtpInput: {
+            code: string;
+        };
+        SmsSettingsInputDto: {
+            enabled: boolean;
+            revision: string;
+            url?: string;
+            secret?: string;
+        };
+        WebRegistrationHour: {
+            open: boolean;
+            from: string[];
+            to: string[];
+        };
+        WebRegistrationMenuItem: {
+            name: string;
+            priceMinor: number;
+        };
+        WebRegistrationSetup: {
+            stage: string;
+            /** @enum {string} */
+            kind: "restaurant" | "tickets";
+            fixed: boolean;
+            categoryLabel: string;
+            hours: components["schemas"]["WebRegistrationHour"][];
+            menu: components["schemas"]["WebRegistrationMenuItem"][];
+        };
+        FeeInput: {
+            commissionBps: number;
+            expectedVersion: number;
+        };
+        DoorEventAssignmentResponse: {
+            /** Format: uuid */
+            grantId: string;
+            /** Format: uuid */
+            businessId: string;
+            /** Format: uuid */
+            branchId: string;
+            /** Format: uuid */
+            eventId: string;
+            businessName: string;
+            branchName: string;
+            eventName: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+        };
+        EventDoorStaffView: {
+            /** Format: uuid */
+            id: string;
+            email?: string | null;
+            /** Format: date-time */
+            startsAt?: string;
+            /** Format: date-time */
+            endsAt?: string;
+            /** Format: date-time */
+            revokedAt?: string | null;
+            /** @enum {string} */
+            status?: "active" | "scheduled" | "expired" | "revoked";
+        };
+        EventDoorStaffInput: {
+            /** Format: email */
+            email: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+        };
+        EventDoorRevokeInput: {
+            /** Format: uuid */
+            grantId: string;
+        };
+        TicketClassView: {
+            name: string;
+            priceMinor: string;
+            capacity: number;
+            active: boolean;
+            /** Format: uuid */
+            id: string;
+            held: number;
+            issued: number;
+            remaining: number;
+        };
+        TicketClassList: {
+            items: components["schemas"]["TicketClassView"][];
+        };
+        TicketClassCreate: {
+            name: string;
+            priceMinor: string;
+            capacity: number;
+        };
+        TicketClassUpdate: {
+            name: string;
+            priceMinor: string;
+            capacity: number;
+            active: boolean;
+        };
+        PromoView: {
+            code: string;
+            /** @enum {string} */
+            discountKind: "percent" | "fixed";
+            discountValue: string;
+            /** Format: date-time */
+            expiresAt: string;
+            usageLimit: number;
+            perPersonLimit: number;
+            /** @description Empty list applies to every ticketed event in the selected branch */
+            eventIds: string[];
+            /** Format: uuid */
+            id: string;
+            active: boolean;
+            used: number;
+            held: number;
+        };
+        PromoList: {
+            items: components["schemas"]["PromoView"][];
+        };
+        PromoCreate: {
+            code: string;
+            /** @enum {string} */
+            discountKind: "percent" | "fixed";
+            discountValue: string;
+            /** Format: date-time */
+            expiresAt: string;
+            usageLimit: number;
+            perPersonLimit: number;
+            /** @description Empty list applies to every ticketed event in the selected branch */
+            eventIds: string[];
+        };
+        PromoToggle: {
+            active: boolean;
+        };
+        TicketQuoteSelection: {
+            /** Format: uuid */
+            sourceId: string;
+            quantity: number;
+            /** Format: uuid */
+            ticketClassId?: string;
+            promoCode?: string;
+        };
+        TicketQuoteView: {
+            amountMinor: string;
+            subtotalMinor: string;
+            discountMinor: string;
+            /** @enum {string} */
+            currency: "NGN";
+            ticketClassName?: string;
+            promoCode?: string;
+        };
+        PublicTicketClassList: {
+            items: components["schemas"]["TicketClassView"][];
+            legacy: boolean;
+        };
+        MerchantAssignmentResponse: {
+            /** Format: uuid */
+            grantId: string;
+            /** Format: uuid */
+            businessId: string;
+            /** Format: uuid */
+            branchId: string;
+            businessName: string;
+            branchName: string;
+            roleName: string;
+            permissions: string[];
+            /** Format: date-time */
+            expiresAt: string | null;
+        };
+        RoleListResponse: {
+            roles: Record<string, never>[];
+            grants: Record<string, never>[];
+        };
+        RoleInput: {
+            name: string;
+            permissions: ("bookings.read" | "bookings.manage" | "orders.read" | "orders.manage" | "catalogue.read" | "catalogue.manage" | "events.read" | "activity.read")[];
+        };
+        RoleUpdate: {
+            name: string;
+            permissions: ("bookings.read" | "bookings.manage" | "orders.read" | "orders.manage" | "catalogue.read" | "catalogue.manage" | "events.read" | "activity.read")[];
+            version: number;
+        };
+        VersionInput: {
+            version: number;
+        };
+        GrantInput: {
+            /** Format: uuid */
+            roleId: string;
+            /** Format: uuid */
+            branchId: string;
+            email: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        AppointmentStatus: {
+            /** @enum {string} */
+            status: "checked_in" | "completed";
+        };
+        FoodOrderStatus: {
+            /** @enum {string} */
+            status: "accepted" | "preparing" | "ready" | "fulfilled";
+            code?: string;
+        };
+        DraftName: {
+            name: string;
+        };
+        MerchantEventLinkView: {
+            slug: string | null;
+            url: string | null;
+            published: boolean;
+        };
+        EventLinkInput: {
+            /** @description Unique event link letters, numbers and single hyphens; case-normalized */
+            slug: string;
+        };
+        PublicEventLinkRef: {
+            slug: string;
+            /** Format: uuid */
+            eventId: string;
+        };
+        PublicEventLinkView: {
+            slug: string;
+            /** Format: uuid */
+            eventId: string;
+            relatedEvents: components["schemas"]["PublicEventLinkRef"][];
         };
     };
     responses: never;
@@ -6361,7 +7579,35 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        catalogue_id: string;
+                        /** Format: uuid */
+                        business_id: string;
+                        /** Format: uuid */
+                        branch_id: string;
+                        /** Format: date-time */
+                        starts_at: string;
+                        /** Format: date-time */
+                        ends_at: string;
+                        max_guests: number;
+                        inventory: {
+                            capacity: number;
+                            issued: number;
+                            held: number;
+                            remaining: number;
+                            saleRemaining: number;
+                            /** Format: date-time */
+                            startsAt: string;
+                            /** Format: date-time */
+                            endsAt: string;
+                            /** Format: date-time */
+                            saleClosesAt: string | null;
+                            saleEligible: boolean;
+                        } | null;
+                    };
+                };
             };
         };
     };
@@ -8557,6 +9803,9 @@ export interface operations {
                             holdMinutes: number;
                             /** Format: date-time */
                             createdAt: string;
+                            /** @enum {string|null} */
+                            platformDefaultKind?: "ticket" | "reservation" | "order" | "package" | "other" | null;
+                            platformDefaultVersion?: number | null;
                         } | null;
                         payments: {
                             /** Format: uuid */
@@ -8582,6 +9831,55 @@ export interface operations {
                             /** Format: date-time */
                             createdAt: string;
                         }[];
+                        accountMonth?: {
+                            month: string;
+                            /** @enum {string} */
+                            currency: "NGN";
+                            netMinor: string;
+                        };
+                        eventLedger?: {
+                            month: string;
+                            /** Format: date-time */
+                            asOf: string;
+                            monthly: {
+                                grossMinor: string;
+                                netMinor: string;
+                                feeMinor: string;
+                                unallocatedMinor: string;
+                            };
+                            events: {
+                                grossMinor: string;
+                                netMinor: string;
+                                feeMinor: string;
+                                unallocatedMinor: string;
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                allGrossMinor: string;
+                                allNetMinor: string;
+                                paidMinor: string;
+                                pendingMinor: string;
+                                uncertainMinor: string;
+                                eligibleMinor: string;
+                                heldMinor: string;
+                                reviewMinor: string;
+                                /** Format: date-time */
+                                nextEligibleAt: string | null;
+                                /** Format: date-time */
+                                estimatedEligibleAt: string | null;
+                            }[];
+                            payouts: {
+                                id: string;
+                                /** Format: uuid */
+                                eventId: string;
+                                title: string;
+                                amountMinor: string;
+                                status: string;
+                                /** Format: date-time */
+                                date: string;
+                                environment: string;
+                            }[];
+                        };
                     };
                 };
             };
@@ -8691,6 +9989,9 @@ export interface operations {
                         holdMinutes: number;
                         /** Format: date-time */
                         createdAt: string;
+                        /** @enum {string|null} */
+                        platformDefaultKind?: "ticket" | "reservation" | "order" | "package" | "other" | null;
+                        platformDefaultVersion?: number | null;
                     }[];
                 };
             };
@@ -8749,6 +10050,9 @@ export interface operations {
                         holdMinutes: number;
                         /** Format: date-time */
                         createdAt: string;
+                        /** @enum {string|null} */
+                        platformDefaultKind?: "ticket" | "reservation" | "order" | "package" | "other" | null;
+                        platformDefaultVersion?: number | null;
                     };
                 };
             };
@@ -10931,6 +12235,7 @@ export interface operations {
                     "application/json": {
                         canManageAdmins?: boolean;
                         managerSubject?: string | null;
+                        scopes?: string[];
                     };
                 };
             };
@@ -12878,6 +14183,9 @@ export interface operations {
                                 holdMinutes: number;
                                 /** Format: date-time */
                                 createdAt: string;
+                                /** @enum {string|null} */
+                                platformDefaultKind?: "ticket" | "reservation" | "order" | "package" | "other" | null;
+                                platformDefaultVersion?: number | null;
                             } | null;
                         }[];
                         nextOffset?: number | null;
@@ -13035,6 +14343,1668 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AdminAccessController_setStaffStatus_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subject: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminStaffStatusInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        changed?: boolean;
+                        previousSuspended?: boolean;
+                        suspended?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminAccessController_staffInvitations_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInvitationView"][];
+                };
+            };
+        };
+    };
+    AdminAccessController_inviteStaff_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminInvitationInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInvitationIssuedView"];
+                };
+            };
+        };
+    };
+    AdminAccessController_revokeStaffInvitation_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminInvitationCommandInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        changed: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AcceptAdminInvitationController_accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptAdminInvitationInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        accepted: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminAccessController_requireStaffPasswordReset_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subject: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffPasswordResetInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffPasswordResetIssuedView"];
+                };
+            };
+        };
+    };
+    CompleteStaffPasswordResetController_complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteStaffPasswordResetInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        completed: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminDirectoryController_customers_v1: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                status?: "active" | "suspended";
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerDirectoryPage"];
+                };
+            };
+        };
+    };
+    AdminDirectoryController_businesses_v1: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                status?: "pending" | "approved" | "rejected" | "inactive" | "deleted" | "suspended";
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessDirectoryPage"];
+                };
+            };
+        };
+    };
+    AdminDirectoryController_businessActivity_v1: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessActivityPage"];
+                };
+            };
+        };
+    };
+    AdminAttentionController_attention_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAttentionQueueView"][];
+                };
+            };
+        };
+    };
+    AdminDirectoryController_suspensionPreview_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessSuspensionPreview"];
+                };
+            };
+        };
+    };
+    AdminDirectoryController_suspension_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BusinessSuspensionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessSuspensionResult"];
+                };
+            };
+        };
+    };
+    AdminEmailSettingsController_status_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        managed?: boolean;
+                        configured?: boolean;
+                        revision?: string | null;
+                        draft?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        active?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        testedAt?: string | null;
+                        canActivate?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminEmailSettingsController_draft_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailDraft"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        managed?: boolean;
+                        configured?: boolean;
+                        revision?: string | null;
+                        draft?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        active?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        testedAt?: string | null;
+                        canActivate?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminEmailSettingsController_test_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailRevision"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        managed?: boolean;
+                        configured?: boolean;
+                        revision?: string | null;
+                        draft?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        active?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        testedAt?: string | null;
+                        canActivate?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AdminEmailSettingsController_activate_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailActivation"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        managed?: boolean;
+                        configured?: boolean;
+                        revision?: string | null;
+                        draft?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        active?: {
+                            region?: string;
+                            /** @enum {number} */
+                            port?: 465 | 587 | 2465 | 2587;
+                            sender?: string;
+                        } | null;
+                        testedAt?: string | null;
+                        canActivate?: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AuthSecurityController_registrationEmailSend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuthSecurityController_registrationEmailConfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationOtpInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminProviderSettingsController_status_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminProviderSettingsController_save_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmsSettingsInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminFeeDefaultsController_list_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            ticket: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            reservation: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            order: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            package: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            other: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AdminFeeDefaultsController_update_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "ticket" | "reservation" | "order" | "package" | "other";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeeInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            commissionBps: number;
+                            version: number;
+                            /** @enum {string} */
+                            kind: "ticket" | "reservation" | "order" | "package" | "other";
+                        };
+                    };
+                };
+            };
+        };
+    };
+    OnboardingFeeDefaultsController_list_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            ticket: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            reservation: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            order: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            package: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                            other: {
+                                commissionBps: number;
+                                version: number;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    WebOnboardingController_payoutAccount_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            bankName: string;
+                            accountName: string;
+                            accountNumber: string;
+                            bankCode?: string;
+                            draftRevision: number;
+                            /** @enum {string} */
+                            verification: "manual";
+                            locked: boolean;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    WebOnboardingController_savePayoutAccount_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    draftRevision: number;
+                    bankName: string;
+                    accountName: string;
+                    accountNumber: string;
+                    bankCode?: string;
+                } | {
+                    draftRevision: number;
+                    /** @enum {boolean} */
+                    clear: true;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            draftRevision: number;
+                            /** @enum {string|null} */
+                            verification: "manual" | null;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    WebOnboardingController_payoutBanks_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            name: string;
+                            code: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    WebOnboardingController_resolvePayoutAccount_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    draftRevision: number;
+                    bankCode: string;
+                    accountNumber: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            bankCode: string;
+                            accountNumber: string;
+                            accountName: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    WebOnboardingController_ninStatus_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @enum {string} */
+                            status: "unverified" | "pending" | "verified" | "rejected";
+                            /** @enum {string|null} */
+                            method: "nin" | "legacy" | null;
+                            acceptedForV2: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    WebOnboardingController_submitNin_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    draftRevision: number;
+                    nin: string;
+                    /** Format: date */
+                    dateOfBirth: string;
+                    ninSlip: {
+                        /** @enum {string} */
+                        mime: "image/jpeg" | "image/png" | "application/pdf";
+                        base64: string;
+                    };
+                    selfie: {
+                        /** @enum {string} */
+                        mime: "image/jpeg" | "image/png";
+                        base64: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @enum {string} */
+                            status: "unverified" | "pending" | "verified" | "rejected";
+                            /** @enum {string|null} */
+                            method: "nin" | "legacy" | null;
+                            acceptedForV2: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    WebOnboardingController_applicationPayout_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            bankName?: string;
+                            accountName?: string;
+                            accountLast4?: string;
+                            /** @enum {string} */
+                            verification?: "manual";
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    WebOnboardingController_saveApplicationPayout_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    bankName: string;
+                    accountName: string;
+                    accountNumber: string;
+                    bankCode?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            bankName?: string;
+                            accountName?: string;
+                            accountLast4?: string;
+                            /** @enum {string} */
+                            verification?: "manual";
+                        };
+                    };
+                };
+            };
+        };
+    };
+    M5MerchantController_doorStaff_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+                branchId: unknown;
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDoorStaffView"][];
+                };
+            };
+        };
+    };
+    M5MerchantController_grantDoor_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+                branchId: unknown;
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventDoorStaffInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDoorStaffView"];
+                };
+            };
+        };
+    };
+    M5MerchantController_revokeDoor_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+                branchId: unknown;
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventDoorRevokeInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDoorStaffView"];
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_classes_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketClassList"];
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_createClass_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketClassCreate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketClassView"];
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_updateClass_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: unknown;
+                eventId: unknown;
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketClassUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketClassView"];
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_promos_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoList"];
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_createPromo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoCreate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoView"];
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_togglePromo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                promoId: unknown;
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoToggle"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoView"];
+                };
+            };
+        };
+    };
+    CustomerTicketQuoteController_quote_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketQuoteSelection"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketQuoteView"];
+                };
+            };
+        };
+    };
+    PublicTicketCommerceController_classes_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTicketClassList"];
+                };
+            };
+        };
+    };
+    CustomRolesController_list_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleListResponse"];
+                };
+            };
+        };
+    };
+    CustomRolesController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_update_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_archive_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_grant_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_revoke_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_work_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_appointment_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppointmentStatus"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_order_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodOrderStatus"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_rename_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftName"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MerchantActivityController_list_v1: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                branchId?: string;
+                date?: string;
+                range?: "today" | "yesterday" | "week" | "day";
+            };
+            header?: never;
+            path: {
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        entries: {
+                            /** Format: uuid */
+                            id: string;
+                            actorName: string | null;
+                            action: string;
+                            branchName: string | null;
+                            /** Format: date-time */
+                            occurredAt: string;
+                        }[];
+                        branches: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        }[];
+                        total: number;
+                        people: number;
+                        nextCursor: string | null;
+                        /** Format: date */
+                        startDate: string;
+                        /** Format: date */
+                        endDate: string;
+                    };
+                };
+            };
+        };
+    };
+    AdminLiveRecipientController_review_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    recipientCode: string;
+                    /** @enum {boolean} */
+                    confirmOwnership: true;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        available?: boolean;
+                        status?: string;
+                        /** Format: uuid */
+                        reviewId?: string;
+                        accountLast4?: string;
+                        eligibleMinor?: string;
+                    };
+                };
+            };
+        };
+    };
+    MerchantLiveSettlementController_status_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        available?: boolean;
+                        status?: string;
+                        /** Format: uuid */
+                        reviewId?: string;
+                        accountLast4?: string;
+                        eligibleMinor?: string;
+                    };
+                };
+            };
+        };
+    };
+    MerchantLiveSettlementController_activate_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    reviewId: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        available?: boolean;
+                        status?: string;
+                        /** Format: uuid */
+                        reviewId?: string;
+                        accountLast4?: string;
+                        eligibleMinor?: string;
+                    };
+                };
+            };
+        };
+    };
+    MerchantLiveSettlementController_withdraw_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    reviewId: string;
+                    /** Format: uuid */
+                    requestKey: string;
+                    expectedAmountMinor: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id?: string;
+                        /** Format: uuid */
+                        businessId?: string;
+                        amountMinor?: string;
+                        recoveredMinor?: string;
+                        status?: string;
+                        /** Format: date-time */
+                        createdAt?: string;
+                    };
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_link_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MerchantEventLinkView"];
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_updateLink_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventLinkInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MerchantEventLinkView"];
+                };
+            };
+        };
+    };
+    PublicTicketCommerceController_resolveLink_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicEventLinkView"];
+                };
             };
         };
     };

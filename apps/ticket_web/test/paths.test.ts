@@ -1,0 +1,8 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {ticketRoute,ticketAuthRoute,validSlug} from '../lib/paths';import {validQuote,validClasses,parsePromo,mediaUrl} from '../lib/data';
+const id='11111111-1111-4111-8111-111111111111';
+test('standalone route allowlist isolates ticket app',()=>{assert.equal(ticketRoute('customer/orders','POST'),false);assert.equal(ticketRoute('businesses/'+id+'/finance','GET'),false);assert.equal(ticketRoute('customer/payments/'+id+'/checkout','POST'),true);assert.equal(ticketAuthRoute('faji/accept-staff-invitation','POST'),false);assert.equal(ticketAuthRoute('sign-in/email','POST'),true);assert.equal(validSlug('../foo'),false);assert.equal(validSlug('lagos-pool-party'),true)});
+test('quote, promo, class and images validated',()=>{assert.ok(validQuote({amountMinor:'900',subtotalMinor:'1000',discountMinor:'100',currency:'NGN'}));assert.ok(!validQuote({amountMinor:'900',subtotalMinor:'1000',discountMinor:'200',currency:'NGN'}));assert.ok(!validClasses({items:[{}],legacy:false}));assert.equal(parsePromo(' hello-20 '),'HELLO-20');assert.equal(mediaUrl('javascript:alert(1)'),undefined);assert.equal(mediaUrl('https://example.invalid/photo.jpg'),'https://example.invalid/photo.jpg')});
+
+import {receiptPdfDetails} from '../lib/receiptPdf';
+test('receipt download is branded PDF with explicit test disclosure',()=>{const result=receiptPdfDetails({id,verified_at:'2027-01-01T00:00:00Z',amount_minor:'90000',currency:'NGN',content:'',payment_mode:'simulated'});assert.equal(result.filename,'fajify-receipt-'+id+'.pdf');assert.equal(result.isTest,true);assert.equal(result.displayedAmount,'NGN 900.00')});

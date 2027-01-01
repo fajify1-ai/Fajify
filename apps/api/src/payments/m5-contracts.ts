@@ -10,11 +10,15 @@ export const M5_SCHEMAS={
  terminal:object({id:string,terminal:boolean}),id:object({id:uuid}),pending:object({id:string,pending:boolean,status:string},['pending','status']),queued:object({id:uuid,queued:boolean}),
  recipient:object({id:uuid,recipient_code:string,environment:{type:'string',enum:['test','live']},active:boolean}),disabled:object({id:uuid,active:boolean}),
  inventory:object({catalogue_id:uuid,capacity:integer,held:integer,issued:integer}),redeemed:object({id:uuid,status:{type:'string',enum:['redeemed']}}),
- policy:object({id:uuid,version:integer,cancellationBps:integer,missedPlatformBps:integer,missedBusinessBps:integer,commissionBps:integer,fixedCommissionMinor:nullable(integer),gatewayFeeBearer:{type:'string',enum:['platform','merchant']},payoutFeeBearer:{type:'string',enum:['platform','merchant']},settlementDelayHours:integer,refundWindowHours:integer,cancellationCutoffMinutes:integer,holdMinutes:integer,createdAt:date}),
+ policy:object({id:uuid,version:integer,cancellationBps:integer,missedPlatformBps:integer,missedBusinessBps:integer,commissionBps:integer,fixedCommissionMinor:nullable(integer),gatewayFeeBearer:{type:'string',enum:['platform','merchant']},payoutFeeBearer:{type:'string',enum:['platform','merchant']},settlementDelayHours:integer,refundWindowHours:integer,cancellationCutoffMinutes:integer,holdMinutes:integer,createdAt:date,platformDefaultKind:nullable({type:'string',enum:['ticket','reservation','order','package','other']}),platformDefaultVersion:nullable(integer)},['platformDefaultKind','platformDefaultVersion']),
  batch:object({id:uuid,businessId:uuid,amountMinor:money,recoveredMinor:money,status:{type:'string',enum:['approved','submitting','pending','otp','succeeded','failed','reversed','uncertain','recovered']},createdAt:date}),
  audit:array(object({id:uuid,resource_type:string,resource_id:string,action:string,actor:string,created_at:date})),
 };
-export const M5_MERCHANT_SCHEMA=object({payableMinor:{type:'string',pattern:'^-?[0-9]+$'},recoveryDebtMinor:money,policy:nullable(M5_SCHEMAS.policy),payments:array(object({id:uuid,amount_minor:money,status:string,commission_minor:nullable(money),merchant_minor:nullable(money),resolution:nullable(string),eligible_at:nullable(date),gateway_fee_minor:nullable(money)})),batches:array(M5_SCHEMAS.batch)});
+const signedMoney:SchemaObject={type:'string',pattern:'^-?[0-9]+$'};
+const monthlyReport={grossMinor:money,netMinor:signedMoney,feeMinor:signedMoney,unallocatedMinor:money};
+const eventReport=object({...monthlyReport,id:uuid,name:string,allGrossMinor:money,allNetMinor:signedMoney,paidMinor:money,pendingMinor:money,uncertainMinor:money,eligibleMinor:money,heldMinor:money,reviewMinor:money,nextEligibleAt:nullable(date),estimatedEligibleAt:nullable(date)});
+const eventLedger=object({month:string,asOf:date,monthly:object(monthlyReport),events:array(eventReport),payouts:array(object({id:string,eventId:uuid,title:string,amountMinor:money,status:string,date,environment:string}))});
+export const M5_MERCHANT_SCHEMA=object({payableMinor:{type:'string',pattern:'^-?[0-9]+$'},recoveryDebtMinor:money,policy:nullable(M5_SCHEMAS.policy),payments:array(object({id:uuid,amount_minor:money,status:string,commission_minor:nullable(money),merchant_minor:nullable(money),resolution:nullable(string),eligible_at:nullable(date),gateway_fee_minor:nullable(money)})),batches:array(M5_SCHEMAS.batch),accountMonth:object({month:string,currency:{type:'string',enum:['NGN']},netMinor:signedMoney}),eventLedger},['accountMonth','eventLedger']);
 export const M5_OVERVIEW_SCHEMA=object({
  refunds:array(object({id:uuid,intent_id:uuid,amount_minor:money,state:string,created_at:date})),
  payouts:array(object({id:uuid,business_id:uuid,amount_minor:money,state:string,created_at:date})),
@@ -35,5 +39,11 @@ export const M5_OPERATIONS:ReadonlyArray<readonly [string,'get'|'post',boolean]>
  ...(['payments/{id}/checkout-retry','refunds/{id}/reconciliation','recipients/{id}/disable','settlements/{id}/cancellation','settlements/{id}/reconciliation','disputes/{providerId}/reconciliation','jobs/{id}/retry'] as const).map(p=>['/api/v1/admin/finance/'+p,'post',false] as const),
  ['/api/v1/admin/finance/payments/{id}/simulation','post',true],
  ['/api/v1/admin/finance/simulations','get',false],
- ...(['operations','businesses/{businessId}/policies','audit'] as const).map(p=>['/api/v1/admin/finance/'+p,'get',false] as const),
+ ...(['operations','business-policies','businesses/{businessId}/policies','audit'] as const).map(p=>['/api/v1/admin/finance/'+p,'get',false] as const),
 ];
+
+export const FEE_DEFAULT_OPERATIONS=[
+ ['/api/v1/admin/finance/default-fees','get',false],
+ ['/api/v1/admin/finance/default-fees/{kind}','post',true],
+ ['/api/v1/business/onboarding/fees','get',false],
+] as const;

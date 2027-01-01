@@ -1,0 +1,40 @@
+name: Full Phase 2 immutable VM release artifacts
+on:
+  push:
+    branches: [fix/admin-phase2-email]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Exact additive migration rehearsal
+        run: bash tooling/rehearse-admin-vps-migration.sh
+      - name: Build immutable matching API, Admin, Customer and Business web
+        run: |
+          set -euo pipefail
+          docker build --target runtime -f infrastructure/deployment/staging/api.Dockerfile --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-phase2-api:$GITHUB_SHA" .
+          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=admin_web --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-phase2-admin:$GITHUB_SHA" .
+          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=customer_web --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-phase2-customer:$GITHUB_SHA" .
+          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=business_web --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-phase2-business:$GITHUB_SHA" .
+      - name: Package immutable images and exact migration
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          printf '%s\n' "$GITHUB_SHA" > release/revision
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "fajify-phase2-api:$GITHUB_SHA" "fajify-phase2-admin:$GITHUB_SHA" "fajify-phase2-customer:$GITHUB_SHA" "fajify-phase2-business:$GITHUB_SHA" > release/images
+          docker save "fajify-phase2-api:$GITHUB_SHA" "fajify-phase2-admin:$GITHUB_SHA" "fajify-phase2-customer:$GITHUB_SHA" "fajify-phase2-business:$GITHUB_SHA" | gzip -1 > release/phase2-images.tar.gz
+          node tooling/prepare-admin-vps-migration.mjs > release/admin-migration.sql
+          (cd release && sha256sum revision images phase2-images.tar.gz admin-migration.sql > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase2-release-${{ github.sha }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 7

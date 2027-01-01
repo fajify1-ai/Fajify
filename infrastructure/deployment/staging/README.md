@@ -1,6 +1,6 @@
 # Private staging preparation
 
-This configuration **does not deploy itself**. It publishes only loopback 8443 (TLS ingress) and 8025 (Mailpit). PostgreSQL/PostGIS, Redis, API and four Next.js services have no host ports. Do not change bindings to public addresses without separate authorization. No production credentials or data are supported.
+This configuration **does not deploy itself**. It publishes only loopback 8443 (TLS ingress) and 8025 (Mailpit). PostgreSQL/PostGIS, Redis, API and five independent Next.js services have no host ports. Do not change bindings to public addresses without separate authorization. No production credentials or data are supported.
 
 ## Prepare and review
 
@@ -16,13 +16,13 @@ docker compose --env-file .env -f compose.yaml build
 docker compose --env-file .env -f compose.yaml up -d
 ```
 
-Map `api.faji.test`, `customer.faji.test`, `admin.faji.test` and `dispatch.faji.test` to the private host through approved local DNS/hosts configuration, then use HTTPS port 8443. Trust the test certificate only in the sandbox. Do not disable certificate verification in application code.
+Map `api.faji.test`, `customer.faji.test`, `business.faji.test`, `ticket.faji.test`, `admin.faji.test` and `dispatch.faji.test` to the private host through approved local DNS/hosts configuration, then use HTTPS port 8443. Trust the test certificate only in the sandbox. Do not disable certificate verification in application code.
 
 ## Controls and acceptance gates
 
 - Web cookies are host-only, HttpOnly, Secure and SameSite=Lax. All mutations require an exact approved web origin. The auth proxy validates its upstream, rejects redirects/oversized requests, forwards only auth cookies, recursively removes bearer credentials and sanitizes failures.
-- `BETTER_AUTH_URL` is the owned HTTPS API endpoint; `FAJI_WEB_ORIGINS` lists exact browser origins only. Customer preview uses `https://preview.fajify.com`, Business uses `https://business.fajify.com`, Rider uses `https://ride.fajify.com`, and the public waitlist uses `https://fajify.com`; each must be explicitly trusted by the API and its same-origin web proxy. Keep `https://admin-dev.fajify.com` in the API-only origin list for the separate Admin app. Do not add the API hostname as a trusted browser origin or set a shared `.fajify.com` authentication-cookie domain. Only the explicitly private API hop may use HTTP (`FAJI_ALLOW_INTERNAL_HTTP=true`). If using separate machines, replace it with TLS.
-- Each unified Next.js image instance has separate `FAJI_API_URL=http://api:3001` and exact `FAJI_WEB_ORIGIN` settings: preview for Customer and business for Business. Rider has its own exact ride origin. `FAJI_WEB_ORIGIN` remains the canonical fallback; mutation origins must exactly match the API's comma-separated `FAJI_WEB_ORIGINS` allowlist, and each proxy forwards only its validated browser origin. Do not copy `BETTER_AUTH_URL` into a web service. Staging self-registration is approved and the staging compose enables `FAJI_REGISTRATION_ENABLED=true`.
+- `BETTER_AUTH_URL` is the owned HTTPS API endpoint; `FAJI_WEB_ORIGINS` lists exact browser origins only. Customer preview uses `https://preview.fajify.com`, Business uses `https://business.fajify.com`, Tickets uses `https://ticket.fajify.com`, Rider uses `https://ride.fajify.com`, and the public waitlist uses `https://fajify.com`; each must be explicitly trusted by the API and its same-origin web proxy. Keep `https://admin-dev.fajify.com` in the API-only origin list for the separate Admin app. Do not add the API hostname as a trusted browser origin or set a shared `.fajify.com` authentication-cookie domain. Only the explicitly private API hop may use HTTP (`FAJI_ALLOW_INTERNAL_HTTP=true`). If using separate machines, replace it with TLS.
+- Each independent Next.js service has separate `FAJI_API_URL=http://api:3001` and exact `FAJI_WEB_ORIGIN` settings: preview for Customer, business for Business, and ticket for the standalone ticket storefront. Rider has its own exact ride origin. `FAJI_WEB_ORIGIN` remains the canonical fallback; mutation origins must exactly match the API's comma-separated `FAJI_WEB_ORIGINS` allowlist, and each proxy forwards only its validated browser origin. Do not copy `BETTER_AUTH_URL` into a web service. Staging self-registration is approved and the staging compose enables `FAJI_REGISTRATION_ENABLED=true`.
 - Nginx trusts forwarded client addresses only from the host gateway (`172.30.88.1`) and overwrites forwarding headers before applying per-client auth/API budgets. Only the isolated, configured app-network CIDR is trusted by the API. Next.js accepts the ingress IP header only with `FAJI_TRUSTED_INGRESS=true`; never expose these Next.js ports directly. Keep the app-network subnet and gateway aligned with the Nginx trusted-proxy entry. When applying the same real-IP settings to a host-specific runtime override, preserve its custom Host and port routing instead of replacing it with this repository's default config.
 - PostgreSQL and Redis stay on the isolated data network. Redis requires a mounted password and persists to a named volume. API secret loading happens at runtime; no secret is an image build argument. API/web containers run as the non-root Node user with read-only root filesystems and temporary cache mounts.
 - Registration is enabled in the staging compose. Keep `FAJI_REGISTRATION_ENABLED=true` for staging acceptance and restore a policy gate only if registration is intentionally closed in a future environment. Identity import/claims and legacy-provider rollback are not release requirements.
@@ -55,7 +55,7 @@ COMPOSE_PARALLEL_LIMIT=1 "${stack[@]}" build migrate api admin
 ```
 
 Use the paths and service names from the running deployment. For a separately
-managed unified preview, build the image from the same merged checkout:
+managed Customer preview, build the image from the same merged checkout:
 
 ```bash
 docker build -f infrastructure/deployment/staging/web.Dockerfile \
@@ -65,8 +65,7 @@ docker build -f infrastructure/deployment/staging/web.Dockerfile \
 Set `preview_image` to the new release tag in the existing preview service
 definition, then recreate that service through its existing deployment command.
 Keep its bindings and Caddy route.
-Rebuild any independently deployed Business instance that uses the shared
-registration form. Keep the pre-release images available for application
+Build Business using `--build-arg WEB_APP=business_web` and Ticket using `--build-arg WEB_APP=ticket_web`; each receives its own image and exact host origin. Shared package updates are tested across all consumers. Keep the pre-release images available for application
 rollback and preserve all persistent volumes.
 
 At both web and API ingress, allow up to 7,200,000 bytes on the two verification
@@ -85,4 +84,4 @@ identify the current complete correction draft. The backend checks ownership, re
 required evidence before returning the application to the queue. Preserve the
 Admin governance scopes and step-up requirements.
 
-The old standalone Business build is retired. Business frontend source remains in `apps/business_web` and is imported by the unified `apps/customer_web` application. On Wilberry, the same unified image runs as separate host-configured instances: Customer preview at `https://preview.fajify.com` and Business at `https://business.fajify.com`. This preserves host-only session-cookie isolation while retaining one codebase and image; do not restore the retired Business build. Rider/Dispatch uses `https://ride.fajify.com`. Flutter applications remain independent.
+Business V2 and Customer are separate Next.js applications and images. Ticketing is its own storefront app; Admin and Rider/Dispatch remain independent. All five consume the one shared API. Build from the same verified Git commit, keeping deployment paths, persistent data, exact host allowlists, and host-only auth cookies distinct. No frontend imports another frontend workspace. The public waitlist and Flutter applications are outside the web split and retain their own existing deployment. Refer to [application architecture](../../../docs/engineering/APPLICATION_ARCHITECTURE.md) for the authoritative workspace mapping.

@@ -1,8 +1,8 @@
 'use client';
 import { useEffect,useState,useCallback,useRef,type ReactNode } from 'react';
 export class PlatformError extends Error { constructor(message:string,public status:number){super(message);} }
-export async function platform<T>(path:string,body?:unknown,method=body===undefined?'GET':'POST'):Promise<T>{
- const response=await fetch('/api/platform/'+path,{method,credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+export async function platform<T>(path:string,body?:unknown,method=body===undefined?'GET':'POST',signal?:AbortSignal):Promise<T>{
+ const response=await fetch('/api/platform/'+path,{method,signal,credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const result=await response.json();
  if(!response.ok)throw new PlatformError(result?.message??'Request unavailable.',response.status);
  return result as T;

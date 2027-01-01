@@ -108,3 +108,86 @@ test('Business and Rider auth proxies accept their own origin and issue host-onl
   assert.doesNotMatch(cookies[0],/;\s*domain=/i);
  }
 });
+
+test('admin staff invitation and password-reset endpoints stay unavailable on Business and unified ingress',async()=>{
+ setup();let fetches=0;globalThis.fetch=async()=>{fetches++;return Response.json({})};
+ for(const name of ['accept-staff-invitation','complete-staff-password-reset'])for(const trailing of ['','/'])for(const audience of ['business',undefined] as const){
+  const request=new NextRequest('https://app.example.test/api/auth/faji/'+name+trailing,{method:'POST',headers:{origin:'https://app.example.test','content-type':'application/json'},body:'{}'});
+  assert.equal((await proxyAuth(request,audience)).status,404);
+ }
+ assert.equal(fetches,0);
+});
+
+test('staff invitation acceptance is only forwarded by the Admin auth bridge',async()=>{
+ setup();
+ const request=new NextRequest('https://app.example.test/api/auth/faji/accept-staff-invitation',{
+  method:'POST',headers:{origin:'https://app.example.test','content-type':'application/json'},body:'{}'
+ });
+ let forwarded=0;
+ globalThis.fetch=async()=>{
+  forwarded++;
+  return Response.json({error:{message:'do not expose auth details'}},{status:409});
+ };
+ assert.equal((await proxyAuth(request)).status,404);
+ assert.equal((await proxyAuth(request,'business')).status,404);
+ assert.equal(forwarded,0);
+ const response=await proxyAuth(request,'admin');
+ assert.equal(response.status,409);
+ assert.deepEqual(await response.json(),{message:'This invitation is no longer available. Ask the Head Administrator for a new link.'});
+ assert.equal(forwarded,1);
+});
+test('staff password replacement is only forwarded by the Admin auth bridge',async()=>{
+ setup();
+ const request=new NextRequest('https://app.example.test/api/auth/faji/complete-staff-password-reset',{
+  method:'POST',headers:{origin:'https://app.example.test','content-type':'application/json'},body:'{}'
+ });
+ let calls=0;
+ globalThis.fetch=async()=>{
+  calls++;
+  return Response.json({error:{message:'unexpected upstream detail'}},{status:409});
+ };
+ assert.equal((await proxyAuth(request)).status,404);
+ assert.equal((await proxyAuth(request,'business')).status,404);
+ assert.equal(calls,0);
+ const response=await proxyAuth(request,'admin');
+ assert.equal(response.status,409);
+ assert.deepEqual(await response.json(),{message:'This reset link is no longer available. Ask the Head Administrator for a new link.'});
+ assert.equal(calls,1);
+});
+
+test('standalone Business and Customer bind their audience to a headerless login and reject the other audience before forwarding',async()=>{
+ setup();
+ for(const audience of ['business','customer'] as const){
+  let forwarded=0;
+  globalThis.fetch=async(_input,init)=>{
+   forwarded++;
+   assert.equal(new Headers(init?.headers).get('x-faji-auth-audience'),audience);
+   return Response.json({user:{id:'synthetic'}});
+  };
+  const missing=req();
+  assert.equal((await proxyAuth(missing,audience)).status,200);
+  assert.equal(forwarded,1);
+  const wrong=req();
+  wrong.headers.set('x-faji-auth-audience',audience==='business'?'customer':'business');
+  assert.equal((await proxyAuth(wrong,audience)).status,400);
+  assert.equal(forwarded,1);
+ }
+});
+
+test('registration OTP routes require explicit Business bridge and audience and existing registration feature gate',async()=>{
+ setup();
+ const previous=process.env.FAJI_BUSINESS_REGISTRATION_V2;
+ try{
+  process.env.FAJI_BUSINESS_REGISTRATION_V2='true';
+  let forwarded=0;
+  globalThis.fetch=async()=>{forwarded++;return Response.json({})};
+  const make=(audience?:string)=>new NextRequest('https://app.example.test/api/auth/faji/registration-email/send',{method:'POST',headers:{origin:'https://app.example.test','content-type':'application/json',...(audience?{'x-faji-auth-audience':audience}:{})},body:'{}'});
+  for(const audience of ['customer','admin',undefined] as const)assert.equal((await proxyAuth(make('business'),audience)).status,403);
+  assert.equal((await proxyAuth(make(),'business')).status,403);
+  assert.equal((await proxyAuth(make('business'),'business')).status,200);
+  assert.equal(forwarded,1);
+  process.env.FAJI_BUSINESS_REGISTRATION_V2='false';
+  assert.equal((await proxyAuth(make('business'),'business')).status,403);
+  assert.equal(forwarded,1);
+ }finally{if(previous===undefined)delete process.env.FAJI_BUSINESS_REGISTRATION_V2;else process.env.FAJI_BUSINESS_REGISTRATION_V2=previous;}
+});

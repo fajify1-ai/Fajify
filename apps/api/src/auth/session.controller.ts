@@ -20,12 +20,35 @@ class AccountKycResponse {
  @ApiProperty({type:String,format:'date-time',nullable:true}) reviewed_at!: Date|null;
 }
 
+class DoorEventAssignmentResponse {
+ @ApiProperty({type:String,format:'uuid'}) grantId!:string;
+ @ApiProperty({type:String,format:'uuid'}) businessId!:string;
+ @ApiProperty({type:String,format:'uuid'}) branchId!:string;
+ @ApiProperty({type:String,format:'uuid'}) eventId!:string;
+ @ApiProperty({type:String}) businessName!:string;
+ @ApiProperty({type:String}) branchName!:string;
+ @ApiProperty({type:String}) eventName!:string;
+ @ApiProperty({type:String,format:'date-time'}) startsAt!:string;
+ @ApiProperty({type:String,format:'date-time'}) endsAt!:string;
+}
+class MerchantAssignmentResponse {
+ @ApiProperty({type:String,format:'uuid'}) grantId!:string;
+ @ApiProperty({type:String,format:'uuid'}) businessId!:string;
+ @ApiProperty({type:String,format:'uuid'}) branchId!:string;
+ @ApiProperty({type:String}) businessName!:string;
+ @ApiProperty({type:String}) branchName!:string;
+ @ApiProperty({type:String}) roleName!:string;
+ @ApiProperty({type:[String]}) permissions!:string[];
+ @ApiProperty({type:String,nullable:true,format:'date-time'}) expiresAt!:string|null;
+}
 class SessionIdentityResponse {
  @ApiProperty({type:String}) subject!: string;
  @ApiProperty({type:()=>[String]}) roles!: string[];
  @ApiPropertyOptional({enum:['customer','business','admin'],nullable:true}) accountType?: 'customer'|'business'|'admin'|null;
  @ApiProperty({type:()=>[BusinessMembershipResponse]}) memberships!: BusinessMembershipResponse[];
  @ApiProperty({type:AccountKycResponse}) accountKyc!: AccountKycResponse;
+ @ApiPropertyOptional({type:()=>[DoorEventAssignmentResponse]}) doorEvents?:DoorEventAssignmentResponse[];
+ @ApiPropertyOptional({type:()=>[MerchantAssignmentResponse]}) merchantAssignments?:MerchantAssignmentResponse[];
 }
 
 /** Server-side proof of verified identity and active Faji account. */
@@ -55,6 +78,8 @@ export class SessionController {
  async me(@Req() req:{identity:VerifiedIdentity}){
   const memberships=await this.access.approvedBusinessMemberships(req.identity.subject);
   const accountKyc=await this.access.accountKycStatus(req.identity.subject);
-  return {subject:req.identity.subject,roles:req.identity.roles,accountType:req.identity.accountType,memberships,accountKyc};
+  const doorEvents=req.identity.accountType==='business'?await this.access.doorEvents(req.identity.subject):undefined;
+  const merchantAssignments=req.identity.accountType==='business'?await this.access.customAssignments(req.identity.subject):undefined;
+  return {subject:req.identity.subject,roles:req.identity.roles,accountType:req.identity.accountType,memberships,accountKyc,...(doorEvents?{doorEvents}:{}),...(merchantAssignments?{merchantAssignments}:{})};
  }
 }
