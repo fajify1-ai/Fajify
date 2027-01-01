@@ -1,38 +1,89 @@
-name: Isolated Admin deployment artifacts
+name: Standalone ticket storefront release acceptance
 on:
-  push:
-    branches: [fix/admin-vps-isolated]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build-admin-pair:
+  ticket-web:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 159be3d189c35c05af2647308fc21491fbbf8bdb
+          persist-credentials: false
+      - name: Verify exact source and build independent image
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "159be3d189c35c05af2647308fc21491fbbf8bdb"
+          test "$(git rev-parse HEAD^{tree})" = "25e9a98879817bfe72a72d0576fa2b77477a5fdc"
+          test -z "$(git status --porcelain)"
+          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=ticket_web --label org.opencontainers.image.revision=159be3d189c35c05af2647308fc21491fbbf8bdb -t fajify-ticket-web:159be3d189c35c05af2647308fc21491fbbf8bdb .
+      - name: Package immutable image
+        run: |
+          mkdir -p release
+          printf '%s\n' '159be3d189c35c05af2647308fc21491fbbf8bdb' > release/revision
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' fajify-ticket-web:159be3d189c35c05af2647308fc21491fbbf8bdb > release/images
+          docker save fajify-ticket-web:159be3d189c35c05af2647308fc21491fbbf8bdb | gzip -1 > release/ticket-image.tar.gz
+          (cd release && sha256sum revision images ticket-image.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ticket-web-159be3d189c35c05af2647308fc21491fbbf8bdb
+          path: release/
+          if-no-files-found: error
+          retention-days: 3
+  storefront-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FAJI_ALLOW_INTERNAL_HTTP: 'true'
+      FAJI_API_URL: http://127.0.0.1:4191
+      FAJI_WEB_ORIGIN: https://127.0.0.1:3220
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 159be3d189c35c05af2647308fc21491fbbf8bdb
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Rehearse exact atomic schema and legacy writer compatibility
-        run: bash tooling/rehearse-admin-vps-migration.sh
-      - name: Build immutable API and Admin images
+          cache: pnpm
+      - run: test "$(git rev-parse HEAD^{tree})" = "25e9a98879817bfe72a72d0576fa2b77477a5fdc"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/ticket-web typecheck
+      - run: pnpm --filter @faji/ticket-web test
+      - run: pnpm --filter @faji/customer-web test
+      - run: pnpm --filter @faji/web-auth test
+      - run: pnpm --filter @faji/web-ui test
+      - run: pnpm --filter @faji/web-ui check:routes
+      - run: pnpm --filter @faji/ticket-web build
+      - run: pnpm --filter @faji/ticket-web exec playwright install --with-deps chromium
+      - name: Dedicated ticket link, storefront, checkout and receipts against local synthetic API
         run: |
           set -euo pipefail
-          docker build --target runtime -f infrastructure/deployment/staging/api.Dockerfile --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-api:$GITHUB_SHA" .
-          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=admin_web --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-dashboard:$GITHUB_SHA" .
-      - name: Package with source and immutable image identities
-        run: |
-          set -euo pipefail
-          mkdir -p release
-          printf '%s\n' "$GITHUB_SHA" > release/revision
-          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" > release/images
-          docker save "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" | gzip -1 > release/admin-images.tar.gz
-          node tooling/prepare-admin-vps-migration.mjs > release/admin-migration.sql
-          (cd release && sha256sum revision images admin-images.tar.gz admin-migration.sql > SHA256SUMS)
+          export CHROMIUM_PATH="$(pnpm --filter @faji/ticket-web exec node -e 'console.log(require("playwright").chromium.executablePath())')"
+          mkdir -p /tmp/faji-qa-tls
+          openssl req -x509 -newkey rsa:2048 -keyout /tmp/faji-qa-tls/key.pem -out /tmp/faji-qa-tls/cert.pem -nodes -days 1 -subj '/CN=127.0.0.1' >/dev/null 2>&1
+          cat >/tmp/faji-qa-tls/proxy.cjs <<'JS'
+          const https=require('node:https'),http=require('node:http'),fs=require('node:fs');
+          https.createServer({key:fs.readFileSync('/tmp/faji-qa-tls/key.pem'),cert:fs.readFileSync('/tmp/faji-qa-tls/cert.pem')},(req,res)=>{
+            const out=http.request({hostname:'127.0.0.1',port:3219,method:req.method,path:req.url,headers:{...req.headers,'x-forwarded-proto':'https','x-forwarded-host':req.headers.host}},up=>{res.writeHead(up.statusCode,up.headers);up.pipe(res);});
+            out.on('error',()=>{res.statusCode=502;res.end('Local upstream unavailable');});req.pipe(out);
+          }).listen(3220,'127.0.0.1');
+          JS
+          pnpm --filter @faji/ticket-web start -H 127.0.0.1 -p 3219 >/tmp/faji-next.log 2>&1 & app=$!
+          node /tmp/faji-qa-tls/proxy.cjs & tls=$!
+          trap 'kill "$app" "$tls" 2>/dev/null || true; tail -30 /tmp/faji-next.log' EXIT
+          for i in $(seq 1 40); do if curl -kfsS https://127.0.0.1:3220/ >/dev/null; then break; fi; sleep 1; done
+          curl -kfsS https://127.0.0.1:3220/ >/dev/null
+          FAJI_TICKET_TEST_ORIGIN=https://127.0.0.1:3220 FAJI_TICKET_FIXTURE_API_PORT=4191 pnpm --filter @faji/ticket-web exec node test/storefront.browser.mjs
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: admin-pair-${{ github.sha }}
-          path: release/
-          if-no-files-found: error
-          retention-days: 7
+          name: standalone-ticket-screenshots
+          path: apps/ticket_web/test-output/
+          if-no-files-found: ignore
+          retention-days: 3
