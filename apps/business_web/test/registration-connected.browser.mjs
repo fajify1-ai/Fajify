@@ -70,8 +70,8 @@ const api=createServer(async(req,res)=>{
   if(method==='POST'){
    assert.equal(body.draftRevision,draft.revision);assert.equal(JSON.parse(JSON.parse(draft.data.fields).v2).stage,'owner-id');
    assert.equal(body.nin,'01234567890');assert.equal(body.dateOfBirth,'1990-01-15');
-   assert.equal(body.ninSlip.mime,'application/pdf');assert.equal(body.selfie.mime,'image/jpeg');assert.notEqual(body.ninSlip.base64,body.selfie.base64);
-   const selfieBytes=Buffer.from(body.selfie.base64,'base64');assert.equal(selfieBytes.subarray(-2).toString('hex'),'ffd9');assert.ok(!selfieBytes.includes('synthetic-motion-photo-trailer'));
+   assert.equal(body.ninSlip.mime,'application/pdf');assert.equal(Buffer.from(body.ninSlip.base64,'base64').length,5*1024*1024);assert.equal(body.selfie.mime,'image/jpeg');assert.notEqual(body.ninSlip.base64,body.selfie.base64);
+   const selfieBytes=Buffer.from(body.selfie.base64,'base64');assert.equal(selfieBytes.subarray(-2).toString('hex'),'ffd9');assert.ok(selfieBytes.length>4*1024*1024);assert.ok(!selfieBytes.includes('synthetic-motion-photo-trailer'));
    assert.ok(!draft.data.fields.includes(body.nin));assert.ok(!draft.data.fields.includes(body.dateOfBirth));ninEvidence=true;kyc='pending';
   }
   result={data:{status:kyc,method:ninEvidence?'nin':null,acceptedForV2:ninEvidence}};
@@ -397,11 +397,13 @@ try{
  await page.getByRole('button',{name:/Owner ID/}).click();await title('Owner ID').waitFor();await direct('Owner ID');await capture('owner-nin');
  assert.equal(await page.getByText('Pick one',{exact:true}).count(),0);assert.equal(await page.getByText('BVN',{exact:true}).count(),0);
  await fill('National Identification Number (NIN)','0123456789');await fill('Date of birth','1990-01-15');
- await page.getByLabel('NIN slip file',{exact:true}).setInputFiles({name:'synthetic-nin.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nSynthetic identity slip\n%%EOF')});
+ const slipStart=Buffer.from('%PDF-1.4\nSynthetic identity slip\n%'),slipEnd=Buffer.from('\n%%EOF');
+ await page.getByLabel('NIN slip file',{exact:true}).setInputFiles({name:'synthetic-nin.pdf',mimeType:'application/pdf',buffer:Buffer.concat([slipStart,Buffer.alloc(5*1024*1024-slipStart.length-slipEnd.length,32),slipEnd])});
  // A genuine JPEG with a trailing Android-style motion-photo payload previously
  // appeared selected but was rejected by the live secure API's end-marker check.
  const jpeg=Buffer.from(await page.evaluate(()=>{const c=document.createElement('canvas');c.width=32;c.height=32;const ctx=c.getContext('2d');ctx.fillStyle='#a84a30';ctx.fillRect(0,0,32,32);return c.toDataURL('image/jpeg').split(',')[1];}),'base64');
- const withTrailer=Buffer.concat([jpeg,Buffer.from('synthetic-motion-photo-trailer')]);
+ const appSegments=[];for(let i=0;i<70;i++){const marker=Buffer.alloc(65535);marker[0]=255;marker[1]=239;marker.writeUInt16BE(65533,2);appSegments.push(marker);}
+ const withTrailer=Buffer.concat([jpeg.subarray(0,2),...appSegments,jpeg.subarray(2),Buffer.from('synthetic-motion-photo-trailer')]);
  await page.getByLabel('Selfie file',{exact:true}).setInputFiles({name:'synthetic-motion-selfie.jpg',mimeType:'image/jpeg',buffer:withTrailer});
  await page.getByRole('button',{name:/Selfie added/}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Continue',exact:true}).isDisabled(),true);

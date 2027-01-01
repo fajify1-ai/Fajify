@@ -32,7 +32,9 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
   const upstreamOrigin=trustedUpstreamOrigin(requestOrigin,trustedOrigins,api,origin,request.nextUrl.origin);
   if(request.method!=='GET'&&!upstreamOrigin)return Response.json({message:'Invalid request origin.'},{status:403,headers:responseHeaders});
   const body=request.method==='GET'?undefined:await request.text();
-  if(body&&new TextEncoder().encode(body).length>(/^business\/onboarding\/[^/]+\/verification-documents$/.test(path)||['business/onboarding/account/kyc/documents','business/onboarding/account/kyc/nin'].includes(path)?7_200_000:65_536))return new Response(null,{status:413,headers:responseHeaders});
+  const ninUpload=path==='business/onboarding/account/kyc/nin'&&request.method==='POST';
+  const bodyLimit=ninUpload?14_100_000:/^business\/onboarding\/[^/]+\/verification-documents$/.test(path)||path==='business/onboarding/account/kyc/documents'?7_200_000:65_536;
+  if(body&&new TextEncoder().encode(body).length>bodyLimit)return ninUpload?Response.json({message:'Choose a NIN slip and selfie no larger than 5 MB each.'},{status:413,headers:responseHeaders}):new Response(null,{status:413,headers:responseHeaders});
   const target=new URL('/api/v1/'+path+request.nextUrl.search,api);
   const headers:Record<string,string>={'content-type':'application/json',origin:request.method==='GET'?origin:upstreamOrigin!};
   if(!publicVenueCover){
@@ -42,7 +44,7 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
     if(clientIp&&isIP(clientIp))headers['x-faji-client-ip']=clientIp;
    }
   }
-  const upstream=await fetch(target,{method:request.method,headers,body,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(10000)});
+  const upstream=await fetch(target,{method:request.method,headers,body,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(ninUpload?25000:10000)});
   if(upstream.status>=300&&upstream.status<400)throw Error('Redirect refused');
   if(upstream.status===503&&path==='mapping/web-load')return Response.json({message:'The interactive map is unavailable. You can still use the location details on this page.'},{status:503,headers:responseHeaders});
   if(upstream.status===503&&path==='business/onboarding/location-search')return Response.json({message:'Address lookup is unavailable. You can still use GPS or enter coordinates.'},{status:503,headers:responseHeaders});
@@ -60,9 +62,10 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
   if(raw.length>(privateDocument?7_200_000:2_000_000))throw Error('Response too large');
   if(!upstream.ok){
    let message=upstream.status===401?'Sign in to continue.':upstream.status===403?'Your account does not have permission for this operation.':upstream.status===409?'This item changed or is no longer available. Refresh and try again.':upstream.status===429?'Too many requests. Please try again later.':'The request could not be completed. Check your details and try again.';
-   if(path==='business/onboarding/account/kyc/nin'&&request.method==='POST'&&[400,409].includes(upstream.status)){
+   if(ninUpload&&[400,409,413].includes(upstream.status)){
     // Allow only fixed, privacy-safe messages. Never echo identity data or raw request errors.
-    if(upstream.status===400)message='Check the 11-digit NIN, date of birth and both evidence files. Each file must be complete and no larger than 2 MB.';
+    if(upstream.status===413)message='Choose a NIN slip and selfie no larger than 5 MB each.';
+    if(upstream.status===400)message='Check the 11-digit NIN, date of birth and both evidence files. Each file must be complete and no larger than 5 MB.';
     const safeMessages:Record<string,string>={
      'Use separate NIN slip and selfie images':'Use a separate selfie and NIN slip.',
      'Reload the current owner identity step before submitting':'Your registration changed. Refresh this page and continue from Owner ID.',
