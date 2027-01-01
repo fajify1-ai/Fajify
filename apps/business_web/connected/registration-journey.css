@@ -440,3 +440,28 @@
 .reg-journey .reg-do-later{flex:0 0 auto;margin-left:auto;padding:0 2px;min-height:44px;border:0;background:transparent;color:var(--reg-accent);font-size:12px;font-weight:600;line-height:1.45;white-space:nowrap}
 .reg-journey .reg-do-later:hover:not(:disabled){text-decoration:underline;text-underline-offset:3px}
 .reg-journey .reg-do-later:disabled{opacity:.55}
+/* Reservation onboarding uses the prototype's full round action and compact
+   time selectors. Increase day-row touch target without enlarging the cards. */
+.reg-journey:is([data-reg-screen=r-place],[data-reg-screen=r-hours],[data-reg-screen=r-tables],[data-reg-screen=r-rules],[data-reg-screen=r-food]) .reg-action{border-radius:999px}
+.reg-journey[data-reg-screen=r-hours] .reg-hour-row{grid-template-columns:52px minmax(0,1fr) 44px;gap:0}
+.reg-journey[data-reg-screen=r-hours] .reg-time-select{flex:none}
+.reg-journey[data-reg-screen=r-hours] .reg-time>span:first-child{width:77px}
+.reg-journey[data-reg-screen=r-hours] .reg-time select{font-variant-numeric:tabular-nums}
+.reg-journey[data-reg-screen=r-hours] .reg-toggle::after{content:'';position:absolute;inset:-9px 0}
+@media(max-width:520px){
+ .reg-journey[data-reg-screen=r-hours] .reg-wrap{padding-inline:16px}
+ .reg-journey[data-reg-screen=r-hours] .reg-time>span:first-child{width:auto;grid-column:1/-1}
+ .reg-journey[data-reg-screen=r-hours] .reg-time{grid-template-columns:auto auto auto;justify-content:start;gap:3px}
+}
+@media(max-width:370px){.reg-journey[data-reg-screen=r-hours] .reg-hour-row{grid-template-columns:38px minmax(0,1fr) 44px}.reg-journey[data-reg-screen=r-hours] .reg-time-select:nth-child(2) select{width:39px}.reg-journey[data-reg-screen=r-hours] .reg-time-select:nth-child(3) select{width:43px}.reg-journey[data-reg-screen=r-hours] .reg-time-select:nth-child(4) select{width:47px}}
+.reg-journey .reg-photo-selected{position:relative;padding:0;border-style:solid;overflow:hidden}
+.reg-journey .reg-photo-selected img{width:100%;height:100%;object-fit:cover;display:block}
+.reg-journey .reg-photo-remove{position:absolute;right:5px;top:5px;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:#1c1c1ecc;color:white;font-size:18px}
+/* Quiet, compact notices keep the reference form alignment intact when map
+   providers are unavailable. Avoid stacked edge-to-edge duplicate actions. */
+.reg-journey .reg-location-picker .reg-location-notice{position:relative;margin:10px 0 0;padding:10px 12px 10px 32px;border:1px solid var(--reg-border);border-radius:12px;background:var(--reg-card);color:var(--reg-secondary-text);line-height:1.55;font-size:12px;font-weight:400}
+.reg-journey .reg-location-notice::before{content:'!';position:absolute;left:10px;top:11px;display:grid;place-items:center;width:14px;height:14px;border:1px solid currentColor;border-radius:50%;font-size:10px;font-weight:600;color:var(--reg-accent)}
+.reg-journey .reg-location-picker .reg-location-notice+.faji-outline,.reg-journey .reg-location-picker .faji-outline+.faji-outline{margin-top:8px}
+.reg-journey .reg-connection-error{padding:10px 12px;border:1px solid color-mix(in srgb,var(--reg-red) 23%,var(--reg-border));background:var(--reg-tint);border-radius:12px;line-height:1.5}
+.reg-journey[data-reg-screen=location] .reg-action{border-radius:999px}
+.reg-journey[data-reg-screen=verify] .reg-action{border-radius:999px}

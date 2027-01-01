@@ -2,7 +2,9 @@
 import type {Hours} from './RegistrationJourney';
 export type V2Stage='goals'|'fees'|'r-place'|'r-hours'|'r-tables'|'r-rules'|'r-food'|'t-place'|'t-venue'|'payout'|'verify'|'owner-id'|'cac'|'location';
 export const v2Stages:readonly V2Stage[]=['goals','fees','r-place','r-hours','r-tables','r-rules','r-food','t-place','t-venue','payout','verify','owner-id','cac','location'];
-export type Setup={stage:V2Stage;kind:'restaurant'|'tickets';fixed:boolean;categoryLabel:string;hours:Hours[];menu:{name:string;priceMinor:number}[]};
+export type ReservationPreferences={tables:number;seats:number;duration:number;ahead:number;foodEnabled:boolean};
+export const defaultReservationPreferences:ReservationPreferences={tables:4,seats:4,duration:120,ahead:10,foodEnabled:true};
+export type Setup={stage:V2Stage;kind:'restaurant'|'tickets';fixed:boolean;categoryLabel:string;hours:Hours[];menu:{name:string;priceMinor:number;enabled?:boolean}[];reservation?:ReservationPreferences;locationDeferred?:boolean};
 export type DraftFields={category:string;services:string[];scale:string;fullName:string;email:string;phone:string;regNum:string;certificateName?:string;bizAddr:string;city:string;lga:string;landmark:string;idType:string;latitude?:number;longitude?:number;v2?:string};
 export type SavedDraft={revision:number;resumeApplicationId?:string;data:{step:number;businessName:string;fields?:string}};
 export function normalizePhone(raw:string){const v=raw.replace(/[\s()-]/g,'');return /^0[1-9]\d{9}$/.test(v)?'+234'+v.slice(1):v;}
