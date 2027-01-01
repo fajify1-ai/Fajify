@@ -41,3 +41,13 @@ test('restaurant reference disclosure is opt-in only and never changes live or t
  assert.match(referenceRestaurantPayoutCopy,/₦5,000 a table\. You get ₦3,500\./);
  assert.match(referenceRestaurantPayoutCopy,/30 minutes/);
 });
+
+import {validEventLedger,type EventLedgerReport} from '../connected/EventEarnings';
+test('ledger event report accepts actual negative adjustments, distinguishes paid and pending, and rejects cross-event history',()=>{
+ const monthly={grossMinor:'0',netMinor:'-100',feeMinor:'-10',unallocatedMinor:'0'};
+ const ledger:EventLedgerReport={month:'2027-01',asOf:'2027-01-01T12:00:00Z',monthly,events:[{...monthly,id:'event',name:'Event',allGrossMinor:'1000',allNetMinor:'900',paidMinor:'1000',pendingMinor:'0',uncertainMinor:'10',eligibleMinor:'0',heldMinor:'0',reviewMinor:'0',nextEligibleAt:null}],payouts:[{id:'batch:event',eventId:'event',title:'Event',amountMinor:'1000',status:'succeeded',date:'2027-01-01T11:00:00Z',environment:'test'}]};
+ assert.equal(validEventLedger(ledger),true);
+ assert.equal(validEventLedger({...ledger,monthly:{...monthly,netMinor:'0'}}),false);
+ assert.equal(validEventLedger({...ledger,payouts:[{...ledger.payouts[0],eventId:'other'}]}),false);
+ assert.equal(validEventLedger({...ledger,events:[{...ledger.events[0],eligibleMinor:'-1'}]}),false);
+});

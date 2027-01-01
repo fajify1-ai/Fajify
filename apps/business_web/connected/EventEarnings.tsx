@@ -1,4 +1,4 @@
-import type {ReactNode} from 'react';
+import {useState,type ReactNode} from 'react';
 import {useBusinessLanguage} from './businessLanguage';
 import {formatPayoutMinor,readPayoutMinor} from './payoutAmounts';
 
@@ -69,6 +69,73 @@ export function EventEarnings({report,bank,loading=false}:{report:EventEarningsR
      <svg aria-hidden="true" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="none" stroke="var(--v2-edge)" strokeWidth="6"/><circle cx="24" cy="24" r="21" fill="none" stroke="var(--v2-positive)" strokeWidth="6" pathLength="100" strokeDasharray={report.timing.score+' 100'} transform="rotate(-90 24 24)"/></svg><strong>{report.timing.score}</strong>
     </div>}</div>
     {report?<dl className="event-payout-lines event-timing-lines">{report.timing.rows.map(row=><div key={row.label} data-current={row.current||undefined}><dt>{tr(row.label)}</dt><dd>{tr(row.value)}</dd></div>)}</dl>:<p>{tr('Event payout timing unavailable')}</p>}
+   </section>
+   {bank}
+  </div>
+ </div>;
+}
+
+type LedgerMonthly = {grossMinor:string;netMinor:string;feeMinor:string;unallocatedMinor:string};
+type LedgerEvent = LedgerMonthly & {id:string;name:string;allGrossMinor:string;allNetMinor:string;paidMinor:string;pendingMinor:string;uncertainMinor:string;eligibleMinor:string;heldMinor:string;reviewMinor:string;nextEligibleAt:string|null};
+export type EventLedgerReport = {month:string;asOf:string;monthly:LedgerMonthly;events:LedgerEvent[];payouts:{id:string;eventId:string;title:string;amountMinor:string;status:string;date:string;environment:string}[]};
+const validTimestamp=(v:unknown)=>typeof v==='string'&&Number.isFinite(Date.parse(v));
+export function validEventLedger(value:unknown):value is EventLedgerReport {
+ if(!value||typeof value!=='object')return false;
+ const r=value as EventLedgerReport;
+ const monthly=(v:LedgerMonthly)=>!!v&&readPayoutMinor(v.grossMinor)!==null&&readPayoutMinor(v.netMinor,true)!==null&&readPayoutMinor(v.feeMinor,true)!==null&&readPayoutMinor(v.unallocatedMinor)!==null;
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(r.month)||!validTimestamp(r.asOf)||!monthly(r.monthly)||!Array.isArray(r.events)||!Array.isArray(r.payouts))return false;
+ const ids=new Set<string>();
+ for(const e of r.events){
+  if(!e||!nonblank(e.id)||ids.has(e.id)||!nonblank(e.name)||!monthly(e)||readPayoutMinor(e.allNetMinor,true)===null||
+   [e.allGrossMinor,e.paidMinor,e.pendingMinor,e.uncertainMinor,e.eligibleMinor,e.heldMinor,e.reviewMinor].some(v=>readPayoutMinor(v)===null)||
+   e.nextEligibleAt!==null&&!validTimestamp(e.nextEligibleAt))return false;
+  ids.add(e.id);
+ }
+ for(const k of ['grossMinor','netMinor','feeMinor','unallocatedMinor'] as const)if(r.events.reduce((n,e)=>n+BigInt(e[k]),0n)!==BigInt(r.monthly[k]))return false;
+ const seen=new Set<string>();
+ for(const p of r.payouts){
+  if(!p||!nonblank(p.id)||seen.has(p.id)||!ids.has(p.eventId)||!nonblank(p.title)||readPayoutMinor(p.amountMinor)===null||!validTimestamp(p.date)||!['test','live'].includes(p.environment)||!['approved','submitting','pending','otp','succeeded','failed','reversed','uncertain','recovered'].includes(p.status))return false;
+  seen.add(p.id);
+ }
+ return true;
+}
+export function LedgerEventEarnings({report,bank}:{report:EventLedgerReport;bank:ReactNode}){
+ const {tr,locale}=useBusinessLanguage();
+ const [selected,select]=useState('');
+ const event=report.events.find(e=>e.id===selected),m=event??report.monthly,scope=event?[event]:report.events;
+ const sum=(key:'paidMinor'|'pendingMinor'|'uncertainMinor'|'eligibleMinor'|'heldMinor'|'reviewMinor')=>scope.reduce((n,e)=>n+BigInt(e[key]),0n);
+ const money=(v:string|bigint)=>formatPayoutMinor(BigInt(v)).replace(/\.00$/,'');
+ const date=(v:string)=>new Date(v).toLocaleDateString(locale,{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'Africa/Lagos'});
+ const next=scope.flatMap(e=>e.nextEligibleAt?[e.nextEligibleAt]:[]).sort()[0];
+ const payouts=report.payouts.filter(p=>!event||p.eventId===event.id);
+ const status=(s:string)=>(({succeeded:'Paid',approved:'Approved',submitting:'Processing',pending:'Pending',otp:'Awaiting verification',uncertain:'Under review',failed:'Failed',reversed:'Reversed',recovered:'Recovered'} as Record<string,string>)[s]??s);
+ return <div className="payout-page payout-reference event-earnings-reference" data-event-earnings>
+  <div className="event-earnings-column">
+   <section className="payout-card event-monthly-card" aria-label={tr('Ticket sales this month')}>
+    <label className="payout-label" htmlFor="event-ledger-scope">{tr('Event')}</label>
+    <select id="event-ledger-scope" className="event-ledger-scope" value={event?.id??''} onChange={e=>select(e.target.value)}><option value="">{tr('All events')}</option>{report.events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select>
+    <span className="payout-label">{tr('Net income this month')}</span><strong className="payout-figure">{money(m.netMinor)}</strong>
+    <dl className="event-payout-lines"><div><dt>{tr('Ticket sales')}</dt><dd>{money(m.grossMinor)}</dd></div><div><dt>{tr('Fajify fee')}</dt><dd>{money(m.feeMinor)}</dd></div>{BigInt(m.unallocatedMinor)>0n&&<div><dt>{tr('Unallocated sales')}</dt><dd>{money(m.unallocatedMinor)}</dd></div>}{event&&<div><dt>{tr('Total recorded net')}</dt><dd>{money(event.allNetMinor)}</dd></div>}</dl>
+    <p>{tr('Recorded income after sale fees and adjustments. Bank payouts are separate.')}</p>
+    <div className="event-monthly-split"><div><span>{tr('Paid to you (all time)')}</span><strong>{money(sum('paidMinor'))}</strong></div><div><span>{tr('Processing')}</span><strong>{money(sum('pendingMinor'))}</strong></div></div>
+   </section>
+   <section className="payout-card event-next-payout" aria-label={tr('Next payout')}>
+    <div className="event-payout-heading"><h2>{tr('Sale funds eligible')}</h2></div>
+    <strong className="payout-figure">{money(sum('eligibleMinor'))}</strong>
+    <p>{tr('Before business-wide recovery, fees and payout checks.')}</p>
+   </section>
+   <section className="payout-history event-payout-history" aria-label={tr('Payouts')}>
+    <h2 className="payout-label">{tr('Recent event payouts')}</h2>
+    <div className="payout-card payout-history-surface">
+     {payouts.length?<ol className="payout-history-list">{payouts.map(p=><li key={p.id} className="payout-history-row"><div className="payout-history-reference"><strong>{p.title}</strong><time dateTime={p.date}>{date(p.date)}{p.environment==='test'?' · '+tr('Test payment'):''}</time></div><div className="payout-history-value"><strong>{money(p.amountMinor)}</strong><span className="payout-tag" data-tone={p.status==='succeeded'?'success':['failed','reversed'].includes(p.status)?'danger':'pending'}>{tr(status(p.status))}</span></div></li>)}</ol>:<p className="payout-history-empty">{tr('No payouts yet.')}</p>}
+    </div>
+   </section>
+  </div>
+  <div className="event-earnings-column">
+   <section className="payout-card event-payout-timing" aria-label={tr('When you get paid')}>
+    <div className="event-payout-heading"><h2>{tr('When you get paid')}</h2></div>
+    <dl className="event-payout-lines event-timing-lines"><div><dt>{tr('Held until eligible')}</dt><dd>{money(sum('heldMinor'))}</dd></div><div><dt>{tr('Under review')}</dt><dd>{money(sum('reviewMinor')+sum('uncertainMinor'))}</dd></div>{next&&<div><dt>{tr('Next recorded eligibility')}</dt><dd>{date(next)}</dd></div>}</dl>
+    <p>{tr('Eligibility is based on recorded settlement terms and fulfilment. No payout date is guaranteed.')}</p>
    </section>
    {bank}
   </div>
