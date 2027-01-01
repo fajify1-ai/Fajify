@@ -24,7 +24,7 @@ export type ApplicationDetails=Application & {
  verificationDocuments:{id:string;name:string;mime:string;documentType:string;createdAt:string;sizeBytes?:number}[];
  application:{
   category?:string;scale?:string;services?:string[];
-  business?:{registrationNumber?:string;address?:string};
+  business?:{registrationNumber?:string;certificateName?:string;address?:string};
   contact?:{fullName?:string;email?:string;phone?:string};
   location?:{city?:string;area?:string;address?:string;landmark?:string;latitude?:number;longitude?:number};
  }|null;

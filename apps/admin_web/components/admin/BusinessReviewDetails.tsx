@@ -45,7 +45,7 @@ export function BusinessReviewDetails({detail,retrieve}:{detail:ApplicationDetai
   {application?<div className="grid gap-4 lg:grid-cols-2">
    <Section title="Business information"><Fields items={[
     ['Category',readable(application.category)],['Scale',readable(application.scale)],
-    ['Registration number',application.business?.registrationNumber],['Registered address',application.business?.address],
+    ['Registration number',application.business?.registrationNumber],...(application.business?.certificateName?[['Business name on certificate',application.business.certificateName] as [string,string]]:[]),['Registered address',application.business?.address],
     ['Requested services',application.services?.map(readable).join(', ')],
    ]}/></Section>
    <Section title="Contact information"><Fields items={[
