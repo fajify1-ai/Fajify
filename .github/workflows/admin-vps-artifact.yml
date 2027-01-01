@@ -10,29 +10,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a636d307d858757dfde82b7ec57ebc8aa1111890
+          ref: b4158a2a80d53f54e437481107d0078180e96ce8
           persist-credentials: false
       - name: Verify exact tested source
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "a636d307d858757dfde82b7ec57ebc8aa1111890"
-          test "$(git rev-parse HEAD^{tree})" = "bad9b1590771db632fa49a7375a3915d5535d338"
+          test "$(git rev-parse HEAD)" = "b4158a2a80d53f54e437481107d0078180e96ce8"
+          test "$(git rev-parse HEAD^{tree})" = "5451d6cbc8db59be7bdc75f8bf77c99b7ae525b1"
           test -z "$(git status --porcelain)"
       - name: Build scoped image
         run: |
           set -euo pipefail
-          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=customer_web --label org.opencontainers.image.revision=a636d307d858757dfde82b7ec57ebc8aa1111890 -t fajify-business-v2:a636d307d858757dfde82b7ec57ebc8aa1111890 .
+          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=customer_web --label org.opencontainers.image.revision=b4158a2a80d53f54e437481107d0078180e96ce8 -t fajify-business-v2:b4158a2a80d53f54e437481107d0078180e96ce8 .
       - name: Package immutable artifact
         run: |
           set -euo pipefail
           mkdir -p release
-          printf '%s\n' 'a636d307d858757dfde82b7ec57ebc8aa1111890' > release/revision
-          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' fajify-business-v2:a636d307d858757dfde82b7ec57ebc8aa1111890 > release/images
-          docker save fajify-business-v2:a636d307d858757dfde82b7ec57ebc8aa1111890 | gzip -1 > release/business-image.tar.gz
+          printf '%s\n' 'b4158a2a80d53f54e437481107d0078180e96ce8' > release/revision
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' fajify-business-v2:b4158a2a80d53f54e437481107d0078180e96ce8 > release/images
+          docker save fajify-business-v2:b4158a2a80d53f54e437481107d0078180e96ce8 | gzip -1 > release/business-image.tar.gz
           (cd release && sha256sum revision images business-image.tar.gz > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: business-v2-a636d307d858757dfde82b7ec57ebc8aa1111890
+          name: business-v2-b4158a2a80d53f54e437481107d0078180e96ce8
           path: release/
           if-no-files-found: error
           retention-days: 3
@@ -60,7 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a636d307d858757dfde82b7ec57ebc8aa1111890
+          ref: b4158a2a80d53f54e437481107d0078180e96ce8
           persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
@@ -69,7 +69,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: test "$(git rev-parse HEAD^{tree})" = "bad9b1590771db632fa49a7375a3915d5535d338"
+      - run: test "$(git rev-parse HEAD^{tree})" = "5451d6cbc8db59be7bdc75f8bf77c99b7ae525b1"
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @faji/business-web test
       - run: pnpm --filter @faji/web-auth test
