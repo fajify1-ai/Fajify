@@ -140,17 +140,18 @@ try{
   const nav=page.getByRole('navigation',{name:'Merchant navigation'});
   assert.deepEqual(await nav.getByRole('button').allTextContents(),ticketing?['Home','Events','Earnings','Account']:['Home','Reservations','Menu','Earnings','Account']);
   if(ticketing)assert.equal(await page.getByRole('button',{name:'Scan QR',exact:true}).count(),0);
+  if(process.env.REGISTRATION_CAPTURE_DIR)await page.screenshot({path:process.env.REGISTRATION_CAPTURE_DIR+'/workspace-home-'+(ticketing?'tickets':'restaurant')+'.png',fullPage:true});
   await page.getByRole('button',{name:'Notifications',exact:true}).click();
-  await title('Notifications').waitFor();
+  await page.locator('.merchant-shell[data-business-tab="Notifications"]').waitFor();
   await page.getByRole('button',{name:'Business under review',exact:true}).waitFor();
   if(deferLocation){
    await page.getByRole('heading',{name:'Complete your business verification',exact:true}).waitFor();
    await page.getByRole('button',{name:'Confirm location',exact:true}).click();
-   await title('Location and contact').waitFor();
-   await page.getByRole('button',{name:'Notifications',exact:true}).click();await title('Notifications').waitFor();
+   await page.locator('.merchant-shell[data-business-tab="Location"]').waitFor();
+   await page.getByRole('button',{name:'Notifications',exact:true}).click();await page.locator('.merchant-shell[data-business-tab="Notifications"]').waitFor();
    await page.getByRole('button',{name:'Upload business photo',exact:true}).waitFor();
   }
-  await page.getByRole('button',{name:'Business under review',exact:true}).click();await title('Business verification').waitFor();
+  await page.getByRole('button',{name:'Business under review',exact:true}).click();await page.locator('.merchant-shell[data-business-tab="Verification"]').waitFor();
   assert.equal(noticeRead,true);
   await page.getByRole('navigation',{name:'Merchant navigation'}).getByRole('button',{name:'Home',exact:true}).click();
   await page.locator(ticketing?'.v2-event-home':'.merchant-overview').waitFor();
