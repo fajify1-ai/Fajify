@@ -198,10 +198,10 @@ test('approved Phase 2 public email recovery does not enable SMS or change-email
 
 test('legacy merchant links redirect only to fixed allowed destinations and never forward arbitrary queries',async()=>{
  const {legacyBusinessDestination}=await import('../unified/business-redirect');
- assert.equal(legacyBusinessDestination([],new URLSearchParams('returnTo=https://evil.test')).href,'https://business.fajify.com/business');
- assert.equal(legacyBusinessDestination(['dashboard'],new URLSearchParams('token=secret')).href,'https://business.fajify.com/business/dashboard');
- assert.equal(legacyBusinessDestination(['reset-password'],new URLSearchParams('token=valid-opaque_token&returnTo=https://evil.test')).href,'https://business.fajify.com/business/reset-password?token=valid-opaque_token');
- assert.equal(legacyBusinessDestination(['reset-password'],new URLSearchParams('token=one&token=two')).search,'');
- assert.equal(legacyBusinessDestination(['reset-password'],new URLSearchParams('token=https://evil.test')).search,'');
+ assert.equal(legacyBusinessDestination([],new URLSearchParams('returnTo=https://evil.test'))?.href,'https://business.fajify.com/business');
+ assert.equal(legacyBusinessDestination(['dashboard'],new URLSearchParams('token=secret'))?.href,'https://business.fajify.com/business/dashboard');
+ assert.equal(legacyBusinessDestination(['reset-password'],new URLSearchParams('token=valid-opaque_token&returnTo=https://evil.test'))?.href,'https://business.fajify.com/business/reset-password?token=valid-opaque_token');
+ assert.equal(legacyBusinessDestination(['reset-password'],new URLSearchParams('token=one&token=two'))?.search,'');
+ assert.equal(legacyBusinessDestination(['reset-password'],new URLSearchParams('token=https://evil.test'))?.search,'');
  for(const path of [['..'],['//evil.test'],['dashboard','other'],['api']])assert.equal(legacyBusinessDestination(path,new URLSearchParams()),null);
 });
