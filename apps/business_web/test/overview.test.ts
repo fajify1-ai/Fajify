@@ -80,7 +80,8 @@ test('unapproved businesses see one clear finance restriction instead of generic
   businessStatus:'pending',businessStatusLoading:false,
   slots:resource([]),reservations:resource([]),orders:resource([]),onTab(){},
  }));
- assert.equal((html.match(/Financial balances become available after your business is approved/g)??[]).length,1);
+ assert.equal((html.match(/Financial balances unavailable/g)??[]).length,1);
+ assert.doesNotMatch(html,/Financial balances become available after your business is approved/);
  assert.doesNotMatch(html,/Your account does not have permission|Try again/);
 });
 
