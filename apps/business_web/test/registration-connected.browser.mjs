@@ -263,6 +263,16 @@ try{
   await page.locator('.reg-journey').evaluate((el,theme)=>{if(theme)el.dataset.theme=theme;else delete el.dataset.theme;},originalTheme);
   await page.evaluate(()=>window.scrollTo(0,0));
  };
+ const checkLater=async()=>{
+  const original=page.viewportSize(),theme=await page.locator('.reg-journey').getAttribute('data-theme');
+  for(const width of [320,390,768,1363])for(const mode of ['dark','light']){
+   await page.setViewportSize({width,height:900});await page.locator('.reg-journey').evaluate((el,mode)=>{el.dataset.theme=mode},mode);
+   const later=page.getByRole('button',{name:'Do it later',exact:true});assert.equal(await later.isVisible(),true);
+   const geometry=await later.evaluate(el=>{const box=el.getBoundingClientRect(),h=el.parentElement.querySelector('h1').getBoundingClientRect(),wrap=el.closest('.reg-wrap').getBoundingClientRect();return {left:box.left,right:box.right,height:box.height,headingRight:h.right,wrapRight:wrap.right,overflow:document.documentElement.scrollWidth-innerWidth};});assert.ok(geometry.left>=geometry.headingRight-1&&geometry.right<=geometry.wrapRight+1&&geometry.height>=43.5&&geometry.overflow<=1,JSON.stringify({width,mode,geometry}));
+  }
+  if(original)await page.setViewportSize(original);
+  await page.locator('.reg-journey').evaluate((el,theme)=>{el.dataset.theme=theme??'dark'},theme);
+ };
  const direct=async(label)=>{
   for(const path of ['/business/dashboard?tab=My%20account']){
    await page.goto(origin+path);await title(label).waitFor();await page.waitForLoadState('networkidle');assert.equal(new URL(page.url()).pathname,'/business/onboarding');await noSkeleton();assert.equal(await page.locator('.merchant-shell').count(),0);
@@ -345,7 +355,13 @@ try{
   await direct('Opening hours');await click('Save and continue');await title('Tables and seats').waitFor();await direct('Tables and seats');await click('Continue');await title('Booking rules').waitFor();await direct('Booking rules');await click('Continue');await title('Food add-ons').waitFor();await direct('Food add-ons');
   await click('Add food item');await fill('Food name','Rice');await fill('Price (₦)','6500');await click('Add food item');await click('Continue');
  }
- await title('Where should we pay you?').waitFor();await direct('Where should we pay you?');
+ await title('Where should we pay you?').waitFor();await direct('Where should we pay you?');await checkLater();
+ const payoutWrites=()=>calls.filter(([method,route])=>method==='PUT'&&route.endsWith('/payout-account')).length;
+ const beforeSkip=payoutWrites();
+ await click('Do it later');await title('Verify your business').waitFor();
+ assert.equal(bankDetails,null);assert.equal(payoutWrites(),beforeSkip);assert.equal(applyCount,0);
+ await direct('Verify your business');assert.equal(await page.getByRole('button',{name:'Submit for review',exact:true}).isDisabled(),true);
+ await page.getByRole('button',{name:/Bank account/}).click();await title('Where should we pay you?').waitFor();
  await page.getByLabel('Bank',{exact:true}).waitFor();
  if(ticketing){
   await page.getByLabel('Bank',{exact:true}).selectOption('code:058');
@@ -366,6 +382,10 @@ try{
  await bankRow.click();await title('Where should we pay you?').waitFor();
  await page.getByLabel('Account name',{exact:true}).waitFor();await page.waitForLoadState('networkidle');
  assert.equal(await page.getByLabel('Account name',{exact:true}).inputValue(),'Manually confirmed name');
+ const savedBeforeSkip=payoutWrites();await fill('Account name','Unsaved edit');await click('Do it later');await title('Verify your business').waitFor();
+ assert.equal(payoutWrites(),savedBeforeSkip);assert.equal(bankDetails.accountName,'Manually confirmed name');
+ await page.getByRole('button',{name:/Bank account/}).click();await title('Where should we pay you?').waitFor();
+ await page.getByLabel('Account name',{exact:true}).waitFor();
  await page.context().clearCookies();await page.goto(origin+'/business/login');await title('Welcome back').waitFor();await page.waitForLoadState('networkidle');
  await fill('Email address','synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');
  await title('Where should we pay you?').waitFor();
@@ -388,7 +408,13 @@ try{
  await fill('RC or BN number','RC123456');await fill('Business name on certificate','Synthetic Legal Name Ltd');
  await page.getByRole('button',{name:/Upload CAC certificate/}).click({noWaitAfter:true});await file('cac.pdf','application/pdf',Buffer.from('%PDF-1.4\nSynthetic certificate\n%%EOF'));
  await page.getByRole('button',{name:/CAC certificate added/}).waitFor();await capture('cac');assert.equal(await page.getByText('Tap to change',{exact:true}).count(),1);
- await click('Continue');await title('Confirm your location').waitFor();await rejectDashboard('Confirm your location');
+ await click('Continue');await title('Confirm your location').waitFor();await rejectDashboard('Confirm your location');await checkLater();
+ await click('Do it later');await title('Verify your business').waitFor();
+ assert.equal(applyCount,0);assert.equal(JSON.parse(JSON.parse(draft.data.fields).v2).stage,'verify');
+ assert.equal(await page.getByRole('button',{name:'Submit for review',exact:true}).isDisabled(),true);
+ assert.doesNotMatch(await page.getByRole('button',{name:/Location Address/}).textContent(),/Added/);
+ await rejectDashboard('Deferred location');
+ await page.getByRole('button',{name:/Location Address/}).click();await title('Confirm your location').waitFor();
  if(ticketing&&mobileVenue)await place();
  else{assert.equal(await page.getByLabel('City',{exact:true}).count(),0);assert.equal(await page.getByLabel('Area / LGA',{exact:true}).count(),0);}
  assert.equal(await page.getByRole('button',{name:'Open interactive map',exact:true}).count(),1);await capture('location');

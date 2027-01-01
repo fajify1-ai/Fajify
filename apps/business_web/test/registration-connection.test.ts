@@ -11,10 +11,10 @@ test('draft revision and displayed registration steps are separately translated 
  assert.equal(legacyCategory('restaurant','Hotel'),'hotel');
 });
 test('non-business credentials are never copied into persisted draft',()=>{
- const extra={...fields,password:'hidden',otp:'123456',nin:'00000000000',dateOfBirth:'1990-01-15',ninSlip:'private-slip',selfie:'private-selfie',accountNumber:'0000000000'};
- const serialized=JSON.stringify(buildDraft(0,'Merchant place',extra,setup));
- for(const key of ['password','otp','nin','dateOfBirth','ninSlip','selfie','accountNumber'])assert.ok(!serialized.includes(key));
- assert.ok(!serialized.includes('00000000000'));
+ const extra={...fields,password:'hidden',otp:'987654',nin:'00000000000',dateOfBirth:'1990-01-15',ninSlip:'private-slip',selfie:'private-selfie',accountNumber:'0000000000'};
+ const draft=buildDraft(0,'Merchant place',extra,setup),persisted=JSON.parse(draft.fields),serialized=JSON.stringify(draft);
+ for(const key of ['password','otp','nin','dateOfBirth','ninSlip','selfie','accountNumber'])assert.ok(!(key in persisted));
+ for(const value of ['hidden','987654','00000000000','1990-01-15','private-slip','private-selfie','0000000000'])assert.ok(!serialized.includes(value));
 });
 test('phone normalization and overnight Sunday hours',()=>{
  assert.equal(normalizePhone('0801 234 5678'),'+2348012345678');
