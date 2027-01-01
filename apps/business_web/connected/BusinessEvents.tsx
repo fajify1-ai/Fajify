@@ -11,6 +11,7 @@ import {useScoped} from './workspace';
 import {eventInputTime,eventScheduleInput} from './eventSchedule';
 import DashboardIcon from './DashboardIcon';
 import TicketClasses,{TicketClassPrice} from './TicketClasses';
+import EventPublicLink from './EventPublicLink';
 import {eventOverviewEntries} from './EventOverview';
 import {useMerchantEventData,eventDisplayRows} from './merchantEventData';
 import {eventListPhase,eventListSlot,eventDateLabel,pastEventCapacity,eventSaleStatus,useEventClock,type EventTab} from './eventPresentation';
@@ -77,7 +78,7 @@ export default function BusinessEvents({branch,resource,slots,canManage,canTrans
    <button onClick={()=>setSection('schedule')}><DashboardIcon name="clock"/>{tr('When and where')}<span aria-hidden="true">›</span></button>
    <button onClick={()=>setSection('tickets')}><DashboardIcon name="order"/>{tr('Tickets')}<span aria-hidden="true">›</span></button>
    <button onClick={()=>setEditor({item})}><DashboardIcon name="Menu"/>{tr('Event details')}<span aria-hidden="true">›</span></button>
-  </div><button className="faji-outline v2-event-edit" onClick={()=>setEditor({item})}>{tr('Edit event')}</button>{owner&&canTransact&&!referenceReview&&config.data?.starts_at&&config.data?.ends_at&&<EventDoorStaff key={item.id} branch={branch} eventId={item.id} eventStart={config.data.starts_at} eventEnd={config.data.ends_at}/>}</div>}
+  </div><button className="faji-outline v2-event-edit" onClick={()=>setEditor({item})}>{tr('Edit event')}</button>{!referenceReview&&<EventPublicLink key={[item.id,item.published,item.service_paused,canTransact].join(':')} branch={branch} eventId={item.id} eventName={item.name??''} canShare={canTransact&&item.published===true&&item.service_paused!==true}/>} {owner&&canTransact&&!referenceReview&&config.data?.starts_at&&config.data?.ends_at&&<EventDoorStaff key={item.id} branch={branch} eventId={item.id} eventStart={config.data.starts_at} eventEnd={config.data.ends_at}/>}</div>}
   </div>}
   {canManage&&section==='schedule'&&<State loading={config.loading} error={config.errorStatus===404?'':config.error} retry={config.reload}><EventSchedule key={item.id+JSON.stringify(config.data)} branch={branch} item={item} config={config.data} onSaved={()=>{config.reload();remote.reload();setSection('tickets')}}/></State>}
   {canManage&&section==='tickets'&&<><TicketClasses key={item.id} branch={branch} eventId={item.id} legacyPrice={item.price_minor} currency={item.currency} referenceReview={referenceReview} onEditEvent={()=>setEditor({item})} onChanged={()=>{config.reload();remote.reload();resource.reload()}} legacyControls={<State loading={slots.loading} error={slots.error} retry={slots.reload}><SlotControls expanded branch={branch} canTransact={canTransact} eventInventory={stock?{[item.id]:stock.capacity}:undefined} slots={(slots.data??[]).filter(s=>s.catalogue_id===item.id)} items={[item]} reload={()=>{slots.reload();remote.reload()}}/></State>}/><button type="button" className="v2-event-next" onClick={()=>setSection('overview')}>{tr('Review event')} <span aria-hidden="true">›</span></button></>}
