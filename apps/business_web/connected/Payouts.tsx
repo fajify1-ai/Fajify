@@ -5,12 +5,13 @@ import { useScoped } from './workspace';
 import { BusinessState } from './BusinessLoading';
 import DashboardIcon from './DashboardIcon';
 import './payouts.css';
-import {EventEarnings,validEventEarnings,type EventEarningsReport} from './EventEarnings';
+import {EventEarnings,validEventEarnings,type EventEarningsReport,LedgerEventEarnings,validEventLedger,type EventLedgerReport} from './EventEarnings';
 import { formatPayoutMinor, parseWithdrawalAmount, readPayoutMinor } from './payoutAmounts';
 import { payoutPolicyCopy } from './payoutPolicyCopy';
 
 export type Finance = {
   eventEarnings?: EventEarningsReport;
+  eventLedger?: EventLedgerReport;
   payableMinor: string;
   recoveryDebtMinor: string;
   policy?: {
@@ -131,7 +132,7 @@ export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=fals
     }
   },[review,restoreFocus]);
   const data=finance.data,s=summary.data;
-  const eventReport=eventFocused&&!finance.loading&&!finance.error&&validEventEarnings(data?.eventEarnings)?data.eventEarnings:null;
+  const eventReport=eventFocused&&referenceReview&&!finance.loading&&!finance.error&&validEventEarnings(data?.eventEarnings)?data.eventEarnings:null;
   const simulated=s?.environment==='simulated';
   const eligible=readPayoutMinor(s?.eligibleMinor);
   const ledger=readPayoutMinor(data?.payableMinor,true), debt=readPayoutMinor(data?.recoveryDebtMinor);
@@ -281,5 +282,6 @@ export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=fals
       {policy}
     </div>
   </div>;
-  return eventFocused?<><EventEarnings report={null} bank={bank} loading={finance.loading}/><details className="event-operational-balances" open={!canWithdraw||undefined}><summary>{tr('Bank and payout')}</summary>{balance}</details></>:balance;
+  const eventLedger=eventFocused&&!finance.loading&&!finance.error&&validEventLedger(data?.eventLedger)?data.eventLedger:null;
+  return eventFocused?<>{eventLedger?<LedgerEventEarnings report={eventLedger} bank={bank}/>:<EventEarnings report={null} bank={bank} loading={finance.loading}/>}<details className="event-operational-balances" open={!canWithdraw||undefined}><summary>{tr('Bank and payout')}</summary>{balance}</details></>:balance;
 }
