@@ -4607,6 +4607,230 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/businesses/{businessId}/custom-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomRolesController_list_v1"];
+        put?: never;
+        post: operations["CustomRolesController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/custom-roles/{roleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CustomRolesController_update_v1"];
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/custom-roles/{roleId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomRolesController_archive_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/custom-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomRolesController_grant_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/custom-grants/{grantId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomRolesController_revoke_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/{area}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomRolesController_work_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/bookings/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CustomRolesController_appointment_v1"];
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/orders/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CustomRolesController_order_v1"];
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/catalogue/{id}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CustomRolesController_rename_v1"];
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MerchantActivityController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/finance/businesses/{businessId}/live-recipient-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminLiveRecipientController_review_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/live-settlement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MerchantLiveSettlementController_status_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/live-settlement/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MerchantLiveSettlementController_activate_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/live-settlement/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MerchantLiveSettlementController_withdraw_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6286,6 +6510,7 @@ export interface components {
             memberships: components["schemas"]["BusinessMembershipResponse"][];
             accountKyc: components["schemas"]["AccountKycResponse"];
             doorEvents?: components["schemas"]["DoorEventAssignmentResponse"][];
+            merchantAssignments?: components["schemas"]["MerchantAssignmentResponse"][];
         };
         PickupProof: {
             code: string;
@@ -6712,6 +6937,57 @@ export interface components {
         PublicTicketClassList: {
             items: components["schemas"]["TicketClassView"][];
             legacy: boolean;
+        };
+        MerchantAssignmentResponse: {
+            /** Format: uuid */
+            grantId: string;
+            /** Format: uuid */
+            businessId: string;
+            /** Format: uuid */
+            branchId: string;
+            businessName: string;
+            branchName: string;
+            roleName: string;
+            permissions: string[];
+            /** Format: date-time */
+            expiresAt: string | null;
+        };
+        RoleListResponse: {
+            roles: Record<string, never>[];
+            grants: Record<string, never>[];
+        };
+        RoleInput: {
+            name: string;
+            permissions: ("bookings.read" | "bookings.manage" | "orders.read" | "orders.manage" | "catalogue.read" | "catalogue.manage" | "events.read" | "activity.read")[];
+        };
+        RoleUpdate: {
+            name: string;
+            permissions: ("bookings.read" | "bookings.manage" | "orders.read" | "orders.manage" | "catalogue.read" | "catalogue.manage" | "events.read" | "activity.read")[];
+            version: number;
+        };
+        VersionInput: {
+            version: number;
+        };
+        GrantInput: {
+            /** Format: uuid */
+            roleId: string;
+            /** Format: uuid */
+            branchId: string;
+            email: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        AppointmentStatus: {
+            /** @enum {string} */
+            status: "checked_in" | "completed";
+        };
+        FoodOrderStatus: {
+            /** @enum {string} */
+            status: "accepted" | "preparing" | "ready" | "fulfilled";
+            code?: string;
+        };
+        DraftName: {
+            name: string;
         };
     };
     responses: never;
@@ -9503,6 +9779,55 @@ export interface operations {
                             /** Format: date-time */
                             createdAt: string;
                         }[];
+                        accountMonth?: {
+                            month: string;
+                            /** @enum {string} */
+                            currency: "NGN";
+                            netMinor: string;
+                        };
+                        eventLedger?: {
+                            month: string;
+                            /** Format: date-time */
+                            asOf: string;
+                            monthly: {
+                                grossMinor: string;
+                                netMinor: string;
+                                feeMinor: string;
+                                unallocatedMinor: string;
+                            };
+                            events: {
+                                grossMinor: string;
+                                netMinor: string;
+                                feeMinor: string;
+                                unallocatedMinor: string;
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                allGrossMinor: string;
+                                allNetMinor: string;
+                                paidMinor: string;
+                                pendingMinor: string;
+                                uncertainMinor: string;
+                                eligibleMinor: string;
+                                heldMinor: string;
+                                reviewMinor: string;
+                                /** Format: date-time */
+                                nextEligibleAt: string | null;
+                                /** Format: date-time */
+                                estimatedEligibleAt: string | null;
+                            }[];
+                            payouts: {
+                                id: string;
+                                /** Format: uuid */
+                                eventId: string;
+                                title: string;
+                                amountMinor: string;
+                                status: string;
+                                /** Format: date-time */
+                                date: string;
+                                environment: string;
+                            }[];
+                        };
                     };
                 };
             };
@@ -15167,6 +15492,395 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicTicketClassList"];
+                };
+            };
+        };
+    };
+    CustomRolesController_list_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleListResponse"];
+                };
+            };
+        };
+    };
+    CustomRolesController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_update_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_archive_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_grant_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_revoke_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_work_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_appointment_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppointmentStatus"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_order_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FoodOrderStatus"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomRolesController_rename_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftName"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MerchantActivityController_list_v1: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                branchId?: string;
+                date?: string;
+                range?: "today" | "yesterday" | "week" | "day";
+            };
+            header?: never;
+            path: {
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        entries: {
+                            /** Format: uuid */
+                            id: string;
+                            actorName: string | null;
+                            action: string;
+                            branchName: string | null;
+                            /** Format: date-time */
+                            occurredAt: string;
+                        }[];
+                        branches: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        }[];
+                        total: number;
+                        people: number;
+                        nextCursor: string | null;
+                        /** Format: date */
+                        startDate: string;
+                        /** Format: date */
+                        endDate: string;
+                    };
+                };
+            };
+        };
+    };
+    AdminLiveRecipientController_review_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    recipientCode: string;
+                    /** @enum {boolean} */
+                    confirmOwnership: true;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        available?: boolean;
+                        status?: string;
+                        /** Format: uuid */
+                        reviewId?: string;
+                        accountLast4?: string;
+                        eligibleMinor?: string;
+                    };
+                };
+            };
+        };
+    };
+    MerchantLiveSettlementController_status_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        available?: boolean;
+                        status?: string;
+                        /** Format: uuid */
+                        reviewId?: string;
+                        accountLast4?: string;
+                        eligibleMinor?: string;
+                    };
+                };
+            };
+        };
+    };
+    MerchantLiveSettlementController_activate_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    reviewId: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        available?: boolean;
+                        status?: string;
+                        /** Format: uuid */
+                        reviewId?: string;
+                        accountLast4?: string;
+                        eligibleMinor?: string;
+                    };
+                };
+            };
+        };
+    };
+    MerchantLiveSettlementController_withdraw_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    reviewId: string;
+                    /** Format: uuid */
+                    requestKey: string;
+                    expectedAmountMinor: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id?: string;
+                        /** Format: uuid */
+                        businessId?: string;
+                        amountMinor?: string;
+                        recoveredMinor?: string;
+                        status?: string;
+                        /** Format: date-time */
+                        createdAt?: string;
+                    };
                 };
             };
         };

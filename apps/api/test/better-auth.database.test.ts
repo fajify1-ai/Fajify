@@ -107,6 +107,8 @@ test('Better Auth: native bearer and web cookie lifecycle, recovery and authoriz
  CREATE TABLE business_catalogue(id uuid,business_id uuid,branch_id uuid,name text,active bool,kind text,UNIQUE(id,business_id,branch_id));
  CREATE TABLE business_event_config(catalogue_id uuid PRIMARY KEY,business_id uuid,branch_id uuid,starts_at timestamptz,ends_at timestamptz);`);
  await pool.query(readFileSync(resolve(__dirname,'../../../packages/database/migrations/0151_event_door_staff.sql'),'utf8'));
+ await pool.query('ALTER TABLE business_onboarding ADD PRIMARY KEY(id); ALTER TABLE business_branches ADD UNIQUE(id,business_id)');
+ await pool.query(readFileSync(resolve(__dirname,'../../../packages/database/migrations/0155_merchant_custom_roles.sql'),'utf8'));
 
  const legacyTypes=await pool.query<{id:string;account_type:string|null;roles:string[]}>('SELECT u.id,u.account_type,coalesce(array_agg(r.role) FILTER(WHERE r.role IS NOT NULL),ARRAY[]::text[]) AS roles FROM auth_user u LEFT JOIN application_roles r ON r.identity_subject=u.id WHERE u.id LIKE $1 GROUP BY u.id ORDER BY u.id',['legacy-%']);
  assert.deepEqual(legacyTypes.rows.map(row=>[row.id,row.account_type,row.roles.sort()]),[
@@ -160,7 +162,7 @@ test('Better Auth: native bearer and web cookie lifecycle, recovery and authoriz
   const businessCreated=await request(http).post('/api/auth/sign-up/email').set('Origin','http://localhost:3000').set('x-faji-client-ip','198.51.100.5').send({...registration,name:'Business Auth Test',email:businessEmail,accountType:'business'});
   assert.equal(businessCreated.status,200,JSON.stringify(businessCreated.body));
   const businessIdentity=await request(http).get('/api/v1/auth/me').set(auth(businessCreated.body.token));
-  assert.equal(businessIdentity.status,200,JSON.stringify(businessIdentity.body));assert.equal(businessIdentity.body.accountType,'business');assert.deepEqual(businessIdentity.body.roles,['merchant']);assert.deepEqual(businessIdentity.body.doorEvents,[]);
+  assert.equal(businessIdentity.status,200,JSON.stringify(businessIdentity.body));assert.equal(businessIdentity.body.accountType,'business');assert.deepEqual(businessIdentity.body.roles,['merchant']);assert.deepEqual(businessIdentity.body.doorEvents,[]);assert.deepEqual(businessIdentity.body.merchantAssignments,[]);
   assert.equal((await request(http).post('/api/auth/sign-in/email').set('Origin','http://localhost:3000').set('x-faji-client-ip','198.51.100.13').set('x-faji-auth-audience','business').send({email:businessEmail,password})).status,200,'Business credentials authenticate in Business');
   assert.equal((await request(http).post('/api/auth/sign-in/email').set('Origin','http://localhost:3000').set('x-faji-client-ip','198.51.100.14').set('x-faji-auth-audience','customer').send({email:businessEmail,password})).status,401,'Business credentials cannot sign in to Customer');
   const getSession=(audience:string)=>request(http).get('/api/auth/get-session').set(auth(token)).set('x-faji-auth-audience',audience);

@@ -1,6 +1,9 @@
+import {grantMerchantLiveSettlementRuntime} from './grant-merchant-live-settlement-runtime';
 import {Pool} from 'pg';
 import {assertDisposable} from './disposable-target';
+import {grantMerchantActivityRuntime} from './grant-merchant-activity-runtime';
 import {grantEventDoorRuntime} from './grant-event-door-runtime';
+import {grantMerchantCustomRuntime} from './grant-merchant-custom-runtime';
 import {grantOnboardingPayoutRuntime} from './grant-onboarding-payout-runtime';
 import {grantTicketCommerceRuntime} from './grant-ticket-commerce-runtime';
 import {grantPlatformFeeRuntime} from './grant-platform-fee-runtime';
@@ -19,6 +22,7 @@ export async function grantM5RuntimeGrants(pool:Pool,runtimeUrl:string){
    await pool.query('REVOKE CONNECT ON DATABASE '+('"'+isolationUrl.pathname.slice(1).replaceAll('"','""')+'"')+' FROM '+quoted);
  }
  await pool.query('GRANT USAGE ON SCHEMA public TO '+quoted);
+ if((await pool.query("SELECT to_regclass('merchant_activity') IS NOT NULL AS present")).rows[0].present)await grantMerchantActivityRuntime(pool,runtimeUrl);
  if((await pool.query("SELECT to_regclass('ticket_classes') IS NOT NULL AS present")).rows[0].present)await grantTicketCommerceRuntime(pool,runtimeUrl);
  if((await pool.query("SELECT to_regclass('web_onboarding_payout_accounts') IS NOT NULL AS present")).rows[0].present)await grantOnboardingPayoutRuntime(pool,runtimeUrl);
  if((await pool.query("SELECT to_regclass('platform_fee_defaults') IS NOT NULL AS present")).rows[0].present)await grantPlatformFeeRuntime(pool,runtimeUrl);
@@ -37,6 +41,8 @@ export async function grantM5RuntimeGrants(pool:Pool,runtimeUrl:string){
  await pool.query('GRANT SELECT,UPDATE (revision,draft_config,active_config,tested_at,last_test_at) ON platform_email_settings TO '+quoted);
  await pool.query('GRANT SELECT,INSERT ON merchant_notification_events,merchant_account_notification_reads TO '+quoted);
  if((await pool.query("SELECT to_regclass('event_door_staff') IS NOT NULL AS present")).rows[0].present)await grantEventDoorRuntime(pool,runtimeUrl);
+ if((await pool.query("SELECT to_regclass('merchant_custom_roles') IS NOT NULL AS present")).rows[0].present)await grantMerchantCustomRuntime(pool,runtimeUrl);
+ if((await pool.query("SELECT to_regclass('merchant_live_recipient_reviews') IS NOT NULL AS present")).rows[0].present)await grantMerchantLiveSettlementRuntime(pool,runtimeUrl);
  await pool.query('GRANT EXECUTE ON FUNCTION faji_merchant_operation_notice(),faji_merchant_submission_notice(uuid,timestamptz),faji_merchant_evidence_notice(),faji_merchant_review_notice(),faji_merchant_kyc_notice() TO '+quoted);
  const mutable=['web_onboarding_drafts','web_business_correction_drafts','web_verification_documents','account_kyc_verifications','account_kyc_documents','web_carts','web_customer_events','web_event_invitations','web_merchant_promotions','web_merchant_support','web_merchant_support_messages','web_merchant_notification_reads','user_profiles','audit_events','account_access','resource_memberships','identity_security_events','revoked_identity_sessions','business_onboarding','outbox_events','business_branches','business_catalogue','business_availability','business_reservations','business_orders','business_order_items','business_branch_hours','business_event_config','business_package_components','customer_request_keys','business_public_profiles','business_public_media','business_public_packages','business_package_addons','customer_wishlist','customer_reviews','customer_notifications','customer_support_cases','customer_support_messages','customer_request_buckets','customer_plans','customer_plan_feedback'];
  await pool.query('GRANT SELECT,INSERT,UPDATE,DELETE ON '+mutable.join(',')+' TO '+quoted);

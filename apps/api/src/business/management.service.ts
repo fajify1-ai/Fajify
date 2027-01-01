@@ -1,3 +1,4 @@
+import {recordMerchantActivity} from './merchant-activity';
 import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException} from '@nestjs/common';
 import type {Pool,PoolClient} from 'pg';
 import {DATABASE_POOL} from '../tokens';
@@ -30,12 +31,14 @@ export class ManagementService {
     subject=match.rows[0].id;
     if(subject===actor)throw new BadRequestException('Cannot self-grant');
    }
+   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['merchant-custom-role:'+business]);
+   if((await c.query('SELECT 1 FROM merchant_custom_grants WHERE identity_subject=$1 AND business_id=$2 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>clock_timestamp())',[subject,business])).rowCount)throw new ConflictException('Remove existing custom access before granting standard access');
    const active=await c.query('SELECT 1 FROM account_access a JOIN user_profiles p ON p.identity_subject=a.identity_subject WHERE a.identity_subject=$1 AND NOT a.suspended AND NOT p.suspended',[subject]);
    if(active.rowCount!==1)throw new ConflictException('Target identity not active');
    if(branch){const exists=await c.query('SELECT 1 FROM business_branches WHERE id=$1 AND business_id=$2 AND active',[branch,business]);if(exists.rowCount!==1)throw new NotFoundException('Branch unavailable');}
    const scopes:[string,string][] = role==='staff'?[['business',business],['branch',branch!]]:[['business',business]];
    for(const [type,id] of scopes)await c.query(`INSERT INTO resource_memberships(identity_subject,resource_type,resource_id,role,active) VALUES($1,$2,$3,$4,true) ON CONFLICT(identity_subject,resource_type,resource_id,role) DO UPDATE SET active=true`,[subject,type,id,role]);
-   await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'merchant_membership_granted',$2)",[actor,business+':'+subject+':'+role]);
+   await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'merchant_membership_granted',$2)",[actor,business+':'+subject+':'+role]);await recordMerchantActivity(c,actor,business,branch??null,'staff.access.granted');
    return {subject,role,branchId:branch??null,active:true};
   });
  }
@@ -51,7 +54,7 @@ export class ManagementService {
     const remaining=await c.query("SELECT 1 FROM resource_memberships m JOIN business_branches b ON b.id=m.resource_id WHERE m.identity_subject=$1 AND m.resource_type='branch' AND m.role='staff' AND m.active AND b.business_id=$2 LIMIT 1",[subject,business]);
     if(remaining.rowCount===0)await c.query("UPDATE resource_memberships SET active=false WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2 AND role='staff'",[subject,business]);
    }else await c.query("UPDATE resource_memberships SET active=false WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2 AND role='manager'",[subject,business]);
-   await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'merchant_membership_revoked',$2)",[actor,business+':'+subject+':'+role]);
+   await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'merchant_membership_revoked',$2)",[actor,business+':'+subject+':'+role]);await recordMerchantActivity(c,actor,business,branch??null,'staff.access.revoked');
    return {subject,role,branchId:branch??null,active:false};
   });
  }
@@ -68,13 +71,13 @@ export class ManagementService {
   if(input.ticketVenueCapacity!==undefined&&input.ticketVenueCapacity!==null&&(!Number.isSafeInteger(input.ticketVenueCapacity)||input.ticketVenueCapacity<1||input.ticketVenueCapacity>1000000))throw new BadRequestException('Enter a venue capacity from 1 to 1000000');
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
    const result=await c.query('UPDATE business_branches SET name=COALESCE($3,name),active=COALESCE($4,active),contact_email=COALESCE($5,contact_email),ticket_venue_capacity=CASE WHEN $6::boolean THEN $7::integer ELSE ticket_venue_capacity END WHERE id=$1 AND business_id=$2 AND archived_at IS NULL AND NOT (location_required AND $4 IS TRUE) RETURNING *',[branch,business,input.name??null,input.active??null,input.contactEmail??null,input.ticketVenueCapacity!==undefined,input.ticketVenueCapacity??null]);
-   if(!result.rowCount)throw new NotFoundException('Branch unavailable');await this.audit(c,actor,'merchant_branch_updated',branch);return result.rows[0];});
+   if(!result.rowCount)throw new NotFoundException('Branch unavailable');await this.audit(c,actor,'merchant_branch_updated',branch);await recordMerchantActivity(c,actor,business,branch,'branch.updated');return result.rows[0];});
  }
  async setCatalogue(actor:string,business:string,branch:string,item:string,input:{name?:string;priceMinor?:number;published?:boolean;active?:boolean}){
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
    if(input.published===true&&!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Business verification required before publishing');
    const result=await c.query(`UPDATE business_catalogue SET name=COALESCE($4,name),price_minor=COALESCE($5,price_minor),published=COALESCE($6,published),active=COALESCE($7,active) WHERE id=$1 AND business_id=$2 AND branch_id=$3 RETURNING *`,[item,business,branch,input.name??null,input.priceMinor??null,input.published??null,input.active??null]);
-   if(!result.rowCount)throw new NotFoundException('Catalogue item unavailable');await this.audit(c,actor,'merchant_catalogue_updated',item);return result.rows[0];});
+   if(!result.rowCount)throw new NotFoundException('Catalogue item unavailable');await this.audit(c,actor,'merchant_catalogue_updated',item);await recordMerchantActivity(c,actor,business,branch,'catalogue.updated');return result.rows[0];});
  }
  async setSlot(actor:string,business:string,branch:string,slot:string,input:{active:boolean}){
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
@@ -84,7 +87,7 @@ export class ManagementService {
     if(!draft.rowCount)throw new ConflictException('Business verification required before activating published availability');
    }
    const result=await c.query('UPDATE business_availability SET active=$4,manually_closed=NOT $4 WHERE id=$1 AND business_id=$2 AND branch_id=$3 AND in_schedule RETURNING *',[slot,business,branch,input.active]);
-   if(!result.rowCount)throw new NotFoundException('Slot unavailable');await this.audit(c,actor,'merchant_slot_updated',slot);return result.rows[0];});
+   if(!result.rowCount)throw new NotFoundException('Slot unavailable');await this.audit(c,actor,'merchant_slot_updated',slot);await recordMerchantActivity(c,actor,business,branch,'availability.updated');return result.rows[0];});
  }
  async hours(actor:string,business:string,branch:string){
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
@@ -105,7 +108,7 @@ export class ManagementService {
    for(const slot of sorted)await c.query('INSERT INTO business_branch_hours(business_id,branch_id,weekday,opens_minute,closes_minute) VALUES($1,$2,$3,$4,$5)',[business,branch,slot.weekday,slot.opensMinute,slot.closesMinute]);
    await c.query('UPDATE business_branches SET hours_configured=true WHERE id=$1',[branch]);
    await c.query('SELECT refresh_table_calendar(id,true) FROM business_catalogue WHERE branch_id=$1 AND active AND reservation_capacity IS NOT NULL',[branch]);
-   await this.audit(c,actor,'merchant_hours_updated',branch);
+   await this.audit(c,actor,'merchant_hours_updated',branch);await recordMerchantActivity(c,actor,business,branch,'branch.hours.updated');
    return {branchId:branch,slots:sorted};
   });
  }
@@ -119,7 +122,7 @@ export class ManagementService {
    const updated=await c.query(`INSERT INTO business_event_config(catalogue_id,business_id,branch_id,starts_at,ends_at,max_guests) VALUES($1,$2,$3,$4,$5,$6)
     ON CONFLICT(catalogue_id) DO UPDATE SET starts_at=EXCLUDED.starts_at,ends_at=EXCLUDED.ends_at,max_guests=EXCLUDED.max_guests
     RETURNING *`,[item,business,branch,input.startsAt,input.endsAt,input.maxGuests]);
-   await this.audit(c,actor,'merchant_event_updated',item);return updated.rows[0];
+   await this.audit(c,actor,'merchant_event_updated',item);await recordMerchantActivity(c,actor,business,branch,'event.updated');return updated.rows[0];
   });
  }
  async replacePackage(actor:string,business:string,branch:string,item:string,components:{catalogueId:string;quantity:number}[]){
@@ -138,7 +141,7 @@ export class ManagementService {
    if(products.rowCount!==components.length)throw new ConflictException('Invalid or foreign package component');
    await c.query('DELETE FROM business_package_components WHERE business_id=$1 AND branch_id=$2 AND package_id=$3',[business,branch,item]);
    for(const line of components)await c.query('INSERT INTO business_package_components(business_id,branch_id,package_id,component_id,quantity) VALUES($1,$2,$3,$4,$5)',[business,branch,item,line.catalogueId,line.quantity]);
-   await this.audit(c,actor,'merchant_package_updated',item);return {packageId:item,components};
+   await this.audit(c,actor,'merchant_package_updated',item);await recordMerchantActivity(c,actor,business,branch,'package.updated');return {packageId:item,components};
   });
  }
 

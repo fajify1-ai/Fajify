@@ -194,6 +194,28 @@ async function run(){
   }
   const snapshot=resolve(__dirname,'../../../packages/api_contracts/openapi.json');
   const previous=JSON.parse(readFileSync(snapshot,'utf8')) as typeof doc;
+  for(const [path,method,hasBody] of [
+   ['/api/v1/businesses/{businessId}/live-settlement','get',false],
+   ['/api/v1/businesses/{businessId}/live-settlement/activate','post',true],
+   ['/api/v1/businesses/{businessId}/live-settlement/withdraw','post',true],
+   ['/api/v1/admin/finance/businesses/{businessId}/live-recipient-approval','post',true],
+  ] as const){
+   const op=doc.paths[path]?.[method];
+   if(!op?.security?.some(s=>Object.hasOwn(s,'session'))||hasBody&&!op.requestBody||!op.responses['200'])throw Error('Incomplete protected live settlement contract '+path);
+  }
+  const merchantRoot='/api/v1/businesses/{businessId}';
+  for(const [suffix,method,body] of [
+   ['/activity','get',false],['/custom-roles','get',false],['/custom-roles','post',true],
+   ['/custom-roles/{roleId}','patch',true],['/custom-roles/{roleId}/archive','post',true],
+   ['/custom-grants','post',true],['/custom-grants/{grantId}/revoke','post',false],
+   ['/branches/{branchId}/custom-work/{area}','get',false],
+   ['/branches/{branchId}/custom-work/bookings/{id}/status','patch',true],
+   ['/branches/{branchId}/custom-work/orders/{id}/status','patch',true],
+   ['/branches/{branchId}/custom-work/catalogue/{id}/name','patch',true]
+  ] as const){
+   const op=doc.paths[merchantRoot+suffix]?.[method];
+   if(!op?.security?.some(s=>Object.hasOwn(s,'session'))||body&&!op.requestBody||!op.responses['200'])throw Error('Incomplete protected merchant permission/activity contract '+suffix);
+  }
   const activePathContracts=JSON.stringify(doc.paths);
   const changedPaymentSchemas=new Set(['CalendarInput','ReservationTransition','ReservationView','SlotView','M5PolicyInput','M5HoldInput','M5CheckoutResponse','PaymentStatusResponse','CaptureReconciliationResponse','PreparedOrderIntentResponse']);
   // Permit reviewed auth, payment-simulation and onboarding contract changes.
@@ -229,6 +251,11 @@ async function run(){
     const valid=name==='SessionIdentityResponse'?value?.type==='array'&&value.items?.$ref==='#/components/schemas/DoorEventAssignmentResponse':value?.type==='string'&&value.format==='uuid';
     if(!valid||current.required?.includes(field))throw new Error('Door-access field must remain optional: '+field);
     delete current.properties[field];delete old.properties[field];
+    if(name==='SessionIdentityResponse'){
+     const custom=current.properties.merchantAssignments;
+     if(custom?.type!=='array'||custom.items?.$ref!=='#/components/schemas/MerchantAssignmentResponse'||current.required?.includes('merchantAssignments'))throw new Error('Custom merchant assignments must remain optional');
+     delete current.properties.merchantAssignments;delete old.properties.merchantAssignments;
+    }
     if(!isDeepStrictEqual(current,old))throw new Error('Existing identity/admission fields changed: '+name);
    }else if(name==='CustomerOrderInput'||name==='ServiceSetting'){
     const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
