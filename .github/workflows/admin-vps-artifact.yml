@@ -1,0 +1,52 @@
+name: Finance report focused browser acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  finance-report-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      FAJI_BUSINESS_REGISTRATION_V2: 'true'
+      FAJI_ALLOW_INTERNAL_HTTP: 'true'
+      FAJI_API_URL: http://127.0.0.1:4198
+      FAJI_WEB_ORIGIN: https://127.0.0.1:3220
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1a217e0071eabbd5f9bdbed7263f646f28a05930
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: test "$(git rev-parse HEAD^{tree})" = "5e3f1ae2bf01fe8967c600c02106f6022e9b164a"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/business-web test
+      - run: pnpm --filter @faji/customer-web test
+      - run: pnpm --filter @faji/web-auth test
+      - run: pnpm --filter @faji/customer-web build
+      - run: pnpm --filter @faji/business-web exec playwright install --with-deps chromium
+      - name: Recovery real unified login route, synthetic API
+        run: |
+          set -euo pipefail
+          export CHROMIUM_PATH="$(pnpm --filter @faji/business-web exec node -e 'console.log(require("playwright").chromium.executablePath())')"
+          mkdir -p /tmp/faji-qa-tls
+          openssl req -x509 -newkey rsa:2048 -keyout /tmp/faji-qa-tls/key.pem -out /tmp/faji-qa-tls/cert.pem -nodes -days 1 -subj '/CN=127.0.0.1' >/dev/null 2>&1
+          cat >/tmp/faji-qa-tls/proxy.cjs <<'JS'
+          const https=require('node:https'),http=require('node:http'),fs=require('node:fs');
+          https.createServer({key:fs.readFileSync('/tmp/faji-qa-tls/key.pem'),cert:fs.readFileSync('/tmp/faji-qa-tls/cert.pem')},(req,res)=>{
+            const out=http.request({hostname:'127.0.0.1',port:3219,method:req.method,path:req.url,headers:{...req.headers,'x-forwarded-proto':'https','x-forwarded-host':req.headers.host}},up=>{res.writeHead(up.statusCode,up.headers);up.pipe(res);});
+            out.on('error',()=>{res.statusCode=502;res.end('Local upstream unavailable');});req.pipe(out);
+          }).listen(3220,'127.0.0.1');
+          JS
+          pnpm --filter @faji/customer-web start -H 127.0.0.1 -p 3219 >/tmp/faji-next.log 2>&1 & app=$!
+          node /tmp/faji-qa-tls/proxy.cjs & tls=$!
+          trap 'kill "$app" "$tls" 2>/dev/null || true; tail -30 /tmp/faji-next.log' EXIT
+          for i in $(seq 1 40); do if curl -kfsS https://127.0.0.1:3220/business/login >/dev/null; then break; fi; sleep 1; done
+          curl -kfsS https://127.0.0.1:3220/business/login >/dev/null
+          FINANCE_REPORT_WEB_ORIGIN=https://127.0.0.1:3220 FINANCE_REPORT_API_PORT=4198 pnpm --filter @faji/business-web exec node test/finance-report.browser.mjs
