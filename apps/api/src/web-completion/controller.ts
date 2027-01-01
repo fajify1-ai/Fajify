@@ -18,7 +18,7 @@ import type {SchemaObject} from '@nestjs/swagger/dist/interfaces/open-api-spec.i
 const bankName:SchemaObject={type:'string',maxLength:160},bankCode:SchemaObject={type:'string',pattern:'^[0-9]{3,6}$'},accountNumber:SchemaObject={type:'string',pattern:'^[0-9]{10}$'},bankRevision:SchemaObject={type:'integer',minimum:1};
 const bankResult=(schema:SchemaObject):SchemaObject=>({type:'object',additionalProperties:false,required:['data'],properties:{data:schema}});
 const ninStatusSchema:SchemaObject={type:'object',additionalProperties:false,required:['status','method','acceptedForV2'],properties:{status:{type:'string',enum:['unverified','pending','verified','rejected']},method:{type:'string',nullable:true,enum:['nin','legacy']},acceptedForV2:{type:'boolean'}}};
-const identityFileSchema=(mime:string[]):SchemaObject=>({type:'object',additionalProperties:false,required:['mime','base64'],properties:{mime:{type:'string',enum:mime},base64:{type:'string',writeOnly:true,maxLength:2796204}}});
+const identityFileSchema=(mime:string[]):SchemaObject=>({type:'object',additionalProperties:false,required:['mime','base64'],properties:{mime:{type:'string',enum:mime},base64:{type:'string',writeOnly:true,maxLength:6990508}}});
 
 type AuthRequest={identity:{subject:string}};
 class DeviceInput {

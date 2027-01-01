@@ -14542,7 +14542,7 @@
                       "base64": {
                         "type": "string",
                         "writeOnly": true,
-                        "maxLength": 2796204
+                        "maxLength": 6990508
                       }
                     }
                   },
@@ -14564,7 +14564,7 @@
                       "base64": {
                         "type": "string",
                         "writeOnly": true,
-                        "maxLength": 2796204
+                        "maxLength": 6990508
                       }
                     }
                   }

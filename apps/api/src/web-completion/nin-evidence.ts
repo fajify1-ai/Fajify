@@ -6,7 +6,7 @@ import type {VerifiedIdentity} from '../auth/identity.types';
 import {DATABASE_POOL} from '../tokens';
 import {parseV2Setup} from './v2-registration';
 
-const limit=2*1024*1024;
+const limit=5*1024*1024;
 const maxEncoded=4*Math.ceil(limit/3);
 const base64=z.string().min(4).max(maxEncoded).regex(/^[A-Za-z0-9+/]+={0,2}$/);
 const nin=z.string().regex(/^\d{11}$/);
@@ -20,7 +20,7 @@ type Evidence={kind:Kind;name:string;mime:Mime;bytes:Buffer};
 type State={status:'unverified'|'pending'|'verified'|'rejected';evidence_method:'legacy'|'nin';nin_legacy_accepted:boolean};
 type Draft={revision:number;data:{fields?:string}};
 type EncryptedDocument={id:string;identity_subject:string;name:string;mime:Mime;ciphertext:Buffer;iv:Buffer;tag:Buffer;evidence_kind:Kind;digest:string};
-const genericError=()=>new BadRequestException('Enter a valid 11-digit NIN, date of birth, NIN slip and selfie (each file maximum 2 MB)');
+const genericError=()=>new BadRequestException('Enter a valid 11-digit NIN, date of birth, NIN slip and selfie (each file maximum 5 MB)');
 const unavailable=()=>new ServiceUnavailableException('Secure identity evidence is unavailable');
 const prefix='fajify:owner-nin:v1';
 const validDOB=(input:string,now=new Date())=>{
@@ -31,7 +31,7 @@ const validDOB=(input:string,now=new Date())=>{
 };
 function decoded(file:{mime:Mime;base64:string}){
  const bytes=Buffer.from(file.base64,'base64');
- if(bytes.length>limit||bytes.length<12||bytes.toString('base64')!==file.base64)throw genericError();
+ if(bytes.length>limit||bytes.toString('base64')!==file.base64)throw genericError();
  const valid=file.mime==='image/png'
   ?bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))&&bytes.subarray(-12).equals(Buffer.from('0000000049454e44ae426082','hex'))
   :file.mime==='image/jpeg'
