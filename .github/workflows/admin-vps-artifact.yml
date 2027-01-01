@@ -29,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 684e2d06a669b3d783f2466af9afc83671f270e8
+          ref: 9ffef22ebd039ecdffe24dd4a0612f84c82d1881
           persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
@@ -40,7 +40,7 @@ jobs:
           cache: pnpm
       - name: Verify and initialize disposable database
         run: |
-          test "$(git rev-parse HEAD^{tree})" = "dabc3d2bf4beac91f92ccb503ce2c854a31b71f3"
+          test "$(git rev-parse HEAD^{tree})" = "64e82fe2ba03e812a66709b1eb5f4a528799b463"
           docker exec -i ${{ job.services.db.id }} psql -U postgres -d fajify_m8_test_ticket -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE faji_runtime LOGIN PASSWORD 'disposable_runtime' NOSUPERUSER NOCREATEDB NOCREATEROLE;
           COMMENT ON DATABASE fajify_m8_test_ticket IS 'fajify:m8:disposable';
@@ -50,3 +50,36 @@ jobs:
       - run: env -u FAJI_RIDE_STORAGE_ENABLED pnpm --filter @faji/api test
       - name: Real PostgreSQL onboarding regression tests
         run: pnpm --filter @faji/api exec node --import tsx --test test/web-completion.database.test.ts
+  shared-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9ffef22ebd039ecdffe24dd4a0612f84c82d1881
+          persist-credentials: false
+      - name: Verify exact tested source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "9ffef22ebd039ecdffe24dd4a0612f84c82d1881"
+          test "$(git rev-parse HEAD^{tree})" = "64e82fe2ba03e812a66709b1eb5f4a528799b463"
+          test -z "$(git status --porcelain)"
+      - name: Build scoped image
+        run: |
+          set -euo pipefail
+          docker build -f infrastructure/deployment/staging/api.Dockerfile --target runtime --label org.opencontainers.image.revision=9ffef22ebd039ecdffe24dd4a0612f84c82d1881 -t fajify-admin-api:9ffef22ebd039ecdffe24dd4a0612f84c82d1881 .
+      - name: Package immutable artifact
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          printf '%s\n' '9ffef22ebd039ecdffe24dd4a0612f84c82d1881' > release/revision
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' fajify-admin-api:9ffef22ebd039ecdffe24dd4a0612f84c82d1881 > release/images
+          docker save fajify-admin-api:9ffef22ebd039ecdffe24dd4a0612f84c82d1881 | gzip -1 > release/api-image.tar.gz
+          (cd release && sha256sum revision images api-image.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shared-api-9ffef22ebd039ecdffe24dd4a0612f84c82d1881
+          path: release/
+          if-no-files-found: error
+          retention-days: 3
+
