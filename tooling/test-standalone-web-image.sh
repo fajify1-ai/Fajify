@@ -37,6 +37,9 @@ if [ "$app" = business_web ];then
  boot 4191
  STANDALONE_TEST_ORIGIN="$origin" node apps/business_web/test/standalone-routes.browser.mjs
  REGISTRATION_TEST_ORIGIN="$origin" node apps/business_web/test/registration-connected.browser.mjs
+ REGISTRATION_TEST_ORIGIN="$origin" REGISTRATION_KIND=tickets node apps/business_web/test/registration-connected.browser.mjs
+ REGISTRATION_TEST_ORIGIN="$origin" REGISTRATION_KIND=tickets REGISTRATION_FIXED=false REGISTRATION_DEFER_LOCATION=true REGISTRATION_FAST=true node apps/business_web/test/registration-connected.browser.mjs
+ REGISTRATION_TEST_ORIGIN="$origin" REGISTRATION_DEFER_LOCATION=true REGISTRATION_FAST=true node apps/business_web/test/registration-connected.browser.mjs
  boot 4198
  RECOVERY_TEST_ORIGIN="$origin" node apps/business_web/test/recovery-connected.browser.mjs
  DOOR_WEB_ORIGIN="$origin" DOOR_API_PORT=4198 node apps/business_web/test/event-door-staff.browser.mjs
