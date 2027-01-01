@@ -1183,5 +1183,60 @@
     "path": "admin/settings/email/activation",
     "method": "POST",
     "audience": "admin"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/promo-codes",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/promo-codes",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "discovery/events/{eventId}/ticket-classes",
+    "method": "GET",
+    "audience": "customer"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/ticket-classes/{classId}",
+    "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "customer/paid-holds/ticket-quote",
+    "method": "POST",
+    "audience": "customer"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/promo-codes/{promoId}",
+    "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/door-staff/revoke",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/door-staff",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/door-staff",
+    "method": "POST",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/ticket-classes",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/ticket-classes",
+    "method": "POST",
+    "audience": "business"
   }
 ]

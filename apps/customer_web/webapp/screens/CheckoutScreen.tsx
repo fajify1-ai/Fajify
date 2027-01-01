@@ -9,7 +9,7 @@ import QRTicket from '../components/QRTicket'
 import { addBooking } from '../store/bookings'
 import SuccessOverlay from '../components/SuccessOverlay'
 
-type Props = { navigate: NavigateFn; venueId: string; bookingDate?: string; bookingTime?: string; onRide?:()=>void; connected?:{purchaseLabel?:string;freeReservation?:boolean;ticketQuantity?:{max:number;disabled:boolean;onChange:(value:number)=>void};canEdit?:boolean;venue:VenueCheckout;guests:number;onEdit:()=>void;onBack?:()=>void;onPay:()=>void;busy:boolean;canPay:boolean;payment:ReactNode;status:ReactNode;actionLabel:string;confirmed?:boolean} }
+type Props = { navigate: NavigateFn; venueId: string; bookingDate?: string; bookingTime?: string; onRide?:()=>void; connected?:{purchaseLabel?:string;pricePending?:boolean;freeReservation?:boolean;ticketQuantity?:{max:number;disabled:boolean;onChange:(value:number)=>void};canEdit?:boolean;venue:VenueCheckout;guests:number;onEdit:()=>void;onBack?:()=>void;onPay:()=>void;busy:boolean;canPay:boolean;payment:ReactNode;status:ReactNode;actionLabel:string;confirmed?:boolean} }
 
 const VENUE_TIME_MAP: Record<string, VenueTimeType> = {
   v1: 'restaurant', v2: 'beach', v3: 'cinema', v4: 'park',
@@ -537,7 +537,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
           <div className="flex flex-col gap-2">
             <div className="flex justify-between text-[13px]">
               <span style={{ color: muted }}>{connected?.purchaseLabel??'Package / Reservation'}</span>
-              <span style={{ color: ink }}>{formatPrice(v.basePrice)}</span>
+              <span style={{ color: ink }}>{connected?.pricePending?'—':formatPrice(v.basePrice)}</span>
             </div>
             {v.discount > 0 && (
               <div className="flex justify-between text-[13px]">
@@ -559,7 +559,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
             )}
             <div className="border-t border-dashed mt-1 pt-2 flex justify-between text-[15px] font-black" style={{ borderColor: border }}>
               <span style={{ color: ink }}>{tr("Total")}</span>
-              <span style={{ color: connected ? 'var(--customer-link)' : RED }}>{formatPrice(total)}</span>
+              <span style={{ color: connected ? 'var(--customer-link)' : RED }}>{connected?.pricePending?'—':formatPrice(total)}</span>
             </div>
           </div>
         </div>
@@ -1043,7 +1043,7 @@ export default function CheckoutScreen({ navigate, venueId, bookingDate, booking
             <span className="text-[16px] font-black">{connected ? connected.busy ? tr("Working…") : connected.actionLabel : tr("Book Reservation")}</span>
           </div>
           <div className="flex items-center gap-1">
-            <span className="text-[16px] font-black">{formatPrice(total)}</span>
+            <span className="text-[16px] font-black">{connected?.pricePending?'—':formatPrice(total)}</span>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5"><path d="M9 18l6-6-6-6"/><path d="M15 18l6-6-6-6" opacity="0.5"/></svg>
           </div>
         </button>

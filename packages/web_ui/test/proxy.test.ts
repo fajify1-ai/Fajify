@@ -478,3 +478,15 @@ test('Managed test returns only fixed SES failure categories, never provider res
  const unknown=await platformProxy(req('admin/settings/email/test','POST','https://customer.test','{}'),'admin');
  assert.equal(unknown.status,503);assert.doesNotMatch(await unknown.text(),/sensitive-raw-provider-text/);
 });
+
+test('ticket bridge exposes only fixed scoped messages and denies unrelated audiences',async()=>{
+ setup();
+ const caller='customer/paid-holds/ticket-quote',merchant='businesses/abc/branches/def/promo-codes';
+ globalThis.fetch=async()=>Response.json({error:{message:'Promo code usage limit reached'}},{status:409});
+ let response=await platformProxy(req(caller,'POST','https://customer.test','{}'),'customer');
+ assert.equal(response.status,409);assert.deepEqual(await response.json(),{message:'Promo code usage limit reached'});
+ response=await platformProxy(req(merchant,'POST','https://customer.test','{}'),'customer');assert.equal(response.status,404);
+ globalThis.fetch=async()=>Response.json({error:{message:'private upstream token or guest detail'}},{status:409});
+ response=await platformProxy(req(caller,'POST','https://customer.test','{}'),'customer');
+ assert.equal(response.status,409);assert.ok(!(await response.text()).includes('private upstream token'));
+});
