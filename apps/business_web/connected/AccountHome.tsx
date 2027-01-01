@@ -9,7 +9,7 @@ import {BusinessLoading,BusinessState} from './BusinessLoading';
 import NavIcon from './NavIcon';
 import {Store} from './Portfolio';
 import {formatPayoutMinor} from './payoutAmounts';
-import {accountMonthTotal,readAccountMonth} from './accountModel';
+import {ownedAccountMonthTotal,readAccountMonth} from './accountModel';
 
 export function AccountLink({icon,label,tail,onClick,chevron=true,disabled=false}:{icon:string;label:string;tail?:string;onClick:()=>void;chevron?:boolean;disabled?:boolean}){
  return <button type="button" data-account-action={icon} data-chevron={chevron} disabled={disabled} onClick={onClick}><span className="v2-account-icon">{icon==='store'?<Store/>:icon==='shield'||icon==='bank'||icon==='activity'?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon==='shield'?'M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7zM8 12l3 3 5-6':icon==='bank'?'M3 9l9-6 9 6H3m2 12h14M6 18v-6m6 6v-6m6 6v-6':'M4 12h4l3-8 3 16 3-8h3'}/></svg>:<NavIcon id={icon} active={false} color="currentColor"/>}</span><span className="v2-account-row-label">{label}</span>{tail&&<small>{tail}</small>}{chevron&&<span className="v2-account-chevron" aria-hidden="true">›</span>}</button>;
@@ -22,11 +22,12 @@ export function AccountPortfolio({members,current,subject,version,openStatus,onS
  const [result,setResult]=useState<{scope:string;cards:AccountCard[];missing:number}>();
  useEffect(()=>{
   let live=true;
-  const month=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',timeZone:'Africa/Lagos'}).format(new Date());
-  Promise.allSettled((JSON.parse(key) as Member[]).map(async member=>{
+  const parts=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',timeZone:'Africa/Lagos'}).formatToParts(new Date());
+  const month=parts.find(p=>p.type==='year')?.value+'-'+parts.find(p=>p.type==='month')?.value;
+  Promise.allSettled([...new Map((JSON.parse(key) as Member[]).sort((a,b)=>Number(a.role==='owner')-Number(b.role==='owner')).map(m=>[m.resourceId,m])).values()].map(async member=>{
    const card=await businessCard(member);
    let monthNet:bigint|null=null,health:number|null=null;
-   if(member.role==='owner'&&card.status==='approved'){
+   if(member.role==='owner'){
     const [fin,overview]=await Promise.allSettled([platform<{accountMonth?:unknown}>(`businesses/${card.id}/finance`),platform<{health_score?:number}>(`businesses/${card.id}/overview`)]);
     for(const row of [fin,overview])if(row.status==='rejected'&&row.reason instanceof PlatformError&&row.reason.status===401)throw row.reason;
     if(fin.status==='fulfilled')monthNet=readAccountMonth(fin.value.accountMonth,month);
@@ -42,11 +43,11 @@ export function AccountPortfolio({members,current,subject,version,openStatus,onS
   return()=>{live=false};
  },[scope,key,onSessionLost]);
  const data=result?.scope===scope?result:null;
- const owns=members.filter(row=>row.role==='owner'),ownedIds=new Set(owns.map(row=>row.resourceId));
- const total=data&&owns.length===members.length?accountMonthTotal(data.cards.filter(row=>ownedIds.has(row.id)),owns.length):null;
+ const owns=members.filter(row=>row.role==='owner');
+ const total=data?ownedAccountMonthTotal(members,data.cards):null;
  const money=total===null?'—':formatPayoutMinor(total).replace(/\.00$/,"");
  return <div className="v2-account-portfolio">
- {owns.length>0&&<div className="v2-account-month"><span>{tr('All businesses this month')}</span><strong>{money}</strong><small>{tr('Money in after Fajify’s fees, tables and tickets together')}</small></div>}
+ {owns.length>0&&<div className="v2-account-month"><span>{tr('All businesses this month')}</span><strong>{money}</strong><small>{tr('Recorded net income across your businesses, after fees and adjustments')}</small></div>}
  {!data?<BusinessLoading label={tr('Loading business cards')} variant="rows"/>:<>
  {[...data.cards].sort((a,b)=>Number(b.capability==='tickets')-Number(a.capability==='tickets')).map(card=>{
   const selected=card.id===current,canManage=members.some(row=>row.resourceId===card.id&&['owner','manager'].includes(row.role));
