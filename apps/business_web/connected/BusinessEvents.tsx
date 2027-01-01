@@ -13,7 +13,7 @@ import DashboardIcon from './DashboardIcon';
 import TicketClasses,{TicketClassPrice} from './TicketClasses';
 import EventPublicLink from './EventPublicLink';
 import {eventOverviewEntries} from './EventOverview';
-import {useMerchantEventData,eventDisplayRows} from './merchantEventData';
+import {type useMerchantEventData,eventDisplayRows} from './merchantEventData';
 import {eventListPhase,eventListSlot,eventDateLabel,pastEventCapacity,eventSaleStatus,useEventClock,type EventTab} from './eventPresentation';
 
 type EventItem=MerchantRow & {menu_photo?:string;description?:string;service_paused?:boolean;referenceVenue?:string};
@@ -28,7 +28,7 @@ function EventHero({item,branch,back,subtitle,badge,referenceReview=false}:{item
  return <div className="v2-event-hero">{src&&failed!==src&&<img src={src} alt="" onError={()=>setFailed(src)} referrerPolicy="no-referrer"/>}{back&&<button className="v2-hero-back" onClick={back} aria-label={tr("Back")}>←</button>}{badge&&<span className="v2-featured-badge">{badge}</span>}<div className="v2-event-hero-copy"><h2>{referenceReview&&item.name==='Rooftop Night Party'?<>Rooftop<br/>Night Party</>:referenceReview&&item.name==='New Year Comedy Night'?<>New Year<br/>Comedy Night</>:item.name}</h2>{subtitle&&<p>{subtitle}</p>}</div></div>;
 }
 
-export default function BusinessEvents({branch,resource,slots,canManage,canTransact,owner=false,onScan,initialEventId,initialCreate=false,venue,referenceReview=false,onPromo}:{initialEventId?:string;initialCreate?:boolean;venue?:string;referenceReview?:boolean;branch:string;resource:Resource;slots:ReturnType<typeof useResource<MerchantRow[]>>;canManage:boolean;canTransact:boolean;owner?:boolean;onScan:(id:string)=>void;onPromo?:(mode:'add'|'list')=>void}){
+export default function BusinessEvents({remote,branch,resource,slots,canManage,canTransact,owner=false,onScan,initialEventId,initialCreate=false,venue,referenceReview=false,onPromo}:{remote:ReturnType<typeof useMerchantEventData>;initialEventId?:string;initialCreate?:boolean;venue?:string;referenceReview?:boolean;branch:string;resource:Resource;slots:ReturnType<typeof useResource<MerchantRow[]>>;canManage:boolean;canTransact:boolean;owner?:boolean;onScan:(id:string)=>void;onPromo?:(mode:'add'|'list')=>void}){
  const {tr,locale}=useBusinessLanguage();
  const [filter,setFilter]=useState<EventTab>(canTransact?'upcoming':'drafts');
  const [selected,select]=useState<string|undefined>(initialEventId);
@@ -40,7 +40,6 @@ export default function BusinessEvents({branch,resource,slots,canManage,canTrans
  const config=useScoped<EventConfig>(item&&canManage&&branch?branch+'/events/'+item.id:null);
  const date=(s?:string)=>s&&Number.isFinite(Date.parse(s))?new Date(s).toLocaleString(locale,{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Lagos'}):tr('Schedule not available');
  const open=(id?:string)=>{select(id);setMessage('');setSection('overview');window.scrollTo(0,0)};
- const remote=useMerchantEventData(branch,resource.data??[],canManage,!referenceReview);
  const rows=referenceReview?slots.data??[]:eventDisplayRows(remote.events);
  const stock=item?remote.events[item.id]?.inventory:null;
  const now=useEventClock();

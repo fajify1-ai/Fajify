@@ -6,7 +6,7 @@ import {useBusinessLanguage} from './businessLanguage';
 import {BusinessLoading,BusinessState as State} from './BusinessLoading';
 import DashboardIcon from './DashboardIcon';
 import {formatPayoutMinor,readPayoutMinor} from './payoutAmounts';
-import {useMerchantEventData,eventDisplayRows} from './merchantEventData';
+import {type useMerchantEventData,eventDisplayRows} from './merchantEventData';
 import {eventDateLabel,eventListPhase,eventListSlot,pastEventCapacity,compactNaira,useEventClock} from './eventPresentation';
 import {validEventEarnings,type EventEarningsReport,validEventLedger,type EventLedgerReport} from './EventEarnings';
 import {validRating,validScore,knownCapacity} from './arrivalDisplay';
@@ -31,10 +31,9 @@ function EventImage({item,branch}:{item:EventItem;branch:string}){
  const [failed,setFailed]=useState<string|null>(null);
  return src&&failed!==src?<img src={src} alt="" onError={()=>setFailed(src)} referrerPolicy="no-referrer"/>:<span className="v2-event-placeholder" aria-hidden="true"><DashboardIcon name="order"/></span>;
 }
-export default function EventOverview({overview,finance,slots,catalogue,branch,venue,referenceReview=false,approved,canManage,stale,onRefresh,onEvent,onCreate,onHealth,onFinance,onScan,onEvents,loading}:{overview:Resource<BusinessOverview>;finance:Resource<Finance>;slots:Resource<MerchantRow[]>;catalogue:Resource<MerchantRow[]>;branch:string;venue?:string;referenceReview?:boolean;approved:boolean;canManage:boolean;stale:boolean;onRefresh:()=>void;onEvent:(id:string)=>void;onCreate:()=>void;onHealth:()=>void;onFinance:()=>void;onScan:(id:string)=>void;onEvents:()=>void;loading:boolean}){
+export default function EventOverview({remote,overview,finance,slots,catalogue,branch,venue,referenceReview=false,approved,canManage,stale,onRefresh,onEvent,onCreate,onHealth,onFinance,onScan,onEvents,loading}:{remote:ReturnType<typeof useMerchantEventData>;overview:Resource<BusinessOverview>;finance:Resource<Finance>;slots:Resource<MerchantRow[]>;catalogue:Resource<MerchantRow[]>;branch:string;venue?:string;referenceReview?:boolean;approved:boolean;canManage:boolean;stale:boolean;onRefresh:()=>void;onEvent:(id:string)=>void;onCreate:()=>void;onHealth:()=>void;onFinance:()=>void;onScan:(id:string)=>void;onEvents:()=>void;loading:boolean}){
  const {tr,locale}=useBusinessLanguage();
  const now=useEventClock();
- const remote=useMerchantEventData(branch,catalogue.data??[],canManage,!referenceReview);
  const allSlots=referenceReview?slots.data??[]:eventDisplayRows(remote.events),allItems=catalogue.data??[];
  const entries=eventOverviewEntries(allItems,allSlots,now);
  const featured=entries.find(e=>e.item.published&&e.item.service_paused!==true&&e.slot)??entries.find(e=>e.item.published&&e.item.service_paused!==true&&eventListPhase(e.item,allSlots,now)!=='past');

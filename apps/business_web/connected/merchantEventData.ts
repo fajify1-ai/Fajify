@@ -30,13 +30,16 @@ export function eventDisplayRows(events:Record<string,EventRead>):MerchantRow[]{
  * business-scoped configuration includes current and historical inventory; the
  * existing public projection is only a fallback for non-manager roles or older API builds. No paid-sales number is inferred
  * from temporary holds or a reservation slot. */
-export function useMerchantEventData(branch:string,items:MerchantRow[],canManage:boolean,enabled=true){
- const key=enabled&&branch?JSON.stringify([branch,canManage,items.filter(x=>x.kind==='event'&&x.active!==false).map(x=>[x.id,x.published===true])]):'';
+export function useMerchantEventData(branch:string,items:MerchantRow[],canManage:boolean,enabled=true,scope?:string){
+ const key=enabled&&branch?JSON.stringify([branch,canManage,items.filter(x=>x.kind==='event'&&x.active!==false).map(x=>[x.id,x.published===true]),scope]):'';
  const source=items.length?items:null;
  const [revision,setRevision]=useState(0);
  const [result,setResult]=useState<{key:string;revision:number;events:Record<string,EventRead>;error:string}>();
  useEffect(()=>{
-  let live=true;if(!key)return;
+  let live=true;
+  setResult(previous=>previous?.key===key?previous:undefined);
+  if(!key)return;
+  const controller=new AbortController();
   const [path,manage,ids]=JSON.parse(key) as [string,boolean,[string,boolean][]];
   void(async()=>{
    const events:Record<string,EventRead>={};let missing=false;
@@ -44,8 +47,8 @@ export function useMerchantEventData(branch:string,items:MerchantRow[],canManage
    for(let n=0;n<ids.length&&live;n+=8){
     await Promise.all(ids.slice(n,n+8).map(async([id,published])=>{
      try{
-      const config=manage?await platform<EventConfig>(path+'/events/'+encodeURIComponent(id)):null;
-      const fallback=published&&config?.inventory===undefined?await platform<{data:unknown}>('discovery/events/'+encodeURIComponent(id)+'/availability').catch(error=>{if(error instanceof PlatformError&&error.status===404)return null;throw error}):null;
+      const config=manage?await platform<EventConfig>(path+'/events/'+encodeURIComponent(id),undefined,'GET',controller.signal):null;
+      const fallback=published&&config?.inventory===undefined?await platform<{data:unknown}>('discovery/events/'+encodeURIComponent(id)+'/availability',undefined,'GET',controller.signal).catch(error=>{if(error instanceof PlatformError&&error.status===404)return null;throw error}):null;
       events[id]=readEvent(id,config,fallback?.data??null);
       if(config?.inventory!=null&&!events[id].inventory)missing=true;
      }catch(error){
@@ -56,7 +59,7 @@ export function useMerchantEventData(branch:string,items:MerchantRow[],canManage
    }
    if(live)setResult({key,revision,events,error:missing?'Some event details could not be loaded.':''});
   })();
-  return ()=>{live=false};
+  return ()=>{live=false;controller.abort()};
  },[key,revision,source]);
  const data=result?.key===key?result:null;
  return {events:data?.events??{},loading:!!key&&!data,error:data?.error??'',reload:useCallback(()=>setRevision(n=>n+1),[])};
