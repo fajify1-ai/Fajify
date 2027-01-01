@@ -1,38 +1,70 @@
-name: Isolated Admin deployment artifacts
+name: Standalone Customer exact production verification
 on:
   push:
-    branches: [fix/admin-vps-isolated]
+    branches: [review/customer-web-split-verification-20270101]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build-admin-pair:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Rehearse exact atomic schema and legacy writer compatibility
-        run: bash tooling/rehearse-admin-vps-migration.sh
-      - name: Build immutable API and Admin images
+      - name: Install Customer dependencies, run tests and compile
+        run: |
+          corepack enable
+          corepack prepare pnpm@9.15.9 --activate
+          pnpm install --filter @faji/customer-web... --frozen-lockfile
+          pnpm --filter @faji/customer-web typecheck
+          pnpm --filter @faji/customer-web lint
+          pnpm --filter @faji/customer-web test
+      - name: Exact independent production container build and route isolation
         run: |
           set -euo pipefail
-          docker build --target runtime -f infrastructure/deployment/staging/api.Dockerfile --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-api:$GITHUB_SHA" .
-          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=admin_web --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-dashboard:$GITHUB_SHA" .
-      - name: Package with source and immutable image identities
+          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=customer_web -t customer-split:verify .
+          docker run --rm --entrypoint sh customer-split:verify -c 'test ! -e /app/apps/business_web && test ! -e /app/apps/customer_web/node_modules/@faji/business-web && ! find /app -type d -name business_web | grep . && node -p "require(\"/app/apps/customer_web/node_modules/next/package.json\").version" | grep -x 15.5.31'
+          docker run -d --name customer-split-verify -p 127.0.0.1:3916:3000 -e FAJI_WEB_ORIGIN=https://preview.fajify.com -e FAJI_API_URL=http://127.0.0.1:4191 -e FAJI_ALLOW_INTERNAL_HTTP=true customer-split:verify
+          for i in {1..30}; do curl -fsS http://127.0.0.1:3916/login >/dev/null && break; sleep 2; done
+          curl -fsS http://127.0.0.1:3916/login | grep 'Welcome back' >/dev/null
+          curl -fsS http://127.0.0.1:3916/register | grep 'Create your account' >/dev/null
+          curl -sSI 'http://127.0.0.1:3916/business/reset-password?token=fixture-token&returnTo=https://evil.test' | tee /tmp/legacy
+          grep -q '307 Temporary Redirect' /tmp/legacy
+          grep -qi '^location: https://business.fajify.com/business/reset-password?token=fixture-token' /tmp/legacy
+          grep -qi '^referrer-policy: no-referrer' /tmp/legacy
+          grep -qi '^cache-control: no-store' /tmp/legacy
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3916/business/not-real)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3916/api/platform/businesses)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-faji-auth-audience: business' http://127.0.0.1:3916/api/auth/get-session)" = 400
+          curl -sSI http://127.0.0.1:3916/receipts/3a4ff020-f0d8-45ba-beae-1c30fdd4345c | grep -i 'location: /login?returnTo=%2Freceipts%2F'
+          curl -sSI http://127.0.0.1:3916/ride | grep -i 'location: /customer#comingSoon'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3916/design-review/business)" = 404
+          docker rm -f customer-split-verify
+      - name: Customer browser fixtures
+        env:
+          FAJI_WEB_TEST_ORIGIN: http://127.0.0.1:49167
+          FAJI_API_URL: http://127.0.0.1:4191
+          FAJI_WEB_ORIGIN: http://127.0.0.1:49167
+          FAJI_TEST_ACCOUNT_LANGUAGE_SESSION: fajify-local-fixture
         run: |
           set -euo pipefail
-          mkdir -p release
-          printf '%s\n' "$GITHUB_SHA" > release/revision
-          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" > release/images
-          docker save "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" | gzip -1 > release/admin-images.tar.gz
-          node tooling/prepare-admin-vps-migration.mjs > release/admin-migration.sql
-          (cd release && sha256sum revision images admin-images.tar.gz admin-migration.sql > SHA256SUMS)
-      - uses: actions/upload-artifact@v4
-        with:
-          name: admin-pair-${{ github.sha }}
-          path: release/
-          if-no-files-found: error
-          retention-days: 7
+          cd apps/customer_web
+          pnpm exec playwright install --with-deps chromium
+          export CHROMIUM_PATH="$(node -e 'console.log(require("playwright").chromium.executablePath())')"
+          pnpm exec next dev -p 49167 -H 127.0.0.1 >/tmp/customer-next.log 2>&1 &
+          NEXT_PID=$!
+          trap 'kill "$NEXT_PID" || true; tail -40 /tmp/customer-next.log' EXIT
+          for i in {1..30}; do curl --max-time 5 -fsS http://127.0.0.1:49167/login >/dev/null && break; sleep 3; done
+          node test/auth-responsive.browser.mjs
+          node -e 'require("http").createServer((req,res)=>{res.setHeader("content-type","application/json");if(req.url==="/api/v1/auth/me"&&(req.headers.cookie||"").includes("better-auth.session_token=fajify-local-fixture"))res.end(JSON.stringify({subject:"fixture-customer",roles:[],accountType:"customer",memberships:[]}));else res.end(JSON.stringify({items:[],nextOffset:null}))}).listen(4191,"127.0.0.1")' &
+          FIXTURE_PID=$!
+          node test/account-language.browser.mjs
+          node test/discovery-language.browser.mjs
+          node test/planner-retry.browser.mjs
+          node test/transaction-language.browser.mjs
+          kill "$FIXTURE_PID"
+          FAJI_TICKET_FIXTURE_API_PORT=4191 node test/ticket-checkout.browser.mjs
+          FAJI_RECEIPT_FIXTURE_PORT=4191 node test/receipt.browser.mjs
