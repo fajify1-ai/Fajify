@@ -49,3 +49,19 @@ test('disabled delivery does not read the settings table or use a transport',asy
   await assert.rejects(()=>service.send('test','nobody@example.test'),{status:503});
  }finally{if(old===undefined)delete process.env.FAJI_EMAIL_DELIVERY_ENABLED;else process.env.FAJI_EMAIL_DELIVERY_ENABLED=old;}
 });
+test('registration email is client-compatible, copyable and brand-visible in dark mode',()=>{
+ const sample='012345',mail=emailTemplate('registration-otp',sample);
+ assert.match(mail.html,/<table role="presentation"/);
+ assert.match(mail.html,/<meta name="color-scheme" content="light dark"/);
+ assert.match(mail.html,/@media\(prefers-color-scheme:dark\)/);
+ assert.match(mail.html,/class="code-number"[^>]*>012345<\/p>/);
+ assert.equal(mail.html.match(/012345/g)?.length,1);
+ assert.equal(mail.subject.includes(sample),false);
+ assert.doesNotMatch(mail.html,/<a\s|<script\b|<iframe\b|<img[^>]+src="https?:/i);
+ assert.match(mail.text,/five minutes/);
+ assert.match(mail.text,/Do not share this code/);
+ assert.deepEqual(mail.attachments.map(a=>a.cid),['fajify-brand-logo@fajify.com']);
+ // Detect a regression to the older transparent wordmark-only image dimensions.
+ assert.equal(mail.attachments[0].content.readUInt32BE(16),336);
+ assert.equal(mail.attachments[0].content.readUInt32BE(20),140);
+});
