@@ -7,6 +7,7 @@ import {FinanceLedger,minor,splitFunding,type FinanceIntent,type Funding} from '
 import {CommerceLifecycle} from './commerce-lifecycle.service';
 import {PaystackGateway} from './paystack.gateway';
 import {providerId} from './finance-provider';
+import {merchantFinanceReport} from './finance-report';
 
 export type PolicyInput={cancellationBps?:number;missedPlatformBps?:number;missedBusinessBps?:number;fixedCommissionMinor?:number;expectedVersion?:number;commissionBps:number;gatewayFeeBearer:'platform'|'merchant';payoutFeeBearer:'platform'|'merchant';settlementDelayHours:number;refundWindowHours:number;cancellationCutoffMinutes:number;holdMinutes:number};
 @Injectable()
@@ -425,7 +426,7 @@ export class FinancialOperations {
  }
  async merchantFinance(who:VerifiedIdentity,business:string,limit:number,offset:number,filters:{kind?:string;search?:string;from?:string;before?:string}={}){
   business=business.toLowerCase();
-  return this.commerce.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.commerce.merchant(c,who.subject,business,undefined,true,true);
+  return this.commerce.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);const approved=await this.commerce.merchant(c,who.subject,business,undefined,true,true);
    const payable=await this.ledger.balance(c,'merchant_payable:'+business),receivable=await this.ledger.balance(c,'merchant_recoverable:'+business);
    const args=[business,limit,offset,filters.kind??null,filters.search?.trim().toLowerCase()||null,filters.from??null,filters.before??null];
    const payments=(await c.query(`SELECT p.id,p.created_at,p.amount_minor::text,p.status,CASE WHEN t.missed_hold_id IS NULL THEN coalesce(t.penalty_platform,t.commission_minor)::text ELSE '0' END AS commission_minor,CASE WHEN t.missed_hold_id IS NULL THEN coalesce(t.penalty_business,t.merchant_minor)::text ELSE '0' END AS merchant_minor,CASE WHEN t.missed_hold_id IS NOT NULL THEN 'missed_order' ELSE t.resolution END AS resolution,t.eligible_at,
@@ -444,7 +445,7 @@ export class FinancialOperations {
      AND ($7::timestamptz IS NULL OR created_at < $7)
     ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`,args)).rows.map(b=>this.batchView(b));
    const policy=(await c.query('SELECT * FROM finance_policies WHERE business_id=$1 ORDER BY version DESC LIMIT 1',[business])).rows[0];
-   return {payableMinor:payable.toString(),recoveryDebtMinor:(receivable<0n?-receivable:0n).toString(),policy:this.policyView(policy),payments,batches};
+   return {payableMinor:payable.toString(),recoveryDebtMinor:(receivable<0n?-receivable:0n).toString(),policy:this.policyView(policy),payments,batches,...await merchantFinanceReport(c,business,approved)};
   });
  }
  async overview(limit:number,offset:number){return {

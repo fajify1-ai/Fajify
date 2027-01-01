@@ -754,3 +754,83 @@ test('ticket categories and scoped promo checkout preserve immutable terms, atom
  (SELECT sum(c.issued)::int FROM ticket_classes c WHERE c.catalogue_id=i.catalogue_id) AS class_issued FROM ticket_inventory i WHERE i.catalogue_id=$1`,[main])).rows[0];
  assert.equal(sums.capacity,sums.class_capacity);assert.equal(sums.held,sums.class_held);assert.equal(sums.issued,sums.class_issued);
 });
+
+test('merchant finance reports capture-month ticket sales, immutable net, actual settlement allocations and scoped owner access',async()=>{
+ // Isolated merchant: no unrelated payments or historical finance exceptions.
+ process.env.TICKET_SIGNING_KEYS=JSON.stringify({fixture:'4'.repeat(64)});
+ process.env.TICKET_ACTIVE_KEY_ID='fixture';
+ await admin.query('DELETE FROM customer_request_buckets WHERE customer_subject=ANY($1::varchar[])',[[owner,customer,other]]);
+ const newBusiness=(await admin.query("INSERT INTO business_onboarding(applicant_subject,display_name,status,reviewer_subject,reviewed_at) VALUES($1,'Reporting fixture','approved','simulation-test-admin',now()) RETURNING id",[owner])).rows[0].id;
+ await admin.query("INSERT INTO resource_memberships(identity_subject,resource_type,resource_id,role,active) VALUES($1,'business',$2,'owner',true),($3,'business',$2,'staff',true)",[owner,newBusiness,other]);
+ const newBranch=(await merchant.createBranch(owner,newBusiness,{name:'Reporting branch'})).id as string;
+ const event=(await merchant.createItem(owner,newBusiness,newBranch,{name:'Report tickets',kind:'event',priceMinor:100000,published:true})).id as string;
+ const draft=(await merchant.createItem(owner,newBusiness,newBranch,{name:'Report draft',kind:'event',priceMinor:100000,published:false})).id as string;
+ const orderProduct=(await merchant.createItem(owner,newBusiness,newBranch,{name:'Report order',kind:'product',priceMinor:50000,published:true})).id as string;
+ const service=(await merchant.createItem(owner,newBusiness,newBranch,{name:'Report service',kind:'service',priceMinor:60000,published:true})).id as string;
+ const start=new Date(Date.now()+86400000).toISOString(),end=new Date(Date.now()+90000000).toISOString();
+ await admin.query('INSERT INTO business_event_config(catalogue_id,business_id,branch_id,starts_at,ends_at,max_guests) VALUES($1,$2,$3,$4,$5,10)',[event,newBusiness,newBranch,start,end]);
+ await commerce.inventory(identity(owner),newBusiness,newBranch,event,5);
+ const slot=(await merchant.createSlot(owner,newBusiness,newBranch,{catalogueId:service,startsAt:start,endsAt:end,capacity:6})).id as string;
+ const ticket=await commerce.hold(identity(customer),{kind:'ticket',sourceId:event,quantity:1,guestName:'Private guest',requestKey:randomUUID()});
+ const reservation=await commerce.hold(identity(customer),{kind:'reservation',sourceId:slot,quantity:1,guestName:'Private guest',requestKey:randomUUID()});
+ const order=await customers.placeOrder(identity(customer),{branchId:newBranch,requestKey:randomUUID(),items:[{catalogueId:orderProduct,quantity:1,expectedPriceMinor:'50000'}]});
+ const payment=await preparations.prepare(identity(customer),order.id,randomUUID());
+ await commerce.checkout(identity(customer),payment.paymentIntentId);
+ for(const id of [ticket.paymentIntentId,reservation.paymentIntentId,payment.paymentIntentId])await verifyCheckout(id,true);
+ const url='/api/v1/businesses/'+newBusiness+'/finance';
+ const get=async(subject=owner)=>request(app!.getHttpServer()).get(url).set('Authorization','Bearer '+subject).query({limit:'1',kind:'withdrawals'});
+ const first=await get();assert.equal(first.status,200,JSON.stringify(first.body));
+ const r=first.body.eventLedger;
+ assert.equal(r.monthly.grossMinor,'100000');
+ const own=r.events.find((e:{id:string})=>e.id===event),empty=r.events.find((e:{id:string})=>e.id===draft);
+ assert.equal(own.grossMinor,'100000');assert.equal(empty.netMinor,'0');
+ assert.equal(r.monthly.netMinor,own.netMinor);assert.equal(own.paidMinor,'0');assert.equal(own.eligibleMinor,'0');
+ assert.equal(first.body.accountMonth.currency,'NGN');
+ const actual=(await admin.query(`SELECT coalesce(sum(CASE WHEN j.credit_account_id=a.account_id THEN j.amount_minor ELSE -j.amount_minor END),0)::text AS net
+ FROM finance_postings j JOIN finance_account_owners a ON a.account_id IN (j.debit_account_id,j.credit_account_id)
+ WHERE a.business_id=$1 AND a.category IN ('merchant_payable','merchant_recoverable')`,[newBusiness])).rows[0].net;
+ assert.equal(first.body.accountMonth.netMinor,actual);
+ assert.ok(BigInt(actual)>BigInt(own.netMinor));
+ assert.ok(!JSON.stringify(r).includes('Private guest'));
+ assert.equal((await get(customer)).status,403);assert.equal((await get(other)).status,403);
+ await assert.rejects(()=>operations.merchantFinance({...identity(other),accountType:'business'},newBusiness,1,0),{status:403});
+ const pending=(await admin.query("INSERT INTO business_onboarding(applicant_subject,display_name,status) VALUES($1,'Reporting pending','pending') RETURNING id",[owner])).rows[0].id;
+ await admin.query("INSERT INTO resource_memberships(identity_subject,resource_type,resource_id,role,active) VALUES($1,'business',$2,'owner',true)",[owner,pending]);
+ const pendingView=await request(app!.getHttpServer()).get('/api/v1/businesses/'+pending+'/finance').set('Authorization','Bearer '+owner);
+ assert.equal(pendingView.status,200,JSON.stringify(pendingView.body));assert.equal(pendingView.body.accountMonth.netMinor,'0');
+ assert.equal(pendingView.body.eventLedger.monthly.grossMinor,'0');
+ const otherMerchant=await operations.merchantFinance({...identity(owner),accountType:'business'},business,1,0);
+ assert.ok(!otherMerchant.eventLedger.events.some(e=>e.id===event));
+ // Simulate an exact successful settlement allocation, deliberately containing one event and one service payment.
+ // This does not initiate a transfer, and its journal belongs to this disposable merchant only.
+ const recipient=(await admin.query("INSERT INTO merchant_recipients(business_id,recipient_code,environment,verified_by,active) VALUES($1,'report-fixture','test',$2,false) RETURNING id",[newBusiness,owner])).rows[0].id;
+ const batch=(await admin.query("INSERT INTO settlement_batches(business_id,request_key,recipient_id,recipient_code,environment,payout_fee_bearer,provider_reference,amount_minor,state,created_by) VALUES($1,$2,$3,'report-fixture','test','platform',$4,3000,'succeeded',$5) RETURNING id",[newBusiness,randomUUID(),recipient,randomUUID(),owner])).rows[0].id;
+ await ledger.tx(newBusiness,async c=>{
+  for(const [id,amount] of [[ticket.paymentIntentId,1000n],[reservation.paymentIntentId,2000n]] as const){
+   await c.query('INSERT INTO settlement_items(batch_id,intent_id,amount_minor) VALUES($1,$2,$3)',[batch,id,amount.toString()]);
+   await ledger.post(c,batch+':paid:'+id,id,'merchant_payable:'+newBusiness,'gateway_clearing',amount);
+  }
+ });
+ const settled=await get();assert.equal(settled.status,200,JSON.stringify(settled.body));
+ assert.equal(settled.body.eventLedger.events.find((e:{id:string})=>e.id===event).paidMinor,'1000');
+ assert.equal(settled.body.eventLedger.payouts[0].amountMinor,'1000');
+ assert.equal(settled.body.accountMonth.netMinor,actual);
+ // A recognized prior-cohort adjustment changes this month's journal income only;
+ // its capture date and event gross remain unchanged. Verify Lagos boundary precisely.
+ const old=(await admin.query("SELECT (date_trunc('month',now() AT TIME ZONE 'Africa/Lagos') AT TIME ZONE 'Africa/Lagos') - interval '1 second' as dt")).rows[0].dt;
+ await ledger.tx(newBusiness,async c=>{
+  const debit=await ledger.account(c,'merchant_payable:'+newBusiness),credit=await ledger.account(c,'platform_revenue');
+  await c.query('INSERT INTO finance_postings(posting_key,intent_id,debit_account_id,credit_account_id,amount_minor,created_at) VALUES($1,$2,$3,$4,17,$5)',[randomUUID(),ticket.paymentIntentId,debit,credit,old]);
+ });
+ const boundary=await get();assert.equal(boundary.status,200);
+ assert.equal(boundary.body.accountMonth.netMinor,actual);
+ assert.equal(boundary.body.eventLedger.events.find((e:{id:string})=>e.id===event).allNetMinor,(BigInt(own.allNetMinor)-17n).toString());
+ const second=await commerce.hold(identity(customer),{kind:'ticket',sourceId:event,quantity:1,guestName:'Another guest',requestKey:randomUUID()});
+ await verifyCheckout(second.paymentIntentId,true);
+ const beforeRefund=await get();assert.equal(beforeRefund.status,200);
+ await commerce.cancel(identity(customer),second.id);
+ const refunded=await get();assert.equal(refunded.status,200);
+ assert.equal(refunded.body.eventLedger.monthly.grossMinor,'200000');
+ assert.ok(BigInt(refunded.body.eventLedger.monthly.netMinor)<BigInt(beforeRefund.body.eventLedger.monthly.netMinor));
+ assert.equal(refunded.body.eventLedger.events.find((e:{id:string})=>e.id===event).paidMinor,'1000');
+});
