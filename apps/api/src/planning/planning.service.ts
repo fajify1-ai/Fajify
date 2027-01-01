@@ -54,11 +54,14 @@ export class PlanningService {
   const plan=await this.get(subject,id);
   if(plan.status!=='draft')throw new ConflictException('Archived plan unavailable');
   if(Date.parse(plan.startsAfter)<=Date.now())throw new ConflictException('Planning window has started');
+  // Ticket recommendations must use a single purchasable category, not total pooled stock
+  // or the obsolete base price. Event checkout still requires explicit user selection.
+  const price=`CASE WHEN tiers.configured THEN tiers.price ELSE seating_price(i.id,a.starts_at) END`;
   const rows=await this.pool.query<{
    id:string;availabilityId:string;businessId:string;branchId:string;name:string;description:string|null;category:string;address:string|null;currency:string;
    priceMinor:string;pricingModel:string;availableSeats:number;startsAt:Date;
   }>(`SELECT i.id,a.id AS "availabilityId",i.business_id AS "businessId",i.branch_id AS "branchId",
-   i.name,i.description,i.kind AS category,COALESCE(b.address,'') AS address,i.currency,seating_price(i.id,a.starts_at)::text AS "priceMinor",
+   i.name,i.description,i.kind AS category,COALESCE(b.address,'') AS address,i.currency,(${price})::text AS "priceMinor",
    CASE WHEN i.kind='package' THEN p.pricing_model ELSE 'per_guest' END AS "pricingModel",
    (a.capacity-a.reserved) AS "availableSeats",a.starts_at AS "startsAt"
    FROM customer_catalogue i
@@ -67,13 +70,16 @@ export class PlanningService {
    JOIN business_catalogue settings ON settings.id=i.id AND $1 BETWEEN settings.min_party AND settings.max_party
    JOIN business_availability a ON a.catalogue_id=i.id AND a.branch_id=i.branch_id AND a.business_id=i.business_id
    AND a.active AND a.starts_at>now() AND a.capacity-a.reserved >= $1
+   LEFT JOIN LATERAL (SELECT count(*)>0 AS configured,min(price_minor) FILTER(WHERE active AND capacity-held-issued >= $1) AS price
+    FROM ticket_classes WHERE catalogue_id=i.id) tiers ON i.kind='event'
    LEFT JOIN business_public_packages p ON p.catalogue_id=i.id
    LEFT JOIN business_public_profiles geo ON geo.branch_id=i.branch_id
    WHERE i.active AND i.published AND i.kind IN ('service','package','event')
    AND (i.kind<>'package' OR i.price_minor>0)
-   AND (i.price_minor=0 OR (i.currency='NGN' AND (${process.env.FAJI_PAYMENT_MODE==='simulated'?'TRUE':'FALSE'} OR EXISTS(SELECT 1 FROM finance_policies fp WHERE fp.business_id=i.business_id))
+   AND ((CASE WHEN tiers.configured THEN tiers.price ELSE i.price_minor END)=0 OR (i.currency='NGN' AND (${process.env.FAJI_PAYMENT_MODE==='simulated'?'TRUE':'FALSE'} OR EXISTS(SELECT 1 FROM finance_policies fp WHERE fp.business_id=i.business_id))
     AND a.starts_at>now()+coalesce((SELECT hold_minutes FROM finance_policies WHERE business_id=i.business_id ORDER BY version DESC LIMIT 1),10)*interval '1 minute'))
-   AND seating_price(i.id,a.starts_at)::numeric * CASE WHEN i.kind='package' AND p.pricing_model='per_group' THEN 1 ELSE $1 END <= 9007199254740991::numeric
+   AND (NOT COALESCE(tiers.configured,false) OR tiers.price IS NOT NULL)
+   AND (${price})::numeric * CASE WHEN i.kind='package' AND p.pricing_model='per_group' THEN 1 ELSE $1 END <= 9007199254740991::numeric
    AND (i.kind<>'event' OR EXISTS(
     SELECT 1 FROM ticket_inventory ti JOIN business_event_config event ON event.catalogue_id=ti.catalogue_id
     WHERE ti.catalogue_id=i.id AND ti.capacity-ti.issued-ti.held>=$1 AND event.starts_at=a.starts_at AND event.starts_at>now()

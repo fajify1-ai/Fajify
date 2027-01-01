@@ -19,7 +19,7 @@ export class WebCompletionService {
  constructor(@Inject(DATABASE_POOL)private readonly pool:Pool,@Inject(AccessService)private readonly access:AccessService){}
  private async page(sql:string,values:unknown[],page:PageQuery){const rows=(await this.pool.query(sql+` LIMIT $${values.length+1} OFFSET $${values.length+2}`,[...values,page.limit+1,page.offset])).rows;return {items:rows.slice(0,page.limit),nextOffset:rows.length>page.limit?page.offset+page.limit:null};}
  async scope(subject:string,business:string){if(!await this.access.member(subject,'business',business,['owner','manager']))throw new ForbiddenException();}
- async eventAvailability(id:string){const row=(await this.pool.query(`SELECT t.capacity,t.issued,t.held,(t.capacity-t.held-t.issued) AS remaining,e.starts_at AS "startsAt",e.ends_at AS "endsAt" FROM ticket_inventory t JOIN business_event_config e ON e.catalogue_id=t.catalogue_id JOIN customer_catalogue c ON c.id=t.catalogue_id JOIN business_branches b ON b.id=c.branch_id JOIN active_businesses m ON m.id=c.business_id WHERE c.id=$1 AND c.active AND c.published AND b.active AND m.status='approved' AND e.ends_at>now()`,[id])).rows[0];if(!row)throw new NotFoundException('Ticket availability is not published');return row;}
+ async eventAvailability(id:string){const row=(await this.pool.query(`SELECT CASE WHEN classes.configured THEN t.held+t.issued+classes.sellable ELSE t.capacity END AS capacity,t.issued,t.held,CASE WHEN classes.configured THEN classes.sellable ELSE t.capacity-t.held-t.issued END AS remaining,e.starts_at AS "startsAt",e.ends_at AS "endsAt" FROM ticket_inventory t JOIN business_event_config e ON e.catalogue_id=t.catalogue_id CROSS JOIN LATERAL (SELECT count(*)>0 AS configured,COALESCE(sum(capacity-held-issued) FILTER(WHERE active),0)::int AS sellable FROM ticket_classes WHERE catalogue_id=t.catalogue_id) classes JOIN customer_catalogue c ON c.id=t.catalogue_id JOIN business_branches b ON b.id=c.branch_id JOIN active_businesses m ON m.id=c.business_id WHERE c.id=$1 AND c.active AND c.published AND b.active AND m.status='approved' AND e.ends_at>now()`,[id])).rows[0];if(!row)throw new NotFoundException('Ticket availability is not published');return row;}
  async draft(subject:string,newBusiness=false){
   // Keep optimistic concurrency intact when the previous draft was submitted.
   const result=await this.pool.query(`SELECT d.revision,d.data,d.updated_at,
@@ -225,8 +225,10 @@ export class WebCompletionService {
   return result.rows[0];
  }
  async receipt(subject:string,id:string){
-  const row=(await this.pool.query<CapturedReceiptRow>(`SELECT p.id,p.amount_minor::text,p.currency,p.verified_at,r.evidence_source,p.environment
+  const row=(await this.pool.query<CapturedReceiptRow>(`SELECT p.id,p.amount_minor::text,p.currency,p.verified_at,r.evidence_source,p.environment,
+   h.ticket_class_name,h.ticket_promo_code,h.ticket_subtotal_minor::text,h.ticket_discount_minor::text
    FROM payment_intents p JOIN payment_receipts r ON r.intent_id=p.id JOIN ledger_entries l ON l.intent_id=p.id
+   LEFT JOIN paid_holds h ON h.intent_id=p.id AND h.customer_subject=p.customer_subject AND h.business_id=p.business_id AND h.kind='ticket'
    WHERE p.id=$1 AND p.customer_subject=$2 AND p.status='succeeded' AND l.amount_minor=p.amount_minor AND l.currency=p.currency`,[id,subject])).rows[0];
   if(!row)throw new NotFoundException('Payment receipt not found');
   return formatCapturedReceipt(row);

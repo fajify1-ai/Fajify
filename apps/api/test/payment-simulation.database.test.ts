@@ -29,9 +29,11 @@ import {PaystackGateway} from '../src/payments/paystack.gateway';
 
 import {CheckoutProvider,SimulatedCheckoutProvider} from '../src/payments/checkout-provider';
 import {M5CustomerController,M5MerchantController} from '../src/payments/m5-lifecycle.controller';
+import {MerchantTicketCommerceController,CustomerTicketQuoteController,PublicTicketCommerceController} from '../src/payments/ticket-commerce.controller';
 import {ManagementService} from '../src/business/management.service';
 import {MarketplaceService} from '../src/customer/marketplace.service';
 import {WebCompletionService} from '../src/web-completion/service';
+import {PlanningService} from '../src/planning/planning.service';
 
 const migrationUrl=process.env.FAJI_DATABASE_URL;
 const runtimeUrl=process.env.FAJI_RUNTIME_DATABASE_URL;
@@ -76,7 +78,7 @@ before(async()=>{
  branch=(await merchant.createBranch(owner,business,{name:'Simulation branch'})).id as string;
  product=(await merchant.createItem(owner,business,branch,{name:'Simulation item',kind:'product',priceMinor:12345,published:true})).id as string;
 
- const nest=await Test.createTestingModule({controllers:[M5CustomerController,M5MerchantController],providers:[
+ const nest=await Test.createTestingModule({controllers:[M5CustomerController,M5MerchantController,MerchantTicketCommerceController,CustomerTicketQuoteController,PublicTicketCommerceController],providers:[
   IdentityGuard,AccountGuard,CustomerWriteGuard,
   {provide:IDENTITY_VERIFIER,useValue:{verifyAccessToken:async (subject:string)=>
    [customer,other,owner].includes(subject)?{...identity(subject),accountType:subject===owner?'business':'customer'}:null}},
@@ -630,4 +632,123 @@ test('merchant history filters before applying the page limit',async()=>{
  assert.equal(tooLate.status,200,JSON.stringify(tooLate.body));assert.deepEqual(tooLate.body.payments,[]);
  assert.equal((await finance({from:before,before:from})).status,400);
  assert.equal((await finance({kind:'payments'},customer)).status,403);
+});
+
+test('ticket categories and scoped promo checkout preserve immutable terms, atomically enforce stock and release holds',async()=>{
+ process.env.TICKET_SIGNING_KEYS=JSON.stringify({fixture:'4'.repeat(64)});
+ process.env.TICKET_ACTIVE_KEY_ID='fixture';
+ const event=async(name:string,published=true)=>{
+  const id=(await merchant.createItem(owner,business,branch,{name,kind:'event',priceMinor:20000,published})).id as string;
+  await admin.query("INSERT INTO business_event_config(catalogue_id,business_id,branch_id,starts_at,ends_at,max_guests) VALUES($1,$2,$3,now()+interval '3 days',now()+interval '4 days',10)",[id,business,branch]);
+  return id;
+ };
+ const main=await event('Tiered concert'),otherEvent=await event('Other concert'),draft=await event('Draft concert',false);
+ const basePath='/api/v1/businesses/'+business+'/branches/'+branch;
+ const classes=(id:string)=>basePath+'/events/'+id+'/ticket-classes';
+ const web=app!.getHttpServer();
+ const clearBudget=()=>admin.query('DELETE FROM customer_request_buckets WHERE customer_subject=ANY($1::varchar[])',[[owner,customer,other]]);
+ await clearBudget();
+ const post=(path:string,data:unknown,subject=owner)=>request(web).post(path).set('Authorization','Bearer '+subject).send(data as Record<string,unknown>);
+ const get=(path:string,subject=owner)=>request(web).get(path).set('Authorization','Bearer '+subject);
+ const patch=(path:string,data:unknown)=>request(web).patch(path).set('Authorization','Bearer '+owner).send(data as Record<string,unknown>);
+ const mkClass=async(id:string,name:string,priceMinor:string,capacity:number)=>{
+  const result=await post(classes(id),{name,priceMinor,capacity});assert.equal(result.status,200,JSON.stringify(result.body));return result.body;
+ };
+ const regular=await mkClass(main,'Regular','250000',4),vip=await mkClass(main,'VIP','500000',2);
+ assert.equal((await post(classes(main),{name:'Extra',priceMinor:'100000',capacity:5})).status,409);
+ assert.equal((await post(classes(main),{name:'regular',priceMinor:'100000',capacity:1})).status,409);
+ assert.equal((await post(classes(main),{name:'Staff override',priceMinor:'100000',capacity:1},other)).status,403);
+ assert.equal((await get(classes(main))).body.items.length,2);
+ const pub=await request(web).get('/api/v1/discovery/events/'+main+'/ticket-classes');
+ assert.equal(pub.status,200);assert.equal(pub.body.legacy,false);assert.equal(pub.body.items.length,2);
+ await mkClass(draft,'Private VIP','100000',1);
+ assert.equal((await request(web).get('/api/v1/discovery/events/'+draft+'/ticket-classes')).status,404);
+ const single=await mkClass(main,'New','100000',1);
+ // Legacy event planning slots may remain from the old event availability design.
+ // Copy timestamps inside PostgreSQL to retain microseconds for exact slot matching.
+ await admin.query('INSERT INTO business_availability(business_id,branch_id,catalogue_id,starts_at,ends_at,capacity) SELECT business_id,branch_id,catalogue_id,starts_at,ends_at,10 FROM business_event_config WHERE catalogue_id=$1',[main]);
+ await admin.query('UPDATE business_catalogue SET min_party=1,max_party=50 WHERE id=$1',[main]);
+ const planner=new PlanningService(runtime,customers,commerce);
+ const planInput={occasion:'Concert',budgetMinor:'10000000',currency:'NGN',guests:2,categories:['event'],startsAfter:new Date(Date.now()+2*86400000).toISOString(),startsBefore:new Date(Date.now()+5*86400000).toISOString()};
+ const plan=await planner.create(identity(customer),planInput);
+ assert.equal((await planner.recommend(customer,plan.id)).items.find(row=>row.id===main)?.totalMinor,'500000');
+ const group=await planner.create(identity(customer),{...planInput,guests:5});
+ assert.equal((await planner.recommend(customer,group.id)).items.some(row=>row.id===main),false);
+ await commerce.inventory(identity(owner),business,branch,otherEvent,2);
+ assert.equal((await request(web).get('/api/v1/discovery/events/'+otherEvent+'/ticket-classes')).body.legacy,true);
+ await assert.rejects(()=>commerce.inventory(identity(owner),business,branch,main,10),{status:409});
+ const promoData={code:'FIRST20',discountKind:'percent',discountValue:'20',expiresAt:new Date(Date.now()+3600000).toISOString(),usageLimit:2,perPersonLimit:1,eventIds:[main]};
+ const promo=await post(basePath+'/promo-codes',promoData);assert.equal(promo.status,200,JSON.stringify(promo.body));assert.equal(promo.body.code,'FIRST20');
+ assert.equal((await post(basePath+'/promo-codes',{...promoData,code:'first20'})).status,409);
+ assert.equal((await post(basePath+'/promo-codes',{...promoData,code:'FULL',discountValue:'100'})).status,400);
+ assert.equal((await post(basePath+'/promo-codes',{...promoData,code:'EXPIRED',expiresAt:new Date(Date.now()-10000).toISOString()})).status,400);
+ assert.equal((await post(basePath+'/promo-codes',{...promoData,code:'SCOPE',eventIds:[randomUUID()]})).status,409);
+ const quote=async(data:unknown,subject=customer)=>post('/api/v1/customer/paid-holds/ticket-quote',data,subject);
+ const selected={sourceId:main,quantity:2,ticketClassId:vip.id,promoCode:'first20'};
+ const q=await quote(selected);assert.equal(q.status,200,JSON.stringify(q.body));
+ assert.deepEqual(q.body,{amountMinor:'800000',subtotalMinor:'1000000',discountMinor:'200000',currency:'NGN',ticketClassName:'VIP',promoCode:'FIRST20'});
+ assert.equal((await quote({sourceId:main,quantity:1})).status,409);
+ assert.equal((await quote({sourceId:otherEvent,quantity:1,promoCode:'FIRST20'})).status,409);
+ assert.equal((await quote({...selected,sourceId:otherEvent})).status,409);
+ const hold=(data:unknown,subject=customer)=>post('/api/v1/customer/paid-holds',data,subject);
+ await clearBudget();
+ const singleHold=(subject:string)=>hold({kind:'ticket',sourceId:main,quantity:1,ticketClassId:single.id,guestName:'Guest',requestKey:randomUUID(),expectedAmountMinor:'100000'},subject);
+ const classRace=await Promise.all([singleHold(customer),singleHold(other)]);
+ assert.deepEqual(classRace.map(r=>r.status).sort(),[200,409]);
+ const first=classRace.find(r=>r.status===200)!.body;
+ await commerce.cancel(identity(classRace[0].status===200?customer:other),first.id);
+ assert.equal((await admin.query('SELECT held FROM ticket_classes WHERE id=$1',[single.id])).rows[0].held,0);
+
+ const data={kind:'ticket',...selected,guestName:'Guest',requestKey:randomUUID(),expectedAmountMinor:q.body.amountMinor};
+ await clearBudget();
+ const [a,b]=await Promise.all([hold(data),hold(data)]);
+ assert.equal(a.status,200,JSON.stringify(a.body));assert.equal(b.status,200,JSON.stringify(b.body));
+ assert.equal(a.body.id,b.body.id);assert.equal(a.body.amountMinor,'800000');assert.equal(a.body.ticketClassName,'VIP');
+ assert.equal((await hold({...data,ticketClassId:regular.id})).status,409);
+ assert.equal((await hold({...data,promoCode:undefined})).status,409);
+ assert.equal((await quote({sourceId:main,quantity:1,ticketClassId:regular.id,promoCode:'FIRST20'})).status,409);
+ assert.equal((await quote({sourceId:main,quantity:1,ticketClassId:vip.id},other)).status,409);
+ // A merchant may change a future price or disable a promotion without repricing existing holds.
+ const edit=await patch(classes(main)+'/'+vip.id,{name:'Gold',priceMinor:'900000',capacity:2,active:false});
+ assert.equal(edit.status,200,JSON.stringify(edit.body));
+ const disabledStock=await new WebCompletionService(runtime,new AccessService(runtime)).eventAvailability(main);
+ assert.equal(disabledStock.remaining,5);assert.equal(disabledStock.capacity,7); // 2 committed VIP + 5 active allocations
+ assert.equal((await patch(basePath+'/promo-codes/'+promo.body.id,{active:false})).status,200);
+ assert.equal((await hold(data)).body.id,a.body.id);
+ assert.equal((await quote({sourceId:main,quantity:1,ticketClassId:regular.id,promoCode:'FIRST20'})).status,409);
+ await clearBudget();
+ await verifyCheckout(a.body.paymentIntentId,true);
+ const saved=(await admin.query('SELECT ticket_class_name,ticket_unit_price_minor::text,ticket_discount_minor::text,ticket_promo_consumed_at IS NOT NULL AS consumed FROM paid_holds WHERE id=$1',[a.body.id])).rows[0];
+ assert.deepEqual(saved,{ticket_class_name:'VIP',ticket_unit_price_minor:'500000',ticket_discount_minor:'200000',consumed:true});
+ const tickets=(await commerce.tickets(customer,200,0)).filter(t=>t.holdId===a.body.id);
+ assert.equal(tickets.length,2);assert.ok(tickets.every(t=>t.ticketClassName==='VIP'));
+ const receipt=await new WebCompletionService(runtime,new AccessService(runtime)).receipt(customer,a.body.paymentIntentId);
+ assert.equal(receipt.ticketClassName,'VIP');assert.equal(receipt.discountMinor,'200000');assert.match(receipt.content,/Promo code: FIRST20/);
+ await assert.rejects(()=>new WebCompletionService(runtime,new AccessService(runtime)).receipt(other,a.body.paymentIntentId),{status:404});
+ const stock=(await admin.query('SELECT held,issued FROM ticket_classes WHERE id=$1',[vip.id])).rows[0];
+ assert.deepEqual(stock,{held:0,issued:2});
+ await commerce.cancel(identity(customer),a.body.id);
+ assert.equal((await admin.query('SELECT issued FROM ticket_classes WHERE id=$1',[vip.id])).rows[0].issued,0);
+ assert.equal((await new WebCompletionService(runtime,new AccessService(runtime)).eventAvailability(main)).remaining,5);
+ assert.equal((await patch(basePath+'/promo-codes/'+promo.body.id,{active:true})).status,200);
+ assert.equal((await quote({sourceId:main,quantity:1,ticketClassId:regular.id,promoCode:'FIRST20'})).status,409); // successful use remains consumed even after refund
+ const fixed=await post(basePath+'/promo-codes',{...promoData,code:'FLAT',discountKind:'fixed',discountValue:'10000',usageLimit:1,perPersonLimit:1,eventIds:[]});
+ assert.equal(fixed.status,200,JSON.stringify(fixed.body));
+ const holdRegular=(subject:string)=>hold({kind:'ticket',sourceId:main,ticketClassId:regular.id,promoCode:'FLAT',quantity:1,guestName:'Guest',requestKey:randomUUID(),expectedAmountMinor:'240000'},subject);
+ await clearBudget();
+ const attempts=await Promise.all([holdRegular(customer),holdRegular(other)]);assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);
+ const winner=attempts[0].status===200?customer:other,loser=winner===customer?other:customer,used=attempts.find(r=>r.status===200)!.body;
+ // Expiry makes an abandoned promo use available, and expiry worker releases ticket capacity.
+ const db=await admin.connect();try{await db.query('BEGIN');await db.query('ALTER TABLE paid_holds DISABLE TRIGGER paid_holds_guard');
+ await db.query("UPDATE paid_holds SET expires_at=now()-interval '1 second' WHERE id=$1",[used.id]);
+ await db.query('ALTER TABLE paid_holds ENABLE TRIGGER paid_holds_guard');await db.query('COMMIT');}catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+ assert.ok(await commerce.expire()>0);
+ const recycled=await holdRegular(loser);assert.equal(recycled.status,200,JSON.stringify(recycled.body));
+ await commerce.cancel(identity(loser),recycled.body.id);
+ assert.equal((await holdRegular(winner)).status,200);
+ // Cross-class stock and parent pool agree after cancellation, expiry, capture and refund.
+ const sums=(await admin.query(`SELECT i.capacity,i.held,i.issued,(SELECT sum(c.capacity)::int FROM ticket_classes c WHERE c.catalogue_id=i.catalogue_id) AS class_capacity,
+ (SELECT sum(c.held)::int FROM ticket_classes c WHERE c.catalogue_id=i.catalogue_id) AS class_held,
+ (SELECT sum(c.issued)::int FROM ticket_classes c WHERE c.catalogue_id=i.catalogue_id) AS class_issued FROM ticket_inventory i WHERE i.catalogue_id=$1`,[main])).rows[0];
+ assert.equal(sums.capacity,sums.class_capacity);assert.equal(sums.held,sums.class_held);assert.equal(sums.issued,sums.class_issued);
 });

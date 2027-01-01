@@ -2,7 +2,7 @@ import {CheckoutProvider} from './checkout-provider';
 import {AdminScopeGuard,RequireAdminScope} from '../admin/admin-scope.guard';
 import {applyDecorators,BadRequestException,Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Query,Req,UseGuards,ValidationPipe,type Type,type CanActivate,type ExecutionContext} from '@nestjs/common';
 import {ApiBearerAuth,ApiBody,ApiOkResponse,ApiParam,ApiQuery,ApiResponse,ApiProperty,ApiPropertyOptional,ApiTags} from '@nestjs/swagger';
-import {IsBoolean,IsIn,IsInt,IsISO8601,IsOptional,IsString,IsUUID,Length,Matches,Max,Min} from 'class-validator';
+import {ValidateIf,IsBoolean,IsIn,IsInt,IsISO8601,IsOptional,IsString,IsUUID,Length,Matches,Max,Min} from 'class-validator';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {RequireAccountType} from '../auth/account-type.policy';
@@ -37,6 +37,8 @@ class MoveSeating {
  @ApiProperty({type:String,format:'uuid'}) @IsUUID() availabilityId!:string;
 }
 export class M5HoldInput {
+ @ApiPropertyOptional({type:String,format:'uuid'}) @ValidateIf((_,value)=>value!==undefined) @IsUUID() ticketClassId?:string;
+ @ApiPropertyOptional({type:String}) @ValidateIf((_,value)=>value!==undefined) @IsString() @Matches(/^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$/) promoCode?:string;
  @ApiPropertyOptional({type:String}) @IsOptional() @Matches(/^[1-9][0-9]{0,15}$/) expectedAmountMinor?:string;
  @ApiProperty({enum:['reservation','ticket']}) @IsIn(['reservation','ticket']) kind!:'reservation'|'ticket';
  @ApiProperty({type:String,format:'uuid'}) @IsUUID() sourceId!:string;
@@ -101,6 +103,11 @@ export class GuestIdInput {
 }
 export class M5RedeemInput {@ApiProperty({type:String,description:'Opaque QR token; do not log'}) @IsString() @Length(1,300) token!:string;}
 class M5HoldResponse {
+ @ApiPropertyOptional({type:String,format:'uuid'}) ticketClassId?:string;
+ @ApiPropertyOptional({type:String}) ticketClassName?:string;
+ @ApiPropertyOptional({type:String}) promoCode?:string;
+ @ApiPropertyOptional({type:String}) subtotalMinor?:string;
+ @ApiPropertyOptional({type:String}) discountMinor?:string;
  @ApiPropertyOptional({type:String}) branchName?:string;
  @ApiPropertyOptional({type:String}) offeringName?:string;
  @ApiPropertyOptional({type:String,nullable:true,format:'date-time'}) startsAt?:string|null;
@@ -144,6 +151,7 @@ class M5RefundResponse {
  @ApiProperty({type:String,format:'date-time'}) createdAt!:string;
 }
 class M5TicketResponse {
+ @ApiPropertyOptional({type:String}) ticketClassName?:string;
  @ApiProperty({type:String,format:'uuid'}) id!:string;
  @ApiProperty({type:String,format:'uuid'}) holdId!:string;
  @ApiProperty({type:String,format:'uuid'}) eventId!:string;
