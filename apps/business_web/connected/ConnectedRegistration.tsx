@@ -231,7 +231,10 @@ function Journey({identity,firstRegistration,light,loginHref='/business/login',d
     if(!Number.isSafeInteger(result.draftRevision)||result.draftRevision<revision.current)throw Error('Bank details could not be saved. Try again.');
     revision.current=result.draftRevision;
    }
-   await persist('verify');initialPayout.current=undefined;setBankSaved(Boolean(details));setStack(old=>old.at(-1)==='verify'?old.slice(0,-1):[...old,'payout']);setScreen('verify');
+   await persist('verify');
+   // Keep the just-confirmed server save in memory for an immediate return to
+   // this step. Deferral and a new session still reload the authoritative record.
+   initialPayout.current=details?{...details,draftRevision:revision.current,verification:'manual'}:null;setBankSaved(Boolean(details));setStack(old=>old.at(-1)==='verify'?old.slice(0,-1):[...old,'payout']);setScreen('verify');
   });
  }
  async function submit(forceLocation=false){

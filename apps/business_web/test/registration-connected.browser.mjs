@@ -223,6 +223,7 @@ try{
     await page.getByRole('heading',{name:'Private draft meal',exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Add Private draft meal',exact:true}).isDisabled(),true);
     assert.ok(!calls.some(([,route])=>route==='/api/v1/discovery/venues/'+branchId));
+    await page.getByRole('button',{name:'Back to my dashboard',exact:true}).click();
    }else{
     await nav.getByRole('button',{name:'Events',exact:true}).click();await page.getByRole('button',{name:'Create event',exact:true}).click();
     await page.locator('.menu-sheet input[name=name]').fill('Private draft event');await page.locator('.menu-sheet input[name=price]').fill('2500');
@@ -559,7 +560,8 @@ try{
  assert.equal(await bankRow.isEnabled(),true);assert.match(await bankRow.textContent(),/Details saved · verification pending/);
  assert.ok(!(await page.locator('.reg-journey').innerText()).includes('0123456788'));
  await bankRow.click();await title('Where should we pay you?').waitFor();
- await page.getByLabel('Account name',{exact:true}).waitFor();await page.waitForLoadState('networkidle');
+ await page.getByLabel('Account name',{exact:true}).waitFor();
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('.reg-field input')).some(input=>input.value==='Manually confirmed name'&&!input.disabled));
  assert.equal(await page.getByLabel('Account name',{exact:true}).inputValue(),'Manually confirmed name');
  const savedBeforeSkip=payoutWrites();await fill('Account name','Unsaved edit');await click('Do it later');await title('Verify your business').waitFor();
  assert.equal(payoutWrites(),savedBeforeSkip);assert.equal(bankDetails.accountName,'Manually confirmed name');
