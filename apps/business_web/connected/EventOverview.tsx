@@ -7,7 +7,7 @@ import {BusinessLoading,BusinessState as State} from './BusinessLoading';
 import DashboardIcon from './DashboardIcon';
 import {formatPayoutMinor,readPayoutMinor} from './payoutAmounts';
 import {useMerchantEventData,eventDisplayRows} from './merchantEventData';
-import {eventDateLabel,eventListPhase,eventListSlot,pastEventCapacity,compactNaira} from './eventPresentation';
+import {eventDateLabel,eventListPhase,eventListSlot,pastEventCapacity,compactNaira,useEventClock} from './eventPresentation';
 import {validEventEarnings,type EventEarningsReport} from './EventEarnings';
 import {validRating,validScore,knownCapacity} from './arrivalDisplay';
 
@@ -31,9 +31,9 @@ function EventImage({item,branch}:{item:EventItem;branch:string}){
  const [failed,setFailed]=useState<string|null>(null);
  return src&&failed!==src?<img src={src} alt="" onError={()=>setFailed(src)} referrerPolicy="no-referrer"/>:<span className="v2-event-placeholder" aria-hidden="true"><DashboardIcon name="order"/></span>;
 }
-export default function EventOverview({overview,finance,slots,catalogue,branch,venue,referenceReview=false,approved,canManage,stale,onRefresh,onEvent,onCreate,onHealth,onFinance,onScan,onEvents,loading}:{overview:Resource<BusinessOverview>;finance:Resource<Finance>;slots:Resource<MerchantRow[]>;catalogue:Resource<MerchantRow[]>;branch:string;venue?:string;referenceReview?:boolean;approved:boolean;canManage:boolean;stale:boolean;onRefresh:()=>void;onEvent:(id:string)=>void;onCreate:()=>void;onHealth:()=>void;onFinance:()=>void;onScan:()=>void;onEvents:()=>void;loading:boolean}){
+export default function EventOverview({overview,finance,slots,catalogue,branch,venue,referenceReview=false,approved,canManage,stale,onRefresh,onEvent,onCreate,onHealth,onFinance,onScan,onEvents,loading}:{overview:Resource<BusinessOverview>;finance:Resource<Finance>;slots:Resource<MerchantRow[]>;catalogue:Resource<MerchantRow[]>;branch:string;venue?:string;referenceReview?:boolean;approved:boolean;canManage:boolean;stale:boolean;onRefresh:()=>void;onEvent:(id:string)=>void;onCreate:()=>void;onHealth:()=>void;onFinance:()=>void;onScan:(id:string)=>void;onEvents:()=>void;loading:boolean}){
  const {tr,locale}=useBusinessLanguage();
- const now=Date.now();
+ const now=useEventClock();
  const remote=useMerchantEventData(branch,catalogue.data??[],canManage,!referenceReview);
  const allSlots=referenceReview?slots.data??[]:eventDisplayRows(remote.events),allItems=catalogue.data??[];
  const entries=eventOverviewEntries(allItems,allSlots,now);
@@ -62,7 +62,7 @@ export default function EventOverview({overview,finance,slots,catalogue,branch,v
      </button>
      <div className="v2-featured-content">
       {featured.capacity!=null&&featured.reserved!=null?<><div className="overview-capacity" role="progressbar" aria-label={tr('Reserved capacity')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:percent+'%'}}/></div><div className="v2-featured-capacity"><span>{referenceReview&&featured.item.id==='event1'?'500 Regular, 120 VIP':stock?tr('{count} held',{count:stock.held.toLocaleString(locale)}):tr('Ticket capacity')}</span><strong>{(stock?.issued??featured.reserved).toLocaleString(locale)} / {featured.capacity.toLocaleString(locale)} {tr(stock||referenceReview?'sold':'reserved')}</strong></div></>:<p className="overview-caption">{tr(featured.sessions?'Capacity unavailable.':'No upcoming ticket availability.')}</p>}
-      {approved&&<button className="faji-primary" onClick={onScan}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4m6 0h4a1 1 0 0 1 1 1v4m0 6v4a1 1 0 0 1-1 1h-4m-6 0H5a1 1 0 0 1-1-1v-4M8 12h8"/></svg>{tr(referenceReview?'Scan for {name}':'Scan QR',{name:featured.item.name??''})}</button>}
+      {approved&&<button className="faji-primary" onClick={()=>onScan(featured.item.id)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4m6 0h4a1 1 0 0 1 1 1v4m0 6v4a1 1 0 0 1-1 1h-4m-6 0H5a1 1 0 0 1-1-1v-4M8 12h8"/></svg>{tr(referenceReview?'Scan for {name}':'Scan QR',{name:featured.item.name??''})}</button>}
      </div>
     </article>:<article className="faji-card v2-featured-empty"><h2>{tr('Your events')}</h2><p>{tr('No events in this view.')}</p><button className="faji-outline" onClick={onEvents}>{tr('View all')}</button></article>}
    </State>
@@ -80,7 +80,7 @@ export default function EventOverview({overview,finance,slots,catalogue,branch,v
   </div>
   <section className="v2-event-home-list"><div className="overview-heading"><h2>{tr('Your events')}</h2><button className="overview-link" onClick={onEvents}>{tr('View all')}</button></div>
    <State loading={catalogue.loading||remote.loading} error={catalogue.error} retry={()=>{catalogue.reload();remote.reload()}}>
-    <div className="v2-event-home-rows">{current.slice(0,past.length?2:3).map(entry=><button key={entry.item.id} onClick={()=>onEvent(entry.item.id)}><span className="v2-event-thumb"><EventImage item={entry.item} branch={branch}/></span><span><strong>{entry.item.name}</strong><small>{date(entry.slot?.starts_at)}</small></span><span className="v2-event-count">{ticketCount(entry)}</span></button>)}{past.slice(0,1).map(item=>{const cap=pastEventCapacity(item,allSlots,now);return <button key={item.id} onClick={()=>onEvent(item.id)}><span className="v2-event-thumb"><EventImage item={item} branch={branch}/></span><span><strong>{item.name}</strong><small>{tr('Ended')} {date(eventListSlot(item,allSlots,now)?.ends_at,true)}</small></span><span className="v2-event-count" data-past="true">{referenceReview&&cap&&cap.capacity===cap.reserved?tr('Sold out'):cap?tr(referenceReview?'{count} sold':'{count} reserved',{count:cap.reserved.toLocaleString(locale)}):tr('Ended')}</span></button>})}{!current.length&&!past.length&&<p className="overview-empty">{tr('No events in this view.')}</p>}</div>
+    <div className="v2-event-home-rows">{current.slice(0,past.length?2:3).map(entry=><button key={entry.item.id} onClick={()=>onEvent(entry.item.id)}><span className="v2-event-thumb"><EventImage item={entry.item} branch={branch}/></span><span><strong>{entry.item.name}</strong><small>{date(entry.slot?.starts_at)}</small></span><span className="v2-event-count">{ticketCount(entry)}</span></button>)}{past.slice(0,1).map(item=>{const cap=pastEventCapacity(item,allSlots,now),stock=remote.events[item.id]?.inventory;return <button key={item.id} onClick={()=>onEvent(item.id)}><span className="v2-event-thumb"><EventImage item={item} branch={branch}/></span><span><strong>{item.name}</strong><small>{tr('Ended')} {date(eventListSlot(item,allSlots,now)?.ends_at,true)}</small></span><span className="v2-event-count" data-past="true">{referenceReview&&cap&&cap.capacity===cap.reserved?tr('Sold out'):stock?tr('{count} sold',{count:stock.issued.toLocaleString(locale)}):referenceReview&&cap?tr('{count} sold',{count:cap.reserved.toLocaleString(locale)}):tr('Ended')}</span></button>})}{!current.length&&!past.length&&<p className="overview-empty">{tr('No events in this view.')}</p>}</div>
    </State>
   </section>
  </section>;

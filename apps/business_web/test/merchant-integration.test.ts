@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {eventDisplayRows,readEvent,readInventory} from '../connected/merchantEventData';
+import {eventSaleStatus} from '../connected/eventPresentation';
 import {currentPromotion,storeHours,storeReviewStats} from '../connected/merchantStoreData';
 import type {Schema} from '@faji/web-ui/types';
 const start='2026-12-31T19:00:00Z',end='2026-12-31T21:00:00Z';
@@ -24,4 +25,27 @@ test('store uses scoped public review summaries, real opening window and current
  const item={id:'offer',business_id:'biz',title:'Lunch offer',description:'Lunch',expires_at:'2027-01-01T12:00Z'};
  assert.equal(currentPromotion([item],'biz',Date.parse(start))?.id,'offer');
  assert.equal(currentPromotion([item],'another',Date.parse(start)),null);
+});
+
+test('merchant history and status use scoped inventory and real sale cutoff, not temporary holds or public availability',()=>{
+ const item={id:'e',kind:'event',published:true},scoped={capacity:100,issued:73,held:4,remaining:23,startsAt:start,endsAt:end,saleEligible:true,saleClosesAt:'2026-12-31T18:50:00Z'};
+ const config={starts_at:start,ends_at:end,inventory:scoped};
+ const current=readEvent('e',config,null),rows=eventDisplayRows({e:current});
+ assert.deepEqual(current.inventory,scoped);assert.equal(rows[0].reserved,77);
+ assert.equal(readEvent('e',{...config,inventory:null},scoped).inventory,null);
+ assert.equal(readEvent('e',{...config,inventory:{...scoped,startsAt:'2026-12-31T20:00Z'}},scoped).inventory,null);
+ assert.equal(readInventory({...scoped,saleClosesAt:'2026-12-31T20:00Z'}),null);
+ const at=(value:string)=>Date.parse('2026-12-31T'+value+':00Z');
+ assert.equal(eventSaleStatus(item,rows,at('18:00'),scoped),'On sale');
+ assert.equal(eventSaleStatus(item,rows,at('18:50'),scoped),'Sales closed');
+ assert.equal(eventSaleStatus(item,rows,at('19:00'),scoped),'In progress');
+ assert.equal(eventSaleStatus(item,rows,at('21:00'),scoped),'Ended');
+ assert.equal(eventSaleStatus(item,rows,at('18:00'),{...scoped,issued:100,held:0,remaining:0}),'Sold out');
+ assert.equal(eventSaleStatus(item,rows,at('18:00'),{...scoped,held:27,remaining:0}),'No tickets available');
+ assert.equal(eventSaleStatus({...item,service_paused:true},rows,at('18:00'),scoped),'Paused');
+ assert.equal(eventSaleStatus({...item,published:false},rows,at('18:00'),scoped),'Draft');
+ assert.equal(eventSaleStatus(item,rows,at('18:00'),null),'Published');
+ assert.equal(eventSaleStatus(item,rows,at('18:00'),{...scoped,saleEligible:false}),'Published');
+ assert.equal(eventSaleStatus(item,rows,at('18:00'),{...scoped,saleEligible:undefined,saleClosesAt:undefined}),'Published');
+ assert.equal(eventSaleStatus(item,[],at('18:00'),scoped),'Published');
 });
