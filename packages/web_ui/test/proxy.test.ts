@@ -318,3 +318,16 @@ test('Business V2 reads existing public venue and ticket inventory projections o
  }
  assert.equal(allowedRoute('customer/payments/example','GET','business'),false);
 });
+
+test('NIN submission explains safe failures and never echoes confidential validation detail',async()=>{
+ setup();const path='business/onboarding/account/kyc/nin';
+ for(const [status,detail,expected] of [
+  [400,'Use separate NIN slip and selfie images','Use a separate selfie and NIN slip.'],
+  [400,'private identity data must not be returned','Check the 11-digit NIN, date of birth and both evidence files. Each file must be complete and no larger than 2 MB.'],
+  [409,'NIN evidence is awaiting manual review','Your NIN evidence is already under review. Refresh the page to continue.'],
+ ] as const){
+  globalThis.fetch=async()=>Response.json({error:{message:detail}},{status});
+  const response=await platformProxy(req(path,'POST','https://customer.test','{}'),'unified');
+  assert.equal(response.status,status);assert.equal((await response.json()).message,expected);
+ }
+});

@@ -60,6 +60,18 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
   if(raw.length>(privateDocument?7_200_000:2_000_000))throw Error('Response too large');
   if(!upstream.ok){
    let message=upstream.status===401?'Sign in to continue.':upstream.status===403?'Your account does not have permission for this operation.':upstream.status===409?'This item changed or is no longer available. Refresh and try again.':upstream.status===429?'Too many requests. Please try again later.':'The request could not be completed. Check your details and try again.';
+   if(path==='business/onboarding/account/kyc/nin'&&request.method==='POST'&&[400,409].includes(upstream.status)){
+    // Allow only fixed, privacy-safe messages. Never echo identity data or raw request errors.
+    if(upstream.status===400)message='Check the 11-digit NIN, date of birth and both evidence files. Each file must be complete and no larger than 2 MB.';
+    const safeMessages:Record<string,string>={
+     'Use separate NIN slip and selfie images':'Use a separate selfie and NIN slip.',
+     'Reload the current owner identity step before submitting':'Your registration changed. Refresh this page and continue from Owner ID.',
+     'This application is already submitted':'This application is already submitted. Refresh the page to continue.',
+     'Account identity is already manually verified':'Your identity is already verified. Refresh the page to continue.',
+     'NIN evidence is awaiting manual review':'Your NIN evidence is already under review. Refresh the page to continue.',
+    };
+    try{const detail=JSON.parse(raw)?.error?.message;if(typeof detail==='string'&&Object.hasOwn(safeMessages,detail))message=safeMessages[detail];}catch{/* Keep the safe fallback. */}
+   }
    if(upstream.status===409&&path.endsWith('/pickup'))message='Invalid or expired code, or this order is no longer ready. Refresh and check the customer’s latest code.';
    if(upstream.status===404&&path.endsWith('/pickup-code'))message='This order is no longer ready for pickup. Refresh your orders.';
    if(upstream.status===429&&(path==='mapping/web-load'||path==='business/onboarding/location-search'))message='The monthly mapping allowance has been reached.';
