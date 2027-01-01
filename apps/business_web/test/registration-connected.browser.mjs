@@ -263,7 +263,7 @@ try{
    if(!mobileVenue){
     const shared=['Home','Notifications','My account','Settings','Profile','Gallery','Location','Hours','Branches','Add branch','Staff','Personal profile','Password and security','ID and business check','Verification','Payout account','Support','Health','Reports','Services','View my store','Identity verification','Business Management','Select branch','Orders','Packages','QR','Activity log','Reviews','Finance'];
     const screenTabs=[...shared,...(ticketing?['Events','Promo codes']:['Reservations','Reservation setup','Menu'])];
-    let checked=0,short=0,long=0;
+    let checked=0,short=0,long=0;const layoutIssues=[];
     for(const currentTab of screenTabs){
      await page.goto(origin+'/business/dashboard?tab='+encodeURIComponent(currentTab));
      await page.locator('.merchant-shell[data-business-tab="'+currentTab+'"]').waitFor();
@@ -284,17 +284,22 @@ try{
        return {width:doc.scrollWidth,viewportWidth:innerWidth,view,documentHeight,shellBottom,contentBottom:rect.bottom,clearance,height,finalBottom,navTop,overflow:getComputedStyle(document.body).overflowY};
       });
       const label=currentTab+' '+width+'x'+height+' '+theme+': '+JSON.stringify(size);
-      assert.ok(size.width<=size.viewportWidth+1,'Horizontal overflow '+label);
-      assert.ok(size.clearance<=size.height+23,'Extra bottom whitespace '+label);
-      assert.ok(size.clearance>=size.height+18,'Insufficient navigation clearance '+label);
-      assert.ok(size.documentHeight<=Math.max(size.view,size.shellBottom)+2,'Document extends beyond shell '+label);
-      assert.ok(!['hidden','clip'].includes(size.overflow),'Real content may not be clipped '+label);
-      if(size.contentBottom<=size.view+1){short++;assert.ok(size.documentHeight<=size.view+2,'Unnecessary scrolling '+label);}
-      else {long++;assert.ok(size.finalBottom<=size.navTop+2,'Bottom nav obscures content '+label);}
+      const verify=(ok,message)=>{if(!ok)layoutIssues.push(message+' '+label);};
+      verify(size.width<=size.viewportWidth+1,'Horizontal overflow');
+      verify(size.clearance<=size.height+23,'Extra bottom whitespace');
+      // Full-bleed preview and identity details intentionally hide the bottom nav.
+      verify(size.height===0||size.clearance>=size.height+18,'Insufficient navigation clearance');
+      verify(size.documentHeight<=Math.max(size.view,size.shellBottom)+2,'Document extends beyond shell');
+      verify(!['hidden','clip'].includes(size.overflow),'Real content may not be clipped');
+      if(size.contentBottom<=size.view+1){short++;verify(size.documentHeight<=size.view+2,'Unnecessary scrolling');}
+      else {long++;verify(size.finalBottom<=size.navTop+2,'Bottom nav obscures content');}
+      if(currentTab==='Promo codes'&&process.env.REGISTRATION_CAPTURE_DIR&&[390,768,1363].includes(width))await page.screenshot({path:process.env.REGISTRATION_CAPTURE_DIR+'/workspace-home-promo-'+width+'-'+theme+'.png',fullPage:true});
       checked++;
      }
     }
     assert.ok(short>0&&long>0);
+    if(layoutIssues.length)console.log('Layout findings:\n'+layoutIssues.join('\n'));
+    assert.deepEqual(layoutIssues,[]);
     console.log('PASS '+checked+' responsive workspace checks: '+short+' fit without scrolling, '+long+' scroll only for real content; '+(ticketing?'ticketing':'restaurant')+'.');
     await page.goto(origin+'/business/dashboard?tab=Home');await page.locator(ticketing?'.v2-event-home':'.merchant-overview').waitFor();
    }

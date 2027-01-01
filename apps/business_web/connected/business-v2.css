@@ -1581,7 +1581,7 @@ html[data-merchant=light] .business-v2-auth-shell .v2-recovery-fields button.v2-
 .business-v2.merchant-shell[data-theme][data-business-tab="View my store"] .merchant-topbar,
 .business-v2.merchant-shell[data-theme]:is([data-business-tab="ID and business check"],[data-business-tab="View my store"]) .merchant-nav,
 .business-v2.merchant-shell[data-theme]:is([data-business-tab="ID and business check"],[data-business-tab="View my store"]) .merchant-page-heading{display:none!important}
-.business-v2.merchant-shell[data-theme][data-business-tab="ID and business check"] .content{max-width:540px!important;width:100%!important;margin:0 auto!important;padding:30px 16px 60px!important;display:block!important}
+.business-v2.merchant-shell[data-theme][data-business-tab="ID and business check"] .content{max-width:540px!important;width:100%!important;margin:0 auto!important;padding:30px 16px 20px!important;display:block!important}
 .business-v2.merchant-shell[data-theme] .verify-ref-page{display:grid;gap:0;width:100%}
 .business-v2 .verify-ref-page .reference-detail-heading{margin-bottom:16px}
 .business-v2 .verify-ref-intro{font-size:14px;line-height:1.45;color:var(--v2-muted);margin:0 0 20px}
