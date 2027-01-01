@@ -1,3 +1,4 @@
+import {recordMerchantActivity} from '../business/merchant-activity';
 import {BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException} from '@nestjs/common';
 import {Pool, type PoolClient} from 'pg';
 import {DATABASE_POOL} from '../tokens';
@@ -185,7 +186,7 @@ export class MarketplaceService {
    await c.query(`INSERT INTO business_public_profiles(business_id,branch_id,summary,public_phone)
     VALUES($1,$2,$3,$4) ON CONFLICT(branch_id) DO UPDATE SET summary=EXCLUDED.summary,public_phone=EXCLUDED.public_phone`,
     [businessId,branchId,input.summary.trim(),input.publicPhone??null]);
-   await this.audit(c,identity.subject,'merchant_public_profile_updated',branchId);return {changed:true};
+   await this.audit(c,identity.subject,'merchant_public_profile_updated',branchId);await recordMerchantActivity(c,identity.subject,businessId,branchId,'branch.profile.updated');return {changed:true};
   });
  }
  async replaceMedia(identity:VerifiedIdentity,businessId:string,branchId:string,input:MediaReplacement){
@@ -206,7 +207,7 @@ export class MarketplaceService {
    if(previous.rows.length===input.items.length&&previous.rows.every((row,index)=>row.url===input.items[index].url&&row.alt===input.items[index].alt.trim()))return {items:previous.rows};
    await c.query('DELETE FROM business_public_media WHERE branch_id=$1 AND catalogue_id IS NOT DISTINCT FROM $2::uuid',[branchId,input.catalogueId??null]);
    for(const [position,item] of input.items.entries())await c.query('INSERT INTO business_public_media(business_id,branch_id,catalogue_id,url,alt,position) VALUES($1,$2,$3,$4,$5,$6)',[businessId,branchId,input.catalogueId??null,item.url,item.alt.trim(),position]);
-   await this.audit(c,identity.subject,'merchant_public_media_replaced',input.catalogueId??branchId);
+   await this.audit(c,identity.subject,'merchant_public_media_replaced',input.catalogueId??branchId);await recordMerchantActivity(c,identity.subject,businessId,branchId,input.catalogueId?'catalogue.media.updated':'branch.media.updated');
    return {items:(await c.query('SELECT id,url,alt,position FROM business_public_media WHERE branch_id=$1 AND catalogue_id IS NOT DISTINCT FROM $2::uuid ORDER BY position',[branchId,input.catalogueId??null])).rows};
   });
  }
@@ -226,7 +227,7 @@ export class MarketplaceService {
     ON CONFLICT(catalogue_id) DO UPDATE SET pricing_model=EXCLUDED.pricing_model,min_guests=EXCLUDED.min_guests,max_guests=EXCLUDED.max_guests`,[id,businessId,branchId,input.pricingModel,input.minGuests,input.maxGuests]);
    await c.query('DELETE FROM business_package_addons WHERE package_id=$1',[id]);
    for(const addon of input.addOns)await c.query('INSERT INTO business_package_addons(package_id,addon_id,business_id,branch_id,max_quantity) VALUES($1,$2,$3,$4,$5)',[id,addon.catalogueId,businessId,branchId,addon.maxQuantity]);
-   await this.audit(c,identity.subject,'merchant_public_package_updated',id);return {changed:true};
+   await this.audit(c,identity.subject,'merchant_public_package_updated',id);await recordMerchantActivity(c,identity.subject,businessId,branchId,'package.updated');return {changed:true};
   });
  }
  private async audit(c:PoolClient,actor:string,type:string,id:string){await c.query('INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,$2,$3)',[actor,type,id]);}
