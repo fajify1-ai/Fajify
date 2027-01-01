@@ -1,38 +1,56 @@
-name: Isolated Admin deployment artifacts
+name: Optimized API exact migration replay
 on:
-  push:
-    branches: [fix/admin-vps-isolated]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build-admin-pair:
+  exact-migration-replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 12
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_PASSWORD: disposable_ci
+          POSTGRES_DB: fajify_m8_test_replay
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fajify_m8_test_replay"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      FAJI_DISPOSABLE_DATABASE: fajify_m8_test_replay
+      FAJI_DATABASE_URL: postgresql://postgres:disposable_ci@127.0.0.1:5432/fajify_m8_test_replay
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: c817d2a25c69d3c29448e6380a16c9bfd3248ef3
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Rehearse exact atomic schema and legacy writer compatibility
-        run: bash tooling/rehearse-admin-vps-migration.sh
-      - name: Build immutable API and Admin images
+          cache: pnpm
+      - name: Verify pinned source and disposable database
         run: |
           set -euo pipefail
-          docker build --target runtime -f infrastructure/deployment/staging/api.Dockerfile --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-api:$GITHUB_SHA" .
-          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=admin_web --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-dashboard:$GITHUB_SHA" .
-      - name: Package with source and immutable image identities
+          test "$(git rev-parse HEAD)" = c817d2a25c69d3c29448e6380a16c9bfd3248ef3
+          test "$(git rev-parse HEAD^{tree})" = 6ac3ed90063eb1c8eb584c16cfec0cd85849f522
+          docker exec -i ${{ job.services.db.id }} psql -U postgres -d fajify_m8_test_replay -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE faji_runtime LOGIN PASSWORD 'disposable_runtime' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+          COMMENT ON DATABASE fajify_m8_test_replay IS 'fajify:m8:disposable';
+          SQL
+      - run: pnpm install --frozen-lockfile
+      - name: Apply exact 94 migrations and verify replay unchanged
         run: |
           set -euo pipefail
-          mkdir -p release
-          printf '%s\n' "$GITHUB_SHA" > release/revision
-          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" > release/images
-          docker save "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" | gzip -1 > release/admin-images.tar.gz
-          node tooling/prepare-admin-vps-migration.mjs > release/admin-migration.sql
-          (cd release && sha256sum revision images admin-images.tar.gz admin-migration.sql > SHA256SUMS)
-      - uses: actions/upload-artifact@v4
-        with:
-          name: admin-pair-${{ github.sha }}
-          path: release/
-          if-no-files-found: error
-          retention-days: 7
+          pnpm --filter @faji/database migrate
+          digest() { docker exec ${{ job.services.db.id }} psql -X -qAt -U postgres -d fajify_m8_test_replay -c "SELECT count(*)||':'||md5(string_agg(name||':'||checksum,',' ORDER BY name)) FROM _faji_migrations;"; }
+          first="$(digest)"; echo "Initial migration ledger $first"
+          test "$first" = '94:4e8d83c6e1a8358fc742895fb6696763'
+          pnpm --filter @faji/database migrate
+          second="$(digest)"; echo "Replay migration ledger $second"
+          test "$second" = "$first"
+          git diff --exit-code -- packages/database/migrations
