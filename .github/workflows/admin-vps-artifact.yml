@@ -1,38 +1,65 @@
-name: Isolated Admin deployment artifacts
+name: Ticket commerce backend verification
 on:
-  push:
-    branches: [fix/admin-vps-isolated]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build-admin-pair:
+  api-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_PASSWORD: disposable_ci
+          POSTGRES_DB: fajify_m5_test_ticket
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fajify_m5_test_ticket"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      FAJI_DISPOSABLE_DATABASE: fajify_m5_test_ticket
+      FAJI_DATABASE_URL: postgresql://postgres:disposable_ci@127.0.0.1:5432/fajify_m5_test_ticket
+      FAJI_RUNTIME_DATABASE_URL: postgresql://faji_runtime:disposable_runtime@127.0.0.1:5432/fajify_m5_test_ticket
+      REDIS_URL: redis://127.0.0.1:1
+      FAJI_RIDE_STORAGE_ENABLED: 'false'
+      FAJI_BACKGROUND_JOBS_ENABLED: 'false'
+      FAJI_SMS_DELIVERY_ENABLED: 'false'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 6ba3d86d3c3aa3addcb6a036d77158fe04f2e14d
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Rehearse exact atomic schema and legacy writer compatibility
-        run: bash tooling/rehearse-admin-vps-migration.sh
-      - name: Build immutable API and Admin images
+          cache: pnpm
+      - name: Verify and initialize disposable database
         run: |
-          set -euo pipefail
-          docker build --target runtime -f infrastructure/deployment/staging/api.Dockerfile --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-api:$GITHUB_SHA" .
-          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=admin_web --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-dashboard:$GITHUB_SHA" .
-      - name: Package with source and immutable image identities
-        run: |
-          set -euo pipefail
-          mkdir -p release
-          printf '%s\n' "$GITHUB_SHA" > release/revision
-          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" > release/images
-          docker save "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" | gzip -1 > release/admin-images.tar.gz
-          node tooling/prepare-admin-vps-migration.mjs > release/admin-migration.sql
-          (cd release && sha256sum revision images admin-images.tar.gz admin-migration.sql > SHA256SUMS)
+          test "$(git rev-parse HEAD^{tree})" = "8bbe1fe056269906e826090e442b2660f04246c5"
+          docker exec -i ${{ job.services.db.id }} psql -U postgres -d fajify_m5_test_ticket -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE faji_runtime LOGIN PASSWORD 'disposable_runtime' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+          COMMENT ON DATABASE fajify_m5_test_ticket IS 'fajify:m5:disposable';
+          SQL
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/api typecheck
+      - run: pnpm --filter @faji/api exec eslint src/payments/ticket-commerce.ts src/payments/ticket-commerce.controller.ts src/payments/commerce-lifecycle.service.ts src/payments/m5-lifecycle.controller.ts src/payments/payments.module.ts src/web-completion/receipt.ts src/web-completion/responses.ts --max-warnings=0
+      - run: env -u FAJI_RIDE_STORAGE_ENABLED pnpm --filter @faji/api test
+      - name: Real PostgreSQL ticket checkout regression tests
+        run: pnpm --filter @faji/api exec node --import tsx --test test/payment-simulation.database.test.ts
+      - run: pnpm --filter @faji/api contracts
+        env:
+          NODE_ENV: test
+          FAJI_PAYMENT_MODE: simulated
+          BETTER_AUTH_SECRET: disposable-fajify-contract-export-secret-long-enough
+          BETTER_AUTH_URL: http://127.0.0.1:3001
+          FAJI_WEB_ORIGINS: http://127.0.0.1:3000
       - uses: actions/upload-artifact@v4
         with:
-          name: admin-pair-${{ github.sha }}
-          path: release/
+          name: ticket-api-contract
+          path: packages/api_contracts/openapi.json
           if-no-files-found: error
-          retention-days: 7
