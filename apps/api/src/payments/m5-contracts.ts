@@ -14,7 +14,11 @@ export const M5_SCHEMAS={
  batch:object({id:uuid,businessId:uuid,amountMinor:money,recoveredMinor:money,status:{type:'string',enum:['approved','submitting','pending','otp','succeeded','failed','reversed','uncertain','recovered']},createdAt:date}),
  audit:array(object({id:uuid,resource_type:string,resource_id:string,action:string,actor:string,created_at:date})),
 };
-export const M5_MERCHANT_SCHEMA=object({payableMinor:{type:'string',pattern:'^-?[0-9]+$'},recoveryDebtMinor:money,policy:nullable(M5_SCHEMAS.policy),payments:array(object({id:uuid,amount_minor:money,status:string,commission_minor:nullable(money),merchant_minor:nullable(money),resolution:nullable(string),eligible_at:nullable(date),gateway_fee_minor:nullable(money)})),batches:array(M5_SCHEMAS.batch)});
+const signedMoney:SchemaObject={type:'string',pattern:'^-?[0-9]+$'};
+const monthlyReport={grossMinor:money,netMinor:signedMoney,feeMinor:signedMoney,unallocatedMinor:money};
+const eventReport=object({...monthlyReport,id:uuid,name:string,allGrossMinor:money,allNetMinor:signedMoney,paidMinor:money,pendingMinor:money,uncertainMinor:money,eligibleMinor:money,heldMinor:money,reviewMinor:money,nextEligibleAt:nullable(date),estimatedEligibleAt:nullable(date)});
+const eventLedger=object({month:string,asOf:date,monthly:object(monthlyReport),events:array(eventReport),payouts:array(object({id:string,eventId:uuid,title:string,amountMinor:money,status:string,date,environment:string}))});
+export const M5_MERCHANT_SCHEMA=object({payableMinor:{type:'string',pattern:'^-?[0-9]+$'},recoveryDebtMinor:money,policy:nullable(M5_SCHEMAS.policy),payments:array(object({id:uuid,amount_minor:money,status:string,commission_minor:nullable(money),merchant_minor:nullable(money),resolution:nullable(string),eligible_at:nullable(date),gateway_fee_minor:nullable(money)})),batches:array(M5_SCHEMAS.batch),accountMonth:object({month:string,currency:{type:'string',enum:['NGN']},netMinor:signedMoney}),eventLedger},['accountMonth','eventLedger']);
 export const M5_OVERVIEW_SCHEMA=object({
  refunds:array(object({id:uuid,intent_id:uuid,amount_minor:money,state:string,created_at:date})),
  payouts:array(object({id:uuid,business_id:uuid,amount_minor:money,state:string,created_at:date})),

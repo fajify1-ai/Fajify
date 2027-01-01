@@ -7,6 +7,10 @@ import {FinanceLedger,minor,splitFunding,type FinanceIntent,type Funding} from '
 import {CommerceLifecycle} from './commerce-lifecycle.service';
 import {PaystackGateway} from './paystack.gateway';
 import {providerId} from './finance-provider';
+import {merchantFinanceReport} from './finance-report';
+import {recipientMatches,requireActiveLiveReview} from './live-settlement-review';
+import {requireLiveLedger} from './live-settlement-gate';
+import {recordMerchantActivity} from '../business/merchant-activity';
 
 export type PolicyInput={cancellationBps?:number;missedPlatformBps?:number;missedBusinessBps?:number;fixedCommissionMinor?:number;expectedVersion?:number;commissionBps:number;gatewayFeeBearer:'platform'|'merchant';payoutFeeBearer:'platform'|'merchant';settlementDelayHours:number;refundWindowHours:number;cancellationCutoffMinutes:number;holdMinutes:number};
 @Injectable()
@@ -169,6 +173,7 @@ export class FinancialOperations {
  }
  async candidates(c:PoolClient,business:string,limit=100,simulation=false){
   const rows=(await c.query(`SELECT p.*,p.amount_minor::text,t.penalty_business,
+   EXISTS(SELECT 1 FROM payment_receipts pr WHERE pr.intent_id=p.id) AS verified_capture,
    COALESCE((SELECT sum(i.amount_minor) FROM settlement_items i JOIN settlement_batches b ON b.id=i.batch_id WHERE i.intent_id=p.id AND b.state='succeeded'),0)::text AS paid_out,t.merchant_minor::text,t.commission_minor::text,t.recovered_minor::text,f.gateway_fee_bearer,fee.amount_minor::text AS fee_minor,
    COALESCE((SELECT sum(r.amount_minor) FROM finance_refunds r WHERE r.intent_id=p.id AND r.state IN ('approved','submitting','pending','processed','uncertain')),0)::text AS refunds,
    COALESCE((SELECT sum((part->>'amount')::bigint) FROM finance_refunds r,jsonb_array_elements(r.funding) part WHERE r.intent_id=p.id AND r.state IN ('approved','submitting','pending','processed','uncertain') AND part->>'account'='platform_revenue'),0)::text AS refund_commission,
@@ -186,36 +191,45 @@ export class FinancialOperations {
  async batch(actor:string,business:string,recipientId:string,key:string){
   business=business.toLowerCase();
   await this.fulfilment();
-  return this.ledger.tx(business,async c=>{
-   const prior=(await c.query('SELECT *,amount_minor::text FROM settlement_batches WHERE business_id=$1 AND request_key=$2',[business,key])).rows[0];if(prior){if(prior.recipient_id!==recipientId)throw new ConflictException('Payout retry conflict');return this.batchView(prior);}
+  return this.ledger.tx(business,c=>this.reserveBatch(c,actor,business,recipientId,key));
+ }
+ async reserveBatch(c:PoolClient,actor:string,business:string,recipientId:string,key:string,live?:{reviewId:string;expectedAmountMinor:string}){
+   const prior=(await c.query('SELECT b.*,b.amount_minor::text,w.review_id FROM settlement_batches b LEFT JOIN merchant_live_withdrawals w ON w.batch_id=b.id WHERE b.business_id=$1 AND b.request_key=$2',[business,key])).rows[0];if(prior){if(prior.recipient_id!==recipientId||(live&&(prior.review_id!==live.reviewId||prior.amount_minor!==live.expectedAmountMinor))||(!live&&prior.review_id))throw new ConflictException('Payout retry conflict');return this.batchView(prior);}
+   if(live)await requireActiveLiveReview(c,business,live.reviewId);
    const recipient=(await c.query('SELECT * FROM merchant_recipients WHERE id=$1 AND business_id=$2 AND active FOR SHARE',[recipientId,business])).rows[0];
    if(!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Approved merchant required');
    const policy=await this.ledger.policy(c,business);
    if(!recipient||recipient.environment!==this.gateway.environment())throw new ConflictException('Verified active recipient required');
    if((await c.query("SELECT 1 FROM finance_disputes d JOIN payment_intents p ON p.id=d.intent_id WHERE p.business_id=$1 AND d.state='open' UNION ALL SELECT 1 FROM finance_reconciliation_cases x JOIN payment_intents p ON p.id=x.intent_id WHERE p.business_id=$1 AND x.state='open' LIMIT 1",[business])).rowCount)throw new ConflictException('Resolve merchant financial exceptions first');
-   const eligible=(await this.candidates(c,business)).filter(p=>p.environment===recipient.environment);
+   const eligible=(await this.candidates(c,business)).filter(p=>p.environment===recipient.environment&&(!live||(p.execution_mode==='legacy'&&p.provider==='paystack'&&p.verified_capture)));
    let debt=-(await this.ledger.balance(c,'merchant_recoverable:'+business));
    if(debt<0n)debt=0n;
    const initialDebt=debt;
    for(const p of eligible){if(debt===0n)break;const take=p.net<debt?p.net:debt;await this.ledger.post(c,p.id+':recovery:'+(BigInt(p.recovered_minor)+take),p.id,'merchant_payable:'+business,'merchant_recoverable:'+business,take);await c.query('UPDATE payment_terms SET recovered_minor=recovered_minor+$2 WHERE intent_id=$1',[p.id,take.toString()]);p.net-=take;debt-=take;}
    const items=eligible.filter(p=>p.net>0n),amount=items.reduce((sum,p)=>sum+p.net,0n);
    const recovered=initialDebt-debt;
+   if(live&&(amount<=0n||amount.toString()!==live.expectedAmountMinor))throw new ConflictException('Eligible balance changed. Refresh before withdrawing.');
    if(amount===0n&&recovered===0n)throw new ConflictException('No eligible payable balance');if(amount>0n)minor(amount.toString());
    if(await this.ledger.balance(c,'merchant_payable:'+business)<amount)throw new ConflictException('Payable reconciliation mismatch');
    const id=randomUUID(),reference='faji-payout-'+randomUUID();
    const batch=(await c.query(`INSERT INTO settlement_batches(id,business_id,request_key,recipient_id,recipient_code,environment,provider_reference,amount_minor,created_by,recovered_minor,state,payout_fee_bearer)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *,amount_minor::text`,[id,business,key,recipientId,recipient.recipient_code,recipient.environment,reference,amount.toString(),actor,recovered.toString(),amount>0n?'approved':'recovered',policy.payout_fee_bearer])).rows[0];
    for(const p of items){await c.query('INSERT INTO settlement_items(batch_id,intent_id,amount_minor) VALUES($1,$2,$3)',[id,p.id,p.net.toString()]);await c.query('INSERT INTO settlement_claims(intent_id,batch_id) VALUES($1,$2)',[p.id,id]);await this.ledger.post(c,id+':reserve:'+p.id,p.id,'merchant_payable:'+business,'payout_reserve',p.net);}
-   await this.ledger.event(c,'payout',id,amount>0n?'approved':'receivable_recovered',actor);if(amount>0n)await this.ledger.enqueue(c,'payout',id);return this.batchView(batch);
-  });
+   await this.ledger.event(c,'payout',id,amount>0n?'approved':'receivable_recovered',actor);
+   if(live){await c.query('INSERT INTO merchant_live_withdrawals(batch_id,review_id) VALUES($1,$2)',[id,live.reviewId]);await recordMerchantActivity(c,actor,business,null,'payout.withdrawal.requested');}
+   if(amount>0n)await this.ledger.enqueue(c,'payout',id);return this.batchView(batch);
  }
  batchView(b:any){return {id:b.id,businessId:b.business_id,amountMinor:String(b.amount_minor),recoveredMinor:String(b.recovered_minor??0),status:b.state,createdAt:b.created_at};}
  async payoutTx<T>(id:string,fn:(c:PoolClient,b:any)=>Promise<T>){const b=(await this.ledger.pool.query('SELECT business_id FROM settlement_batches WHERE id=$1',[id])).rows[0];if(!b)throw new NotFoundException('Payout not found');return this.ledger.tx(b.business_id,async c=>fn(c,(await c.query('SELECT *,amount_minor::text FROM settlement_batches WHERE id=$1 FOR UPDATE',[id])).rows[0]));}
+ async liveWithdrawal(id:string){return (await this.ledger.pool.query('SELECT review_id FROM merchant_live_withdrawals WHERE batch_id=$1',[id])).rows[0]??null;}
  async submitPayout(id:string){
+  const live=await this.liveWithdrawal(id);
   const prior=(await this.ledger.pool.query('SELECT state FROM settlement_batches WHERE id=$1',[id])).rows[0];
+  if(live&&prior?.state!=='approved')return this.reconcilePayout(id);
   if(prior&&['uncertain','submitting'].includes(prior.state)){try{return await this.reconcilePayout(id);}catch(error){if(!(error instanceof ServiceUnavailableException))throw error;}}
   const selected=await this.payoutTx(id,async(c,b)=>{
-   if(!['approved','uncertain','submitting'].includes(b.state))return {b,send:false};
+   if(!['approved','uncertain','submitting'].includes(b.state)||(live&&b.state!=='approved'))return {b,send:false};
+   if(live)await requireActiveLiveReview(c,b.business_id,live.review_id);
    if(b.environment!==this.gateway.environment())throw new ConflictException('Payment environment mismatch');
    if(!(await c.query("SELECT 1 FROM business_onboarding WHERE id=$1 AND status='approved' FOR SHARE",[b.business_id])).rowCount)throw new ConflictException('Merchant is no longer approved');
    if(!(await c.query('SELECT 1 FROM merchant_recipients WHERE id=$1 AND active',[b.recipient_id])).rowCount)throw new ConflictException('Recipient disabled');
@@ -224,6 +238,23 @@ export class FinancialOperations {
    await c.query("UPDATE settlement_batches SET state='submitting',updated_at=now() WHERE id=$1",[id]);await this.ledger.event(c,'payout',id,'provider_submission','system:m5');return {b,send:true};
   });
   if(!selected.send)return this.reconcilePayout(id);
+  if(live){
+   // The submitting state was durably committed first. Lock through the final
+   // approval/recipient/balance-exception checks and dispatch. A crash or lost
+   // response leaves a durable uncertain reservation; never resend this batch.
+   try{
+    const recipient=await this.gateway.recipient(selected.b.recipient_code,true);
+    await this.payoutTx(id,async(c,b)=>{
+     const {evidence,review}=await requireActiveLiveReview(c,b.business_id,live.review_id);
+     if(b.state!=='submitting'||review.recipient_code!==b.recipient_code||!recipientMatches(evidence.bank,recipient.details))throw new ConflictException('Verified payout account changed');
+     if((await c.query("SELECT 1 FROM finance_disputes d JOIN payment_intents p ON p.id=d.intent_id WHERE p.business_id=$1 AND d.state='open' UNION ALL SELECT 1 FROM finance_reconciliation_cases x JOIN payment_intents p ON p.id=x.intent_id WHERE p.business_id=$1 AND x.state='open' UNION ALL SELECT 1 FROM finance_refunds r JOIN settlement_items i ON i.intent_id=r.intent_id WHERE i.batch_id=$2 AND r.state='requested' LIMIT 1",[b.business_id,id])).rowCount)throw new ConflictException('Financial exception blocks settlement');
+     const sent=await this.gateway.transfer(b.provider_reference,b.amount_minor,b.recipient_code,true);
+     if(sent.reference!==b.provider_reference||typeof sent.transfer_code!=='string')throw new ConflictException('Transfer response mismatch');
+     await c.query("UPDATE settlement_batches SET transfer_code=$2,state=$3,updated_at=now() WHERE id=$1",[id,sent.transfer_code,sent.status==='otp'?'otp':'pending']);
+    });
+   }catch{await this.ledger.pool.query("UPDATE settlement_batches SET state='uncertain',updated_at=now() WHERE id=$1 AND state='submitting'",[id]);return false;}
+   return this.reconcilePayout(id);
+  }
   try{await this.gateway.recipient(selected.b.recipient_code);}catch{await this.ledger.pool.query("UPDATE settlement_batches SET state=$2 WHERE id=$1 AND state='submitting'",[id,selected.b.state]);return false;}
   try{
    const sent=await this.gateway.transfer(selected.b.provider_reference,selected.b.amount_minor,selected.b.recipient_code);
@@ -237,7 +268,8 @@ export class FinancialOperations {
   if(b.provider_reference.startsWith('sim-payout-'))return b.state==='succeeded';
   if(b.state==='recovered')return true;
   if(b.state==='approved')return false;
-  const result=await this.gateway.transferStatus(b.provider_reference),recipient=typeof result.recipient==='object'?result.recipient.recipient_code:result.recipient;
+  const live=await this.liveWithdrawal(id);if(live)await this.ledger.tx(b.business_id,requireLiveLedger);
+  const result=await this.gateway.transferStatus(b.provider_reference,!!live),recipient=typeof result.recipient==='object'?result.recipient.recipient_code:result.recipient;
   if(String(result.amount)!==b.amount_minor||result.currency!=='NGN'||result.domain!==b.environment||recipient!==b.recipient_code||(b.transfer_code&&result.transfer_code!==b.transfer_code))throw new ConflictException('Transfer verification mismatch');
   return this.payoutTx(id,async(c,current)=>{
    const items=(await c.query('SELECT *,amount_minor::text FROM settlement_items WHERE batch_id=$1',[id])).rows;
@@ -259,7 +291,8 @@ export class FinancialOperations {
  }
  async finalize(actor:string,id:string,otp:string){
   const b=await this.payoutTx(id,async(c,b)=>{if(b.state!=='otp'||!b.transfer_code)throw new ConflictException('Payout does not require OTP');await this.ledger.event(c,'payout',id,'otp_submitted',actor);await c.query("UPDATE settlement_batches SET state='pending' WHERE id=$1",[id]);await this.ledger.enqueue(c,'payout',id,10);return b;});
-  await this.gateway.finalizeTransfer(b.transfer_code,otp);
+  const live=await this.liveWithdrawal(id);if(live)await this.ledger.tx(b.business_id,requireLiveLedger);
+  await this.gateway.finalizeTransfer(b.transfer_code,otp,!!live);
   return {id,pending:true};
  }
  async payoutFee(c:PoolClient,b:any,intent:string,fee:unknown,reversed:boolean){
@@ -425,7 +458,7 @@ export class FinancialOperations {
  }
  async merchantFinance(who:VerifiedIdentity,business:string,limit:number,offset:number,filters:{kind?:string;search?:string;from?:string;before?:string}={}){
   business=business.toLowerCase();
-  return this.commerce.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.commerce.merchant(c,who.subject,business,undefined,true,true);
+  return this.commerce.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);const approved=await this.commerce.merchant(c,who.subject,business,undefined,true,true);
    const payable=await this.ledger.balance(c,'merchant_payable:'+business),receivable=await this.ledger.balance(c,'merchant_recoverable:'+business);
    const args=[business,limit,offset,filters.kind??null,filters.search?.trim().toLowerCase()||null,filters.from??null,filters.before??null];
    const payments=(await c.query(`SELECT p.id,p.created_at,p.amount_minor::text,p.status,CASE WHEN t.missed_hold_id IS NULL THEN coalesce(t.penalty_platform,t.commission_minor)::text ELSE '0' END AS commission_minor,CASE WHEN t.missed_hold_id IS NULL THEN coalesce(t.penalty_business,t.merchant_minor)::text ELSE '0' END AS merchant_minor,CASE WHEN t.missed_hold_id IS NOT NULL THEN 'missed_order' ELSE t.resolution END AS resolution,t.eligible_at,
@@ -444,7 +477,7 @@ export class FinancialOperations {
      AND ($7::timestamptz IS NULL OR created_at < $7)
     ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`,args)).rows.map(b=>this.batchView(b));
    const policy=(await c.query('SELECT * FROM finance_policies WHERE business_id=$1 ORDER BY version DESC LIMIT 1',[business])).rows[0];
-   return {payableMinor:payable.toString(),recoveryDebtMinor:(receivable<0n?-receivable:0n).toString(),policy:this.policyView(policy),payments,batches};
+   return {payableMinor:payable.toString(),recoveryDebtMinor:(receivable<0n?-receivable:0n).toString(),policy:this.policyView(policy),payments,batches,...await merchantFinanceReport(c,business,approved)};
   });
  }
  async overview(limit:number,offset:number){return {
