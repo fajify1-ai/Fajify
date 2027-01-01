@@ -80,7 +80,7 @@ export default function BusinessClient(props:ClientProps){
  if(!props.referenceReview&&!props.firstRegistration&&!doorMode&&(customMode||restricted&&hasCustom))return <CustomWorkspace identity={props.identity} signInHref={props.experienceHref?'/business/login':'/login'} back={restricted?undefined:()=>setCustomMode(false)} openDoor={hasDoor?()=>setDoorMode(true):undefined}/>;
  if(!props.referenceReview&&!props.firstRegistration&&(doorOnly||doorMode))
   return <DoorWorkspace identity={props.identity} signInHref={props.experienceHref?'/business/login':'/login'} back={doorOnly?undefined:()=>setDoorMode(false)}/>;
- return <MerchantWorkspace {...props} openDoor={()=>setDoorMode(true)} openCustom={()=>setCustomMode(true)}/>;
+ return <MerchantWorkspace key={props.identity.subject} {...props} openDoor={()=>setDoorMode(true)} openCustom={()=>setCustomMode(true)}/>;
 }
 function MerchantWorkspace({identity:initial,experienceHref,initialTab='Home',referenceReview=false,registrationV2=false,firstRegistration=false,openDoor,openCustom}:ClientProps&{openDoor:()=>void;openCustom:()=>void}){
 const { tr, locale } = useBusinessLanguage();
@@ -118,12 +118,14 @@ const { tr, locale } = useBusinessLanguage();
  const accountHours=useScoped<{weekday:number;opens_minute:number;closes_minute:number}[]>(tab==='My account'&&branchScope&&canManage&&activeBranch?branch+'/hours':null,version,branchScope);
  const openStatus=useMemo(()=>{if(!activeBranch||!accountHours.data||accountHours.error||accountHours.loading)return undefined;const parts=new Intl.DateTimeFormat('en-US',{timeZone:'Africa/Lagos',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());const part=(name:string)=>parts.find(p=>p.type===name)?.value;const day=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(part('weekday')??'');const minute=Number(part('hour'))*60+Number(part('minute'));return accountHours.data.some(row=>row.weekday===day&&row.opens_minute<=minute&&minute<row.closes_minute);},[activeBranch,accountHours.data,accountHours.error,accountHours.loading]);
  const catalogue=useScoped<MerchantRow[]>(branchScope?`${branch}/catalogue`:null,0,branchScope);
- const reservations=useScoped<MerchantRow[]>(branchScope?`${branch}/reservations`:null,0,branchScope),
-  orders=useScoped<MerchantRow[]>(branchScope?`${branch}/orders`:null,0,branchScope),
+ // Ticket Home uses catalogue and availability only. Explicit booking routes still read their data.
+ const ticketOnly=business.data?.registration_kind==='tickets';
+ const reservations=useScoped<MerchantRow[]>(branchScope&&(!ticketOnly||tab==='Reservations')?`${branch}/reservations`:null,0,branchScope),
+  orders=useScoped<MerchantRow[]>(branchScope&&(!ticketOnly||tab==='Orders')?`${branch}/orders`:null,0,branchScope),
   slots=useScoped<MerchantRow[]>(branchScope?`${branch}/availability`:null,0,branchScope);
  const homeResources=[overview,finance,reservations,orders,slots,catalogue];
  const homeCatalogue=homeSnapshotView(catalogue);
- const homeSessionDenied=(tab==='Home'||tab==='Health')&&[business,branches,...homeResources].some(resource=>resource.errorStatus===401);
+ const homeSessionDenied=[business,branches,accountHours,...homeResources].some(resource=>resource.errorStatus===401);
  useEffect(()=>{if(homeSessionDenied)invalidateAccess();},[homeSessionDenied,invalidateAccess]);
  const signInHref=experienceHref?'/business/login':'/login';
  const dashboardHref=experienceHref?'/business/dashboard':'/dashboard';
@@ -204,7 +206,11 @@ const { tr, locale } = useBusinessLanguage();
    return ()=>window.clearInterval(timer);
   });
  },[ready,routeReady,tab,businessId,register,refreshHome]);
- const chooseTab=(value:Tab)=>{if(value==='Reservation setup'&&tab!=='Reservation setup'&&!(tab==='Hours'&&setupHoursBack))setReservationSetupReturn(tab==='My account'?'My account':'Reservations');if(value==='Hours')setSetupHoursBack(tab==='Reservation setup');else if(value!=='Reservation setup')setSetupHoursBack(false);if(tab==='My account'&&value!=='My account'){setAccountBack(value);setIdentityBack(null);}else if(tab==='ID and business check'&&value!=='My account')setIdentityBack(value);else if(value==='My account'){setAccountBack(null);setIdentityBack(null);}else if(value==='ID and business check')setIdentityBack(null);if(value==='Notifications'&&tab!=='Notifications')setNotificationReturn(tab);setNoticeDestination(null);if(value==='Switch business'&&tab!=='Switch business')setSwitchReturn(tab);setEventDestination(null);if(value==='QR'&&tab!=='QR'){setScannerReturn(['Home','Events','Reservations'].includes(tab)?tab:'Reservations');setScannerEvent(null);setScannerBooking(null);}replaceDashboardLocation(value);setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Events'||value==='Reservations'||value==='Reservation setup'||value==='Services')catalogue.reload();if(value==='Reservations'||value==='Reservation setup'||value==='Events'||value==='Services')slots.reload();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'||value==='Health')refreshHome();};
+ const refreshOnReturn=()=>{
+  refreshOverview();refreshFinance();refreshReservations();refreshOrders();
+  catalogue.refreshOnNavigation();slots.refreshOnNavigation();
+ };
+ const chooseTab=(value:Tab)=>{if(value==='Reservation setup'&&tab!=='Reservation setup'&&!(tab==='Hours'&&setupHoursBack))setReservationSetupReturn(tab==='My account'?'My account':'Reservations');if(value==='Hours')setSetupHoursBack(tab==='Reservation setup');else if(value!=='Reservation setup')setSetupHoursBack(false);if(tab==='My account'&&value!=='My account'){setAccountBack(value);setIdentityBack(null);}else if(tab==='ID and business check'&&value!=='My account')setIdentityBack(value);else if(value==='My account'){setAccountBack(null);setIdentityBack(null);}else if(value==='ID and business check')setIdentityBack(null);if(value==='Notifications'&&tab!=='Notifications')setNotificationReturn(tab);setNoticeDestination(null);if(value==='Switch business'&&tab!=='Switch business')setSwitchReturn(tab);setEventDestination(null);if(value==='QR'&&tab!=='QR'){setScannerReturn(['Home','Events','Reservations'].includes(tab)?tab:'Reservations');setScannerEvent(null);setScannerBooking(null);}replaceDashboardLocation(value);setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Events'||value==='Reservations'||value==='Reservation setup'||value==='Services')catalogue.refreshOnNavigation();if(value==='Reservations'||value==='Reservation setup'||value==='Events'||value==='Services')slots.refreshOnNavigation();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'||value==='Health')refreshOnReturn();};
  const scanEvent=(eventId:string,returnTo:'Home'|'Events')=>{if(!businessId||!selectedBranch)return;const scope:EventScannerScope={businessId,branchId:selectedBranch,eventId,returnTo};chooseTab('QR');setScannerEvent(scope);setScannerReturn(returnTo);replaceDashboardLocation('QR',eventScannerHash(scope));};
  const scannerScopeMatches=eventScannerMatches(scannerEvent,businessId,selectedBranch);
  const closeScanner=()=>{chooseTab(scannerReturn);if(scannerReturn==='Events'&&scannerEvent&&scannerScopeMatches)setEventDestination(scannerEvent);if(scannerReturn==='Reservations'&&scannerBooking?.branchId===selectedBranch&&scannerBooking.businessId===businessId)setNoticeDestination({page:'Reservations',businessId,branchId:selectedBranch,recordId:scannerBooking.id});setScannerEvent(null);setScannerBooking(null);};

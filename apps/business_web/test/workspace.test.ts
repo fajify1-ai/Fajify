@@ -79,3 +79,14 @@ test('expression selection depends only on the distinct authorized workspace IDs
   assert.equal(businessSelection(ids,ids[0],ids[1]).id,ids[1]);
  }
 });
+
+import {recentlyLoaded} from '../connected/workspace';
+test('navigation freshness never crosses identities, branches or failed reads',()=>{
+  const result={path:'catalogue',homeScope:'user1/business1/branch1',receivedAt:100};
+  assert.equal(recentlyLoaded(result,result.path,result.homeScope,3099),true);
+  for(const scope of [undefined,'user2/business1/branch1','user1/business2/branch1','user1/business1/branch2'])
+    assert.equal(recentlyLoaded(result,result.path,scope,101),false);
+  assert.equal(recentlyLoaded(result,'availability',result.homeScope,101),false);
+  assert.equal(recentlyLoaded(result,result.path,result.homeScope,3100),false);
+  assert.equal(recentlyLoaded({...result,receivedAt:undefined},result.path,result.homeScope,101),false);
+});

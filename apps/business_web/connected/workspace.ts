@@ -59,6 +59,14 @@ export function businessSelection(ids:string[],saved:string|null,sessionChoice:s
 }
 
 // Scope both fresh and retained data synchronously. A result must never render under a new identity or URL.
+export function recentlyLoaded(
+  result: {path:string;homeScope?:string;receivedAt?:number}|undefined,
+  path:string|null, scope:string|undefined, now:number,
+) {
+  return !!scope && result?.path===path && result.homeScope===scope &&
+    result.receivedAt!==undefined && now-result.receivedAt>=0 && now-result.receivedAt<3000;
+}
+
 export function useScoped<T>(path: string | null, version = 0, homeScope?: string) {
   const [attempt, setAttempt] = useState<{revision:number; background?:{path:string; scope:string; version:number}}>({revision:0});
   const pending = useRef(false);
@@ -75,18 +83,20 @@ export function useScoped<T>(path: string | null, version = 0, homeScope?: strin
     error: string;
     errorStatus: number | null;
     stale: boolean;
+    receivedAt?: number;
   }>();
   useEffect(() => {
     let live = true;
+    const controller = new AbortController();
     pending.current = !!path;
     // Drop the former scope rather than retaining it if the user returns before the new read settles.
     set(previous => previous?.path === path && previous.homeScope === homeScope ? previous : undefined);
     if (path) {
       const background = homeScope && attempt.background?.path === path &&
         attempt.background.scope === homeScope && attempt.background.version === version;
-      platform<T>(path)
+      platform<T>(path,undefined,'GET',controller.signal)
         .then((data) => {
-          if (live) set({path,homeScope,data,error:'',errorStatus:null,stale:false});
+          if (live) set({path,homeScope,data,error:'',errorStatus:null,stale:false,receivedAt:performance.now()});
         })
         .catch((error: unknown) => {
           if (!live) return;
@@ -102,6 +112,7 @@ export function useScoped<T>(path: string | null, version = 0, homeScope?: strin
     }
     return () => {
       live = false;
+      controller.abort();
       pending.current = false;
     };
   }, [path, attempt, version, homeScope]);
@@ -115,6 +126,9 @@ export function useScoped<T>(path: string | null, version = 0, homeScope?: strin
     loading: !!path && !current,
     reload,
     refreshIfIdle,
+    refreshOnNavigation: () => {
+      if (!recentlyLoaded(result,path,homeScope,performance.now())) refreshIfIdle();
+    },
   };
 }
 
