@@ -11,6 +11,7 @@ const branchId='cccccccc-cccc-4ccc-8ccc-cccccccccccc';let noticeRead=false;
  const ticketId='dddddddd-dddd-4ddd-8ddd-dddddddddddd',otherId='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',hiddenId='ffffffff-ffff-4fff-8fff-ffffffffffff';
  const ticketBranch='11111111-1111-4111-8111-111111111111',otherBranch='22222222-2222-4222-8222-222222222222';
  let workspaceMemberships=null,slowSelection=false;
+ const pendingItems=[],pendingSlots=[];const pendingEventConfig=new Map(),pendingInventory=new Map();
  const membership=(resourceId,role,status='approved')=>({resourceType:'business',resourceId,role,status});
 let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false,slowVerification=false,requireMfa=false,bankDetails=null,applicationBank=null,ninEvidence=false;
 const calls=[];
@@ -105,13 +106,35 @@ const api=createServer(async(req,res)=>{
   result=[{id:extraId===ticketId?ticketBranch:otherBranch,business_id:extraId,name:'Synthetic branch',active:true,is_default:true}];
  }
  else if(route.endsWith('/services'))result={listings:{product:1}};
- else if(route.endsWith('/finance'))result={payable_minor:'0'};
+ else if(route.endsWith('/finance'))result={payableMinor:'0',recoveryDebtMinor:'0',policy:null,payments:[],batches:[]};
+ else if(route.endsWith('/settlement-summary'))result={environment:null,recipient:false,eligibleMinor:'0'};
+ else if(route.endsWith('/support'))result={data:{items:[],nextOffset:null}};
+ else if(route.endsWith('/simulated-payouts')){throw Error('Pending browser must not request payout');}
+ else if(route===`/api/v1/businesses/${id}/branches/${branchId}/menu`&&method==='POST'){
+  assert.equal(body.published,false);const item={id:body.id??'33333333-3333-4333-8333-'+String(pendingItems.length+1).padStart(12,'0'),kind:body.kind,name:body.name,published:false,price_minor:String(body.priceMinor),currency:'NGN',description:body.description,menu_category:body.category,active:true};
+  const index=pendingItems.findIndex(x=>x.id===item.id);if(index>=0)pendingItems[index]=item;else pendingItems.push(item);
+  result={id:item.id,published:false};status=201;
+ }
+ else if(route===`/api/v1/businesses/${id}/branches/${branchId}/reservation-calendar`&&method==='POST'){
+  const table={id:'44444444-4444-4444-8444-444444444444',kind:'service',name:body.name,published:false,active:true,price_minor:String(body.priceMinor),currency:'NGN',reservation_capacity:body.capacity,reservation_open:body.opensMinute,reservation_close:body.closesMinute,reservation_minutes:body.duration,min_party:body.minParty,max_party:body.maxParty,advance_days:body.advanceDays};
+  pendingItems.push(table);pendingSlots.push({id:'55555555-5555-4555-8555-555555555555',catalogue_id:table.id,active:true,in_schedule:true,capacity:body.capacity,reserved:0,starts_at:new Date(Date.now()+3600000).toISOString(),ends_at:new Date(Date.now()+7200000).toISOString()});result={id:table.id};status=201;
+ }
+ else if(route.includes('/events/')&&route.startsWith(`/api/v1/businesses/${id}/branches/${branchId}/events/`)){
+  const eventId=route.split('/')[8];
+  if(route.endsWith('/inventory')&&method==='POST'){assert.ok(pendingEventConfig.has(eventId));pendingInventory.set(eventId,body.capacity);result={catalogue_id:eventId,capacity:body.capacity,issued:0,held:0};}
+  else if(method==='PATCH'){pendingEventConfig.set(eventId,{starts_at:body.startsAt,ends_at:body.endsAt,max_guests:body.maxGuests});result=pendingEventConfig.get(eventId);}
+  else if(pendingEventConfig.has(eventId)){const config=pendingEventConfig.get(eventId),capacity=pendingInventory.get(eventId);result={...config,inventory:capacity===undefined?null:{capacity,issued:0,held:0,remaining:capacity,startsAt:config.starts_at,endsAt:config.ends_at}};}
+  else {status=404;result={message:'No schedule yet'};}
+ }
+ else if(route.endsWith('/media'))result={data:{items:[]}};
  else if(route==='/api/auth/update-user'||route==='/api/auth/change-password')result={success:true};
  else if(route.endsWith('/unread-count'))result={data:{unread:applied&&!noticeRead?1:0}};
  else if(route==='/api/v1/business/onboarding/account/notifications')result={data:{items:applied?[{id:'synthetic-review-notice',businessId:id,businessName:'Synthetic Restaurant',kind:'business_verification',title:'Business under review',description:'Your business application was submitted.',created_at:new Date().toISOString(),read:noticeRead}]:[],nextOffset:null}};
  else if(route==='/api/v1/business/onboarding/account/notifications/synthetic-review-notice/read'&&method==='PUT'){noticeRead=true;result={data:{read:true}};}
  else if(route.endsWith('/branches'))result=applied?[{id:branchId,business_id:id,name:'Synthetic venue',active:true,is_default:true,registered_location:true,address:'12 Synthetic Street'}]:[];
- else if(route.endsWith('/catalogue')||route.endsWith('/hours')||route.endsWith('/orders')||route.endsWith('/availability')||route.endsWith('/reservations'))result=[];
+ else if(route.endsWith('/catalogue'))result=route.includes(id)?pendingItems:[];
+ else if(route.endsWith('/availability'))result=route.includes(id)?pendingSlots:[];
+ else if(route.endsWith('/hours')||route.endsWith('/orders')||route.endsWith('/reservations'))result=[];
  else if(route.endsWith('/overview'))result={branches:0,orders:0,reservations:0,catalogue_items:0,fulfilled_order_total_minor:'0'};
  else {status=404;result={message:'Fixture route unavailable'};}
  res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(result));
@@ -173,6 +196,44 @@ try{
   await page.getByRole('navigation',{name:'Merchant navigation'}).getByRole('button',{name:'Home',exact:true}).click();
   await page.locator(ticketing?'.v2-event-home':'.merchant-overview').waitFor();
   console.log('PASS '+(ticketing?'ticketing':'reservation')+' registered workspace with empty catalogue, no wrong navigation, verification actions only in Notifications.');
+  if(!deferLocation){
+   await nav.getByRole('button',{name:'Earnings',exact:true}).click();await page.locator('.payout-page').first().waitFor();
+   const withdraw=page.getByRole('button',{name:'Withdraw',exact:true});
+   await withdraw.waitFor();assert.equal(await withdraw.isDisabled(),true);await page.getByText('Ready to withdraw',{exact:true}).waitFor();
+   assert.equal(await page.getByText('Financial activity',{exact:true}).count(),0);
+   if(process.env.REGISTRATION_CAPTURE_DIR)await page.screenshot({path:process.env.REGISTRATION_CAPTURE_DIR+'/workspace-finance-'+(ticketing?'tickets':'restaurant')+'.png',fullPage:true});
+   if(!ticketing){
+    await nav.getByRole('button',{name:'Reservations',exact:true}).click();await page.locator('.reservation-calendar').waitFor();
+    assert.equal(await page.getByRole('button',{name:/Scan guest QR/}).isDisabled(),true);
+    await page.getByRole('button',{name:'All reservations',exact:true}).click();await page.getByText('No reservations in this view.',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Calendar',exact:true}).click();
+    if(process.env.REGISTRATION_CAPTURE_DIR)await page.screenshot({path:process.env.REGISTRATION_CAPTURE_DIR+'/workspace-reservations.png',fullPage:true});
+    await page.getByRole('button',{name:/Reservation setup/}).click();await page.locator('.table-calendar input[name=price]').fill('5000');await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByText('Changes saved.',{exact:true}).waitFor();
+    assert.ok(pendingItems.some(item=>item.reservation_capacity&&!item.published));
+    await nav.getByRole('button',{name:'Menu',exact:true}).click();await page.getByRole('button',{name:'Add menu item',exact:true}).click();
+    await page.locator('.menu-sheet input[name=name]').fill('Private draft meal');
+    await page.locator('.menu-sheet select[name=category]').selectOption('Mains');await page.locator('.menu-sheet input[name=price]').fill('2500');
+    assert.equal(await page.locator('.menu-sheet input[name=publish]').isDisabled(),true);
+    await page.getByRole('button',{name:'Save Item',exact:true}).click();await page.getByText('Private draft meal',{exact:true}).waitFor();
+    await page.reload();await page.getByText('Private draft meal',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('switch',{name:'Publication of Private draft meal'}).isDisabled(),true);
+   }else{
+    await nav.getByRole('button',{name:'Events',exact:true}).click();await page.getByRole('button',{name:'Create event',exact:true}).click();
+    await page.locator('.menu-sheet input[name=name]').fill('Private draft event');await page.locator('.menu-sheet input[name=price]').fill('2500');
+    await page.getByRole('button',{name:'Save draft and continue',exact:true}).click();
+    await page.locator('.v2-event-schedule input[name=start]').fill('2028-01-05T17:00');
+    await page.locator('.v2-event-schedule input[name=end]').fill('2028-01-05T20:00');await page.locator('.v2-event-schedule input[name=guests]').fill('70');
+    await page.getByRole('button',{name:'Save and continue',exact:true}).click();await page.getByLabel('Ticket capacity',{exact:true}).fill('60');
+    await page.getByRole('button',{name:/Save inventory:/i}).click();await page.getByText('Saved by the server.',{exact:true}).waitFor();
+    await page.getByRole('button',{name:/Review event/}).click();await page.getByRole('heading',{name:'Private draft event',exact:true}).waitFor();
+    assert.equal(pendingInventory.get(pendingItems.find(x=>x.kind==='event').id),60);
+    await page.reload();await page.getByRole('button',{name:/Drafts/}).click();await page.getByRole('button',{name:'Open Private draft event',exact:true}).click();
+    await page.getByText('0 / 60',{exact:true}).waitFor();
+   }
+   assert.ok(pendingItems.length>0&&pendingItems.every(item=>item.published===false));
+   await nav.getByRole('button',{name:'Home',exact:true}).click();await page.locator(ticketing?'.v2-event-home':'.merchant-overview').waitFor();
+   console.log('PASS pending workspace renders earnings, saves '+(ticketing?'event schedule and inventory':'reservation calendar and menu')+' drafts, and blocks publication and withdrawal.');
+  }
  };
 
  const click=name=>page.getByRole('button',{name,exact:true}).click();

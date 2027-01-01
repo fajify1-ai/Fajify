@@ -41,13 +41,13 @@ const statusLabel = (status: string) =>
     : status.charAt(0).toUpperCase() + status.slice(1);
 type CalendarSlot=MerchantRow & {in_schedule?:boolean};
 type CalendarItem=MerchantRow & {service_paused?:boolean};
-function SeatingSwitch({slot,item,branch,canManage,reload,range}:{slot:CalendarSlot;item?:CalendarItem;branch:string;canManage:boolean;reload:()=>void;range:string}){
+function SeatingSwitch({slot,item,branch,canManage,canTransact=true,reload,range}:{slot:CalendarSlot;item?:CalendarItem;branch:string;canManage:boolean;canTransact?:boolean;reload:()=>void;range:string}){
   const {tr}=useBusinessLanguage();
   const lock=useRef(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const active=slot.active===true,known=typeof slot.active==='boolean';
   const available=knownCapacity(slot.capacity,slot.reserved)&&Number(slot.reserved)<Number(slot.capacity);
-  const eligible=!!item?.published&&!item.service_paused&&available;
+  const eligible=canTransact&&!!item?.published&&!item.service_paused&&available;
   async function toggle(){
     if(lock.current||!known||!canManage||slot.in_schedule===false||!branch)return;
     lock.current=true;setBusy(true);setError('');
@@ -57,10 +57,10 @@ function SeatingSwitch({slot,item,branch,canManage,reload,range}:{slot:CalendarS
   }
   const title=item?.name?item.name+' · '+range:range;
   return <div className="v2-calendar-seating">
-    <div><h3>{title}</h3><p>{tr(!known?"Availability unavailable":!active?"Closed. Guests cannot book this time.":eligible?"Open. Guests can book this time.":"Availability on. Check remaining seats and service settings.")}</p></div>
+    <div><h3>{title}</h3><p>{tr(!known?"Availability unavailable":!active?"Closed. Guests cannot book this time.":!canTransact||!item?.published?"Draft availability":eligible?"Open. Guests can book this time.":"Availability on. Check remaining seats and service settings.")}</p></div>
     <div className="v2-calendar-switch-wrap">
       <button type="button" role="switch" aria-label={tr('Take bookings for {time}',{time:title})} aria-checked={active} disabled={!known||!canManage||busy||slot.in_schedule===false} onClick={()=>void toggle()}><span/></button>
-      <small data-open={active&&eligible}>{tr(busy?"Saving…":!known?"Availability unavailable":active?(eligible?"Taking bookings":"Availability on"):"Not taking bookings")}</small>
+      <small data-open={active&&eligible}>{tr(busy?"Saving…":!known?"Availability unavailable":active?(eligible?"Taking bookings":!canTransact||!item?.published?"Draft":"Availability on"):"Not taking bookings")}</small>
     </div>
     {error&&<p role="alert" className="v2-calendar-slot-error">{tr(error)}</p>}
   </div>;
@@ -72,7 +72,7 @@ export default function ReservationsView({
   branch,
   onCheckIn,
   onSetup,
-  canManage=false,
+  canManage=false,canTransact=true,
   initialReservationId,
   venueName="",referenceReview=false,
 }: {
@@ -82,7 +82,7 @@ export default function ReservationsView({
   branch: string;
   onCheckIn: (id?:string) => void;
   onSetup?: () => void;
-  canManage?:boolean;
+  canManage?:boolean;canTransact?:boolean;
   initialReservationId?:string;
   venueName?:string;referenceReview?:boolean;
 }) {
@@ -241,14 +241,14 @@ export default function ReservationsView({
       </section>
     );
   };
-  if(detailId)return <BusinessState loading={reservations.loading||slots.loading} error={reservations.error||slots.error} retry={refresh}>{detailRow?<BookingDetail key={detailRow.id} row={detailRow} slot={slotFor(detailRow)} item={catalogue.find(item=>item.id===slotFor(detailRow)?.catalogue_id)} branch={branch} venue={venueName} canManage={canManage} referenceReview={referenceReview} onCheckIn={onCheckIn} onBack={()=>{setDetailId(null);window.scrollTo(0,0)}} refresh={refresh}/>:<section className="v2-booking-detail"><button type="button" aria-label={tr("Back")} onClick={()=>setDetailId(null)}>←</button><p role="status">{tr("Booking details unavailable")}</p></section>}</BusinessState>;
+  if(detailId)return <BusinessState loading={reservations.loading||slots.loading} error={reservations.error||slots.error} retry={refresh}>{detailRow?<BookingDetail key={detailRow.id} row={detailRow} slot={slotFor(detailRow)} item={catalogue.find(item=>item.id===slotFor(detailRow)?.catalogue_id)} branch={branch} venue={venueName} canManage={canManage} canTransact={canTransact} referenceReview={referenceReview} onCheckIn={onCheckIn} onBack={()=>{setDetailId(null);window.scrollTo(0,0)}} refresh={refresh}/>:<section className="v2-booking-detail"><button type="button" aria-label={tr("Back")} onClick={()=>setDetailId(null)}>←</button><p role="status">{tr("Booking details unavailable")}</p></section>}</BusinessState>;
   return (
     <section className="reservation-page" data-view={view} data-setup={view==='calendar'&&canManage&&!!onSetup&&!!branch}>
       {view==='calendar'&&canManage&&onSetup&&branch&&<button type="button" className="reservation-card v2-calendar-setup" onClick={onSetup}><span><strong>{tr("Reservation setup")}</strong><small>{tr("Tables, price and booking times")}</small></span><Chevron/></button>}
       <button
         className="reservation-checkin"
-        disabled={!branch}
-        onClick={()=>onCheckIn()}
+        disabled={!branch||!canTransact}
+        onClick={()=>{if(canTransact)onCheckIn()}}
       >
         <span className="reservation-avatar" aria-hidden="true">
           <svg
@@ -376,7 +376,7 @@ export default function ReservationsView({
                           const item=catalogue.find(i=>i.id===s.catalogue_id);
                           const clock={hour:'2-digit',minute:'2-digit',hourCycle:'h23'} as const;
                           const end=s.ends_at&&Number.isFinite(Date.parse(s.ends_at))?' – '+format(s.ends_at,clock):'';
-                          return <SeatingSwitch key={branch+s.id} slot={s} item={item} branch={branch} canManage={canManage} reload={reloadSlots} range={format(s.starts_at!,clock)+end}/>;
+                          return <SeatingSwitch key={branch+s.id} slot={s} item={item} branch={branch} canManage={canManage&&(canTransact||item?.published===false)} canTransact={canTransact} reload={reloadSlots} range={format(s.starts_at!,clock)+end}/>;
                         })}
                       </div>
                       {!slots.data.some(s=>s.starts_at&&Number.isFinite(Date.parse(s.starts_at))&&dateKey(s.starts_at)===selected&&Date.parse(s.starts_at)>Date.now())&&<p className="v2-calendar-empty">{tr("No upcoming seatings on this date.")}</p>}
@@ -388,7 +388,7 @@ export default function ReservationsView({
                         {[...dayRows(selected)].sort((a,b)=>Date.parse(slotFor(a)?.starts_at??'')-Date.parse(slotFor(b)?.starts_at??'')).map((row,index)=>{
                           const slot=slotFor(row),name=row.guest_name?.trim()||tr("Guest reservation");
                           const arrival=reservationArrivalDisplay(slot?.starts_at,slot?.ends_at);
-                          const canCheckIn=row.status==='confirmed'&&arrival==='open';
+                          const canCheckIn=canTransact&&row.status==='confirmed'&&arrival==='open';
                           const time=slot?.starts_at&&Number.isFinite(Date.parse(slot.starts_at))?format(slot.starts_at,{hour:'numeric',minute:'2-digit',hour12:true}):'—';
                           return <article className="v2-calendar-guest" key={row.id}>
                             <span className="reservation-avatar" data-avatar={index%3} aria-hidden="true">{Array.from(name)[0].toUpperCase()}</span>

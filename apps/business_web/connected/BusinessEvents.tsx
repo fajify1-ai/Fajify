@@ -27,12 +27,12 @@ function EventHero({item,branch,back,subtitle,badge,referenceReview=false}:{item
 
 export default function BusinessEvents({branch,resource,slots,canManage,canTransact,onScan,initialEventId,initialCreate=false,venue,referenceReview=false}:{initialEventId?:string;initialCreate?:boolean;venue?:string;referenceReview?:boolean;branch:string;resource:Resource;slots:ReturnType<typeof useResource<MerchantRow[]>>;canManage:boolean;canTransact:boolean;onScan:(id:string)=>void}){
  const {tr,locale}=useBusinessLanguage();
- const [filter,setFilter]=useState<EventTab>('upcoming');
+ const [filter,setFilter]=useState<EventTab>(canTransact?'upcoming':'drafts');
  const [selected,select]=useState<string|undefined>(initialEventId);
  const [editor,setEditor]=useState<{item:EventItem|null}|null>(initialCreate&&canManage?{item:null}:null);
  const [message,setMessage]=useState('');
  const [section,setSection]=useState<'overview'|'schedule'|'tickets'>('overview');
- const events=(resource.data??[]).filter(item=>item.kind==='event'&&item.active!==false);
+ const events=(resource.data??[]).filter(item=>item.kind==='event'&&item.active!==false).map(item=>canTransact?item:{...item,published:false});
  const item=events.find(i=>i.id===selected);
  const config=useScoped<EventConfig>(item&&canManage&&branch?branch+'/events/'+item.id:null);
  const date=(s?:string)=>s&&Number.isFinite(Date.parse(s))?new Date(s).toLocaleString(locale,{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Lagos'}):tr('Schedule not available');
@@ -79,7 +79,7 @@ export default function BusinessEvents({branch,resource,slots,canManage,canTrans
   </div><button className="faji-outline v2-event-edit" onClick={()=>setEditor({item})}>{tr('Edit event')}</button></div>}
   </div>}
   {canManage&&section==='schedule'&&<State loading={config.loading} error={config.errorStatus===404?'':config.error} retry={config.reload}><EventSchedule key={item.id+JSON.stringify(config.data)} branch={branch} item={item} config={config.data} onSaved={()=>{config.reload();remote.reload();setSection('tickets')}}/></State>}
-  {canManage&&section==='tickets'&&<><article className="faji-card v2-ticket-note"><h2>{tr('Tickets')}</h2><p>{tr('Ticket price')}</p><strong>{item.price_minor!=null?money(item.price_minor,item.currency):tr('Price unavailable')}</strong><p>{tr('Set the capacity for this event. Fajify checks existing ticket commitments before saving.')}</p><button type="button" className="faji-outline" onClick={()=>setEditor({item})}>{tr('Edit event')}</button></article><State loading={slots.loading} error={slots.error} retry={slots.reload}><SlotControls expanded branch={branch} canTransact={canTransact} slots={(slots.data??[]).filter(s=>s.catalogue_id===item.id)} items={[item]} reload={()=>{slots.reload();remote.reload()}}/></State><button type="button" className="v2-event-next" onClick={()=>setSection('overview')}>{tr('Review event')} <span aria-hidden="true">›</span></button></>}
+  {canManage&&section==='tickets'&&<><article className="faji-card v2-ticket-note"><h2>{tr('Tickets')}</h2><p>{tr('Ticket price')}</p><strong>{item.price_minor!=null?money(item.price_minor,item.currency):tr('Price unavailable')}</strong><p>{tr('Set the capacity for this event. Fajify checks existing ticket commitments before saving.')}</p><button type="button" className="faji-outline" onClick={()=>setEditor({item})}>{tr('Edit event')}</button></article><State loading={slots.loading} error={slots.error} retry={slots.reload}><SlotControls expanded branch={branch} canTransact={canTransact} eventInventory={stock?{[item.id]:stock.capacity}:undefined} slots={(slots.data??[]).filter(s=>s.catalogue_id===item.id)} items={[item]} reload={()=>{slots.reload();remote.reload()}}/></State><button type="button" className="v2-event-next" onClick={()=>setSection('overview')}>{tr('Review event')} <span aria-hidden="true">›</span></button></>}
  </section>:<>
   <section className="v2-event-reference-list">
    <div className="v2-event-list-heading"><div><h1>{tr('Events')}</h1><p>{tr("Everything you're selling")}</p></div>{canManage&&<button className="faji-primary" onClick={()=>setEditor({item:null})}><span aria-hidden="true">＋</span> {tr('Create event')}</button>}</div>

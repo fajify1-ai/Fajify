@@ -32,14 +32,14 @@ export function DetailHeading({venue,title,back}:{venue?:string;title:string;bac
 }
 function QRIcon(){return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h3v3h3v3h-6zm6 0v1"/></svg>}
 function amount(minor:bigint|null,currency?:string){return minor===null?'—':currency&&currency!=='NGN'?currency+' '+(minor/BigInt(100))+'.'+(minor%BigInt(100)).toString().padStart(2,'0'):formatPayoutMinor(minor).replace(/\.00$/,'');}
-export function BookingDetail({row,slot,item,branch,venue,canManage,referenceReview,onCheckIn,onBack,refresh}:{row:BookingRecord;slot?:MerchantRow;item?:MerchantRow;branch:string;venue:string;canManage:boolean;referenceReview:boolean;onCheckIn:(id:string)=>void;onBack:()=>void;refresh:()=>void}){
+export function BookingDetail({row,slot,item,branch,venue,canManage,canTransact=true,referenceReview,onCheckIn,onBack,refresh}:{row:BookingRecord;slot?:MerchantRow;item?:MerchantRow;branch:string;venue:string;canManage:boolean;canTransact?:boolean;referenceReview:boolean;onCheckIn:(id:string)=>void;onBack:()=>void;refresh:()=>void}){
  const {tr,locale}=useBusinessLanguage();
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[cancelling,setCancelling]=useState(false);
  const lock=useRef(false);
  const status=row.status??'unknown',name=row.guest_name?.trim()||tr('Guest reservation'),arrival=reservationArrivalDisplay(slot?.starts_at,slot?.ends_at);
- const isConfirmed=status==='confirmed',ended=arrival==='ended',eligibleCheck=isConfirmed&&arrival==='open'&&!!branch;
- const eligibleMiss=isConfirmed&&ended&&!!branch;
- const eligibleCancel=isConfirmed&&!ended&&!!branch&&(row.paid===false||(canManage&&row.can_cancel_with_simulated_refund===true&&row.paid===true));
+ const isConfirmed=status==='confirmed',ended=arrival==='ended',eligibleCheck=canTransact&&isConfirmed&&arrival==='open'&&!!branch;
+ const eligibleMiss=canTransact&&isConfirmed&&ended&&!!branch;
+ const eligibleCancel=canTransact&&isConfirmed&&!ended&&!!branch&&(row.paid===false||(canManage&&row.can_cancel_with_simulated_refund===true&&row.paid===true));
  const reference=readReferenceBooking(row,referenceReview);
  const paidMinor=readPayoutMinor(row.payment_breakdown?.amount_minor),total=readPayoutMinor(row.total_minor);
  const bookingPaid=reference?.paid??paidMinor??(row.paid===true?total:null);
@@ -51,7 +51,7 @@ export function BookingDetail({row,slot,item,branch,venue,canManage,referenceRev
  const statusLabel=status==='missed_order'?'No-show':status==='checked_in'?'Checked in':status[0].toUpperCase()+status.slice(1);
  const money=(value:bigint|null)=>amount(value,row.currency);
  async function transition(next:'checked_in'|'completed'|'missed_order'|'cancelled'){
-  if(lock.current||!branch||next==='checked_in'&&!eligibleCheck||next==='missed_order'&&!eligibleMiss||next==='cancelled'&&!eligibleCancel||next==='completed'&&status!=='checked_in')return;
+  if(lock.current||!branch||!canTransact||next==='checked_in'&&!eligibleCheck||next==='missed_order'&&!eligibleMiss||next==='cancelled'&&!eligibleCancel||next==='completed'&&status!=='checked_in')return;
   lock.current=true;setBusy(true);setError('');
   try{
    await platform(branch+'/reservations/'+row.id+'/status',{status:next,...(next==='cancelled'&&row.paid===true?{fullSimulatedRefund:true}:{})},'PATCH');
@@ -89,6 +89,6 @@ export function BookingDetail({row,slot,item,branch,venue,canManage,referenceRev
   </article>
   {error&&<p role="alert">{tr(error)}</p>}
   {isConfirmed&&<div className="booking-ref-actions"><button type="button" className="booking-ref-primary" disabled={!eligibleCheck||busy} onClick={()=>onCheckIn(row.id)}><QRIcon/>{tr('Check in guest')}</button><div className="booking-ref-action-pair"><button type="button" className="booking-ref-secondary" disabled={!eligibleMiss||busy} onClick={()=>{if(window.confirm(tr('Mark {name} as a Missed Order? Paid funds stay on hold until the customer chooses to reschedule or cancel.',{name})))void transition('missed_order');}}>{tr('Mark no-show')}</button><button type="button" className="booking-ref-secondary booking-ref-danger" disabled={!eligibleCancel||busy} onClick={()=>setCancelling(true)}>{tr('Cancel booking')}</button></div></div>}
-  {status==='checked_in'&&<button className="booking-ref-primary" disabled={busy} onClick={()=>void transition('completed')}>{tr('Mark done')}</button>}
+  {status==='checked_in'&&<button className="booking-ref-primary" disabled={busy||!canTransact} onClick={()=>void transition('completed')}>{tr('Mark done')}</button>}
  </section>;
 }
