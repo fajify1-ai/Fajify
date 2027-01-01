@@ -1,47 +1,66 @@
-import {snapshotEvidence} from './verificationUpload';
-
-// Keep the exact server limit and format rules. Some Android camera/gallery JPEGs
-// include motion-photo or vendor metadata after the image end marker, so an image
-// that displays correctly may otherwise be refused by the secure evidence API.
-const MAX_FILE=2*1024*1024;
-const MIN_FILE=12;
-const PNG_END=[0,0,0,0,73,69,78,68,174,66,96,130];
+// Identity files retain their original pixels and resolution. Android motion
+// photos may append a video after the actual still image; extract that still
+// by following the container's structure, without decoding or resizing it.
+const MAX_FILE=5*1024*1024;
+const PNG_HEADER=[137,80,78,71,13,10,26,10],PNG_END=[0,0,0,0,73,69,78,68,174,66,96,130];
 const allowed={slip:['image/png','image/jpeg','application/pdf'],selfie:['image/png','image/jpeg']};
 type Kind=keyof typeof allowed;
-const tailMatches=(bytes:Uint8Array,tail:number[])=>bytes.length>=tail.length&&tail.every((v,i)=>bytes[bytes.length-tail.length+i]===v);
-export function completeNinFile(bytes:Uint8Array,mime:string){
- if(bytes.length<MIN_FILE||bytes.length>MAX_FILE)return false;
- if(mime==='image/jpeg')return bytes[0]===255&&bytes[1]===216&&bytes[2]===255&&tailMatches(bytes,[255,217]);
- if(mime==='image/png')return [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v)&&tailMatches(bytes,PNG_END);
- return mime==='application/pdf'&&String.fromCharCode(...bytes.subarray(0,5))==='%PDF-'&&String.fromCharCode(...bytes.subarray(-1024)).includes('%%EOF');
+const matches=(bytes:Uint8Array,signature:number[],at=0)=>at>=0&&signature.every((v,i)=>bytes[at+i]===v);
+function jpegEnd(bytes:Uint8Array){
+ if(!matches(bytes,[255,216,255]))return null;
+ let pos=2,inScan=false,seenScan=false;
+ while(pos<bytes.length){
+  if(inScan){while(pos<bytes.length&&bytes[pos]!==255)pos++;if(pos>=bytes.length)return null;}
+  else if(bytes[pos]!==255)return null;
+  while(bytes[pos]===255)pos++;
+  if(pos>=bytes.length)return null;
+  const marker=bytes[pos++];
+  if(inScan&&(marker===0||marker>=0xd0&&marker<=0xd7))continue; // stuffed byte or restart
+  inScan=false;
+  if(marker===0xd9)return seenScan?pos:null;
+  if(marker===0xd8||marker===0||marker>=0xd0&&marker<=0xd7)return null;
+  if(marker===1)continue;
+  if(pos+2>bytes.length)return null;
+  const length=(bytes[pos]<<8)|bytes[pos+1];
+  if(length<2||pos+length>bytes.length)return null;
+  pos+=length;
+  if(marker===0xda){seenScan=true;inScan=true;}
+ }
+ return null;
 }
-async function stillImage(file:File){
- // Decode the real image, never accept arbitrary bytes or pass the appended video
- // to the identity API. Keep the full image dimensions and correct EXIF orientation.
- const bitmap=await createImageBitmap(file,{imageOrientation:'from-image'});
- try{
-  if(!bitmap.width||!bitmap.height||bitmap.width*bitmap.height>24_000_000)throw Error('Choose a smaller photo.');
-  const canvas=document.createElement('canvas');
-  canvas.width=bitmap.width;canvas.height=bitmap.height;
-  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Image processing is unavailable.');
-  ctx.drawImage(bitmap,0,0);
-  try{
-   const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,file.type,0.95));
-   if(!blob||blob.type!==file.type||blob.size>MAX_FILE)throw Error('Choose a smaller photo.');
-   return new File([blob],file.name,{type:file.type});
-  }finally{canvas.width=canvas.height=0;}
- }finally{bitmap.close();}
+function pngEnd(bytes:Uint8Array){
+ if(!matches(bytes,PNG_HEADER))return null;
+ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ let pos=8,header=false,data=false;
+ while(pos+12<=bytes.length){
+  const length=view.getUint32(pos),end=pos+12+length;
+  if(end>bytes.length)return null;
+  const type=String.fromCharCode(...bytes.subarray(pos+4,pos+8));
+  if(!header){if(type!=='IHDR'||length!==13)return null;header=true;}
+  if(type==='IDAT')data=true;
+  if(type==='IEND')return data&&matches(bytes,PNG_END,pos)?end:null;
+  pos=end;
+ }
+ return null;
+}
+export function completeNinFile(bytes:Uint8Array,mime:string){
+ if(bytes.length>MAX_FILE)return false;
+ if(mime==='image/jpeg')return jpegEnd(bytes)===bytes.length;
+ if(mime==='image/png')return pngEnd(bytes)===bytes.length;
+ return mime==='application/pdf'&&String.fromCharCode(...bytes.subarray(0,5))==='%PDF-'&&String.fromCharCode(...bytes.subarray(-1024)).includes('%%EOF');
 }
 export async function prepareNinEvidence(file:File,kind:Kind):Promise<File>{
  const label=kind==='slip'?'NIN slip':'selfie';
- if(file.size<MIN_FILE||file.size>MAX_FILE||!allowed[kind].includes(file.type))throw Error(kind==='slip'?'Choose a JPEG, PNG or PDF NIN slip up to 2 MB.':'Choose a JPEG or PNG selfie up to 2 MB.');
- const copy=await snapshotEvidence(file);
- const bytes=new Uint8Array(await copy.arrayBuffer());
- if(completeNinFile(bytes,copy.type))return copy;
- if(copy.type==='application/pdf')throw Error('The NIN slip PDF is incomplete. Download it again and select the new copy.');
- try{
-  const still=await stillImage(copy);
-  if(completeNinFile(new Uint8Array(await still.arrayBuffer()),still.type))return still;
- }catch{/* Fail closed, with a specific recovery instruction. */}
- throw Error('The '+label+' photo could not be prepared. Choose a clear JPEG or PNG photo up to 2 MB.');
+ if(file.size>MAX_FILE||!allowed[kind].includes(file.type))throw Error(kind==='slip'?'Choose a JPEG, PNG or PDF NIN slip up to 5 MB.':'Choose a JPEG or PNG selfie up to 5 MB.');
+ let bytes:Uint8Array<ArrayBuffer>;
+ try{bytes=new Uint8Array(await file.arrayBuffer());if(bytes.length!==file.size)throw Error();}
+ catch{throw Error('Could not read this file. Save it to your device and select it again from Files.');}
+ if(completeNinFile(bytes,file.type))return new File([bytes],file.name,{type:file.type,lastModified:file.lastModified});
+ if(file.type==='application/pdf')throw Error('The NIN slip PDF is incomplete. Download it again and select the new copy.');
+ const end=file.type==='image/jpeg'?jpegEnd(bytes):pngEnd(bytes);
+ if(end!==null&&end<bytes.length){
+  const image=bytes.slice(0,end);
+  if(completeNinFile(image,file.type))return new File([image],file.name,{type:file.type,lastModified:file.lastModified});
+ }
+ throw Error('The '+label+' file is incomplete or not a valid image. Choose a JPEG or PNG photo up to 5 MB.');
 }

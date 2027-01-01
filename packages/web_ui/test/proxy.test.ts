@@ -323,11 +323,24 @@ test('NIN submission explains safe failures and never echoes confidential valida
  setup();const path='business/onboarding/account/kyc/nin';
  for(const [status,detail,expected] of [
   [400,'Use separate NIN slip and selfie images','Use a separate selfie and NIN slip.'],
-  [400,'private identity data must not be returned','Check the 11-digit NIN, date of birth and both evidence files. Each file must be complete and no larger than 2 MB.'],
+  [400,'private identity data must not be returned','Check the 11-digit NIN, date of birth and both evidence files. Each file must be complete and no larger than 5 MB.'],
   [409,'NIN evidence is awaiting manual review','Your NIN evidence is already under review. Refresh the page to continue.'],
  ] as const){
   globalThis.fetch=async()=>Response.json({error:{message:detail}},{status});
   const response=await platformProxy(req(path,'POST','https://customer.test','{}'),'unified');
   assert.equal(response.status,status);assert.equal((await response.json()).message,expected);
  }
+});
+
+test('two five MiB NIN files fit the dedicated route, while unrelated request limits stay unchanged',async()=>{
+ setup();
+ const base64=Buffer.alloc(5*1024*1024).toString('base64');
+ const body=JSON.stringify({draftRevision:1,nin:'01234567890',dateOfBirth:'1990-01-01',ninSlip:{mime:'application/pdf',base64},selfie:{mime:'image/jpeg',base64}});
+ let forwards=0;
+ globalThis.fetch=async(_url,init)=>{forwards++;assert.equal(init?.body,body);return Response.json({data:{acceptedForV2:true}});};
+ assert.equal((await platformProxy(req('business/onboarding/account/kyc/nin','POST','https://customer.test',body),'unified')).status,200);
+ const tooLarge=await platformProxy(req('business/onboarding/account/kyc/nin','POST','https://customer.test',body+' '.repeat(150_000)),'unified');
+ assert.equal(tooLarge.status,413);assert.match((await tooLarge.json()).message,/5 MB each/);
+ assert.equal((await platformProxy(req('business/onboarding/account/kyc/documents','POST','https://customer.test',body),'unified')).status,413);
+ assert.equal(forwards,1);
 });

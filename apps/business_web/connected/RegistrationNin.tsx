@@ -43,8 +43,8 @@ export default function RegistrationNin({status,accepted,disabled,error,onRetry,
   <Field label="National Identification Number (NIN)" placeholder="11 digits" value={nin} onChange={v=>setNin(v.replace(/\D/g,'').slice(0,11))} mode="numeric" maxLength={11} disabled={busy}/>
   <label className="reg-field"><span>Date of birth</span><input type="date" value={dateOfBirth} max={new Date().toISOString().slice(0,10)} min="1900-01-01" onChange={event=>setDateOfBirth(event.target.value)} disabled={busy} autoComplete="off"/></label>
   <div className="reg-nin-evidence">
-   <Drop title={slip?'NIN slip added':'Upload NIN slip'} sub={slip?'Tap to change':'JPEG, PNG or PDF · up to 2 MB'} done={!!slip} onClick={()=>{if(!busy)slipInput.current?.click();}} icon="id"/>
-   <Drop title={selfie?'Selfie added':'Take a selfie'} sub={selfie?'Tap to change':'Use a clear photo of your face'} done={!!selfie} onClick={()=>{if(!busy)selfieInput.current?.click();}}/>
+   <Drop title={slip?'NIN slip added':'Upload NIN slip'} sub={slip?'Tap to change':'JPEG, PNG or PDF · up to 5 MB'} done={!!slip} onClick={()=>{if(!busy)slipInput.current?.click();}} icon="id"/>
+   <Drop title={selfie?'Selfie added':'Take a selfie'} sub={selfie?'Tap to change':'JPEG or PNG · up to 5 MB'} done={!!selfie} onClick={()=>{if(!busy)selfieInput.current?.click();}}/>
    <input ref={slipInput} hidden type="file" accept="image/png,image/jpeg,application/pdf" aria-label="NIN slip file" onChange={event=>{void select(event.target.files?.[0],'slip');event.target.value='';}}/>
    <input ref={selfieInput} hidden type="file" accept="image/png,image/jpeg" capture="user" aria-label="Selfie file" onChange={event=>{void select(event.target.files?.[0],'selfie');event.target.value='';}}/>
   </div>
