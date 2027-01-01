@@ -24,9 +24,11 @@ type Venue = {
 export function VenueSettings({
   page,
   branch,
+  allowManualLocation=false,
 }: {
   page: string;
   branch: string;
+  allowManualLocation?: boolean;
 }) {
   const { tr } = useBusinessLanguage();
   const path = branch + '/presentation',
@@ -253,7 +255,7 @@ export function VenueSettings({
               }
             >
               <summary>{tr("Request an address or map change")}</summary>
-              {changingLocation && <BranchLocation branch={branch} />}
+              {changingLocation && <BranchLocation allowManual={allowManualLocation} branch={branch} />}
             </details>
           )}
         </>

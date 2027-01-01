@@ -5,6 +5,7 @@ import type {MerchantRow} from '@faji/web-ui/types';
 import {SetupLink} from './ReferenceReservationSetup';
 import {useBusinessLanguage} from './businessLanguage';
 
+import type {ReservationPreferences} from './registrationConnection';
 type ExceptionDay={date:string;closed:boolean;priceMinor?:number;open?:number;close?:number};
 export type TableItem=MerchantRow & {
  min_party?:number;max_party?:number;advance_days?:number;weekend_minor?:string;
@@ -32,8 +33,8 @@ function TimeSelect({name,minutes}:{name:string;minutes:number}){
  </select></span>;
 }
 
-export default function TableCalendar({branch,item,refresh,hours,menu,initialExpanded=false,dedicated=false}:{
- branch:string;item?:TableItem;refresh:()=>void;hours:()=>void;menu?:()=>void;initialExpanded?:boolean;dedicated?:boolean;
+export default function TableCalendar({branch,item,refresh,hours,menu,initialExpanded=false,dedicated=false,draft}:{
+ branch:string;item?:TableItem;refresh:()=>void;hours:()=>void;menu?:()=>void;initialExpanded?:boolean;dedicated?:boolean;draft?:ReservationPreferences&{opensMinute?:number;closesMinute?:number};
 }){
  const {tr}=useBusinessLanguage();
  const [dates,setDates]=useState(()=>Object.values(item?.special_dates??{}).map((value,index)=>({...value,key:String(index)})));
@@ -95,9 +96,9 @@ export default function TableCalendar({branch,item,refresh,hours,menu,initialExp
    <section>
     <h3>{dedicated?tr("Seating capacity"):tr("Seating & capacity")}</h3>
     <label className="wide">{dedicated?tr("Booking name"):"Reservation name"}<input name="name" required minLength={2} maxLength={160} defaultValue={item?.name??'Table reservation'}/></label>
-    <label>Guests per seating<input type="number" name="maxParty" required min={1} max={50} defaultValue={Math.min(item?.max_party??(item?50:4),item?.reservation_capacity??50)}/></label>
+    <label>Guests per seating<input type="number" name="maxParty" required min={1} max={50} defaultValue={Math.min(item?.max_party??draft?.seats??(item?50:4),item?.reservation_capacity??50)}/></label>
     <label>Min. guests per booking<input type="number" required name="minParty" min={1} max={50} defaultValue={item?.min_party??1}/></label>
-    <label className="wide">Venue capacity (guests)<input name="capacity" type="number" required min={1} max={1000000} defaultValue={item?.reservation_capacity??40}/></label>
+    <label className="wide">Venue capacity (guests)<input name="capacity" type="number" required min={1} max={1000000} defaultValue={item?.reservation_capacity??(draft?draft.tables*draft.seats:40)}/></label>
    </section>
    <section>
     <h3>{tr("Fees per guest")}</h3>
@@ -122,10 +123,10 @@ export default function TableCalendar({branch,item,refresh,hours,menu,initialExp
    </fieldset>)}
    <button type="button" className="wide faji-outline" onClick={()=>setDates([...dates,{key:String(nextKey.current++),date:'',closed:false}])}>Add special date</button>
    </details>
-    <label>First seating<TimeSelect name="open" minutes={item?.reservation_open??720}/></label>
-    <label>Closing time<TimeSelect name="close" minutes={(item?.reservation_close??1320)%1440}/></label>
-    <label>Minutes per seat<input name="duration" type="number" min={15} max={720} required defaultValue={item?.reservation_minutes??90}/></label>
-    <label>Book ahead (days)<input type="number" required name="days" min={1} max={90} defaultValue={item?.advance_days??30}/></label>
+    <label>First seating<TimeSelect name="open" minutes={item?.reservation_open??draft?.opensMinute??720}/></label>
+    <label>Closing time<TimeSelect name="close" minutes={(item?.reservation_close??draft?.closesMinute??1320)%1440}/></label>
+    <label>Minutes per seat<input name="duration" type="number" min={15} max={720} required defaultValue={item?.reservation_minutes??draft?.duration??90}/></label>
+    <label>Book ahead (days)<input type="number" required name="days" min={1} max={90} defaultValue={item?.advance_days??draft?.ahead??30}/></label>
     <small className="wide">Minutes per seat is how long a seat is held for a booking.</small>
    </section>
    {dedicated&&<div className="setup-reference-links"><SetupLink icon="hours" label={tr("Opening hours")} onClick={hours}/>{menu&&<SetupLink icon="food" label={tr("Menu")} onClick={menu}/>}</div>}

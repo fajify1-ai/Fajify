@@ -4,6 +4,8 @@ import {save,eventWorkspace,useWorkspace,useScoped} from './workspace';
 import {subscribeHomeRefresh} from './homeRefresh';
 import {deniesWorkspaceAccess,homeSnapshotView} from './homeRefreshPolicy';
 import {SignOut} from '@faji/web-auth/form';
+import PayoutAccountSettings from './PayoutAccountSettings';
+import type {ReservationPreferences} from './registrationConnection';
 import GuestScanner from './GuestScanner';
 import {eventScanPrefix,eventScannerHash,restoreEventScanner,eventScannerMatches,type EventScannerScope} from './eventScannerScope';
 import {Staff} from './Staff';
@@ -70,7 +72,7 @@ const { tr, locale } = useBusinessLanguage();
  const notificationCount=useUnreadNotifications(identity.subject);
  const kyc=useResource<{data:{status:'unverified'|'pending'|'verified'|'rejected';rejection_reason:string|null}}>('business/onboarding/account/kyc');
  const [tab,setTab]=useState<Tab>(initialTab),[scannerReturn,setScannerReturn]=useState<Tab>('Reservations'),[register,setRegister]=useState(false),[submitting,setSubmitting]=useState(false);
- const business=useScoped<MerchantRow & {registration_kind?:unknown}>(businessId?`business/onboarding/${businessId}/workspace`:null,version);
+ const business=useScoped<MerchantRow&{registration_kind?:string|null;reservation_setup?:ReservationPreferences&{opensMinute?:number;closesMinute?:number};registered_branch_id?:string|null;location_deferred?:boolean;location_verified?:boolean;location_photo_added?:boolean}>(businessId?`business/onboarding/${businessId}/workspace`:null,version);
  const selectedBranchData=branches.data?.find(value=>value.id===selectedBranch);
  const businessName=business.data?.display_name??tr(business.error?'Business unavailable':'Loading…');
  const branchName=selectedBranchData?.name?.trim();
@@ -78,6 +80,8 @@ const { tr, locale } = useBusinessLanguage();
  const baseName=branchName&&businessName.toLowerCase().endsWith(' '+branchName.toLowerCase())&&showBranch?businessName.slice(0,-branchName.length).trim():businessName;
  const workspaceTitle=baseName;
  const verificationStatus=business.data?.status;
+ const restaurantSetup=business.data?.registration_kind==='restaurant';
+ const registeredReservationDraft=business.data?.registered_branch_id===selectedBranch?business.data?.reservation_setup:undefined;
  const activeBranch=verificationStatus==='approved'&&selectedBranchData?.active===true;
  const headerStatus=business.loading?'Checking status…'
   :business.error?'Verification status unavailable'
@@ -287,7 +291,7 @@ const { tr, locale } = useBusinessLanguage();
  </div>}
  {tab==='Activity log'&&(canManage?<AccountActivityLog/>:<State error="This operation requires owner or manager access."/>)}
  {tab==='View my store'&&(canManage&&selectedBranch&&canTransact?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}><AccountStorePreview key={branch} branch={branch} branchId={selectedBranch} businessId={businessId} items={catalogue.data??[]} venue={showBranch&&branchName?workspaceTitle+' '+branchName:workspaceTitle} referenceReview={referenceReview} back={()=>chooseTab('My account')} dashboard={()=>chooseTab('Home')}/></State>:<State error="Store preview unavailable"/>)}
- {tab==='Payout account'&&(isOwner&&canTransact?<Payouts key={root} root={root} owner={isOwner} finance={finance} bankOnly eventFocused={eventFocused}/>:<State error="Payout account unavailable"/>)}
+ {tab==='Payout account'&&(isOwner&&restaurantSetup?<><PayoutAccountSettings key={businessId} business={businessId}/>{canTransact&&<Payouts key={root} root={root} owner={isOwner} finance={finance} bankOnly eventFocused={eventFocused}/>}</>:isOwner&&canTransact?<Payouts key={root} root={root} owner={isOwner} finance={finance} bankOnly eventFocused={eventFocused}/>:<State error="Payout account unavailable"/>)}
  {tab==='ID and business check'&&<AccountVerificationOverview key={root+':'+selectedBranch} root={root} branch={selectedBranch?branch:null} businessStatus={verificationStatus} kycStatus={kyc.data?.data.status} owner={isOwner} manage={canManage} referenceReview={referenceReview} open={chooseTab} back={()=>chooseTab('My account')}/>}
  {tab==='Support'&&<section className="workspace-list account-help">
   <article><h2>{tr("Frequently asked questions")}</h2>
@@ -320,13 +324,14 @@ const { tr, locale } = useBusinessLanguage();
    <button className="faji-outline" onClick={()=>chooseTab('Services')}>{tr("Prepare services")}</button>
   </div>
  </section>}
+ {tab==='Home'&&isOwner&&restaurantSetup&&verificationStatus==='pending'&&business.data?.location_deferred&&(!business.data.location_verified||!business.data.location_photo_added)&&<section className="faji-card"><h2>Complete your business verification</h2><div className="flex flex-wrap gap-2">{!business.data.location_verified&&<button className="faji-outline" onClick={()=>{if(business.data?.registered_branch_id)setBranchId(business.data.registered_branch_id);chooseTab('Location')}}>Confirm location</button>}{!business.data.location_photo_added&&<button className="faji-outline" onClick={()=>chooseTab('Verification')}>Upload storefront photo</button>}</div></section>}
  {tab==='Home'&&selectedBranch&&homeCatalogue.error&&<State error={homeCatalogue.error} retry={catalogue.reload}/>}
  {tab==='Home'?(eventFocused?<EventOverview overview={homeSnapshotView(overview)} finance={homeSnapshotView(finance)} slots={homeSnapshotView(slots)} catalogue={homeCatalogue} branch={branch} venue={branchName} referenceReview={referenceReview} approved={canTransact} canManage={canManage} loading={business.loading||branches.loading} stale={homeResources.some(resource=>resource.staleData!==null)} onRefresh={refreshHome} onEvent={id=>{chooseTab('Events');setEventDestination({branchId:selectedBranch,eventId:id})}} onCreate={()=>{chooseTab('Events');setEventDestination({branchId:selectedBranch,create:true})}} onHealth={()=>chooseTab('Health')} onFinance={()=>chooseTab('Finance')} onScan={id=>scanEvent(id,'Home')} onEvents={()=>chooseTab('Events')}/>:<Overview overview={homeSnapshotView(overview)} finance={homeSnapshotView(finance)} businessStatus={business.data?.status} businessStatusLoading={business.loading} workspaceLoading={business.loading||branches.loading} slots={homeSnapshotView(slots)} reservations={homeSnapshotView(reservations)} orders={homeSnapshotView(orders)} stale={homeResources.some(resource=>resource.staleData!==null)} onRefresh={refreshHome} eventFocused={eventFocused} eventItems={eventFocused?catalogue.data??[]:[]} owner={isOwner} canViewHealth={canManage} canManage={canManage} branchSelected={!!selectedBranch} onTab={value=>{if(value==='Menu'&&canManage&&selectedBranch){setDraftKind(eventFocused?'event':'product');}chooseTab(value)}}/>):null}
 
 
  {tab==='Reservations'?(canTransact?<ReservationsView canManage={canManage} key={`ReservationsView:${branch}:${noticeDestination?.recordId??''}`} initialReservationId={noticeDestination?.page==='Reservations'&&noticeDestination.businessId===businessId&&noticeDestination.branchId===selectedBranch?noticeDestination.recordId:undefined} reservations={reservations} slots={slots} catalogue={catalogue.data??[]} branch={selectedBranch?branch:''} venueName={branchName&&workspaceTitle!==branchName?workspaceTitle+' '+branchName:businessName} referenceReview={referenceReview} onCheckIn={id=>{chooseTab('QR');if(id)setScannerBooking({businessId,branchId:selectedBranch,id});}} onSetup={()=>chooseTab('Reservation setup')}/>:<p role="status">{tr("Reservations are available after business approval.")}</p>):null}
  {tab==='Reservation setup'&&canManage&&canTransact&&selectedBranch&&<section className="bookings-page v2-service-configuration">
-  <State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>{catalogue.data&&(referenceReview?<ReferenceReservationSetup key={branch} branch={branch} items={catalogue.data} hours={()=>chooseTab('Hours')} menu={()=>chooseTab('Menu')} onSaved={()=>chooseTab(reservationSetupReturn)}/>:<TableCalendar key={`ReservationSetup:${branch}`} initialExpanded dedicated branch={branch} item={(catalogue.data as TableItem[]).find(i=>i.reservation_capacity)} refresh={()=>{catalogue.reload();slots.reload();}} hours={()=>chooseTab('Hours')} menu={()=>chooseTab('Menu')}/>)}</State>
+  <State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>{catalogue.data&&(referenceReview?<ReferenceReservationSetup key={branch} branch={branch} items={catalogue.data} hours={()=>chooseTab('Hours')} menu={()=>chooseTab('Menu')} onSaved={()=>chooseTab(reservationSetupReturn)}/>:<TableCalendar key={`ReservationSetup:${branch}`} initialExpanded dedicated draft={registeredReservationDraft} branch={branch} item={(catalogue.data as TableItem[]).find(i=>i.reservation_capacity)} refresh={()=>{catalogue.reload();slots.reload();}} hours={()=>chooseTab('Hours')} menu={()=>chooseTab('Menu')}/>)}</State>
  </section>}
  {tab==='Reservation setup'&&(!canManage||!canTransact||!selectedBranch)&&<p role="status">{tr("Select an active branch of an approved business to manage reservations.")}</p>}
  {tab==='Orders'?<OrdersView venueName={branchName&&workspaceTitle!==branchName?workspaceTitle+' '+branchName:businessName} catalogue={catalogue.data??[]} resource={orders} canTransact={canTransact} key={`OrdersView:${branch}:${noticeDestination?.recordId??''}`} initialOrderId={noticeDestination?.page==='Orders'&&noticeDestination.businessId===businessId&&noticeDestination.branchId===selectedBranch?noticeDestination.recordId:undefined} initialOrderStatus={noticeDestination?.page==='Orders'&&noticeDestination.businessId===businessId&&noticeDestination.branchId===selectedBranch?noticeDestination.recordStatus:undefined} branch={selectedBranch?branch:''}/>:null}
@@ -351,7 +356,7 @@ const { tr, locale } = useBusinessLanguage();
  {tab==='Finance'&&canManage&&canTransact&&<Payouts key={`Payouts:${root}`} root={root} owner={isOwner} finance={finance} eventFocused={eventFocused} referenceReview={referenceReview}/>}
  {tab==='Finance'&&business.data?.status!=='approved'?<section className="faji-card"><h2>{tr("Financial activity")}</h2><p>{tr("Financial actions are unavailable until this business is verified and approved for listing. The dashboard and setup tools remain available.")}</p></section>:null}
  {tab==='Verification'&&business.data&&<section className="faji-stack">{isOwner?<ApplicationRecovery key={businessId} business={business.data} onEdit={editApplication} onSubmitted={()=>{business.reload();chooseTab('Notifications')}}/>:<p>{businessName} · {business.data.status}</p>}</section>}
- {['Location','Profile','Gallery','Hours'].includes(tab)&&canManage&&(!selectedBranch?<p>{tr("Choose an active branch in Manage branches.")}</p>:tab==='Hours'?<OpeningHours key={`OpeningHours:${branch}`} branch={branch}/>:<VenueSettings key={branch+tab} branch={branch} page={tab}/>)}
+ {['Location','Profile','Gallery','Hours'].includes(tab)&&canManage&&(!selectedBranch?<p>{tr("Choose an active branch in Manage branches.")}</p>:tab==='Hours'?<OpeningHours key={`OpeningHours:${branch}`} branch={branch}/>:<VenueSettings key={branch+tab} branch={branch} page={tab} allowManualLocation={restaurantSetup&&business.data?.location_deferred===true}/>)}
  {tab==='Staff'&&canManage&&(referenceReview?<ReferenceTeam key={root} root={root} owner={isOwner} activity={()=>chooseTab('Activity log')}/>:<Staff key={`Staff:${root}`} root={root} owner={isOwner} approved={business.data?.status==='approved'} branches={branches.data??[]} activity={()=>chooseTab('Activity log')}/>)}
  {tab==='Packages'&&canManage&&selectedBranch?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>{catalogue.data?.some(item=>item.kind==='event'||item.kind==='package')?<ExperienceEditor branch={branch} items={catalogue.data}/>:<article className="brand-panel"><h2>{tr("No experiences yet")}</h2><p>{tr("Add an event or package to your menu first.")}</p><button className="venue-save" onClick={()=>chooseTab('Menu')}>{tr("Open menu")}</button></article>}</State>:null}
 

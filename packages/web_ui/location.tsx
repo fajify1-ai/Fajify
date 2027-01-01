@@ -7,7 +7,7 @@ export type MapPin=Coordinates&{id:string;name:string};
 const mapKey=process.env.NEXT_PUBLIC_FAJI_GOOGLE_MAPS_KEY;
 export const isCoordinate=(point:Coordinates|null|undefined):point is Coordinates=>!!point&&Number.isFinite(point.latitude)&&Math.abs(point.latitude)<=90&&Number.isFinite(point.longitude)&&Math.abs(point.longitude)<=180;
 export const untranslatedLocationCopy = (copy:string)=>copy;
-export type MapProps={variant?:'registration';translate?:(copy:string)=>string;pins:MapPin[];fallbackText?:string;center?:Coordinates|null;focus?:Coordinates|null;onPick?:(point:Coordinates)=>void;onSelect?:(id:string)=>void};
+export type MapProps={variant?:'registration';deferInSettings?:boolean;translate?:(copy:string)=>string;pins:MapPin[];fallbackText?:string;center?:Coordinates|null;focus?:Coordinates|null;onPick?:(point:Coordinates)=>void;onSelect?:(id:string)=>void};
 
 export function LocationMap(props:MapProps){
  const tr=props.translate??untranslatedLocationCopy;
@@ -35,7 +35,7 @@ export function LocationMap(props:MapProps){
    <i aria-hidden="true"/><i aria-hidden="true"/><span className="reg-pin" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30"><path d="M12 22s7-7 7-13a7 7 0 0 0-14 0c0 6 7 13 7 13Zm0-16a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/></svg></span>
    <span className="reg-map-label">{tr(loading?'Checking map availability…':'Open interactive map')}</span>
   </button>
-  {error&&<p className="location-map-error" role="status">{tr(error)} {props.fallbackText&&tr(props.fallbackText)}</p>}
+  {error&&(props.deferInSettings?<p className="reg-location-notice" role="status">{tr('The interactive map is unavailable, Try again or set it up later in your business settings')}</p>:<p className="location-map-error" role="status">{tr(error)} {props.fallbackText&&tr(props.fallbackText)}</p>)}
  </div>;
  return <div className="location-map-controls">
   <button type="button" className="faji-outline" disabled={loading} onClick={()=>void open()}>{tr(loading?'Checking map availability…':'Open interactive map')}</button>
@@ -50,7 +50,7 @@ export type BusinessPlace=Coordinates&{address:string;city:string;area:string};
 type Lookup=(input:{query:string}|Coordinates)=>Promise<BusinessPlace[]>;
 const validPlace=(place:BusinessPlace)=>isCoordinate(place)&&Boolean(place.address?.trim()&&place.city?.trim()&&place.area?.trim());
 
-export function LocationPicker({value,address,onConfirm,lookup,onPending,variant,onAddressChange,translate:tr=untranslatedLocationCopy}:{variant?:'registration';onAddressChange?:(address:string)=>void;translate?:(copy:string)=>string;value:Coordinates|null;address?:string;onConfirm:(place:BusinessPlace)=>void;lookup:Lookup;onPending?:(pending:boolean)=>void}){
+export function LocationPicker({value,address,onConfirm,lookup,onPending,variant,onAddressChange,onUnresolvedPoint,deferInSettings=false,translate:tr=untranslatedLocationCopy}:{variant?:'registration';deferInSettings?:boolean;onAddressChange?:(address:string)=>void;onUnresolvedPoint?:(point:Coordinates)=>void;translate?:(copy:string)=>string;value:Coordinates|null;address?:string;onConfirm:(place:BusinessPlace)=>void;lookup:Lookup;onPending?:(pending:boolean)=>void}){
  const [query,setQuery]=useState('');
  const [suggestions,setSuggestions]=useState<BusinessPlace[]>([]);
  const [message,setMessage]=useState('');
@@ -79,11 +79,11 @@ export function LocationPicker({value,address,onConfirm,lookup,onPending,variant
    const matches=await lookup(point);
    if(generation!==request.current)return;
    const found=matches.find(validPlace);
-   if(!found){setMessage('No complete address found at this pin. Move it or search for a nearby landmark.');return;}
+   if(!found){if(onUnresolvedPoint){onUnresolvedPoint(point);setPicked(null);onPending?.(false);setMessage(deferInSettings?'Address lookup is unavailable. Try again or set it up later in your business settings':'Location captured. Confirm the address details manually.');}else setMessage('No complete address found at this pin. Move it or search for a nearby landmark.');return;}
    setResolved({...found,...point});
    setMessage(approximate?'Your device location is approximate. Check the address and adjust the pin if needed.':'');
   }catch{
-   if(generation===request.current)setMessage('Address lookup is unavailable. Try again or search for the business.');
+   if(generation===request.current){if(onUnresolvedPoint){onUnresolvedPoint(point);setPicked(null);onPending?.(false);setMessage(deferInSettings?'Address lookup is unavailable. Try again or set it up later in your business settings':'Location captured. Confirm the address details manually.');}else setMessage(deferInSettings?'Address lookup is unavailable. Try again or set it up later in your business settings':'Address lookup is unavailable. Try again or search for the business.');}
   }finally{if(generation===request.current)setBusy(false);}
  }
  async function search(){
@@ -96,7 +96,7 @@ export function LocationPicker({value,address,onConfirm,lookup,onPending,variant
    setSuggestions(results);
    if(!results.length)setMessage('No matching address found. Try the business name, street, or a nearby landmark.');
   }catch{
-   if(generation===request.current)setMessage('Location search is unavailable. Try again.');
+   if(generation===request.current)setMessage(deferInSettings?'Address lookup is unavailable. Try again or set it up later in your business settings':'Location search is unavailable. Try again.');
   }finally{if(generation===request.current)setBusy(false);}
  }
  function locate(){
@@ -118,7 +118,7 @@ export function LocationPicker({value,address,onConfirm,lookup,onPending,variant
  const results=suggestions.length>0&&<ul aria-label={tr("Address results")}>{suggestions.map(item=><li key={item.address+item.latitude+item.longitude}>
     <button type="button" className="faji-outline" onClick={()=>select(item)}>{item.address}</button>
    </li>)}</ul>;
- const map=<LocationMap variant={variant} translate={tr} pins={pin?[{...pin,id:'premises',name:tr('Business entrance')}]:[]} center={pin} focus={focus} onPick={point=>void resolve(point,++request.current)} fallbackText={tr("Search for a business or use your current location.")}/>;
+ const map=<LocationMap variant={variant} deferInSettings={deferInSettings} translate={tr} pins={pin?[{...pin,id:'premises',name:tr('Business entrance')}]:[]} center={pin} focus={focus} onPick={point=>void resolve(point,++request.current)} fallbackText={tr("Search for a business or use your current location.")}/>;
  const searchControls=<div className="address-lookup">
    <label>{tr("Find my business")}<input type="search" placeholder={tr("Business name, address or landmark")} disabled={busy} value={query} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();if(!busy&&query.trim().length>=3)void search();}}} onChange={event=>{setQuery(event.target.value);setSuggestions([]);setMessage('');}} maxLength={160}/></label>
    <button type="button" className="faji-outline" disabled={busy||query.trim().length<3} onClick={()=>void search()}>{tr("Search")}</button>
@@ -129,7 +129,7 @@ export function LocationPicker({value,address,onConfirm,lookup,onPending,variant
    <strong>{tr(resolved?'Selected address':'Confirmed address')}</strong>
    <p>{resolved?.address??address}</p>
   </div>}
-  {message&&<p role="status">{tr(message)}</p>}
+  {message&&<p className={deferInSettings&&message.includes('unavailable')?'reg-location-notice':undefined} role="status">{tr(message)}</p>}
   {picked&&!resolved&&!busy&&<button type="button" className="faji-outline" onClick={()=>void resolve(picked,++request.current)}>{tr("Retry address lookup")}</button>}
   {picked&&(value||variant==='registration')&&<button type="button" className="faji-outline" onClick={()=>{
    request.current++;setBusy(false);setPicked(null);setResolved(null);
