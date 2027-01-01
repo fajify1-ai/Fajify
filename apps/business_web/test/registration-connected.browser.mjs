@@ -360,21 +360,41 @@ try{
   await direct('Opening hours');
   for(const width of [320,360,390,430,768,1024,1363])for(const theme of ['dark','light']){
    await page.setViewportSize({width,height:900});await page.locator('.reg-journey').evaluate((el,theme)=>{el.dataset.theme=theme;},theme);await page.evaluate(()=>document.fonts.ready);
-   const result=await page.locator('.reg-hours-connected select').evaluateAll(els=>els.map(el=>{
-    const rect=el.getBoundingClientRect(),row=el.closest('.reg-hour-row').getBoundingClientRect(),style=getComputedStyle(el);
-    const ctx=document.createElement('canvas').getContext('2d');ctx.font=style.font;const textWidth=ctx.measureText(el.selectedOptions[0].textContent).width;
-    return {width:rect.width,height:rect.height,contained:rect.left>=row.left&&rect.right<=row.right,textFits:textWidth<=rect.width-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-2};
+   assert.equal(await page.locator('.reg-hours-connected select').count(),0);
+   const result=await page.locator('.reg-clock-trigger').evaluateAll(els=>els.map(el=>{
+    const rect=el.getBoundingClientRect(),row=el.closest('.reg-hour-row').getBoundingClientRect();return {width:rect.width,height:rect.height,contained:rect.left>=row.left&&rect.right<=row.right,textFits:el.scrollWidth<=el.clientWidth+1};
    }));
-   assert.equal(result.length,36);assert.ok(result.every(x=>x.width>=44&&x.height>=40&&x.contained&&x.textFits),JSON.stringify({width,theme,result}));
+   assert.equal(result.length,12);assert.ok(result.every(x=>x.width>=96&&x.height>=44&&x.contained&&x.textFits),JSON.stringify({width,theme,result}));
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-   if(process.env.REGISTRATION_CAPTURE_DIR&&[320,768].includes(width))await page.screenshot({path:process.env.REGISTRATION_CAPTURE_DIR+'/hours-'+width+'-'+theme+'.png',fullPage:true});
+   if([320,768].includes(width)){
+    await page.getByRole('button',{name:'Mon Opens time, 12:00 PM',exact:true}).click();
+    const picker=page.getByRole('dialog',{name:'Set opening time'});await picker.waitFor();await page.waitForTimeout(300);
+    const box=await picker.boundingBox();assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=width+1&&box.y+box.height<=901,JSON.stringify({width,theme,box}));
+    assert.equal(await picker.getByRole('listbox').count(),3);
+    assert.equal(await picker.getByRole('listbox',{name:'Hour',exact:true}).evaluate(el=>Math.round(el.scrollTop/44)),11);
+    assert.equal(await picker.getByRole('listbox',{name:'AM or PM',exact:true}).evaluate(el=>Math.round(el.scrollTop/44)),1);
+    if(process.env.REGISTRATION_CAPTURE_DIR)await page.screenshot({path:process.env.REGISTRATION_CAPTURE_DIR+'/hours-clock-'+width+'-'+theme+'.png'});
+    await picker.getByRole('button',{name:'Cancel',exact:true}).click();await picker.waitFor({state:'detached'});
+   }
   }
-  await page.setViewportSize({width:390,height:900});await page.getByLabel('Mon Opens Hour',{exact:true}).selectOption('1');await page.getByLabel('Mon Opens Minutes',{exact:true}).selectOption('15');
-  await page.getByRole('switch',{name:'Tue open',exact:true}).click();assert.equal(await page.getByLabel('Tue Opens Hour',{exact:true}).count(),0);
-  await page.getByRole('switch',{name:'Tue open',exact:true}).click();await page.getByLabel('Tue Opens Hour',{exact:true}).waitFor();
+  await page.setViewportSize({width:390,height:900});
+  const timeButton=page.getByRole('button',{name:'Mon Opens time, 12:00 PM',exact:true});
+  await timeButton.click();let picker=page.getByRole('dialog',{name:'Set opening time'});await picker.waitFor();
+  await picker.getByRole('listbox',{name:'Hour',exact:true}).press('Home');
+  assert.equal(await picker.getByRole('option',{name:'01',exact:true}).getAttribute('aria-selected'),'true');
+  await page.keyboard.press('Escape');await picker.waitFor({state:'detached'});assert.equal(await timeButton.count(),1);assert.equal(await timeButton.evaluate(el=>document.activeElement===el),true);
+  await timeButton.click();picker=page.getByRole('dialog',{name:'Set opening time'});await picker.waitFor();
+  await picker.getByRole('listbox',{name:'Hour',exact:true}).press('Home');
+  await picker.getByRole('listbox',{name:'Minutes',exact:true}).evaluate(el=>{el.scrollTop=3*44;});
+  await page.waitForFunction(()=>document.querySelector('[role=listbox][aria-label="Minutes"] [aria-selected=true]')?.textContent==='15');
+  assert.equal(await picker.getByRole('option',{name:'PM',exact:true}).getAttribute('aria-selected'),'true');
+  await picker.getByRole('button',{name:'Set time',exact:true}).click();await picker.waitFor({state:'detached'});
+  await page.getByRole('button',{name:'Mon Opens time, 01:15 PM',exact:true}).waitFor();
+  await page.getByRole('switch',{name:'Tue open',exact:true}).click();assert.equal(await page.getByRole('button',{name:/^Tue Opens time/}).count(),0);
+  await page.getByRole('switch',{name:'Tue open',exact:true}).click();await page.getByRole('button',{name:/^Tue Opens time/}).waitFor();
   await capture('opening-hours');await click('Save and continue');await title('Tables and seats').waitFor();
   assert.deepEqual(JSON.parse(JSON.parse(draft.data.fields).v2).hours[0].from,['1','15','PM']);
-  await click('Back');await title('Opening hours').waitFor();assert.equal(await page.getByLabel('Mon Opens Hour',{exact:true}).inputValue(),'1');assert.equal(await page.getByLabel('Mon Opens Minutes',{exact:true}).inputValue(),'15');
+  await click('Back');await title('Opening hours').waitFor();await page.getByRole('button',{name:'Mon Opens time, 01:15 PM',exact:true}).waitFor();
   await click('Save and continue');await title('Tables and seats').waitFor();await direct('Tables and seats');await capture('seating');await click('More tables');await click('More seats');await click('More seats');await page.getByText('30 people at once',{exact:true}).waitFor();await click('Continue');await title('Booking rules').waitFor();await direct('Booking rules');await capture('booking-rules');await click('1.5 hours');await click('30 days');await click('Continue');await title('Food add-ons').waitFor();await direct('Food add-ons');await capture('food-addons');
   await page.getByText('No food items yet',{exact:true}).waitFor();
   assert.equal(await page.getByText('Jollof rice and chicken',{exact:true}).count(),0);
