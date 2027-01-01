@@ -82,7 +82,8 @@ try {
   await suggestion();
   assert.deepEqual(postIds(),['qa-saved-1']);
   assert.deepEqual(recommendations,['qa-saved-1','qa-saved-1']);
-  assert.equal(await page.getByRole('alert').count(),0);
+  // Ignore the framework's route announcer outside the application flow.
+  assert.equal(await page.locator('.customer-plan-flow').getByRole('alert').count(),0);
   await fit();
 
   // A successful result clears its retry slot, even if the same wizard is reused.

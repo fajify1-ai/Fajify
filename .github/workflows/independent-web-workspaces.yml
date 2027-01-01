@@ -75,23 +75,34 @@ jobs:
       - run: pnpm --filter @faji/api typecheck
       - run: env -u FAJI_RIDE_STORAGE_ENABLED pnpm --filter @faji/api test
       - name: Verify generated API and web contracts
+        env:
+          NODE_ENV: test
+          FAJI_DATABASE_URL: postgresql://postgres:disposable_test_password@127.0.0.1:1/fajify_m8_test_contracts
+          REDIS_URL: redis://127.0.0.1:1
+          FAJI_RIDE_STORAGE_ENABLED: 'false'
+          FAJI_BACKGROUND_JOBS_ENABLED: 'false'
+          FAJI_SMS_DELIVERY_ENABLED: 'false'
+          FAJI_PAYMENT_MODE: simulated
+          BETTER_AUTH_SECRET: disposable-finance-contract-export-secret-long-enough
+          BETTER_AUTH_URL: http://127.0.0.1:3001
+          FAJI_WEB_ORIGINS: http://127.0.0.1:3000
         run: |
           pnpm --filter @faji/api contracts
           pnpm --filter @faji/web-ui generate:contracts
           pnpm --filter @faji/web-ui check:routes
           git diff --exit-code -- packages/api_contracts/openapi.json packages/web_ui/contracts.ts packages/web_ui/routes.json
       - name: Build the shared API image
-        run: docker build -f infrastructure/deployment/staging/api.Dockerfile --target runtime --label org.opencontainers.image.revision="$GITHUB_SHA" -t "faji-api-check:$GITHUB_SHA" .
+        run: docker build -f infrastructure/deployment/staging/api.Dockerfile --target runtime --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-shared-api:$GITHUB_SHA" .
       - name: Inspect its actual production dependency graph without a network
         run: |
-          docker run --rm --network none --entrypoint node "faji-api-check:$GITHUB_SHA" -e 'const fs=require("fs"); const p="/app/node_modules/.pnpm"; const dirs=fs.readdirSync(p); const bad=dirs.filter(x=>/^(next|react|react-dom)@/.test(x)||(/^semver@/.test(x)&&x!=="semver@7.8.6")); if(bad.length)throw Error("Unexpected API production dependency graph: "+bad.join(",")); for(const x of dirs.filter(x=>/^semver@/.test(x)))if(require(p+"/"+x+"/node_modules/semver/package.json").version!=="7.8.6")throw Error("Unexpected semver version"); console.log("API image dependency graph accepted");'
+          docker run --rm --network none --entrypoint node "fajify-shared-api:$GITHUB_SHA" -e 'const fs=require("fs"); const p="/app/node_modules/.pnpm"; const dirs=fs.readdirSync(p); const bad=dirs.filter(x=>/^(next|react|react-dom)@/.test(x)||(/^semver@/.test(x)&&x!=="semver@7.8.6")); if(bad.length)throw Error("Unexpected API production dependency graph: "+bad.join(",")); for(const x of dirs.filter(x=>/^semver@/.test(x)))if(require(p+"/"+x+"/node_modules/semver/package.json").version!=="7.8.6")throw Error("Unexpected semver version"); console.log("API image dependency graph accepted");'
       - name: Package verified immutable API image
         run: |
           set -euo pipefail
           mkdir -p release
           printf '%s\n' "$GITHUB_SHA" > release/revision
-          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "faji-api-check:$GITHUB_SHA" > release/images
-          docker save "faji-api-check:$GITHUB_SHA" | gzip -1 > release/shared-api.tar.gz
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "fajify-shared-api:$GITHUB_SHA" > release/images
+          docker save "fajify-shared-api:$GITHUB_SHA" | gzip -1 > release/shared-api.tar.gz
           (cd release && sha256sum revision images shared-api.tar.gz > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
@@ -102,6 +113,8 @@ jobs:
   web-images:
     name: Independent Business and Customer Docker images (${{ matrix.app }})
     runs-on: ubuntu-latest
+    env:
+      FAJI_IMAGE_REPOSITORY: ${{ matrix.app == 'business_web' && 'fajify-business-v2' || 'fajify-customer-v2' }}
     strategy:
       fail-fast: false
       matrix:
@@ -112,8 +125,8 @@ jobs:
         run: |
           set -eu
           app="${{ matrix.app }}"
-          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP="$app" --label org.opencontainers.image.revision="$GITHUB_SHA" -t "faji-web-check:$GITHUB_SHA" .
-          docker run --rm --network none --entrypoint node "faji-web-check:$GITHUB_SHA" -e 'const fs=require("fs");const app=process.env.FAJI_WEB_APP; if(!fs.existsSync("/app/apps/"+app+"/server.js"))throw Error("Selected server missing");const other=fs.readdirSync("/app/apps").filter(x=>x!==app);if(other.length)throw Error("Unexpected frontend trace: "+other.join(","));console.log("Scoped image accepted: "+app)'
+          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP="$app" --label org.opencontainers.image.revision="$GITHUB_SHA" -t "${FAJI_IMAGE_REPOSITORY}:$GITHUB_SHA" .
+          docker run --rm --network none --entrypoint node "${FAJI_IMAGE_REPOSITORY}:$GITHUB_SHA" -e 'const fs=require("fs");const app=process.env.FAJI_WEB_APP; if(!fs.existsSync("/app/apps/"+app+"/server.js"))throw Error("Selected server missing");const other=fs.readdirSync("/app/apps").filter(x=>x!==app);if(other.length)throw Error("Unexpected frontend trace: "+other.join(","));console.log("Scoped image accepted: "+app)'
       - uses: pnpm/action-setup@v4
         with:
           version: 9.15.9
@@ -123,14 +136,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Test actual image through loopback TLS with synthetic fixtures
-        run: bash tooling/test-standalone-web-image.sh "${{ matrix.app }}" "faji-web-check:$GITHUB_SHA"
+        run: bash tooling/test-standalone-web-image.sh "${{ matrix.app }}" "${FAJI_IMAGE_REPOSITORY}:$GITHUB_SHA"
       - name: Package verified independent web image
         run: |
           set -euo pipefail
           mkdir -p release
           printf '%s\n' "$GITHUB_SHA" > release/revision
-          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "faji-web-check:$GITHUB_SHA" > release/images
-          docker save "faji-web-check:$GITHUB_SHA" | gzip -1 > release/web-image.tar.gz
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "${FAJI_IMAGE_REPOSITORY}:$GITHUB_SHA" > release/images
+          docker save "${FAJI_IMAGE_REPOSITORY}:$GITHUB_SHA" | gzip -1 > release/web-image.tar.gz
           (cd release && sha256sum revision images web-image.tar.gz > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
