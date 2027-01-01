@@ -621,12 +621,26 @@ try{
   await fill('Email address','synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');
   await title('Which business?').waitFor();await page.getByRole('button',{name:/Synthetic Other/}).click();await page.locator('.merchant-overview').waitFor();
   // An account with one approved invitation goes straight to that workspace.
+  // End the previous document before changing the synthetic account's permissions;
+  // late requests from the formerly authorized dashboard are not requests by staff.
+  await page.waitForLoadState('networkidle');await page.goto('about:blank');
   workspaceMemberships=[membership(ticketId,'staff'),membership(hiddenId,'staff','pending')];
   const offset=calls.length;
-  await page.reload();await page.locator('.v2-event-home').waitFor();
+  await page.goto(origin+'/business/dashboard');await page.locator('.v2-event-home').waitFor();
+  await page.waitForLoadState('networkidle');
   assert.equal(await title('Which business?').count(),0);
   assert.equal(await page.getByRole('button',{name:'Switch business',exact:true}).count(),0);
-  assert.ok(!calls.slice(offset).some(([,route])=>route.includes(id)||route.includes(otherId)||route.includes(hiddenId)));
+  assert.deepEqual(calls.slice(offset).filter(([,route])=>route.includes(id)||route.includes(otherId)||route.includes(hiddenId)),[]);
+  // Staff with two actual invitations see only those two choices.
+  await page.goto('about:blank');
+  workspaceMemberships=[membership(ticketId,'staff'),membership(otherId,'staff'),membership(hiddenId,'staff','pending')];
+  const staffOffset=calls.length;
+  await page.goto(origin+'/business/dashboard');await title('Which business?').waitFor();
+  await page.getByText('Synthetic Other',{exact:true}).waitFor();
+  assert.equal(await page.locator('.v2-business-choice-row').count(),2);
+  await page.getByRole('button',{name:/Synthetic Ticketing/}).click();await page.locator('.v2-event-home').waitFor();
+  await page.waitForLoadState('networkidle');
+  assert.deepEqual(calls.slice(staffOffset).filter(([,route])=>route.includes(id)||route.includes(hiddenId)),[]);
   assert.deepEqual(errors,[]);
   console.log('PASS multiple authorized expressions show chooser, correct ticketing/reservation/other dashboard, remembered choice, fresh login, staff invitation isolation.');
  }
