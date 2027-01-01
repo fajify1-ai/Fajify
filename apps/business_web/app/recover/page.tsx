@@ -1,2 +1,4 @@
-import {AuthPage} from '../../connected/AuthPage';
-export default function Page(){return <AuthPage optimized mode="recover"/>;}
+import BusinessRecovery from '../../connected/BusinessRecovery';
+export const dynamic='force-dynamic';
+export const metadata={referrer:'no-referrer' as const};
+export default function Page(){return <BusinessRecovery backHref="/login" enabled={process.env.FAJI_BUSINESS_REGISTRATION_V2==='true'}/>;}

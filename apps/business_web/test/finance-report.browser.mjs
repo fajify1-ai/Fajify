@@ -56,7 +56,7 @@ try{
   page.setDefaultTimeout(30000);
   await page.context().addCookies([{name:'better-auth.session_token',value:'fixture',url:origin}]);
   await page.addInitScript(({subject,theme})=>localStorage.setItem('fajify:business:'+subject+':theme',theme),{subject,theme});
-  await page.goto(origin+'/business/dashboard');
+  await page.goto(origin+'/dashboard');
   await page.getByText('Finance owner',{exact:true}).first().click();
   const nav=page.getByRole('navigation',{name:'Merchant navigation'});
   await nav.getByRole('button',{name:'Earnings',exact:true}).click();

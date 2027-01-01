@@ -46,7 +46,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'
 try{
  const page=await browser.newPage({viewport:{width:390,height:900}});const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000);
  await page.context().addCookies([{name:'better-auth.session_token',value:'fixture',url:origin}]);
- await page.goto(origin+'/business/dashboard');
+ await page.goto(origin+'/dashboard');
  await page.getByRole('button',{name:/Connected Events/}).click();
  await page.getByText('620 / 1,000 sold',{exact:true}).waitFor();
  await page.getByText('9 held',{exact:true}).waitFor();

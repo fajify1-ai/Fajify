@@ -49,7 +49,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'
 try{
  const owner=await browser.newPage({viewport:{width:390,height:844},ignoreHTTPSErrors:true});owner.setDefaultTimeout(20000);
  await owner.context().addCookies([{name:sessionCookie,value:'owner',url:origin}]);
- await owner.goto(origin+'/business/dashboard');
+ await owner.goto(origin+'/dashboard');
  await owner.getByRole('navigation',{name:'Merchant navigation'}).getByRole('button',{name:'Events',exact:true}).click();
  await owner.getByRole('button',{name:'Open Evening music'}).click();
  await owner.getByText('Door staff',{exact:true}).click();
@@ -59,7 +59,7 @@ try{
 
  const door=await browser.newPage({viewport:{width:390,height:844},ignoreHTTPSErrors:true});door.setDefaultTimeout(20000);
  await door.context().addCookies([{name:sessionCookie,value:'door',url:origin}]);
- await door.goto(origin+'/business/dashboard');
+ await door.goto(origin+'/dashboard');
  await door.getByRole('heading',{name:'Door assignments'}).waitFor();
  await door.getByRole('button',{name:'Scan QR',exact:true}).click();
  await door.getByText('Only tickets for this event can be redeemed here.').waitFor();

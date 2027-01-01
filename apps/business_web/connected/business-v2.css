@@ -282,7 +282,7 @@ html[data-merchant=light] .business-v2-auth-shell .v2-auth-glass{--surface:#ffff
 .business-v2-auth-shell .v2-auth-glass :is(input:not([type=checkbox]),.auth-password-field){border-radius:999px!important;background:var(--field)!important;border-color:var(--line);color:var(--text)}
 .business-v2-auth-shell .v2-auth-glass .auth-password-field input{background:transparent!important;border:0!important}
 .business-v2-auth-shell .v2-auth-glass button[type=submit]{border-radius:999px;background:#fa3f38!important;color:white;box-shadow:none;min-height:50px}
-.business-v2-deferred{min-height:100svh;background:linear-gradient(#0005,#0009),url(/reference/v2/bottles.jpg) center/cover;display:grid;place-items:center;padding:18px;font-family:Montserrat,system-ui,sans-serif}
+.business-v2-deferred{min-height:100svh;background:linear-gradient(#0005,#0009),url(/reference/v2/bottles.webp) center/cover;display:grid;place-items:center;padding:18px;font-family:Montserrat,system-ui,sans-serif}
 .business-v2-deferred .connection-state{max-width:540px;width:100%;padding:24px;border-radius:28px;background:#201b19c9;backdrop-filter:blur(25px);color:#f8f8f8;border:1px solid #ffffff35}
 .business-v2-deferred .connection-state h1{font-size:22px;font-weight:650}
 .business-v2-deferred .faji-outline,.business-v2-deferred .faji-primary{border-radius:999px;margin-top:12px}

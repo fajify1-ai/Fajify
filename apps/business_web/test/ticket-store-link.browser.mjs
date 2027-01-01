@@ -69,7 +69,7 @@ try{
   await context.addCookies([{name:'better-auth.session_token',value:'fixture',url:origin,secure:origin.startsWith('https:')}]);
   const page=await context.newPage();page.setDefaultTimeout(30000);
   await page.addInitScript(({subject,theme})=>localStorage.setItem('fajify:business:'+subject+':theme',theme),{subject,theme});
-  await page.goto(origin+'/business/dashboard');
+  await page.goto(origin+'/dashboard');
   const nav=page.getByRole('navigation',{name:'Merchant navigation'});
   await nav.waitFor();return {page,nav,context};
  }

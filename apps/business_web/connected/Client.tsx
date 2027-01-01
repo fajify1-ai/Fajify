@@ -363,7 +363,7 @@ const { tr, locale } = useBusinessLanguage();
   {canManage&&businessId?<div key={root}><h2>{tr('Still need help?')}</h2><MerchantTools root={root} tab="Support"/></div>:<article><p>{tr("Business support requests are available to owners and managers. Select a business you manage to view its requests.")}</p></article>}
  </section>}
  {tab==='Personal profile'&&<PersonalProfile/>}
- {tab==='Password and security'&&<LocalizedSecurity deliveryDeferred={!!experienceHref} workspace/>}
+ {tab==='Password and security'&&<LocalizedSecurity deliveryDeferred workspace/>}
  {tab==='Identity verification'&&<AccountVerification onSubmitted={()=>{kyc.reload();void notificationCount.refresh()}}/>}
  {(tab==='Business Management'||tab==='Switch business')&&<Portfolio key={tab+JSON.stringify(memberships)} members={memberships} version={version} current={businessId} switching={tab==='Switch business'} register={()=>{if(['pending','verified'].includes(kyc.data?.data.status??'')){location.hash='#onboarding';setRegister(true)}else chooseTab('Identity verification')}} open={(id,page)=>{setBusinessId(id);setBranchId('');chooseTab(page)}}/>}
  {tab==='Select branch'&&<BranchPicker key={businessId} rows={available} current={selectedBranch} select={id=>{setBranchId(id);chooseTab('Home')}} manage={()=>chooseTab('Branches')}/>}

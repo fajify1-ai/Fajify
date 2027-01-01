@@ -168,7 +168,7 @@
 .reg-journey .reg-switch-row{align-items:center}
 
 /* Authentication: measured 620px glass, 28px corners and 51.2px pill inputs. */
-.reg-journey .reg-auth{position:relative;isolation:isolate;min-height:100svh;padding:18px 16px 40px;display:flex;flex-direction:column;align-items:center;background:#000 url('/reference/v2/bottles.jpg') center center / cover no-repeat;color:#fff}
+.reg-journey .reg-auth{position:relative;isolation:isolate;min-height:100svh;padding:18px 16px 40px;display:flex;flex-direction:column;align-items:center;background:#000 url('/reference/v2/bottles.webp') center center / cover no-repeat;color:#fff}
 .reg-journey .reg-auth::before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.55),rgba(0,0,0,.25) 40%,rgba(0,0,0,.7));z-index:-1}
 .reg-journey .reg-auth-head{width:min(620px,100%);height:40px;display:flex;align-items:center;gap:12px;margin:0 0 18px;flex:none}
 .reg-journey .reg-auth-head .reg-back{background:#ffffff1f;color:#fff;border:1px solid #ffffff38;box-shadow:none}

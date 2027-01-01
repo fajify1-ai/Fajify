@@ -57,7 +57,7 @@ try{
  const tierAware=process.env.EVENT_TEST_TIER_AWARE==='true';
  const page=await browser.newPage({viewport:{width:390,height:900},ignoreHTTPSErrors:true});page.setDefaultTimeout(20000);
  await page.context().addCookies([{name:'better-auth.session_token',value:'fixture',url:origin}]);
- await page.goto(origin+'/business/dashboard');
+ await page.goto(origin+'/dashboard');
  const nav=page.getByRole('navigation',{name:'Merchant navigation'});
  await nav.getByRole('button',{name:'Events',exact:true}).click();
  await page.getByRole('button',{name:'Upcoming (7)',exact:true}).waitFor();

@@ -55,7 +55,7 @@ try{
  page.setDefaultTimeout(20000);
  await page.context().addCookies([{name:'better-auth.session_token',value:'fixture',url:origin}]);
  const button=(name)=>page.getByRole('button',{name,exact:true});
- const openEarnings=async()=>{await page.goto(origin+'/business/dashboard');await page.getByRole('navigation',{name:'Merchant navigation'}).getByRole('button',{name:'Earnings',exact:true}).click();await page.getByRole('region',{name:'Eligible for payout'}).waitFor();};
+ const openEarnings=async()=>{await page.goto(origin+'/dashboard');await page.getByRole('navigation',{name:'Merchant navigation'}).getByRole('button',{name:'Earnings',exact:true}).click();await page.getByRole('region',{name:'Eligible for payout'}).waitFor();};
  await openEarnings();
  await page.getByText('Bank transfers unavailable',{exact:true}).waitFor();
  assert.equal(await button('Withdraw').isDisabled(),true);

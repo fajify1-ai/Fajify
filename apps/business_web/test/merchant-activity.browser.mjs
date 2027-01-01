@@ -62,7 +62,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'
 try{
  const page=await browser.newPage({viewport:{width:390,height:900},ignoreHTTPSErrors:true});page.setDefaultTimeout(20000);
  await page.context().addCookies([{name:'better-auth.session_token',value:'fixture',url:origin,secure:new URL(origin).protocol==='https:'}]);
- await page.goto(origin+'/business/dashboard');
+ await page.goto(origin+'/dashboard');
  const nav=page.getByRole('navigation',{name:'Merchant navigation'});
  await nav.getByRole('button',{name:'Account',exact:true}).click();
  await page.getByRole('button',{name:/Activity log/}).click();

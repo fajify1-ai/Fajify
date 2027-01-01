@@ -54,7 +54,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'
 try{
  const owner=await browser.newPage({viewport:{width:390,height:844},ignoreHTTPSErrors:true});owner.setDefaultTimeout(20000);
  await owner.context().addCookies([{name:sessionCookie,value:'owner',url:origin}]);
- await owner.goto(origin+'/business/dashboard');
+ await owner.goto(origin+'/dashboard');
  const nav=owner.getByRole('navigation',{name:'Merchant navigation'});
  await nav.getByRole('button',{name:'Account',exact:true}).click();
  await owner.getByRole('button',{name:'Light mode',exact:true}).click();
@@ -91,7 +91,7 @@ try{
  const ownerWidth=await owner.evaluate(()=>({width:document.documentElement.scrollWidth,client:document.documentElement.clientWidth}));assert.equal(ownerWidth.width,ownerWidth.client);
  const page=await browser.newPage({viewport:{width:390,height:844},ignoreHTTPSErrors:true});page.setDefaultTimeout(20000);
  await page.context().addCookies([{name:sessionCookie,value:'custom',url:origin}]);
- await page.goto(origin+'/business/dashboard');
+ await page.goto(origin+'/dashboard');
  await page.getByRole('heading',{name:'Assigned work'}).waitFor();
  await page.getByRole('button',{name:'Open',exact:true}).click();
  await page.getByRole('heading',{name:'Fresh menu'}).waitFor();

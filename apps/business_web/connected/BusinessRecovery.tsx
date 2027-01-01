@@ -18,7 +18,7 @@ export default function BusinessRecovery({backHref='/login',enabled=false}:{back
   // token from the browser address immediately, without storing it on disk.
   if(token||error){
    url.searchParams.delete('token');url.searchParams.delete('error');
-   window.history.replaceState(null,'',url.pathname+url.search+url.hash);
+   window.history.replaceState(null,'',(url.pathname==='/business/recover'?'/recover':url.pathname)+url.search+url.hash);
    if(token&&validCode(token))setCode(token);
    else setMessage('Invalid or expired recovery code.');
   }
@@ -45,7 +45,7 @@ export default function BusinessRecovery({backHref='/login',enabled=false}:{back
   }catch{setMessage('Unable to reset password. Check your recovery code or request a new one.');}
   finally{lock.current=false;setBusy(false);}
  }
- return <AuthShell mode="recover" backHref={backHref}><main className="auth-form-page">
+ return <AuthShell optimized mode="recover" backHref={backHref}><main className="auth-form-page">
   <h1>{tr('Reset your password')}</h1>
   {!enabled?<p className="v2-recovery-unavailable">{tr('Password recovery is unavailable.')}</p>:<p className="v2-recovery-unavailable" role="status" aria-live="polite">{tr(message||'Enter your email to request a password reset.')}</p>}
   <div className="v2-recovery-fields">

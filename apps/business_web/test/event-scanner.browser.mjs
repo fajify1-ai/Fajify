@@ -57,7 +57,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'
 try{
  const page=await browser.newPage({viewport:{width:390,height:900},ignoreHTTPSErrors:true});const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(20000);
  await page.context().addCookies([{name:sessionCookie,value:'fixture',url:origin}]);
- await page.goto(origin+'/business/dashboard');
+ await page.goto(origin+'/dashboard');
  await page.getByRole('button',{name:/Connected Events/}).click();
  await page.getByText('620 / 1,000 sold',{exact:true}).waitFor();
  // Featured Home action must also carry the event rather than start a general scanner.
@@ -83,7 +83,7 @@ try{
  await page.getByRole('button',{name:'Close scanner'}).click();
  await page.getByRole('heading',{name:'Fixture Ticket',exact:true}).waitFor();
  // A stale event scope must not become a general branch scanner after a branch change.
- await page.goto(origin+'/business/dashboard?tab=QR#scan-event/'+biz+'/'+rb+'/'+event+'/Events');
+ await page.goto(origin+'/dashboard?tab=QR#scan-event/'+biz+'/'+rb+'/'+event+'/Events');
  await page.getByText('Open this event in its original business and branch before scanning.').waitFor();
  assert.equal(await input().count(),0);assert.equal(scans.length,2);
  assert.deepEqual(errors,[]);

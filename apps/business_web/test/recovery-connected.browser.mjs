@@ -1,4 +1,4 @@
-// Run the real unified Next route against a disposable loopback API only:
+// Run the real standalone Business route against a disposable loopback API only:
 // FAJI_API_URL=http://127.0.0.1:4198 FAJI_WEB_ORIGIN=http://127.0.0.1:3198 FAJI_BUSINESS_REGISTRATION_V2=true next dev -p 3198
 import {chromium} from 'playwright';
 import {createServer} from 'node:http';
@@ -25,7 +25,7 @@ try{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'/tmp/chromium',args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:390,height:844},ignoreHTTPSErrors:true});
-  await page.goto(origin+'/business/recover');
+  await page.goto(origin+'/recover');
   await page.getByLabel('Email address').fill('owner@example.test');
   await page.getByRole('button',{name:'Send me a code'}).click();
   await page.getByRole('status').getByText('If the account exists, a recovery email has been sent.').waitFor();
@@ -36,7 +36,7 @@ try{
   await page.getByRole('status').getByText('Unable to reset password. Check your recovery code or request a new one.').waitFor();
   // Same landing URL emitted by the real Better Auth email callback.
   await page.goto(origin+'/business/recover?token='+token);
-  await page.waitForURL(origin+'/business/recover');
+  await page.waitForURL(origin+'/recover');
   assert.equal(await page.getByLabel('Code',{exact:true}).inputValue(),token);
   await page.getByLabel('New password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Save new password'}).click();
