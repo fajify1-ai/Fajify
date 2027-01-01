@@ -136,6 +136,11 @@ html[data-dark=true] .connected :is(.faji-price,.connection-state a:not(.faji-pr
  html[data-customer-transition] .connected * {
   transition:background-color 550ms ease,color 500ms ease,border-color 550ms ease,box-shadow 550ms ease,transform 160ms ease!important;
  }
+ /* A theme transition must not animate the desktop rail into the mobile navigation.
+    Responsive positioning is immediate; retain the same colour and shadow motion. */
+ html[data-customer-transition] .connected .customer-live-nav {
+  transition-property:background-color,color,border-color,box-shadow!important;
+ }
 }
 
 /* Server-backed customer controls use the same palette inside preserved screens. */
