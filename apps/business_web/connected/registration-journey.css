@@ -551,3 +551,81 @@
  .reg-journey[data-reg-screen=r-food] .reg-food-setup .reg-toggle-card,
  .reg-journey[data-reg-screen=r-food] .reg-food-setup .reg-food-row{padding-inline:12px}
 }
+
+
+/* Alarm-clock input keeps the week compact and opens one dedicated, touch-safe
+   wheel picker instead of three native dropdowns. */
+.reg-journey[data-reg-screen=r-hours] .reg-hours-clock .reg-hour-times{
+ grid-template-columns:repeat(2,minmax(0,1fr));gap:10px
+}
+.reg-journey[data-reg-screen=r-hours] .reg-hours-clock .reg-time{
+ display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;width:100%
+}
+.reg-journey[data-reg-screen=r-hours] .reg-hours-clock .reg-time-label{flex:none}
+.reg-journey[data-reg-screen=r-hours] .reg-clock-trigger{
+ display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:44px;
+ padding:8px 9px;border:1px solid var(--reg-input-border,var(--reg-border));border-radius:10px;
+ background:var(--reg-input);color:var(--reg-text);font-variant-numeric:tabular-nums
+}
+.reg-journey .reg-clock-trigger svg{flex:none;color:var(--reg-accent)}
+.reg-journey .reg-clock-trigger-value{font-size:15px;font-weight:600;white-space:nowrap;letter-spacing:-.3px}
+.reg-journey .reg-clock-trigger-period{font-size:11px;color:var(--reg-muted);font-weight:600;white-space:nowrap}
+.reg-journey .reg-clock-trigger:hover:not(:disabled){border-color:var(--reg-accent)}
+.reg-journey[data-reg-screen=r-hours] .reg-hours-clock .reg-hour-row[data-open=false] .reg-hour-times{display:block}
+.reg-journey .reg-clock-dialog{
+ position:fixed;inset:0;margin:auto;width:min(380px,calc(100% - 32px));max-width:calc(100% - 32px);
+ max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--reg-border);border-radius:24px;
+ background:var(--reg-card);color:var(--reg-text);box-shadow:0 20px 70px #0006;overflow:auto;overscroll-behavior:contain
+}
+.reg-journey .reg-clock-dialog::backdrop{background:#0009;backdrop-filter:blur(6px)}
+.reg-journey .reg-clock-dialog[open]{animation:reg-clock-enter .22s cubic-bezier(.18,.7,.22,1) both}
+@keyframes reg-clock-enter{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+.reg-journey .reg-clock-panel{padding:20px 22px 22px}
+.reg-journey .reg-clock-grabber{display:none;width:34px;height:4px;background:var(--reg-toggle);border-radius:999px;margin:0 auto 16px}
+.reg-journey .reg-clock-header{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.reg-journey .reg-clock-header h2{font-size:19px;line-height:1.3;margin:3px 0 0;font-weight:700;letter-spacing:-.35px}
+.reg-journey .reg-clock-day{font-size:12px;color:var(--reg-accent);font-weight:600}
+.reg-journey .reg-clock-dismiss{
+ border:1px solid var(--reg-border);border-radius:50%;flex:0 0 44px;height:44px;
+ background:var(--reg-input);color:var(--reg-muted);font-size:23px;line-height:1;display:grid;place-items:center;padding:0
+}
+.reg-journey .reg-clock-description{color:var(--reg-muted);font-size:12px;margin:10px 0 0}
+.reg-journey .reg-clock-reading{text-align:center;font-size:34px;font-weight:700;letter-spacing:-1px;line-height:1.2;margin:16px 0 12px;font-variant-numeric:tabular-nums}
+.reg-journey .reg-clock-reading>span,.reg-journey .reg-clock-reading small{color:var(--reg-accent)}
+.reg-journey .reg-clock-reading small{font-size:16px;font-weight:600;letter-spacing:0}
+.reg-journey .reg-clock-wheels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.reg-journey .reg-clock-column{min-width:0;text-align:center}
+.reg-journey .reg-clock-wheel-label{display:block;font-size:11px;color:var(--reg-muted);font-weight:500;margin-bottom:6px}
+.reg-journey .reg-clock-wheel-frame{position:relative;isolation:isolate;border:1px solid var(--reg-border);border-radius:12px;background:var(--reg-input);min-width:0}
+.reg-journey .reg-clock-wheel-frame::before{
+ content:'';position:absolute;z-index:-1;top:50%;left:3px;right:3px;height:44px;transform:translateY(-50%);
+ background:var(--reg-selected);border:1px solid var(--reg-accent);border-radius:9px;pointer-events:none
+}
+.reg-journey .reg-clock-wheel{
+ height:220px;padding:88px 0;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:none;
+ -webkit-mask-image:linear-gradient(to bottom,transparent,#000 19%,#000 81%,transparent);
+ mask-image:linear-gradient(to bottom,transparent,#000 19%,#000 81%,transparent);border-radius:12px;touch-action:pan-y
+}
+.reg-journey .reg-clock-wheel::-webkit-scrollbar{display:none}
+.reg-journey .reg-clock-wheel-frame:focus-within{outline:2px solid var(--reg-red);outline-offset:2px}
+.reg-journey .reg-clock-wheel:focus{outline:none}
+.reg-journey .reg-clock-option{
+ height:44px;display:grid;place-items:center;scroll-snap-align:center;scroll-snap-stop:always;
+ color:var(--reg-muted);font-size:17px;font-weight:500;line-height:1;cursor:pointer;user-select:none;font-variant-numeric:tabular-nums
+}
+.reg-journey .reg-clock-option[aria-selected=true]{font-size:23px;color:var(--reg-accent);font-weight:700}
+.reg-journey .reg-clock-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
+.reg-journey .reg-clock-actions button{min-height:48px;border-radius:14px;font-size:14px;font-weight:600}
+.reg-journey .reg-clock-cancel{border:1px solid var(--reg-border);background:var(--reg-input);color:var(--reg-text)}
+.reg-journey .reg-clock-confirm{border:1px solid var(--reg-red);background:var(--reg-red);color:#fff}
+@media(max-width:520px){
+ .reg-journey .reg-clock-dialog{inset:auto 0 0;margin:0;width:100%;max-width:100%;max-height:calc(100dvh - 16px);border-radius:24px 24px 0 0;border-bottom:0}
+ .reg-journey .reg-clock-panel{padding:13px 18px max(22px,env(safe-area-inset-bottom))}
+ .reg-journey .reg-clock-grabber{display:block}
+}
+@media(max-width:359px){
+ .reg-journey[data-reg-screen=r-hours] .reg-clock-trigger{gap:4px;padding-inline:6px}
+ .reg-journey[data-reg-screen=r-hours] .reg-clock-trigger svg{width:14px;height:14px}
+ .reg-journey .reg-clock-trigger-value{font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){.reg-journey .reg-clock-dialog[open]{animation:none}}
