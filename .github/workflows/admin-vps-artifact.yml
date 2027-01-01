@@ -1,0 +1,221 @@
+name: Business V2 ticket storefront and event-link verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  business-v2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0819641653a81c17edea0d1c4c52ebd5927b8ac2
+          persist-credentials: false
+      - name: Verify exact tested source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "0819641653a81c17edea0d1c4c52ebd5927b8ac2"
+          test "$(git rev-parse HEAD^{tree})" = "0990061f40a9094231f03fea687c9ec3d2ba8ca6"
+          test -z "$(git status --porcelain)"
+      - name: Build scoped image
+        run: |
+          set -euo pipefail
+          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=customer_web --label org.opencontainers.image.revision=0819641653a81c17edea0d1c4c52ebd5927b8ac2 -t fajify-business-v2:0819641653a81c17edea0d1c4c52ebd5927b8ac2 .
+      - name: Package immutable artifact
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          printf '%s\n' '0819641653a81c17edea0d1c4c52ebd5927b8ac2' > release/revision
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' fajify-business-v2:0819641653a81c17edea0d1c4c52ebd5927b8ac2 > release/images
+          docker save fajify-business-v2:0819641653a81c17edea0d1c4c52ebd5927b8ac2 | gzip -1 > release/business-image.tar.gz
+          (cd release && sha256sum revision images business-image.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: business-v2-0819641653a81c17edea0d1c4c52ebd5927b8ac2
+          path: release/
+          if-no-files-found: error
+          retention-days: 3
+  registration-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: restaurant
+            fixed: 'true'
+          - kind: tickets
+            fixed: 'true'
+          - kind: tickets
+            fixed: 'false'
+    env:
+      FAJI_BUSINESS_REGISTRATION_V2: 'true'
+      FAJI_ALLOW_INTERNAL_HTTP: 'true'
+      FAJI_API_URL: http://127.0.0.1:4191
+      FAJI_WEB_ORIGIN: https://127.0.0.1:3220
+      REGISTRATION_TEST_ORIGIN: https://127.0.0.1:3220
+      REGISTRATION_KIND: ${{ matrix.kind }}
+      REGISTRATION_FIXED: ${{ matrix.fixed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0819641653a81c17edea0d1c4c52ebd5927b8ac2
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: test "$(git rev-parse HEAD^{tree})" = "0990061f40a9094231f03fea687c9ec3d2ba8ca6"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/business-web test
+      - run: pnpm --filter @faji/web-auth test
+      - run: pnpm --filter @faji/web-ui test
+      - run: pnpm --filter @faji/web-ui check:routes
+      - run: pnpm --filter @faji/business-web typecheck
+      - run: pnpm --filter @faji/customer-web build
+      - run: pnpm --filter @faji/business-web exec playwright install --with-deps chromium
+      - name: Browser checks against synthetic upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CHROMIUM_PATH="$(pnpm --filter @faji/business-web exec node -e 'console.log(require("playwright").chromium.executablePath())')"
+          mkdir -p /tmp/faji-qa-tls
+          openssl req -x509 -newkey rsa:2048 -keyout /tmp/faji-qa-tls/key.pem -out /tmp/faji-qa-tls/cert.pem -nodes -days 1 -subj '/CN=127.0.0.1' >/dev/null 2>&1
+          cat >/tmp/faji-qa-tls/proxy.cjs <<'JS'
+          const https=require('node:https'),http=require('node:http'),fs=require('node:fs');
+          https.createServer({key:fs.readFileSync('/tmp/faji-qa-tls/key.pem'),cert:fs.readFileSync('/tmp/faji-qa-tls/cert.pem')},(req,res)=>{
+            const out=http.request({hostname:'127.0.0.1',port:3219,method:req.method,path:req.url,headers:{...req.headers,'x-forwarded-proto':'https','x-forwarded-host':req.headers.host}},up=>{res.writeHead(up.statusCode,up.headers);up.pipe(res);});
+            out.on('error',()=>{res.statusCode=502;res.end('Local upstream unavailable');});req.pipe(out);
+          }).listen(3220,'127.0.0.1');
+          JS
+          pnpm --filter @faji/customer-web start -H 127.0.0.1 -p 3219 >/tmp/faji-next.log 2>&1 & app=$!
+          node /tmp/faji-qa-tls/proxy.cjs & tls=$!
+          trap 'kill "$app" "$tls" 2>/dev/null || true; tail -30 /tmp/faji-next.log' EXIT
+          for i in $(seq 1 40); do if curl -kfsS https://127.0.0.1:3220/business/login >/dev/null; then break; fi; sleep 1; done
+          curl -kfsS https://127.0.0.1:3220/business/login >/dev/null
+          export REGISTRATION_CAPTURE_DIR="$RUNNER_TEMP/registration-captures"
+          mkdir -p "$REGISTRATION_CAPTURE_DIR"
+          for defer in true false; do
+            REGISTRATION_DEFER_LOCATION="$defer" pnpm --filter @faji/business-web exec node test/registration-connected.browser.mjs
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workspace-ui-checks-${{ matrix.kind }}-${{ matrix.fixed }}
+          path: |
+            ${{ runner.temp }}/registration-captures/hours-*.png
+            ${{ runner.temp }}/registration-captures/food-*.png
+            ${{ runner.temp }}/registration-captures/workspace-home-*.png
+          if-no-files-found: error
+          retention-days: 3
+
+  recovery-history-door-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      FAJI_BUSINESS_REGISTRATION_V2: 'true'
+      FAJI_ALLOW_INTERNAL_HTTP: 'true'
+      FAJI_API_URL: http://127.0.0.1:4198
+      FAJI_WEB_ORIGIN: https://127.0.0.1:3220
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0819641653a81c17edea0d1c4c52ebd5927b8ac2
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: test "$(git rev-parse HEAD^{tree})" = "0990061f40a9094231f03fea687c9ec3d2ba8ca6"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/business-web test
+      - run: pnpm --filter @faji/customer-web test
+      - run: pnpm --filter @faji/web-auth test
+      - run: pnpm --filter @faji/customer-web build
+      - run: pnpm --filter @faji/business-web exec playwright install --with-deps chromium
+      - name: Recovery real unified login route, synthetic API
+        run: |
+          set -euo pipefail
+          export CHROMIUM_PATH="$(pnpm --filter @faji/business-web exec node -e 'console.log(require("playwright").chromium.executablePath())')"
+          mkdir -p /tmp/faji-qa-tls
+          openssl req -x509 -newkey rsa:2048 -keyout /tmp/faji-qa-tls/key.pem -out /tmp/faji-qa-tls/cert.pem -nodes -days 1 -subj '/CN=127.0.0.1' >/dev/null 2>&1
+          cat >/tmp/faji-qa-tls/proxy.cjs <<'JS'
+          const https=require('node:https'),http=require('node:http'),fs=require('node:fs');
+          https.createServer({key:fs.readFileSync('/tmp/faji-qa-tls/key.pem'),cert:fs.readFileSync('/tmp/faji-qa-tls/cert.pem')},(req,res)=>{
+            const out=http.request({hostname:'127.0.0.1',port:3219,method:req.method,path:req.url,headers:{...req.headers,'x-forwarded-proto':'https','x-forwarded-host':req.headers.host}},up=>{res.writeHead(up.statusCode,up.headers);up.pipe(res);});
+            out.on('error',()=>{res.statusCode=502;res.end('Local upstream unavailable');});req.pipe(out);
+          }).listen(3220,'127.0.0.1');
+          JS
+          pnpm --filter @faji/customer-web start -H 127.0.0.1 -p 3219 >/tmp/faji-next.log 2>&1 & app=$!
+          node /tmp/faji-qa-tls/proxy.cjs & tls=$!
+          trap 'kill "$app" "$tls" 2>/dev/null || true; tail -30 /tmp/faji-next.log' EXIT
+          for i in $(seq 1 40); do if curl -kfsS https://127.0.0.1:3220/business/login >/dev/null; then break; fi; sleep 1; done
+          curl -kfsS https://127.0.0.1:3220/business/login >/dev/null
+          RECOVERY_TEST_ORIGIN=https://127.0.0.1:3220 pnpm --filter @faji/business-web exec node test/recovery-connected.browser.mjs
+          EVENT_TEST_ORIGIN=https://127.0.0.1:3220 EVENT_TEST_API_PORT=4198 EVENT_TEST_TIER_AWARE=true pnpm --filter @faji/business-web exec node test/ticket-history.browser.mjs
+          EVENT_SCANNER_WEB_ORIGIN=https://127.0.0.1:3220 EVENT_SCANNER_API_PORT=4198 pnpm --filter @faji/business-web exec node test/event-scanner.browser.mjs
+          DOOR_WEB_ORIGIN=https://127.0.0.1:3220 DOOR_API_PORT=4198 pnpm --filter @faji/business-web exec node test/event-door-staff.browser.mjs
+
+
+  finance-account-browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [finance-report, merchant-activity, custom-roles, live-settlement, ticket-store-link]
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      FAJI_BUSINESS_REGISTRATION_V2: 'true'
+      FAJI_ALLOW_INTERNAL_HTTP: 'true'
+      FAJI_API_URL: http://127.0.0.1:4198
+      FAJI_WEB_ORIGIN: https://127.0.0.1:3220
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0819641653a81c17edea0d1c4c52ebd5927b8ac2
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: test "$(git rev-parse HEAD^{tree})" = "0990061f40a9094231f03fea687c9ec3d2ba8ca6"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/business-web test
+      - run: pnpm --filter @faji/customer-web test
+      - run: pnpm --filter @faji/web-auth test
+      - run: pnpm --filter @faji/customer-web build
+      - run: pnpm --filter @faji/business-web exec playwright install --with-deps chromium
+      - name: Business ticket storefront and account checks, synthetic API
+        run: |
+          set -euo pipefail
+          export CHROMIUM_PATH="$(pnpm --filter @faji/business-web exec node -e 'console.log(require("playwright").chromium.executablePath())')"
+          mkdir -p /tmp/faji-qa-tls
+          openssl req -x509 -newkey rsa:2048 -keyout /tmp/faji-qa-tls/key.pem -out /tmp/faji-qa-tls/cert.pem -nodes -days 1 -subj '/CN=127.0.0.1' >/dev/null 2>&1
+          cat >/tmp/faji-qa-tls/proxy.cjs <<'JS'
+          const https=require('node:https'),http=require('node:http'),fs=require('node:fs');
+          https.createServer({key:fs.readFileSync('/tmp/faji-qa-tls/key.pem'),cert:fs.readFileSync('/tmp/faji-qa-tls/cert.pem')},(req,res)=>{
+            const out=http.request({hostname:'127.0.0.1',port:3219,method:req.method,path:req.url,headers:{...req.headers,'x-forwarded-proto':'https','x-forwarded-host':req.headers.host}},up=>{res.writeHead(up.statusCode,up.headers);up.pipe(res);});
+            out.on('error',()=>{res.statusCode=502;res.end('Local upstream unavailable');});req.pipe(out);
+          }).listen(3220,'127.0.0.1');
+          JS
+          pnpm --filter @faji/customer-web start -H 127.0.0.1 -p 3219 >/tmp/faji-next.log 2>&1 & app=$!
+          node /tmp/faji-qa-tls/proxy.cjs & tls=$!
+          trap 'kill "$app" "$tls" 2>/dev/null || true; tail -30 /tmp/faji-next.log' EXIT
+          for i in $(seq 1 40); do if curl -kfsS https://127.0.0.1:3220/business/login >/dev/null; then break; fi; sleep 1; done
+          curl -kfsS https://127.0.0.1:3220/business/login >/dev/null
+          export FINANCE_REPORT_WEB_ORIGIN=https://127.0.0.1:3220 FINANCE_REPORT_API_PORT=4198
+          export ACTIVITY_TEST_ORIGIN=https://127.0.0.1:3220 ACTIVITY_TEST_API_PORT=4198
+          export DOOR_WEB_ORIGIN=https://127.0.0.1:3220 DOOR_API_PORT=4198
+          export LIVE_SETTLEMENT_TEST_ORIGIN=https://127.0.0.1:3220 LIVE_SETTLEMENT_TEST_API_PORT=4198
+          export TICKET_STORE_WEB_ORIGIN=https://127.0.0.1:3220 TICKET_STORE_API_PORT=4198
+          pnpm --filter @faji/business-web exec node test/${{ matrix.suite }}.browser.mjs
