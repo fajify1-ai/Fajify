@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 // Browser-only regression against a local build. All authentication requests are intercepted.
 const origin=process.env.FAJI_WEB_TEST_ORIGIN??'http://127.0.0.1:3916';
 if(!['127.0.0.1','localhost'].includes(new URL(origin).hostname))throw Error('Use a local test server');
-const b=await chromium.launch();
+const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
 try{
 const p=await b.newPage();
 
@@ -17,14 +17,14 @@ await p.route('**/api/auth/**',route=>{
  const req=route.request();
  if(!req.url().endsWith('/email'))return route.abort();
  const a=req.headers()['x-faji-auth-audience'];
- assert.equal(a,new URL(p.url()).pathname.startsWith('/business/')?'business':'customer');
+ assert.equal(a,'customer');
  if(req.url().includes('sign-up'))assert.equal(req.postDataJSON().accountType,a);
  else assert.equal(req.postDataJSON().rememberMe,true);
  calls++;
  return route.fulfill({status:401,json:{message:'Fixture response'}});
 });
-for(const business of [false,true])for(const register of [false,true]){
- const url=origin+(business?'/business':'')+(register?'/register':'/login');
+for(const register of [false,true]){
+ const url=origin+(register?'/register':'/login');
  await p.goto(url);
  await p.locator('main[data-connected-auth]').waitFor();
  for(const provider of ['Google','Apple']){
@@ -35,11 +35,11 @@ for(const business of [false,true])for(const register of [false,true]){
  }
  for(const width of [320,390,768,1024,1440])for(const dark of [false,true]){
   await p.setViewportSize({width,height:800});
-  const result=await p.evaluate(([b,d])=>{
-   document.documentElement.dataset.merchant=b&&d?'dark':'light';document.documentElement.dataset.dark=String(!b&&d);
+  const result=await p.evaluate((d)=>{
+   document.documentElement.dataset.dark=String(d);
    const input=document.querySelector('[type=email]'),photo=document.querySelector('main img');
    return [document.documentElement.scrollWidth,input.offsetHeight,photo.naturalWidth,getComputedStyle(input).color,getComputedStyle(input,'::placeholder').color];
-  },[business,dark]);
+  },dark);
   const eyes=p.locator('form button[aria-label^="Show "] svg');
   assert.equal(await eyes.count(),register?2:1);
   for(const eye of await eyes.all()){
@@ -68,5 +68,5 @@ for(const business of [false,true])for(const register of [false,true]){
  await p.locator('[type=submit]').click();await p.getByText('Fixture response').waitFor();
  console.log(url,'passed');
 }
-assert.equal(calls,4);assert.deepEqual(errors,[]);console.log('PASS');
+assert.equal(calls,2);assert.deepEqual(errors,[]);console.log('PASS');
 }finally{await b.close()}

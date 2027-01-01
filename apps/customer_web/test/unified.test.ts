@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 import * as React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import CustomerAuthScreen from '../webapp/screens/CustomerAuthScreen';
-import BusinessSignInScreen from '../../business_web/webapp/screens/BusinessSignInScreen';
 import {AuthForm} from '@faji/web-auth/form';
-import BusinessEntry from '@faji/business-web/webapp/components/BusinessEntry';
 import {SecuritySettings} from '@faji/web-auth/security';
 import {passwordsMatch} from '@faji/web-auth/password';
 import DeferredDelivery from '../unified/DeferredDelivery';
@@ -13,18 +11,12 @@ Object.assign(globalThis,{React});
 test('restored real credential forms require credentials and keep fixture bypass outside real mode',()=>{
  const customer=renderToStaticMarkup(React.createElement(CustomerAuthScreen,{initialMode:'register',onBack(){},onComplete(){},authenticate:async()=>{}}));
  assert.match(customer,/We simplify the planning/);assert.match(customer,/minLength="12"/);assert.match(customer,/autocomplete="new-password"/i);assert.match(customer,/Confirm password/);assert.doesNotMatch(customer,/Visual preview only/);
- const businessRegistration=renderToStaticMarkup(React.createElement(CustomerAuthScreen,{initialMode:'register',businessExperience:true,onBack(){},onComplete(){},authenticate:async()=>{}}));
- assert.match(businessRegistration,/fajify Business/);assert.match(businessRegistration,/Your operation, clearly managed/);assert.match(businessRegistration,/Register your business/);assert.match(businessRegistration,/Confirm password/);assert.match(businessRegistration,/minLength="12"/);assert.match(businessRegistration,/Terms &amp; Conditions/);assert.doesNotMatch(businessRegistration,/We simplify the planning/);
- const merchant=renderToStaticMarkup(React.createElement(BusinessSignInScreen,{onBack(){},onSignIn(){},onRegister(){},authenticate:async()=>{}}));
- assert.match(merchant,/Your operation/);assert.match(merchant,/autocomplete="current-password"/i);assert.match(merchant,/required/);assert.match(merchant,/max-w-\[364px\]/);
 });
-test('Customer and Business login screens do not offer resend verification',()=>{
+test('Customer login screens do not offer resend verification',()=>{
  const shared=renderToStaticMarkup(React.createElement(AuthForm,{mode:'login'}));
- const businessConnected=renderToStaticMarkup(React.createElement(AuthForm,{mode:'login',audience:'business'}));
  const customer=renderToStaticMarkup(React.createElement(CustomerAuthScreen,{initialMode:'signin',onBack(){},onComplete(){},authenticate:async()=>{}}));
- const business=renderToStaticMarkup(React.createElement(BusinessSignInScreen,{onBack(){},onSignIn(){},onRegister(){},authenticate:async()=>{}}));
- for(const html of [shared,customer,business])assert.doesNotMatch(html,/Resend verification email/);
- assert.match(shared,/Forgot password\?/);assert.match(shared,/Show password/);assert.match(businessConnected,/Sign in to manage your business workspace/);assert.match(businessConnected,/you@business\.com/);
+ for(const html of [shared,customer])assert.doesNotMatch(html,/Resend verification email/);
+ assert.match(shared,/Forgot password\?/);assert.match(shared,/Show password/);
 });
 test('password confirmation requires an exact match before account creation',()=>{
  assert.equal(passwordsMatch('StrongPassword12!','StrongPassword12!'),true);
@@ -36,13 +28,13 @@ test('deferred delivery renders no form and never claims a message was delivered
 });
 
 test('original credential adapter retains the existing optional MFA challenge',()=>{
- const html=renderToStaticMarkup(React.createElement(AuthForm,{mode:'login',initialSecondFactor:true,returnTo:'/business/dashboard'}));
+ const html=renderToStaticMarkup(React.createElement(AuthForm,{mode:'login',initialSecondFactor:true,returnTo:'/customer#home'}));
  assert.match(html,/Verify your second factor/);assert.match(html,/one-time-code/);assert.doesNotMatch(html,/name="password"/);
 });
 
 test('design review is inaccessible by default before rendering any fixture',async()=>{
  const {middleware}=await import('../middleware');const {NextRequest}=await import('next/server');const previous=process.env.FAJI_DESIGN_REVIEW;
- try{delete process.env.FAJI_DESIGN_REVIEW;assert.equal(middleware(new NextRequest('https://faji.test/design-review/business')).status,404);process.env.FAJI_DESIGN_REVIEW='1';assert.equal(middleware(new NextRequest('https://faji.test/design-review/business')).headers.get('x-middleware-next'),'1');}finally{if(previous===undefined)delete process.env.FAJI_DESIGN_REVIEW;else process.env.FAJI_DESIGN_REVIEW=previous;}
+ try{delete process.env.FAJI_DESIGN_REVIEW;assert.equal(middleware(new NextRequest('https://faji.test/design-review/business')).status,404);process.env.FAJI_DESIGN_REVIEW='1';assert.equal(middleware(new NextRequest('https://faji.test/design-review/customer')).headers.get('x-middleware-next'),'1');assert.equal(middleware(new NextRequest('https://faji.test/design-review/business')).status,404);}finally{if(previous===undefined)delete process.env.FAJI_DESIGN_REVIEW;else process.env.FAJI_DESIGN_REVIEW=previous;}
 });
 
 
@@ -54,21 +46,15 @@ test('delivery policy blocks reset and SMS transports while preserving password 
 });
 
 
-test('public Business entry reuses the original composition and opens real workspace actions',()=>{
- const html=renderToStaticMarkup(React.createElement(BusinessEntry,{preview:false,onSignIn(){},onRegister(){},onExplore(){}}));
- assert.match(html,/Your operation/);assert.match(html,/d2aaaff55cdcccab.jpg/);assert.match(html,/Business workspace/);assert.doesNotMatch(html,/Explore merchant demo/);
-});
-
-
 test('legacy Customer deep links remain on-origin and keep planning screens separate',async()=>{
  const {legacyDestination}=await import('../unified/legacy-navigation');
  assert.equal(legacyDestination('#planForMe'),'/customer#planForMe');assert.equal(legacyDestination('#browsePlans'),'/customer#browsePlans');assert.equal(legacyDestination('#restaurant/venue-id'),'/customer#restaurant/venue-id');assert.equal(legacyDestination('#transportation'),'/ride');assert.equal(legacyDestination('#//outside.test'),null);assert.equal(legacyDestination('https://outside.test'),null);
 });
 
 
-test('shared security retains merchant navigation and disables delivery controls without removing authenticator MFA',()=>{
- const html=renderToStaticMarkup(React.createElement<NonNullable<React.ComponentProps<typeof SecuritySettings>>>(SecuritySettings,{deliveryDeferred:true,workspaceHref:'/business/dashboard'}));
- assert.match(html,/href="\/business\/dashboard"/);assert.match(html,/href="\/business\/login"/);assert.match(html,/Enroll authenticator/);assert.match(html,/disabled=""[^>]*>Send phone OTP/);
+test('shared security retains customer navigation and disables delivery controls without removing authenticator MFA',()=>{
+ const html=renderToStaticMarkup(React.createElement<NonNullable<React.ComponentProps<typeof SecuritySettings>>>(SecuritySettings,{deliveryDeferred:true,workspaceHref:'/customer#profile'}));
+ assert.match(html,/href="\/customer#profile"/);assert.match(html,/href="\/login"/);assert.match(html,/Enroll authenticator/);assert.match(html,/disabled=""[^>]*>Send phone OTP/);
 });
 
 
@@ -206,6 +192,16 @@ test('approved Phase 2 public email recovery does not enable SMS or change-email
  const {requiresDeferredDelivery}=await import('../unified/delivery-policy');
  for(const path of ['request-password-reset','reset-password'])assert.equal(requiresDeferredDelivery('/api/auth/'+path,true),false,path);
  for(const path of ['phone-number/send-otp','phone-number/verify','two-factor/send-otp','change-email'])assert.equal(requiresDeferredDelivery('/api/auth/'+path,true),true,path);
- const verify=renderToStaticMarkup(React.createElement(AuthForm,{mode:'verify',accountBase:'/business',emailOnly:true,audience:'business'}));
- assert.match(verify,/Verify your email address/);assert.match(verify,/\/business\/login/);assert.doesNotMatch(verify,/name="password"|\/phone-login/);
+ const verify=renderToStaticMarkup(React.createElement(AuthForm,{mode:'verify',emailOnly:true,audience:'customer'}));
+ assert.match(verify,/Verify your email address/);assert.match(verify,/\/login/);assert.doesNotMatch(verify,/name="password"|\/phone-login/);
+});
+
+test('legacy merchant links redirect only to fixed allowed destinations and never forward arbitrary queries',async()=>{
+ const {legacyBusinessDestination}=await import('../unified/business-redirect');
+ assert.equal(legacyBusinessDestination([],new URLSearchParams('returnTo=https://evil.test')).href,'https://business.fajify.com/business');
+ assert.equal(legacyBusinessDestination(['dashboard'],new URLSearchParams('token=secret')).href,'https://business.fajify.com/business/dashboard');
+ assert.equal(legacyBusinessDestination(['reset-password'],new URLSearchParams('token=valid-opaque_token&returnTo=https://evil.test')).href,'https://business.fajify.com/business/reset-password?token=valid-opaque_token');
+ assert.equal(legacyBusinessDestination(['reset-password'],new URLSearchParams('token=one&token=two')).search,'');
+ assert.equal(legacyBusinessDestination(['reset-password'],new URLSearchParams('token=https://evil.test')).search,'');
+ for(const path of [['..'],['//evil.test'],['dashboard','other'],['api']])assert.equal(legacyBusinessDestination(path,new URLSearchParams()),null);
 });

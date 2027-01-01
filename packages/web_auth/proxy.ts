@@ -9,7 +9,7 @@ function publicResult(value:unknown):unknown{
  return value;
 }
 /** Only a fixed, validated owned upstream; no bearer tokens enter browser JavaScript. */
-export async function proxyAuth(request:NextRequest,siteAudience?:'business'|'admin'){
+export async function proxyAuth(request:NextRequest,siteAudience?:'customer'|'business'|'admin'){
  const outgoing=new Headers({'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff'});
  try{
   const {api,origin}=authConfiguration();

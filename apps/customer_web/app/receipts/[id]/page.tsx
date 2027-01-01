@@ -14,6 +14,6 @@ export default async function Page({params}: {params: Promise<{id: string}>}) {
  const {id} = await params;
  const path = customerReceiptPath(id);
  if (!path) notFound();
- await requireIdentity(customerReceiptLoginPath(path), 'customer', '/business/dashboard');
+ await requireIdentity(customerReceiptLoginPath(path), 'customer', 'https://business.fajify.com/business/dashboard');
  return <ReceiptPage key={id} payment={id}/>;
 }

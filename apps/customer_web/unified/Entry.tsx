@@ -36,7 +36,7 @@ export default function Entry(){
   onSearch={value=>{setQuery(value.trim().slice(0,120));document.getElementById('discover-results')?.focus();}}
   onGetStarted={()=>window.location.assign('/register')}
   onSignIn={()=>window.location.assign('/login')}
-  onBusiness={()=>window.location.assign('/business')}
+  onBusiness={()=>window.location.assign('https://business.fajify.com/')}
   onRide={()=>window.location.assign('/ride')}
   onVenue={id=>window.location.assign(`/customer#restaurant/${encodeURIComponent(id)}`)}
   onPlan={()=>window.location.assign('/customer#planForMe')}
