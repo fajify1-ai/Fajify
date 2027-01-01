@@ -53,12 +53,17 @@ export function save(key: string, value: string) {
 // from the validated identity and service-side resource guards.
 export const BUSINESS_LOGIN_SELECTION = 'fajify:business:choose-on-login';
 const PENDING_SELECTION = 'pending';
+export function requireBusinessSelection() {
+  try { sessionStorage.setItem(BUSINESS_LOGIN_SELECTION,'1'); } catch { /* Private browsing */ }
+}
 function readSession(key:string) { try { return sessionStorage.getItem(key); } catch { return null; } }
 function saveSession(key:string,value:string) { try { sessionStorage.setItem(key,value); } catch { /* Private browsing */ } }
 function clearSession(key:string) { try { sessionStorage.removeItem(key); } catch { /* Private browsing */ } }
 export function businessSelection(ids:string[],saved:string|null,sessionChoice:string|null) {
   const previous=ids.includes(sessionChoice??'') ? sessionChoice! : ids.includes(saved??'') ? saved! : '';
-  const required=ids.length>1&&(sessionChoice===PENDING_SELECTION||!!sessionChoice&&!ids.includes(sessionChoice)||!previous);
+  // Only a choice made in this session may skip the multi-workspace chooser.
+  // A remembered business is a highlight, never consent to enter another dashboard.
+  const required=ids.length>1&&!ids.includes(sessionChoice??'');
   return {required,current:previous,id:required?'':valid(ids,previous)};
 }
 
@@ -203,11 +208,18 @@ export function useWorkspace(initial: Identity) {
     if (businessId) {
       save(key, businessId);
       setPreferred(businessId);
-      setSessionChoice(businessId);
-      saveSession(sessionKey,businessId);
+      // Do not turn an automatic single-workspace entry into an explicit choice.
+      // A later invitation or registration must open the selector.
+      if (memberships.length === 1) {
+        setSessionChoice(null);
+        clearSession(sessionKey);
+      } else {
+        setSessionChoice(businessId);
+        saveSession(sessionKey,businessId);
+      }
     }
     if (selectedBranch) save(branchKey, selectedBranch);
-  }, [key, sessionKey, branchKey, businessId, selectedBranch]);
+  }, [key, sessionKey, branchKey, businessId, selectedBranch, memberships.length]);
   function theme(value: boolean) {
     document.documentElement.dataset.merchant=value?'light':'dark';
     save('fajify:merchant-theme',value?'light':'dark');

@@ -48,7 +48,7 @@ test('new login with multiple authorized spaces demands a choice even with a pre
  assert.deepEqual(businessSelection(['owner-a','owner-b'],'owner-a','pending'),{required:true,current:'owner-a',id:''});
  assert.deepEqual(businessSelection(['owner-a','owner-b'],null,null),{required:true,current:'',id:''});
  assert.deepEqual(businessSelection(['owner-a','owner-b'],'owner-a','owner-b'),{required:false,current:'owner-b',id:'owner-b'});
- assert.deepEqual(businessSelection(['owner-a','owner-b'],'owner-a',null),{required:false,current:'owner-a',id:'owner-a'});
+ assert.deepEqual(businessSelection(['owner-a','owner-b'],'owner-a',null),{required:true,current:'owner-a',id:''});
 });
 test('pending selection never invents an unauthorized or unassigned business',async()=>{
  const {businessSelection}=await import('../connected/workspace');
@@ -84,4 +84,14 @@ test('ticket registration selects ticketing workspace before first listing while
  assert.equal(eventWorkspace('tickets',[{kind:'event'},{kind:'service'}]),false);
  assert.equal(eventWorkspace('tickets',[{kind:'product'}]),false);
  assert.equal(eventWorkspace('tickets',[{}]),false);
+});
+
+test('expression selection depends only on the distinct authorized workspace IDs',async()=>{
+ const {businessSelection}=await import('../connected/workspace');
+ for(const id of ['tickets','reservations','other'])assert.deepEqual(businessSelection([id],'uninvited','pending'),{required:false,current:'',id});
+ for(const ids of [['tickets','reservations'],['tickets','other'],['reservations','other'],['tickets','reservations','other']]){
+  assert.equal(businessSelection(ids,ids[0],null).required,true);
+  assert.equal(businessSelection(ids,ids[0],'pending').id,'');
+  assert.equal(businessSelection(ids,ids[0],ids[1]).id,ids[1]);
+ }
 });

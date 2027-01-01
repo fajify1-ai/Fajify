@@ -76,7 +76,7 @@ export default function BusinessSelector({members,current,subject,light,version,
     </div>}
     {data.unavailable>0&&<div className="v2-business-choice-error" role="alert"><p>{tr('Some businesses could not be loaded.')}</p><button type="button" onClick={()=>setAttempt(value=>value+1)}>{tr('Try again')}</button></div>}
    </>}
-   <p className="v2-business-choice-footer">{tr('You only see this if your account has more than one business. Staff only see businesses they’re invited to.')}</p>
+   <p className="v2-business-choice-footer">{tr("You only see this if your email has more than one business. Staff only sees the business they're invited to.")}</p>
   </section>
  </main>;
 }
