@@ -241,3 +241,6 @@
 .event-operational-balances[open]>summary{margin-bottom:12px}
 /* Keep the prototype section order at every width instead of moving timing above payouts. */
 @media(max-width:370px){.business-v2.merchant-shell[data-theme] .event-earnings-reference .payout-card{padding:14px}.business-v2.merchant-shell[data-theme] .event-earnings-reference .payout-bank-card,.business-v2.merchant-shell[data-theme] .event-earnings-reference .payout-history-surface{padding:0}.event-payout-lines>div{flex-wrap:wrap}.event-earnings-reference .event-payout-lines dd{max-width:100%;flex:auto}}
+.event-ledger-scope{display:block;width:100%;min-width:0;min-height:42px;margin:0 0 4px;padding:8px 10px;border:1px solid var(--v2-edge);border-radius:10px;background:var(--v2-card);color:var(--v2-ink);font:inherit;color-scheme:light}
+.business-v2[data-theme=dark] .event-ledger-scope{color-scheme:dark}
+.event-ledger-scope:focus-visible{outline:2px solid var(--v2-red);outline-offset:2px}

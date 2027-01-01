@@ -4,6 +4,7 @@ import { useBusinessLanguage } from './businessLanguage';
 import {useState} from 'react';
 import {platform,useResource} from '@faji/web-ui/client';
 import {BusinessState} from './BusinessLoading';
+import CustomTeam from './CustomTeam';
 import {TeamGlyph} from './ReferenceTeam';
 
 type Member={identity_subject:string;email?:string;role:'manager'|'staff'|'owner';resource_type:string;resource_id:string};
@@ -41,6 +42,7 @@ export function Staff({root,owner,approved,branches,activity}:{root:string;owner
    return <article key={m.identity_subject+m.resource_id+m.role} className="v2-team-person"><div className="v2-team-person-head"><span className="v2-team-avatar" aria-hidden="true">{label.slice(0,2).toUpperCase()}</span><div><strong>{label}</strong><p>{scope}</p></div><span className="team-person-badge" data-role={m.role==="owner"?"Owner":undefined}>{roleLabel(m.role)}</span></div>
    {owner&&m.role!=='owner'&&<details><summary>{tr("Manage access")}</summary><div className="branch-actions"><button disabled={busy} className="branch-delete" onClick={()=>void update({subject:m.identity_subject,role:m.role,...(m.role==='staff'?{branchId:m.resource_id}:{})},tr("Remove {role} access for {email} from {scope}?", { role: roleLabel(m.role), email: label, scope }),true)}>{tr("Remove access")}</button></div></details>}</article>
   })}</BusinessState>
+ {owner&&approved&&<CustomTeam root={root} branches={branches}/>}
  <div className="team-owner-note"><TeamGlyph name="lock"/><span>{tr("Only the owner can change the bank account.")}</span></div>
  </section>;
 }

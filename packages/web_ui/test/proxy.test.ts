@@ -356,3 +356,13 @@ test('ticket bridge exposes only fixed scoped messages and denies unrelated audi
  response=await platformProxy(req(caller,'POST','https://customer.test','{}'),'customer');
  assert.equal(response.status,409);assert.ok(!(await response.text()).includes('private upstream token'));
 });
+
+test('finance account bridge relays only reviewed errors on exact merchant routes',async()=>{
+ setup();const path='businesses/abc/live-settlement/withdraw';
+ globalThis.fetch=async()=>Response.json({error:{message:'Eligible balance changed. Refresh before withdrawing.'}},{status:409});
+ let response=await platformProxy(req(path,'POST','https://customer.test','{}'),'business');
+ assert.equal(response.status,409);assert.deepEqual(await response.json(),{message:'Eligible balance changed. Refresh before withdrawing.'});
+ response=await platformProxy(req(path,'POST','https://customer.test','{}'),'customer');assert.equal(response.status,404);
+ globalThis.fetch=async()=>Response.json({error:{message:'sensitive unreviewed provider details'}},{status:409});
+ response=await platformProxy(req(path,'POST','https://customer.test','{}'),'business');assert.equal(response.status,409);assert.ok(!(await response.text()).includes('sensitive unreviewed'));
+});
