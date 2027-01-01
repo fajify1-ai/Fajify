@@ -60,10 +60,17 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
    }},
    emailAndPassword:{
     enabled:true,minPasswordLength:12,revokeSessionsOnPasswordReset:true,
-    sendResetPassword:async({user,url,token})=>{
+    sendResetPassword:async({user,url,token},request)=>{
      const required=await this.pool.query(`SELECT 1 FROM admin_staff_password_resets
       WHERE staff_subject=$1 AND superseded_at IS NULL AND completed_at IS NULL`,[user.id]);
      if(required.rowCount)return;
+     // The Business web response must not reveal mailbox existence through
+     // a slow or failed provider submission. This Nest process can finish
+     // delivery after returning the same acknowledgement used for unknown users.
+     if(request?.headers.get('x-faji-auth-audience')==='business'&&request.headers.get('origin')&&new URL(new URL(url).searchParams.get('callbackURL')??this.baseURL).pathname==='/business/recover'){
+      void this.email.send('recovery',user.email,url,token).catch(()=>{ /* no provider details or recipient in public errors */ });
+      return;
+     }
      try{await this.email.send('recovery',user.email,url,token);}
      catch{throw new APIError('SERVICE_UNAVAILABLE',{message:'Password recovery email is temporarily unavailable'});}
     }
@@ -86,6 +93,28 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
     }
     if(ctx.path==='/update-user'&&Object.hasOwn(ctx.body??{},'accountType'))
      throw new APIError('FORBIDDEN',{message:'Account type cannot be changed'});
+    // Business recovery uses the existing Better Auth single-use reset
+    // token and managed sender. Do not issue a token for another experience,
+    // suspended account or an unenrolled identity. The success response is
+    // deliberately identical for unknown and ineligible email addresses.
+    if(ctx.headers?.get('x-faji-auth-audience')==='business'&&ctx.path==='/request-password-reset'){
+     const email=typeof ctx.body?.email==='string'?ctx.body.email.trim().toLowerCase():'';
+     const matched=await this.pool.query(
+      `SELECT 1 FROM auth_user u JOIN account_access a ON a.identity_subject=u.id
+       JOIN user_profiles p ON p.identity_subject=u.id
+       WHERE lower(u.email)=lower($1) AND u.account_type='business' AND a.account_type='business'
+        AND NOT a.suspended AND NOT p.suspended`,[email]);
+     if(matched.rowCount!==1)return ctx.json({status:true,message:'If this email exists in our system, check your email for the reset link'});
+    }
+    if(ctx.headers?.get('x-faji-auth-audience')==='business'&&ctx.path==='/reset-password'){
+     const token=typeof ctx.body?.token==='string'?ctx.body.token:typeof ctx.query?.token==='string'?ctx.query.token:'';
+     const matched=await this.pool.query(
+      `SELECT 1 FROM auth_verification v JOIN auth_user u ON u.id=v.value
+       JOIN account_access a ON a.identity_subject=u.id JOIN user_profiles p ON p.identity_subject=u.id
+       WHERE v.identifier=$1 AND v.expires_at>now() AND u.account_type='business' AND a.account_type='business'
+        AND NOT a.suspended AND NOT p.suspended`,['reset-password:'+token]);
+     if(matched.rowCount!==1)throw new APIError('BAD_REQUEST',{code:'INVALID_TOKEN',message:'Invalid token'});
+    }
     if(ctx.path==='/sign-in/email'){
      const email=typeof ctx.body?.email==='string'?ctx.body.email.trim().toLowerCase():'';
      const selectedType=ctx.headers?.get('x-faji-auth-audience');
