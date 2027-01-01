@@ -509,12 +509,45 @@ test('Business authentication is independent of transaction and workspace author
  assert.equal(branch.status,201);
  const path=root+'/branches/'+branch.body.id;
  assert.equal((await api().get(path+'/orders').set(auth(b))).status,200);
- assert.equal((await api().get(path+'/reservations').set(auth(b))).status,403);
+ const emptyReservations=await api().get(path+'/reservations').set(auth(b));assert.equal(emptyReservations.status,200,JSON.stringify(emptyReservations.body));assert.deepEqual(emptyReservations.body,[]);
  assert.equal((await api().patch(path+'/orders/'+randomUUID()+'/status').set(auth(b)).send({status:'accepted'})).status,403);
  assert.equal((await api().patch(path+'/reservations/'+randomUUID()+'/status').set(auth(b)).send({status:'checked_in'})).status,403);
  const draft=await api().post(path+'/catalogue').set(auth(b)).send({name:'Draft product',kind:'product',priceMinor:1000,published:false});
  assert.equal(draft.status,201);
  assert.equal((await api().post(path+'/catalogue').set(auth(b)).send({name:'Publish attempt',kind:'product',priceMinor:1000,published:true})).status,409);
+ // Full read-only financial layout is backed by the ledger, not fabricated figures.
+ const finance=await api().get(root+'/finance').set(auth(b));assert.equal(finance.status,200,JSON.stringify(finance.body));assert.equal(finance.body.payableMinor,'0');assert.deepEqual(finance.body.payments,[]);
+ const settlement=await api().get(root+'/settlement-summary').set(auth(b));assert.equal(settlement.status,200,JSON.stringify(settlement.body));assert.equal(settlement.body.eligibleMinor,'0');assert.equal(settlement.body.recipient,false);
+ const foreign=await api().get(root+'/finance').set(auth(a));assert.equal(foreign.status,403);
+ const priorMode=process.env.FAJI_PAYMENT_MODE;process.env.FAJI_PAYMENT_MODE='simulated';
+ try{const withdrawal=await api().post(root+'/simulated-payouts').set(auth(b)).send({requestKey:randomUUID(),amountMinor:'100'});assert.equal(withdrawal.status,403,JSON.stringify(withdrawal.body));}
+ finally{if(priorMode===undefined)delete process.env.FAJI_PAYMENT_MODE;else process.env.FAJI_PAYMENT_MODE=priorMode;}
+ const calendar=await api().post(path+'/reservation-calendar').set(auth(b)).send({name:'Draft table',priceMinor:500000,capacity:20,opensMinute:600,closesMinute:1200,duration:60,minParty:1,maxParty:4,advanceDays:7});
+ assert.equal(calendar.status,201,JSON.stringify(calendar.body));const table=calendar.body.id;
+ const slots=await api().get(path+'/availability').set(auth(b));assert.equal(slots.status,200,JSON.stringify(slots.body));const slot=slots.body.find((v:{catalogue_id:string})=>v.catalogue_id===table);assert.ok(slot);
+ assert.equal((await api().patch(path+'/availability/'+slot.id).set(auth(b)).send({active:false})).status,200);
+ assert.equal((await api().patch(path+'/availability/'+slot.id).set(auth(b)).send({active:true})).status,200);
+ assert.equal((await api().post(path+'/reservations').set(auth(b)).send({availabilityId:slot.id,customerSubject:customer.id,guests:1})).status,403);
+ assert.equal((await api().patch(path+'/catalogue/'+table).set(auth(b)).send({published:true})).status,409);
+ const service=await api().post(path+'/catalogue').set(auth(b)).send({name:'Draft service',kind:'service',priceMinor:5000,published:false});assert.equal(service.status,201);
+ const planned=await api().post(path+'/availability').set(auth(b)).send({catalogueId:service.body.id,startsAt:new Date(Date.now()+86400000).toISOString(),endsAt:new Date(Date.now()+90000000).toISOString(),capacity:5});assert.equal(planned.status,201,JSON.stringify(planned.body));
+ const event=await api().post(path+'/catalogue').set(auth(b)).send({name:'Draft event',kind:'event',priceMinor:100000,published:false});assert.equal(event.status,201);
+ const eventPath=path+'/events/'+event.body.id;
+ assert.equal((await api().patch(eventPath).set(auth(b)).send({startsAt:new Date(Date.now()+86400000*2).toISOString(),endsAt:new Date(Date.now()+86400000*3).toISOString(),maxGuests:100})).status,200);
+ const inventory=await api().post(eventPath+'/inventory').set(auth(b)).send({capacity:60});assert.equal(inventory.status,200,JSON.stringify(inventory.body));
+ const privateEvent=await api().get(eventPath).set(auth(b));assert.equal(privateEvent.status,200,JSON.stringify(privateEvent.body));assert.equal(privateEvent.body.inventory.capacity,60);assert.equal(privateEvent.body.inventory.issued,0);
+ assert.equal((await api().post(eventPath+'/inventory').set(auth(a)).send({capacity:60})).status,403);
+ assert.equal((await api().get('/api/v1/discovery/events/'+event.body.id+'/availability')).status,404);
+ assert.equal((await api().patch(path+'/services').set(auth(b)).send({key:'event',enabled:false})).status,200);
+ assert.equal((await api().patch(path+'/services').set(auth(b)).send({key:'event',enabled:true})).status,200);
+ assert.equal((await api().patch(path+'/services').set(auth(b)).send({key:'delivery',enabled:true})).status,403);
+ const persisted=await owner.query('SELECT id,published FROM business_catalogue WHERE business_id=$1',[pending.body.id]);assert.equal(persisted.rows.length,4);assert.ok(persisted.rows.every(row=>row.published===false));
+ // Merely approving the business never automatically publishes saved drafts.
+ await owner.query("UPDATE business_onboarding SET status='approved',reviewer_subject='synthetic-approval',reviewed_at=now() WHERE id=$1",[pending.body.id]);
+ try{assert.equal((await api().get('/api/v1/discovery/events/'+event.body.id+'/availability')).status,404);assert.equal((await owner.query('SELECT count(*)::int AS n FROM business_catalogue WHERE business_id=$1 AND published',[pending.body.id])).rows[0].n,0);}
+ finally{await owner.query("UPDATE business_onboarding SET status='pending',reviewer_subject=NULL,reviewed_at=NULL WHERE id=$1",[pending.body.id]);}
+ assert.equal((await api().get(path+'/reservations').set(auth(a))).status,403);
+ 
 });
 
 test('verified email staff grants are owner-only, branch scoped and revocable',async()=>{

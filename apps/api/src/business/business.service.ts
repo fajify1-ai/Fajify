@@ -67,7 +67,7 @@ export class BusinessService {
  }
  async services(subject:string,business:string,branch:string,change?:{key:string;enabled:boolean}){
   return this.tx(async c=>{
-   await this.authorized(c,subject,business,change?['owner','manager']:['owner','manager','staff'],branch,!change);
+   await this.authorized(c,subject,business,change?['owner','manager']:['owner','manager','staff'],branch,!change||!['delivery','loyalty'].includes(change.key));
    if(change){
     if(change.key==='merchant_delivery'){
      const updated=await c.query('UPDATE business_branches SET merchant_delivery=$3 WHERE id=$1 AND business_id=$2 AND active',[branch,business,change.enabled]);
@@ -204,16 +204,18 @@ export class BusinessService {
    throw new BadRequestException('Enter a reservation name and hours that fit at least one seating');
   return this.tx(async c=>{
    await this.authorized(c,subject,business,['owner','manager'],branch,true);
-   const venue=await c.query(`SELECT b.id FROM business_branches b JOIN active_businesses m ON m.id=b.business_id
-    WHERE b.id=$1 AND b.business_id=$2 AND b.active AND m.status='approved' FOR UPDATE OF b`,[branch,business]);
-   if(!venue.rowCount)throw new ConflictException('Choose an approved, active branch');
+   const venue=await c.query(`SELECT b.id,m.status FROM business_branches b JOIN active_businesses m ON m.id=b.business_id
+    WHERE b.id=$1 AND b.business_id=$2 AND b.active FOR UPDATE OF b`,[branch,business]);
+   if(!venue.rowCount)throw new ConflictException('Choose an active branch');
+   // Pending owners can prepare the same calendar but cannot publish it.
+   const published=venue.rows[0].status==='approved';
    const item=(await c.query(`INSERT INTO business_catalogue
     (business_id,branch_id,name,kind,price_minor,published,reservation_capacity,reservation_open,reservation_close,reservation_minutes)
-    VALUES($1,$2,$3,'service',$4,true,$5,$6,$7,$8)
+    VALUES($1,$2,$3,'service',$4,$9,$5,$6,$7,$8)
     ON CONFLICT(branch_id) WHERE reservation_capacity IS NOT NULL AND active DO UPDATE SET
-     name=excluded.name,price_minor=excluded.price_minor,published=true,reservation_capacity=excluded.reservation_capacity,
+     name=excluded.name,price_minor=excluded.price_minor,published=excluded.published,reservation_capacity=excluded.reservation_capacity,
      reservation_open=excluded.reservation_open,reservation_close=excluded.reservation_close,reservation_minutes=excluded.reservation_minutes
-    RETURNING id`,[business,branch,input.name.trim(),input.priceMinor,input.capacity,input.opensMinute,input.closesMinute,input.duration])).rows[0];
+    RETURNING id`,[business,branch,input.name.trim(),input.priceMinor,input.capacity,input.opensMinute,input.closesMinute,input.duration,published])).rows[0];
    await c.query(`UPDATE business_catalogue SET min_party=$2,max_party=$3,advance_days=$4,weekend_minor=$5,special_dates=$6 WHERE id=$1`,
     [item.id,min,max,input.advanceDays??31,input.weekendMinor??null,JSON.stringify(Object.fromEntries(specials.map(d=>[d.date,d])))]);
    const future=await c.query('SELECT reserved FROM business_availability WHERE catalogue_id=$1 AND starts_at>now() FOR UPDATE',[item.id]);
@@ -226,8 +228,8 @@ export class BusinessService {
  async createSlot(subject:string,businessId:string,branchId:string,input:{catalogueId:string;startsAt:string;endsAt:string;capacity:number}){
   if(!Number.isFinite(Date.parse(input.startsAt))||!Number.isFinite(Date.parse(input.endsAt))||Date.parse(input.endsAt)<=Date.parse(input.startsAt))throw new BadRequestException('Invalid slot time');
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager'],branchId,true);
-   const r=await c.query("INSERT INTO business_availability(business_id,branch_id,catalogue_id,starts_at,ends_at,capacity) SELECT $1,$2,$3,$4::timestamptz,$5::timestamptz,$6 WHERE EXISTS(SELECT 1 FROM business_catalogue WHERE id=$3 AND business_id=$1 AND branch_id=$2 AND active AND published AND kind IN ('service','package') AND reservation_capacity IS NULL) RETURNING *",[businessId,branchId,input.catalogueId,input.startsAt,input.endsAt,input.capacity]);
-   if(!r.rowCount)throw new NotFoundException('Published catalogue item unavailable');return r.rows[0];});
+   const r=await c.query("INSERT INTO business_availability(business_id,branch_id,catalogue_id,starts_at,ends_at,capacity) SELECT $1,$2,$3,$4::timestamptz,$5::timestamptz,$6 WHERE EXISTS(SELECT 1 FROM business_catalogue WHERE id=$3 AND business_id=$1 AND branch_id=$2 AND active AND kind IN ('service','package') AND reservation_capacity IS NULL) RETURNING *",[businessId,branchId,input.catalogueId,input.startsAt,input.endsAt,input.capacity]);
+   if(!r.rowCount)throw new NotFoundException('Catalogue item unavailable');return r.rows[0];});
  }
  async slots(subject:string,businessId:string,branchId:string){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
@@ -248,7 +250,7 @@ export class BusinessService {
    const r=await c.query("INSERT INTO business_reservations(business_id,branch_id,availability_id,customer_subject,guests,request_key) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",[businessId,branchId,input.availabilityId,input.customerSubject,input.guests,input.requestKey??null]);await this.emit(c,'business.reservation.confirmed',businessId,r.rows[0].id);return r.rows[0];});
  }
  async reservations(subject:string,businessId:string,branchId:string){
-  return this.tx(async c=>{const role=await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId);
+  return this.tx(async c=>{const role=await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
    return (await c.query(`SELECT r.*,
       (SELECT json_agg(m ORDER BY m.changed_at DESC) FROM (SELECT previous_start,next_start,changed_at FROM business_seating_moves WHERE reservation_id=r.id ORDER BY changed_at DESC LIMIT 30) m) AS seating_moves,
       p.id IS NOT NULL AS paid,

@@ -396,15 +396,17 @@ export class CommerceLifecycle {
   for(const row of rows)await this.ledger.intentTx(row.intent_id,async(c,p)=>{const h=(await c.query('SELECT *,expires_at<=now() AS due FROM paid_holds WHERE intent_id=$1 FOR UPDATE',[p.id])).rows[0];if(h?.status==='held'&&h.due){await this.releaseHold(c,h,'expired');await this.ledger.event(c,'hold',h.id,'expired','system:m5');}});
   return rows.length;
  }
- async merchant(c:PoolClient,subject:string,business:string,branch?:string,finance=false){
-  if(!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ForbiddenException();
+ async merchant(c:PoolClient,subject:string,business:string,branch?:string,finance=false,allowOwnerSetup=false){
+  const approved=!!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount;
+  if(!approved&&(!allowOwnerSetup||!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status IN ('pending','rejected') FOR SHARE",[business])).rowCount))throw new ForbiddenException();
   const grants=(await c.query("SELECT role FROM resource_memberships WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2 AND active AND role=ANY($3::varchar[]) FOR SHARE",[subject,business,finance?['owner','manager']:['owner','manager','staff']])).rows;
-  if(!grants.length)throw new ForbiddenException();
+  if(!grants.length||!approved&&!grants.some(g=>g.role==='owner'))throw new ForbiddenException();
   if(branch&&!grants.some(g=>['owner','manager'].includes(g.role))&&!(await c.query("SELECT 1 FROM resource_memberships WHERE identity_subject=$1 AND resource_type='branch' AND resource_id=$2 AND role='staff' AND active FOR SHARE",[subject,branch])).rowCount)throw new ForbiddenException();
+  return approved;
  }
  async inventory(who:VerifiedIdentity,business:string,branch:string,catalogue:string,capacity:number){
-  return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.merchant(c,who.subject,business,branch,true);
-   const event=(await c.query('SELECT e.max_guests FROM business_event_config e JOIN business_catalogue i ON i.id=e.catalogue_id WHERE e.catalogue_id=$1 AND e.business_id=$2 AND e.branch_id=$3 AND i.kind=\'event\' FOR SHARE OF e,i',[catalogue,business,branch])).rows[0];
+  return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);const approved=await this.merchant(c,who.subject,business,branch,true,true);
+   const event=(await c.query('SELECT e.max_guests FROM business_event_config e JOIN business_catalogue i ON i.id=e.catalogue_id WHERE e.catalogue_id=$1 AND e.business_id=$2 AND e.branch_id=$3 AND i.kind=\'event\' AND i.active AND ($4::boolean OR NOT i.published) FOR SHARE OF e,i',[catalogue,business,branch,approved])).rows[0];
    if(!event||capacity>event.max_guests)throw new ConflictException('Inventory exceeds event capacity');
    const r=await c.query('INSERT INTO ticket_inventory(catalogue_id,capacity) VALUES($1,$2) ON CONFLICT(catalogue_id) DO UPDATE SET capacity=EXCLUDED.capacity WHERE ticket_inventory.held+ticket_inventory.issued<=EXCLUDED.capacity RETURNING *',[catalogue,capacity]);
    if(!r.rowCount)throw new ConflictException('Capacity below reserved inventory');await this.ledger.event(c,'inventory',catalogue,'configured',who.subject);return r.rows[0];});
