@@ -16305,6 +16305,146 @@
           "Merchant live settlements"
         ]
       }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/public-link": {
+      "get": {
+        "operationId": "MerchantTicketCommerceController_link_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantEventLinkView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      },
+      "patch": {
+        "operationId": "MerchantTicketCommerceController_updateLink_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventLinkInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantEventLinkView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      }
+    },
+    "/api/v1/discovery/events/by-slug/{slug}": {
+      "get": {
+        "operationId": "PublicTicketCommerceController_resolveLink_v1",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicEventLinkView"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public-ticketing"
+        ]
+      }
     }
   },
   "info": {
@@ -24621,6 +24761,81 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "MerchantEventLinkView": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "published": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "slug",
+          "url",
+          "published"
+        ]
+      },
+      "EventLinkInput": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 64,
+            "description": "Unique event link letters, numbers and single hyphens; case-normalized"
+          }
+        },
+        "required": [
+          "slug"
+        ]
+      },
+      "PublicEventLinkRef": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "slug",
+          "eventId"
+        ]
+      },
+      "PublicEventLinkView": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relatedEvents": {
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicEventLinkRef"
+            }
+          }
+        },
+        "required": [
+          "slug",
+          "eventId",
+          "relatedEvents"
         ]
       }
     }

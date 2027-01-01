@@ -4831,6 +4831,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/public-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MerchantTicketCommerceController_link_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["MerchantTicketCommerceController_updateLink_v1"];
+        trace?: never;
+    };
+    "/api/v1/discovery/events/by-slug/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicTicketCommerceController_resolveLink_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6988,6 +7020,26 @@ export interface components {
         };
         DraftName: {
             name: string;
+        };
+        MerchantEventLinkView: {
+            slug: string | null;
+            url: string | null;
+            published: boolean;
+        };
+        EventLinkInput: {
+            /** @description Unique event link letters, numbers and single hyphens; case-normalized */
+            slug: string;
+        };
+        PublicEventLinkRef: {
+            slug: string;
+            /** Format: uuid */
+            eventId: string;
+        };
+        PublicEventLinkView: {
+            slug: string;
+            /** Format: uuid */
+            eventId: string;
+            relatedEvents: components["schemas"]["PublicEventLinkRef"][];
         };
     };
     responses: never;
@@ -15881,6 +15933,77 @@ export interface operations {
                         /** Format: date-time */
                         createdAt?: string;
                     };
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_link_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MerchantEventLinkView"];
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_updateLink_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventLinkInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MerchantEventLinkView"];
+                };
+            };
+        };
+    };
+    PublicTicketCommerceController_resolveLink_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicEventLinkView"];
                 };
             };
         };
