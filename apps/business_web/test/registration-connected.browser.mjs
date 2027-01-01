@@ -7,6 +7,7 @@ const origin=process.env.REGISTRATION_TEST_ORIGIN??'http://127.0.0.1:3191';
 assert.ok(['127.0.0.1','localhost'].includes(new URL(origin).hostname),'Synthetic registration test must run locally');
 const secureCookie=origin.startsWith('https:')?'; Secure':'';
 const port=4191,uid='synthetic-business-user',id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const branchId='cccccccc-cccc-4ccc-8ccc-cccccccccccc';let noticeRead=false;
 let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false,slowVerification=false,requireMfa=false,bankDetails=null,applicationBank=null,ninEvidence=false;
 const calls=[];
 let feeDefaults={ticket:{commissionBps:800,version:1},reservation:{commissionBps:3000,version:1},order:{commissionBps:1000,version:1},package:{commissionBps:1000,version:1},other:{commissionBps:1000,version:1}};
@@ -87,10 +88,13 @@ const api=createServer(async(req,res)=>{
  }else if(route===`/api/v1/business/onboarding/${id}/payout-account`){
   if(method==='PUT'){assert.equal(body.accountNumber,'0123456788');applicationBank=body;}
   result={data:applicationBank?{bankName:applicationBank.bankName,accountName:applicationBank.accountName,accountLast4:applicationBank.accountNumber.slice(-4),verification:'manual'}:null};
- }else if(route===`/api/v1/business/onboarding/${id}`||route===`/api/v1/business/onboarding/${id}/workspace`)result={id,status:'pending',display_name:'Synthetic Restaurant',registration_kind:ticketing?'tickets':'restaurant',location_deferred:deferLocation};
+ }else if(route===`/api/v1/business/onboarding/${id}`||route===`/api/v1/business/onboarding/${id}/workspace`)result={id,status:'pending',display_name:'Synthetic Restaurant',registration_kind:ticketing?'tickets':'restaurant',registered_branch_id:branchId,location_deferred:deferLocation,location_verified:!deferLocation,location_photo_added:documents.some(item=>item.documentType==='business_photo')};
  else if(route==='/api/auth/update-user'||route==='/api/auth/change-password')result={success:true};
- else if(route.endsWith('/unread-count'))result={data:{unread:0}};
- else if(route.endsWith('/branches')||route.endsWith('/catalogue')||route.endsWith('/hours')||route.endsWith('/orders')||route.endsWith('/availability'))result=[];
+ else if(route.endsWith('/unread-count'))result={data:{unread:applied&&!noticeRead?1:0}};
+ else if(route==='/api/v1/business/onboarding/account/notifications')result={data:{items:applied?[{id:'synthetic-review-notice',businessId:id,businessName:'Synthetic Restaurant',kind:'business_verification',title:'Business under review',description:'Your business application was submitted.',created_at:new Date().toISOString(),read:noticeRead}]:[],nextOffset:null}};
+ else if(route==='/api/v1/business/onboarding/account/notifications/synthetic-review-notice/read'&&method==='PUT'){noticeRead=true;result={data:{read:true}};}
+ else if(route.endsWith('/branches'))result=applied?[{id:branchId,business_id:id,name:'Synthetic venue',active:true,is_default:true,registered_location:true,address:'12 Synthetic Street'}]:[];
+ else if(route.endsWith('/catalogue')||route.endsWith('/hours')||route.endsWith('/orders')||route.endsWith('/availability')||route.endsWith('/reservations'))result=[];
  else if(route.endsWith('/overview'))result={branches:0,orders:0,reservations:0,catalogue_items:0,fulfilled_order_total_minor:'0'};
  else {status=404;result={message:'Fixture route unavailable'};}
  res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(result));
@@ -122,6 +126,37 @@ try{
   assert.equal(await page.evaluate(async()=>await (await fetch('/api/auth/get-session')).json()),null);
  };
  const title=text=>page.getByRole('heading',{name:text,exact:true});
+ await page.addInitScript(ticketing=>{
+  window.wrongDashboardSeen=false;
+  const scan=()=>{if(ticketing&&(document.querySelector('.merchant-overview')||Array.from(document.querySelectorAll('.merchant-nav button')).some(button=>button.textContent?.trim()==='Reservations')))window.wrongDashboardSeen=true;};
+  new MutationObserver(scan).observe(document,{childList:true,characterData:true,subtree:true});scan();
+ },ticketing);
+ const checkNewWorkspace=async()=>{
+  await page.locator(ticketing?'.v2-event-home':'.merchant-overview').waitFor();
+  assert.equal(await page.locator('.merchant-shell').getAttribute('data-event-workspace'),String(ticketing));
+  assert.equal(await page.evaluate(()=>window.wrongDashboardSeen),false,'Ticketing must not flash the reservation dashboard or navigation');
+  assert.equal(await page.getByRole('heading',{name:'Business under review',exact:true}).count(),0);
+  assert.equal(await page.getByRole('heading',{name:'Complete your business verification',exact:true}).count(),0);
+  const nav=page.getByRole('navigation',{name:'Merchant navigation'});
+  assert.deepEqual(await nav.getByRole('button').allTextContents(),ticketing?['Home','Events','Earnings','Account']:['Home','Reservations','Menu','Earnings','Account']);
+  if(ticketing)assert.equal(await page.getByRole('button',{name:'Scan QR',exact:true}).count(),0);
+  await page.getByRole('button',{name:'Notifications',exact:true}).click();
+  await title('Notifications').waitFor();
+  await page.getByRole('button',{name:'Business under review',exact:true}).waitFor();
+  if(deferLocation){
+   await page.getByRole('heading',{name:'Complete your business verification',exact:true}).waitFor();
+   await page.getByRole('button',{name:'Confirm location',exact:true}).click();
+   await title('Location and contact').waitFor();
+   await page.getByRole('button',{name:'Notifications',exact:true}).click();await title('Notifications').waitFor();
+   await page.getByRole('button',{name:'Upload business photo',exact:true}).waitFor();
+  }
+  await page.getByRole('button',{name:'Business under review',exact:true}).click();await title('Business verification').waitFor();
+  assert.equal(noticeRead,true);
+  await page.getByRole('navigation',{name:'Merchant navigation'}).getByRole('button',{name:'Home',exact:true}).click();
+  await page.locator(ticketing?'.v2-event-home':'.merchant-overview').waitFor();
+  console.log('PASS '+(ticketing?'ticketing':'reservation')+' registered workspace with empty catalogue, no wrong navigation, verification actions only in Notifications.');
+ };
+
  const click=name=>page.getByRole('button',{name,exact:true}).click();
  const fill=(name,value)=>page.getByLabel(name,{exact:true}).fill(value);
  const file=async(name,type,buffer)=>page.locator('input[type=file]').setInputFiles({name,mimeType:type,buffer});
@@ -496,7 +531,7 @@ try{
  if(deferLocation){
   await click('Submit for review');await title("We're checking your details").waitFor();
   assert.equal(documents.length,1);assert.equal(applyCount,1);assert.equal(draft.data.step,1);
-  await click('Go to my dashboard');await page.locator('.merchant-shell').waitFor();
+  await click('Go to my dashboard');await page.locator('.merchant-shell').waitFor();await checkNewWorkspace();
   await page.context().clearCookies();await page.goto(origin+'/business/login');await title('Welcome back').waitFor();await page.waitForLoadState('networkidle');
   await fill('Email address','synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');await page.waitForURL('**/business/dashboard');await page.locator('.merchant-shell').waitFor();
   await page.goto(origin+'/business/dashboard?tab=Payout%20account');await page.getByRole('heading',{name:'Bank account',exact:true}).waitFor();
@@ -528,7 +563,7 @@ try{
  await page.getByRole('button',{name:/Business registration/}).click();await title('Business registration').waitFor();
  await page.getByRole('button',{name:/Upload CAC certificate/}).click({noWaitAfter:true});await file('cac.pdf','application/pdf',Buffer.from('%PDF-1.4\nSynthetic certificate\n%%EOF'));await click('Continue');await title('Confirm your location').waitFor();
  await page.getByRole('button',{name:/Take a photo of your storefront/}).click({noWaitAfter:true});await file('front.png','image/png',png);await click('Submit for review');await title("We're checking your details").waitFor();
- assert.equal(documents.length,2);assert.equal(applyCount,1);assert.equal(emailSends,2);assert.ok(!calls.some(([,route])=>route==='/api/auth/faji/step-up'));assert.ok(!calls.some(([,route])=>route.includes('phone-number/')));assert.equal(draft.data.step,1);await noSkeleton();await click('Go to my dashboard');await page.locator('.merchant-shell').waitFor();assert.equal(new URL(page.url()).pathname,'/business/dashboard');assert.deepEqual(errors,[]);
+ assert.equal(documents.length,2);assert.equal(applyCount,1);assert.equal(emailSends,2);assert.ok(!calls.some(([,route])=>route==='/api/auth/faji/step-up'));assert.ok(!calls.some(([,route])=>route.includes('phone-number/')));assert.equal(draft.data.step,1);await noSkeleton();await click('Go to my dashboard');await page.locator('.merchant-shell').waitFor();await checkNewWorkspace();assert.equal(new URL(page.url()).pathname,'/business/dashboard');assert.deepEqual(errors,[]);
  // A completed account still lands in its workspace rather than restarting registration.
  await page.context().clearCookies();await page.goto(origin+'/business/login');await title('Welcome back').waitFor();await page.waitForLoadState('networkidle');
  await fill('Email address','synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');

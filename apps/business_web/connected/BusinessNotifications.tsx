@@ -1,7 +1,7 @@
 'use client';
 import { useBusinessLanguage } from './businessLanguage';
 
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
 import {More,usePages} from '@faji/web-ui/client';
 import {BusinessState as State} from './BusinessLoading';
 import {journey} from './journeys';
@@ -45,7 +45,7 @@ function NoticeIcon({kind}:{kind:string}){
  {page==='Events'?<path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4V7Zm8 0v2m0 6v2"/>:page==='Reservations'?<><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></>:page==='Orders'?<><path d="M6 7h12l1 14H5L6 7Zm3 0V5a3 3 0 0 1 6 0v2"/></>:page==='Health'?<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z"/>:page==='Verification'||page==='Identity verification'?<><path d="M12 3l8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Z"/><path d="m8 12 3 3 5-6"/></>:page==='Finance'?<><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 8h15m3 3h-6a3 3 0 0 0 0 6h6m-6-3h.01"/></>:page==='Location'?<><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2"/></>:page==='Support'?<path d="M4 5h16v12H9l-5 4V5Z"/>:<><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></>}
  </svg></span>;
 }
-export default function BusinessNotifications({onRead,onReview}:{onRead:()=>void;onReview:(row:BusinessNotice)=>Promise<boolean>|boolean}){
+export default function BusinessNotifications({onRead,onReview,actions}:{onRead:()=>void;onReview:(row:BusinessNotice)=>Promise<boolean>|boolean;actions?:ReactNode}){
  const { tr,locale }=useBusinessLanguage();
  const filters=['all','unread','read'] as const;
  const [filter,setFilter]=useState<(typeof filters)[number]>('all');
@@ -85,6 +85,7 @@ export default function BusinessNotifications({onRead,onReview}:{onRead:()=>void
  };
  return <section className="verification-notification-list v2-notifications" aria-label={tr("Business notifications")}>
   <div className="merchant-notification-header"><p>{tr("Updates from your account and businesses.")}</p><button type="button" className="merchant-notification-text-button" disabled={busy!==null} onClick={markAll}>{busy==='all'?tr("Marking…"):tr("Mark all as read")}</button></div>
+  {actions}
   <div className="merchant-notification-toolbar"><div className="merchant-notification-filters" role="tablist" aria-label={tr("Notification filter")}>
     {filters.map((value,index)=><button key={value} type="button" role="tab" id={'notice-filter-'+value} aria-controls="notice-panel" tabIndex={filter===value?0:-1} aria-selected={filter===value} className={filter===value?'is-active':''} onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?filters.length-1:(index+(event.key==='ArrowRight'?1:-1)+filters.length)%filters.length;setFilter(filters[next]);event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('#notice-filter-'+filters[next])?.focus();}} onClick={()=>setFilter(value)}>{tr({all:'All',unread:'Unread',read:'Read'}[value])}</button>)}
   </div></div>

@@ -10,3 +10,15 @@ export function workspaceCapability(listings:unknown[]):Capability|undefined {
  return tickets&&reservations?'both':tickets?'tickets':reservations?'reservations':undefined;
 }
 export function workspaceInitials(name:string){return name.trim().split(/\s+/u).slice(0,2).map(word=>Array.from(word)[0]?.toLocaleUpperCase()??'').join('');}
+
+ /** A V2 registration explicitly chooses one workspace, even before a listing exists.
+  * Catalogue inference is retained only for legacy businesses without a saved kind. */
+ export function registrationCapability(kind:unknown):Capability|undefined {
+  return kind==='tickets'?'tickets':kind==='restaurant'?'reservations':undefined;
+ }
+ export function isTicketWorkspace(kind:unknown,items:readonly {kind?:string}[]|null|undefined):boolean {
+  const registered=registrationCapability(kind);
+  if(registered)return registered==='tickets';
+  return !!items?.some(item=>item.kind==='event')&&items.every(item=>item.kind==='event'||item.kind==='package');
+ }
+ 
