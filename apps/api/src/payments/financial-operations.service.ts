@@ -407,7 +407,8 @@ export class FinancialOperations {
   business=business.toLowerCase();
   return this.commerce.customers.withAccountTransaction(who,async c=>{
    await this.ledger.lock(c,business);
-   await this.commerce.merchant(c,who.subject,business,undefined,true);
+   const approved=await this.commerce.merchant(c,who.subject,business,undefined,true,true);
+   if(!approved)return {environment:null,recipient:false,eligibleMinor:'0'};
    if(process.env.FAJI_PAYMENT_MODE==='simulated'){
     const funds=await this.simulatedFunds(c,business);
     return {environment:'simulated',recipient:true,eligibleMinor:funds.available.toString()};
@@ -424,7 +425,7 @@ export class FinancialOperations {
  }
  async merchantFinance(who:VerifiedIdentity,business:string,limit:number,offset:number,filters:{kind?:string;search?:string;from?:string;before?:string}={}){
   business=business.toLowerCase();
-  return this.commerce.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.commerce.merchant(c,who.subject,business,undefined,true);
+  return this.commerce.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.commerce.merchant(c,who.subject,business,undefined,true,true);
    const payable=await this.ledger.balance(c,'merchant_payable:'+business),receivable=await this.ledger.balance(c,'merchant_recoverable:'+business);
    const args=[business,limit,offset,filters.kind??null,filters.search?.trim().toLowerCase()||null,filters.from??null,filters.before??null];
    const payments=(await c.query(`SELECT p.id,p.created_at,p.amount_minor::text,p.status,CASE WHEN t.missed_hold_id IS NULL THEN coalesce(t.penalty_platform,t.commission_minor)::text ELSE '0' END AS commission_minor,CASE WHEN t.missed_hold_id IS NULL THEN coalesce(t.penalty_business,t.merchant_minor)::text ELSE '0' END AS merchant_minor,CASE WHEN t.missed_hold_id IS NOT NULL THEN 'missed_order' ELSE t.resolution END AS resolution,t.eligible_at,

@@ -77,7 +77,11 @@ export class ManagementService {
  }
  async setSlot(actor:string,business:string,branch:string,slot:string,input:{active:boolean}){
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
-   if(input.active&&!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount)throw new ConflictException('Business verification required before activating availability');
+   if(input.active&&!(await c.query("SELECT 1 FROM active_businesses WHERE id=$1 AND status='approved' FOR SHARE",[business])).rowCount){
+    // Activation is only a private schedule preference for an unpublished item.
+    const draft=await c.query("SELECT 1 FROM business_availability a JOIN business_catalogue i ON i.id=a.catalogue_id AND i.business_id=a.business_id AND i.branch_id=a.branch_id WHERE a.id=$1 AND a.business_id=$2 AND a.branch_id=$3 AND i.active AND NOT i.published FOR SHARE OF i",[slot,business,branch]);
+    if(!draft.rowCount)throw new ConflictException('Business verification required before activating published availability');
+   }
    const result=await c.query('UPDATE business_availability SET active=$4,manually_closed=NOT $4 WHERE id=$1 AND business_id=$2 AND branch_id=$3 AND in_schedule RETURNING *',[slot,business,branch,input.active]);
    if(!result.rowCount)throw new NotFoundException('Slot unavailable');await this.audit(c,actor,'merchant_slot_updated',slot);return result.rows[0];});
  }
@@ -139,7 +143,7 @@ export class ManagementService {
 
  async event(actor:string,business:string,branch:string,item:string){
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
-   const result=await c.query('SELECT e.* FROM business_event_config e JOIN business_catalogue i ON i.id=e.catalogue_id AND i.business_id=e.business_id AND i.branch_id=e.branch_id WHERE e.catalogue_id=$1 AND e.business_id=$2 AND e.branch_id=$3 AND i.kind=\'event\'',[item,business,branch]);
+   const result=await c.query('SELECT e.*,CASE WHEN t.catalogue_id IS NOT NULL THEN json_build_object(\'capacity\',t.capacity,\'issued\',t.issued,\'held\',t.held,\'remaining\',t.capacity-t.issued-t.held,\'startsAt\',e.starts_at,\'endsAt\',e.ends_at) END AS inventory FROM business_event_config e JOIN business_catalogue i ON i.id=e.catalogue_id AND i.business_id=e.business_id AND i.branch_id=e.branch_id LEFT JOIN ticket_inventory t ON t.catalogue_id=e.catalogue_id WHERE e.catalogue_id=$1 AND e.business_id=$2 AND e.branch_id=$3 AND i.kind=\'event\'',[item,business,branch]);
    if(result.rowCount!==1)throw new NotFoundException('Event configuration unavailable');return result.rows[0];});
  }
  async packageComponents(actor:string,business:string,branch:string,item:string){
