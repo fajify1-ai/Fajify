@@ -1,7 +1,7 @@
 /** Explicit ownership boundary for additive web completion contracts. */
 export const WEB_COMPLETION_PATHS=[
  '/api/v1/business/onboarding/fees','/api/v1/business/onboarding/draft/current','/api/v1/business/onboarding/draft/current/payout-account',
- '/api/v1/business/onboarding/draft/current/payout-account/banks','/api/v1/business/onboarding/draft/current/payout-account/resolve','/api/v1/business/onboarding/applications/mine',
+ '/api/v1/business/onboarding/account/kyc/nin','/api/v1/business/onboarding/draft/current/payout-account/banks','/api/v1/business/onboarding/draft/current/payout-account/resolve','/api/v1/business/onboarding/applications/mine',
  '/api/v1/business/onboarding/{id}/verification-documents','/api/v1/business/onboarding/{id}/verification-documents/{documentId}',
  '/api/v1/businesses/{businessId}/branches/{branchId}/public-profile',
  '/api/v1/businesses/{businessId}/branches/{branchId}/packages/{id}/public-options',

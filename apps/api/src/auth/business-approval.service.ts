@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import {registrationSlots} from '../web-completion/v2-registration';
 import {applicationSnapshot} from '../web-completion/onboarding';
 import {attachPayoutDraft,rejectUnattachedPayout} from '../web-completion/payout-account';
+import {requireV2OwnerEvidence} from '../web-completion/nin-evidence';
 import {DATABASE_POOL} from '../tokens';
 export type BusinessStatus='pending'|'approved'|'rejected';
 @Injectable()
@@ -51,16 +52,16 @@ export class BusinessApprovalService {
     const snapshot=applicationSnapshot(draft.rows[0].data);
     if(snapshot.businessName!==name.trim())throw new BadRequestException('Business name must match the saved application');
     if(snapshot.v2){
-     const identity=await client.query("SELECT u.name,u.email,u.email_verified,u.registration_phone,u.phone_number,u.phone_number_verified,k.status FROM auth_user u LEFT JOIN account_kyc_verifications k ON k.identity_subject=u.id WHERE u.id=$1 FOR SHARE OF u",[subject]);
+     const identity=await client.query("SELECT u.name,u.email,u.email_verified,u.registration_phone,u.phone_number,u.phone_number_verified FROM auth_user u WHERE u.id=$1 FOR SHARE OF u",[subject]);
      const account=identity.rows[0];
      if(!account?.email_verified||account.email.toLowerCase()!==snapshot.contact.email.toLowerCase()||account.name.trim()!==snapshot.contact.fullName)throw new ConflictException('Verify your account email before submitting');
      const contactPhone=account.phone_number_verified&&account.phone_number?account.phone_number:account.registration_phone;
      if(contactPhone&&contactPhone!==snapshot.contact.phone)throw new ConflictException('Use the current account contact phone');
-     if(!['pending','verified'].includes(account.status))throw new ConflictException('Submit your owner identity document first');
     }
     const hash=createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
-    const previous=await client.query("SELECT b.id,b.status FROM web_business_submissions s JOIN active_businesses b ON b.id=s.application_id WHERE s.subject=$1 AND s.content_hash=$2 AND b.status IN ('pending','approved') ORDER BY b.created_at DESC LIMIT 1",[subject,hash]);
-    if(previous.rows[0]){if(snapshot.v2)await rejectUnattachedPayout(client,subject);await client.query('COMMIT');return previous.rows[0];}
+    const previous=await client.query("SELECT b.id,b.status,s.draft_revision FROM web_business_submissions s JOIN active_businesses b ON b.id=s.application_id WHERE s.subject=$1 AND s.content_hash=$2 AND b.status IN ('pending','approved') ORDER BY b.created_at DESC LIMIT 1",[subject,hash]);
+    if(snapshot.v2)await requireV2OwnerEvidence(client,subject,previous.rows[0]?.draft_revision===draftRevision);
+    if(previous.rows[0]){if(snapshot.v2)await rejectUnattachedPayout(client,subject);await client.query('COMMIT');return {id:previous.rows[0].id,status:previous.rows[0].status};}
     submission={snapshot,hash};
    }
    const row=await client.query<{id:string,status:BusinessStatus}>(
