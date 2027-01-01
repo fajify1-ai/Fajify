@@ -26,7 +26,6 @@ import DeliveryRestaurantScreen from './screens/DeliveryRestaurantScreen'
 import DeliveryCartScreen from './screens/DeliveryCartScreen'
 import OrderTrackingScreen from './screens/OrderTrackingScreen'
 import LandingScreen from './screens/LandingScreen'
-import BusinessSignInScreen from './screens/BusinessSignInScreen'
 import RideSignInScreen from './screens/RideSignInScreen'
 import CustomerAuthScreen from './screens/CustomerAuthScreen'
 
@@ -59,7 +58,7 @@ export type Screen =
 
 export type NavigateFn = (s: Screen) => void
 
-export type AppMode = 'landing' | 'customer-auth' | 'customer' | 'business-signin' | 'ride-signin'
+export type AppMode = 'landing' | 'customer-auth' | 'customer' | 'ride-signin'
 
 export default function App({initialMode='landing',initialScreen={name:'home'},deferRide=false}:{initialMode?:AppMode;initialScreen?:Screen;deferRide?:boolean}={}) {
   const [screen, setScreen] = useState<Screen>(initialScreen)
@@ -109,7 +108,7 @@ export default function App({initialMode='landing',initialScreen={name:'home'},d
         onSearch={(search) => openCustomer({ name: 'home', search })}
         onGetStarted={() => { setAuthReturnMode('landing'); setCustomerAuthMode('register'); setMode('customer-auth') }}
         onSignIn={() => { setAuthReturnMode('landing'); setCustomerAuthMode('signin'); setMode('customer-auth') }}
-        onBusiness={() => setMode('business-signin')}
+        onBusiness={() => window.location.assign('https://business.fajify.com/')}
         onRide={() => deferRide?window.location.assign('/ride'):setMode('ride-signin')}
         onVenue={(id) => openCustomer({ name: 'restaurant', id })}
         onPlan={() => openCustomer({ name: 'planForMe' })}
@@ -126,15 +125,6 @@ export default function App({initialMode='landing',initialScreen={name:'home'},d
           setScreen(pendingScreen ?? { name: 'home' })
           setPendingScreen(null)
         }}
-      />
-    )
-  }
-  if (mode === 'business-signin') {
-    return (
-      <BusinessSignInScreen
-        onBack={() => setMode('landing')}
-        onSignIn={() => setMode('landing')}
-        onRegister={() => setMode('landing')}
       />
     )
   }
