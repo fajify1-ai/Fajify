@@ -9,12 +9,12 @@ import {verificationStatusLabel} from './ApplicationRecovery';
 import type {Member} from './workspace';
 import './business-selector.css';
 
-import {workspaceCapability,workspaceInitials,type Capability} from './businessSelectorModel';
+import {workspaceCapability,workspaceInitials,registrationCapability,type Capability} from './businessSelectorModel';
 export type BusinessCard={id:string;name:string;status:string;branches:number|null;paused:number|null;capability?:Capability};
 export async function businessCard(member:Member):Promise<BusinessCard>{
  const id=member.resourceId;
  const [business,branches]=await Promise.all([
-  platform<MerchantRow>('business/onboarding/'+id+'/workspace'),
+  platform<MerchantRow&{registration_kind?:string|null}>('business/onboarding/'+id+'/workspace'),
   platform<MerchantRow[]>('businesses/'+id+'/branches').catch(error=>{
     if(error instanceof PlatformError&&error.status===401)throw error;
     return null;
@@ -23,9 +23,9 @@ export async function businessCard(member:Member):Promise<BusinessCard>{
  if(business.id!==id||!business.display_name?.trim())throw new Error('Business unavailable');
  const accessible=Array.isArray(branches)?branches.filter(row=>row.business_id===id&&(member.role!=='staff'||row.active===true)):null;
  const active=accessible?.filter(row=>row.active===true)??[];
- let capability:Capability|undefined;
- // Classify from published listings, never from business names, payment guesses, or a partial branch read.
- if(business.status==='approved'&&active.length>0&&active.length<=6){
+ let capability:Capability|undefined=registrationCapability(business.registration_kind);
+ // V2 registration is authoritative. Only legacy workspaces infer from complete published listings.
+ if(!capability&&business.status==='approved'&&active.length>0&&active.length<=6){
    try{
     const results=await Promise.all(active.map(row=>platform<{listings?:unknown}>(`businesses/${id}/branches/${row.id}/services`)));
     capability=workspaceCapability(results.map(row=>row.listings));

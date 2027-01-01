@@ -39,3 +39,14 @@ test('a reservation opens only its exact authorized record and branch; ticket ho
  assert.equal(noticeRecord({id:'ticket-'+uuid+'-purchased',kind:'ticket_purchase',businessId:'b1'}),undefined);
  assert.deepEqual(await resolveNotification({...row,branchId:'bad'},[member('b1')],read),{page:'Reservations',businessId:'b1'});
 });
+
+test('pending owners can act on their location and verification notifications without unlocking transactions',async()=>{
+ const rows=[member('b1','owner','pending'),member('b2','manager','pending'),member('b3','owner','rejected')];
+ const never=async()=>{throw Error('unexpected branch read')};
+ assert.deepEqual(await resolveNotification({id:'pending',kind:'location',businessId:'b1'},rows,never),{page:'Location',businessId:'b1'});
+ assert.deepEqual(await resolveNotification({id:'pending',kind:'business_verification',businessId:'b1'},rows,never),{page:'Verification',businessId:'b1'});
+ assert.equal(await resolveNotification({id:'pending',kind:'location',businessId:'b2'},rows,never),null);
+ assert.equal(await resolveNotification({id:'pending',kind:'location',businessId:'b3'},rows,never),null);
+ assert.equal(await resolveNotification({id:'pending',kind:'ticket_purchase',businessId:'b1'},rows,never),null);
+ });
+ 

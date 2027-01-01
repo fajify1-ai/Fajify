@@ -80,7 +80,7 @@ const { tr, locale } = useBusinessLanguage();
     <button className="overview-link" onClick={()=>onTab('Finance')}>{tr('View balance')}</button>
    </div>
    {businessStatusLoading?<p className="overview-finance-note" role="status">{tr("Checking business verification status…")}</p>
-    :businessStatus!=='approved'?<p className="overview-finance-note" role="status">{tr("Financial balances become available after your business is approved.")}</p>
+    :businessStatus!=='approved'?<p className="overview-finance-note" role="status">{tr("Financial balances unavailable.")}</p>
     :finance.error?<State error={finance.error} retry={finance.reload}/>
     :<div className="overview-pair overview-balances">
       <div><p className="overview-caption">{tr('Available balance')}</p><State variant="metric" loading={finance.loading}><strong>{finance.data?amount(finance.data.payableMinor):'—'}</strong></State></div>

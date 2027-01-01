@@ -13,3 +13,14 @@ test('account monthly total requires every owner report for the same month and c
  assert.equal(accountMonthTotal([{monthNet:BigInt(1000)}],2),null);
  assert.equal(accountMonthTotal([],0),null);
 });
+
+import {registrationCapability,isTicketWorkspace} from '../connected/businessSelectorModel';
+ test('explicit registered workspace type controls navigation even when the catalogue is empty or mixed',()=>{
+  assert.equal(registrationCapability('tickets'),'tickets');assert.equal(registrationCapability('restaurant'),'reservations');assert.equal(registrationCapability(null),undefined);
+  assert.equal(isTicketWorkspace('tickets',[]),true);assert.equal(isTicketWorkspace('tickets',null),true);assert.equal(isTicketWorkspace('tickets',[{kind:'product'}]),true);
+  assert.equal(isTicketWorkspace('restaurant',[{kind:'event'}]),false);
+  assert.equal(isTicketWorkspace(null,[{kind:'event'},{kind:'package'}]),true);
+  assert.equal(isTicketWorkspace(undefined,[{kind:'event'},{kind:'product'}]),false);
+  assert.equal(isTicketWorkspace(null,[]),false);
+ });
+ 

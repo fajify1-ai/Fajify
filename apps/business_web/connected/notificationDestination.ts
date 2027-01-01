@@ -22,7 +22,7 @@ export function notificationPermission(row:NoticeTarget,members:readonly Member[
  if(page==='Identity verification')return row.businessId===null;
  const member=members.find(m=>m.resourceId===row.businessId);
  if(!member||!['owner','manager'].includes(member.role))return false;
- return member.status==='approved'||(page==='Verification'&&member.role==='owner'&&['pending','rejected'].includes(member.status));
+ return member.status==='approved'||(page==='Verification'&&member.role==='owner'&&['pending','rejected'].includes(member.status))||(page==='Location'&&member.role==='owner'&&member.status==='pending');
 }
 type Reader=(path:string)=>Promise<MerchantRow[]>;
 export async function resolveNotification(row:NoticeTarget,members:readonly Member[],read:Reader):Promise<Destination|null>{
