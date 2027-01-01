@@ -11,9 +11,9 @@ test('draft revision and displayed registration steps are separately translated 
  assert.equal(legacyCategory('restaurant','Hotel'),'hotel');
 });
 test('non-business credentials are never copied into persisted draft',()=>{
- const extra={...fields,password:'hidden',otp:'123456',nin:'00000000000',accountNumber:'0000000000'};
+ const extra={...fields,password:'hidden',otp:'123456',nin:'00000000000',dateOfBirth:'1990-01-15',ninSlip:'private-slip',selfie:'private-selfie',accountNumber:'0000000000'};
  const serialized=JSON.stringify(buildDraft(0,'Merchant place',extra,setup));
- for(const key of ['password','otp','accountNumber'])assert.ok(!serialized.includes(key));
+ for(const key of ['password','otp','nin','dateOfBirth','ninSlip','selfie','accountNumber'])assert.ok(!serialized.includes(key));
  assert.ok(!serialized.includes('00000000000'));
 });
 test('phone normalization and overnight Sunday hours',()=>{
@@ -23,3 +23,10 @@ test('phone normalization and overnight Sunday hours',()=>{
 });
 
 test('no subtype is invented for a reservation or ticketing business',()=>{assert.equal(legacyCategory('restaurant',''),'other');assert.equal(legacyCategory('tickets',''),'other');assert.equal(legacyCategory('tickets','Cinema'),'cinema');});
+
+test('a certificate name is saved separately from business display name',()=>{
+ const saved=buildDraft(7,'Public business name',{...fields,regNum:'RC1234567',certificateName:'Registered Legal Name Ltd',idType:'business_registration'},setup);
+ assert.equal(saved.businessName,'Public business name');
+ assert.equal(JSON.parse(saved.fields).certificateName,'Registered Legal Name Ltd');
+ assert.equal(JSON.parse(buildDraft(7,'Public business name',fields,setup).fields).certificateName,undefined);
+});

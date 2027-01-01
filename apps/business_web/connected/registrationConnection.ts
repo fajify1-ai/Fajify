@@ -3,7 +3,7 @@ import type {Hours} from './RegistrationJourney';
 export type V2Stage='goals'|'fees'|'r-place'|'r-hours'|'r-tables'|'r-rules'|'r-food'|'t-place'|'t-venue'|'payout'|'verify'|'owner-id'|'cac'|'location';
 export const v2Stages:readonly V2Stage[]=['goals','fees','r-place','r-hours','r-tables','r-rules','r-food','t-place','t-venue','payout','verify','owner-id','cac','location'];
 export type Setup={stage:V2Stage;kind:'restaurant'|'tickets';fixed:boolean;categoryLabel:string;hours:Hours[];menu:{name:string;priceMinor:number}[]};
-export type DraftFields={category:string;services:string[];scale:string;fullName:string;email:string;phone:string;regNum:string;bizAddr:string;city:string;lga:string;landmark:string;idType:string;latitude?:number;longitude?:number;v2?:string};
+export type DraftFields={category:string;services:string[];scale:string;fullName:string;email:string;phone:string;regNum:string;certificateName?:string;bizAddr:string;city:string;lga:string;landmark:string;idType:string;latitude?:number;longitude?:number;v2?:string};
 export type SavedDraft={revision:number;resumeApplicationId?:string;data:{step:number;businessName:string;fields?:string}};
 export function normalizePhone(raw:string){const v=raw.replace(/[\s()-]/g,'');return /^0[1-9]\d{9}$/.test(v)?'+234'+v.slice(1):v;}
 export function validPhone(raw:string){return /^(?:\+234[1-9]\d{9}|\+(?!234)[1-9]\d{7,14})$/.test(normalizePhone(raw));}
@@ -30,6 +30,6 @@ export function legacyCategory(kind:Setup['kind'],label:string){
 export function stageStep(stage:V2Stage){return ({goals:1,fees:2,'r-place':3,'r-hours':4,'r-tables':4,'r-rules':5,'r-food':5,'t-place':3,'t-venue':4,payout:6,verify:7,'owner-id':7,cac:7,location:7})[stage];}
 export function buildDraft(revision:number,businessName:string,fields:DraftFields,setup:Setup,complete=false){
  // Raw passwords, codes, account numbers, identity files and PINs are never serialized.
- const {category,services,scale,fullName,email,phone,regNum,bizAddr,city,lga,landmark,idType,latitude,longitude}=fields;
- return {revision,step:complete?8:stageStep(setup.stage),businessName:businessName.trim(),fields:JSON.stringify({category,services,scale,fullName,email,phone,regNum,bizAddr,city,lga,landmark,idType,latitude,longitude,v2:JSON.stringify(setup)})};
+ const {category,services,scale,fullName,email,phone,regNum,certificateName,bizAddr,city,lga,landmark,idType,latitude,longitude}=fields;
+ return {revision,step:complete?8:stageStep(setup.stage),businessName:businessName.trim(),fields:JSON.stringify({category,services,scale,fullName,email,phone,regNum,...(certificateName?{certificateName}:{}),bizAddr,city,lga,landmark,idType,latitude,longitude,v2:JSON.stringify(setup)})};
 }

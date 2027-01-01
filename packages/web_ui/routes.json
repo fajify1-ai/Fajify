@@ -1173,5 +1173,15 @@
     "path": "business/onboarding/draft/current/payout-account/resolve",
     "method": "POST",
     "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/kyc/nin",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/account/kyc/nin",
+    "method": "POST",
+    "audience": "business"
   }
 ]
