@@ -846,20 +846,24 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   assert.equal((await owner.query('SELECT nin_legacy_accepted FROM account_kyc_verifications WHERE identity_subject=$1',[merchant.id])).rows[0].nin_legacy_accepted,false);
   // A new restaurant can defer both location evidence and bank details but cannot
   // become public until its location and photo have been independently reviewed.
-  const deferredSetup={...setup,locationDeferred:true};
-  const deferredDraft=await api().put(draftRoute).set(authenticated).send({revision:nextRevision,step:8,businessName:'Deferred synthetic restaurant',fields:JSON.stringify({...fields,city:'',lga:'',v2:JSON.stringify(deferredSetup)})});
+  for(const deferredKind of ['restaurant','fixed tickets','mobile tickets'] as const){
+  const isRestaurant=deferredKind==='restaurant',fixed=deferredKind!=='mobile tickets';
+  const deferredName='Deferred synthetic '+deferredKind;
+  const deferredSetup=isRestaurant?{...setup,locationDeferred:true}:{...setup,kind:'tickets',fixed,categoryLabel:'',menu:[],reservation:undefined,locationDeferred:true};
+  const deferredFields={...fields,...(!isRestaurant?{category:'other',services:['tickets']}:{}),...(!fixed?{bizAddr:''}:{}),city:'',lga:'',v2:JSON.stringify(deferredSetup)};
+  const deferredDraft=await api().put(draftRoute).set(authenticated).send({revision:nextRevision,step:8,businessName:deferredName,fields:JSON.stringify(deferredFields)});
   assert.equal(deferredDraft.status,200,JSON.stringify(deferredDraft.body));
   const deferredRevision=deferredDraft.body.data.revision;
-  const deferredApplication=await api().post('/api/v1/business/onboarding').set(authenticated).send({displayName:'Deferred synthetic restaurant',draftRevision:deferredRevision});
+  const deferredApplication=await api().post('/api/v1/business/onboarding').set(authenticated).send({displayName:deferredName,draftRevision:deferredRevision});
   assert.equal(deferredApplication.status,201,JSON.stringify(deferredApplication.body));const deferredId=deferredApplication.body.id;
   const deferredBase='/api/v1/business/onboarding/'+deferredId;
   const clearDeferred=()=>api().put(draftRoute).set(authenticated).send({revision:deferredRevision,step:1,businessName:'',fields:'{}'});
   assert.equal((await clearDeferred()).status,409,'defer does not bypass CAC or alternate business evidence');
   assert.equal((await api().post(deferredBase+'/verification-documents').set(authenticated).send({name:'cac.pdf',mime:'application/pdf',base64:pdf,documentType:'business_registration'})).status,200);
-  assert.equal((await clearDeferred()).status,200,'location may be finished from settings later');
+  const clearedDeferred=await clearDeferred();assert.equal(clearedDeferred.status,200,'location may be finished from settings later');nextRevision=clearedDeferred.body.data.revision;
   const deferredWorkspace=await api().get(deferredBase+'/workspace').set(authenticated);
   assert.equal(deferredWorkspace.status,200);assert.equal(deferredWorkspace.body.location_deferred,true);assert.equal(deferredWorkspace.body.location_verified,false);assert.equal(deferredWorkspace.body.location_photo_added,false);
-  assert.deepEqual(deferredWorkspace.body.reservation_setup,{...setup.reservation,opensMinute:0,closesMinute:1440});
+  assert.deepEqual(deferredWorkspace.body.reservation_setup,isRestaurant?{...setup.reservation,opensMinute:0,closesMinute:1440}:null);
   const dbCatalogue=await owner.query('SELECT published,kind FROM business_catalogue WHERE business_id=$1',[deferredId]);assert.ok(dbCatalogue.rows.every(row=>!row.published),'no reservation publication created');
   const deferredBank=deferredBase+'/payout-account';
   assert.equal((await api().get(deferredBank).set(authenticated)).body.data,null);
@@ -882,6 +886,7 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   await assert.rejects(service.review('synthetic-admin',deferredId,'approved'),{status:409});
   assert.equal((await api().post('/api/v1/admin/governance/location-reviews/'+locSaved.body.id+'/decision').set(auth(ninReviewer)).send({decision:'approved',revision:locSaved.body.revision,reason:'Verified synthetic location'})).status,201);
   assert.equal((await service.review('synthetic-admin',deferredId,'approved')).status,'approved');
+  }
   // Simulate an already-submitted pre-migration V2 application for a different
   // verified-email owner. Its pending generic evidence may still resume; a fresh
   // V2 application cannot leverage generic verification approved after migration.

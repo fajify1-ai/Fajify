@@ -20,7 +20,7 @@ export function applicationSnapshot(data:{step:number;businessName:string;fields
  const certificateName=fields.certificateName===undefined||fields.certificateName===''?undefined:text('certificateName',2,120);
  if(certificateName&&(!registrationNumber||/[\u0000-\u001f\u007f]/u.test(certificateName)))throw new BadRequestException('Invalid certificate name');
 
- return {businessName,category,services:[...services].sort(),scale,contact:{fullName,email,phone},business:{registrationNumber,address:text('bizAddr',1,1000),...(certificateName?{certificateName}:{})},location:{city:text('city',setup?.kind==='restaurant'&&setup.locationDeferred?0:1,120),area:text('lga',setup?.kind==='restaurant'&&setup.locationDeferred?0:1,120),landmark:text('landmark',0,300),...optionalCoordinates(fields.latitude,fields.longitude)},verificationStatus:'not_reviewed',...(setup?{v2:setup}:{})};
+ return {businessName,category,services:[...services].sort(),scale,contact:{fullName,email,phone},business:{registrationNumber,address:text('bizAddr',setup?.kind==='tickets'&&!setup.fixed&&setup.locationDeferred?0:1,1000),...(certificateName?{certificateName}:{})},location:{city:text('city',setup?.locationDeferred?0:1,120),area:text('lga',setup?.locationDeferred?0:1,120),landmark:text('landmark',0,300),...optionalCoordinates(fields.latitude,fields.longitude)},verificationStatus:'not_reviewed',...(setup?{v2:setup}:{})};
 }
 
 /** Seed corrections from the selected submission without touching the new-business draft. */
