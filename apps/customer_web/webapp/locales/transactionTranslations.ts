@@ -333,5 +333,17 @@ const translations: Record<string, readonly [string, string, string, string, str
   "{count} items": ["{count} items", "Ọjà {count}", "Ngwaahịa {count}", "Kaya {count}", "{count} articles"],
   "{count} place": ["{count} place", "Ibi {count}", "Ebe {count}", "Wuri {count}", "{count} lieu"],
   "{count} places": ["{count} places", "Ibi {count}", "Ebe {count}", "Wurare {count}", "{count} lieux"],
+  "Ticket class": ["Ticket type", "Irú tikẹ́ẹ̀tì", "Ụdị tiketi", "Nau’in tikiti", "Catégorie de billet"],
+  "Choose ticket class": ["Choose ticket type", "Yan irú tikẹ́ẹ̀tì", "Họrọ ụdị tiketi", "Zaɓi nau’in tikiti", "Choisir une catégorie de billet"],
+  "Promo code": ["Promo code", "Kóòdù ẹdinwo", "Koodu mbelata", "Lambar rangwame", "Code promo"],
+  "Promo code applied": ["Promo code don enter", "A ti lo kóòdù ẹdinwo", "E tinyela koodu mbelata", "An yi amfani da lambar rangwame", "Code promo appliqué"],
+  "Enter a valid promo code.": ["Enter correct promo code.", "Tẹ kóòdù ẹdinwo tó pé.", "Tinye koodu mbelata ziri ezi.", "Shigar da lambar rangwame mai inganci.", "Saisissez un code promo valide."],
+  "Checking ticket price…": ["Dey check ticket price…", "Ń ṣàyẹ̀wò iye owó tikẹ́ẹ̀tì…", "Na-enyocha ọnụahịa tiketi…", "Ana duba farashin tikiti…", "Vérification du prix du billet…"],
+  "Ticket price unavailable.": ["Ticket price no dey available.", "Iye owó tikẹ́ẹ̀tì kò sí.", "Ọnụahịa tiketi adịghị.", "Farashin tikiti ba ya samuwa.", "Prix du billet indisponible."],
+  "Ticket classes unavailable.": ["Ticket types no dey available.", "Àwọn irú tikẹ́ẹ̀tì kò sí.", "Ụdị tiketi adịghị.", "Nau’in tikiti ba su samuwa.", "Catégories de billets indisponibles."],
+  "View ticket prices": ["See ticket prices", "Wo iye owó tikẹ́ẹ̀tì", "Lee ọnụahịa tiketi", "Duba farashin tikiti", "Voir les prix des billets"],
+  "left": ["remain", "kù", "fọdụrụ", "sun rage", "restant(s)"],
+  "Sold out": ["All don sell", "Gbogbo rẹ̀ ti ta", "Erechaala ha", "An sayar da duka", "Épuisé"],
+  "Subtotal": ["Subtotal", "Àpapọ̀ owó", "Nchịkọta ego", "Jimillar kuɗi", "Sous-total"],
 };
 export default translations;

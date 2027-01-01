@@ -1,6 +1,6 @@
 'use client';
 import {useRef,useState,type FormEvent} from 'react';
-import {money,platform,useResource} from '@faji/web-ui/client';
+import {platform,useResource} from '@faji/web-ui/client';
 import type {MerchantRow} from '@faji/web-ui/types';
 import {BusinessState as State} from './BusinessLoading';
 import {useBusinessLanguage} from './businessLanguage';
@@ -9,6 +9,7 @@ import {SlotControls} from './Features';
 import {useScoped} from './workspace';
 import {eventInputTime,eventScheduleInput} from './eventSchedule';
 import DashboardIcon from './DashboardIcon';
+import TicketClasses,{TicketClassPrice} from './TicketClasses';
 import {eventOverviewEntries} from './EventOverview';
 import {useMerchantEventData,eventDisplayRows} from './merchantEventData';
 import {eventListPhase,eventListSlot,eventDateLabel,pastEventCapacity,type EventTab} from './eventPresentation';
@@ -58,7 +59,7 @@ export default function BusinessEvents({branch,resource,slots,canManage,canTrans
   {section==='overview'&&<div className="v2-event-detail-columns"><div className="v2-event-detail-left">
    <article className="faji-card v2-event-capacity"><div className="overview-heading"><h2>{tr(entry&&entry.sessions>1?'Tickets · remaining sessions':'Tickets')}</h2><strong>{stock?stock.issued.toLocaleString(locale)+' / '+stock.capacity.toLocaleString(locale):endedCapacity?endedCapacity.reserved+' / '+endedCapacity.capacity:entry?.capacity!=null&&entry.reserved!=null?entry.reserved+' / '+entry.capacity:'—'}</strong></div>
     {stock&&<div className="v2-event-data-row"><span>{tr('Held')}</span><strong>{stock.held.toLocaleString(locale)}</strong></div>}{entry?.capacity!=null&&entry.reserved!=null&&<div className="overview-capacity" role="progressbar" aria-label={tr('Reserved capacity')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={entry.capacity?Math.min(100,Math.round(entry.reserved/entry.capacity*100)):0}><span style={{width:(entry.capacity?Math.min(100,entry.reserved/entry.capacity*100):0)+'%'}}/></div>}
-    <div className="v2-event-data-row"><span>{tr('Ticket price')}</span><strong>{item.price_minor!=null?money(item.price_minor,item.currency):tr('Price unavailable')}</strong></div>
+    {canManage&&<TicketClassPrice key={item.id} branch={branch} eventId={item.id} legacyPrice={item.price_minor} currency={item.currency} referenceReview={referenceReview}/>}
     {canManage&&<State error={config.errorStatus===404?'':config.error} loading={config.loading} retry={config.reload}>
      {config.data?.max_guests!=null&&<div className="v2-event-data-row"><span>{tr('Maximum guests')}</span><strong>{config.data.max_guests}</strong></div>}
      <div className="v2-event-data-row"><span>{tr('Event end')}</span><strong>{date(config.data?.ends_at)}</strong></div>
@@ -78,7 +79,7 @@ export default function BusinessEvents({branch,resource,slots,canManage,canTrans
   </div><button className="faji-outline v2-event-edit" onClick={()=>setEditor({item})}>{tr('Edit event')}</button></div>}
   </div>}
   {canManage&&section==='schedule'&&<State loading={config.loading} error={config.errorStatus===404?'':config.error} retry={config.reload}><EventSchedule key={item.id+JSON.stringify(config.data)} branch={branch} item={item} config={config.data} onSaved={()=>{config.reload();remote.reload();setSection('tickets')}}/></State>}
-  {canManage&&section==='tickets'&&<><article className="faji-card v2-ticket-note"><h2>{tr('Tickets')}</h2><p>{tr('Ticket price')}</p><strong>{item.price_minor!=null?money(item.price_minor,item.currency):tr('Price unavailable')}</strong><p>{tr('Set the capacity for this event. Fajify checks existing ticket commitments before saving.')}</p><button type="button" className="faji-outline" onClick={()=>setEditor({item})}>{tr('Edit event')}</button></article><State loading={slots.loading} error={slots.error} retry={slots.reload}><SlotControls expanded branch={branch} canTransact={canTransact} eventInventory={stock?{[item.id]:stock.capacity}:undefined} slots={(slots.data??[]).filter(s=>s.catalogue_id===item.id)} items={[item]} reload={()=>{slots.reload();remote.reload()}}/></State><button type="button" className="v2-event-next" onClick={()=>setSection('overview')}>{tr('Review event')} <span aria-hidden="true">›</span></button></>}
+  {canManage&&section==='tickets'&&<><TicketClasses key={item.id} branch={branch} eventId={item.id} legacyPrice={item.price_minor} currency={item.currency} referenceReview={referenceReview} onEditEvent={()=>setEditor({item})} onChanged={()=>{config.reload();remote.reload();resource.reload()}} legacyControls={<State loading={slots.loading} error={slots.error} retry={slots.reload}><SlotControls expanded branch={branch} canTransact={canTransact} eventInventory={stock?{[item.id]:stock.capacity}:undefined} slots={(slots.data??[]).filter(s=>s.catalogue_id===item.id)} items={[item]} reload={()=>{slots.reload();remote.reload()}}/></State>}/><button type="button" className="v2-event-next" onClick={()=>setSection('overview')}>{tr('Review event')} <span aria-hidden="true">›</span></button></>}
  </section>:<>
   <section className="v2-event-reference-list">
    <div className="v2-event-list-heading"><div><h1>{tr('Events')}</h1><p>{tr("Everything you're selling")}</p></div>{canManage&&<button className="faji-primary" onClick={()=>setEditor({item:null})}><span aria-hidden="true">＋</span> {tr('Create event')}</button>}</div>

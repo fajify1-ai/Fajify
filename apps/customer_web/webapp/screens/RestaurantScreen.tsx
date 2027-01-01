@@ -20,6 +20,7 @@ type Offering = {
   tag: string
   tagColor: string
   price: number
+  priceLabel?:string
   rating: number | string
   reviews: string
   image: string
@@ -520,7 +521,7 @@ export default function RestaurantScreen({ id, navigate, liveVenue, onBook, onSa
                 </div>
                 <div className="flex items-center justify-between mt-2">
                   <div>
-                    <p className="text-[14px] font-black" style={{ color: ink }}>{formatPrice(item.price)}</p>
+                    <p className="text-[14px] font-black" style={{ color: ink }}>{item.priceLabel??formatPrice(item.price)}</p>
                     {!liveVenue&&<div className="flex items-center gap-1">
                       <svg width="11" height="11" viewBox="0 0 24 24" fill="#FFC107"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                       <span className="text-[11px]" style={{ color: muted }}>{item.rating} ({tr(Number(item.reviews)===1 ? '{count} review' : '{count} reviews',{count:item.reviews})})</span>

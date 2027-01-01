@@ -1,6 +1,8 @@
+import type {TicketMetadata} from './ticketCheckout';
+import {metadataAmounts} from './ticketCheckout';
 type PaymentMode = 'simulated' | 'test' | 'live';
 
-export type ReceiptPdfRecord = {
+export type ReceiptPdfRecord = TicketMetadata & {
   id: string;
   verified_at: string;
   amount_minor: string;
@@ -52,7 +54,10 @@ export async function buildReceiptPdf(
   doc.setTitle('Fajify payment receipt');
   doc.setAuthor('Fajify');
   doc.setSubject('Payment receipt');
-  const page = doc.addPage([440, 610]);
+  const pricing=metadataAmounts(receipt,receipt.amount_minor);
+  const extra=!!receipt.ticketClassName||!!receipt.promoCode||!!pricing&&BigInt(pricing.discount)>BigInt(0);
+  const shift=extra?84:0;
+  const page = doc.addPage([440, 610+shift]);
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const [qr, logo] = await Promise.all([doc.embedPng(qrPng), doc.embedPng(logoPng)]);
@@ -73,27 +78,39 @@ export async function buildReceiptPdf(
   const divider = (y: number) => page.drawLine({
     start: { x: 34, y }, end: { x: 406, y }, thickness: .7, color: line,
   });
-  box(0, 605, 440, 5, rgb(.98, .247, .22));
-  page.drawImage(logo, { x: 33, y: 542, width: 38, height: 38 });
-  text('fajify', 77, 552, 25, true);
-  text('PAYMENT RECORD', 297, 559, 9, true, muted);
+  box(0, 605+shift, 440, 5, rgb(.98, .247, .22));
+  page.drawImage(logo, { x: 33, y: 542+shift, width: 38, height: 38 });
+  text('fajify', 77, 552+shift, 25, true);
+  text('PAYMENT RECORD', 297, 559+shift, 9, true, muted);
 
-  text('Payment receipt', 34, 502, 25, true);
-  text('A copy of the payment recorded in your Fajify account.', 34, 481, 10, false, muted);
+  text('Payment receipt', 34, 502+shift, 25, true);
+  text('A copy of the payment recorded in your Fajify account.', 34, 481+shift, 10, false, muted);
 
-  box(34, 373, 372, 88);
-  text(details.isTest ? 'SIMULATED / TEST AMOUNT' : 'RECORDED AMOUNT', 50, 437, 9, true, muted);
-  text(details.displayedAmount, 50, 408, 25, true);
-  text(details.status, 50, 388, 11, true, details.isTest ? red : ink);
+  box(34, 373+shift, 372, 88);
+  text(details.isTest ? 'SIMULATED / TEST AMOUNT' : 'RECORDED AMOUNT', 50, 437+shift, 9, true, muted);
+  text(details.displayedAmount, 50, 408+shift, 25, true);
+  text(details.status, 50, 388+shift, 11, true, details.isTest ? red : ink);
 
   if (details.isTest) {
-    box(34, 335, 372, 29, warn);
-    text('TEST RECEIPT  /  No real charge was made', 48, 346, 11, true, red);
+    box(34, 335+shift, 372, 29, warn);
+    text('TEST RECEIPT  /  No real charge was made', 48, 346+shift, 11, true, red);
   }
-  text('Recorded on', 34, 310, 9, true, muted);
-  text(details.paidOn, 34, 293, 12, true);
-  text('Payment reference', 34, 267, 9, true, muted);
-  text(receipt.id, 34, 250, 12);
+  text('Recorded on', 34, 310+shift, 9, true, muted);
+  text(details.paidOn, 34, 293+shift, 12, true);
+  text('Payment reference', 34, 267+shift, 9, true, muted);
+  text(receipt.id, 34, 250+shift, 12);
+  if(extra){
+    let y=303;
+    // Standard Helvetica cannot encode every Unicode merchant name. Render exact
+    // supported names, otherwise explicitly direct the reader to the full receipt.
+    const safe=(value:string)=>{try{regular.encodeText(value);return value;}catch{return 'See online receipt';}};
+    if(receipt.ticketClassName){text('Ticket class: '+safe(receipt.ticketClassName),34,y,10,true);y-=17;}
+    if(receipt.promoCode){text('Promo code: '+safe(receipt.promoCode),34,y,10,true);y-=17;}
+    if(pricing&&BigInt(pricing.discount)>BigInt(0)){
+      text('Subtotal: '+receiptPdfDetails({...receipt,amount_minor:pricing.subtotal}).displayedAmount,34,y,10);y-=17;
+      text('Discount: -'+receiptPdfDetails({...receipt,amount_minor:pricing.discount}).displayedAmount,34,y,10);
+    }
+  }
   divider(230);
 
   page.drawRectangle({ x: 34, y: 87, width: 126, height: 126, borderColor: line, borderWidth: .8 });

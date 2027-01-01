@@ -11,6 +11,7 @@ import MyTicketsScreen,{type HistoryCard} from '../webapp/screens/MyTicketsScree
 import type {NavigateFn} from '../webapp/App';
 import {useResource,usePages,platform,money} from '@faji/web-ui/client';
 import type {Schema} from '@faji/web-ui/types';
+import type {TicketMetadata} from './ticketCheckout';
 export default function History({navigate,payment,review}:{navigate:NavigateFn;payment:(hold:Schema<'M5HoldResponse'>,refresh:()=>void)=>ReactNode;review:(resource:string)=>ReactNode}){
   const { locale, tr } = useCustomerLanguage();
  const reservations=usePages<Schema<'ReservationPage'>>('customer/reservations'),orders=usePages<Schema<'OrderPage'>>('customer/orders'),holds=usePages<Schema<'M5HoldPage'>>('customer/paid-holds'),tickets=usePages<Schema<'M5TicketPage'>>('customer/tickets');
@@ -32,7 +33,7 @@ export default function History({navigate,payment,review}:{navigate:NavigateFn;p
    const date=new Date(row.createdAt).toLocaleString(locale,{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Lagos'})+' (Lagos)';
    return {id:row.id,name:tr("Order"),venue:'',date,price:money(row.totalMinor,row.currency),status:latest.status,type:'food',group:'Orders',reference:row.id,actions:<>{latest.status==='fulfilled'&&review(`orders/${row.id}`)}<OrderCancellation order={latest} refresh={orders.reload}/><OrderPickup total={money(row.totalMinor,row.currency)} key={row.id} id={row.id} status={latest.status} onStatus={syncOrder}/></>};
   }),
-  ...(holds.data?.items??[]).map((row):HistoryCard=>{
+  ...(holds.data?.items??[]).map((row:Schema<'M5HoldResponse'>&TicketMetadata):HistoryCard=>{
    const status=row.reservationStatus??row.status;
    const eligible=canChangeBooking(row,now);
    const missed=status==='missed_order';
@@ -44,7 +45,7 @@ export default function History({navigate,payment,review}:{navigate:NavigateFn;p
    const date=row.startsAt?new Date(row.startsAt).toLocaleDateString(locale,{timeZone:'Africa/Lagos',dateStyle:'medium'})+
     ' · '+time(row.startsAt)+(row.endsAt?' – '+time(row.endsAt):'')+' (Lagos)':new Date(row.createdAt).toLocaleString(locale,{timeZone:'Africa/Lagos'});
    return {
-    id:row.id,name:(row.offeringName??(row.kind==='ticket'?tr("Event ticket"):tr("Reservation")))+' · '+quantityLabel(tr,row.quantity,row.kind==='ticket'?'ticket':'guest'),
+    id:row.id,name:(row.offeringName??(row.kind==='ticket'?tr("Event ticket"):tr("Reservation")))+(row.ticketClassName?' · '+row.ticketClassName:'')+' · '+quantityLabel(tr,row.quantity,row.kind==='ticket'?'ticket':'guest'),
     venue:row.branchName??tr("Branch {id}",{id:row.branchId}),date,price:row.amountMinor?money(row.amountMinor,row.currency):tr("View payment status"),
     status,type:row.reservationId?'reservation':'hold',
     group:cancelled?"Cancelled":missed?"Missed":status==="completed"?"Completed":"Upcoming",reference:row.reservationId??row.id,
@@ -68,7 +69,7 @@ export default function History({navigate,payment,review}:{navigate:NavigateFn;p
     </>,
    };
   }),
-  ...(tickets.data?.items??[]).map(row=>({id:row.id,name:tr("Event ticket"),venue:tr("Event {id}",{id:row.eventId}),date:new Date(row.startsAt).toLocaleString(locale,{timeZone:'Africa/Lagos',timeZoneName:'short'}),price:tr("See payment receipt"),status:row.status,type:'ticket',group:row.status==='redeemed'?'Completed' as const:row.status==='revoked'?'Cancelled' as const:'Upcoming' as const,reference:row.id,qrToken:row.status==='issued'?row.qrToken:undefined})),
+  ...(tickets.data?.items??[]).map((row:Schema<'M5TicketPage'>['items'][number]&TicketMetadata)=>({id:row.id,name:tr("Event ticket")+(row.ticketClassName?' · '+row.ticketClassName:''),venue:tr("Event {id}",{id:row.eventId}),date:new Date(row.startsAt).toLocaleString(locale,{timeZone:'Africa/Lagos',timeZoneName:'short'}),price:tr("See payment receipt"),status:row.status,type:'ticket',group:row.status==='redeemed'?'Completed' as const:row.status==='revoked'?'Cancelled' as const:'Upcoming' as const,reference:row.id,qrToken:row.status==='issued'?row.qrToken:undefined})),
  ];
  const loading=reservations.loading||orders.loading||holds.loading||tickets.loading;
  const error=reservations.error||orders.error||holds.error||tickets.error;

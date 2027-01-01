@@ -4,19 +4,24 @@ import {transactionStatus} from "../webapp/locales/transactionStatus";
 import { quantityLabel } from "../webapp/locales/transactionQuantity";
 import { useCustomerLanguage } from "../webapp/store/customerLanguage";
 import {CustomerState as State} from './LoadingFallback';
-import {useState,useEffect} from 'react';
+import {useState,useEffect,useRef} from 'react';
 import {submitPayment} from './SimulatedPayment';
 import CheckoutScreen from '../webapp/screens/CheckoutScreen';
 import ReservationScreen from '../webapp/screens/ReservationScreen';
 import type {NavigateFn} from '../webapp/App';
 import {useResource,usePages,platform,requestKey,money} from '@faji/web-ui/client';
 import type {Schema} from '@faji/web-ui/types';
+import {metadataAmounts,validPromoCode,validTicketClasses,validTicketQuote,type TicketClasses,type TicketMetadata,type TicketQuote} from './ticketCheckout';
 export default function BookingFlow({id,mode,navigate,open}:{id:string;mode:'reservation'|'checkout';navigate:NavigateFn;open:(screen:string,id?:string)=>void}){
   const { locale, tr } = useCustomerLanguage();
  const item=useResource<Schema<'OfferingDetail'>>(`discovery/offerings/${id}`),slots=usePages<Schema<'SlotPage'>>(`discovery/offerings/${id}/availability`,false,50),profile=useResource<Schema<'ProfileView'>>('customer/profile');
  const isEvent=item.data?.category==='event';
  const inventory=useResource<{data:Schema<'WebEventAvailability'>}>(isEvent?`discovery/events/${id}/availability`:null);
- const [selected,setSelected]=useState<string|null>(null),[party,setGuests]=useState(1),[guestName,setGuestName]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[hold,setHold]=useState<Schema<'M5HoldResponse'>|null>(null),[reservation,setReservation]=useState<Schema<'ReservationView'>|null>(null),[key,setKey]=useState(requestKey);
+ const classes=useResource<TicketClasses>(isEvent?'discovery/events/'+id+'/ticket-classes':null);
+ const [classId,setClassId]=useState(''),[promoInput,setPromoInput]=useState(''),[promo,setPromo]=useState(''),[promoError,setPromoError]=useState(''),[quoteRevision,setQuoteRevision]=useState(0);
+ const [quoteResult,setQuoteResult]=useState<{key:string;quote?:TicketQuote;error?:string}>();
+ const submitLock=useRef(false);
+ const [selected,setSelected]=useState<string|null>(null),[party,setGuests]=useState(1),[guestName,setGuestName]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[hold,setHold]=useState<(Schema<'M5HoldResponse'>&TicketMetadata)|null>(null),[reservation,setReservation]=useState<Schema<'ReservationView'>|null>(null),[key,setKey]=useState(requestKey);
  // A calendar needs later dates too, even when the first day fills a page.
  useEffect(()=>{
   if(mode==='reservation'&&slots.hasMore&&!slots.loadingMore&&!slots.error&&
@@ -25,7 +30,10 @@ export default function BookingFlow({id,mode,navigate,open}:{id:string;mode:'res
  const limits=item.data?.category==='service'?slots.data?.items[0]:undefined;
  const packageLimits=item.data?.package;
  const minGuests=packageLimits?.minGuests??limits?.minParty??1;
- const maxGuests=Math.min(50,isEvent?(inventory.data?.data.remaining??0):packageLimits?.maxGuests??limits?.maxParty??50);
+ const tiers=validTicketClasses(classes.data)?classes.data:null;
+ const activeClasses=tiers?.items.filter(row=>row.active)??[];
+ const selectedClass=activeClasses.find(row=>row.id===classId);
+ const maxGuests=Math.min(50,isEvent?Math.min(inventory.data?.data.remaining??0,tiers?.legacy?50:selectedClass?.remaining??0):packageLimits?.maxGuests??limits?.maxParty??50);
  const guests=hold?.quantity??Math.max(minGuests,Math.min(maxGuests,party));
  const selection=selected??slots.data?.items.find(slot=>slot.remaining>=guests)?.id??'',slot=slots.data?.items.find(value=>value.id===selection),name=guestName??profile.data?.displayName??'';
  const payment=useResource<Schema<'PaymentStatusResponse'>>(hold?`customer/payments/${hold.paymentIntentId}`:null);
@@ -35,44 +43,61 @@ export default function BookingFlow({id,mode,navigate,open}:{id:string;mode:'res
   const timer=setTimeout(()=>expire(hold.id),Math.max(0,Date.parse(hold.expiresAt)-Date.now()));
   return ()=>clearTimeout(timer);
  },[hold]);
- const revise=(next:()=>void)=>{if(hold||reservation)return;next();setKey(requestKey());};
+ const revise=(next:()=>void)=>{if(hold||reservation||submitLock.current)return;next();setError('');setKey(requestKey());};
+ const quoteKey=isEvent&&!hold&&!reservation&&tiers&&(tiers.legacy||selectedClass)&&guests<=maxGuests?JSON.stringify({sourceId:id,quantity:guests,...(selectedClass?{ticketClassId:selectedClass.id}:{}),...(promo?{promoCode:promo}:{})}):'';
+ const scopedQuote=quoteResult?.key===quoteKey?quoteResult:undefined;
+ useEffect(()=>{
+  if(!quoteKey)return;
+  let live=true;setQuoteResult(undefined);
+  void platform<unknown>('customer/paid-holds/ticket-quote',JSON.parse(quoteKey)).then(value=>{
+   if(!validTicketQuote(value))throw new Error('Ticket price unavailable.');
+   if(live)setQuoteResult({key:quoteKey,quote:value});
+  }).catch(reason=>{if(live)setQuoteResult({key:quoteKey,error:reason instanceof Error?reason.message:'Ticket price unavailable.'});});
+  return()=>{live=false};
+ },[quoteKey,quoteRevision]);
+ const quote=scopedQuote?.quote;
+ function applyPromo(){const code=validPromoCode(promoInput);if(!code){setPromoError('Enter a valid promo code.');return;}setPromoError('');revise(()=>{setQuoteResult(undefined);setPromo(code);setPromoInput(code);setQuoteRevision(n=>n+1);});}
+ function removePromo(){setPromoError('');revise(()=>{setPromo('');setPromoInput('');});}
  async function submit(){
-  if(busy||reservation)return;
+  if(busy||reservation||submitLock.current||(!hold&&isEvent&&!quote))return;
   if(!item.data||!name.trim()||name.length>120){setError("Enter a guest name up to 120 characters.");return;}
-  setBusy(true);setError('');if(selected===null&&selection)setSelected(selection);
+  submitLock.current=true;setBusy(true);setError('');if(selected===null&&selection)setSelected(selection);
   try{
    if(hold){
     try{await submitPayment(hold.paymentIntentId);}finally{payment.reload();}
     return;
    }
    if(item.data.customerReservationEnabled){setReservation(await platform<Schema<'ReservationView'>>('customer/reservations',{availabilityId:selection,guests,guestName:name,requestKey:key}));}
-   else setHold(await platform<Schema<'M5HoldResponse'>>('customer/paid-holds',{kind:item.data.category==='event'?'ticket':'reservation',sourceId:item.data.category==='event'?id:selection,quantity:guests,expectedAmountMinor:total,guestName:name,requestKey:key}));
-  }catch(error){setError(error instanceof Error?error.message:"Booking unavailable.");}finally{setBusy(false);}
+   else setHold(await platform<Schema<'M5HoldResponse'>&TicketMetadata>('customer/paid-holds',{kind:item.data.category==='event'?'ticket':'reservation',sourceId:item.data.category==='event'?id:selection,quantity:guests,expectedAmountMinor:total,guestName:name,requestKey:key,...(isEvent&&selectedClass?{ticketClassId:selectedClass.id}:{}),...(isEvent&&promo?{promoCode:promo}:{})}));
+  }catch(error){setError(error instanceof Error?error.message:"Booking unavailable.");}finally{submitLock.current=false;setBusy(false);}
  }
  if(item.loading||item.error||!item.data)return <State loading={item.loading} error={item.error} retry={item.reload}/>;
  if(mode==='reservation'&&!isEvent&&slots.loading)return <State loading/>;
  if(item.data.category==='package'&&!packageLimits)return <State error="This package is not ready for booking."/>;
  if(!isEvent&&minGuests>maxGuests)return <State error="The configured guest count is unavailable online."/>;
- if(isEvent&&(inventory.loading||inventory.error||!item.data.event)){
+ if(isEvent&&!hold&&(inventory.loading||inventory.error||!item.data.event)){
   return <State loading={inventory.loading} error={inventory.error||(!item.data.event?'This event has no published schedule.':'')} retry={inventory.reload}/>;
  }
- const detail=item.data,total=hold?.amountMinor??String(BigInt(detail.category==="service"?(slot?.priceMinor??detail.priceMinor):detail.priceMinor)*BigInt(detail.package?.pricingModel==='per_group'?1:guests)),price=money(total,hold?.currency??detail.currency);
+ if(isEvent&&!hold&&(classes.loading||classes.error||!tiers))return <State loading={classes.loading} error={classes.error||(!classes.loading&&!tiers?'Ticket classes unavailable.':'')} retry={classes.reload}/>;
+ const detail=item.data,total=hold?.amountMinor??(isEvent?quote?.amountMinor??'0':String(BigInt(detail.category==="service"?(slot?.priceMinor??detail.priceMinor):detail.priceMinor)*BigInt(detail.package?.pricingModel==='per_group'?1:guests))),price=money(total,hold?.currency??detail.currency);
  if(mode==='reservation'&&!isEvent)return <ReservationScreen key={id} venueId={id} navigate={navigate} live={{minGuests,maxGuests,slots:slots.data?.items.map(s=>({...s,fee:detail.category==="service"&&s.priceMinor?money(s.priceMinor,detail.currency):undefined}))??[],selectedSlot:selection,selectSlot:value=>revise(()=>setSelected(value)),guests,setGuests:value=>revise(()=>{setGuests(value);setSelected(slot&&slot.remaining>=value?slot.id:"")}),price,availabilityPending:slots.loadingMore,availabilityHasMore:slots.hasMore,availabilityError:!!slots.error,onBack:()=>open('offering',id),status:<><State loading={slots.loading} error={slots.error} retry={slots.reload}/>{slots.loadingMore?<p role="status">{tr("Loading more dates…")}</p>:<More resource={slots}/>}</>,onContinue:()=>open('checkout',id)}}/>;
  const paid=payment.data?.status==='succeeded';
  const expired=!!hold&&!paid&&(expiredId===hold.id||Date.parse(hold.expiresAt)<=Date.now());
- const safeTotal=Number(total);if(!Number.isSafeInteger(safeTotal))return <State error="This amount cannot be displayed safely. Contact the venue before continuing."/>;
+ const details=hold?metadataAmounts(hold,total):quote?metadataAmounts(quote,total):null;
+ const safeTotal=Number(total),baseTotal=Number(details?.subtotal??total),discountTotal=Number(details?.discount??'0');if(![safeTotal,baseTotal,discountTotal].every(Number.isSafeInteger))return <State error="This amount cannot be displayed safely. Contact the venue before continuing."/>;
  const startsAt=isEvent?detail.event?.startsAt:slot?.startsAt;
  const date=startsAt?new Date(startsAt).toLocaleDateString(locale,{timeZone:'Africa/Lagos'}):tr("Date unavailable");
  const time=startsAt?new Date(startsAt).toLocaleTimeString(locale,{timeZone:'Africa/Lagos',timeZoneName:'short',hour:'2-digit',minute:'2-digit'}):tr("Time unavailable");
- const availabilitySelected=isEvent?guests<=maxGuests:!!slot&&slot.remaining>=guests;
+ const availabilitySelected=isEvent?!!quote&&guests<=maxGuests:!!slot&&slot.remaining>=guests;
  return <CheckoutScreen key={id} venueId={id} navigate={navigate} bookingDate={date} bookingTime={time} connected={{
   purchaseLabel:isEvent?tr("Event tickets"):detail.package?tr("Package booking"):tr("Reservation"),
   freeReservation:detail.customerReservationEnabled,
-  ticketQuantity:isEvent?{max:maxGuests,disabled:busy||!!hold,onChange:value=>revise(()=>setGuests(value))}:undefined,
+  pricePending:isEvent&&!hold&&!quote,
+  ticketQuantity:isEvent?{max:maxGuests,disabled:busy||!!hold||!tiers||(!tiers.legacy&&!selectedClass),onChange:value=>revise(()=>setGuests(value))}:undefined,
   venue:{
    name:detail.name,location:detail.branchName,image:detail.media[0]?.url??'',date,time,
    inclusions:detail.package?detail.package.components.map(component=>({icon:'✓',label:`${component.quantity} × ${component.name}`})):[{icon:'✓',label:detail.name}],
-   guests:quantityLabel(tr,guests,isEvent?"ticket":"guest"),basePrice:safeTotal/100,discount:0,
+   guests:quantityLabel(tr,guests,isEvent?"ticket":"guest"),basePrice:baseTotal/100,discount:discountTotal/100,
   },
   guests,
   canEdit:!hold&&!reservation&&!busy,
@@ -84,8 +109,18 @@ export default function BookingFlow({id,mode,navigate,open}:{id:string;mode:'res
   confirmed:reservation?.status==='confirmed',
   actionLabel:reservation?tr("Reservation submitted"):paid?tr("Paid"):expired?tr("Hold expired"):hold?tr("Pay now"):detail.customerReservationEnabled?tr("Reserve a place"):tr("Hold a place"),
   payment:<div className="connected-adapter faji-stack">
+   {isEvent&&<>
+     {hold?<>{hold.ticketClassName&&<p>{tr('Ticket class')}: <strong>{hold.ticketClassName}</strong></p>}{hold.promoCode&&<p>{tr('Promo code')}: <strong>{hold.promoCode}</strong></p>}</>:<>
+      {!tiers?.legacy&&<label>{tr('Ticket class')}<select value={classId} disabled={busy} onChange={event=>revise(()=>{setClassId(event.target.value);setGuests(1)})}><option value="">{tr('Choose ticket class')}</option>{activeClasses.map(row=><option key={row.id} value={row.id} disabled={row.remaining<1}>{row.name} · {money(row.priceMinor,'NGN')} · {row.remaining} {tr('left')}</option>)}</select></label>}
+      {(tiers?.legacy||selectedClass)&&maxGuests>0&&<div className="customer-ticket-promo"><label>{tr('Promo code')}<input value={promoInput} maxLength={32} autoCapitalize="characters" autoComplete="off" spellCheck={false} disabled={busy} onChange={event=>{setPromoInput(event.target.value);setPromoError('')}}/></label><button className="faji-outline" type="button" disabled={busy||!promoInput.trim()} onClick={applyPromo}>{tr('Apply')}</button>{promo&&<button className="faji-outline" type="button" disabled={busy} onClick={removePromo}>{tr('Remove')}</button>}</div>}
+      {promoError&&<p role="alert">{tr(promoError)}</p>}
+      {promo&&quote&&<p role="status">{tr('Promo code applied')}: {promo}</p>}
+      {quoteKey&&!scopedQuote&&<p role="status">{tr('Checking ticket price…')}</p>}
+      {scopedQuote?.error&&<><p role="alert">{tr(scopedQuote.error)}</p><button className="faji-outline" type="button" onClick={()=>{setQuoteResult(undefined);setQuoteRevision(n=>n+1)}}>{tr('Try again')}</button></>}
+     </>}
+   </>}
    <label>{tr("Guest name")}<input required maxLength={120} disabled={!!hold||!!reservation} value={name} onChange={event=>setGuestName(event.target.value)}/></label>
-   <p>{paid?tr("Payment confirmed. View your booking or ticket below."):expired?tr("Start a new booking to try again."):hold?tr("Pay before your hold expires to confirm."):detail.customerReservationEnabled?tr("The server confirms availability when you submit."):!availabilitySelected&&isEvent?tr("There are no tickets available."):tr("Capacity and final price are determined by the server when you request a hold.")}</p>
+   <p>{paid?tr("Payment confirmed. View your booking or ticket below."):expired?tr("Start a new booking to try again."):hold?tr("Pay before your hold expires to confirm."):detail.customerReservationEnabled?tr("The server confirms availability when you submit."):isEvent&&maxGuests<1&&(tiers?.legacy||selectedClass)?tr("There are no tickets available."):isEvent&&!tiers?.legacy&&!selectedClass?tr('Choose ticket class'):tr("Capacity and final price are determined by the server when you request a hold.")}</p>
    {!detail.customerReservationEnabled&&<p>{tr("Simulation only · Your receipt is saved to your account.")}</p>}
   </div>,
   status:<>

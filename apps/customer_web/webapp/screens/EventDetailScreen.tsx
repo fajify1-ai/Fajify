@@ -5,9 +5,9 @@ import type { NavigateFn } from '../App'
 import { getEvent } from '../data'
 import { IconArrowLeft, IconMapPin, IconGlyph } from '../components/Icons'
 
-type Props = { id: string; navigate: NavigateFn; liveEvent?:NonNullable<ReturnType<typeof getEvent>>; actions?:ReactNode; remaining?:number }
+type Props = { id: string; navigate: NavigateFn; liveEvent?:NonNullable<ReturnType<typeof getEvent>>; actions?:ReactNode; remaining?:number;ticketPriceLabel?:string }
 
-export default function EventDetailScreen({ id, navigate, liveEvent, actions, remaining }: Props) {
+export default function EventDetailScreen({ id, navigate, liveEvent, actions, remaining,ticketPriceLabel }: Props) {
   const evt = liveEvent??getEvent(id)
   const bookings = useBookings()
   const joined = bookings.some(booking => booking.qrValue === `FAJI:DEMO:EVENT:${id}` && booking.status === 'Upcoming')
@@ -37,12 +37,12 @@ export default function EventDetailScreen({ id, navigate, liveEvent, actions, re
         >
           <IconArrowLeft size={18} color="#1F1F1F" />
         </button>
-        {evt.ticketPrice > 0 && (
+        {(ticketPriceLabel||evt.ticketPrice > 0) && (
           <span style={{ position: 'absolute', top: 52, right: 16, background: '#FA3F38', color: '#fff', fontSize: 13, fontWeight: 700, padding: '6px 14px', borderRadius: 999 }}>
-            ₦{evt.ticketPrice.toLocaleString('en-NG')} / person
+            {ticketPriceLabel??("₦"+evt.ticketPrice.toLocaleString('en-NG')+" / person")}
           </span>
         )}
-        {evt.ticketPrice === 0 && (
+        {!ticketPriceLabel&&evt.ticketPrice === 0 && (
           <span style={{ position: 'absolute', top: 52, right: 16, background: liveEvent?'#146C37':'#22c55e', color: '#fff', fontSize: 13, fontWeight: 700, padding: '6px 14px', borderRadius: 999 }}>
             Free
           </span>
