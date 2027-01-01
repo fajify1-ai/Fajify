@@ -433,3 +433,10 @@
 .reg-journey .reg-location-search ul{list-style:none;padding:0;display:grid;gap:6px}
 .reg-journey .reg-nin-evidence{display:grid;gap:10px;margin:12px 0}
 @media(max-height:720px){.reg-journey .reg-nin-evidence .reg-drop{min-height:92px;padding-block:12px}}
+
+/* Optional registration steps: small brand-red text, with a full touch target. */
+.reg-journey .reg-title-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.reg-journey .reg-title-row h1,.reg-journey .reg-page-header h1{min-width:0}
+.reg-journey .reg-do-later{flex:0 0 auto;margin-left:auto;padding:0 2px;min-height:44px;border:0;background:transparent;color:var(--reg-accent);font-size:12px;font-weight:600;line-height:1.45;white-space:nowrap}
+.reg-journey .reg-do-later:hover:not(:disabled){text-decoration:underline;text-underline-offset:3px}
+.reg-journey .reg-do-later:disabled{opacity:.55}
