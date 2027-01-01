@@ -168,10 +168,11 @@ export class MarketplaceService {
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  }
  private async merchant(c:PoolClient,subject:string,businessId:string,branchId:string){
-  const result=await c.query(`SELECT 1 FROM business_branches b JOIN active_businesses m ON m.id=b.business_id
+  const result=await c.query(`SELECT m.status FROM business_branches b JOIN active_businesses m ON m.id=b.business_id
    JOIN resource_memberships r ON r.resource_type='business' AND r.resource_id=m.id
-   WHERE b.id=$1 AND m.id=$2 AND b.active AND m.status='approved' AND r.identity_subject=$3 AND r.active AND r.role IN ('owner','manager') FOR SHARE OF b,m,r`,[branchId,businessId,subject]);
-  if(!result.rowCount)throw new ForbiddenException('Approved merchant owner or manager required');
+   WHERE b.id=$1 AND m.id=$2 AND b.active AND r.identity_subject=$3 AND r.active AND r.role IN ('owner','manager') AND (m.status='approved' OR (m.status IN ('pending','rejected') AND r.role='owner')) FOR SHARE OF b,m,r`,[branchId,businessId,subject]);
+  if(!result.rowCount)throw new ForbiddenException('Merchant owner or manager required');
+  return result.rows[0].status==='approved';
  }
  async publicProfile(identity:VerifiedIdentity,businessId:string,branchId:string,input:PublicProfileInput){
   return this.customer.withAccountTransaction(identity,async c=>{
@@ -212,13 +213,13 @@ export class MarketplaceService {
  async configurePackage(identity:VerifiedIdentity,businessId:string,branchId:string,id:string,input:PackagePublicInput){
   if(input.maxGuests<input.minGuests||new Set(input.addOns.map(v=>v.catalogueId.toLowerCase())).size!==input.addOns.length)throw new BadRequestException('Invalid package guest limits or duplicate add-ons');
   return this.customer.withAccountTransaction(identity,async c=>{
-   await this.merchant(c,identity.subject,businessId,branchId);
-   const pack=await c.query("SELECT currency FROM business_catalogue WHERE id=$1 AND business_id=$2 AND branch_id=$3 AND kind='package' AND active FOR UPDATE",[id,businessId,branchId]);
+   const approved=await this.merchant(c,identity.subject,businessId,branchId);
+   const pack=await c.query("SELECT currency FROM business_catalogue WHERE id=$1 AND business_id=$2 AND branch_id=$3 AND kind='package' AND active AND ($4::boolean OR NOT published) FOR UPDATE",[id,businessId,branchId,approved]);
    if(!pack.rowCount)throw new NotFoundException('Package unavailable');
    const active=await c.query("SELECT 1 FROM paid_holds h LEFT JOIN business_reservations r ON r.id=h.reservation_id WHERE h.catalogue_id=$1 AND h.business_id=$2 AND h.branch_id=$3 AND (h.status='held' OR (h.status='confirmed' AND r.status IN ('confirmed','checked_in'))) LIMIT 1",[id,businessId,branchId]);
    if(active.rowCount)throw new ConflictException('Package has active paid commitments');
    if(input.addOns.length){
-    const products=await c.query("SELECT id FROM business_catalogue WHERE id=ANY($1::uuid[]) AND business_id=$2 AND branch_id=$3 AND kind IN ('product','service') AND active AND published AND currency=$4 ORDER BY id FOR SHARE",[input.addOns.map(v=>v.catalogueId),businessId,branchId,pack.rows[0].currency]);
+    const products=await c.query("SELECT id FROM business_catalogue WHERE id=ANY($1::uuid[]) AND business_id=$2 AND branch_id=$3 AND kind IN ('product','service') AND active AND (published OR NOT $5::boolean) AND currency=$4 ORDER BY id FOR SHARE",[input.addOns.map(v=>v.catalogueId),businessId,branchId,pack.rows[0].currency,approved]);
     if(products.rowCount!==input.addOns.length)throw new ConflictException('Invalid add-on branch, currency or publication');
    }
    await c.query(`INSERT INTO business_public_packages(catalogue_id,business_id,branch_id,pricing_model,min_guests,max_guests) VALUES($1,$2,$3,$4,$5,$6)

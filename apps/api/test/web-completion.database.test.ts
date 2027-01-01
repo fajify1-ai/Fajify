@@ -541,7 +541,14 @@ test('Business authentication is independent of transaction and workspace author
  assert.equal((await api().patch(path+'/services').set(auth(b)).send({key:'event',enabled:false})).status,200);
  assert.equal((await api().patch(path+'/services').set(auth(b)).send({key:'event',enabled:true})).status,200);
  assert.equal((await api().patch(path+'/services').set(auth(b)).send({key:'delivery',enabled:true})).status,403);
- const persisted=await owner.query('SELECT id,published FROM business_catalogue WHERE business_id=$1',[pending.body.id]);assert.equal(persisted.rows.length,4);assert.ok(persisted.rows.every(row=>row.published===false));
+ const pack=await api().post(path+'/catalogue').set(auth(b)).send({name:'Draft package',kind:'package',priceMinor:9000,published:false});assert.equal(pack.status,201);
+ assert.equal((await api().patch(path+'/packages/'+pack.body.id).set(auth(b)).send({components:[{catalogueId:service.body.id,quantity:1}]})).status,200);
+ const options=await api().put(path+'/packages/'+pack.body.id+'/public-options').set(auth(b)).send({pricingModel:'per_group',minGuests:1,maxGuests:5,addOns:[{catalogueId:draft.body.id,maxQuantity:2}]});
+ assert.equal(options.status,200,JSON.stringify(options.body));const readOptions=await api().get(path+'/packages/'+pack.body.id+'/public-options').set(auth(b));assert.equal(readOptions.body.data.addOns[0].catalogueId,draft.body.id);
+ assert.equal((await api().put(path+'/public-profile').set(auth(b)).send({summary:'Private business description',publicPhone:null})).status,200);
+ assert.equal((await api().get(path+'/public-profile').set(auth(b))).body.data.summary,'Private business description');
+ const privateMedia=await api().put(path+'/public-media').set(auth(b)).send({catalogueId:pack.body.id,items:[]});assert.equal(privateMedia.status,200,JSON.stringify(privateMedia.body));
+ const persisted=await owner.query('SELECT id,published FROM business_catalogue WHERE business_id=$1',[pending.body.id]);assert.equal(persisted.rows.length,5);assert.ok(persisted.rows.every(row=>row.published===false));
  // Merely approving the business never automatically publishes saved drafts.
  await owner.query("UPDATE business_onboarding SET status='approved',reviewer_subject='synthetic-approval',reviewed_at=now() WHERE id=$1",[pending.body.id]);
  try{assert.equal((await api().get('/api/v1/discovery/events/'+event.body.id+'/availability')).status,404);assert.equal((await owner.query('SELECT count(*)::int AS n FROM business_catalogue WHERE business_id=$1 AND published',[pending.body.id])).rows[0].n,0);}
