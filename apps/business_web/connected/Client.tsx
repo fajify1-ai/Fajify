@@ -21,6 +21,8 @@ import {MyAccount,PersonalProfile} from './MyAccount';
 import {AccountPortfolio,AccountLink,AccountTeamLink,AccountActivityLog} from './AccountHome';
 import {ConnectedReviews} from './ConnectedReviews';
 import {AccountStorePreview,AccountVerificationOverview} from './AccountReferencePages';
+import TicketAccountStore from './TicketAccountStore';
+import '@faji/web-ui/ticket-storefront.css';
 import LocalizedSecurity from './LocalizedSecurity';
 import './workspace.css';
 import './reservations.css';
@@ -318,7 +320,7 @@ const { tr, locale } = useBusinessLanguage();
   </section>
  </div>}
  {tab==='Activity log'&&(canManage?<AccountActivityLog key={root} root={root}/>:<State error="This operation requires owner or manager access."/>)}
- {tab==='View my store'&&(canManage&&selectedBranch?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}><AccountStorePreview key={branch} draftPreview={!canTransact} branch={branch} branchId={selectedBranch} businessId={businessId} items={catalogue.data??[]} venue={showBranch&&branchName?workspaceTitle+' '+branchName:workspaceTitle} referenceReview={referenceReview} back={()=>chooseTab('My account')} dashboard={()=>chooseTab('Home')}/></State>:<State error="Store preview unavailable"/>)}
+ {tab==='View my store'&&(canManage&&selectedBranch?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>{eventFocused?<TicketAccountStore key={branch+':tickets'} draftPreview={!canTransact||!activeBranch} branch={branch} branchId={selectedBranch} items={catalogue.data??[]} venue={showBranch&&branchName?workspaceTitle+' '+branchName:workspaceTitle} location={branchName} referenceReview={referenceReview} theme={light?'light':'dark'} back={()=>chooseTab('My account')} dashboard={()=>chooseTab('Home')}/>:<AccountStorePreview key={branch} draftPreview={!canTransact} branch={branch} branchId={selectedBranch} businessId={businessId} items={catalogue.data??[]} venue={showBranch&&branchName?workspaceTitle+' '+branchName:workspaceTitle} referenceReview={referenceReview} back={()=>chooseTab('My account')} dashboard={()=>chooseTab('Home')}/>}</State>:<State error="Store preview unavailable"/>)}
  {tab==='Payout account'&&(isOwner&&v2Setup?<><PayoutAccountSettings key={businessId} business={businessId}/>{canTransact&&<Payouts key={root} root={root} owner={isOwner} finance={finance} bankOnly eventFocused={eventFocused}/>}</>:isOwner&&canTransact?<Payouts key={root} root={root} owner={isOwner} finance={finance} bankOnly eventFocused={eventFocused}/>:<State error="Payout account unavailable"/>)}
  {tab==='ID and business check'&&<AccountVerificationOverview key={root+':'+selectedBranch} root={root} branch={selectedBranch?branch:null} businessStatus={verificationStatus} kycStatus={kyc.data?.data.status} owner={isOwner} manage={canManage} referenceReview={referenceReview} open={chooseTab} back={()=>chooseTab('My account')}/>}
  {tab==='Support'&&<section className="workspace-list account-help">
