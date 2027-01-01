@@ -51,7 +51,8 @@ try{
  const btn=(name,exact=true)=>page.getByRole('button',{name,exact});
  await page.goto(origin+'/customer#eventDetail/'+eventId);
  await page.getByText('VIP',{exact:true}).waitFor();await btn('Get tickets').click();
- const type=page.getByLabel('Ticket class',{exact:true});await type.waitFor();
+ const type=page.getByRole('combobox',{name:'Ticket class',exact:true});
+ try{await type.waitFor({timeout:20000});}catch(error){console.error('checkout diagnostics',{url:page.url(),body:(await page.locator('body').innerText()).slice(0,2200),errors});throw error;}
  assert.equal(await btn(/Hold a place/,false).isDisabled(),true);
  await type.selectOption(classId);
  await btn('Increase tickets').click();

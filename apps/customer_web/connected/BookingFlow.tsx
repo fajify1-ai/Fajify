@@ -67,7 +67,7 @@ export default function BookingFlow({id,mode,navigate,open}:{id:string;mode:'res
     try{await submitPayment(hold.paymentIntentId);}finally{payment.reload();}
     return;
    }
-   if(item.data.customerReservationEnabled){setReservation(await platform<Schema<'ReservationView'>>('customer/reservations',{availabilityId:selection,guests,guestName:name,requestKey:key}));}
+   if(!isEvent&&item.data.customerReservationEnabled){setReservation(await platform<Schema<'ReservationView'>>('customer/reservations',{availabilityId:selection,guests,guestName:name,requestKey:key}));}
    else setHold(await platform<Schema<'M5HoldResponse'>&TicketMetadata>('customer/paid-holds',{kind:item.data.category==='event'?'ticket':'reservation',sourceId:item.data.category==='event'?id:selection,quantity:guests,expectedAmountMinor:total,guestName:name,requestKey:key,...(isEvent&&selectedClass?{ticketClassId:selectedClass.id}:{}),...(isEvent&&promo?{promoCode:promo}:{})}));
   }catch(error){setError(error instanceof Error?error.message:"Booking unavailable.");}finally{submitLock.current=false;setBusy(false);}
  }
@@ -91,7 +91,7 @@ export default function BookingFlow({id,mode,navigate,open}:{id:string;mode:'res
  const availabilitySelected=isEvent?!!quote&&guests<=maxGuests:!!slot&&slot.remaining>=guests;
  return <CheckoutScreen key={id} venueId={id} navigate={navigate} bookingDate={date} bookingTime={time} connected={{
   purchaseLabel:isEvent?tr("Event tickets"):detail.package?tr("Package booking"):tr("Reservation"),
-  freeReservation:detail.customerReservationEnabled,
+  freeReservation:!isEvent&&detail.customerReservationEnabled,
   pricePending:isEvent&&!hold&&!quote,
   ticketQuantity:isEvent?{max:maxGuests,disabled:busy||!!hold||!tiers||(!tiers.legacy&&!selectedClass),onChange:value=>revise(()=>setGuests(value))}:undefined,
   venue:{
@@ -107,11 +107,11 @@ export default function BookingFlow({id,mode,navigate,open}:{id:string;mode:'res
   busy,
   canPay:!reservation&&!expired&&(hold?payment.data?.status==='pending':availabilitySelected),
   confirmed:reservation?.status==='confirmed',
-  actionLabel:reservation?tr("Reservation submitted"):paid?tr("Paid"):expired?tr("Hold expired"):hold?tr("Pay now"):detail.customerReservationEnabled?tr("Reserve a place"):tr("Hold a place"),
+  actionLabel:reservation?tr("Reservation submitted"):paid?tr("Paid"):expired?tr("Hold expired"):hold?tr("Pay now"):!isEvent&&detail.customerReservationEnabled?tr("Reserve a place"):tr("Hold a place"),
   payment:<div className="connected-adapter faji-stack">
    {isEvent&&<>
      {hold?<>{hold.ticketClassName&&<p>{tr('Ticket class')}: <strong>{hold.ticketClassName}</strong></p>}{hold.promoCode&&<p>{tr('Promo code')}: <strong>{hold.promoCode}</strong></p>}</>:<>
-      {!tiers?.legacy&&<label>{tr('Ticket class')}<select value={classId} disabled={busy} onChange={event=>revise(()=>{setClassId(event.target.value);setGuests(1)})}><option value="">{tr('Choose ticket class')}</option>{activeClasses.map(row=><option key={row.id} value={row.id} disabled={row.remaining<1}>{row.name} · {money(row.priceMinor,'NGN')} · {row.remaining} {tr('left')}</option>)}</select></label>}
+      {!tiers?.legacy&&<label>{tr('Ticket class')}<select aria-label={tr('Ticket class')} value={classId} disabled={busy} onChange={event=>revise(()=>{setClassId(event.target.value);setGuests(1)})}><option value="">{tr('Choose ticket class')}</option>{activeClasses.map(row=><option key={row.id} value={row.id} disabled={row.remaining<1}>{row.name} · {money(row.priceMinor,'NGN')} · {row.remaining} {tr('left')}</option>)}</select></label>}
       {(tiers?.legacy||selectedClass)&&maxGuests>0&&<div className="customer-ticket-promo"><label>{tr('Promo code')}<input value={promoInput} maxLength={32} autoCapitalize="characters" autoComplete="off" spellCheck={false} disabled={busy} onChange={event=>{setPromoInput(event.target.value);setPromoError('')}}/></label><button className="faji-outline" type="button" disabled={busy||!promoInput.trim()} onClick={applyPromo}>{tr('Apply')}</button>{promo&&<button className="faji-outline" type="button" disabled={busy} onClick={removePromo}>{tr('Remove')}</button>}</div>}
       {promoError&&<p role="alert">{tr(promoError)}</p>}
       {promo&&quote&&<p role="status">{tr('Promo code applied')}: {promo}</p>}
@@ -120,8 +120,8 @@ export default function BookingFlow({id,mode,navigate,open}:{id:string;mode:'res
      </>}
    </>}
    <label>{tr("Guest name")}<input required maxLength={120} disabled={!!hold||!!reservation} value={name} onChange={event=>setGuestName(event.target.value)}/></label>
-   <p>{paid?tr("Payment confirmed. View your booking or ticket below."):expired?tr("Start a new booking to try again."):hold?tr("Pay before your hold expires to confirm."):detail.customerReservationEnabled?tr("The server confirms availability when you submit."):isEvent&&maxGuests<1&&(tiers?.legacy||selectedClass)?tr("There are no tickets available."):isEvent&&!tiers?.legacy&&!selectedClass?tr('Choose ticket class'):tr("Capacity and final price are determined by the server when you request a hold.")}</p>
-   {!detail.customerReservationEnabled&&<p>{tr("Simulation only · Your receipt is saved to your account.")}</p>}
+   <p>{paid?tr("Payment confirmed. View your booking or ticket below."):expired?tr("Start a new booking to try again."):hold?tr("Pay before your hold expires to confirm."):!isEvent&&detail.customerReservationEnabled?tr("The server confirms availability when you submit."):isEvent&&maxGuests<1&&(tiers?.legacy||selectedClass||activeClasses.every(row=>row.remaining<1))?tr("There are no tickets available."):isEvent&&!tiers?.legacy&&!selectedClass?tr('Choose ticket class'):tr("Capacity and final price are determined by the server when you request a hold.")}</p>
+   {(isEvent||!detail.customerReservationEnabled)&&<p>{tr("Simulation only · Your receipt is saved to your account.")}</p>}
   </div>,
   status:<>
    <State error={error}/>
