@@ -11,3 +11,4 @@ packages:
   - 'apps/business_web'
   - 'apps/ride_dispatch_web'
   - 'packages/web_auth'
+  - 'apps/ticket_web'
