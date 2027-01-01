@@ -1,38 +1,95 @@
-name: Isolated Admin deployment artifacts
+name: Scoped Business recovery and historical ticket inventory
 on:
-  push:
-    branches: [fix/admin-vps-isolated]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build-admin-pair:
+  api-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_PASSWORD: disposable_ci
+          POSTGRES_DB: fajify_m8_test_ticket
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fajify_m8_test_ticket"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      FAJI_DISPOSABLE_DATABASE: fajify_m8_test_ticket
+      FAJI_DATABASE_URL: postgresql://postgres:disposable_ci@127.0.0.1:5432/fajify_m8_test_ticket
+      FAJI_RUNTIME_DATABASE_URL: postgresql://faji_runtime:disposable_runtime@127.0.0.1:5432/fajify_m8_test_ticket
+      REDIS_URL: redis://127.0.0.1:1
+      FAJI_RIDE_STORAGE_ENABLED: 'false'
+      FAJI_BACKGROUND_JOBS_ENABLED: 'false'
+      FAJI_SMS_DELIVERY_ENABLED: 'false'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ecdf2d80876061cd06973504a9ca16bb86692c1d
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Rehearse exact atomic schema and legacy writer compatibility
-        run: bash tooling/rehearse-admin-vps-migration.sh
-      - name: Build immutable API and Admin images
+          cache: pnpm
+      - name: Verify and initialize disposable database
         run: |
-          set -euo pipefail
-          docker build --target runtime -f infrastructure/deployment/staging/api.Dockerfile --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-api:$GITHUB_SHA" .
-          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=admin_web --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-dashboard:$GITHUB_SHA" .
-      - name: Package with source and immutable image identities
-        run: |
-          set -euo pipefail
-          mkdir -p release
-          printf '%s\n' "$GITHUB_SHA" > release/revision
-          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" > release/images
-          docker save "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" | gzip -1 > release/admin-images.tar.gz
-          node tooling/prepare-admin-vps-migration.mjs > release/admin-migration.sql
-          (cd release && sha256sum revision images admin-images.tar.gz admin-migration.sql > SHA256SUMS)
-      - uses: actions/upload-artifact@v4
+          test "$(git rev-parse HEAD^{tree})" = "96ef46e845f963c536d5854e95667a86fc7076e5"
+          docker exec -i ${{ job.services.db.id }} psql -U postgres -d fajify_m8_test_ticket -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE faji_runtime LOGIN PASSWORD 'disposable_runtime' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+          COMMENT ON DATABASE fajify_m8_test_ticket IS 'fajify:m8:disposable';
+          CREATE DATABASE fajify_auth_test_recovery;
+          SQL
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/api typecheck
+      - run: env -u FAJI_RIDE_STORAGE_ENABLED pnpm --filter @faji/api test
+      - name: Real PostgreSQL onboarding regression tests
+        run: pnpm --filter @faji/api exec node --import tsx --test test/web-completion.database.test.ts
+
+      - name: Better Auth real email token flow with local SMTP sink
+        env:
+          FAJI_AUTH_TEST_DATABASE_URL: postgresql://postgres:disposable_ci@127.0.0.1:5432/fajify_auth_test_recovery
+        run: pnpm --filter @faji/api exec node --import tsx --test test/better-auth.database.test.ts
+
+  web-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      FAJI_BUSINESS_REGISTRATION_V2: 'true'
+      FAJI_ALLOW_INTERNAL_HTTP: 'true'
+      FAJI_API_URL: http://127.0.0.1:4198
+      FAJI_WEB_ORIGIN: http://127.0.0.1:3198
+    steps:
+      - uses: actions/checkout@v4
         with:
-          name: admin-pair-${{ github.sha }}
-          path: release/
-          if-no-files-found: error
-          retention-days: 7
+          ref: 20de4f3d681226fe2ede14ad7bb344aa27757bc9
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: test "$(git rev-parse HEAD^{tree})" = "eaa730f8c67028713ec1894af01bcf03fd8584ad"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/business-web test
+      - run: pnpm --filter @faji/customer-web test
+      - run: pnpm --filter @faji/web-auth test
+      - run: pnpm --filter @faji/customer-web build
+      - run: pnpm --filter @faji/business-web exec playwright install --with-deps chromium
+      - name: Recovery real unified login route, synthetic API
+        run: |
+          set -euo pipefail
+          export CHROMIUM_PATH="$(pnpm --filter @faji/business-web exec node -e 'console.log(require("playwright").chromium.executablePath())')"
+          pnpm --filter @faji/customer-web start -H 127.0.0.1 -p 3198 >/tmp/recovery-next.log 2>&1 & app=$!
+          trap 'kill "$app" 2>/dev/null || true; tail -50 /tmp/recovery-next.log' EXIT
+          for i in $(seq 1 40); do if curl -fsS http://127.0.0.1:3198/business/recover >/dev/null; then break; fi; sleep 1; done
+          curl -fsS http://127.0.0.1:3198/business/recover >/dev/null
+          pnpm --filter @faji/business-web exec node test/recovery-connected.browser.mjs
