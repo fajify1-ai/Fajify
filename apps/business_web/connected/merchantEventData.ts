@@ -57,6 +57,6 @@ export function useMerchantEventData(branch:string,items:MerchantRow[],canManage
   })();
   return ()=>{live=false};
  },[key,revision,source]);
- const data=result?.key===key&&result.revision===revision?result:null;
+ const data=result?.key===key?result:null;
  return {events:data?.events??{},loading:!!key&&!data,error:data?.error??'',reload:useCallback(()=>setRevision(n=>n+1),[])};
 }
