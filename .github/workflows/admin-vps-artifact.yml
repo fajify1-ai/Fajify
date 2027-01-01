@@ -1,0 +1,25 @@
+name: Finance report business web acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: bd22c66d3f1d44e62c0013e60bb0ed613f32a40f
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: test "$(git rev-parse HEAD^{tree})" = "3436e056baba5725f42ad8cf2c65458d2ba1422c"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/business-web typecheck
+      - run: pnpm --filter @faji/business-web test
