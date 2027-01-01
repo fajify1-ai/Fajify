@@ -32,6 +32,7 @@ async function run(){
    ['/branches/{branchId}/events/{itemId}','get',false],['/branches/{branchId}/events/{itemId}','patch',true],
    ['/branches/{branchId}/packages/{itemId}','get',false],['/branches/{branchId}/packages/{itemId}','patch',true],
    ['/staff','get',false],['/staff/grants','post',true],['/staff/revocations','post',true],
+   ['/branches/{branchId}/events/{eventId}/door-staff','get',false],['/branches/{branchId}/events/{eventId}/door-staff','post',true],['/branches/{branchId}/events/{eventId}/door-staff/revoke','post',true],
    ['/overview','get',false]
   ];
   for(const [suffix,verb,hasBody] of required){
@@ -72,6 +73,21 @@ async function run(){
    const response=operation.responses[String(contract.status)];
    if(!response||!('content' in response)||!response.content?.['application/json']?.schema)
     throw new Error('Missing M4 response schema: '+contract.method+' '+contract.path);
+  }
+  const ticketMerchant='/api/v1/businesses/{businessId}/branches/{branchId}';
+  for(const [path,method,protectedRoute] of [
+   [ticketMerchant+'/events/{eventId}/ticket-classes','get',true],
+   [ticketMerchant+'/events/{eventId}/ticket-classes','post',true],
+   [ticketMerchant+'/events/{eventId}/ticket-classes/{classId}','patch',true],
+   [ticketMerchant+'/promo-codes','get',true],
+   [ticketMerchant+'/promo-codes','post',true],
+   [ticketMerchant+'/promo-codes/{promoId}','patch',true],
+   ['/api/v1/customer/paid-holds/ticket-quote','post',true],
+   ['/api/v1/discovery/events/{eventId}/ticket-classes','get',false],
+  ] as const){
+   const op=doc.paths[path]?.[method];
+   if(!op?.responses?.['200']||(method!=='get'&&!op.requestBody)||
+      (protectedRoute&&!op.security?.some(entry=>Object.hasOwn(entry,'session'))))throw Error('Incomplete ticket commerce contract '+method+' '+path);
   }
   for(const [path,method,body] of M5_OPERATIONS){
    const op=doc.paths[path]?.[method];
@@ -190,7 +206,15 @@ async function run(){
    if(path!=='/api/v1/business/onboarding'&&!retiredProviderRoutes.has(path)&&!path.startsWith('/api/auth/faji/')&&!path.startsWith('/api/v1/auth/')&&!M5_OPERATIONS.some(([owned])=>owned===path)&&!FEE_DEFAULT_OPERATIONS.some(([owned])=>owned===path)&&!path.startsWith('/api/v1/customer/')&&!path.startsWith('/api/v1/discovery/')&&!WEB_COMPLETION_PATHS.includes(path)&&!isDeepStrictEqual(doc.paths[path],operation))
     throw new Error('Existing identity/merchant contract changed: '+path);
   for(const [name,schema] of Object.entries(previous.components?.schemas??{})){
-   if(name==='CustomerOrderInput'||name==='ServiceSetting'){
+   if(name==='GuestIdInput'||name==='M5RedeemInput'||name==='SessionIdentityResponse'){
+    const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
+    const old=JSON.parse(JSON.stringify(schema));
+    const field=name==='SessionIdentityResponse'?'doorEvents':'eventId',value=current.properties?.[field];
+    const valid=name==='SessionIdentityResponse'?value?.type==='array'&&value.items?.$ref==='#/components/schemas/DoorEventAssignmentResponse':value?.type==='string'&&value.format==='uuid';
+    if(!valid||current.required?.includes(field))throw new Error('Door-access field must remain optional: '+field);
+    delete current.properties[field];delete old.properties[field];
+    if(!isDeepStrictEqual(current,old))throw new Error('Existing identity/admission fields changed: '+name);
+   }else if(name==='CustomerOrderInput'||name==='ServiceSetting'){
     const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
     const old=JSON.parse(JSON.stringify(schema));
     for(const shape of [current,old]){
@@ -213,11 +237,17 @@ async function run(){
      if(current.properties[field]?.type!==type||current.required.includes(field))throw new Error('Invalid eligibility field '+field);
      delete current.properties[field];delete old.properties[field];
     }
-    for(const field of ['startsAt','endsAt','branchName','offeringName','reservationStatus','penaltyMinor','businessPenaltyMinor','refundMinor','cancellationKind']){
+    for(const field of ['startsAt','endsAt','branchName','offeringName','reservationStatus','penaltyMinor','businessPenaltyMinor','refundMinor','cancellationKind','ticketClassId','ticketClassName','promoCode','subtotalMinor','discountMinor']){
      if(current.properties[field]?.type!=='string'||current.required.includes(field))throw new Error('Booking detail must remain optional: '+field);
      delete current.properties[field];delete old.properties[field];
     }
     if(!isDeepStrictEqual(current,old))throw new Error('Existing hold fields changed');
+   }else if(name==='M5TicketResponse'){
+    const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
+    const old=JSON.parse(JSON.stringify(schema));
+    if(current.properties.ticketClassName?.type!=='string'||current.required.includes('ticketClassName'))throw new Error('Ticket category metadata must remain optional');
+    delete current.properties.ticketClassName;delete old.properties.ticketClassName;
+    if(!isDeepStrictEqual(current,old))throw new Error('Existing ticket fields changed');
    }else if(name==='VenueView'||name==='VenueDetail'){
     const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
     const old=JSON.parse(JSON.stringify(schema));

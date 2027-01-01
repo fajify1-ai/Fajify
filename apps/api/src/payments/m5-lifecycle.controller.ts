@@ -2,7 +2,7 @@ import {CheckoutProvider} from './checkout-provider';
 import {AdminScopeGuard,RequireAdminScope} from '../admin/admin-scope.guard';
 import {applyDecorators,BadRequestException,Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Post,Query,Req,UseGuards,ValidationPipe,type Type,type CanActivate,type ExecutionContext} from '@nestjs/common';
 import {ApiBearerAuth,ApiBody,ApiOkResponse,ApiParam,ApiQuery,ApiResponse,ApiProperty,ApiPropertyOptional,ApiTags} from '@nestjs/swagger';
-import {IsBoolean,IsIn,IsInt,IsISO8601,IsOptional,IsString,IsUUID,Length,Matches,Max,Min} from 'class-validator';
+import {ValidateIf,IsBoolean,IsEmail,IsIn,IsInt,IsISO8601,IsOptional,IsString,IsUUID,Length,Matches,Max,Min} from 'class-validator';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {RequireAccountType} from '../auth/account-type.policy';
@@ -15,6 +15,7 @@ import {CommerceLifecycle} from './commerce-lifecycle.service';
 import {FinancialOperations} from './financial-operations.service';
 import {PaymentsService} from './payments.service';
 import {FinanceLedger} from './finance-ledger.service';
+import {grantEventDoorStaff,listEventDoorStaff,revokeEventDoorStaff} from './event-door-staff';
 import {requireSimulatedPayments} from './payment-mode';
 import {M5_SCHEMAS as schemas,M5_MERCHANT_SCHEMA,M5_OVERVIEW_SCHEMA} from './m5-contracts';
 const strict=(expectedType:Type<unknown>)=>new ValidationPipe({expectedType,transform:true,whitelist:true,forbidNonWhitelisted:true});
@@ -37,6 +38,8 @@ class MoveSeating {
  @ApiProperty({type:String,format:'uuid'}) @IsUUID() availabilityId!:string;
 }
 export class M5HoldInput {
+ @ApiPropertyOptional({type:String,format:'uuid'}) @ValidateIf((_,value)=>value!==undefined) @IsUUID() ticketClassId?:string;
+ @ApiPropertyOptional({type:String}) @ValidateIf((_,value)=>value!==undefined) @IsString() @Matches(/^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$/) promoCode?:string;
  @ApiPropertyOptional({type:String}) @IsOptional() @Matches(/^[1-9][0-9]{0,15}$/) expectedAmountMinor?:string;
  @ApiProperty({enum:['reservation','ticket']}) @IsIn(['reservation','ticket']) kind!:'reservation'|'ticket';
  @ApiProperty({type:String,format:'uuid'}) @IsUUID() sourceId!:string;
@@ -98,9 +101,34 @@ export class M5DisputeInput {
 export class M5InventoryInput {@ApiProperty({type:Number}) @IsInt() @Min(1) @Max(1000000) capacity!:number;}
 export class GuestIdInput {
  @ApiProperty({type:String,format:'uuid'}) @IsUUID('4') id!:string;
+ @ApiPropertyOptional({type:String,format:'uuid',description:'Restrict admission to this event'}) @ValidateIf((_,value)=>value!==undefined) @IsUUID('4') eventId?:string;
 }
-export class M5RedeemInput {@ApiProperty({type:String,description:'Opaque QR token; do not log'}) @IsString() @Length(1,300) token!:string;}
+export class M5RedeemInput {
+ @ApiProperty({type:String,description:'Opaque QR token; do not log'}) @IsString() @Length(1,300) token!:string;
+ @ApiPropertyOptional({type:String,format:'uuid',description:'Restrict admission to this event'}) @ValidateIf((_,value)=>value!==undefined) @IsUUID('4') eventId?:string;
+}
+export class EventDoorStaffInput {
+ @ApiProperty({type:String,format:'email'}) @IsEmail() @Length(3,254) email!:string;
+ @ApiProperty({type:String,format:'date-time'}) @IsISO8601({strict:true,strictSeparator:true}) @Length(20,40) startsAt!:string;
+ @ApiProperty({type:String,format:'date-time'}) @IsISO8601({strict:true,strictSeparator:true}) @Length(20,40) endsAt!:string;
+}
+export class EventDoorRevokeInput {
+ @ApiProperty({type:String,format:'uuid'}) @IsUUID('4') grantId!:string;
+}
+class EventDoorStaffView {
+ @ApiProperty({type:String,format:'uuid'}) id!:string;
+ @ApiPropertyOptional({type:String,nullable:true}) email?:string|null;
+ @ApiPropertyOptional({type:String,format:'date-time'}) startsAt?:string;
+ @ApiPropertyOptional({type:String,format:'date-time'}) endsAt?:string;
+ @ApiPropertyOptional({type:String,format:'date-time',nullable:true}) revokedAt?:string|null;
+ @ApiPropertyOptional({enum:['active','scheduled','expired','revoked']}) status?:string;
+}
 class M5HoldResponse {
+ @ApiPropertyOptional({type:String,format:'uuid'}) ticketClassId?:string;
+ @ApiPropertyOptional({type:String}) ticketClassName?:string;
+ @ApiPropertyOptional({type:String}) promoCode?:string;
+ @ApiPropertyOptional({type:String}) subtotalMinor?:string;
+ @ApiPropertyOptional({type:String}) discountMinor?:string;
  @ApiPropertyOptional({type:String}) branchName?:string;
  @ApiPropertyOptional({type:String}) offeringName?:string;
  @ApiPropertyOptional({type:String,nullable:true,format:'date-time'}) startsAt?:string|null;
@@ -144,6 +172,7 @@ class M5RefundResponse {
  @ApiProperty({type:String,format:'date-time'}) createdAt!:string;
 }
 class M5TicketResponse {
+ @ApiPropertyOptional({type:String}) ticketClassName?:string;
  @ApiProperty({type:String,format:'uuid'}) id!:string;
  @ApiProperty({type:String,format:'uuid'}) holdId!:string;
  @ApiProperty({type:String,format:'uuid'}) eventId!:string;
@@ -218,15 +247,30 @@ export class M5MerchantController {
  @Post('branches/:branchId/events/:eventId/inventory') @HttpCode(200) @ApiBody({type:M5InventoryInput}) @ApiOkResponse({schema:schemas.inventory})
  @ApiParam({name:'businessId',format:'uuid'}) @ApiParam({name:'branchId',format:'uuid'}) @ApiParam({name:'eventId',format:'uuid'})
  inventory(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())b:string,@Param('branchId',new ParseUUIDPipe())branch:string,@Param('eventId',new ParseUUIDPipe())event:string,@Body(strict(M5InventoryInput))i:M5InventoryInput){return this.commerce.inventory(r.identity,b,branch,event,i.capacity);}
+ @Get('branches/:branchId/events/:eventId/door-staff') @Header('Cache-Control','no-store') @ApiOkResponse({type:[EventDoorStaffView]})
+ @ApiParam({name:'businessId',format:'uuid'}) @ApiParam({name:'branchId',format:'uuid'}) @ApiParam({name:'eventId',format:'uuid'})
+ doorStaff(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())businessId:string,@Param('branchId',new ParseUUIDPipe())branchId:string,@Param('eventId',new ParseUUIDPipe())eventId:string){
+  return this.commerce.customers.withAccountTransaction(r.identity,async c=>{await this.commerce.ledger.lock(c,businessId);return listEventDoorStaff(c,r.identity.subject,{businessId,branchId,eventId});});
+ }
+ @Post('branches/:branchId/events/:eventId/door-staff') @HttpCode(200) @ApiBody({type:EventDoorStaffInput}) @ApiOkResponse({type:EventDoorStaffView})
+ @ApiParam({name:'businessId',format:'uuid'}) @ApiParam({name:'branchId',format:'uuid'}) @ApiParam({name:'eventId',format:'uuid'})
+ grantDoor(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())businessId:string,@Param('branchId',new ParseUUIDPipe())branchId:string,@Param('eventId',new ParseUUIDPipe())eventId:string,@Body(strict(EventDoorStaffInput))i:EventDoorStaffInput){
+  return this.commerce.customers.withAccountTransaction(r.identity,async c=>{await this.commerce.ledger.lock(c,businessId);return grantEventDoorStaff(c,r.identity.subject,{businessId,branchId,eventId},i);});
+ }
+ @Post('branches/:branchId/events/:eventId/door-staff/revoke') @HttpCode(200) @ApiBody({type:EventDoorRevokeInput}) @ApiOkResponse({type:EventDoorStaffView})
+ @ApiParam({name:'businessId',format:'uuid'}) @ApiParam({name:'branchId',format:'uuid'}) @ApiParam({name:'eventId',format:'uuid'})
+ revokeDoor(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())businessId:string,@Param('branchId',new ParseUUIDPipe())branchId:string,@Param('eventId',new ParseUUIDPipe())eventId:string,@Body(strict(EventDoorRevokeInput))i:EventDoorRevokeInput){
+  return this.commerce.customers.withAccountTransaction(r.identity,async c=>{await this.commerce.ledger.lock(c,businessId);return revokeEventDoorStaff(c,r.identity.subject,{businessId,branchId,eventId},i.grantId);});
+ }
  @Post('branches/:branchId/tickets/check-in') @HttpCode(200) @ApiBody({type:GuestIdInput})
  @ApiOkResponse({schema:{type:'object',required:['id','status'],properties:{id:{type:'string',format:'uuid'},status:{type:'string',enum:['checked_in','redeemed']}}}})
  @ApiParam({name:'businessId',format:'uuid'}) @ApiParam({name:'branchId',format:'uuid'})
  admit(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())business:string,@Param('branchId',new ParseUUIDPipe())branch:string,@Body(strict(GuestIdInput))i:GuestIdInput){
-  return this.commerce.admit(r.identity,business,branch,{id:i.id});
+  return this.commerce.admit(r.identity,business,branch,{id:i.id},i.eventId);
  }
  @Post('branches/:branchId/tickets/redemption') @HttpCode(200) @ApiBody({type:M5RedeemInput}) @ApiOkResponse({schema:schemas.redeemed})
  @ApiParam({name:'businessId',format:'uuid'}) @ApiParam({name:'branchId',format:'uuid'})
- redeem(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())b:string,@Param('branchId',new ParseUUIDPipe())branch:string,@Body(strict(M5RedeemInput))i:M5RedeemInput){return this.commerce.redeem(r.identity,b,branch,i.token);}
+ redeem(@Req()r:IdentityRequest,@Param('businessId',new ParseUUIDPipe())b:string,@Param('branchId',new ParseUUIDPipe())branch:string,@Body(strict(M5RedeemInput))i:M5RedeemInput){return this.commerce.redeem(r.identity,b,branch,i.token,i.eventId);}
 }
 @ApiResponse({status:409,description:'Financial state conflict; unresolved provider evidence blocks money movement'}) @ApiResponse({status:503,description:'Provider unavailable; reconcile ambiguous writes before retry'})
 @ApiTags('finance-admin') @ApiBearerAuth('session')

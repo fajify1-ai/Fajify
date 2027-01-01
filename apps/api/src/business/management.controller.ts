@@ -1,5 +1,5 @@
-import {Body,Controller,Get,Inject,Param,Patch,Post,Req,UseGuards,ParseUUIDPipe,ValidationPipe} from '@nestjs/common';
-import {ApiBearerAuth,ApiTags,ApiProperty,ApiPropertyOptional,ApiBody} from '@nestjs/swagger';
+import {Body,Controller,Get,Header,Inject,Param,Patch,Post,Req,UseGuards,ParseUUIDPipe,ValidationPipe} from '@nestjs/common';
+import {ApiBearerAuth,ApiTags,ApiProperty,ApiPropertyOptional,ApiBody,ApiOkResponse} from '@nestjs/swagger';
 import {Type} from 'class-transformer';
 import {IsBoolean,IsEmail,IsIn,IsInt,IsOptional,IsString,IsUUID,Length,Max,Min,IsISO8601,IsArray,ArrayMaxSize,ValidateNested} from 'class-validator';
 import {IdentityGuard} from '../auth/identity.guard';
@@ -23,6 +23,7 @@ class BranchUpdate{
  @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Length(2,120) name?:string;
  @ApiPropertyOptional({type:Boolean}) @IsOptional() @IsBoolean() active?:boolean;
  @ApiPropertyOptional({type:String}) @IsOptional() @IsEmail() contactEmail?:string;
+ @ApiPropertyOptional({type:Number,nullable:true,minimum:1,maximum:1000000,description:'Fixed ticket venue capacity; null clears the limit'}) @IsOptional() @IsInt() @Min(1) @Max(1000000) ticketVenueCapacity?:number|null;
 }
 class CatalogueUpdate{
  @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Length(2,160) name?:string;
@@ -47,7 +48,16 @@ export class ManagementController{
  @Patch('branches/:branchId/hours') @RequireResource('business','businessId','owner','manager')
  @ApiBody({type:WeeklyHours})
  setHours(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:WeeklyHours,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:WeeklyHours){return this.service.replaceHours(r.identity.subject,b,v,i.slots);}
- @Get('branches/:branchId/events/:itemId') @RequireResource('business','businessId','owner','manager')
+ @Get('branches/:branchId/events/:itemId') @RequireResource('business','businessId','owner','manager') @Header('Cache-Control','no-store')
+ @ApiOkResponse({schema:{type:'object',required:['catalogue_id','business_id','branch_id','starts_at','ends_at','max_guests','inventory'],properties:{
+  catalogue_id:{type:'string',format:'uuid'},business_id:{type:'string',format:'uuid'},branch_id:{type:'string',format:'uuid'},
+  starts_at:{type:'string',format:'date-time'},ends_at:{type:'string',format:'date-time'},max_guests:{type:'integer'},
+  inventory:{type:'object',nullable:true,required:['capacity','issued','held','remaining','saleRemaining','startsAt','endsAt','saleClosesAt','saleEligible'],properties:{
+   capacity:{type:'integer'},issued:{type:'integer'},held:{type:'integer'},remaining:{type:'integer'},saleRemaining:{type:'integer'},
+   startsAt:{type:'string',format:'date-time'},endsAt:{type:'string',format:'date-time'},
+   saleClosesAt:{type:'string',format:'date-time',nullable:true},saleEligible:{type:'boolean'}
+  }}
+ }}})
  eventDetails(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Param('itemId',new ParseUUIDPipe())id:string){return this.service.event(r.identity.subject,b,v,id);}
  @Get('branches/:branchId/packages/:itemId') @RequireResource('business','businessId','owner','manager')
  packageDetails(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Param('itemId',new ParseUUIDPipe())id:string){return this.service.packageComponents(r.identity.subject,b,v,id);}
