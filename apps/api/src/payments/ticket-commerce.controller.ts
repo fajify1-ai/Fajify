@@ -68,11 +68,35 @@ class TicketQuoteView {
  @ApiPropertyOptional({type:String}) promoCode?:string;
 }
 
+class EventLinkInput {
+ @ApiProperty({type:String,minLength:3,maxLength:64,description:'Unique event link letters, numbers and single hyphens; case-normalized'}) @IsString() @Length(3,64) slug!:string;
+}
+class MerchantEventLinkView {
+ @ApiProperty({type:String,nullable:true}) slug!:string|null;
+ @ApiProperty({type:String,nullable:true}) url!:string|null;
+ @ApiProperty({type:Boolean}) published!:boolean;
+}
+class PublicEventLinkRef {
+ @ApiProperty({type:String}) slug!:string;
+ @ApiProperty({type:String,format:'uuid'}) eventId!:string;
+}
+class PublicEventLinkView extends PublicEventLinkRef {
+ @ApiProperty({type:()=>[PublicEventLinkRef],maxItems:12}) relatedEvents!:PublicEventLinkRef[];
+}
+
 @ApiTags('merchant-ticketing') @ApiBearerAuth('session')
 @Controller({path:'businesses/:businessId/branches/:branchId',version:'1'})
 @UseGuards(IdentityGuard,AccountGuard,CustomerWriteGuard) @RequireAccountType('business')
 export class MerchantTicketCommerceController {
  constructor(@Inject(CommerceLifecycle)readonly commerce:CommerceLifecycle){}
+ @Get('events/:eventId/public-link') @Header('Cache-Control','no-store') @branchParams() @eventParam() @ApiOkResponse({type:MerchantEventLinkView})
+ link(@Req()r:Authenticated,@Param('businessId',ParseUUIDPipe)b:string,@Param('branchId',ParseUUIDPipe)branch:string,@Param('eventId',ParseUUIDPipe)event:string){
+  return this.commerce.merchantLink(r.identity,b,branch,event);
+ }
+ @Patch('events/:eventId/public-link') @Header('Cache-Control','no-store') @branchParams() @eventParam() @ApiBody({type:EventLinkInput}) @ApiOkResponse({type:MerchantEventLinkView})
+ updateLink(@Req()r:Authenticated,@Param('businessId',ParseUUIDPipe)b:string,@Param('branchId',ParseUUIDPipe)branch:string,@Param('eventId',ParseUUIDPipe)event:string,@Body(strict(EventLinkInput))i:EventLinkInput){
+  return this.commerce.setMerchantLink(r.identity,b,branch,event,i.slug);
+ }
  @Get('events/:eventId/ticket-classes') @Header('Cache-Control','no-store') @branchParams() @eventParam() @ApiOkResponse({type:TicketClassList})
  classes(@Req()r:Authenticated,@Param('businessId',ParseUUIDPipe)b:string,@Param('branchId',ParseUUIDPipe)branch:string,@Param('eventId',ParseUUIDPipe)event:string){
   return this.commerce.merchantClasses(r.identity,b,branch,event);
@@ -109,6 +133,8 @@ export class CustomerTicketQuoteController {
 @Controller({path:'discovery/events',version:'1'})
 export class PublicTicketCommerceController {
  constructor(@Inject(CommerceLifecycle)readonly commerce:CommerceLifecycle){}
+ @Get('by-slug/:slug') @Header('Cache-Control','no-store') @ApiParam({name:'slug',type:String}) @ApiOkResponse({type:PublicEventLinkView})
+ resolveLink(@Param('slug')slug:string){return this.commerce.publicEventLink(slug);}
  @Get(':eventId/ticket-classes') @Header('Cache-Control','no-store') @eventParam() @ApiOkResponse({type:PublicTicketClassList})
  classes(@Param('eventId',ParseUUIDPipe)event:string){return this.commerce.publicTicketClasses(event);}
 }

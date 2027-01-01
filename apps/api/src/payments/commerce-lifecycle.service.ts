@@ -1,3 +1,4 @@
+import {merchantEventLink,saveEventLink,resolvePublicEventLink} from './ticket-event-link';
 import {recordMerchantActivity} from '../business/merchant-activity';
 import {requireBusinessSalesOpen} from '../business/business-sales-pause';
 import {cancellationSplit,settleCancellation,resumeMissedPayment} from './cancellation';
@@ -434,6 +435,25 @@ export class CommerceLifecycle {
  async publicTicketClasses(event:string){
   const c=await this.ledger.pool.connect();try{await c.query('BEGIN');const result=await publicClasses(c,event);await c.query('COMMIT');return result;}
   catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+ }
+ async publicEventLink(slug:string){return resolvePublicEventLink(this.ledger.pool,slug);}
+ async merchantLink(who:VerifiedIdentity,business:string,branch:string,event:string){
+  return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);
+   const approved=await this.merchant(c,who.subject,business,branch,true,true);
+   await merchantEvent(c,business,branch,event,approved);return merchantEventLink(c,event);
+  });
+ }
+ async setMerchantLink(who:VerifiedIdentity,business:string,branch:string,event:string,slug:string){
+  return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);
+   const approved=await this.merchant(c,who.subject,business,branch,true,true);
+   await merchantEvent(c,business,branch,event,approved,true);
+   const result=await saveEventLink(c,event,slug);
+   if(result.changed){
+    await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'merchant_event_slug_updated',$2)",[who.subject,event]);
+    await recordMerchantActivity(c,who.subject,business,branch,'event.updated');
+   }
+   return result.link;
+  });
  }
  async merchantClasses(who:VerifiedIdentity,business:string,branch:string,event:string){
   return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);
