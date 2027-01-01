@@ -188,8 +188,9 @@ export class ManagementService {
    const r=await c.query(`SELECT (SELECT COUNT(*)::int FROM business_branches WHERE business_id=$1 AND active) AS branches,
     (SELECT COUNT(*)::int FROM business_catalogue WHERE business_id=$1 AND active) AS catalogue_items,
     (SELECT COUNT(*)::int FROM business_reservations WHERE business_id=$1 AND status<>'cancelled') AS reservations,
-    (SELECT COUNT(*)::int FROM business_orders WHERE business_id=$1 AND status<>'cancelled') AS orders,
-    (SELECT COALESCE(SUM(total_minor),0)::text FROM business_orders WHERE business_id=$1 AND status='fulfilled') AS fulfilled_order_total_minor`,[business]);
+    COUNT(*) FILTER (WHERE status<>'cancelled')::int AS orders,
+    COALESCE(SUM(total_minor) FILTER (WHERE status='fulfilled'),0)::text AS fulfilled_order_total_minor
+    FROM business_orders WHERE business_id=$1`,[business]);
    // Gross verified collections, not profit, settlement or withdrawable balance.
    // Use the database's pinned payment environment and Nigeria reporting dates.
    const metrics=await c.query(`WITH clock AS (
