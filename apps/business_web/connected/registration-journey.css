@@ -1,9 +1,9 @@
 /* Scoped to the registration design-review route. Values measured in the
    original artifact at desktop, with a smaller adaptive mobile layout. */
-@font-face{font-family:RegistrationMontserrat;src:url('/reference/96cf68ad83894061.ttf') format('truetype');font-weight:400;font-display:swap}
-@font-face{font-family:RegistrationMontserrat;src:url('/reference/efae703531c89eeb.ttf') format('truetype');font-weight:500;font-display:swap}
-@font-face{font-family:RegistrationMontserrat;src:url('/reference/bcc2c8b38b3be4ef.ttf') format('truetype');font-weight:600;font-display:swap}
-@font-face{font-family:RegistrationMontserrat;src:url('/reference/b6b3e4f2bbe4463d.ttf') format('truetype');font-weight:700;font-display:swap}
+@font-face{font-family:RegistrationMontserrat;src:url('/reference/96cf68ad83894061.woff2') format('woff2'), url('/reference/96cf68ad83894061.ttf') format('truetype');font-weight:400;font-display:swap}
+@font-face{font-family:RegistrationMontserrat;src:url('/reference/efae703531c89eeb.woff2') format('woff2'), url('/reference/efae703531c89eeb.ttf') format('truetype');font-weight:500;font-display:swap}
+@font-face{font-family:RegistrationMontserrat;src:url('/reference/bcc2c8b38b3be4ef.woff2') format('woff2'), url('/reference/bcc2c8b38b3be4ef.ttf') format('truetype');font-weight:600;font-display:swap}
+@font-face{font-family:RegistrationMontserrat;src:url('/reference/b6b3e4f2bbe4463d.woff2') format('woff2'), url('/reference/b6b3e4f2bbe4463d.ttf') format('truetype');font-weight:700;font-display:swap}
 .reg-journey{
  --reg-bg:#0a0a0a;--reg-card:#191919;--reg-input:#111;--reg-chip:#141414;--reg-border:#2b2b2b;
  --reg-text:#f5f5f5;--reg-muted:#a3a3a3;--reg-secondary-text:#e5e5e5;--reg-red:#fa3f38;--reg-progress:#e22b25;

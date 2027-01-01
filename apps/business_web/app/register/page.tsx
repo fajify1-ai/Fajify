@@ -6,5 +6,5 @@ export const dynamic='force-dynamic';
 export default async function Page(){
  const identity=await optionalIdentity();
  if(identity)redirect(identity.accountType==='business'?'/onboarding':'/access-denied');
- return process.env.FAJI_BUSINESS_REGISTRATION_V2==='true'?<Registration/>:<AuthPage mode="register"/>;
+ return process.env.FAJI_BUSINESS_REGISTRATION_V2==='true'?<Registration/>:<AuthPage optimized mode="register"/>;
 }

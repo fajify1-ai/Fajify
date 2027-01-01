@@ -4,126 +4,126 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url(/reference/a699af1dea30b799.ttf) format('truetype');
+  src: url(/reference/a699af1dea30b799.woff2) format('woff2'), url(/reference/a699af1dea30b799.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Inter';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(/reference/6f49e1b28bce7339.ttf) format('truetype');
+  src: url(/reference/6f49e1b28bce7339.woff2) format('woff2'), url(/reference/6f49e1b28bce7339.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Montserrat';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url(/reference/96cf68ad83894061.ttf) format('truetype');
+  src: url(/reference/96cf68ad83894061.woff2) format('woff2'), url(/reference/96cf68ad83894061.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Montserrat';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url(/reference/efae703531c89eeb.ttf) format('truetype');
+  src: url(/reference/efae703531c89eeb.woff2) format('woff2'), url(/reference/efae703531c89eeb.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Montserrat';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url(/reference/bcc2c8b38b3be4ef.ttf) format('truetype');
+  src: url(/reference/bcc2c8b38b3be4ef.woff2) format('woff2'), url(/reference/bcc2c8b38b3be4ef.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Montserrat';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(/reference/b6b3e4f2bbe4463d.ttf) format('truetype');
+  src: url(/reference/b6b3e4f2bbe4463d.woff2) format('woff2'), url(/reference/b6b3e4f2bbe4463d.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Montserrat';
   font-style: normal;
   font-weight: 800;
   font-display: swap;
-  src: url(/reference/b931b96dad931f35.ttf) format('truetype');
+  src: url(/reference/b931b96dad931f35.woff2) format('woff2'), url(/reference/b931b96dad931f35.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Montserrat';
   font-style: normal;
   font-weight: 900;
   font-display: swap;
-  src: url(/reference/0463e08122fee338.ttf) format('truetype');
+  src: url(/reference/0463e08122fee338.woff2) format('woff2'), url(/reference/0463e08122fee338.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Montserrat Alternates';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(/reference/8264e8a757bc9492.ttf) format('truetype');
+  src: url(/reference/8264e8a757bc9492.woff2) format('woff2'), url(/reference/8264e8a757bc9492.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Nunito';
   font-style: normal;
   font-weight: 900;
   font-display: swap;
-  src: url(/reference/4f6fb361835e2fe2.ttf) format('truetype');
+  src: url(/reference/4f6fb361835e2fe2.woff2) format('woff2'), url(/reference/4f6fb361835e2fe2.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Outfit';
   font-style: normal;
   font-weight: 300;
   font-display: swap;
-  src: url(/reference/a182bc91a92ce5f7.ttf) format('truetype');
+  src: url(/reference/a182bc91a92ce5f7.woff2) format('woff2'), url(/reference/a182bc91a92ce5f7.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Outfit';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url(/reference/3f704e45d6b67e8d.ttf) format('truetype');
+  src: url(/reference/3f704e45d6b67e8d.woff2) format('woff2'), url(/reference/3f704e45d6b67e8d.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Outfit';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url(/reference/05b877abde46f807.ttf) format('truetype');
+  src: url(/reference/05b877abde46f807.woff2) format('woff2'), url(/reference/05b877abde46f807.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Outfit';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url(/reference/f168ede1842dac92.ttf) format('truetype');
+  src: url(/reference/f168ede1842dac92.woff2) format('woff2'), url(/reference/f168ede1842dac92.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Outfit';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(/reference/7ed5c1c49c73b965.ttf) format('truetype');
+  src: url(/reference/7ed5c1c49c73b965.woff2) format('woff2'), url(/reference/7ed5c1c49c73b965.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Playfair Display';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url(/reference/5ae86d38cfa3525e.ttf) format('truetype');
+  src: url(/reference/5ae86d38cfa3525e.woff2) format('woff2'), url(/reference/5ae86d38cfa3525e.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Playfair Display';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url(/reference/c67a6241b1e0d6ae.ttf) format('truetype');
+  src: url(/reference/c67a6241b1e0d6ae.woff2) format('woff2'), url(/reference/c67a6241b1e0d6ae.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Playfair Display';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(/reference/8a70c7995340f54c.ttf) format('truetype');
+  src: url(/reference/8a70c7995340f54c.woff2) format('woff2'), url(/reference/8a70c7995340f54c.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Roboto';
@@ -131,7 +131,7 @@
   font-weight: 400;
   font-stretch: normal;
   font-display: swap;
-  src: url(/reference/d8dc5a5f3c90f50e.ttf) format('truetype');
+  src: url(/reference/d8dc5a5f3c90f50e.woff2) format('woff2'), url(/reference/d8dc5a5f3c90f50e.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Roboto';
@@ -139,7 +139,7 @@
   font-weight: 500;
   font-stretch: normal;
   font-display: swap;
-  src: url(/reference/c14c6f78e26d1c8e.ttf) format('truetype');
+  src: url(/reference/c14c6f78e26d1c8e.woff2) format('woff2'), url(/reference/c14c6f78e26d1c8e.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Roboto';
@@ -147,7 +147,7 @@
   font-weight: 600;
   font-stretch: normal;
   font-display: swap;
-  src: url(/reference/1732806670364de1.ttf) format('truetype');
+  src: url(/reference/1732806670364de1.woff2) format('woff2'), url(/reference/1732806670364de1.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Roboto';
@@ -155,7 +155,7 @@
   font-weight: 700;
   font-stretch: normal;
   font-display: swap;
-  src: url(/reference/17dbcf71ea4dcfbb.ttf) format('truetype');
+  src: url(/reference/17dbcf71ea4dcfbb.woff2) format('woff2'), url(/reference/17dbcf71ea4dcfbb.ttf) format('truetype');
 }
 
 @font-face {
@@ -163,49 +163,49 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url(/reference/96cf68ad83894061.ttf) format('truetype');
+  src: url(/reference/96cf68ad83894061.woff2) format('woff2'), url(/reference/96cf68ad83894061.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Montserrat:Medium';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url(/reference/efae703531c89eeb.ttf) format('truetype');
+  src: url(/reference/efae703531c89eeb.woff2) format('woff2'), url(/reference/efae703531c89eeb.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Montserrat:SemiBold';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url(/reference/bcc2c8b38b3be4ef.ttf) format('truetype');
+  src: url(/reference/bcc2c8b38b3be4ef.woff2) format('woff2'), url(/reference/bcc2c8b38b3be4ef.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Montserrat:Bold';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(/reference/b6b3e4f2bbe4463d.ttf) format('truetype');
+  src: url(/reference/b6b3e4f2bbe4463d.woff2) format('woff2'), url(/reference/b6b3e4f2bbe4463d.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Montserrat Alternates:Bold';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(/reference/8264e8a757bc9492.ttf) format('truetype');
+  src: url(/reference/8264e8a757bc9492.woff2) format('woff2'), url(/reference/8264e8a757bc9492.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Inter:Regular';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url(/reference/a699af1dea30b799.ttf) format('truetype');
+  src: url(/reference/a699af1dea30b799.woff2) format('woff2'), url(/reference/a699af1dea30b799.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Inter:Bold';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(/reference/6f49e1b28bce7339.ttf) format('truetype');
+  src: url(/reference/6f49e1b28bce7339.woff2) format('woff2'), url(/reference/6f49e1b28bce7339.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Roboto:Regular';
@@ -213,7 +213,7 @@
   font-weight: 400;
   font-stretch: normal;
   font-display: swap;
-  src: url(/reference/d8dc5a5f3c90f50e.ttf) format('truetype');
+  src: url(/reference/d8dc5a5f3c90f50e.woff2) format('woff2'), url(/reference/d8dc5a5f3c90f50e.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Roboto:Medium';
@@ -221,7 +221,7 @@
   font-weight: 500;
   font-stretch: normal;
   font-display: swap;
-  src: url(/reference/c14c6f78e26d1c8e.ttf) format('truetype');
+  src: url(/reference/c14c6f78e26d1c8e.woff2) format('woff2'), url(/reference/c14c6f78e26d1c8e.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Roboto:SemiBold';
@@ -229,7 +229,7 @@
   font-weight: 600;
   font-stretch: normal;
   font-display: swap;
-  src: url(/reference/1732806670364de1.ttf) format('truetype');
+  src: url(/reference/1732806670364de1.woff2) format('woff2'), url(/reference/1732806670364de1.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Roboto:Bold';
@@ -237,7 +237,7 @@
   font-weight: 700;
   font-stretch: normal;
   font-display: swap;
-  src: url(/reference/17dbcf71ea4dcfbb.ttf) format('truetype');
+  src: url(/reference/17dbcf71ea4dcfbb.woff2) format('woff2'), url(/reference/17dbcf71ea4dcfbb.ttf) format('truetype');
 }
 @font-face {font-family:'SF Pro:Regular';src:local('Arial');}
 

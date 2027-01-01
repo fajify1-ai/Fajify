@@ -14,9 +14,11 @@ export default function BusinessWelcome({unified=false}:{unified?:boolean}){
   const {tr}=useBusinessLanguage();
   const [slide,setSlide]=useState(0);
   const prefix=unified?'/business':'';
+  const asset=(i:number)=>'/reference/v2/'+slides[i].image.replace('.jpg',unified?'.jpg':'.webp');
   return <main className="business-v2-welcome">
+    <link rel="preload" as="image" fetchPriority="high" href={asset(0)}/>
     <div className="v2-welcome-images" aria-hidden="true">
-      {slides.map((item,i)=><div key={item.image} className={'v2-welcome-image'+(i===slide?' is-current':'')} style={{backgroundImage:'url(/reference/v2/'+item.image+')'}}/>)}
+      {slides.map((item,i)=><div key={item.image} className={'v2-welcome-image'+(i===slide?' is-current':'')} style={{backgroundImage:i<=slide?'url('+asset(i)+')':undefined}}/>)}
     </div>
     <div className="v2-welcome-shade" aria-hidden="true"/>
     <header className="v2-onboard-logo"><img src="/reference/v2/logo-white.svg" alt="Fajify"/><span>Business</span></header>
