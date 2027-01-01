@@ -207,7 +207,7 @@ export class OnboardingPayoutAccounts {
     JOIN active_businesses b ON b.id=s.application_id AND b.applicant_subject=s.subject
     JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=b.id AND m.identity_subject=s.subject AND m.role='owner' AND m.active
     WHERE s.application_id=$1 AND s.subject=$2 AND b.status IN ('pending','approved','rejected')
-    AND s.snapshot->'v2'->>'kind'='restaurant' FOR UPDATE OF b FOR SHARE OF m`,[application,subject])).rows[0];
+    AND s.snapshot->'v2'->>'kind' IN ('restaurant','tickets') FOR UPDATE OF b FOR SHARE OF m`,[application,subject])).rows[0];
    if(!owned)throw new ForbiddenException('This payout account is unavailable');
    let row=(await c.query<CipherRow>('SELECT draft_revision,ciphertext,iv,tag FROM web_business_payout_submissions WHERE application_id=$1 AND subject=$2',[application,subject])).rows[0];
    if(parsed?.success){

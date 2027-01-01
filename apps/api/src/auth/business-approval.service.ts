@@ -106,7 +106,7 @@ export class BusinessApprovalService {
     if(!evidence.rows[0]||evidence.rows[0].registration<1||evidence.rows[0].photos<1)throw new ConflictException('A CAC or accepted alternative ID document and at least one business photo are required');
     // A deferred map is not a verified location. Require the existing, independently
     // approved registered-branch location before making this business public.
-    const deferred=(await client.query("SELECT 1 FROM web_business_submissions WHERE application_id=$1 AND snapshot->'v2'->>'kind'='restaurant' AND snapshot->'v2'->>'locationDeferred'='true'",[id])).rowCount;
+    const deferred=(await client.query("SELECT 1 FROM web_business_submissions WHERE application_id=$1 AND snapshot->'v2'->>'kind' IN ('restaurant','tickets') AND snapshot->'v2'->>'locationDeferred'='true'",[id])).rowCount;
     if(deferred&&!(await client.query("SELECT 1 FROM business_branches b JOIN branch_location_reviews r ON r.branch_id=b.id AND r.business_id=b.business_id WHERE b.business_id=$1 AND b.registered_location AND b.archived_at IS NULL AND r.status='approved'",[id])).rowCount)throw new ConflictException('Complete and approve the registered location before approving this business');
 
  }

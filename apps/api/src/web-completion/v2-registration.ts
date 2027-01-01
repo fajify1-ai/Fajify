@@ -35,7 +35,7 @@ export function validateV2Submission(setup:V2Setup,services:string[],category?:s
  const expectedCategory=!setup.categoryLabel?'other':setup.kind==='restaurant'?(setup.categoryLabel==='Hotel'?'hotel':setup.categoryLabel==='Other'?'other':'restaurant'):(setup.categoryLabel==='Cinema'?'cinema':setup.categoryLabel==='Fun park'?'park':setup.categoryLabel==='Other'?'other':'venue');
  const expected=setup.kind==='restaurant'?['reservations',...(setup.menu.some(i=>i.enabled!==false)&&setup.reservation?.foodEnabled!==false?['ordering']:[])]:['tickets'];
  if(setup.stage!=='location'||(setup.categoryLabel!==''&&!allowed.includes(setup.categoryLabel))||(category!==undefined&&category!==expectedCategory)||services.length!==expected.length||expected.some(service=>!services.includes(service))||
-  (setup.kind==='tickets'&&(setup.menu.length||setup.reservation!==undefined||setup.locationDeferred===true)))throw new BadRequestException('Complete registration setup');
+  (setup.kind==='tickets'&&(setup.menu.length||setup.reservation!==undefined)))throw new BadRequestException('Complete registration setup');
  const slots=registrationSlots(setup);
  if(setup.reservation&&!slots.some(slot=>slot.closesMinute-slot.opensMinute>=setup.reservation!.duration))throw new BadRequestException('Choose a booking duration that fits your opening hours');
 }
