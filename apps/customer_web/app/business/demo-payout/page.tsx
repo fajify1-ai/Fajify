@@ -1,3 +1,4 @@
+export const dynamic="force-dynamic";
 import DemoFlow from '@faji/web-ui/demo';
 import {requireIdentity} from '@faji/web-auth/server';
 import {registrationV2Enabled,requireBusinessRegistrationComplete} from '../../../unified/business-registration-access';

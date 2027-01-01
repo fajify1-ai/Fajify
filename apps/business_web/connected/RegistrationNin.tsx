@@ -1,14 +1,12 @@
 'use client';
 import {useRef,useState} from 'react';
 import {Action,Card,CheckCircle,Drop,Field,Icon} from './RegistrationJourney';
-import {snapshotEvidence,verificationUploadPayload} from './verificationUpload';
+import {verificationUploadPayload} from './verificationUpload';
+import {prepareNinEvidence} from './ninUpload';
 
 export type NinStatus={status:'unverified'|'pending'|'verified'|'rejected';method:'nin'|'legacy'|null;acceptedForV2:boolean};
 type Evidence={mime:string;base64:string};
 export type NinSubmission={nin:string;dateOfBirth:string;ninSlip:Evidence;selfie:Evidence};
-const MAX_FILE=2*1024*1024;
-const SLIP_TYPES=['image/png','image/jpeg','application/pdf'];
-const SELFIE_TYPES=['image/png','image/jpeg'];
 function validDob(value:string){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||value<'1900-01-01')return false;
  const date=new Date(value+'T00:00:00Z');
@@ -24,10 +22,9 @@ export default function RegistrationNin({status,accepted,disabled,error,onRetry,
   if(!file||busy)return;
   setReading(true);setMessage('');
   try{
-   if(file.size>MAX_FILE||!(kind==='slip'?SLIP_TYPES:SELFIE_TYPES).includes(file.type))throw Error(kind==='slip'?'Choose a JPEG, PNG or PDF NIN slip up to 2 MB.':'Choose a JPEG or PNG selfie up to 2 MB.');
-   const snapshot=await snapshotEvidence(file);
+   const snapshot=await prepareNinEvidence(file,kind);
    if(kind==='slip')setSlip(snapshot);else setSelfie(snapshot);
-  }catch(e){setMessage(e instanceof Error?e.message:'The file could not be read. Try again.');}
+  }catch(e){if(kind==='slip')setSlip(null);else setSelfie(null);setMessage(e instanceof Error?e.message:'The file could not be read. Try again.');}
   finally{setReading(false);}
  }
  async function submit(){
