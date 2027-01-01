@@ -779,7 +779,7 @@ main[data-connected-auth][data-account=business] .faji-social+p{margin:20px 0 0;
 /* Strict visual parity: values measured on the reference, not newly designed tokens. */
 .business-v2{font-size:14px;line-height:1.45;--v2-title-weight:700;--v2-track:#262626;--v2-positive:#4ade80;--v2-gold:#f5c451;--v2-positive-bg:#1b2b21;--v2-amber-bg:#3a301b;--v2-earnings:#2b1918}
 .business-v2[data-theme=light]{--v2-title-weight:600;--v2-track:#f2f2f2;--v2-positive:#16a34a;--v2-gold:#f5b301;--v2-positive-bg:#e7f7ec;--v2-amber-bg:#fff3d6;--v2-earnings:#ffefee}
-.business-v2.merchant-shell[data-theme] .content{padding:30px 16px calc(130px + env(safe-area-inset-bottom))!important}
+.business-v2.merchant-shell[data-theme] .content{padding:30px 16px calc(var(--v2-nav-height,70px) + 20px + env(safe-area-inset-bottom))!important}
 .business-v2.merchant-shell[data-theme] .merchant-page-heading{margin:0 0 14px!important}
 .business-v2.merchant-shell[data-theme] .merchant-page-heading h1{font-size:21px;line-height:1.45;font-weight:var(--v2-title-weight);letter-spacing:normal}
 .business-v2.merchant-shell[data-theme] .merchant-page-heading p{line-height:1.45}
@@ -865,7 +865,7 @@ main[data-connected-auth][data-account=business] .faji-social+p{margin:20px 0 0;
  .business-v2 .v2-restaurant-columns>*{min-width:0}
 }
 @media(max-width:640px){
- .business-v2.merchant-shell[data-theme] .content{padding:22px 16px calc(130px + env(safe-area-inset-bottom))!important}
+ .business-v2.merchant-shell[data-theme] .content{padding:22px 16px calc(var(--v2-nav-height,70px) + 20px + env(safe-area-inset-bottom))!important}
  .business-v2.merchant-shell[data-theme] .merchant-topbar{padding:10px 16px!important;min-height:65px;flex-wrap:nowrap}
  .business-v2 .workspace-name{max-width:62vw}
  .business-v2.merchant-shell[data-theme] .merchant-nav button{font-size:11px}
@@ -1382,7 +1382,7 @@ html[data-merchant=light] .business-v2-auth-shell .v2-recovery-fields button.v2-
 
 /* Reservation setup, measured from the reference: individual cards without
    a redundant enclosing panel. Live seat-based fields retain their meanings. */
-.business-v2.merchant-shell[data-theme][data-business-tab="Reservation setup"] .content{max-width:540px!important;width:100%;padding:30px 16px calc(140px + env(safe-area-inset-bottom))!important}
+.business-v2.merchant-shell[data-theme][data-business-tab="Reservation setup"] .content{max-width:540px!important;width:100%;padding:30px 16px calc(var(--v2-nav-height,70px) + 20px + env(safe-area-inset-bottom))!important}
 .business-v2.merchant-shell[data-theme][data-business-tab="Reservation setup"] .content .merchant-page-heading{margin-bottom:18px!important}
 .business-v2.merchant-shell[data-theme][data-business-tab="Reservation setup"] .content .merchant-page-heading .venue-title{display:block;font-size:11px;font-weight:500;letter-spacing:.1em;line-height:1.45;color:#fa3f38;margin:0 0 4px 50px}
 .business-v2.merchant-shell[data-theme][data-business-tab="Reservation setup"] .content .merchant-page-heading h1{font-size:21px;font-weight:700;letter-spacing:-.02em;line-height:1.4;gap:10px;flex-wrap:nowrap;margin:0!important}
@@ -1518,7 +1518,7 @@ html[data-merchant=light] .business-v2-auth-shell .v2-recovery-fields button.v2-
 
 /* Booking and order detail surfaces, matching the measured reference cards. */
 .business-v2.merchant-shell[data-theme] .content:has(:is(.booking-reference-detail,.v2-order-detail)){
- max-width:540px!important;padding:30px 16px calc(140px + env(safe-area-inset-bottom))!important;
+ max-width:540px!important;padding:30px 16px calc(var(--v2-nav-height,70px) + 20px + env(safe-area-inset-bottom))!important;
 }
 .business-v2 .content:has(.v2-order-detail) > :is(.merchant-page-heading,.v2-branch-pills){display:none}
 .business-v2.merchant-shell[data-theme] .content .booking-reference-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;width:100%;max-width:508px;min-width:0;margin:0 auto}
@@ -1698,10 +1698,6 @@ html[data-merchant=light] .business-v2-auth-shell .v2-recovery-fields button.v2-
 .business-v2 .v2-event-home-rows .v2-event-thumb .v2-event-hero{padding:0;width:52px;height:52px;border-radius:0}
 .business-v2 .v2-event-home-rows .v2-event-thumb .v2-event-hero-copy{display:none}
 .business-v2 .v2-event-count[data-past=true]{background:var(--v2-positive-bg);color:var(--v2-positive)}
-.business-v2 .v2-event-promo-dialog{position:fixed;inset:0;z-index:1000;background:#0009;display:grid;align-items:center;justify-items:center;padding:16px;overflow:auto}
-.business-v2 .v2-event-promo-dialog>section{width:min(440px,100%);padding:18px;background:var(--v2-card);border:1px solid var(--v2-edge);border-radius:18px;display:grid;gap:12px}
-.business-v2 .v2-event-promo-dialog form{display:grid;gap:12px}
-.business-v2 .v2-event-promo-dialog label{display:grid;gap:6px}
 @media(max-width:600px){.business-v2 .v2-event-home{gap:34px}.business-v2 .v2-event-list-heading{align-items:center}.business-v2.merchant-shell[data-theme] .v2-event-home-stats .overview-metric{min-height:137px}.business-v2 .v2-event-home-stats .overview-metric strong{font-size:23px!important}}
 @media(max-width:350px){.business-v2.merchant-shell[data-theme] .v2-event-list-heading .faji-primary{padding:9px 10px!important;font-size:12px}.business-v2.merchant-shell[data-theme] .v2-event-filters button{font-size:12px}.business-v2.merchant-shell[data-theme] .v2-event-home-stats .overview-metric{padding:14px!important}.business-v2.merchant-shell[data-theme] .v2-event-home-stats .overview-metric strong{font-size:20px!important}}
 .business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Home] .content>.merchant-page-heading h1{font-size:21px!important;line-height:1.45;font-weight:700}
@@ -1759,4 +1755,71 @@ body:has(:is(.business-v2-welcome,.reg-journey,.business-auth-pending,.v2-busine
 }
 .auth-design-business,.auth-design-business .auth-body,.business-v2-auth-shell.auth-design,.business-v2-auth-shell.auth-design .auth-body{
  min-height:100svh;min-height:100dvh;
+}
+
+
+/* Promo code reference uses the same narrow 508px content and measured
+   heading, cards and field spacing. No production sample codes. */
+.business-v2.merchant-shell[data-theme][data-business-tab="Promo codes"] .content{max-width:540px!important}
+.business-v2.merchant-shell[data-theme] .content:has(.v2-promo-page)>.merchant-page-heading{display:none}
+.business-v2 .v2-promo-page{width:100%;max-width:508px;margin:0 auto;min-width:0}
+.business-v2 .v2-promo-eyebrow{margin:0 0 4px 50px;color:#fa3f38;text-transform:uppercase;font-size:11px;letter-spacing:1.2px;font-weight:500}
+.business-v2 .v2-promo-heading{display:flex;align-items:center;gap:10px;margin:0 0 18px}
+.business-v2 .v2-promo-heading h1{font-size:20px;line-height:1.45;font-weight:var(--v2-title-weight);margin:0;outline:none;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .v2-promo-back{width:40px;height:40px;min-height:40px;min-width:40px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;background:var(--v2-card);color:#fa3f38}
+.business-v2.merchant-shell[data-theme=light] .v2-promo-back{color:var(--v2-ink);box-shadow:0 2px 10px #00000014}
+.business-v2 .v2-promo-card{border:1px solid var(--v2-edge);background:var(--v2-card);border-radius:var(--v2-radius);box-shadow:var(--v2-elev);margin:0 0 12px;min-width:0;overflow:hidden}
+.business-v2[data-theme=light] .v2-promo-card{border-color:#ececec;box-shadow:0 2px 12px #1414140d}
+.business-v2 .v2-promo-row{display:flex;align-items:center;justify-content:space-between;min-height:68px;padding:14px 16px;gap:12px}
+.business-v2 .v2-promo-row+.v2-promo-row{border-top:1px solid var(--v2-edge)}
+.business-v2 .v2-promo-row>div{min-width:0}
+.business-v2 .v2-promo-row strong{font-size:14px;line-height:1.45;font-weight:600;letter-spacing:1px;display:block;overflow-wrap:anywhere}
+.business-v2 .v2-promo-row p{margin:2px 0 0;font-size:12px;line-height:1.6;color:var(--v2-muted);overflow-wrap:anywhere}
+.business-v2 .v2-promo-row>p{margin:0}
+.business-v2.merchant-shell[data-theme] .v2-promo-switch{width:44px;height:26px;min-height:26px;flex:none;position:relative;border-radius:999px;padding:3px;background:#3a3a3a;border:0}
+.business-v2[data-theme=light] .v2-promo-switch{background:#d7d7d7}
+.business-v2 .v2-promo-switch[aria-checked=true]{background:#fa3f38!important}
+.business-v2 .v2-promo-switch span{position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:white;transition:transform .2s ease}
+.business-v2 .v2-promo-switch[aria-checked=true] span{transform:translateX(18px)}
+.business-v2 .v2-promo-form{padding:18px;scroll-margin-top:80px}
+.business-v2.merchant-shell[data-theme] .v2-promo-form h2{font-size:16px;line-height:1.45;font-weight:var(--v2-title-weight);margin:0 0 12px}
+.business-v2 .v2-promo-form label{display:block;min-width:0;margin:0 0 10px}
+.business-v2 .v2-promo-form label>span:first-child,.business-v2 .v2-promo-scope legend{display:block;font-size:11px;line-height:1.45;font-weight:400;letter-spacing:.8px;text-transform:uppercase;color:var(--v2-muted);margin:0 0 4px}
+.business-v2 .v2-promo-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.business-v2.merchant-shell[data-theme] .content .v2-promo-form input:not([type=checkbox]){box-sizing:border-box;width:100%;min-width:0;min-height:42px;height:auto;border:1px solid var(--v2-edge);border-radius:10px;background:#121212;color:var(--v2-ink);font:400 15px/1.45 Montserrat,system-ui,sans-serif;padding:9px 12px}
+.business-v2.merchant-shell[data-theme=light] .content .v2-promo-form input:not([type=checkbox]){background:white;border-color:#e4e4e4}
+.business-v2 .v2-promo-form input:disabled{opacity:.7;cursor:not-allowed}
+.business-v2 .v2-promo-scope{border:0;padding:0;margin:0;min-width:0}
+.business-v2 .v2-promo-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.business-v2.merchant-shell[data-theme] .v2-promo-chips button{min-height:30px;max-width:100%;border:1px solid var(--v2-edge);background:transparent;color:var(--v2-ink);border-radius:999px;font:400 12px/1.45 Montserrat,system-ui,sans-serif;padding:5px 11px;white-space:normal}
+.business-v2 .v2-promo-chips button[aria-pressed=true]{background:#fa3f38!important;border-color:#fa3f38!important;color:white!important;font-weight:600!important}
+.business-v2 .v2-promo-pick{display:grid;gap:8px;margin:-4px 0 12px}
+.business-v2 .v2-promo-pick label{display:flex;align-items:center;gap:7px;margin:0;color:var(--v2-muted);font-size:12px;overflow-wrap:anywhere}
+.business-v2 .v2-promo-pick label strong{color:var(--v2-ink);font-weight:600}
+.business-v2 .v2-promo-pick input{width:16px;height:16px;accent-color:#fa3f38;flex:none}
+.business-v2.merchant-shell[data-theme] .v2-promo-create{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;border:0;margin:8px 0 0;padding:13px;border-radius:14px;background:#fa3f38;color:white;font-size:15px;font-weight:600}
+.business-v2[data-theme=light] .v2-promo-create{border-radius:999px!important}
+.business-v2 .v2-promo-create:disabled{opacity:.58;cursor:not-allowed}
+.business-v2 .v2-promo-error{color:var(--v2-link);font-size:12px}
+@media(max-width:350px){.business-v2 .v2-promo-form{padding:14px}.business-v2 .v2-promo-row{padding:12px}.business-v2.merchant-shell[data-theme] .content .v2-promo-form input:not([type=checkbox]){font-size:14px;padding-inline:9px}.business-v2 .v2-promo-two{gap:8px}}
+@media(prefers-reduced-motion:reduce){.business-v2 .v2-promo-switch span{transition:none}}
+
+/* One dynamic viewport and one navigation clearance for every V2 workspace.
+   Short screens fit without page movement; actual content remains scrollable.
+   Do not stack legacy per-page navigation spacers on the shell clearance. */
+html:has(.business-v2.merchant-shell),body:has(.business-v2.merchant-shell){min-height:100svh;min-height:100dvh}
+.business-v2.merchant-shell[data-theme]{box-sizing:border-box;min-height:100svh;min-height:100dvh}
+.business-v2.merchant-shell[data-theme] .content{
+ box-sizing:border-box;min-width:0;
+ padding-block-end:calc(var(--v2-nav-height,70px) + 20px + env(safe-area-inset-bottom))!important;
+}
+.business-v2.merchant-shell[data-theme] .content:not(:has(.merchant-nav)){padding-block-end:20px!important}
+.business-v2.merchant-shell[data-theme] .content :is(.business-options,.account-help,.branch-list){padding-bottom:0!important}
+.business-v2.merchant-shell[data-theme] .content :is(.branch-form,.guest-scanner){margin-bottom:0!important}
+.business-v2.merchant-shell[data-theme] .content :is(input,textarea,select,button,summary):focus-visible{scroll-margin-block:12px calc(var(--v2-nav-height,70px) + 20px)}
+@media(max-height:720px){
+ .business-v2.merchant-shell[data-theme] .content{padding-top:16px!important}
+}
+@media(max-height:540px) and (orientation:landscape){
+ .business-v2.merchant-shell[data-theme] .content{padding-top:12px!important}
 }

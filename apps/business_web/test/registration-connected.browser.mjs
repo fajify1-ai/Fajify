@@ -105,7 +105,8 @@ const api=createServer(async(req,res)=>{
   const extraId=route.includes(ticketId)?ticketId:otherId;
   result=[{id:extraId===ticketId?ticketBranch:otherBranch,business_id:extraId,name:'Synthetic branch',active:true,is_default:true}];
  }
- else if(route.endsWith('/services'))result={listings:{product:1}};
+ else if(route.endsWith('/services'))result={name:'Synthetic venue',bookings:0,orders:0,tickets:0,packages:0,rides:0,extras:0,paused:[],requested:[],merchant_delivery:false,listings:{product:1}};
+ else if(route.endsWith('/reports')||route.endsWith('/health'))result={data:{orders:[],reservations:[],daily:[],timezone:'UTC'}};
  else if(route.endsWith('/finance'))result={payableMinor:'0',recoveryDebtMinor:'0',policy:null,payments:[],batches:[]};
  else if(route.endsWith('/settlement-summary'))result={environment:null,recipient:false,eligibleMinor:'0'};
  else if(route.endsWith('/support'))result={data:{items:[],nextOffset:null}};
@@ -236,10 +237,68 @@ try{
     assert.equal(pendingInventory.get(pendingItems.find(x=>x.kind==='event').id),60);
     await page.reload();await page.getByRole('button',{name:/Drafts/}).click();await page.getByRole('button',{name:'Open Private draft event',exact:true}).click();
     await page.getByText('0 / 60',{exact:true}).waitFor();
+    await nav.getByRole('button',{name:'Events',exact:true}).click();
+    // The explicit page route survives reload. Return to the event list if detail is still open.
+    if(await page.getByRole('button',{name:'Back',exact:true}).count())await page.getByRole('button',{name:'Back',exact:true}).first().click();
+    await page.getByRole('button',{name:'See all codes',exact:true}).click();
+    await title('Promo codes').waitFor();
+    assert.equal(await page.getByRole('button',{name:'Events',exact:true}).getAttribute('aria-current'),'page');
+    assert.equal(await page.getByRole('button',{name:'Create code',exact:true}).isDisabled(),true);
+    assert.equal(await page.getByText('EARLYBIRD',{exact:true}).count(),0);
+    assert.equal(await page.getByLabel('Code',{exact:true}).isDisabled(),true);
+    await page.getByRole('button',{name:'Only the ones I pick',exact:true}).click();
+    await page.getByText('Private draft event',{exact:true}).waitFor();
+    await page.reload();await title('Promo codes').waitFor();
+    await page.getByRole('button',{name:'Back',exact:true}).click();
+    await page.getByRole('button',{name:'See all codes',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Add a promo code',exact:true}).click();
+    await title('Promo codes').waitFor();
+    assert.equal(await page.getByRole('button',{name:'Create code',exact:true}).isDisabled(),true);
+    await page.getByRole('button',{name:'Back',exact:true}).click();
+ 
    }
    assert.ok(pendingItems.length>0&&pendingItems.every(item=>item.published===false));
    await nav.getByRole('button',{name:'Home',exact:true}).click();await page.locator(ticketing?'.v2-event-home':'.merchant-overview').waitFor();
    console.log('PASS pending workspace renders earnings, saves '+(ticketing?'event schedule and inventory':'reservation calendar and menu')+' drafts, and blocks publication and withdrawal.');
+   if(!mobileVenue){
+    const shared=['Home','Notifications','My account','Settings','Profile','Gallery','Location','Hours','Branches','Add branch','Staff','Personal profile','Password and security','ID and business check','Verification','Payout account','Support','Health','Reports','Services','View my store','Identity verification','Business Management','Select branch','Orders','Packages','QR','Activity log','Reviews','Finance'];
+    const screenTabs=[...shared,...(ticketing?['Events','Promo codes']:['Reservations','Reservation setup','Menu'])];
+    let checked=0,short=0,long=0;
+    for(const currentTab of screenTabs){
+     await page.goto(origin+'/business/dashboard?tab='+encodeURIComponent(currentTab));
+     await page.locator('.merchant-shell[data-business-tab="'+currentTab+'"]').waitFor();
+     await page.waitForLoadState('networkidle');
+     for(const [width,height] of [[320,568],[390,844],[768,1024],[1024,768],[1363,900]])for(const theme of ['dark','light']){
+      await page.setViewportSize({width,height});
+      await page.evaluate(theme=>{document.documentElement.dataset.merchant=theme;document.querySelector('.merchant-shell').dataset.theme=theme;},theme);
+      await page.evaluate(()=>document.fonts.ready);
+      await page.waitForFunction(()=>{const nav=document.querySelector('.merchant-nav'),shell=document.querySelector('.merchant-shell');return !nav||Math.abs(parseFloat(shell.style.getPropertyValue('--v2-nav-height'))-nav.getBoundingClientRect().height)<=1;});
+      const size=await page.evaluate(()=>{
+       scrollTo({top:0,behavior:"instant"});const shell=document.querySelector('.merchant-shell'),content=shell.querySelector('.content'),nav=shell.querySelector('.merchant-nav'),style=getComputedStyle(content);
+       const doc=document.documentElement,view=innerHeight,rect=content.getBoundingClientRect(),height=nav?.getBoundingClientRect().height??0;
+       const clearance=parseFloat(style.paddingBottom),documentHeight=doc.scrollHeight,shellBottom=shell.getBoundingClientRect().bottom;
+       // The content may be genuinely long. At its bottom the fixed nav must not overlap it.
+       scrollTo({top:documentHeight,behavior:"instant"});const finalBottom=content.getBoundingClientRect().bottom-clearance;
+       const navTop=height>0?nav.getBoundingClientRect().top:innerHeight;
+       scrollTo({top:0,behavior:"instant"});
+       return {width:doc.scrollWidth,viewportWidth:innerWidth,view,documentHeight,shellBottom,contentBottom:rect.bottom,clearance,height,finalBottom,navTop,overflow:getComputedStyle(document.body).overflowY};
+      });
+      const label=currentTab+' '+width+'x'+height+' '+theme+': '+JSON.stringify(size);
+      assert.ok(size.width<=size.viewportWidth+1,'Horizontal overflow '+label);
+      assert.ok(size.clearance<=size.height+23,'Extra bottom whitespace '+label);
+      assert.ok(size.clearance>=size.height+18,'Insufficient navigation clearance '+label);
+      assert.ok(size.documentHeight<=Math.max(size.view,size.shellBottom)+2,'Document extends beyond shell '+label);
+      assert.ok(!['hidden','clip'].includes(size.overflow),'Real content may not be clipped '+label);
+      if(size.contentBottom<=size.view+1){short++;assert.ok(size.documentHeight<=size.view+2,'Unnecessary scrolling '+label);}
+      else {long++;assert.ok(size.finalBottom<=size.navTop+2,'Bottom nav obscures content '+label);}
+      checked++;
+     }
+    }
+    assert.ok(short>0&&long>0);
+    console.log('PASS '+checked+' responsive workspace checks: '+short+' fit without scrolling, '+long+' scroll only for real content; '+(ticketing?'ticketing':'restaurant')+'.');
+    await page.goto(origin+'/business/dashboard?tab=Home');await page.locator(ticketing?'.v2-event-home':'.merchant-overview').waitFor();
+   }
+ 
   }
  };
 
