@@ -12,7 +12,7 @@ const calls=[];
 let feeDefaults={ticket:{commissionBps:800,version:1},reservation:{commissionBps:3000,version:1},order:{commissionBps:1000,version:1},package:{commissionBps:1000,version:1},other:{commissionBps:1000,version:1}};
 const ticketing=process.env.REGISTRATION_KIND==='tickets';
 const mobileVenue=process.env.REGISTRATION_FIXED==='false';
-const deferRestaurant=!ticketing&&process.env.REGISTRATION_DEFER_LOCATION==='true';
+const deferLocation=process.env.REGISTRATION_DEFER_LOCATION==='true';
 const api=createServer(async(req,res)=>{
  let raw='';for await(const c of req)raw+=c;
  let body;try{body=raw?JSON.parse(raw):null;}catch{body=null;}
@@ -44,7 +44,7 @@ const api=createServer(async(req,res)=>{
  else if(route==='/api/v1/business/onboarding/location-search'){
   const point={latitude:6.6,longitude:3.35};
   if(body.query)assert.ok(body.query.length>=3);else assert.deepEqual(body,point);
-  result=[{address:'12 Confirmed Street, Ikeja, Lagos',city:'Lagos',area:'Ikeja',...point}];
+  if(deferLocation){status=503;result={message:'Temporary address lookup outage'};}else result=[{address:'12 Confirmed Street, Ikeja, Lagos',city:'Lagos',area:'Ikeja',...point}];
  }
  else if(route==='/api/v1/business/onboarding/draft/current/payout-account/banks'){
   result={data:ticketing?[{name:'GTBank',code:'058'},{name:'Access Bank',code:'044'}]:[]};
@@ -79,15 +79,15 @@ const api=createServer(async(req,res)=>{
  }else if(route==='/api/v1/business/onboarding/account/kyc')result={data:{status:kyc,documents:[]}};
  else if(route==='/api/v1/business/onboarding/account/kyc/documents'){assert.equal(body.mime,'image/png');kyc='pending';result={data:{status:kyc}};}
  else if(route==='/api/v1/business/onboarding'&&method==='POST'){
-  assert.equal(verified,true);assert.equal(kyc,'pending');assert.equal(body.draftRevision,draft.revision);assert.equal(draft.data.step,8);applyCount++;applied=true;applicationBank=bankDetails;if(deferRestaurant)assert.equal(applicationBank,null);else assert.equal(applicationBank.accountName,'Manually confirmed name');assert.equal(JSON.parse(draft.data.fields).certificateName,'Synthetic Legal Name Ltd');if(!deferRestaurant)assert.equal(JSON.parse(draft.data.fields).latitude,6.6);else assert.equal(JSON.parse(draft.data.fields).latitude,undefined);
-  const f=JSON.parse(draft.data.fields),v2=JSON.parse(f.v2);assert.equal(v2.kind,ticketing?'tickets':'restaurant');assert.equal(v2.categoryLabel,ticketing?'':'Restaurant');assert.equal(f.category,ticketing?'other':'restaurant');assert.equal(f.scale,'');if(ticketing){assert.equal(v2.fixed,!mobileVenue);assert.deepEqual(f.services,['tickets']);}else{assert.equal(v2.menu[0].name,'Rice');assert.equal(v2.menu[0].priceMinor,650000);assert.deepEqual(v2.reservation,{tables:5,seats:6,duration:90,ahead:30,foodEnabled:true});assert.equal(v2.locationDeferred,deferRestaurant);}result={id,status:'pending'};status=201;
+  assert.equal(verified,true);assert.equal(kyc,'pending');assert.equal(body.draftRevision,draft.revision);assert.equal(draft.data.step,8);applyCount++;applied=true;applicationBank=bankDetails;if(deferLocation)assert.equal(applicationBank,null);else assert.equal(applicationBank.accountName,'Manually confirmed name');assert.equal(JSON.parse(draft.data.fields).certificateName,'Synthetic Legal Name Ltd');if(!deferLocation)assert.equal(JSON.parse(draft.data.fields).latitude,6.6);else assert.equal(JSON.parse(draft.data.fields).latitude,undefined);
+  const f=JSON.parse(draft.data.fields),v2=JSON.parse(f.v2);assert.equal(v2.kind,ticketing?'tickets':'restaurant');assert.equal(v2.categoryLabel,ticketing?'':'Restaurant');assert.equal(f.category,ticketing?'other':'restaurant');assert.equal(f.scale,'');if(ticketing){assert.equal(v2.fixed,!mobileVenue);assert.deepEqual(f.services,['tickets']);assert.equal(v2.locationDeferred,deferLocation);}else{assert.equal(v2.menu[0].name,'Rice');assert.equal(v2.menu[0].priceMinor,650000);assert.deepEqual(v2.reservation,{tables:5,seats:6,duration:90,ahead:30,foodEnabled:true});assert.equal(v2.locationDeferred,deferLocation);}result={id,status:'pending'};status=201;
  }else if(route===`/api/v1/business/onboarding/${id}/verification-documents`&&method==='POST'){
   if(body.documentType==='business_photo'&&!failedUpload){failedUpload=true;status=503;result={message:'Temporary outage'};}
   else{if(!documents.some(x=>x.base64===body.base64))documents.push(body);result={data:{stored:true}};}
  }else if(route===`/api/v1/business/onboarding/${id}/payout-account`){
   if(method==='PUT'){assert.equal(body.accountNumber,'0123456788');applicationBank=body;}
   result={data:applicationBank?{bankName:applicationBank.bankName,accountName:applicationBank.accountName,accountLast4:applicationBank.accountNumber.slice(-4),verification:'manual'}:null};
- }else if(route===`/api/v1/business/onboarding/${id}`||route===`/api/v1/business/onboarding/${id}/workspace`)result={id,status:'pending',display_name:'Synthetic Restaurant',registration_kind:ticketing?'tickets':'restaurant',location_deferred:deferRestaurant};
+ }else if(route===`/api/v1/business/onboarding/${id}`||route===`/api/v1/business/onboarding/${id}/workspace`)result={id,status:'pending',display_name:'Synthetic Restaurant',registration_kind:ticketing?'tickets':'restaurant',location_deferred:deferLocation};
  else if(route==='/api/auth/update-user'||route==='/api/auth/change-password')result={success:true};
  else if(route.endsWith('/unread-count'))result={data:{unread:0}};
  else if(route.endsWith('/branches')||route.endsWith('/catalogue')||route.endsWith('/hours')||route.endsWith('/orders')||route.endsWith('/availability'))result=[];
@@ -366,7 +366,7 @@ try{
  await click('Do it later');await title('Verify your business').waitFor();
  assert.equal(bankDetails,null);assert.equal(payoutWrites(),beforeSkip);assert.equal(applyCount,0);
  await direct('Verify your business');assert.equal(await page.getByRole('button',{name:'Submit for review',exact:true}).isDisabled(),true);
- if(!deferRestaurant){
+ if(!deferLocation){
  await page.getByRole('button',{name:/Bank account/}).click();await title('Where should we pay you?').waitFor();
  await page.getByLabel('Bank',{exact:true}).waitFor();
  if(ticketing){
@@ -422,12 +422,25 @@ try{
  await page.getByRole('button',{name:/Upload CAC certificate/}).click({noWaitAfter:true});await file('cac.pdf','application/pdf',Buffer.from('%PDF-1.4\nSynthetic certificate\n%%EOF'));
  await page.getByRole('button',{name:/CAC certificate added/}).waitFor();await capture('cac');assert.equal(await page.getByText('Tap to change',{exact:true}).count(),1);
  await click('Continue');await title('Confirm your location').waitFor();await rejectDashboard('Confirm your location');await checkLater();
+ if(ticketing&&mobileVenue&&!deferLocation)await place();
+ if(deferLocation){
+  await page.getByRole('button',{name:'Open interactive map',exact:true}).click();
+  await page.getByText('The interactive map is unavailable, Try again or set it up later in your business settings',{exact:true}).waitFor();
+  await page.context().grantPermissions(['geolocation'],{origin});await page.context().setGeolocation({latitude:6.6,longitude:3.35,accuracy:25});
+  await page.getByRole('button',{name:"I'm at my business, use my location",exact:true}).click();
+  await page.getByText('Address lookup is unavailable. Try again or set it up later in your business settings',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Do it later',exact:true}).isEnabled(),true);
+  assert.equal(await page.locator('.reg-location-notice').count(),2);
+  for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);}
+  await page.getByRole('button',{name:/Take a photo of your storefront/}).click({noWaitAfter:true});await file('front.png','image/png',png);
+  await capture('location-errors');
+ }
  await click('Do it later');await title('Verify your business').waitFor();
  assert.equal(applyCount,0);assert.equal(JSON.parse(JSON.parse(draft.data.fields).v2).stage,'verify');
- assert.equal(await page.getByRole('button',{name:'Submit for review',exact:true}).isDisabled(),ticketing);
+ assert.equal(await page.getByRole('button',{name:'Submit for review',exact:true}).isDisabled(),false);
  assert.doesNotMatch(await page.getByRole('button',{name:/^Location /}).textContent(),/Added/);
  await rejectDashboard('Deferred location');
- if(deferRestaurant){
+ if(deferLocation){
   await click('Submit for review');await title("We're checking your details").waitFor();
   assert.equal(documents.length,1);assert.equal(applyCount,1);assert.equal(draft.data.step,1);
   await click('Go to my dashboard');await page.locator('.merchant-shell').waitFor();
@@ -436,14 +449,14 @@ try{
   await page.goto(origin+'/business/dashboard?tab=Payout%20account');await page.getByRole('heading',{name:'Bank account',exact:true}).waitFor();
   await fill('Bank name','Synthetic deferred bank');await fill('Account number','0123456788');await fill('Account name','Synthetic deferred owner');await click('Save bank account');await page.getByText('Details submitted for verification.',{exact:true}).waitFor();
   assert.equal(applicationBank.accountName,'Synthetic deferred owner');
-  assert.deepEqual(errors,[]);console.log('PASS restaurant deferred location: CAC persisted, pending workspace opens, registration remains complete after relogin.');
+  assert.deepEqual(errors,[]);console.log('PASS '+(ticketing?(mobileVenue?'mobile tickets':'fixed tickets'):'restaurant')+' deferred location and bank: errors, skip, CAC, pending workspace, relogin and late payout settings.');
  }else{
  await page.getByRole('button',{name:/^Location /}).click();await title('Confirm your location').waitFor();
- if(ticketing&&mobileVenue)await place();
+ if(ticketing&&mobileVenue&&await page.getByLabel('City',{exact:true}).count())await place();
  else if(ticketing){assert.equal(await page.getByLabel('City',{exact:true}).count(),0);assert.equal(await page.getByLabel('Area / LGA',{exact:true}).count(),0);}
  assert.equal(await page.getByRole('button',{name:'Open interactive map',exact:true}).count(),1);await capture('location');
  await page.getByRole('button',{name:'Open interactive map',exact:true}).click();
- await page.getByRole('status').filter({hasText:/interactive map is unavailable/i}).waitFor();if(!ticketing)assert.equal(await page.getByText('The interactive map is unavailable, Try again or set it up later in your business settings',{exact:true}).count(),1);
+ await page.getByRole('status').filter({hasText:/interactive map is unavailable/i}).waitFor();assert.equal(await page.getByText('The interactive map is unavailable, Try again or set it up later in your business settings',{exact:true}).count(),1);
  if(ticketing){
   await page.context().grantPermissions(['geolocation'],{origin});await page.context().setGeolocation({latitude:6.6,longitude:3.35,accuracy:25});
   await page.getByRole('button',{name:"I'm at my business, use my location",exact:true}).click();
