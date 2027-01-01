@@ -1,38 +1,45 @@
-name: Isolated Admin deployment artifacts
+name: Finance and account consolidated contract generation
 on:
-  push:
-    branches: [fix/admin-vps-isolated]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build-admin-pair:
+  generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
+    env:
+      NODE_ENV: test
+      FAJI_DATABASE_URL: postgresql://postgres:disposable@127.0.0.1:5432/fajify_m8_test_contracts
+      REDIS_URL: redis://127.0.0.1:1
+      FAJI_RIDE_STORAGE_ENABLED: 'false'
+      FAJI_BACKGROUND_JOBS_ENABLED: 'false'
+      FAJI_SMS_DELIVERY_ENABLED: 'false'
+      FAJI_PAYMENT_MODE: simulated
+      BETTER_AUTH_SECRET: disposable-fajify-contract-export-secret-long-enough
+      BETTER_AUTH_URL: http://127.0.0.1:3001
+      FAJI_WEB_ORIGINS: http://127.0.0.1:3000
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: eec5317de3a2ed2e79cab8cf38f48997eaaa00ea
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD^{tree})" = "5178d10a21ee1c96a5ef452b83bec5b6be4496c6"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Rehearse exact atomic schema and legacy writer compatibility
-        run: bash tooling/rehearse-admin-vps-migration.sh
-      - name: Build immutable API and Admin images
-        run: |
-          set -euo pipefail
-          docker build --target runtime -f infrastructure/deployment/staging/api.Dockerfile --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-api:$GITHUB_SHA" .
-          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=admin_web --label org.opencontainers.image.revision="$GITHUB_SHA" -t "fajify-admin-dashboard:$GITHUB_SHA" .
-      - name: Package with source and immutable image identities
-        run: |
-          set -euo pipefail
-          mkdir -p release
-          printf '%s\n' "$GITHUB_SHA" > release/revision
-          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" > release/images
-          docker save "fajify-admin-api:$GITHUB_SHA" "fajify-admin-dashboard:$GITHUB_SHA" | gzip -1 > release/admin-images.tar.gz
-          node tooling/prepare-admin-vps-migration.mjs > release/admin-migration.sql
-          (cd release && sha256sum revision images admin-images.tar.gz admin-migration.sql > SHA256SUMS)
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @faji/api typecheck
+      - run: pnpm --filter @faji/api contracts
+      - run: pnpm --filter @faji/web-ui generate:contracts
       - uses: actions/upload-artifact@v4
         with:
-          name: admin-pair-${{ github.sha }}
-          path: release/
+          name: integrated-finance-contracts
+          path: |
+            packages/api_contracts/openapi.json
+            packages/web_ui/contracts.ts
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 3
