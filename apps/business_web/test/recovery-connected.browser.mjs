@@ -3,7 +3,8 @@
 import {chromium} from 'playwright';
 import {createServer} from 'node:http';
 import assert from 'node:assert/strict';
-const origin='http://127.0.0.1:3198',token='abcdefghijklmnopqrstuvwx',password='DisposableRecovery123!';
+const origin=process.env.RECOVERY_TEST_ORIGIN??'http://127.0.0.1:3198',token='abcdefghijklmnopqrstuvwx',password='DisposableRecovery123!';
+assert.ok(['127.0.0.1','localhost'].includes(new URL(origin).hostname),'Recovery fixture must use loopback');
 const received=[];
 const api=createServer(async(req,res)=>{
  let raw='';for await(const c of req)raw+=c;
@@ -23,7 +24,7 @@ await new Promise(resolve=>api.listen(4198,'127.0.0.1',resolve));
 try{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'/tmp/chromium',args:['--no-sandbox']});
  try{
-  const page=await browser.newPage({viewport:{width:390,height:844}});
+  const page=await browser.newPage({viewport:{width:390,height:844},ignoreHTTPSErrors:true});
   await page.goto(origin+'/business/recover');
   await page.getByLabel('Email address').fill('owner@example.test');
   await page.getByRole('button',{name:'Send me a code'}).click();
