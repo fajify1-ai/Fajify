@@ -9,7 +9,7 @@ import {BusinessLoading,BusinessState} from './BusinessLoading';
 import NavIcon from './NavIcon';
 import {Store} from './Portfolio';
 import {formatPayoutMinor} from './payoutAmounts';
-import {accountMonthTotal,readAccountMonth} from './accountModel';
+import {ownedAccountMonthTotal,readAccountMonth} from './accountModel';
 
 export function AccountLink({icon,label,tail,onClick,chevron=true,disabled=false}:{icon:string;label:string;tail?:string;onClick:()=>void;chevron?:boolean;disabled?:boolean}){
  return <button type="button" data-account-action={icon} data-chevron={chevron} disabled={disabled} onClick={onClick}><span className="v2-account-icon">{icon==='store'?<Store/>:icon==='shield'||icon==='bank'||icon==='activity'?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon==='shield'?'M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7zM8 12l3 3 5-6':icon==='bank'?'M3 9l9-6 9 6H3m2 12h14M6 18v-6m6 6v-6m6 6v-6':'M4 12h4l3-8 3 16 3-8h3'}/></svg>:<NavIcon id={icon} active={false} color="currentColor"/>}</span><span className="v2-account-row-label">{label}</span>{tail&&<small>{tail}</small>}{chevron&&<span className="v2-account-chevron" aria-hidden="true">›</span>}</button>;
@@ -22,11 +22,12 @@ export function AccountPortfolio({members,current,subject,version,openStatus,onS
  const [result,setResult]=useState<{scope:string;cards:AccountCard[];missing:number}>();
  useEffect(()=>{
   let live=true;
-  const month=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',timeZone:'Africa/Lagos'}).format(new Date());
-  Promise.allSettled((JSON.parse(key) as Member[]).map(async member=>{
+  const parts=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',timeZone:'Africa/Lagos'}).formatToParts(new Date());
+  const month=parts.find(p=>p.type==='year')?.value+'-'+parts.find(p=>p.type==='month')?.value;
+  Promise.allSettled([...new Map((JSON.parse(key) as Member[]).sort((a,b)=>Number(a.role==='owner')-Number(b.role==='owner')).map(m=>[m.resourceId,m])).values()].map(async member=>{
    const card=await businessCard(member);
    let monthNet:bigint|null=null,health:number|null=null;
-   if(member.role==='owner'&&card.status==='approved'){
+   if(member.role==='owner'){
     const [fin,overview]=await Promise.allSettled([platform<{accountMonth?:unknown}>(`businesses/${card.id}/finance`),platform<{health_score?:number}>(`businesses/${card.id}/overview`)]);
     for(const row of [fin,overview])if(row.status==='rejected'&&row.reason instanceof PlatformError&&row.reason.status===401)throw row.reason;
     if(fin.status==='fulfilled')monthNet=readAccountMonth(fin.value.accountMonth,month);
@@ -42,11 +43,11 @@ export function AccountPortfolio({members,current,subject,version,openStatus,onS
   return()=>{live=false};
  },[scope,key,onSessionLost]);
  const data=result?.scope===scope?result:null;
- const owns=members.filter(row=>row.role==='owner'),ownedIds=new Set(owns.map(row=>row.resourceId));
- const total=data&&owns.length===members.length?accountMonthTotal(data.cards.filter(row=>ownedIds.has(row.id)),owns.length):null;
+ const owns=members.filter(row=>row.role==='owner');
+ const total=data?ownedAccountMonthTotal(members,data.cards):null;
  const money=total===null?'—':formatPayoutMinor(total).replace(/\.00$/,"");
  return <div className="v2-account-portfolio">
- {owns.length>0&&<div className="v2-account-month"><span>{tr('All businesses this month')}</span><strong>{money}</strong><small>{tr('Money in after Fajify’s fees, tables and tickets together')}</small></div>}
+ {owns.length>0&&<div className="v2-account-month"><span>{tr('All businesses this month')}</span><strong>{money}</strong><small>{tr('Recorded net income across your businesses, after fees and adjustments')}</small></div>}
  {!data?<BusinessLoading label={tr('Loading business cards')} variant="rows"/>:<>
  {[...data.cards].sort((a,b)=>Number(b.capability==='tickets')-Number(a.capability==='tickets')).map(card=>{
   const selected=card.id===current,canManage=members.some(row=>row.resourceId===card.id&&['owner','manager'].includes(row.role));
@@ -71,9 +72,48 @@ export function AccountTeamLink({root,onClick}:{root:string;onClick:()=>void}){
  const count=roster.data&&!roster.error?new Set(roster.data.map(row=>row.identity_subject)).size:undefined;
  return <AccountLink icon="staff" label={tr('Team')} tail={count===undefined?undefined:tr('{count} people',{count})} onClick={onClick}/>;
 }
-/* There is no merchant audit-read contract. Keep the reference filter layout
-   visible but non-actionable until authorized, attributable activity exists. */
-export function AccountActivityLog(){
- const {tr}=useBusinessLanguage();
- return <section className="v2-account-activity"><p>{tr('Who did what')}</p><div className="v2-activity-filters" role="group" aria-label={tr('Date range')}>{['Today','Yesterday','Last 7 days','Pick a day'].map(label=><button key={label} disabled>{tr(label)}</button>)}</div><div className="v2-account-links"><div className="v2-activity-row"><span>{tr('Branch')}</span><span>—</span></div></div><div className="v2-activity-stats">{['Activity','People'].map(label=><article key={label}><span>{tr(label)}</span><strong>—</strong></article>)}</div><div className="v2-account-links"><div className="v2-activity-row"><span>{tr('Activity log unavailable')}</span></div></div></section>;
+const activityActions:Record<string,string>={
+ 'branch.created':'Added a location','branch.updated':'Updated location details','branch.archived':'Deleted a location','branch.restored':'Restored a location',
+ 'branch.hours.updated':'Updated opening hours','branch.services.updated':'Updated services','branch.profile.updated':'Updated business profile','branch.media.updated':'Updated business photos',
+ 'catalogue.created':'Added an item','catalogue.updated':'Updated an item','catalogue.media.updated':'Updated item photos',
+ 'availability.created':'Added availability','availability.updated':'Updated availability','reservation.calendar.updated':'Updated reservation setup',
+ 'reservation.confirmed':'Confirmed a reservation','reservation.checked_in':'Checked in a reservation','reservation.completed':'Completed a reservation',
+ 'reservation.cancelled':'Cancelled a reservation','reservation.missed_order':'Marked a reservation as missed',
+ 'order.placed':'Placed an order','order.accepted':'Accepted an order','order.preparing':'Started preparing an order','order.ready':'Marked an order ready',
+ 'order.fulfilled':'Fulfilled an order','order.cancelled':'Cancelled an order','event.updated':'Updated an event','package.updated':'Updated a package',
+ 'ticket.inventory.updated':'Updated ticket inventory','ticket.class.updated':'Updated ticket categories','ticket.redeemed':'Checked in a ticket',
+ 'ticket.promo.created':'Created a promo code','ticket.promo.enabled':'Enabled a promo code','ticket.promo.disabled':'Disabled a promo code',
+ 'staff.access.granted':'Granted staff access','staff.access.revoked':'Revoked staff access','staff.role.created':'Created a staff role','staff.role.updated':'Updated a staff role',
+ 'staff.role.archived':'Archived a staff role','staff.door.granted':'Granted door access','staff.door.revoked':'Revoked door access',
+ 'payout.account.updated':'Updated payout account','payout.account.verified':'Verified payout account','payout.withdrawal.requested':'Requested a withdrawal','payout.withdrawal.updated':'Updated withdrawal status'
+};
+type ActivityResult={
+ entries:Array<{id:string;actorName:string|null;action:string;branchName:string|null;occurredAt:string}>;
+ branches:Array<{id:string;name:string}>;total:number;people:number;nextCursor:string|null;startDate:string;endDate:string
+};
+const ranges=[['today','Today'],['yesterday','Yesterday'],['week','Last 7 days'],['day','Pick a day']] as const;
+export function AccountActivityLog({root,lockedBranch}:{root:string;lockedBranch?:string}){
+ const {tr,locale}=useBusinessLanguage();
+ const today=new Date(Date.now()+3600000).toISOString().slice(0,10);
+ const [range,setRange]=useState<typeof ranges[number][0]>('today');
+ const [selectedDate,setDate]=useState(today);
+ const [branch,setBranch]=useState(lockedBranch??'');
+ const [cursors,setCursors]=useState<string[]>([]);
+ const [cachedBranches,setCachedBranches]=useState<ActivityResult['branches']>([]);
+ const branchId=lockedBranch??branch;
+ const params=new URLSearchParams({range,...(range==='day'?{date:selectedDate}:{}),...(branchId?{branchId}:{}),...(cursors.length?{cursor:cursors[cursors.length-1]}:{})});
+ const {data,loading,error,reload}=useScoped<ActivityResult>(root+'/activity?'+params.toString());
+ useEffect(()=>{if(data)setCachedBranches(data.branches);},[data]);
+ const options=data?.branches??cachedBranches;
+ const pickRange=(value:typeof ranges[number][0])=>{setRange(value);setCursors([]);};
+ const dateTime=(value:string)=>new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Lagos'}).format(new Date(value));
+ return <section className="v2-account-activity"><p>{tr('Who did what')}</p>
+ <div className="v2-activity-filters" role="group" aria-label={tr('Date range')}>{ranges.map(([value,label])=><button type="button" key={value} aria-pressed={range===value} onClick={()=>pickRange(value)}>{tr(label)}</button>)}</div>
+ {range==='day'&&<div className="v2-account-links"><label className="v2-activity-row"><span>{tr('Pick a day')}</span><input type="date" aria-label={tr('Pick a day')} max={today} value={selectedDate} onChange={event=>{if(event.target.value&&event.target.value<=today){setDate(event.target.value);setCursors([]);}}}/></label></div>}
+ <div className="v2-account-links"><label className="v2-activity-row"><span>{tr('Branch')}</span><select aria-label={tr('Branch')} disabled={!!lockedBranch} value={branchId} onChange={event=>{setBranch(event.target.value);setCursors([]);}}>{!lockedBranch&&<option value="">{tr('All branches')}</option>}{lockedBranch&&!options.some(b=>b.id===lockedBranch)&&<option value={lockedBranch}>—</option>}{options.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>
+ <div className="v2-activity-stats"><article><span>{tr('Activity')}</span><strong>{data?.total??'—'}</strong></article><article><span>{tr('People')}</span><strong>{data?.people??'—'}</strong></article></div>
+ <div className="v2-account-links" aria-live="polite">
+ {loading?<BusinessLoading label={tr('Loading activity')} variant="rows"/>:error?<div className="v2-activity-row"><span>{tr('Activity log unavailable')}</span><button type="button" onClick={reload}>{tr('Try again')}</button></div>:data?.entries.length?data.entries.map(entry=><div className="v2-activity-event" key={entry.id}><div><strong>{tr(activityActions[entry.action]??'Business activity')}</strong><small>{entry.actorName??tr('Recorded team member')} · {entry.branchName??tr('All branches')}</small></div><time dateTime={entry.occurredAt}>{dateTime(entry.occurredAt)}</time></div>):<div className="v2-activity-row">{tr('No activity for this period')}</div>}
+ {data&&(data.nextCursor||cursors.length>0)&&<div className="v2-activity-page"><button type="button" disabled={!cursors.length} onClick={()=>setCursors(v=>v.slice(0,-1))}>{tr('Previous')}</button><button type="button" disabled={!data.nextCursor} onClick={()=>{if(data.nextCursor)setCursors(v=>[...v,data.nextCursor!]);}}>{tr('Next')}</button></div>}
+ </div></section>;
 }

@@ -39,7 +39,7 @@ export async function businessRegistrationUser(subject:string):Promise<SessionUs
  if(!user||user.id!==subject||user.accountType!=='business')throw Error('Business session verification unavailable');
  return user;
 }
-type RegistrationIdentity=Pick<Identity,'subject'|'memberships'|'accountKyc'|'doorEvents'>;
+type RegistrationIdentity=Pick<Identity,'subject'|'memberships'|'accountKyc'|'doorEvents'|'merchantAssignments'>;
 async function readUpstream<T>(path:string,cookie:string):Promise<T>{
  const response=await fetch(new URL(path,authConfiguration().api),{headers:{cookie:authCookies(cookie)},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
  if(!response.ok)throw Error('Registration status unavailable');
@@ -53,6 +53,23 @@ function validDoorEvents(identity:RegistrationIdentity){
  if(!Array.isArray(identity.doorEvents))return [];
  const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
  return identity.doorEvents.filter(g=>g&&[g.grantId,g.businessId,g.branchId,g.eventId].every(v=>typeof v==='string'&&uuid.test(v))&&Number.isFinite(Date.parse(g.startsAt))&&Date.parse(g.endsAt)>Date.now()&&Date.parse(g.endsAt)>Date.parse(g.startsAt));
+}
+function validCustomAssignments(identity:RegistrationIdentity){
+ if(!Array.isArray(identity.merchantAssignments))return [];
+ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+ return identity.merchantAssignments.filter(g=>g&&[g.grantId,g.businessId,g.branchId].every(x=>typeof x==='string'&&uuid.test(x))&&Array.isArray(g.permissions)&&(g.expiresAt===null||Date.parse(g.expiresAt)>Date.now()));
+}
+function permitsCustomWork(request:Request,identity:RegistrationIdentity){
+ const url=new URL(request.url),grants=validCustomAssignments(identity);
+ const match=/^\/api\/platform\/businesses\/([a-f0-9-]{36})\/branches\/([a-f0-9-]{36})\/custom-work\/(bookings|orders|catalogue|events)(?:\/([a-f0-9-]{36})\/(status|name))?$/i.exec(url.pathname);
+ if(match){
+  const [,business,branch,area,id,action]=match;
+  const read=request.method==='GET'&&!id,write=request.method==='PATCH'&&id&&((['bookings','orders'].includes(area)&&action==='status')||(area==='catalogue'&&action==='name'));
+  if(!read&&!write)return false;
+  return grants.some(g=>g.businessId===business&&g.branchId===branch&&(g.permissions.includes(area+'.manage')||read&&g.permissions.includes(area+'.read')));
+ }
+ const activity=/^\/api\/platform\/businesses\/([a-f0-9-]{36})\/activity$/i.exec(url.pathname);
+ return request.method==='GET'&&!!activity&&grants.some(g=>g.businessId===activity[1]&&g.branchId===url.searchParams.get('branchId')&&g.permissions.includes('activity.read'));
 }
 async function permitsDoorAdmission(request:Request,identity:RegistrationIdentity){
  if(request.method!=='POST')return false;
@@ -71,7 +88,7 @@ async function readRegistrationDraft(cookie:string){
 async function incompleteRegistration(identity:RegistrationIdentity,cookie:string,loadDraft=false){
  const members=validMemberships(identity);
  if(!members.length){
-  if(validDoorEvents(identity).length)return {registrationOnly:false};
+  if(validDoorEvents(identity).length||validCustomAssignments(identity).length)return {registrationOnly:false};
   return {registrationOnly:true,draft:loadDraft?await readRegistrationDraft(cookie):undefined};
  }
  // A newly submitted first application creates a pending membership before its
@@ -121,7 +138,7 @@ export async function requireBusinessRegistrationComplete(identity:RegistrationI
  if(!registrationV2Enabled())return;
  const context=await businessRegistrationContext(identity);
  if(context.registrationOnly)redirect('/business/onboarding');
- if(!allowDoorWorkspace&&!validMemberships(identity).length&&validDoorEvents(identity).length)redirect('/business/dashboard');
+ if(!allowDoorWorkspace&&!validMemberships(identity).length&&(validDoorEvents(identity).length||validCustomAssignments(identity).length))redirect('/business/dashboard');
 }
 function permitsOnboarding(request:Request){
  const path=new URL(request.url).pathname;
@@ -165,9 +182,9 @@ export async function registrationAccessRejection(request:Request,kind:'auth'|'p
    if(identity.subject!==user.id||identity.accountType!=='business')throw Error('Business identity mismatch');
    // Door-only accounts may land on a restricted scanner workspace without
    // gaining any ordinary merchant proxy authority. No wildcard route grant.
-   if(!validMemberships(identity).length&&validDoorEvents(identity).length){
-    if(kind==='platform'&&await permitsDoorAdmission(request,identity))return null;
-    return Response.json({code:'DOOR_SCOPE_REQUIRED',message:'Access is limited to your assigned event.'},{status:403,headers:responseHeaders});
+   if(!validMemberships(identity).length&&(validDoorEvents(identity).length||validCustomAssignments(identity).length)){
+    if(kind==='platform'&&(await permitsDoorAdmission(request,identity)||permitsCustomWork(request,identity)))return null;
+    return Response.json({code:validCustomAssignments(identity).length?'SCOPED_ACCESS_REQUIRED':'DOOR_SCOPE_REQUIRED',message:validCustomAssignments(identity).length?'Access is limited to your assigned work.':'Access is limited to your assigned event.'},{status:403,headers:responseHeaders});
    }
    if((kind==='auth'||!permitsOnboarding(request))&&(await incompleteRegistration(identity,cookie)).registrationOnly)return Response.json({code:'REGISTRATION_INCOMPLETE',message:'Complete your business registration to continue.'},{status:403,headers:responseHeaders});
   }

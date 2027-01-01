@@ -5072,6 +5072,212 @@
                           "createdAt"
                         ]
                       }
+                    },
+                    "accountMonth": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "month": {
+                          "type": "string"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "enum": [
+                            "NGN"
+                          ]
+                        },
+                        "netMinor": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+$"
+                        }
+                      },
+                      "required": [
+                        "month",
+                        "currency",
+                        "netMinor"
+                      ]
+                    },
+                    "eventLedger": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "month": {
+                          "type": "string"
+                        },
+                        "asOf": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "monthly": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "grossMinor": {
+                              "type": "string",
+                              "pattern": "^[0-9]+$"
+                            },
+                            "netMinor": {
+                              "type": "string",
+                              "pattern": "^-?[0-9]+$"
+                            },
+                            "feeMinor": {
+                              "type": "string",
+                              "pattern": "^-?[0-9]+$"
+                            },
+                            "unallocatedMinor": {
+                              "type": "string",
+                              "pattern": "^[0-9]+$"
+                            }
+                          },
+                          "required": [
+                            "grossMinor",
+                            "netMinor",
+                            "feeMinor",
+                            "unallocatedMinor"
+                          ]
+                        },
+                        "events": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "grossMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "netMinor": {
+                                "type": "string",
+                                "pattern": "^-?[0-9]+$"
+                              },
+                              "feeMinor": {
+                                "type": "string",
+                                "pattern": "^-?[0-9]+$"
+                              },
+                              "unallocatedMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "allGrossMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "allNetMinor": {
+                                "type": "string",
+                                "pattern": "^-?[0-9]+$"
+                              },
+                              "paidMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "pendingMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "uncertainMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "eligibleMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "heldMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "reviewMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "nextEligibleAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "nullable": true
+                              },
+                              "estimatedEligibleAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "grossMinor",
+                              "netMinor",
+                              "feeMinor",
+                              "unallocatedMinor",
+                              "id",
+                              "name",
+                              "allGrossMinor",
+                              "allNetMinor",
+                              "paidMinor",
+                              "pendingMinor",
+                              "uncertainMinor",
+                              "eligibleMinor",
+                              "heldMinor",
+                              "reviewMinor",
+                              "nextEligibleAt",
+                              "estimatedEligibleAt"
+                            ]
+                          }
+                        },
+                        "payouts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "eventId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "amountMinor": {
+                                "type": "string",
+                                "pattern": "^[0-9]+$"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "date": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "environment": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "eventId",
+                              "title",
+                              "amountMinor",
+                              "status",
+                              "date",
+                              "environment"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "month",
+                        "asOf",
+                        "monthly",
+                        "events",
+                        "payouts"
+                      ]
                     }
                   },
                   "required": [
@@ -14762,6 +14968,733 @@
           "merchant-ticketing"
         ]
       }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/catalogue/{id}/name": {
+      "patch": {
+        "operationId": "CustomRolesController_rename_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftName"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/orders/{id}/status": {
+      "patch": {
+        "operationId": "CustomRolesController_order_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FoodOrderStatus"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/live-settlement/activate": {
+      "post": {
+        "operationId": "MerchantLiveSettlementController_activate_v1",
+        "parameters": [
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reviewId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "reviewId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "reviewId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "accountLast4": {
+                      "type": "string"
+                    },
+                    "eligibleMinor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "Merchant live settlements"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/live-settlement/withdraw": {
+      "post": {
+        "operationId": "MerchantLiveSettlementController_withdraw_v1",
+        "parameters": [
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reviewId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "requestKey": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expectedAmountMinor": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reviewId",
+                  "requestKey",
+                  "expectedAmountMinor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "businessId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "amountMinor": {
+                      "type": "string"
+                    },
+                    "recoveredMinor": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "Merchant live settlements"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/custom-roles/{roleId}": {
+      "patch": {
+        "operationId": "CustomRolesController_update_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/live-settlement": {
+      "get": {
+        "operationId": "MerchantLiveSettlementController_status_v1",
+        "parameters": [
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "reviewId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "accountLast4": {
+                      "type": "string"
+                    },
+                    "eligibleMinor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "Merchant live settlements"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/custom-grants": {
+      "post": {
+        "operationId": "CustomRolesController_grant_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/{area}": {
+      "get": {
+        "operationId": "CustomRolesController_work_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/custom-work/bookings/{id}/status": {
+      "patch": {
+        "operationId": "CustomRolesController_appointment_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppointmentStatus"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/custom-roles": {
+      "get": {
+        "operationId": "CustomRolesController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      },
+      "post": {
+        "operationId": "CustomRolesController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/custom-roles/{roleId}/archive": {
+      "post": {
+        "operationId": "CustomRolesController_archive_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/activity": {
+      "get": {
+        "operationId": "MerchantActivityController_list_v1",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "range",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "today",
+                "yesterday",
+                "week",
+                "day"
+              ]
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "entries",
+                    "branches",
+                    "total",
+                    "people",
+                    "nextCursor",
+                    "startDate",
+                    "endDate"
+                  ],
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "actorName",
+                          "action",
+                          "branchName",
+                          "occurredAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "actorName": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "branchName": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "occurredAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "branches": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "people": {
+                      "type": "integer"
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "startDate": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "endDate": {
+                      "type": "string",
+                      "format": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-administration"
+        ]
+      }
+    },
+    "/api/v1/admin/finance/businesses/{businessId}/live-recipient-approval": {
+      "post": {
+        "operationId": "AdminLiveRecipientController_review_v1",
+        "parameters": [
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipientCode": {
+                    "type": "string"
+                  },
+                  "confirmOwnership": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                },
+                "required": [
+                  "recipientCode",
+                  "confirmOwnership"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "reviewId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "accountLast4": {
+                      "type": "string"
+                    },
+                    "eligibleMinor": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "Live recipient review"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/custom-grants/{grantId}/revoke": {
+      "post": {
+        "operationId": "CustomRolesController_revoke_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-custom-roles"
+        ]
+      }
     }
   },
   "info": {
@@ -21239,6 +22172,12 @@
             "items": {
               "$ref": "#/components/schemas/DoorEventAssignmentResponse"
             }
+          },
+          "merchantAssignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MerchantAssignmentResponse"
+            }
           }
         },
         "required": [
@@ -22292,6 +23231,216 @@
         "required": [
           "items",
           "legacy"
+        ]
+      },
+      "RoleUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "bookings.read",
+                "bookings.manage",
+                "orders.read",
+                "orders.manage",
+                "catalogue.read",
+                "catalogue.manage",
+                "events.read",
+                "activity.read"
+              ]
+            }
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "permissions",
+          "version"
+        ]
+      },
+      "RoleInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "bookings.read",
+                "bookings.manage",
+                "orders.read",
+                "orders.manage",
+                "catalogue.read",
+                "catalogue.manage",
+                "events.read",
+                "activity.read"
+              ]
+            }
+          }
+        },
+        "required": [
+          "name",
+          "permissions"
+        ]
+      },
+      "AppointmentStatus": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "checked_in",
+              "completed"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "GrantInput": {
+        "type": "object",
+        "properties": {
+          "roleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "roleId",
+          "branchId",
+          "email"
+        ]
+      },
+      "VersionInput": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "MerchantAssignmentResponse": {
+        "type": "object",
+        "properties": {
+          "grantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "businessId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "branchName": {
+            "type": "string"
+          },
+          "roleName": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "grantId",
+          "businessId",
+          "branchId",
+          "businessName",
+          "branchName",
+          "roleName",
+          "permissions",
+          "expiresAt"
+        ]
+      },
+      "DraftName": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "FoodOrderStatus": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "preparing",
+              "ready",
+              "fulfilled"
+            ]
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "RoleListResponse": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "roles",
+          "grants"
         ]
       }
     }

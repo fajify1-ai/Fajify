@@ -8,6 +8,7 @@ import PayoutAccountSettings from './PayoutAccountSettings';
 import type {ReservationPreferences} from './registrationConnection';
 import GuestScanner from './GuestScanner';
 import DoorWorkspace from './DoorWorkspace';
+import CustomWorkspace from './CustomWorkspace';
 import {eventScanPrefix,eventScannerHash,restoreEventScanner,eventScannerMatches,type EventScannerScope} from './eventScannerScope';
 import {Staff} from './Staff';
 import {ReferenceTeam} from './ReferenceTeam';
@@ -71,12 +72,15 @@ function replaceDashboardLocation(tab:Tab,hash=''){
 type ClientProps={identity:Identity;experienceHref?:string;initialTab?:Tab;referenceReview?:boolean;registrationV2?:boolean;firstRegistration?:boolean};
 export default function BusinessClient(props:ClientProps){
  const [doorMode,setDoorMode]=useState(false);
- const doorOnly=!props.identity.memberships?.length&&Boolean(props.identity.doorEvents?.length);
+ const [customMode,setCustomMode]=useState(false);
+ const restricted=!props.identity.memberships?.length,hasCustom=Boolean(props.identity.merchantAssignments?.length),hasDoor=Boolean(props.identity.doorEvents?.length);
+ const doorOnly=restricted&&hasDoor&&!hasCustom;
+ if(!props.referenceReview&&!props.firstRegistration&&!doorMode&&(customMode||restricted&&hasCustom))return <CustomWorkspace identity={props.identity} signInHref={props.experienceHref?'/business/login':'/login'} back={restricted?undefined:()=>setCustomMode(false)} openDoor={hasDoor?()=>setDoorMode(true):undefined}/>;
  if(!props.referenceReview&&!props.firstRegistration&&(doorOnly||doorMode))
   return <DoorWorkspace identity={props.identity} signInHref={props.experienceHref?'/business/login':'/login'} back={doorOnly?undefined:()=>setDoorMode(false)}/>;
- return <MerchantWorkspace {...props} openDoor={()=>setDoorMode(true)}/>;
+ return <MerchantWorkspace {...props} openDoor={()=>setDoorMode(true)} openCustom={()=>setCustomMode(true)}/>;
 }
-function MerchantWorkspace({identity:initial,experienceHref,initialTab='Home',referenceReview=false,registrationV2=false,firstRegistration=false,openDoor}:ClientProps&{openDoor:()=>void}){
+function MerchantWorkspace({identity:initial,experienceHref,initialTab='Home',referenceReview=false,registrationV2=false,firstRegistration=false,openDoor,openCustom}:ClientProps&{openDoor:()=>void;openCustom:()=>void}){
 const { tr, locale } = useBusinessLanguage();
    const {ready,accessLost,invalidateAccess,identity,memberships,selectionRequired,previousBusinessId,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
  const notificationCount=useUnreadNotifications(identity.subject);
@@ -299,7 +303,7 @@ const { tr, locale } = useBusinessLanguage();
    {memberships.length>0&&<><h2 className="v2-account-label">{tr('THIS BUSINESS')}</h2><div className="v2-account-links">
     {!eventFocused&&canManage&&selectedBranch&&<AccountLink icon="tab2" label={tr('Reservation setup')} onClick={()=>chooseTab('Reservation setup')}/>}
     {canManage&&<AccountTeamLink root={root} key={root} onClick={()=>chooseTab('Staff')}/>}
-    {canManage&&<AccountLink icon="activity" label={tr('Activity log')} tail={tr('Who did what')} disabled={!referenceReview} onClick={()=>chooseTab('Activity log')}/>}
+    {canManage&&<AccountLink icon="activity" label={tr('Activity log')} tail={tr('Who did what')} onClick={()=>chooseTab('Activity log')}/>}
     {canManage&&selectedBranch&&<AccountLink icon="store" label={tr('View my store')} tail={tr('As customers see it')} chevron={false} onClick={()=>chooseTab('View my store')}/>}
    </div></>}
    <h2 className="v2-account-label">{tr('FINANCE')}</h2><div className="v2-account-links">
@@ -307,12 +311,13 @@ const { tr, locale } = useBusinessLanguage();
     {isOwner&&<AccountLink icon="bank" label={tr('Payout account')} onClick={()=>chooseTab('Payout account')}/>}
     <AccountLink icon="shield" label={tr('ID and business check')} onClick={()=>chooseTab('ID and business check')}/>
    </div>
+   {!referenceReview&&Boolean(identity.merchantAssignments?.length)&&<div className="v2-account-links"><AccountLink icon="staff" label={tr('Assigned work')} onClick={openCustom}/></div>}
    {!referenceReview&&Boolean(identity.doorEvents?.length)&&<div className="v2-account-links"><AccountLink icon="staff" label={tr('Door assignments')} onClick={openDoor}/></div>}
    <h2 className="v2-account-label">{tr('SETTINGS')}</h2>
    <MyAccount support={()=>chooseTab('Support')} light={light} theme={theme} unified={!!experienceHref} security={()=>chooseTab('Password and security')} notifications={()=>chooseTab('Notifications')} unread={notificationCount.unread}/>
   </section>
  </div>}
- {tab==='Activity log'&&(canManage?<AccountActivityLog/>:<State error="This operation requires owner or manager access."/>)}
+ {tab==='Activity log'&&(canManage?<AccountActivityLog key={root} root={root}/>:<State error="This operation requires owner or manager access."/>)}
  {tab==='View my store'&&(canManage&&selectedBranch?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}><AccountStorePreview key={branch} draftPreview={!canTransact} branch={branch} branchId={selectedBranch} businessId={businessId} items={catalogue.data??[]} venue={showBranch&&branchName?workspaceTitle+' '+branchName:workspaceTitle} referenceReview={referenceReview} back={()=>chooseTab('My account')} dashboard={()=>chooseTab('Home')}/></State>:<State error="Store preview unavailable"/>)}
  {tab==='Payout account'&&(isOwner&&v2Setup?<><PayoutAccountSettings key={businessId} business={businessId}/>{canTransact&&<Payouts key={root} root={root} owner={isOwner} finance={finance} bankOnly eventFocused={eventFocused}/>}</>:isOwner&&canTransact?<Payouts key={root} root={root} owner={isOwner} finance={finance} bankOnly eventFocused={eventFocused}/>:<State error="Payout account unavailable"/>)}
  {tab==='ID and business check'&&<AccountVerificationOverview key={root+':'+selectedBranch} root={root} branch={selectedBranch?branch:null} businessStatus={verificationStatus} kycStatus={kyc.data?.data.status} owner={isOwner} manage={canManage} referenceReview={referenceReview} open={chooseTab} back={()=>chooseTab('My account')}/>}

@@ -8,11 +8,11 @@ import DashboardIcon from './DashboardIcon';
 import {formatPayoutMinor,readPayoutMinor} from './payoutAmounts';
 import {useMerchantEventData,eventDisplayRows} from './merchantEventData';
 import {eventDateLabel,eventListPhase,eventListSlot,pastEventCapacity,compactNaira,useEventClock} from './eventPresentation';
-import {validEventEarnings,type EventEarningsReport} from './EventEarnings';
+import {validEventEarnings,type EventEarningsReport,validEventLedger,type EventLedgerReport} from './EventEarnings';
 import {validRating,validScore,knownCapacity} from './arrivalDisplay';
 
 type Resource<T>={data:T|null;loading:boolean;error:string;reload:()=>void};
-type Finance={payableMinor:string;recoveryDebtMinor:string;eventEarnings?:EventEarningsReport};
+type Finance={payableMinor:string;recoveryDebtMinor:string;eventEarnings?:EventEarningsReport;eventLedger?:EventLedgerReport};
 type EventItem=MerchantRow & {menu_photo?:string;service_paused?:boolean;referenceVenue?:string};
 type EventEntry={item:EventItem;slot?:MerchantRow;phase:'current'|'upcoming'|'unscheduled';sessions:number;capacity?:number;reserved?:number};
 function time(value?:string){return value?Date.parse(value):NaN;}
@@ -43,6 +43,7 @@ export default function EventOverview({overview,finance,slots,catalogue,branch,v
  const date=(s?:string,ended=false)=>eventDateLabel(s,locale,now,ended)||tr('Schedule not available');
  const place=(e:EventEntry)=>referenceReview&&e.item.referenceVenue?e.item.referenceVenue:venue;
  const report=referenceReview&&validEventEarnings(finance.data?.eventEarnings)?finance.data!.eventEarnings:null;
+ const eventLedger=!finance.loading&&!finance.error&&validEventLedger(finance.data?.eventLedger)?finance.data!.eventLedger:null;
  const fmt=(v:bigint)=>compactNaira(v)??formatPayoutMinor(v).replace(/\.00$/,'');
  const stock=featured?remote.events[featured.item.id]?.inventory:null;
  const ticketCount=(entry:EventEntry)=>{const read=remote.events[entry.item.id]?.inventory;return read?tr('{count} sold',{count:read.issued.toLocaleString(locale)}):referenceReview&&entry.reserved!=null?tr('{count} sold',{count:entry.reserved.toLocaleString(locale)}):tr(entry.item.published?'Published':'Draft')};
@@ -73,7 +74,7 @@ export default function EventOverview({overview,finance,slots,catalogue,branch,v
     </button>}
     {canManage&&<button className="v2-event-create" onClick={onCreate}><span aria-hidden="true">＋</span>{tr('Create event')}</button>}
     {canManage&&<div className="v2-event-home-stats">
-     {canManage&&<button className="overview-card overview-metric" onClick={onFinance}><span className="overview-eyebrow">{tr(report?"You'll receive this month":'Available balance')}</span><strong className="overview-value">{report?fmt(readPayoutMinor(report.monthly.netMinor)!):ledger!==null?fmt(ledger):'—'}</strong><span className="overview-caption">{report?tr('From {total} in sales, after the {fee}% fee',{total:fmt(readPayoutMinor(report.monthly.grossMinor)!),fee:report.monthly.feePercent}):tr(finance.error?'Financial balances unavailable.':'Across all branches')}</span></button>}
+     {canManage&&<button className="overview-card overview-metric" onClick={onFinance}><span className="overview-eyebrow">{tr(eventLedger?'Net income this month':report?"You'll receive this month":'Available balance')}</span><strong className="overview-value">{eventLedger?fmt(readPayoutMinor(eventLedger.monthly.netMinor,true)!):report?fmt(readPayoutMinor(report.monthly.netMinor)!):ledger!==null?fmt(ledger):'—'}</strong><span className="overview-caption">{eventLedger?tr('From {total} in ticket sales',{total:fmt(readPayoutMinor(eventLedger.monthly.grossMinor)!)}):report?tr('From {total} in sales, after the {fee}% fee',{total:fmt(readPayoutMinor(report.monthly.grossMinor)!),fee:report.monthly.feePercent}):tr(finance.error?'Financial balances unavailable.':'Across all branches')}</span></button>}
      <button type="button" className="overview-card overview-metric" onClick={onHealth}><span className="overview-eyebrow">{tr('Rating')}</span><strong className="overview-value">{rating!=null?rating.toFixed(1):'—'}{rating!=null&&<span className="v2-rating-star"> ★</span>}</strong><span className="overview-caption">{overview.data?.review_count!=null?tr('{count} reviews',{count:overview.data.review_count}):tr('Score unavailable')}</span></button>
     </div>}
    </div>
