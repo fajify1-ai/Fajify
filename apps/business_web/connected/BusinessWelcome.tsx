@@ -21,12 +21,11 @@ export default function BusinessWelcome({unified=false}:{unified?:boolean}){
     image.src=src;
   }
   return <main className="business-v2-welcome">
-    <link rel="preload" as="image" fetchPriority="high" href={asset(0)}/>
     <div className="v2-welcome-images" aria-hidden="true">
       {slides.map((item,i)=><div key={item.image} className={'v2-welcome-image'+(i===slide?' is-current':'')} style={{backgroundImage:i<=slide?'url('+asset(i)+')':undefined}}/>)}
     </div>
     <div className="v2-welcome-shade" aria-hidden="true"/>
-    <header className="v2-onboard-logo"><img src="/reference/v2/logo-white.svg" alt="Fajify"/><span>Business</span></header>
+    <header className="v2-onboard-logo"><img width="900" height="334" src="/reference/v2/logo-white.svg" alt="Fajify"/><span>Business</span></header>
     <section className="v2-welcome-body" aria-label={tr('Welcome')}>
       <div className="v2-welcome-copy" key={slide} aria-live="polite" aria-atomic="true"><h1>{tr(slides[slide].title)}</h1><p>{tr(slides[slide].description)}</p></div>
       <div className="v2-slide-dots">{slides.map((item,i)=><button key={item.image} aria-label={tr('Slide')+' '+(i+1)} aria-pressed={slide===i} type="button" onClick={()=>setSlide(i)}/>)}</div>
