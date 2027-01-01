@@ -2,9 +2,10 @@ import {BadRequestException} from '@nestjs/common';
 import {z} from 'zod';
 const time=z.tuple([z.string().regex(/^(?:[1-9]|1[012])$/),z.string().regex(/^(?:[0-5][05])$/),z.enum(['AM','PM'])]);
 const stages=['goals','fees','r-place','r-hours','r-tables','r-rules','r-food','t-place','t-venue','payout','verify','owner-id','cac','location'] as const;
+const preferences=z.strictObject({tables:z.number().int().min(1).max(1000),seats:z.number().int().min(1).max(50),duration:z.union([z.literal(60),z.literal(90),z.literal(120),z.literal(180)]),ahead:z.union([z.literal(3),z.literal(10),z.literal(30)]),foodEnabled:z.boolean()});
 const setupSchema=z.strictObject({stage:z.enum(stages),kind:z.enum(['restaurant','tickets']),fixed:z.boolean(),categoryLabel:z.string().max(64),
  hours:z.array(z.strictObject({open:z.boolean(),from:time,to:time})).length(7),
- menu:z.array(z.strictObject({name:z.string().trim().min(2).max(160),priceMinor:z.number().int().min(1).max(10000000000)})).max(10)});
+ menu:z.array(z.strictObject({name:z.string().trim().min(2).max(160),priceMinor:z.number().int().min(1).max(10000000000),enabled:z.boolean().optional()})).max(10),reservation:preferences.optional(),locationDeferred:z.boolean().optional()});
 export type V2Setup=z.infer<typeof setupSchema>;
 export function parseV2Setup(raw:unknown):V2Setup{
  if(typeof raw!=='string'||raw.length>4000)throw new BadRequestException('Invalid registration setup');
@@ -32,8 +33,9 @@ export function registrationSlots(setup:V2Setup){
 export function validateV2Submission(setup:V2Setup,services:string[],category?:string){
  const allowed=setup.kind==='restaurant'?['Restaurant','Lounge','Bar','Club','Café','Hotel','Other']:['Concerts and parties','Cinema','Fun park','Comedy and shows','Gallery or museum','Sports and games','Other'];
  const expectedCategory=!setup.categoryLabel?'other':setup.kind==='restaurant'?(setup.categoryLabel==='Hotel'?'hotel':setup.categoryLabel==='Other'?'other':'restaurant'):(setup.categoryLabel==='Cinema'?'cinema':setup.categoryLabel==='Fun park'?'park':setup.categoryLabel==='Other'?'other':'venue');
- const expected=setup.kind==='restaurant'?['reservations',...(setup.menu.length?['ordering']:[])]:['tickets'];
+ const expected=setup.kind==='restaurant'?['reservations',...(setup.menu.some(i=>i.enabled!==false)&&setup.reservation?.foodEnabled!==false?['ordering']:[])]:['tickets'];
  if(setup.stage!=='location'||(setup.categoryLabel!==''&&!allowed.includes(setup.categoryLabel))||(category!==undefined&&category!==expectedCategory)||services.length!==expected.length||expected.some(service=>!services.includes(service))||
-  (setup.kind==='tickets'&&setup.menu.length))throw new BadRequestException('Complete registration setup');
- registrationSlots(setup);
+  (setup.kind==='tickets'&&(setup.menu.length||setup.reservation!==undefined||setup.locationDeferred===true)))throw new BadRequestException('Complete registration setup');
+ const slots=registrationSlots(setup);
+ if(setup.reservation&&!slots.some(slot=>slot.closesMinute-slot.opensMinute>=setup.reservation!.duration))throw new BadRequestException('Choose a booking duration that fits your opening hours');
 }

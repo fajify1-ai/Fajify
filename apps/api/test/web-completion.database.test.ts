@@ -701,7 +701,7 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
  assert.equal((await verify(code)).status,201,'idempotent confirmation does not issue a new session or proof');
  assert.equal((await owner.query("SELECT count(*)::int AS n FROM identity_security_events WHERE actor_subject=$1 AND event_type='business_registration_email_verified'",[merchant.id])).rows[0].n,1);
   const hours=Array.from({length:7},(_,i)=>({open:i===0,from:['10','00','PM'],to:['2','00','AM']}));
-  const setup={stage:'location',kind:'restaurant',fixed:true,categoryLabel:'',hours,menu:[{name:'Synthetic rice',priceMinor:650000}]};
+  const setup={stage:'location',kind:'restaurant',fixed:true,categoryLabel:'',hours,reservation:{tables:5,seats:4,duration:90,ahead:10,foodEnabled:true},menu:[{name:'Synthetic rice',priceMinor:650000}]};
   const fields={category:'other',services:['reservations','ordering'],scale:'',fullName:'V2 synthetic owner',email,phone,regNum:'RC1234',certificateName:'V2 Synthetic Legal Entity Ltd',bizAddr:'12 Synthetic Street',city:'Lagos',lga:'Ikeja',landmark:'',idType:'business_registration',v2:JSON.stringify(setup)};
   const draftRoute='/api/v1/business/onboarding/draft/current',bankRoute=draftRoute+'/payout-account';
   const payoutDraft={revision:0,step:6,businessName:'V2 synthetic restaurant',fields:JSON.stringify({...fields,v2:JSON.stringify({...setup,stage:'payout'})})};
@@ -858,7 +858,7 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   // Same verified owner can add a separate ticketing business, retaining its own registered location.
   let nextRevision=next.body.data.revision;
   for(const fixed of [true,false]){
-   const ticket={...setup,kind:'tickets',fixed,categoryLabel:'',menu:[]};
+   const ticket={...setup,kind:'tickets',fixed,categoryLabel:'',menu:[],reservation:undefined};
    const name=fixed?'V2 synthetic fixed cinema':'V2 synthetic roaming promoter';
    const ticketDraft=await api().put('/api/v1/business/onboarding/draft/current').set(authenticated).send({revision:nextRevision,step:8,businessName:name,fields:JSON.stringify({...fields,category:'other',services:['tickets'],v2:JSON.stringify(ticket)})});
    assert.equal(ticketDraft.status,200,JSON.stringify(ticketDraft.body));nextRevision=ticketDraft.body.data.revision;
@@ -901,6 +901,44 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   assert.equal((await review()).status,200);
   assert.deepEqual((await api().get(ninRoute).set(authenticated)).body.data,{status:'verified',method:'nin',acceptedForV2:true});
   assert.equal((await owner.query('SELECT nin_legacy_accepted FROM account_kyc_verifications WHERE identity_subject=$1',[merchant.id])).rows[0].nin_legacy_accepted,false);
+  // A new restaurant can defer both location evidence and bank details but cannot
+  // become public until its location and photo have been independently reviewed.
+  const deferredSetup={...setup,locationDeferred:true};
+  const deferredDraft=await api().put(draftRoute).set(authenticated).send({revision:nextRevision,step:8,businessName:'Deferred synthetic restaurant',fields:JSON.stringify({...fields,city:'',lga:'',v2:JSON.stringify(deferredSetup)})});
+  assert.equal(deferredDraft.status,200,JSON.stringify(deferredDraft.body));
+  const deferredRevision=deferredDraft.body.data.revision;
+  const deferredApplication=await api().post('/api/v1/business/onboarding').set(authenticated).send({displayName:'Deferred synthetic restaurant',draftRevision:deferredRevision});
+  assert.equal(deferredApplication.status,201,JSON.stringify(deferredApplication.body));const deferredId=deferredApplication.body.id;
+  const deferredBase='/api/v1/business/onboarding/'+deferredId;
+  const clearDeferred=()=>api().put(draftRoute).set(authenticated).send({revision:deferredRevision,step:1,businessName:'',fields:'{}'});
+  assert.equal((await clearDeferred()).status,409,'defer does not bypass CAC or alternate business evidence');
+  assert.equal((await api().post(deferredBase+'/verification-documents').set(authenticated).send({name:'cac.pdf',mime:'application/pdf',base64:pdf,documentType:'business_registration'})).status,200);
+  assert.equal((await clearDeferred()).status,200,'location may be finished from settings later');
+  const deferredWorkspace=await api().get(deferredBase+'/workspace').set(authenticated);
+  assert.equal(deferredWorkspace.status,200);assert.equal(deferredWorkspace.body.location_deferred,true);assert.equal(deferredWorkspace.body.location_verified,false);assert.equal(deferredWorkspace.body.location_photo_added,false);
+  assert.deepEqual(deferredWorkspace.body.reservation_setup,{...setup.reservation,opensMinute:0,closesMinute:1440});
+  const dbCatalogue=await owner.query('SELECT published,kind FROM business_catalogue WHERE business_id=$1',[deferredId]);assert.ok(dbCatalogue.rows.every(row=>!row.published),'no reservation publication created');
+  const deferredBank=deferredBase+'/payout-account';
+  assert.equal((await api().get(deferredBank).set(authenticated)).body.data,null);
+  assert.equal((await api().get(deferredBank).set(otherProofHeaders)).status,403);
+  assert.equal((await api().put(deferredBank).set(otherProofHeaders).send(manuallyEntered)).status,403);
+  const bankSavedLater=await api().put(deferredBank).set(authenticated).send(manuallyEntered);
+  assert.equal(bankSavedLater.status,200,JSON.stringify(bankSavedLater.body));assert.deepEqual(bankSavedLater.body.data,{bankName:manuallyEntered.bankName,accountName:manuallyEntered.accountName,accountLast4:'4321',verification:'manual'});
+  assert.equal((await api().put(deferredBank).set(authenticated).send(manuallyEntered)).status,200,'same bank retry idempotent');
+  assert.equal((await api().put(deferredBank).set(authenticated).send({...manuallyEntered,accountNumber:'1111111111'})).status,409,'submitted evidence cannot be silently replaced');
+  assert.equal((await owner.query('SELECT count(*)::int AS n FROM merchant_recipients WHERE business_id=$1',[deferredId])).rows[0].n,0);
+  const service=new BusinessApprovalService(runtime);
+  await assert.rejects(service.review('synthetic-admin',deferredId,'approved'),{status:409});
+  assert.equal((await api().post(deferredBase+'/verification-documents').set(authenticated).send({name:'front.png',mime:'image/png',base64:validPng,documentType:'business_photo'})).status,200);
+  await assert.rejects(service.review('synthetic-admin',deferredId,'approved'),{status:409});
+  const deferredBranch=deferredWorkspace.body.registered_branch_id;
+  const loc='/api/v1/businesses/'+deferredId+'/branches/'+deferredBranch+'/location';
+  const locSaved=await api().put(loc+'/draft').set(authenticated).send({revision:0,address:'12 Synthetic Street',city:'Lagos',area:'Ikeja',landmark:'',latitude:6.6,longitude:3.35});
+  assert.equal(locSaved.status,200,JSON.stringify(locSaved.body));
+  assert.equal((await api().post(loc+'/'+locSaved.body.id+'/submit').set(authenticated).send({revision:locSaved.body.revision})).status,201);
+  await assert.rejects(service.review('synthetic-admin',deferredId,'approved'),{status:409});
+  assert.equal((await api().post('/api/v1/admin/governance/location-reviews/'+locSaved.body.id+'/decision').set(auth(ninReviewer)).send({decision:'approved',revision:locSaved.body.revision,reason:'Verified synthetic location'})).status,201);
+  assert.equal((await service.review('synthetic-admin',deferredId,'approved')).status,'approved');
   // Simulate an already-submitted pre-migration V2 application for a different
   // verified-email owner. Its pending generic evidence may still resume; a fresh
   // V2 application cannot leverage generic verification approved after migration.
@@ -935,6 +973,9 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   await owner.query("UPDATE account_kyc_verifications SET nin_legacy_accepted=true WHERE identity_subject=$1 AND status='verified'",[a.id]);
   assert.deepEqual((await api().get(ninRoute).set(auth(a))).body.data,{status:'verified',method:'legacy',acceptedForV2:true});
 
+  // Start a fresh request-budget window for the independent correction scenario.
+  // Disposable database only; production rate limiting is unchanged.
+  await owner.query("UPDATE customer_request_buckets SET window_start=window_start-1 WHERE customer_subject=$1",[merchant.id]);
   await new BusinessApprovalService(runtime).review('synthetic-admin',id,'rejected','Correct the submitted business contact.');
   const correction='/api/v1/business/onboarding/'+id+'/correction-draft';
   const correctionResult=await api().get(correction).set(authenticated);

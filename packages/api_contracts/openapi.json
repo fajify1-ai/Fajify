@@ -3754,6 +3754,169 @@
         ]
       }
     },
+    "/api/v1/business/onboarding/{id}/payout-account": {
+      "get": {
+        "operationId": "WebOnboardingController_applicationPayout_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "bankName": {
+                          "type": "string",
+                          "maxLength": 160
+                        },
+                        "accountName": {
+                          "type": "string",
+                          "maxLength": 160
+                        },
+                        "accountLast4": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}$"
+                        },
+                        "verification": {
+                          "type": "string",
+                          "enum": [
+                            "manual"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      },
+      "put": {
+        "operationId": "WebOnboardingController_saveApplicationPayout_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "bankName",
+                  "accountName",
+                  "accountNumber"
+                ],
+                "properties": {
+                  "bankName": {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  "accountName": {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  "accountNumber": {
+                    "type": "string",
+                    "pattern": "^[0-9]{10}$"
+                  },
+                  "bankCode": {
+                    "type": "string",
+                    "pattern": "^[0-9]{3,6}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "bankName": {
+                          "type": "string",
+                          "maxLength": 160
+                        },
+                        "accountName": {
+                          "type": "string",
+                          "maxLength": 160
+                        },
+                        "accountLast4": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}$"
+                        },
+                        "verification": {
+                          "type": "string",
+                          "enum": [
+                            "manual"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
+    },
     "/api/v1/business/onboarding/draft/current": {
       "get": {
         "operationId": "WebOnboardingController_draft_v1",
