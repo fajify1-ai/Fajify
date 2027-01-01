@@ -9,19 +9,22 @@ import type {VerifiedIdentity} from '../auth/identity.types';
 import {FinanceLedger,minor,type FinanceIntent} from './finance-ledger.service';
 import {requireSimulatedPayments,SIMULATED_PAYMENT_ENVIRONMENT} from './payment-mode';
 import {parseTicketToken,ticketKey,ticketNonce,ticketToken} from './ticket-token';
+import {changeClassStock,configureClass,createPromo,customerTicketEvent,holdTicketFields,listClasses,listPromos,merchantBranch,merchantEvent,normalPromo,publicClasses,ticketPrice,ticketQuoteView,togglePromo,type TicketClassInput,type TicketPromoInput,type TicketQuoteInput,type TicketPrice,type TicketSelection} from './ticket-commerce';
 import {purchaseFeeKind,simulatedIntentFeeKind,simulatedPurchasePolicy} from './fee-defaults';
 
-export type HoldInput={kind:'reservation'|'ticket';sourceId:string;quantity:number;guestName:string;requestKey:string;expectedAmountMinor?:string;planId?:string;planRevision?:number};
+export type HoldInput=TicketSelection&{kind:'reservation'|'ticket';sourceId:string;quantity:number;guestName:string;requestKey:string;expectedAmountMinor?:string;planId?:string;planRevision?:number};
 @Injectable()
 export class CommerceLifecycle {
  constructor(@Inject(FinanceLedger)readonly ledger:FinanceLedger,@Inject(CustomerService)readonly customers:CustomerService){}
  async hold(who:VerifiedIdentity,input:HoldInput){
   if(!input.guestName.trim())throw new BadRequestException('Guest name is required');
+  if(input.kind!=='ticket'&&(input.ticketClassId!==undefined||input.promoCode!==undefined))throw new BadRequestException('Ticket pricing applies only to tickets');
+  const promoCode=normalPromo(input.promoCode);
   const environment=SIMULATED_PAYMENT_ENVIRONMENT;const key=input.kind==='ticket'?ticketKey().keyId:null;
   return this.customers.withAccountTransaction(who,async c=>{
    const prior=(await c.query('SELECT h.*,p.amount_minor::text,p.currency FROM paid_holds h JOIN payment_intents p ON p.id=h.intent_id WHERE h.customer_subject=$1 AND h.request_key=$2',[who.subject,input.requestKey])).rows[0];
    if(prior){
-    if(prior.kind!==input.kind||prior.quantity!==input.quantity||prior.guest_name!==input.guestName.trim()||(prior.availability_id??prior.catalogue_id)!==input.sourceId.toLowerCase()||(input.expectedAmountMinor!==undefined&&prior.amount_minor!==input.expectedAmountMinor))
+    if(prior.kind!==input.kind||prior.quantity!==input.quantity||prior.guest_name!==input.guestName.trim()||(prior.availability_id??prior.catalogue_id)!==input.sourceId.toLowerCase()||(input.expectedAmountMinor!==undefined&&prior.amount_minor!==input.expectedAmountMinor)||(prior.ticket_class_id??null)!==(input.ticketClassId?.toLowerCase()??null)||(prior.ticket_promo_code??null)!==promoCode)
      throw new ConflictException('Hold retry key conflict');
     if(input.planId){
      const link=(await c.query<{plan_id:string;plan_revision:number}>('SELECT plan_id,plan_revision FROM customer_plan_hold_links WHERE hold_id=$1',[prior.id])).rows[0];
@@ -74,7 +77,8 @@ export class CommerceLifecycle {
     if(!slot)throw new ConflictException('Seating unavailable');
     unit=slot.price;
    }
-   const amount=minor((BigInt(unit)*multiplier).toString()),policy=await simulatedPurchasePolicy(c,this.ledger,source.business_id,purchaseFeeKind(input.kind,item.kind));
+   const ticket:TicketPrice|null=input.kind==='ticket'?await ticketPrice(c,source,who.subject,unit,input):null;
+   const amount=minor(ticket?.amountMinor??(BigInt(unit)*multiplier).toString()),policy=await simulatedPurchasePolicy(c,this.ledger,source.business_id,purchaseFeeKind(input.kind,item.kind));
    if(input.expectedAmountMinor!==undefined&&amount.toString()!==input.expectedAmountMinor)
     throw new ConflictException('Price changed. Refresh availability before booking.');
    const componentSlots:{id:string;quantity:number}[]=[];
@@ -97,8 +101,9 @@ export class CommerceLifecycle {
      }
     }
    }else{
-    const event=await c.query("SELECT 1 FROM business_event_config WHERE catalogue_id=$1 AND starts_at>now()+$2*interval '1 minute' FOR SHARE",[source.catalogue_id,policy.hold_minutes]);
+    const event=await c.query("SELECT 1 FROM business_event_config WHERE catalogue_id=$1 AND starts_at>clock_timestamp()+$2*interval '1 minute' FOR SHARE",[source.catalogue_id,policy.hold_minutes]);
     if(!event.rowCount)throw new ConflictException('Event unavailable');
+    await changeClassStock(c,ticket?.ticketClassId,source.catalogue_id,input.quantity,'hold');
     if(!(await c.query('UPDATE ticket_inventory SET held=held+$2 WHERE catalogue_id=$1 AND held+issued+$2<=capacity RETURNING catalogue_id',[source.catalogue_id,input.quantity])).rowCount)throw new ConflictException('Tickets exhausted');
    }
    const intent=randomUUID(),id=randomUUID();
@@ -106,8 +111,9 @@ export class CommerceLifecycle {
     VALUES($1,$2,$3,$4,'simulation',$5,$6,$7,'NGN','simulated')`,[intent,who.subject,source.business_id,'hold-'+id,'faji-'+randomUUID(),environment,amount.toString()]);
    const p:FinanceIntent={id:intent,customer_subject:who.subject,business_id:source.business_id,amount_minor:amount.toString(),currency:'NGN',environment,provider_reference:'',status:'pending'};
    await this.ledger.terms(c,p,policy.id);
-   const hold=(await c.query(`INSERT INTO paid_holds(id,intent_id,customer_subject,business_id,branch_id,catalogue_id,kind,availability_id,quantity,guest_name,request_key,expires_at,key_id)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now()+$12*interval '1 minute',$13) RETURNING *`,[id,intent,who.subject,source.business_id,source.branch_id,source.catalogue_id,input.kind,input.kind==='reservation'?input.sourceId:null,input.quantity,input.guestName.trim(),input.requestKey,policy.hold_minutes,key])).rows[0];
+   const hold=(await c.query(`INSERT INTO paid_holds(id,intent_id,customer_subject,business_id,branch_id,catalogue_id,kind,availability_id,quantity,guest_name,request_key,expires_at,key_id,
+    ticket_class_id,ticket_class_name,ticket_promo_id,ticket_promo_code,ticket_unit_price_minor,ticket_subtotal_minor,ticket_discount_minor)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,clock_timestamp()+$12*interval '1 minute',$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,[id,intent,who.subject,source.business_id,source.branch_id,source.catalogue_id,input.kind,input.kind==='reservation'?input.sourceId:null,input.quantity,input.guestName.trim(),input.requestKey,policy.hold_minutes,key,ticket?.ticketClassId??null,ticket?.ticketClassName??null,ticket?.promoId??null,ticket?.promoCode??null,ticket?.unitMinor??null,ticket?.subtotalMinor??null,ticket?.discountMinor??null])).rows[0];
    for(const line of componentSlots)await c.query('INSERT INTO package_component_holds(hold_id,availability_id,quantity) VALUES($1,$2,$3)',[id,line.id,line.quantity]);
    if(input.planId)await c.query('INSERT INTO customer_plan_hold_links(hold_id,plan_id,customer_subject,plan_revision) VALUES($1,$2,$3,$4)',[id,input.planId,who.subject,input.planRevision]);
    await this.ledger.event(c,'hold',id,'created',who.subject);return this.holdProjection({...hold,amount_minor:amount.toString(),currency:'NGN'});
@@ -115,7 +121,7 @@ export class CommerceLifecycle {
  }
  holdProjection(h:any){
   const split=h.amount_minor&&h.cancellation_bps!=null?cancellationSplit(BigInt(h.amount_minor),h,h.reservation_status==='missed_order'):null;
-  return {cancellationCutoffMinutes:h.cancellation_cutoff_minutes,hasRedeemedTicket:h.has_redeemed_ticket,
+  return {...holdTicketFields(h),cancellationCutoffMinutes:h.cancellation_cutoff_minutes,hasRedeemedTicket:h.has_redeemed_ticket,
    penaltyMinor:split?String(BigInt(h.amount_minor)-BigInt(h.returned_minor??split.refund)):undefined,
    refundMinor:split?String(h.returned_minor??split.refund):undefined,businessPenaltyMinor:split?String(h.penalty_business??split.business):undefined,
    cancellationKind:h.cancellation_kind??undefined,id:h.id,branchName:h.branch_name,offeringName:h.offering_name,startsAt:h.starts_at,endsAt:h.ends_at,reservationStatus:h.reservation_status,paymentIntentId:h.intent_id,kind:h.kind,status:h.status,quantity:h.quantity,expiresAt:h.expires_at,reservationId:h.reservation_id,businessId:h.business_id,branchId:h.branch_id,catalogueId:h.catalogue_id,availabilityId:h.current_slot??h.availability_id,guestName:h.guest_name,createdAt:h.created_at,amountMinor:h.amount_minor,currency:h.currency};}
@@ -132,7 +138,10 @@ export class CommerceLifecycle {
    WHERE h.customer_subject=$1 ORDER BY h.created_at DESC,h.id DESC LIMIT $2 OFFSET $3`,[subject,limit,offset])).rows.map(h=>this.holdProjection(h));}
  async releaseHold(c:PoolClient,h:any,status:'expired'|'cancelled'|'late'){
   if(h.status!=='held')return;
-  if(h.kind==='ticket')await c.query('UPDATE ticket_inventory SET held=held-$2 WHERE catalogue_id=$1',[h.catalogue_id,h.quantity]);
+  if(h.kind==='ticket'){
+   await changeClassStock(c,h.ticket_class_id,h.catalogue_id,h.quantity,'release');
+   if((await c.query('UPDATE ticket_inventory SET held=held-$2 WHERE catalogue_id=$1 AND held>=$2 RETURNING catalogue_id',[h.catalogue_id,h.quantity])).rowCount!==1)throw new ConflictException('Ticket inventory release failed');
+  }
   else await c.query('UPDATE business_availability SET reserved=reserved-$2 WHERE id=$1',[h.availability_id,h.quantity]);
   const components=await c.query<{availability_id:string;quantity:number}>(`
    SELECT availability_id,quantity FROM package_component_holds
@@ -160,7 +169,7 @@ export class CommerceLifecycle {
    await requireBusinessSalesOpen(c,order.business_id);
    if(!(await c.query("SELECT 1 FROM business_branches b JOIN active_businesses m ON m.id=b.business_id WHERE b.id=$1 AND b.active AND m.status='approved' FOR SHARE OF b,m",[order.branch_id])).rowCount)throw new ConflictException('Merchant unavailable');return;
   }
-  const h=(await c.query('SELECT *,expires_at>now() AS unexpired FROM paid_holds WHERE intent_id=$1 FOR UPDATE',[p.id])).rows[0];
+  const h=(await c.query('SELECT *,expires_at>clock_timestamp() AS unexpired FROM paid_holds WHERE intent_id=$1 FOR UPDATE',[p.id])).rows[0];
   if(!h||h.status!=='held'||!h.unexpired)throw new ConflictException('Payment hold expired');
   await requireBusinessSalesOpen(c,h.business_id);
   if(!(await c.query("SELECT 1 FROM business_branches b JOIN active_businesses m ON m.id=b.business_id JOIN business_catalogue i ON i.branch_id=b.id WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved' FOR SHARE OF b,m,i",[h.catalogue_id])).rowCount)throw new ConflictException('Offering unavailable');
@@ -194,7 +203,10 @@ export class CommerceLifecycle {
    if(!components.rowCount||components.rowCount!==configured.rows[0].n||invalid.rowCount||mismatch.rowCount)
     throw new ConflictException('Package composition unavailable');
   }
-  if(h.kind==='ticket'){ticketKey(h.key_id);if(!(await c.query('SELECT 1 FROM business_event_config WHERE catalogue_id=$1 AND starts_at>now() FOR SHARE',[h.catalogue_id])).rowCount)throw new ConflictException('Event has started');}
+  if(h.kind==='ticket'){
+   if(h.ticket_subtotal_minor!==null&&h.ticket_subtotal_minor!==undefined&&BigInt(h.ticket_subtotal_minor)-BigInt(h.ticket_discount_minor)!==BigInt(p.amount_minor))throw new ConflictException('Ticket pricing snapshot changed');
+   // Promo/class changes never re-price or invalidate an otherwise eligible acquired hold.
+   ticketKey(h.key_id);if(!(await c.query('SELECT 1 FROM business_event_config WHERE catalogue_id=$1 AND starts_at>now() FOR SHARE',[h.catalogue_id])).rowCount)throw new ConflictException('Event has started');}
   else if(!(await c.query('SELECT 1 FROM business_availability WHERE id=$1 AND active AND starts_at>now() FOR UPDATE',[h.availability_id])).rowCount)throw new ConflictException('Slot no longer available');
  }
  async checkout(who:VerifiedIdentity,id:string){
@@ -233,7 +245,7 @@ export class CommerceLifecycle {
  async captured(c:PoolClient,p:FinanceIntent){
   const terms=(await c.query('SELECT * FROM payment_terms WHERE intent_id=$1',[p.id])).rows[0];
   const link=(await c.query('SELECT order_id FROM finance_order_links WHERE intent_id=$1',[p.id])).rows[0];
-  const h=(await c.query('SELECT *,expires_at>now() AS unexpired FROM paid_holds WHERE intent_id=$1 FOR UPDATE',[p.id])).rows[0];
+  const h=(await c.query('SELECT *,expires_at>clock_timestamp() AS unexpired FROM paid_holds WHERE intent_id=$1 FOR UPDATE',[p.id])).rows[0];
   const rideLink=(await c.query('SELECT ride_id FROM ride_payment_links WHERE intent_id=$1',[p.id])).rows[0];
   if(!terms&&!h&&!link&&!rideLink)return; // Historical/operator fixture capture has no purchasable resource.
   try{await this.ledger.terms(c,p);}catch{await this.ledger.fullRefund(c,p,'Payment lacks an approved financial policy');return;}
@@ -248,9 +260,10 @@ export class CommerceLifecycle {
    await c.query("UPDATE paid_holds SET status='confirmed',reservation_id=$2 WHERE id=$1",[h.id,r.id]);
    await c.query("INSERT INTO outbox_events(event_type,payload) VALUES('business.reservation.confirmed',$1)",[JSON.stringify({businessId:h.business_id,resourceId:r.id,paymentIntentId:p.id})]);
   }else if(h?.kind==='ticket'){
-   ticketKey(h.key_id);await c.query('UPDATE ticket_inventory SET held=held-$2,issued=issued+$2 WHERE catalogue_id=$1',[h.catalogue_id,h.quantity]);
+   ticketKey(h.key_id);await changeClassStock(c,h.ticket_class_id,h.catalogue_id,h.quantity,'capture');
+   if((await c.query('UPDATE ticket_inventory SET held=held-$2,issued=issued+$2 WHERE catalogue_id=$1 AND held>=$2 RETURNING catalogue_id',[h.catalogue_id,h.quantity])).rowCount!==1)throw new ConflictException('Ticket inventory capture failed');
    for(let n=1;n<=h.quantity;n++)await c.query('INSERT INTO issued_tickets(hold_id,ordinal,nonce,key_id) VALUES($1,$2,$3,$4) ON CONFLICT(hold_id,ordinal) DO NOTHING',[h.id,n,ticketNonce(),h.key_id]);
-   await c.query("UPDATE paid_holds SET status='confirmed' WHERE id=$1",[h.id]);
+   await c.query("UPDATE paid_holds SET status='confirmed',ticket_promo_consumed_at=CASE WHEN ticket_promo_id IS NULL THEN NULL ELSE clock_timestamp() END WHERE id=$1",[h.id]);
    await c.query(`INSERT INTO merchant_notification_events(id,business_id,kind,title,description,created_at)
     SELECT 'ticket-'||$1::uuid||'-purchased',$2,'ticket_purchase','Event ticket purchase confirmed',
      concat($3::int, CASE WHEN $3::int=1 THEN ' ticket · ' ELSE ' tickets · ' END, name),now()
@@ -377,7 +390,10 @@ export class CommerceLifecycle {
   else if(h.status==='confirmed'){
    if(h.kind==='ticket'){
     const unused=await c.query("UPDATE issued_tickets SET state='revoked' WHERE hold_id=$1 AND state='issued' RETURNING id",[h.id]);
-    await c.query('UPDATE ticket_inventory SET issued=issued-$2 WHERE catalogue_id=$1',[h.catalogue_id,unused.rowCount]);
+    if(unused.rowCount){
+     await changeClassStock(c,h.ticket_class_id,h.catalogue_id,unused.rowCount,'revoke');
+     if((await c.query('UPDATE ticket_inventory SET issued=issued-$2 WHERE catalogue_id=$1 AND issued>=$2 RETURNING catalogue_id',[h.catalogue_id,unused.rowCount])).rowCount!==1)throw new ConflictException('Ticket inventory revoke failed');
+    }
    }else{const result=await c.query("UPDATE business_reservations SET status='cancelled',updated_at=now() WHERE id=$1 AND status IN ('confirmed','missed_order') RETURNING id,availability_id",[h.reservation_id]);if(result.rowCount){
     await c.query('UPDATE business_availability SET reserved=reserved-$2 WHERE id=$1',[result.rows[0].availability_id,h.quantity]);
     const components=await c.query<{availability_id:string;quantity:number}>(`
@@ -404,16 +420,58 @@ export class CommerceLifecycle {
   if(branch&&!grants.some(g=>['owner','manager'].includes(g.role))&&!(await c.query("SELECT 1 FROM resource_memberships WHERE identity_subject=$1 AND resource_type='branch' AND resource_id=$2 AND role='staff' AND active FOR SHARE",[subject,branch])).rowCount)throw new ForbiddenException();
   return approved;
  }
+ async quoteTicket(who:VerifiedIdentity,input:TicketQuoteInput){
+  return this.customers.withAccountTransaction(who,async c=>{
+   const source=(await c.query<{business_id:string}>('SELECT business_id FROM business_catalogue WHERE id=$1',[input.sourceId])).rows[0];
+   if(!source)throw new NotFoundException('Event unavailable');
+   await this.ledger.lock(c,source.business_id);
+   const event=await customerTicketEvent(c,input.sourceId);
+   return ticketQuoteView(await ticketPrice(c,event,who.subject,event.price_minor,input));
+  });
+ }
+ async publicTicketClasses(event:string){
+  const c=await this.ledger.pool.connect();try{await c.query('BEGIN');const result=await publicClasses(c,event);await c.query('COMMIT');return result;}
+  catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+ }
+ async merchantClasses(who:VerifiedIdentity,business:string,branch:string,event:string){
+  return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);
+   const approved=await this.merchant(c,who.subject,business,branch,true,true);
+   await merchantEvent(c,business,branch,event,approved);return listClasses(c,event);
+  });
+ }
+ async saveClass(who:VerifiedIdentity,business:string,branch:string,event:string,input:TicketClassInput,classId?:string){
+  return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);
+   const approved=await this.merchant(c,who.subject,business,branch,true,true);
+   const config=await merchantEvent(c,business,branch,event,approved,true);
+   const saved=await configureClass(c,event,config.max_guests,input,classId);
+   await this.ledger.event(c,'inventory',saved.id,'ticket_class_configured',who.subject);return saved;
+  });
+ }
+ async merchantPromos(who:VerifiedIdentity,business:string,branch:string){
+  return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.merchant(c,who.subject,business,branch,true,true);
+   await merchantBranch(c,business,branch);return listPromos(c,business,branch);});
+ }
+ async savePromo(who:VerifiedIdentity,business:string,branch:string,input:TicketPromoInput){
+  return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.merchant(c,who.subject,business,branch,true,true);
+   await merchantBranch(c,business,branch);const saved=await createPromo(c,business,branch,input);
+   await this.ledger.event(c,'promo',saved.id,'ticket_promo_created',who.subject);return saved;});
+ }
+ async setPromoActive(who:VerifiedIdentity,business:string,branch:string,id:string,active:boolean){
+  return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.merchant(c,who.subject,business,branch,true,true);
+   await merchantBranch(c,business,branch);const saved=await togglePromo(c,business,branch,id,active);
+   await this.ledger.event(c,'promo',saved.id,active?'ticket_promo_enabled':'ticket_promo_disabled',who.subject);return saved;});
+ }
  async inventory(who:VerifiedIdentity,business:string,branch:string,catalogue:string,capacity:number){
   return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);const approved=await this.merchant(c,who.subject,business,branch,true,true);
    const event=(await c.query('SELECT e.max_guests FROM business_event_config e JOIN business_catalogue i ON i.id=e.catalogue_id WHERE e.catalogue_id=$1 AND e.business_id=$2 AND e.branch_id=$3 AND i.kind=\'event\' AND i.active AND ($4::boolean OR NOT i.published) FOR SHARE OF e,i',[catalogue,business,branch,approved])).rows[0];
    if(!event||capacity>event.max_guests)throw new ConflictException('Inventory exceeds event capacity');
+   if((await c.query('SELECT 1 FROM ticket_classes WHERE catalogue_id=$1 LIMIT 1',[catalogue])).rowCount)throw new ConflictException('Manage this capacity through ticket categories');
    const r=await c.query('INSERT INTO ticket_inventory(catalogue_id,capacity) VALUES($1,$2) ON CONFLICT(catalogue_id) DO UPDATE SET capacity=EXCLUDED.capacity WHERE ticket_inventory.held+ticket_inventory.issued<=EXCLUDED.capacity RETURNING *',[catalogue,capacity]);
    if(!r.rowCount)throw new ConflictException('Capacity below reserved inventory');await this.ledger.event(c,'inventory',catalogue,'configured',who.subject);return r.rows[0];});
  }
  async tickets(subject:string,limit:number,offset:number){
-  const rows=(await this.ledger.pool.query('SELECT t.id,t.nonce,t.key_id,t.state,t.redeemed_at,h.catalogue_id,h.id AS hold_id,e.starts_at,e.ends_at FROM issued_tickets t JOIN paid_holds h ON h.id=t.hold_id JOIN business_event_config e ON e.catalogue_id=h.catalogue_id WHERE h.customer_subject=$1 ORDER BY t.created_at DESC,t.id DESC LIMIT $2 OFFSET $3',[subject,limit,offset])).rows;
-  return rows.map(t=>({id:t.id,holdId:t.hold_id,eventId:t.catalogue_id,status:t.state,startsAt:t.starts_at,endsAt:t.ends_at,redeemedAt:t.redeemed_at,qrToken:t.state==='issued'?ticketToken(t.id,t.nonce,t.key_id):undefined}));
+  const rows=(await this.ledger.pool.query('SELECT t.id,t.nonce,t.key_id,t.state,t.redeemed_at,h.catalogue_id,h.ticket_class_name,h.id AS hold_id,e.starts_at,e.ends_at FROM issued_tickets t JOIN paid_holds h ON h.id=t.hold_id JOIN business_event_config e ON e.catalogue_id=h.catalogue_id WHERE h.customer_subject=$1 ORDER BY t.created_at DESC,t.id DESC LIMIT $2 OFFSET $3',[subject,limit,offset])).rows;
+  return rows.map(t=>({id:t.id,holdId:t.hold_id,eventId:t.catalogue_id,ticketClassName:t.ticket_class_name??undefined,status:t.state,startsAt:t.starts_at,endsAt:t.ends_at,redeemedAt:t.redeemed_at,qrToken:t.state==='issued'?ticketToken(t.id,t.nonce,t.key_id):undefined}));
  }
  async redeem(who:VerifiedIdentity,business:string,branch:string,token:string){
   return this.admit(who,business,branch,parseTicketToken(token));
