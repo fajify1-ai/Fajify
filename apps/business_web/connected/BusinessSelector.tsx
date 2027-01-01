@@ -33,7 +33,7 @@ export async function businessCard(member:Member):Promise<BusinessCard>{
  }
  return {id,name:business.display_name,status:business.status??member.status,branches:accessible?.length??null,paused:accessible?accessible.filter(row=>row.active===false).length:null,capability};
 }
-export default function BusinessSelector({members,current,subject,light,version,onSelect,onBack,onSessionLost}:{members:Member[];current:string;subject:string;light:boolean;version:number;onSelect:(id:string)=>void;onBack?:()=>void;onSessionLost:()=>void}){
+export default function BusinessSelector({members,current,subject,light,version,opening=false,onSelect,onBack,onSessionLost}:{members:Member[];current:string;subject:string;light:boolean;version:number;opening?:boolean;onSelect:(id:string)=>void;onBack?:()=>void;onSessionLost:()=>void}){
  const {tr}=useBusinessLanguage();
  const {data:session}=authClient.useSession();
  const email=session?.user?.id===subject?session.user.email:null;
@@ -61,9 +61,9 @@ export default function BusinessSelector({members,current,subject,light,version,
    window.location.assign(location.pathname.startsWith('/business/')?'/business/login':'/login');
   }catch{setBackError(true);setLeaving(false);}
  };
- return <main className="v2-business-selector" data-theme={light?'light':'dark'}>
+ return <main className="v2-business-selector" data-theme={light?'light':'dark'} data-opening={opening||undefined}>
   <section aria-labelledby="business-choice-title" className="v2-business-choice">
-   <header><button type="button" className="v2-business-choice-back" aria-label={tr('Back')} disabled={leaving} onClick={()=>void back()}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg></button><h1 id="business-choice-title">{tr('Which business?')}</h1></header>
+   <header><button type="button" className="v2-business-choice-back" aria-label={tr('Back')} disabled={leaving||opening} onClick={()=>void back()}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg></button><h1 id="business-choice-title">{tr('Which business?')}</h1></header>
    <p className="v2-business-choice-intro">{email?tr("{email} has {count} businesses. Tap one to open it.",{email,count:members.length}):tr("Your account has {count} businesses. Tap one to open it.",{count:members.length})}</p>
    {backError&&<p role="alert">{tr('Sign out failed. Please retry.')}</p>}
    {!data?<BusinessLoading label={tr('Loading business cards')} variant="rows"/>:<>
@@ -71,10 +71,10 @@ export default function BusinessSelector({members,current,subject,light,version,
       {data.cards.map(card=>{
        const capability=card.capability==='tickets'?tr('Sells tickets'):card.capability==='reservations'?tr('Takes reservations'):card.capability==='both'?tr('Sells tickets and takes reservations'):null;
        const details=[capability,tr(verificationStatusLabel(card.status)),card.branches===null?null:tr(card.branches===1?'{count} branch':'{count} branches',{count:card.branches})].filter(Boolean);
-       return <button className="workspace-row v2-business-choice-row" key={card.id} type="button" disabled={leaving} aria-pressed={current===card.id} onClick={()=>onSelect(card.id)}><span aria-hidden="true" className="v2-business-choice-avatar" data-capability={card.capability}>{workspaceInitials(card.name)}</span><span className="v2-business-choice-description"><strong>{card.name}</strong><small data-status={card.status}>{details.join(' · ')}</small></span>{current===card.id&&<svg className="v2-business-choice-check" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m5 12 4 4L19 6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg>}</button>
+       return <button className="workspace-row v2-business-choice-row" key={card.id} type="button" disabled={leaving||opening} aria-busy={opening&&current===card.id||undefined} aria-pressed={current===card.id} onClick={()=>onSelect(card.id)}><span aria-hidden="true" className="v2-business-choice-avatar" data-capability={card.capability}>{workspaceInitials(card.name)}</span><span className="v2-business-choice-description"><strong>{card.name}</strong><small data-status={card.status}>{details.join(' · ')}</small></span>{current===card.id&&<svg className="v2-business-choice-check" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m5 12 4 4L19 6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg>}</button>
       })}
     </div>}
-    {data.unavailable>0&&<div className="v2-business-choice-error" role="alert"><p>{tr('Some businesses could not be loaded.')}</p><button type="button" onClick={()=>setAttempt(value=>value+1)}>{tr('Try again')}</button></div>}
+    {data.unavailable>0&&<div className="v2-business-choice-error" role="alert"><p>{tr('Some businesses could not be loaded.')}</p><button type="button" disabled={opening} onClick={()=>setAttempt(value=>value+1)}>{tr('Try again')}</button></div>}
    </>}
    <p className="v2-business-choice-footer">{tr("You only see this if your email has more than one business. Staff only sees the business they're invited to.")}</p>
   </section>
