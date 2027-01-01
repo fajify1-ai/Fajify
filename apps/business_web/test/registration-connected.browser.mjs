@@ -8,6 +8,10 @@ assert.ok(['127.0.0.1','localhost'].includes(new URL(origin).hostname),'Syntheti
 const secureCookie=origin.startsWith('https:')?'; Secure':'';
 const port=4191,uid='synthetic-business-user',id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const branchId='cccccccc-cccc-4ccc-8ccc-cccccccccccc';let noticeRead=false;
+ const ticketId='dddddddd-dddd-4ddd-8ddd-dddddddddddd',otherId='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',hiddenId='ffffffff-ffff-4fff-8fff-ffffffffffff';
+ const ticketBranch='11111111-1111-4111-8111-111111111111',otherBranch='22222222-2222-4222-8222-222222222222';
+ let workspaceMemberships=null;
+ const membership=(resourceId,role,status='approved')=>({resourceType:'business',resourceId,role,status});
 let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false,slowVerification=false,requireMfa=false,bankDetails=null,applicationBank=null,ninEvidence=false;
 const calls=[];
 let feeDefaults={ticket:{commissionBps:800,version:1},reservation:{commissionBps:3000,version:1},order:{commissionBps:1000,version:1},package:{commissionBps:1000,version:1},other:{commissionBps:1000,version:1}};
@@ -35,7 +39,7 @@ const api=createServer(async(req,res)=>{
  }else if(route==='/api/auth/sign-out'){
   assert.ok(auth);if(!failedSignout){failedSignout=true;status=503;result={message:'Temporary signout outage'};}else{result={success:true};res.setHeader('set-cookie','better-auth.session_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax'+secureCookie);}
  }else if(route==='/api/auth/get-session'){if(sessionUnavailable){status=503;result={message:'Session unavailable'};}else result=auth?{user,session:{id:'synthetic-session',userId:uid,expiresAt:new Date(Date.now()+3600000).toISOString()}}:null;}
- else if(route==='/api/v1/auth/me') {if(!auth){status=401;result={message:'Unauthorized'};}else result={subject:uid,accountType:'business',roles:[],memberships:applied?[{resourceType:'business',resourceId:id,role:'owner',status:'pending'}]:[],accountKyc:{status:kyc}};}
+ else if(route==='/api/v1/auth/me') {if(!auth){status=401;result={message:'Unauthorized'};}else result={subject:uid,accountType:'business',roles:[],memberships:workspaceMemberships??(applied?[membership(id,'owner','pending')]:[]),accountKyc:{status:kyc}};}
  else if(!auth){status=401;result={message:'Unauthorized'};}
  else if(route==='/api/auth/faji/step-up'){throw Error('OTP page must not require password step-up');}
  else if(route==='/api/auth/faji/registration-email/send'){assert.deepEqual(body,{});emailSends++;if(emailSends===1){status=503;result={message:'Provider rejected delivery'};}else result={sent:true,verified:false};}
@@ -89,6 +93,18 @@ const api=createServer(async(req,res)=>{
   if(method==='PUT'){assert.equal(body.accountNumber,'0123456788');applicationBank=body;}
   result={data:applicationBank?{bankName:applicationBank.bankName,accountName:applicationBank.accountName,accountLast4:applicationBank.accountNumber.slice(-4),verification:'manual'}:null};
  }else if(route===`/api/v1/business/onboarding/${id}`||route===`/api/v1/business/onboarding/${id}/workspace`)result={id,status:'pending',display_name:'Synthetic Restaurant',registration_kind:ticketing?'tickets':'restaurant',registered_branch_id:branchId,location_deferred:deferLocation,location_verified:!deferLocation,location_photo_added:documents.some(item=>item.documentType==='business_photo')};
+ else if(route===`/api/v1/business/onboarding/${ticketId}/workspace`||route===`/api/v1/business/onboarding/${otherId}/workspace`){
+  const extraId=route.includes(ticketId)?ticketId:otherId;
+  if(!workspaceMemberships?.some(m=>m.resourceId===extraId&&m.status==='approved')){status=403;result={message:'Forbidden'};}
+  else result={id:extraId,status:'approved',display_name:extraId===ticketId?'Synthetic Ticketing':'Synthetic Other',registration_kind:extraId===ticketId?'tickets':null,registered_branch_id:extraId===ticketId?ticketBranch:otherBranch};
+ }
+ else if(route===`/api/v1/business/onboarding/${hiddenId}/workspace`){throw Error('Uninvited workspace must never be requested');}
+ else if(route===`/api/v1/businesses/${ticketId}/branches`||route===`/api/v1/businesses/${otherId}/branches`){
+  const extraId=route.includes(ticketId)?ticketId:otherId;
+  result=[{id:extraId===ticketId?ticketBranch:otherBranch,business_id:extraId,name:'Synthetic branch',active:true,is_default:true}];
+ }
+ else if(route.endsWith('/services'))result={listings:{product:1}};
+ else if(route.endsWith('/finance'))result={payable_minor:'0'};
  else if(route==='/api/auth/update-user'||route==='/api/auth/change-password')result={success:true};
  else if(route.endsWith('/unread-count'))result={data:{unread:applied&&!noticeRead?1:0}};
  else if(route==='/api/v1/business/onboarding/account/notifications')result={data:{items:applied?[{id:'synthetic-review-notice',businessId:id,businessName:'Synthetic Restaurant',kind:'business_verification',title:'Business under review',description:'Your business application was submitted.',created_at:new Date().toISOString(),read:noticeRead}]:[],nextOffset:null}};
@@ -571,5 +587,43 @@ try{
  await page.waitForURL('**/business/dashboard');await page.locator('.merchant-shell').waitFor();assert.equal(await page.locator('.reg-journey').count(),0);
  assert.deepEqual(errors,[]);
  console.log('PASS V2 '+(ticketing?(mobileVenue?'ticketing changing venue':'ticketing fixed venue'):'restaurant')+': signup, OTP, every-stage access gate, back and resume, document retry, one application, dashboard only after completion.');
+ if(!ticketing){
+  // A second expression becomes available; the former automatic single-business
+  // entry must not silently choose a dashboard. The pending staff record is denied.
+  workspaceMemberships=[membership(id,'owner','pending'),membership(ticketId,'owner'),membership(otherId,'owner'),membership(hiddenId,'staff','pending')];
+  await page.reload();
+  await title('Which business?').waitFor();
+  assert.equal(await page.locator('.merchant-shell').count(),0);
+  await page.getByText('Synthetic Ticketing',{exact:true}).waitFor();
+  assert.equal(await page.locator('.v2-business-choice-row').count(),3);
+  await page.getByText("You only see this if your email has more than one business. Staff only sees the business they're invited to.",{exact:true}).waitFor();
+  assert.equal(await page.getByText('Synthetic Other',{exact:true}).count(),1);
+  for(const width of [320,390,768,1280]){
+   await page.setViewportSize({width,height:900});
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  }
+  await page.getByRole('button',{name:/Synthetic Ticketing/}).click();
+  await page.locator('.v2-event-home').waitFor();
+  assert.equal(await page.locator('.merchant-shell').getAttribute('data-event-workspace'),'true');
+  await page.reload();await page.locator('.v2-event-home').waitFor();
+  assert.equal(await title('Which business?').count(),0);
+  await page.getByRole('button',{name:'Switch business',exact:true}).click();
+  await title('Which business?').waitFor();await page.getByRole('button',{name:/Synthetic Restaurant/}).click();
+  await page.locator('.merchant-overview').waitFor();
+  assert.equal(await page.locator('.merchant-shell').getAttribute('data-event-workspace'),'false');
+  // Fresh login must ask even though a valid business is remembered.
+  await page.context().clearCookies();await page.goto(origin+'/business/login');await title('Welcome back').waitFor();await page.waitForLoadState('networkidle');
+  await fill('Email address','synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');
+  await title('Which business?').waitFor();await page.getByRole('button',{name:/Synthetic Other/}).click();await page.locator('.merchant-overview').waitFor();
+  // An account with one approved invitation goes straight to that workspace.
+  workspaceMemberships=[membership(ticketId,'staff'),membership(hiddenId,'staff','pending')];
+  const offset=calls.length;
+  await page.reload();await page.locator('.v2-event-home').waitFor();
+  assert.equal(await title('Which business?').count(),0);
+  assert.equal(await page.getByRole('button',{name:'Switch business',exact:true}).count(),0);
+  assert.ok(!calls.slice(offset).some(([,route])=>route.includes(id)||route.includes(otherId)||route.includes(hiddenId)));
+  assert.deepEqual(errors,[]);
+  console.log('PASS multiple authorized expressions show chooser, correct ticketing/reservation/other dashboard, remembered choice, fresh login, staff invitation isolation.');
+ }
  }
 }finally{await browser.close();await new Promise(resolve=>api.close(resolve));}
