@@ -11,7 +11,7 @@ const branchId='cccccccc-cccc-4ccc-8ccc-cccccccccccc';let noticeRead=false;
  const ticketId='dddddddd-dddd-4ddd-8ddd-dddddddddddd',otherId='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',hiddenId='ffffffff-ffff-4fff-8fff-ffffffffffff';
  const ticketBranch='11111111-1111-4111-8111-111111111111',otherBranch='22222222-2222-4222-8222-222222222222';
  let workspaceMemberships=null,slowSelection=false;
- const pendingItems=[],pendingSlots=[];const pendingEventConfig=new Map(),pendingInventory=new Map();
+ const pendingItems=[],pendingSlots=[];const pendingEventConfig=new Map(),pendingInventory=new Map(),pendingTicketClasses=new Map(),pendingPromos=[];
  const membership=(resourceId,role,status='approved')=>({resourceType:'business',resourceId,role,status});
 let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false,slowVerification=false,requireMfa=false,bankDetails=null,applicationBank=null,ninEvidence=false;
 const calls=[];
@@ -87,7 +87,7 @@ const api=createServer(async(req,res)=>{
  else if(route==='/api/v1/business/onboarding/account/kyc/documents'){assert.equal(body.mime,'image/png');kyc='pending';result={data:{status:kyc}};}
  else if(route==='/api/v1/business/onboarding'&&method==='POST'){
   assert.equal(verified,true);assert.equal(kyc,'pending');assert.equal(body.draftRevision,draft.revision);assert.equal(draft.data.step,8);applyCount++;applied=true;applicationBank=bankDetails;if(deferLocation)assert.equal(applicationBank,null);else assert.equal(applicationBank.accountName,'Manually confirmed name');assert.equal(JSON.parse(draft.data.fields).certificateName,'Synthetic Legal Name Ltd');if(!deferLocation)assert.equal(JSON.parse(draft.data.fields).latitude,6.6);else assert.equal(JSON.parse(draft.data.fields).latitude,undefined);
-  const f=JSON.parse(draft.data.fields),v2=JSON.parse(f.v2);assert.equal(v2.kind,ticketing?'tickets':'restaurant');assert.equal(v2.categoryLabel,ticketing?'':'Restaurant');assert.equal(f.category,ticketing?'other':'restaurant');assert.equal(f.scale,'');if(ticketing){assert.equal(v2.fixed,!mobileVenue);assert.deepEqual(f.services,['tickets']);assert.equal(v2.locationDeferred,deferLocation);}else{assert.equal(v2.menu[0].name,'Rice');assert.equal(v2.menu[0].priceMinor,650000);assert.deepEqual(v2.reservation,{tables:5,seats:6,duration:90,ahead:30,foodEnabled:true});assert.equal(v2.locationDeferred,deferLocation);}result={id,status:'pending'};status=201;
+  const f=JSON.parse(draft.data.fields),v2=JSON.parse(f.v2);assert.equal(v2.kind,ticketing?'tickets':'restaurant');assert.equal(v2.categoryLabel,ticketing?'':'Restaurant');assert.equal(f.category,ticketing?'other':'restaurant');assert.equal(f.scale,'');if(ticketing){assert.equal(v2.fixed,!mobileVenue);assert.equal(v2.venueCapacity,mobileVenue?undefined:120);assert.deepEqual(f.services,['tickets']);assert.equal(v2.locationDeferred,deferLocation);}else{assert.equal(v2.menu[0].name,'Rice');assert.equal(v2.menu[0].priceMinor,650000);assert.deepEqual(v2.reservation,{tables:5,seats:6,duration:90,ahead:30,foodEnabled:true});assert.equal(v2.locationDeferred,deferLocation);}result={id,status:'pending'};status=201;
  }else if(route===`/api/v1/business/onboarding/${id}/verification-documents`&&method==='POST'){
   if(body.documentType==='business_photo'&&!failedUpload){failedUpload=true;status=503;result={message:'Temporary outage'};}
   else{if(!documents.some(x=>x.base64===body.base64))documents.push(body);result={data:{stored:true}};}
@@ -122,10 +122,21 @@ const api=createServer(async(req,res)=>{
  }
  else if(route.includes('/events/')&&route.startsWith(`/api/v1/businesses/${id}/branches/${branchId}/events/`)){
   const eventId=route.split('/')[8];
-  if(route.endsWith('/inventory')&&method==='POST'){assert.ok(pendingEventConfig.has(eventId));pendingInventory.set(eventId,body.capacity);result={catalogue_id:eventId,capacity:body.capacity,issued:0,held:0};}
+  if(route.includes('/ticket-classes')){
+   assert.ok(pendingEventConfig.has(eventId));const classes=pendingTicketClasses.get(eventId)??[];
+   if(method==='POST'){assert.equal(typeof body.priceMinor,'string');assert.ok(body.capacity>0);const row={id:'77777777-7777-4777-8777-'+String(classes.length+1).padStart(12,'0'),...body,active:true,issued:0,held:0,remaining:body.capacity};classes.push(row);pendingTicketClasses.set(eventId,classes);pendingInventory.set(eventId,classes.reduce((sum,row)=>sum+row.capacity,0));result=row;}
+   else if(method==='PATCH'){const row=classes.find(row=>route.endsWith('/'+row.id));assert.ok(row);Object.assign(row,body,{remaining:body.capacity});result=row;}
+   else result={items:classes};
+  }
+  else if(route.endsWith('/inventory')&&method==='POST'){assert.ok(pendingEventConfig.has(eventId));pendingInventory.set(eventId,body.capacity);result={catalogue_id:eventId,capacity:body.capacity,issued:0,held:0};}
   else if(method==='PATCH'){pendingEventConfig.set(eventId,{starts_at:body.startsAt,ends_at:body.endsAt,max_guests:body.maxGuests});result=pendingEventConfig.get(eventId);}
   else if(pendingEventConfig.has(eventId)){const config=pendingEventConfig.get(eventId),capacity=pendingInventory.get(eventId);result={...config,inventory:capacity===undefined?null:{capacity,issued:0,held:0,remaining:capacity,startsAt:config.starts_at,endsAt:config.ends_at}};}
   else {status=404;result={message:'No schedule yet'};}
+ }
+ else if(route.includes('/promo-codes')){
+  if(method==='POST'){assert.equal(body.code,'TICKET10');assert.equal(body.discountKind,'percent');assert.equal(body.discountValue,'10');assert.equal(body.usageLimit,50);assert.equal(body.perPersonLimit,1);assert.equal(body.eventIds[0],pendingItems.find(row=>row.kind==='event').id);const row={id:'99999999-9999-4999-8999-999999999999',...body,active:true,used:0,held:0};pendingPromos.push(row);result=row;}
+  else if(method==='PATCH'){const row=pendingPromos.find(row=>route.endsWith('/'+row.id));assert.ok(row);assert.equal(body.active,false);row.active=false;result=row;}
+  else result={items:pendingPromos};
  }
  else if(route.endsWith('/media'))result={data:{items:[]}};
  else if(route.endsWith('/presentation'))result={display_name:'Synthetic Restaurant',name:'Synthetic venue',summary:'',verified:false,brand_images:{}};
@@ -233,6 +244,9 @@ try{
     await page.locator('.v2-event-schedule input[name=end]').fill('2028-01-05T20:00');await page.locator('.v2-event-schedule input[name=guests]').fill('70');
     await page.getByRole('button',{name:'Save and continue',exact:true}).click();await page.getByLabel('Ticket capacity',{exact:true}).fill('60');
     const inventoryResponse=page.waitForResponse(r=>r.url().endsWith('/inventory')&&r.request().method()==='POST');await page.getByRole('button',{name:/Save inventory:/i}).click();assert.equal((await inventoryResponse).status(),200);await page.waitForLoadState('networkidle');
+    await page.getByRole('button',{name:'Add ticket class',exact:true}).click();await page.getByLabel('Name',{exact:true}).fill('Regular');await page.getByLabel('Price (₦)',{exact:true}).fill('2500');await page.getByLabel('Capacity',{exact:true}).fill('40');await page.getByRole('button',{name:'Save ticket class',exact:true}).click();await page.getByText('Regular',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Add ticket class',exact:true}).click();await page.getByLabel('Name',{exact:true}).fill('VIP');await page.getByLabel('Price (₦)',{exact:true}).fill('5000');await page.getByLabel('Capacity',{exact:true}).fill('20');await page.getByRole('button',{name:'Save ticket class',exact:true}).click();await page.getByText('VIP',{exact:true}).waitFor();
+    assert.deepEqual(pendingTicketClasses.get(pendingItems.find(x=>x.kind==='event').id).map(row=>[row.name,row.priceMinor,row.capacity]),[['Regular','250000',40],['VIP','500000',20]]);
     await page.getByRole('button',{name:/Review event/}).click();await page.getByRole('heading',{name:'Private draft event',exact:true}).waitFor();
     assert.equal(pendingInventory.get(pendingItems.find(x=>x.kind==='event').id),60);
     await page.reload();await page.getByRole('button',{name:/Drafts/}).click();await page.getByRole('button',{name:'Open Private draft event',exact:true}).click();
@@ -243,17 +257,24 @@ try{
     await page.getByRole('button',{name:'See all codes',exact:true}).click();
     await title('Promo codes').waitFor();
     assert.equal(await page.getByRole('button',{name:'Events',exact:true}).getAttribute('aria-current'),'page');
-    assert.equal(await page.getByRole('button',{name:'Create code',exact:true}).isDisabled(),true);
+    await page.getByRole('button',{name:'Create code',exact:true}).waitFor();
     assert.equal(await page.getByText('EARLYBIRD',{exact:true}).count(),0);
-    assert.equal(await page.getByLabel('Code',{exact:true}).isDisabled(),true);
+    await page.getByLabel('Code',{exact:true}).fill('ticket10');
+    await page.getByLabel('How much off',{exact:true}).fill('10%');
+    await page.getByLabel('Ends on',{exact:true}).fill('2028-01-05');
+    await page.getByLabel('Total uses',{exact:true}).fill('50');
     await page.getByRole('button',{name:'Only the ones I pick',exact:true}).click();
     await page.getByText('Private draft event',{exact:true}).waitFor();
-    await page.reload();await title('Promo codes').waitFor();
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button',{name:'Create code',exact:true}).click();await page.getByText('TICKET10',{exact:true}).waitFor();
+    assert.equal(pendingPromos.length,1);
+    await page.reload();await title('Promo codes').waitFor();await page.getByText('TICKET10',{exact:true}).waitFor();
+    const promoSwitch=page.getByRole('switch',{name:'TICKET10 on'});await promoSwitch.click();await page.waitForFunction(()=>document.querySelector('[role=switch][aria-label="TICKET10 on"]')?.getAttribute('aria-checked')==='false');assert.equal(pendingPromos[0].active,false);
     await page.getByRole('button',{name:'Back',exact:true}).click();
     await page.getByRole('button',{name:'See all codes',exact:true}).waitFor();
     await page.getByRole('button',{name:'Add a promo code',exact:true}).click();
     await title('Promo codes').waitFor();
-    assert.equal(await page.getByRole('button',{name:'Create code',exact:true}).isDisabled(),true);
+    await page.getByLabel('Code',{exact:true}).fill('');
     await page.getByRole('button',{name:'Back',exact:true}).click();
  
    }
@@ -540,7 +561,7 @@ try{
  if(ticketing){
   await title('Do you have your own place?').waitFor();await direct('Do you have your own place?');
   await page.getByRole('button',{name:mobileVenue?/No, it changes/:/Yes, I have a place/}).click();
-  if(!mobileVenue){await title('Your place').waitFor();await direct('Your place');await place();await click('Continue');}
+  if(!mobileVenue){await title('Your place').waitFor();await direct('Your place');await place();await page.getByLabel('How many people fit').fill('0');assert.equal(await page.getByRole('button',{name:'Continue',exact:true}).isDisabled(),true);await page.getByLabel('How many people fit').fill('120');await click('Continue');await title('Where should we pay you?').waitFor();assert.equal(JSON.parse(JSON.parse(draft.data.fields).v2).venueCapacity,120);await page.reload();await title('Where should we pay you?').waitFor();await click('Back');await title('Your place').waitFor();assert.equal(await page.getByLabel('How many people fit').inputValue(),'120');await click('Continue');}
  }else{
   await title('Your place').waitFor();await direct('Your place');await place();await click('Continue');await title('Opening hours').waitFor();
   for(const width of [320,390,768,1363]){await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);}

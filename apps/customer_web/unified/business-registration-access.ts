@@ -39,7 +39,7 @@ export async function businessRegistrationUser(subject:string):Promise<SessionUs
  if(!user||user.id!==subject||user.accountType!=='business')throw Error('Business session verification unavailable');
  return user;
 }
-type RegistrationIdentity=Pick<Identity,'subject'|'memberships'|'accountKyc'>;
+type RegistrationIdentity=Pick<Identity,'subject'|'memberships'|'accountKyc'|'doorEvents'>;
 async function readUpstream<T>(path:string,cookie:string):Promise<T>{
  const response=await fetch(new URL(path,authConfiguration().api),{headers:{cookie:authCookies(cookie)},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
  if(!response.ok)throw Error('Registration status unavailable');
@@ -49,6 +49,20 @@ function validMemberships(identity:RegistrationIdentity){
  if(!Array.isArray(identity.memberships))throw Error('Registration membership status unavailable');
  return identity.memberships.filter(m=>m.resourceType==='business'&&(m.status==='approved'||m.role==='owner'&&['pending','rejected'].includes(m.status)));
 }
+function validDoorEvents(identity:RegistrationIdentity){
+ if(!Array.isArray(identity.doorEvents))return [];
+ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+ return identity.doorEvents.filter(g=>g&&[g.grantId,g.businessId,g.branchId,g.eventId].every(v=>typeof v==='string'&&uuid.test(v))&&Number.isFinite(Date.parse(g.startsAt))&&Date.parse(g.endsAt)>Date.now()&&Date.parse(g.endsAt)>Date.parse(g.startsAt));
+}
+async function permitsDoorAdmission(request:Request,identity:RegistrationIdentity){
+ if(request.method!=='POST')return false;
+ const path=new URL(request.url).pathname,grants=validDoorEvents(identity);
+ const match=/^\/api\/platform\/businesses\/([a-f0-9-]{36})\/branches\/([a-f0-9-]{36})\/tickets\/(check-in|redemption)$/i.exec(path);
+ if(!match)return false;
+ const payload=await request.clone().json().catch(()=>null);
+ if(!payload||typeof payload.eventId!=='string')return false;
+ return grants.some(g=>g.businessId===match[1].toLowerCase()&&g.branchId===match[2].toLowerCase()&&g.eventId===payload.eventId.toLowerCase()&&Date.parse(g.startsAt)<=Date.now());
+}
 async function readRegistrationDraft(cookie:string){
  const {data}=await readUpstream<{data:RegistrationDraft}>('/api/v1/business/onboarding/draft/current?newBusiness=true',cookie);
  if(!data||!Number.isInteger(data.revision)||!data.data||!Number.isInteger(data.data.step)||typeof data.data.businessName!=='string'||(data.data.fields!==undefined&&typeof data.data.fields!=='string'))throw Error('Registration draft unavailable');
@@ -56,7 +70,10 @@ async function readRegistrationDraft(cookie:string){
 }
 async function incompleteRegistration(identity:RegistrationIdentity,cookie:string,loadDraft=false){
  const members=validMemberships(identity);
- if(!members.length)return {registrationOnly:true,draft:loadDraft?await readRegistrationDraft(cookie):undefined};
+ if(!members.length){
+  if(validDoorEvents(identity).length)return {registrationOnly:false};
+  return {registrationOnly:true,draft:loadDraft?await readRegistrationDraft(cookie):undefined};
+ }
  // A newly submitted first application creates a pending membership before its
  // evidence uploads finish. Do not treat that provisional membership as completion.
  if(members.some(m=>m.status!=='pending')||new Set(members.map(m=>m.resourceId)).size!==1)return {registrationOnly:false};
@@ -100,8 +117,11 @@ export async function businessRegistrationPayout(draft:RegistrationDraft):Promis
 export async function businessLandingPath(identity:RegistrationIdentity){
  return registrationV2Enabled()&&(await businessRegistrationContext(identity)).registrationOnly?'/business/onboarding':'/business/dashboard';
 }
-export async function requireBusinessRegistrationComplete(identity:RegistrationIdentity){
- if(registrationV2Enabled()&&(await businessRegistrationContext(identity)).registrationOnly)redirect('/business/onboarding');
+export async function requireBusinessRegistrationComplete(identity:RegistrationIdentity,allowDoorWorkspace=false){
+ if(!registrationV2Enabled())return;
+ const context=await businessRegistrationContext(identity);
+ if(context.registrationOnly)redirect('/business/onboarding');
+ if(!allowDoorWorkspace&&!validMemberships(identity).length&&validDoorEvents(identity).length)redirect('/business/dashboard');
 }
 function permitsOnboarding(request:Request){
  const path=new URL(request.url).pathname;
@@ -139,11 +159,17 @@ export async function registrationAccessRejection(request:Request,kind:'auth'|'p
    const draft=await request.clone().json().catch(()=>null);
    if(!Number.isSafeInteger(draft?.draftRevision)||draft.draftRevision<1)return Response.json({code:'REGISTRATION_DRAFT_REQUIRED',message:'Complete your business registration before submitting.'},{status:400,headers:responseHeaders});
   }
-  if(user?.accountType==='business'&&(kind==='auth'||!permitsOnboarding(request))){
+  if(user?.accountType==='business'&&(kind==='auth'||new URL(request.url).pathname!=='/api/platform/auth/me')){
    const cookie=request.headers.get('cookie')??'';
    const identity=await readUpstream<RegistrationIdentity&{accountType:string}>('/api/v1/auth/me',cookie);
    if(identity.subject!==user.id||identity.accountType!=='business')throw Error('Business identity mismatch');
-   if((await incompleteRegistration(identity,cookie)).registrationOnly)return Response.json({code:'REGISTRATION_INCOMPLETE',message:'Complete your business registration to continue.'},{status:403,headers:responseHeaders});
+   // Door-only accounts may land on a restricted scanner workspace without
+   // gaining any ordinary merchant proxy authority. No wildcard route grant.
+   if(!validMemberships(identity).length&&validDoorEvents(identity).length){
+    if(kind==='platform'&&await permitsDoorAdmission(request,identity))return null;
+    return Response.json({code:'DOOR_SCOPE_REQUIRED',message:'Access is limited to your assigned event.'},{status:403,headers:responseHeaders});
+   }
+   if((kind==='auth'||!permitsOnboarding(request))&&(await incompleteRegistration(identity,cookie)).registrationOnly)return Response.json({code:'REGISTRATION_INCOMPLETE',message:'Complete your business registration to continue.'},{status:403,headers:responseHeaders});
   }
   return null;
  }catch{return Response.json({code:'SESSION_UNAVAILABLE',message:'Session verification is temporarily unavailable. Please try again.'},{status:503,headers:responseHeaders});}

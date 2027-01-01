@@ -638,7 +638,96 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "catalogue_id",
+                    "business_id",
+                    "branch_id",
+                    "starts_at",
+                    "ends_at",
+                    "max_guests",
+                    "inventory"
+                  ],
+                  "properties": {
+                    "catalogue_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "business_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "branch_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "starts_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "ends_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "max_guests": {
+                      "type": "integer"
+                    },
+                    "inventory": {
+                      "type": "object",
+                      "nullable": true,
+                      "required": [
+                        "capacity",
+                        "issued",
+                        "held",
+                        "remaining",
+                        "saleRemaining",
+                        "startsAt",
+                        "endsAt",
+                        "saleClosesAt",
+                        "saleEligible"
+                      ],
+                      "properties": {
+                        "capacity": {
+                          "type": "integer"
+                        },
+                        "issued": {
+                          "type": "integer"
+                        },
+                        "held": {
+                          "type": "integer"
+                        },
+                        "remaining": {
+                          "type": "integer"
+                        },
+                        "saleRemaining": {
+                          "type": "integer"
+                        },
+                        "startsAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "endsAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "saleClosesAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "saleEligible": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -14099,6 +14188,580 @@
           "web-onboarding"
         ]
       }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/promo-codes": {
+      "get": {
+        "operationId": "MerchantTicketCommerceController_promos_v1",
+        "parameters": [
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      },
+      "post": {
+        "operationId": "MerchantTicketCommerceController_createPromo_v1",
+        "parameters": [
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      }
+    },
+    "/api/v1/discovery/events/{eventId}/ticket-classes": {
+      "get": {
+        "operationId": "PublicTicketCommerceController_classes_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicTicketClassList"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public-ticketing"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/ticket-classes/{classId}": {
+      "patch": {
+        "operationId": "MerchantTicketCommerceController_updateClass_v1",
+        "parameters": [
+          {
+            "name": "classId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketClassUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketClassView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      }
+    },
+    "/api/v1/customer/paid-holds/ticket-quote": {
+      "post": {
+        "operationId": "CustomerTicketQuoteController_quote_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketQuoteSelection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketQuoteView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "customer-ticketing"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/promo-codes/{promoId}": {
+      "patch": {
+        "operationId": "MerchantTicketCommerceController_togglePromo_v1",
+        "parameters": [
+          {
+            "name": "promoId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoToggle"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/door-staff/revoke": {
+      "post": {
+        "operationId": "M5MerchantController_revokeDoor_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventDoorRevokeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDoorStaffView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-finance"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/door-staff": {
+      "get": {
+        "operationId": "M5MerchantController_doorStaff_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventDoorStaffView"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-finance"
+        ]
+      },
+      "post": {
+        "operationId": "M5MerchantController_grantDoor_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventDoorStaffInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDoorStaffView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-finance"
+        ]
+      }
+    },
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/ticket-classes": {
+      "get": {
+        "operationId": "MerchantTicketCommerceController_classes_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketClassList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      },
+      "post": {
+        "operationId": "MerchantTicketCommerceController_createClass_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "businessId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketClassCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketClassView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "merchant-ticketing"
+        ]
+      }
     }
   },
   "info": {
@@ -14454,6 +15117,13 @@
           },
           "contactEmail": {
             "type": "string"
+          },
+          "ticketVenueCapacity": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Fixed ticket venue capacity; null clears the limit"
           }
         }
       },
@@ -16560,6 +17230,18 @@
       "WebReceipt": {
         "type": "object",
         "properties": {
+          "ticketClassName": {
+            "type": "string"
+          },
+          "promoCode": {
+            "type": "string"
+          },
+          "subtotalMinor": {
+            "type": "string"
+          },
+          "discountMinor": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -17486,6 +18168,13 @@
       "M5HoldInput": {
         "type": "object",
         "properties": {
+          "ticketClassId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "promoCode": {
+            "type": "string"
+          },
           "expectedAmountMinor": {
             "type": "string"
           },
@@ -17523,6 +18212,22 @@
       "M5HoldResponse": {
         "type": "object",
         "properties": {
+          "ticketClassId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ticketClassName": {
+            "type": "string"
+          },
+          "promoCode": {
+            "type": "string"
+          },
+          "subtotalMinor": {
+            "type": "string"
+          },
+          "discountMinor": {
+            "type": "string"
+          },
           "branchName": {
             "type": "string"
           },
@@ -17812,6 +18517,9 @@
       "M5TicketResponse": {
         "type": "object",
         "properties": {
+          "ticketClassName": {
+            "type": "string"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -17895,6 +18603,11 @@
           "token": {
             "type": "string",
             "description": "Opaque QR token; do not log"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Restrict admission to this event"
           }
         },
         "required": [
@@ -20520,6 +21233,12 @@
           },
           "accountKyc": {
             "$ref": "#/components/schemas/AccountKycResponse"
+          },
+          "doorEvents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoorEventAssignmentResponse"
+            }
           }
         },
         "required": [
@@ -20743,6 +21462,11 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Restrict admission to this event"
           }
         },
         "required": [
@@ -21127,6 +21851,447 @@
         "required": [
           "commissionBps",
           "expectedVersion"
+        ]
+      },
+      "TicketQuoteSelection": {
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "ticketClassId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "promoCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceId",
+          "quantity"
+        ]
+      },
+      "TicketClassList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketClassView"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "TicketClassCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "capacity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "name",
+          "priceMinor",
+          "capacity"
+        ]
+      },
+      "TicketClassUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "capacity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "priceMinor",
+          "capacity",
+          "active"
+        ]
+      },
+      "PromoCreate": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "discountKind": {
+            "type": "string",
+            "enum": [
+              "percent",
+              "fixed"
+            ]
+          },
+          "discountValue": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usageLimit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "perPersonLimit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "eventIds": {
+            "description": "Empty list applies to every ticketed event in the selected branch",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "discountKind",
+          "discountValue",
+          "expiresAt",
+          "usageLimit",
+          "perPersonLimit",
+          "eventIds"
+        ]
+      },
+      "EventDoorRevokeInput": {
+        "type": "object",
+        "properties": {
+          "grantId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "grantId"
+        ]
+      },
+      "DoorEventAssignmentResponse": {
+        "type": "object",
+        "properties": {
+          "grantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "businessId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "branchName": {
+            "type": "string"
+          },
+          "eventName": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "grantId",
+          "businessId",
+          "branchId",
+          "eventId",
+          "businessName",
+          "branchName",
+          "eventName",
+          "startsAt",
+          "endsAt"
+        ]
+      },
+      "TicketQuoteView": {
+        "type": "object",
+        "properties": {
+          "amountMinor": {
+            "type": "string"
+          },
+          "subtotalMinor": {
+            "type": "string"
+          },
+          "discountMinor": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "NGN"
+            ]
+          },
+          "ticketClassName": {
+            "type": "string"
+          },
+          "promoCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "subtotalMinor",
+          "discountMinor",
+          "currency"
+        ]
+      },
+      "TicketClassView": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "capacity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "held": {
+            "type": "number"
+          },
+          "issued": {
+            "type": "number"
+          },
+          "remaining": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "priceMinor",
+          "capacity",
+          "active",
+          "id",
+          "held",
+          "issued",
+          "remaining"
+        ]
+      },
+      "EventDoorStaffInput": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "email",
+          "startsAt",
+          "endsAt"
+        ]
+      },
+      "EventDoorStaffView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "scheduled",
+              "expired",
+              "revoked"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "PromoToggle": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active"
+        ]
+      },
+      "PromoList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromoView"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "PromoView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "discountKind": {
+            "type": "string",
+            "enum": [
+              "percent",
+              "fixed"
+            ]
+          },
+          "discountValue": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,15}$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usageLimit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "perPersonLimit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "eventIds": {
+            "description": "Empty list applies to every ticketed event in the selected branch",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "used": {
+            "type": "number"
+          },
+          "held": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "discountKind",
+          "discountValue",
+          "expiresAt",
+          "usageLimit",
+          "perPersonLimit",
+          "eventIds",
+          "id",
+          "active",
+          "used",
+          "held"
+        ]
+      },
+      "PublicTicketClassList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketClassView"
+            }
+          },
+          "legacy": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "legacy"
         ]
       }
     }

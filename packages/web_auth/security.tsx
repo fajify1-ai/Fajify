@@ -52,7 +52,7 @@ export function SecuritySettings({deliveryDeferred=false,businessLayout=false,wo
     <label>{translate('Verification code')}<input autoComplete="one-time-code" inputMode="numeric" value={code} onChange={e=>setCode(e.target.value)} disabled={deliveryDeferred||busy}/></label>
     <label>{translate('Phone number')}<input disabled={deliveryDeferred||busy} type="tel" autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)}/></label>
     <div className="v2-security-actions">{action('send-phone','Send phone OTP')}{action('verify-phone','Verify phone')}{action('unlink','Revoke phone','danger')}</div>
-    {deliveryDeferred&&<p role="note">{translate("Email and SMS delivery are deferred. Phone verification is disabled; authenticator MFA and recovery codes remain available.")}</p>}{feedback(['send-phone','verify-phone','unlink'])}
+    {deliveryDeferred&&<p role="note">{translate("Phone verification is disabled; authenticator MFA and recovery codes remain available.")}</p>}{feedback(['send-phone','verify-phone','unlink'])}
    </details>
    {!workspace&&<a className="v2-security-return" href={workspaceHref}>{translate('Workspace')} →</a>}
   </div>;
