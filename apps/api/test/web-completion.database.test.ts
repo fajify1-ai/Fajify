@@ -22,7 +22,7 @@ import {PaymentsModule} from '../src/payments/payments.module';
 import {WebCompletionService} from '../src/web-completion/service';
 import {OnboardingBankResolver} from '../src/web-completion/payout-account';
 import {DATABASE_POOL} from '../src/tokens';
-import {setupApi} from '../src/main';
+import {setupApi,installApiJsonParsers} from '../src/main';
 import {PaystackGateway} from '../src/payments/paystack.gateway';
 import {FinanceLedger} from '../src/payments/finance-ledger.service';
 import {CommerceLifecycle} from '../src/payments/commerce-lifecycle.service';
@@ -54,7 +54,7 @@ before(async()=>{
  process.env.NODE_ENV='test';process.env.FAJI_TRUSTED_PROXY_CIDRS='127.0.0.1/32';process.env.BETTER_AUTH_SECRET='disposable-web-continuation-secret-over-thirty-two-characters';process.env.BETTER_AUTH_URL='http://localhost:3041';process.env.FAJI_WEB_ORIGINS='http://localhost:3000';process.env.FAJI_VERIFICATION_ENCRYPTION_KEY='12'.repeat(32);
  delete process.env.FAJI_BUSINESS_FCM_SERVICE_ACCOUNT;
  registrationMail=await registrationSmtpFixture();process.env.FAJI_MANAGED_EMAIL_ENABLED='false';process.env.FAJI_EMAIL_DELIVERY_ENABLED='true';process.env.SMTP_URL=registrationMail.url;process.env.AUTH_EMAIL_FROM='Fajify <test@example.test>';
- const module=await Test.createTestingModule({imports:[DatabaseModule,IdentityModule,WebCompletionModule,AdminOperationsModule,BusinessModule,LocationModule,PaymentsModule]}).overrideProvider(DATABASE_POOL).useValue(runtime).overrideProvider(OnboardingBankResolver).useValue(bankResolver).compile(); app=module.createNestApplication<NestExpressApplication>({bodyParser:false});app.use('/api/auth',(req:import('node:http').IncomingMessage,res:import('node:http').ServerResponse,next:(error?:unknown)=>void)=>{if((req as import('node:http').IncomingMessage&{originalUrl:string}).originalUrl.split('?')[0].startsWith('/api/auth/faji/'))return next();module.get(BetterAuthService).handle(req,res).catch(next);});app.useBodyParser('json',{limit:'8mb'});setupApi(app);await app.init();
+ const module=await Test.createTestingModule({imports:[DatabaseModule,IdentityModule,WebCompletionModule,AdminOperationsModule,BusinessModule,LocationModule,PaymentsModule]}).overrideProvider(DATABASE_POOL).useValue(runtime).overrideProvider(OnboardingBankResolver).useValue(bankResolver).compile(); app=module.createNestApplication<NestExpressApplication>({bodyParser:false});app.use('/api/auth',(req:import('node:http').IncomingMessage,res:import('node:http').ServerResponse,next:(error?:unknown)=>void)=>{if((req as import('node:http').IncomingMessage&{originalUrl:string}).originalUrl.split('?')[0].startsWith('/api/auth/faji/'))return next();module.get(BetterAuthService).handle(req,res).catch(next);});installApiJsonParsers(app);setupApi(app);await app.init();
  let signupIp=1;
  async function signup(accountType:'business'|'customer'='business'){const result=await api().post('/api/auth/sign-up/email').set('x-faji-client-ip',`198.51.100.${signupIp++}`).send({name:'Disposable Web Test',email:`web-${randomUUID()}@example.test`,password:'Disposable-web-test-password-2026!',termsAccepted:true,accountType});assert.equal(result.status,200);return {id:result.body.user.id as string,token:result.body.token as string,email:result.body.user.email as string};}
  a=await signup();b=await signup();customer=await signup('customer');otherCustomer=await signup('customer');
@@ -715,7 +715,18 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   const resaved=await storeBank({...manuallyEntered,draftRevision:bankRevision});assert.equal(resaved.status,200);bankRevision=resaved.body.data.draftRevision;
   const ninRoute='/api/v1/business/onboarding/account/kyc/nin',legacyRoute='/api/v1/business/onboarding/account/kyc/documents';
   const validPng='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=';
-  const slip=Buffer.from('%PDF-1.4\nSynthetic NIN slip only\n%%EOF').toString('base64');
+  const pdfStart=Buffer.from('%PDF-1.4\nSynthetic NIN slip only\n%');
+  const pdfEnd=Buffer.from('\n%%EOF');
+  const maxFile=5*1024*1024;
+  const slip=Buffer.concat([pdfStart,Buffer.alloc(maxFile-pdfStart.length-pdfEnd.length,32),pdfEnd]).toString('base64');
+  const pngBytes=Buffer.from(validPng,'base64');
+  const textChunk=Buffer.concat([Buffer.from('Comment\0'),Buffer.alloc(maxFile-pngBytes.length-12-8,65)]);
+  const type=Buffer.from('tEXt'),length=Buffer.alloc(4);length.writeUInt32BE(textChunk.length);
+  let crc=0xffffffff;for(const byte of Buffer.concat([type,textChunk])){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+  const checksum=Buffer.alloc(4);checksum.writeUInt32BE((crc^0xffffffff)>>>0);
+  const maxPng=Buffer.concat([pngBytes.subarray(0,-12),length,type,textChunk,checksum,pngBytes.subarray(-12)]).toString('base64');
+  assert.equal(Buffer.from(slip,'base64').length,maxFile);assert.equal(Buffer.from(maxPng,'base64').length,maxFile);
+
   const suppliedNin='01234567891',suppliedDOB='1990-02-28';
   const locationDraft={revision:bankRevision,step:8,businessName:'V2 synthetic restaurant',fields:JSON.stringify(fields)};
   const earlyLocation=await api().put(draftRoute).set(authenticated).send(locationDraft);
@@ -730,12 +741,12 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   const ownerDraft={...locationDraft,revision:earlyRevision,step:7,fields:JSON.stringify({...fields,v2:JSON.stringify({...setup,stage:'owner-id'})})};
   const ownerSaved=await api().put(draftRoute).set(authenticated).send(ownerDraft);
   assert.equal(ownerSaved.status,200,JSON.stringify(ownerSaved.body));const ownerRevision=ownerSaved.body.data.revision;
-  const ninPayload={draftRevision:ownerRevision,nin:suppliedNin,dateOfBirth:suppliedDOB,ninSlip:{mime:'application/pdf',base64:slip},selfie:{mime:'image/png',base64:validPng}};
+  const ninPayload={draftRevision:ownerRevision,nin:suppliedNin,dateOfBirth:suppliedDOB,ninSlip:{mime:'application/pdf',base64:slip},selfie:{mime:'image/png',base64:maxPng}};
   const sendNin=(payload:object)=>api().post(ninRoute).set(authenticated).send(payload);
   assert.equal((await api().get(ninRoute)).status,401);
   assert.equal((await api().get(ninRoute).set(auth(customer))).status,403);
-  for(const bad of [{nin:'1234567890'},{dateOfBirth:'2000-02-30'},{dateOfBirth:'1899-12-31'},{dateOfBirth:'2999-12-31'},{selfie:{mime:'application/pdf',base64:slip}},{ninSlip:{mime:'image/png',base64:validPng}},{verified:true},{ninSlip:{mime:'application/pdf',base64:Buffer.alloc(2*1024*1024+1,7).toString('base64')}}]){
-   const invalid=await sendNin({...ninPayload,...bad});assert.equal(invalid.status,400,'malformed or oversized NIN evidence rejected');assert.ok(!JSON.stringify(invalid.body).includes(suppliedNin));
+  for(const bad of [{nin:'1234567890'},{dateOfBirth:'2000-02-30'},{dateOfBirth:'1899-12-31'},{dateOfBirth:'2999-12-31'},{selfie:{mime:'application/pdf',base64:slip}},{ninSlip:{mime:'image/png',base64:validPng}},{verified:true},{ninSlip:{mime:'application/pdf',base64:Buffer.alloc(5*1024*1024+1,7).toString('base64')}}]){
+   const invalid=await sendNin({...ninPayload,ninSlip:{mime:'application/pdf',base64:Buffer.from('%PDF-1.4\nSynthetic slip\n%%EOF').toString('base64')},selfie:{mime:'image/png',base64:validPng},...bad});assert.equal(invalid.status,400,'malformed or oversized NIN evidence rejected');assert.ok(!JSON.stringify(invalid.body).includes(suppliedNin));
   }
   assert.equal((await sendNin({...ninPayload,draftRevision:earlyRevision})).status,409);
   assert.equal((await api().post(ninRoute).set(otherProofHeaders).send(ninPayload)).status,409,'another owner cannot submit to this draft');
@@ -827,7 +838,7 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
    assert.equal(file.status,200,JSON.stringify({status:file.status,error:file.body.error}));
    const decoded=Buffer.from(file.body.base64,'base64');
    if(row.evidence_kind==='nin_details'){assert.ok(decoded.includes(suppliedNin)&&decoded.includes(suppliedDOB));assert.ok(decoded.includes('No automated NIMC verification'));}
-   if(row.evidence_kind==='nin_selfie')assert.equal(file.body.base64,validPng);
+   if(row.evidence_kind==='nin_selfie')assert.equal(file.body.base64,maxPng);
    if(row.evidence_kind==='nin_slip')assert.equal(file.body.base64,slip);
   }
   assert.equal((await review()).status,200);
