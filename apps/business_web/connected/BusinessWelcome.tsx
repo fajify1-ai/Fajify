@@ -15,6 +15,11 @@ export default function BusinessWelcome({unified=false}:{unified?:boolean}){
   const [slide,setSlide]=useState(0);
   const prefix=unified?'/business':'';
   const asset=(i:number)=>'/reference/v2/'+slides[i].image.replace('.jpg',unified?'.jpg':'.webp');
+  function warmImage(src:string){
+    const image=new Image();
+    image.fetchPriority='low';
+    image.src=src;
+  }
   return <main className="business-v2-welcome">
     <link rel="preload" as="image" fetchPriority="high" href={asset(0)}/>
     <div className="v2-welcome-images" aria-hidden="true">
@@ -25,8 +30,8 @@ export default function BusinessWelcome({unified=false}:{unified?:boolean}){
     <section className="v2-welcome-body" aria-label={tr('Welcome')}>
       <div className="v2-welcome-copy" key={slide} aria-live="polite" aria-atomic="true"><h1>{tr(slides[slide].title)}</h1><p>{tr(slides[slide].description)}</p></div>
       <div className="v2-slide-dots">{slides.map((item,i)=><button key={item.image} aria-label={tr('Slide')+' '+(i+1)} aria-pressed={slide===i} type="button" onClick={()=>setSlide(i)}/>)}</div>
-      {slide<slides.length-1?<button type="button" className="v2-welcome-primary" onClick={()=>setSlide(v=>v+1)}>{tr('Next')}</button>:<a className="v2-welcome-primary" href={prefix+'/register'}>{tr('Create an account')}</a>}
-      <a className="v2-welcome-login" href={prefix+'/login'}>{tr('Log in')}</a>
+      {slide<slides.length-1?<button type="button" className="v2-welcome-primary" onPointerEnter={()=>warmImage(asset(slide+1))} onFocus={()=>warmImage(asset(slide+1))} onClick={()=>setSlide(v=>v+1)}>{tr('Next')}</button>:<a className="v2-welcome-primary" href={prefix+'/register'}>{tr('Create an account')}</a>}
+      <a className="v2-welcome-login" onPointerEnter={()=>warmImage(unified?'/reference/v2/bottles.jpg':'/reference/v2/bottles.webp')} href={prefix+'/login'}>{tr('Log in')}</a>
     </section>
   </main>;
 }

@@ -76,6 +76,21 @@ function replaceDashboardLocation(tab:Tab,hash=''){
 }
 type ClientProps={identity:Identity;experienceHref?:string;initialTab?:Tab;referenceReview?:boolean;registrationV2?:boolean;firstRegistration?:boolean};
 export default function BusinessClient(props:ClientProps){
+ // Re-enter through the server session guard on history restoration.
+ useEffect(()=>{
+  const hide=(event:PageTransitionEvent)=>{
+   if(event.persisted) document.documentElement.style.visibility='hidden';
+  };
+  const restore=(event:PageTransitionEvent)=>{
+   if(event.persisted) location.reload();
+  };
+  window.addEventListener('pagehide',hide);
+  window.addEventListener('pageshow',restore);
+  return ()=>{
+   window.removeEventListener('pagehide',hide);
+   window.removeEventListener('pageshow',restore);
+  };
+ },[]);
  const [doorMode,setDoorMode]=useState(false);
  const [customMode,setCustomMode]=useState(false);
  const restricted=!props.identity.memberships?.length,hasCustom=Boolean(props.identity.merchantAssignments?.length),hasDoor=Boolean(props.identity.doorEvents?.length);
@@ -114,7 +129,7 @@ const { tr, locale } = useBusinessLanguage();
  const root=`businesses/${businessId}`,branch=`${root}/branches/${selectedBranch}`;
  const member=memberships.find(value=>value.resourceId===businessId),canManage=member?.role==='owner'||member?.role==='manager',isOwner=member?.role==='owner';
  const businessScope=businessId&&!deniesWorkspaceAccess(business.errorStatus)?JSON.stringify([identity.subject,businessId,member?.role,member?.status]):undefined;
- const branchScope=businessScope&&selectedBranch?JSON.stringify([businessScope,selectedBranch,verificationStatus]):undefined;
+ const branchScope=businessScope&&business.data?.id===businessId&&selectedBranch?JSON.stringify([businessScope,selectedBranch,verificationStatus]):undefined;
  const overview=useScoped<BusinessOverview>(businessScope&&canManage?`${root}/overview`:null,0,businessScope);
  const finance=useScoped<Finance>(businessScope&&canManage&&(verificationStatus==='approved'||isOwner&&['pending','rejected'].includes(verificationStatus??''))?`${root}/finance`:null,0,businessScope);
  const canTransact=verificationStatus==='approved';
