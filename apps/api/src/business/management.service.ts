@@ -7,7 +7,7 @@ export class ManagementService {
  constructor(@Inject(DATABASE_POOL)private readonly pool:Pool,@Inject(AccessService)private readonly access:AccessService){}
  private async transaction<T>(run:(c:PoolClient)=>Promise<T>):Promise<T>{
   const c=await this.pool.connect();try{await c.query('BEGIN');const value=await run(c);await c.query('COMMIT');return value;}
-  catch(e){await c.query('ROLLBACK');if((e as {code?:string}).code==='23P01')throw new ConflictException('This seating overlaps an existing time');throw e;}finally{c.release();}
+  catch(e){await c.query('ROLLBACK');if((e as {code?:string}).code==='23P01')throw new ConflictException('This seating overlaps an existing time');if((e as {constraint?:string}).constraint==='ticket_venue_capacity_limit')throw new ConflictException('Venue capacity cannot be lower than an active event or its ticket inventory');throw e;}finally{c.release();}
  }
  private async audit(c:PoolClient,actor:string,type:string,id:string){await c.query('INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,$2,$3)',[actor,type,id]);}
  private async owner(c:PoolClient,actor:string,business:string,allowManager=false){
@@ -64,9 +64,10 @@ export class ManagementService {
     ) ORDER BY m.identity_subject,m.resource_type,m.resource_id`,[business])).rows;
   });
  }
- async setBranch(actor:string,business:string,branch:string,input:{name?:string;active?:boolean;contactEmail?:string}){
+ async setBranch(actor:string,business:string,branch:string,input:{name?:string;active?:boolean;contactEmail?:string;ticketVenueCapacity?:number|null}){
+  if(input.ticketVenueCapacity!==undefined&&input.ticketVenueCapacity!==null&&(!Number.isSafeInteger(input.ticketVenueCapacity)||input.ticketVenueCapacity<1||input.ticketVenueCapacity>1000000))throw new BadRequestException('Enter a venue capacity from 1 to 1000000');
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
-   const result=await c.query('UPDATE business_branches SET name=COALESCE($3,name),active=COALESCE($4,active),contact_email=COALESCE($5,contact_email) WHERE id=$1 AND business_id=$2 AND archived_at IS NULL AND NOT (location_required AND $4 IS TRUE) RETURNING *',[branch,business,input.name??null,input.active??null,input.contactEmail??null]);
+   const result=await c.query('UPDATE business_branches SET name=COALESCE($3,name),active=COALESCE($4,active),contact_email=COALESCE($5,contact_email),ticket_venue_capacity=CASE WHEN $6::boolean THEN $7::integer ELSE ticket_venue_capacity END WHERE id=$1 AND business_id=$2 AND archived_at IS NULL AND NOT (location_required AND $4 IS TRUE) RETURNING *',[branch,business,input.name??null,input.active??null,input.contactEmail??null,input.ticketVenueCapacity!==undefined,input.ticketVenueCapacity??null]);
    if(!result.rowCount)throw new NotFoundException('Branch unavailable');await this.audit(c,actor,'merchant_branch_updated',branch);return result.rows[0];});
  }
  async setCatalogue(actor:string,business:string,branch:string,item:string,input:{name?:string;priceMinor?:number;published?:boolean;active?:boolean}){
@@ -143,7 +144,32 @@ export class ManagementService {
 
  async event(actor:string,business:string,branch:string,item:string){
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
-   const result=await c.query('SELECT e.*,CASE WHEN t.catalogue_id IS NOT NULL THEN json_build_object(\'capacity\',t.capacity,\'issued\',t.issued,\'held\',t.held,\'remaining\',t.capacity-t.issued-t.held,\'startsAt\',e.starts_at,\'endsAt\',e.ends_at) END AS inventory FROM business_event_config e JOIN business_catalogue i ON i.id=e.catalogue_id AND i.business_id=e.business_id AND i.branch_id=e.branch_id LEFT JOIN ticket_inventory t ON t.catalogue_id=e.catalogue_id WHERE e.catalogue_id=$1 AND e.business_id=$2 AND e.branch_id=$3 AND i.kind=\'event\'',[item,business,branch]);
+   // Merchant inventory remains readable for the exact event after its public sale ends,
+   // while public discovery and checkout rules remain separate and unchanged.
+   const result=await c.query(`SELECT e.*,
+    CASE WHEN t.catalogue_id IS NOT NULL THEN json_build_object(
+      'capacity',t.capacity,'issued',t.issued,'held',t.held,
+      'remaining',t.capacity-t.held-t.issued,
+      'saleRemaining',CASE WHEN EXISTS(SELECT 1 FROM ticket_classes tc WHERE tc.catalogue_id=e.catalogue_id)
+        THEN COALESCE((SELECT sum(tc.capacity-tc.held-tc.issued)::int FROM ticket_classes tc WHERE tc.catalogue_id=e.catalogue_id AND tc.active),0)
+        ELSE t.capacity-t.held-t.issued END,'startsAt',e.starts_at,'endsAt',e.ends_at,
+      'saleClosesAt',e.starts_at-COALESCE(p.hold_minutes,CASE WHEN $4::boolean THEN 10 END)*interval '1 minute',
+      'saleEligible',($4::boolean AND i.active AND i.published AND i.currency='NGN'
+        AND b.active AND m.status='approved'
+        AND (CASE WHEN EXISTS(SELECT 1 FROM ticket_classes tc WHERE tc.catalogue_id=e.catalogue_id)
+          THEN EXISTS(SELECT 1 FROM ticket_classes tc WHERE tc.catalogue_id=e.catalogue_id AND tc.active)
+          ELSE i.price_minor BETWEEN 1 AND 9007199254740991 END)
+        AND EXISTS (SELECT 1 FROM customer_catalogue public_item WHERE public_item.id=i.id)
+        AND NOT EXISTS (SELECT 1 FROM finance_environment WHERE environment<>'test'))
+    ) ELSE NULL END AS inventory
+    FROM business_event_config e
+    JOIN business_catalogue i ON i.id=e.catalogue_id AND i.business_id=e.business_id AND i.branch_id=e.branch_id
+    JOIN business_branches b ON b.id=e.branch_id AND b.business_id=e.business_id
+    JOIN active_businesses m ON m.id=e.business_id
+    LEFT JOIN ticket_inventory t ON t.catalogue_id=e.catalogue_id
+    LEFT JOIN LATERAL (SELECT hold_minutes FROM finance_policies WHERE business_id=e.business_id ORDER BY version DESC LIMIT 1) p ON true
+    WHERE e.catalogue_id=$1 AND e.business_id=$2 AND e.branch_id=$3 AND i.kind='event'`,
+    [item,business,branch,process.env.FAJI_PAYMENT_MODE==='simulated']);
    if(result.rowCount!==1)throw new NotFoundException('Event configuration unavailable');return result.rows[0];});
  }
  async packageComponents(actor:string,business:string,branch:string,item:string){
