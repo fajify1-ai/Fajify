@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import {chromium} from 'playwright';
+const port=Number(process.env.FAJI_TICKET_FIXTURE_API_PORT??4191),origin=process.env.FAJI_TICKET_TEST_ORIGIN??'https://127.0.0.1:3220';
+if(!/^https?:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(origin))throw Error('Must use disposable local frontend.');
+const ev='11111111-1111-4111-8111-111111111111',second='22222222-2222-4222-8222-222222222222',branch='33333333-3333-4333-8333-333333333333',biz='44444444-4444-4444-8444-444444444444',regular='55555555-5555-4555-8555-555555555555',vip='66666666-6666-4666-8666-666666666666',holdIds=['77777777-7777-4777-8777-777777777777','88888888-8888-4888-8888-888888888888'],paymentIds=['99999999-9999-4999-8999-999999999999','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'];
+const started=new Date(Date.now()+86400000).toISOString(),ended=new Date(Date.now()+172800000).toISOString(),holds=[],paid=new Set(),calls=[];
+const event=id=>({id,category:'event',name:id===ev?'Lagos Pool Party':'Afrobeats Friday',branchName:'Island Vibes Rooftop',businessName:'Island Vibes',branchId:branch,businessId:biz,address:'Victoria Island',priceMinor:'1000000',currency:'NGN',media:[],event:{startsAt:started,endsAt:ended,maxGuests:20},customerReservationEnabled:false});
+const classes={legacy:false,items:[{id:regular,name:'Regular',priceMinor:'1000000',capacity:10,issued:0,held:0,remaining:10,active:true},{id:vip,name:'VIP',priceMinor:'2500000',capacity:10,issued:0,held:0,remaining:10,active:true}]};
+const api=http.createServer(async(req,res)=>{
+ const url=new URL(req.url,'http://localhost'),path=url.pathname.replace(/^\/api\/v1\//,''),body=JSON.parse((await new Promise(resolve=>{let b='';req.on('data',c=>b+=c);req.on('end',()=>resolve(b))}))||'{}');
+ const auth=(req.headers.cookie??'').includes('better-auth.session_token=fixture');calls.push([path,req.method]);
+ const send=(data,status=200,extra={})=>{res.writeHead(status,{'content-type':'application/json',...extra});res.end(JSON.stringify(data))};
+ if(path==='/api/auth/sign-in/email'){assert.equal(req.headers['x-faji-auth-audience'],'customer');return send({user:{id:'fixture'}},200,{'set-cookie':'__Secure-better-auth.session_token=fixture; Path=/; HttpOnly; SameSite=Lax; Secure'})}
+ if(path==='discovery/events/by-slug/lagospoolparty')return send({eventId:ev,slug:'lagospoolparty',relatedEvents:[{eventId:second,slug:'afrobeats-friday'}]});
+ if(path==='discovery/events/by-slug/afrobeats-friday')return send({eventId:second,slug:'afrobeats-friday',relatedEvents:[{eventId:ev,slug:'lagospoolparty'}]});
+ if(path==='discovery/offerings/'+ev)return send(event(ev));if(path==='discovery/offerings/'+second)return send(event(second));
+ if(path==='discovery/venues/'+branch)return send({id:branch,businessId:biz,summary:'Parties and nightlife',rating:'4.8',reviewCount:12,media:[]});
+ if(path.endsWith('/availability'))return send({data:{capacity:20,remaining:20,issued:0,held:0,startsAt:started,endsAt:ended}});
+ if(path.endsWith('/ticket-classes'))return send(classes);
+ if(!auth)return send({message:'Sign in'},401);
+ if(path==='auth/me')return send({subject:'fixture',accountType:'customer'});
+ if(path==='customer/profile')return send({displayName:'QA Guest'});
+ if(path==='customer/paid-holds/ticket-quote'){assert.equal(body.sourceId,ev);const base=(body.ticketClassId===vip?2500000:1000000)*body.quantity,discount=body.promoCode==='PARTY10'?base/10:0;return send({amountMinor:String(base-discount),subtotalMinor:String(base),discountMinor:String(discount),currency:'NGN'});}
+ if(path==='customer/paid-holds'&&req.method==='POST'){assert.equal(body.kind,'ticket');assert.equal(body.sourceId,ev);const existing=holds.find(h=>h.requestKey===body.requestKey);if(existing)return send(existing);const i=holds.length;assert.ok(i<2);const hold={id:holdIds[i],paymentIntentId:paymentIds[i],kind:'ticket',status:'held',catalogueId:ev,quantity:body.quantity,amountMinor:body.expectedAmountMinor,ticketClassId:body.ticketClassId,requestKey:body.requestKey,expiresAt:new Date(Date.now()+300000).toISOString()};holds.push(hold);return send(hold,201)}
+ if(path==='customer/paid-holds')return send({items:holds,nextOffset:null});
+ if(path==='customer/tickets')return send({items:holds.filter(h=>paid.has(h.paymentIntentId)).map(h=>({id:h.id,holdId:h.id,eventId:ev,status:'issued',startsAt:started,endsAt:ended,qrToken:'synthetic-admission-token'})),nextOffset:null});
+ for(const h of holds){const pay='customer/payments/'+h.paymentIntentId;if(path===pay+'/checkout'){paid.add(h.paymentIntentId);return send({paymentIntentId:h.paymentIntentId,status:'succeeded',state:'succeeded',mode:'simulated'})}
+ if(path===pay)return send({paymentIntentId:h.paymentIntentId,status:paid.has(h.paymentIntentId)?'succeeded':'pending',amountMinor:h.amountMinor,currency:'NGN'});
+ if(path===pay+'/receipt')return send({data:{id:h.paymentIntentId,amount_minor:h.amountMinor,verified_at:new Date().toISOString(),currency:'NGN',payment_mode:'simulated',content:'SYNTHETIC RECEIPT'}})}
+ return send({message:'Not found'},404);
+});
+await new Promise(resolve=>api.listen(port,'127.0.0.1',resolve));
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+try{
+ const page=await browser.newPage({ignoreHTTPSErrors:true,viewport:{width:390,height:844},colorScheme:'dark'});
+ await page.goto(origin+'/lagospoolparty');await page.getByRole('heading',{name:'Island Vibes'}).waitFor();await page.getByRole('button',{name:'Afrobeats Friday'}).click();assert.ok(page.url().endsWith('/afrobeats-friday'));await page.getByRole('button',{name:'Lagos Pool Party'}).click();
+ for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:844});for(const theme of ['light','dark']){await page.emulateMedia({colorScheme:theme});await page.locator('.tstore[data-theme='+theme+']').waitFor();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}}
+ await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'More Regular tickets'}).click();await page.getByRole('button',{name:'More VIP tickets'}).click();await page.locator('.tstore-sticky button').click();
+ await page.getByRole('heading',{name:'Sign in to get tickets'}).waitFor();await page.getByLabel('Email').fill('qa@example.invalid');await page.getByLabel('Password').fill('synthetic-password');await page.getByRole('button',{name:'Continue',exact:true}).click();
+ await page.getByLabel('Promo code (optional)').fill('PARTY10');await page.getByRole('button',{name:'Apply',exact:true}).click();
+ await page.getByText('Discount',{exact:true}).waitFor();await page.getByRole('button',{name:'Hold tickets'}).click();await page.getByRole('button',{name:/^Pay /}).click();await page.getByText('Payment confirmed.',{exact:false}).waitFor();await page.getByRole('button',{name:'Next category'}).click();
+ await page.getByRole('button',{name:'Hold tickets'}).click();await page.getByRole('button',{name:/^Pay /}).click();await page.getByText('Payment confirmed.',{exact:false}).waitFor();await page.getByRole('button',{name:'Finish'}).click();
+ assert.equal(holds.length,2);assert.equal(paid.size,2);await page.getByRole('link',{name:'View payment receipt'}).first().click();await page.getByRole('heading',{name:'Payment receipt'}).waitFor();await page.getByText('Simulated payment · No real charge',{exact:true}).waitFor();
+ await page.getByRole('link',{name:'View tickets'}).click();await page.getByRole('img',{name:'Ticket admission code'}).first().waitFor();
+ const denied=await page.request.post(origin+'/api/platform/customer/orders',{data:{},headers:{origin}});assert.equal(denied.status(),404);
+ const cross=await page.request.post(origin+'/api/auth/sign-in/email',{data:{email:'qa@example.invalid',password:'test'},headers:{origin,'x-faji-auth-audience':'business'}});assert.equal(cross.status(),400);
+ assert.ok(!calls.some(([path])=>path==='customer/orders'));console.log('PASS standalone ticket store, responsive layouts, canonical event chips, scoped customer login, separate class payment, promo quote, receipt, QR and denied unrelated operations.');
+}finally{await browser.close();await new Promise(resolve=>api.close(resolve))}

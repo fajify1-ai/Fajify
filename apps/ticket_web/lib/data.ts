@@ -1,0 +1,34 @@
+import type {Schema} from '@faji/web-ui/types';
+import type {TicketStoreClass,TicketStoreEvent,TicketStoreData} from '@faji/web-ui/ticket-storefront';
+import {uuidPattern,validSlug} from './paths';
+export type TicketClass={id:string;name:string;priceMinor:string;capacity:number;held:number;issued:number;remaining:number;active:boolean};
+export type TicketClasses={items:TicketClass[];legacy:boolean};
+export type TicketQuote={amountMinor:string;subtotalMinor:string;discountMinor:string;currency:'NGN';ticketClassName?:string;promoCode?:string};
+export type SlugLookup={slug:string;eventId:string;relatedEvents:{slug:string;eventId:string}[]};
+export type Hold=Schema<'M5HoldResponse'>;
+export type Ticket=Schema<'M5TicketResponse'>;
+export const validMinor=(v:unknown):v is string=>typeof v==='string'&&/^\d{1,16}$/.test(v)&&Number.isSafeInteger(Number(v));
+export function validQuote(value:unknown):value is TicketQuote{
+ if(!value||typeof value!=='object')return false;const q=value as TicketQuote;
+ return q.currency==='NGN'&&validMinor(q.amountMinor)&&validMinor(q.subtotalMinor)&&validMinor(q.discountMinor)&&BigInt(q.amountMinor)>BigInt(0)&&BigInt(q.subtotalMinor)-BigInt(q.discountMinor)===BigInt(q.amountMinor);
+}
+export function validClasses(value:unknown):value is TicketClasses{
+ if(!value||typeof value!=='object')return false;const v=value as TicketClasses;
+ return typeof v.legacy==='boolean'&&Array.isArray(v.items)&&(!v.legacy||v.items.length===0)&&v.items.every(row=>row&&typeof row.id==='string'&&uuidPattern.test(row.id)&&typeof row.name==='string'&&validMinor(row.priceMinor)&&Number(row.priceMinor)>0&&typeof row.active==='boolean'&&[row.capacity,row.held,row.issued,row.remaining].every(n=>Number.isSafeInteger(n)&&n>=0)&&row.held+row.issued+row.remaining<=row.capacity);
+}
+export function mediaUrl(value:unknown):string|undefined{
+ if(typeof value!=='string')return;try{if(value.startsWith('/api/platform/discovery/venues/')&&/^\/api\/platform\/discovery\/venues\/[a-f0-9-]{36}\/cover$/i.test(value))return value;
+ const url=new URL(value);if(url.protocol==='https:'&&!url.username&&!url.password)return url.href;}catch{}return;
+}
+export function toStoreEvent(detail:Schema<'OfferingDetail'>,inventory:Schema<'WebEventAvailability'>,classes:TicketClasses,slug:string):TicketStoreEvent{
+ if(detail.category!=='event'||!detail.event||!uuidPattern.test(detail.id)||!validSlug(slug)||!validClasses(classes)||!Number.isSafeInteger(inventory.remaining)||inventory.remaining<0||!validMinor(detail.priceMinor)||detail.currency!=='NGN')throw Error('Event unavailable.');
+ const sold=inventory.remaining===0,closed=Date.parse(detail.event.endsAt)<=Date.now();
+ const out:TicketStoreClass[]=classes.legacy?[{id:'legacy',name:'General admission',priceMinor:Number(detail.priceMinor),currency:detail.currency,remaining:inventory.remaining,unavailable:closed}]:classes.items.filter(row=>row.active).map(row=>({id:row.id,name:row.name,priceMinor:Number(row.priceMinor),currency:'NGN',remaining:Math.min(row.remaining,inventory.remaining),unavailable:closed}));
+ return {id:detail.id,slug,name:detail.name,startsAt:detail.event.startsAt,endsAt:detail.event.endsAt,location:detail.address??detail.branchName,description:detail.description??undefined,imageUrl:detail.media?.map(x=>mediaUrl(x.url)).find(Boolean),aggregateRemaining:inventory.remaining,classes:out.map(c=>({...c,remaining:sold?0:c.remaining}))};
+}
+export function makeStore(detail:Schema<'OfferingDetail'>,venue:Schema<'VenueDetail'>|null,events:TicketStoreEvent[]):TicketStoreData{
+ const sameVenue=venue?.id===detail.branchId&&venue.businessId===detail.businessId?venue:null;
+ const rating=Number(sameVenue?.rating),count=sameVenue?.reviewCount;
+ return {name:detail.businessName,verified:true,subtitle:sameVenue?.summary||detail.branchName,images:[...(sameVenue?.media??[]).map(row=>mediaUrl(row.url)),...(detail.media??[]).map(row=>mediaUrl(row.url))].filter((v):v is string=>typeof v==='string'),review:count&&count>0&&Number.isFinite(rating)&&rating>=1&&rating<=5?{rating,count}:undefined,events};
+}
+export function parsePromo(raw:string){const code=raw.trim().toUpperCase();return /^[A-Z0-9_-]{3,32}$/.test(code)?code:null;}

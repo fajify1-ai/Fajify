@@ -1,0 +1,8 @@
+{
+  "name":"@faji/ticket-web",
+  "private":true,
+  "version":"0.1.0",
+  "scripts":{"dev":"next dev -p 3000","build":"next build","start":"next start","typecheck":"tsc --noEmit","test":"tsx --test test/*.test.ts","test:browser":"node test/storefront.browser.mjs"},
+  "dependencies":{"@faji/web-auth":"workspace:*","@faji/web-ui":"workspace:*","next":"^15.0.0","react":"^19.0.0","react-dom":"^19.0.0","server-only":"0.0.1","qrcode.react":"^4.2.0"},
+  "devDependencies":{"@types/node":"^22.0.0","@types/react":"^19.0.0","@types/react-dom":"^19.0.0","tsx":"^4.19.0","typescript":"^5.8.0","playwright":"^1.65.1"}
+}
