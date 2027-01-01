@@ -17,7 +17,7 @@ export default async function Page({searchParams}:{searchParams:Promise<{entry?:
    const [bankBootstrap,feeDefaults,ninStatus]=await Promise.all([businessRegistrationPayout(draft),businessRegistrationFees(draft),businessRegistrationNin(draft)]);
    return <Registration identity={identity} verificationUser={user} firstRegistration initialRegistration={{draft,kycStatus:status,...bankBootstrap,feeDefaults,ninStatus}}/>;
   }
-  if((await searchParams).entry==='login')redirect('/business/dashboard');
+  if((!identity.memberships?.length&&identity.doorEvents?.length)||(await searchParams).entry==='login')redirect('/business/dashboard');
  }
  return <Client registrationV2={process.env.FAJI_BUSINESS_REGISTRATION_V2==='true'} experienceHref="/" identity={identity as Identity}/>;
 }

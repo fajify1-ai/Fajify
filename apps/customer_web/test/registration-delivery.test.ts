@@ -10,3 +10,26 @@ test('Business registration opt-in allows only account-bound email OTP, never SM
  assert.equal(requiresDeferredDelivery('/api/auth/phone-number/send-otp'),true);
  assert.equal(requiresDeferredDelivery('/api/auth/faji/registration-email/send'),true);
 });
+
+test('Business email recovery policy allows only exact reset requests and token completion',async()=>{
+ const {permitsBusinessPasswordRecovery}=await import('../unified/delivery-policy');
+ const origin='https://business.example.test',redirectTo=origin+'/business/recover';
+ const reset={token:'abcdefghijklmnopqrstuvwx',newPassword:'secure-password-123'};
+ assert.equal(await permitsBusinessPasswordRecovery(make('request-password-reset',{email:'owner@example.test',redirectTo}),true,origin),true);
+ assert.equal(await permitsBusinessPasswordRecovery(make('reset-password',reset),true,origin),true);
+ for(const invalid of [
+  make('request-password-reset',{email:'owner@example.test',redirectTo:'https://evil.example/business/recover'}),
+  make('request-password-reset',{email:'owner@example.test',redirectTo:origin+'/reset-password'}),
+  make('request-password-reset',{email:'owner@example.test',redirectTo,role:'owner'}),
+  make('request-password-reset',{email:'owner@example.test',redirectTo},'customer'),
+  make('request-password-reset',{email:'owner@example.test',redirectTo},'admin'),
+  make('reset-password?token=external',reset),
+  make('reset-password',{...reset,token:'123456'}),
+  make('reset-password',{...reset,newPassword:'short'}),
+  make('phone-number/reset-password',reset),
+  make('change-email',{newEmail:'other@example.test',callbackURL:redirectTo}),
+  new Request(origin+'/api/auth/reset-password',{method:'GET',headers:{'x-faji-auth-audience':'business'}})
+ ])assert.equal(await permitsBusinessPasswordRecovery(invalid,true,origin),false);
+ assert.equal(await permitsBusinessPasswordRecovery(make('reset-password',reset),false,origin),false);
+ assert.equal(await permitsBusinessPasswordRecovery(make('reset-password',reset),true,undefined),false);
+});

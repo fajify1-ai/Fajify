@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {buildDraft,legacyCategory,normalizePhone,validPhone,weeklySlots,type Setup,type DraftFields} from '../connected/registrationConnection';
+import {buildDraft,legacyCategory,parseVenueCapacity,normalizePhone,validPhone,weeklySlots,type Setup,type DraftFields} from '../connected/registrationConnection';
 const setup:Setup={stage:'payout',kind:'restaurant',fixed:true,categoryLabel:'Bar',hours:Array.from({length:7},(_,i)=>({open:i===6,from:['10','00','PM'],to:['2','00','AM']})),menu:[]};
 const fields:DraftFields={category:'restaurant',services:['reservations'],scale:'small',fullName:'Merchant',email:'owner@example.test',phone:'+2348012345678',regNum:'',bizAddr:'Street',city:'Lagos',lga:'Ikeja',landmark:'',idType:'business_nin'};
 test('draft revision and displayed registration steps are separately translated into legacy contract',()=>{
@@ -29,4 +29,15 @@ test('a certificate name is saved separately from business display name',()=>{
  assert.equal(saved.businessName,'Public business name');
  assert.equal(JSON.parse(saved.fields).certificateName,'Registered Legal Name Ltd');
  assert.equal(JSON.parse(buildDraft(7,'Public business name',fields,setup).fields).certificateName,undefined);
+});
+
+test('optional fixed ticket venue capacity is saved and restored without inventing a legacy value',()=>{
+ assert.equal(parseVenueCapacity(''),undefined);
+ assert.equal(parseVenueCapacity('120'),120);
+ for(const bad of ['0','-1','1.2','1e3','1000001','NaN'])assert.equal(parseVenueCapacity(bad),null,bad);
+ const fixed:Setup={...setup,kind:'tickets',fixed:true,venueCapacity:120};
+ const draft=buildDraft(1,'The venue',fields,fixed);
+ assert.equal(JSON.parse(JSON.parse(draft.fields).v2).venueCapacity,120);
+ const mobile=buildDraft(1,'The venue',fields,{...fixed,fixed:false,venueCapacity:undefined});
+ assert.equal(JSON.parse(JSON.parse(mobile.fields).v2).venueCapacity,undefined);
 });

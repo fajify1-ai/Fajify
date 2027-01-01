@@ -50,3 +50,13 @@ test('unified recovery matches the workflow shape without sending an unavailable
  assert.equal((html.match(/<input\b/g)??[]).length,3);
  assert.doesNotMatch(html,/<input[^>]*disabled/);
 });
+
+test('connected business recovery retains all three fields and existing buttons, using email and a real recovery token',()=>{
+ const html=renderToStaticMarkup(createElement(BusinessRecovery,{enabled:true}));
+ assert.match(html,/Reset your password/);
+ assert.match(html,/Send me a code/);assert.match(html,/Save new password/);
+ assert.match(html,/type="email"/);assert.match(html,/Recovery code from email/);
+ assert.equal((html.match(/<input\b/g)??[]).length,3);
+ assert.equal((html.match(/<button type="button"[^>]*disabled/g)??[]).length,0);
+ assert.doesNotMatch(html,/<nav|All experiences|6-digit code|Phone or email/);
+});

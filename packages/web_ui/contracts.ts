@@ -4303,6 +4303,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/promo-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MerchantTicketCommerceController_promos_v1"];
+        put?: never;
+        post: operations["MerchantTicketCommerceController_createPromo_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discovery/events/{eventId}/ticket-classes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicTicketCommerceController_classes_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/ticket-classes/{classId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["MerchantTicketCommerceController_updateClass_v1"];
+        trace?: never;
+    };
+    "/api/v1/customer/paid-holds/ticket-quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomerTicketQuoteController_quote_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/promo-codes/{promoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["MerchantTicketCommerceController_togglePromo_v1"];
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/door-staff/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["M5MerchantController_revokeDoor_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/door-staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["M5MerchantController_doorStaff_v1"];
+        put?: never;
+        post: operations["M5MerchantController_grantDoor_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{businessId}/branches/{branchId}/events/{eventId}/ticket-classes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MerchantTicketCommerceController_classes_v1"];
+        put?: never;
+        post: operations["MerchantTicketCommerceController_createClass_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4396,6 +4524,8 @@ export interface components {
             name?: string;
             active?: boolean;
             contactEmail?: string;
+            /** @description Fixed ticket venue capacity; null clears the limit */
+            ticketVenueCapacity?: number | null;
         };
         CatalogueUpdate: {
             name?: string;
@@ -4923,6 +5053,10 @@ export interface components {
             items: components["schemas"]["WebPromotion"][];
         };
         WebReceipt: {
+            ticketClassName?: string;
+            promoCode?: string;
+            subtotalMinor?: string;
+            discountMinor?: string;
             id: string;
             amount_minor: string;
             currency: string;
@@ -5159,6 +5293,9 @@ export interface components {
             checkoutEnabled: false;
         };
         M5HoldInput: {
+            /** Format: uuid */
+            ticketClassId?: string;
+            promoCode?: string;
             expectedAmountMinor?: string;
             /** @enum {string} */
             kind: "reservation" | "ticket";
@@ -5169,6 +5306,12 @@ export interface components {
             requestKey: string;
         };
         M5HoldResponse: {
+            /** Format: uuid */
+            ticketClassId?: string;
+            ticketClassName?: string;
+            promoCode?: string;
+            subtotalMinor?: string;
+            discountMinor?: string;
             branchName?: string;
             offeringName?: string;
             /** Format: date-time */
@@ -5252,6 +5395,7 @@ export interface components {
             nextOffset: number | null;
         };
         M5TicketResponse: {
+            ticketClassName?: string;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -5278,6 +5422,11 @@ export interface components {
         M5RedeemInput: {
             /** @description Opaque QR token; do not log */
             token: string;
+            /**
+             * Format: uuid
+             * @description Restrict admission to this event
+             */
+            eventId?: string;
         };
         M5SimulatedPayment: {
             /** Format: uuid */
@@ -5960,6 +6109,7 @@ export interface components {
             accountType?: "customer" | "business" | "admin" | null;
             memberships: components["schemas"]["BusinessMembershipResponse"][];
             accountKyc: components["schemas"]["AccountKycResponse"];
+            doorEvents?: components["schemas"]["DoorEventAssignmentResponse"][];
         };
         PickupProof: {
             code: string;
@@ -6017,6 +6167,11 @@ export interface components {
         GuestIdInput: {
             /** Format: uuid */
             id: string;
+            /**
+             * Format: uuid
+             * @description Restrict admission to this event
+             */
+            eventId?: string;
         };
         SimulationPayoutInput: {
             /** Format: uuid */
@@ -6118,6 +6273,129 @@ export interface components {
         FeeInput: {
             commissionBps: number;
             expectedVersion: number;
+        };
+        TicketQuoteSelection: {
+            /** Format: uuid */
+            sourceId: string;
+            quantity: number;
+            /** Format: uuid */
+            ticketClassId?: string;
+            promoCode?: string;
+        };
+        TicketClassList: {
+            items: components["schemas"]["TicketClassView"][];
+        };
+        TicketClassCreate: {
+            name: string;
+            priceMinor: string;
+            capacity: number;
+        };
+        TicketClassUpdate: {
+            name: string;
+            priceMinor: string;
+            capacity: number;
+            active: boolean;
+        };
+        PromoCreate: {
+            code: string;
+            /** @enum {string} */
+            discountKind: "percent" | "fixed";
+            discountValue: string;
+            /** Format: date-time */
+            expiresAt: string;
+            usageLimit: number;
+            perPersonLimit: number;
+            /** @description Empty list applies to every ticketed event in the selected branch */
+            eventIds: string[];
+        };
+        EventDoorRevokeInput: {
+            /** Format: uuid */
+            grantId: string;
+        };
+        DoorEventAssignmentResponse: {
+            /** Format: uuid */
+            grantId: string;
+            /** Format: uuid */
+            businessId: string;
+            /** Format: uuid */
+            branchId: string;
+            /** Format: uuid */
+            eventId: string;
+            businessName: string;
+            branchName: string;
+            eventName: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+        };
+        TicketQuoteView: {
+            amountMinor: string;
+            subtotalMinor: string;
+            discountMinor: string;
+            /** @enum {string} */
+            currency: "NGN";
+            ticketClassName?: string;
+            promoCode?: string;
+        };
+        TicketClassView: {
+            name: string;
+            priceMinor: string;
+            capacity: number;
+            active: boolean;
+            /** Format: uuid */
+            id: string;
+            held: number;
+            issued: number;
+            remaining: number;
+        };
+        EventDoorStaffInput: {
+            /** Format: email */
+            email: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+        };
+        EventDoorStaffView: {
+            /** Format: uuid */
+            id: string;
+            email?: string | null;
+            /** Format: date-time */
+            startsAt?: string;
+            /** Format: date-time */
+            endsAt?: string;
+            /** Format: date-time */
+            revokedAt?: string | null;
+            /** @enum {string} */
+            status?: "active" | "scheduled" | "expired" | "revoked";
+        };
+        PromoToggle: {
+            active: boolean;
+        };
+        PromoList: {
+            items: components["schemas"]["PromoView"][];
+        };
+        PromoView: {
+            code: string;
+            /** @enum {string} */
+            discountKind: "percent" | "fixed";
+            discountValue: string;
+            /** Format: date-time */
+            expiresAt: string;
+            usageLimit: number;
+            perPersonLimit: number;
+            /** @description Empty list applies to every ticketed event in the selected branch */
+            eventIds: string[];
+            /** Format: uuid */
+            id: string;
+            active: boolean;
+            used: number;
+            held: number;
+        };
+        PublicTicketClassList: {
+            items: components["schemas"]["TicketClassView"][];
+            legacy: boolean;
         };
     };
     responses: never;
@@ -6657,7 +6935,35 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        catalogue_id: string;
+                        /** Format: uuid */
+                        business_id: string;
+                        /** Format: uuid */
+                        branch_id: string;
+                        /** Format: date-time */
+                        starts_at: string;
+                        /** Format: date-time */
+                        ends_at: string;
+                        max_guests: number;
+                        inventory: {
+                            capacity: number;
+                            issued: number;
+                            held: number;
+                            remaining: number;
+                            saleRemaining: number;
+                            /** Format: date-time */
+                            startsAt: string;
+                            /** Format: date-time */
+                            endsAt: string;
+                            /** Format: date-time */
+                            saleClosesAt: string | null;
+                            saleEligible: boolean;
+                        } | null;
+                    };
+                };
             };
         };
     };
@@ -13960,6 +14266,280 @@ export interface operations {
                             acceptedForV2: boolean;
                         };
                     };
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_promos_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoList"];
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_createPromo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoCreate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoView"];
+                };
+            };
+        };
+    };
+    PublicTicketCommerceController_classes_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTicketClassList"];
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_updateClass_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                classId: unknown;
+                eventId: unknown;
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketClassUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketClassView"];
+                };
+            };
+        };
+    };
+    CustomerTicketQuoteController_quote_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketQuoteSelection"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketQuoteView"];
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_togglePromo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                promoId: unknown;
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoToggle"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromoView"];
+                };
+            };
+        };
+    };
+    M5MerchantController_revokeDoor_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+                branchId: unknown;
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventDoorRevokeInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDoorStaffView"];
+                };
+            };
+        };
+    };
+    M5MerchantController_doorStaff_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+                branchId: unknown;
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDoorStaffView"][];
+                };
+            };
+        };
+    };
+    M5MerchantController_grantDoor_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+                branchId: unknown;
+                businessId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventDoorStaffInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDoorStaffView"];
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_classes_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketClassList"];
+                };
+            };
+        };
+    };
+    MerchantTicketCommerceController_createClass_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: unknown;
+                businessId: unknown;
+                branchId: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketClassCreate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketClassView"];
                 };
             };
         };

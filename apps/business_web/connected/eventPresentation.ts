@@ -1,5 +1,7 @@
 import type {MerchantRow} from '@faji/web-ui/types';
 import {knownCapacity} from './arrivalDisplay';
+import {useEffect,useState} from 'react';
+import type {EventInventory} from './merchantEventData';
 export type EventTab='upcoming'|'drafts'|'past';
 const timestamp=(value?:string)=>value?Date.parse(value):NaN;
 export function eventListPhase(item:MerchantRow,slots:MerchantRow[],now:number):EventTab{
@@ -7,6 +9,25 @@ export function eventListPhase(item:MerchantRow,slots:MerchantRow[],now:number):
  const own=slots.filter(s=>s.catalogue_id===item.id);
  // A missing or malformed schedule isn't evidence that an event ended.
  return own.length>0&&own.every(s=>Number.isFinite(timestamp(s.starts_at))&&timestamp(s.ends_at)>timestamp(s.starts_at)&&timestamp(s.ends_at)<=now)?'past':'upcoming';
+}
+/** The public inventory count alone is not evidence of live sale eligibility. */
+export function eventSaleStatus(item:MerchantRow & {service_paused?:boolean},slots:MerchantRow[],now:number,inventory:EventInventory|null|undefined,referenceReview=false){
+ if(item.published!==true)return 'Draft';
+ if(eventListPhase(item,slots,now)==='past')return 'Ended';
+ if(item.service_paused===true)return 'Paused';
+ const slot=eventListSlot(item,slots,now);
+ if(slot&&timestamp(slot.starts_at)<=now)return 'In progress';
+ if(referenceReview)return 'On sale';
+ if(!inventory)return 'Published';
+ if((inventory.saleRemaining??inventory.remaining)===0)return inventory.issued===inventory.capacity?'Sold out':'No tickets available';
+ const cutoff=timestamp(inventory.saleClosesAt??undefined);
+ if(Number.isFinite(cutoff)&&cutoff<=now)return 'Sales closed';
+ return inventory.saleEligible===true&&Number.isFinite(cutoff)&&slot&&timestamp(slot.starts_at)>now?'On sale':'Published';
+}
+export function useEventClock(){
+ const [now,setNow]=useState(Date.now);
+ useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[]);
+ return now;
 }
 export function eventListSlot(item:MerchantRow,slots:MerchantRow[],now:number){
  const matching=slots.filter(s=>s.catalogue_id===item.id&&Number.isFinite(timestamp(s.starts_at))&&timestamp(s.ends_at)>timestamp(s.starts_at));

@@ -1823,3 +1823,13 @@ html:has(.business-v2.merchant-shell),body:has(.business-v2.merchant-shell){min-
 @media(max-height:540px) and (orientation:landscape){
  .business-v2.merchant-shell[data-theme] .content{padding-top:12px!important}
 }
+
+/* Branch-scoped ticket class setup follows the existing event card. */
+.business-v2 .v2-ticket-class-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:10px;border-bottom:1px solid var(--v2-edge)}
+.business-v2 .v2-ticket-class-row>div{min-width:0;overflow-wrap:anywhere}
+.business-v2 .v2-ticket-class-row p,.business-v2 .v2-ticket-class-row small{color:var(--v2-muted);font-size:12px;margin:2px 0}
+.business-v2 .v2-ticket-class-row button{flex:none}
+.business-v2 .v2-ticket-class-form{border-top:1px solid var(--v2-edge);padding-top:12px}
+.business-v2 .v2-ticket-class-form h3{font-size:16px;font-weight:600}
+.business-v2 .v2-ticket-class-form .v2-ticket-class-active{display:flex;align-items:center;gap:8px}
+.business-v2 .v2-ticket-class-form .v2-ticket-class-active input{width:16px;height:16px;min-height:0;padding:0!important;accent-color:#fa3f38}

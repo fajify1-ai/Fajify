@@ -4,9 +4,15 @@ export type V2Stage='goals'|'fees'|'r-place'|'r-hours'|'r-tables'|'r-rules'|'r-f
 export const v2Stages:readonly V2Stage[]=['goals','fees','r-place','r-hours','r-tables','r-rules','r-food','t-place','t-venue','payout','verify','owner-id','cac','location'];
 export type ReservationPreferences={tables:number;seats:number;duration:number;ahead:number;foodEnabled:boolean};
 export const defaultReservationPreferences:ReservationPreferences={tables:4,seats:4,duration:120,ahead:10,foodEnabled:true};
-export type Setup={stage:V2Stage;kind:'restaurant'|'tickets';fixed:boolean;categoryLabel:string;hours:Hours[];menu:{name:string;priceMinor:number;enabled?:boolean}[];reservation?:ReservationPreferences;locationDeferred?:boolean};
+export type Setup={stage:V2Stage;kind:'restaurant'|'tickets';fixed:boolean;categoryLabel:string;hours:Hours[];menu:{name:string;priceMinor:number;enabled?:boolean}[];reservation?:ReservationPreferences;locationDeferred?:boolean;venueCapacity?:number};
 export type DraftFields={category:string;services:string[];scale:string;fullName:string;email:string;phone:string;regNum:string;certificateName?:string;bizAddr:string;city:string;lga:string;landmark:string;idType:string;latitude?:number;longitude?:number;v2?:string};
 export type SavedDraft={revision:number;resumeApplicationId?:string;data:{step:number;businessName:string;fields?:string}};
+/** Blank is optional; null represents an invalid entry and must never be submitted. */
+export function parseVenueCapacity(raw:string):number|undefined|null{
+ const value=raw.trim();if(!value)return undefined;
+ if(!/^\d+$/.test(value))return null;
+ const n=Number(value);return Number.isSafeInteger(n)&&n>=1&&n<=1000000?n:null;
+}
 export function normalizePhone(raw:string){const v=raw.replace(/[\s()-]/g,'');return /^0[1-9]\d{9}$/.test(v)?'+234'+v.slice(1):v;}
 export function validPhone(raw:string){return /^(?:\+234[1-9]\d{9}|\+(?!234)[1-9]\d{7,14})$/.test(normalizePhone(raw));}
 export function toMinute(value:string[]){return (Number(value[0])%12+(value[2]==='PM'?12:0))*60+Number(value[1]);}

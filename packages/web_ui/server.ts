@@ -75,6 +75,12 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
     };
     try{const detail=JSON.parse(raw)?.error?.message;if(typeof detail==='string'&&Object.hasOwn(safeMessages,detail))message=safeMessages[detail];}catch{/* Keep the safe fallback. */}
    }
+   // Ticketing failures expose only fixed, reviewed messages on the relevant routes.
+   const ticketRoute=/^(?:customer\/paid-holds(?:\/ticket-quote)?|discovery\/events\/[^/]+\/ticket-classes|businesses\/[^/]+\/branches\/[^/]+(?:\/promo-codes(?:\/[^/]+)?|\/events\/[^/]+(?:\/ticket-classes(?:\/[^/]+)?|\/door-staff(?:\/[^/]+)?(?:\/revoke)?|\/inventory)?))$/.test(path);
+   if(ticketRoute&&[400,404,409].includes(upstream.status)){
+    const safe=["Choose an available ticket category", "Ticket category sold out", "Tickets exhausted", "Promo code unavailable for this event", "Promo code usage limit reached", "Promo code must leave a positive payable amount", "Enter a valid promo code", "Event unavailable", "Price changed. Refresh availability before booking.", "Hold retry key conflict", "Resolve existing ticket commitments before switching to ticket categories", "Ticket category limit reached", "Ticket category name already exists", "Ticket categories exceed event capacity", "Capacity below reserved category inventory", "Promo code already exists", "Selected events unavailable", "Invalid promo code settings", "Promo code unavailable or expired", "Venue capacity cannot be lower than an active event or its ticket inventory", "Enter a venue capacity from 1 to 1000000", "Choose an access window of up to seven days ending no later than this event", "Enter the verified email of an active Fajify Business account.", "This person already has door access. Revoke the existing grant first.", "Cannot grant yourself door access.", "Door grant unavailable"];
+    try{const result=JSON.parse(raw);const detail=result?.error?.message??result?.message;if(typeof detail==='string'&&safe.includes(detail))message=detail;}catch{/* Keep the generic privacy-safe error. */}
+   }
    if(upstream.status===409&&path.endsWith('/pickup'))message='Invalid or expired code, or this order is no longer ready. Refresh and check the customer’s latest code.';
    if(upstream.status===404&&path.endsWith('/pickup-code'))message='This order is no longer ready for pickup. Refresh your orders.';
    if(upstream.status===429&&(path==='mapping/web-load'||path==='business/onboarding/location-search'))message='The monthly mapping allowance has been reached.';

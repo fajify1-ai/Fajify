@@ -1,0 +1,17 @@
+.business-v2 .v2-door-settings{padding:16px;border-radius:var(--v2-radius);margin-top:12px;min-width:0;overflow-wrap:anywhere}
+.business-v2 .v2-door-settings summary{cursor:pointer;font-weight:600}
+.business-v2 .v2-door-settings-body,.business-v2 .v2-door-form{display:grid;gap:12px;min-width:0}
+.business-v2 .v2-door-settings-body{margin-top:12px}
+.business-v2 .v2-door-form label{display:grid;gap:6px;font-size:13px;min-width:0}
+.business-v2 .v2-door-form input{box-sizing:border-box;width:100%;min-width:0}
+.business-v2 .v2-door-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.business-v2 .v2-door-person{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-top:1px solid var(--v2-edge);padding-top:12px}
+.business-v2 .v2-door-person small{display:block;font-size:11px;color:var(--v2-muted);margin-top:4px}
+.business-v2 .v2-door-person button{grid-column:1/-1;justify-self:start}
+.business-v2 .v2-door-workspace{max-width:620px;margin-inline:auto;display:grid;gap:14px}
+.business-v2 .v2-door-assignment{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:16px}
+.business-v2 .v2-door-assignment h2{font-size:18px;overflow-wrap:anywhere;margin:0}
+.business-v2 .v2-door-assignment p{font-size:13px;margin:5px 0 0;color:var(--v2-muted)}
+.business-v2 .v2-door-workspace [role=alert]{color:var(--v2-link)}
+.business-v2 .v2-door-header-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+@media(max-width:420px){.business-v2 .v2-door-times,.business-v2 .v2-door-assignment{grid-template-columns:1fr}.business-v2 .v2-door-assignment button{justify-self:start}}
