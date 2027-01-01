@@ -197,6 +197,36 @@ export class OnboardingPayoutAccounts {
    return {draftRevision:next,verification:clear.success?null:'manual' as const};
   });
  }
+ async applicationBank(identity:VerifiedIdentity,application:string,raw?:unknown){
+  const parsed=raw===undefined?null:bankSchema.safeParse(raw);
+  if(parsed&&!parsed.success)throw inputError();
+  return transaction(this.pool,async c=>{
+   const subject=identity.subject;
+   await requireVerifiedAccount(c,identity);
+   const owned=(await c.query<{draft_revision:number}>(`SELECT s.draft_revision FROM web_business_submissions s
+    JOIN active_businesses b ON b.id=s.application_id AND b.applicant_subject=s.subject
+    JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=b.id AND m.identity_subject=s.subject AND m.role='owner' AND m.active
+    WHERE s.application_id=$1 AND s.subject=$2 AND b.status IN ('pending','approved','rejected')
+    AND s.snapshot->'v2'->>'kind'='restaurant' FOR UPDATE OF b FOR SHARE OF m`,[application,subject])).rows[0];
+   if(!owned)throw new ForbiddenException('This payout account is unavailable');
+   let row=(await c.query<CipherRow>('SELECT draft_revision,ciphertext,iv,tag FROM web_business_payout_submissions WHERE application_id=$1 AND subject=$2',[application,subject])).rows[0];
+   if(parsed?.success){
+    if(row){
+     const previous=open(row,subject,application),next=parsed.data;
+     if(previous.bankName!==next.bankName||previous.accountName!==next.accountName||previous.accountNumber!==next.accountNumber||(previous.bankCode??null)!==(next.bankCode??null))throw new ConflictException('Submitted bank details require a separate review to change');
+    }else{
+     const enc=seal(parsed.data,subject,application,owned.draft_revision);
+     const stored=await c.query<CipherRow>(`INSERT INTO web_business_payout_submissions(application_id,subject,draft_revision,ciphertext,iv,tag)
+      VALUES($1,$2,$3,$4,$5,$6) RETURNING draft_revision,ciphertext,iv,tag`,[application,subject,owned.draft_revision,enc.ciphertext,enc.iv,enc.tag]);
+     row=stored.rows[0];
+     await c.query("INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,'business_payout_details_submitted',$2)",[subject,application]);
+    }
+   }
+   if(!row)return null;
+   const bank=open(row,subject,application);
+   return {bankName:bank.bankName,accountName:bank.accountName,accountLast4:bank.accountNumber.slice(-4),verification:'manual' as const};
+  });
+ }
  async banks(identity:VerifiedIdentity){
   const allowed=await transaction(this.pool,async c=>{await editable(c,identity);if(!this.resolver.available())throw lookupUnavailable();return reserve(c,identity.subject,'list');});
   if(!allowed)throw new HttpException('Too many bank lookups. Enter details manually or try later.',429);

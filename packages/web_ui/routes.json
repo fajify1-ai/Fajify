@@ -1238,5 +1238,15 @@
     "path": "business/onboarding/account/kyc/nin",
     "method": "POST",
     "audience": "business"
+  },
+  {
+    "path": "business/onboarding/{id}/payout-account",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "business/onboarding/{id}/payout-account",
+    "method": "PUT",
+    "audience": "business"
   }
 ]

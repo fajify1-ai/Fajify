@@ -46,14 +46,14 @@ export class WebCompletionService {
    await client.query('BEGIN');
    const previous=(await client.query('SELECT revision,data FROM web_onboarding_drafts WHERE subject=$1 FOR UPDATE',[subject])).rows[0];
    if(previous&&previous.revision===input.revision&&JSON.parse(previous.data.fields??'{}').v2!==undefined){
-    const submitted=await client.query(`SELECT b.id FROM web_business_submissions s JOIN active_businesses b ON b.id=s.application_id
+    const submitted=await client.query(`SELECT b.id,COALESCE(s.snapshot->'v2'->>'kind'='restaurant' AND s.snapshot->'v2'->>'locationDeferred'='true',false) AS location_deferred FROM web_business_submissions s JOIN active_businesses b ON b.id=s.application_id
      WHERE s.subject=$1 AND s.draft_revision=$2 AND b.status='pending' AND s.snapshot ? 'v2' LIMIT 1`,[subject,input.revision]);
     if(submitted.rowCount){
      const clearing=input.step===1&&input.businessName===''&&input.fields==='{}';
      if(!clearing)throw new ConflictException('Finish the submitted application before changing this draft');
      const evidence=(await client.query(`SELECT count(*) FILTER (WHERE document_type IN ('business_registration','business_nin','business_passport','business_drivers_license'))::int AS registration,
       count(*) FILTER (WHERE document_type='business_photo')::int AS photos FROM web_verification_documents WHERE application_id=$1 AND subject=$2`,[submitted.rows[0].id,subject])).rows[0];
-     if(!evidence?.registration||!evidence?.photos)throw new ConflictException('Complete the business evidence before finishing this draft');
+     if(!evidence?.registration||(!evidence?.photos&&!submitted.rows[0].location_deferred))throw new ConflictException('Complete the business evidence before finishing this draft');
     }
    }
    const result=await this.saveDraftRow(client,subject,input,false);
