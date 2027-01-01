@@ -4,6 +4,7 @@ import {createLanguagePreference,displayLocale,fillMessage,languagePreferences,t
 import core from './businessCoreTranslations';
 import management from './businessManagementTranslations';
 import auth from './businessAuthTranslations';
+import financeAccount from './financeAccountTranslations';
 
 export const languages = { en: 'English', pcm: 'Nigerian Pidgin', yo: 'Yorùbá', ig: 'Igbo', ha: 'Hausa' };
 type Language = keyof typeof languages;
@@ -183,7 +184,7 @@ Object.assign(messages,{
   'Tap a day to see bookings':['Tap day to see bookings','Tẹ ọjọ́ kan láti wo ìfipamọ́','Pịa ụbọchị ka ị hụ ndebanye','Taɓa rana don ganin ajiyar wuri'],
   'All reservations':['All reservations','Gbogbo ìfipamọ́','Ndebanye niile','Dukkan ajiyar wuri']
 });
-const dictionary=Object.assign(Object.create(null) as Record<string,readonly string[]>,messages,auth,core,management);
+const dictionary=Object.assign(Object.create(null) as Record<string,readonly string[]>,messages,auth,core,management,financeAccount);
 const preference=createLanguagePreference(Object.keys(languages) as Language[],languagePreferences.business);
 export function useBusinessLanguage() {
  const code=preference.useCode();

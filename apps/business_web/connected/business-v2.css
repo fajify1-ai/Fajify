@@ -1833,3 +1833,16 @@ html:has(.business-v2.merchant-shell),body:has(.business-v2.merchant-shell){min-
 .business-v2 .v2-ticket-class-form h3{font-size:16px;font-weight:600}
 .business-v2 .v2-ticket-class-form .v2-ticket-class-active{display:flex;align-items:center;gap:8px}
 .business-v2 .v2-ticket-class-form .v2-ticket-class-active input{width:16px;height:16px;min-height:0;padding:0!important;accent-color:#fa3f38}
+
+.business-v2 .v2-activity-filters button[aria-pressed=true]{background:var(--v2-red);border-color:var(--v2-red);color:white}
+.business-v2 .v2-activity-row{gap:12px;min-width:0}
+.business-v2 .v2-activity-row select,.business-v2 .v2-activity-row input{width:auto;min-width:0;max-width:75%;min-height:36px;font-size:12px}
+.business-v2 .v2-activity-event{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:12px 16px;min-width:0;border-bottom:1px solid var(--v2-edge)}
+.business-v2 .v2-activity-event:last-child{border:0}
+.business-v2 .v2-activity-event>div{display:grid;gap:4px;min-width:0}
+.business-v2 .v2-activity-event strong{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.business-v2 .v2-activity-event small,.business-v2 .v2-activity-event time{font-size:11px;color:var(--v2-muted);overflow-wrap:anywhere}
+.business-v2 .v2-activity-event time{text-align:right;max-width:35%;flex:none}
+.business-v2 .v2-activity-page{display:flex;justify-content:space-between;padding:8px 16px}
+.business-v2 .v2-activity-page button,.business-v2 .v2-activity-row>button{font-size:12px;color:var(--v2-link);min-height:36px}
+.business-v2 .v2-activity-page button:disabled{opacity:.5}

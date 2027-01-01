@@ -5,12 +5,14 @@ import { useScoped } from './workspace';
 import { BusinessState } from './BusinessLoading';
 import DashboardIcon from './DashboardIcon';
 import './payouts.css';
-import {EventEarnings,validEventEarnings,type EventEarningsReport} from './EventEarnings';
+import {EventEarnings,validEventEarnings,type EventEarningsReport,LedgerEventEarnings,validEventLedger,type EventLedgerReport} from './EventEarnings';
 import { formatPayoutMinor, parseWithdrawalAmount, readPayoutMinor } from './payoutAmounts';
+import {LiveSettlementControls,hasPendingWithdrawal,type LiveSettlement} from './LiveSettlementControls';
 import { payoutPolicyCopy } from './payoutPolicyCopy';
 
 export type Finance = {
   eventEarnings?: EventEarningsReport;
+  eventLedger?: EventLedgerReport;
   payableMinor: string;
   recoveryDebtMinor: string;
   policy?: {
@@ -109,6 +111,7 @@ export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=fals
 }) {
   const { tr, locale } = useBusinessLanguage();
   const summary = useScoped<Summary>(root + '/settlement-summary');
+  const liveSettlement=useScoped<LiveSettlement>(owner?root+'/live-settlement':null);
   const requests = useScoped<{ data: { items: { id: string; title: string; status: string; created_at: string }[] } }>(
     owner ? root + '/support?limit=50&offset=0' : null,
   );
@@ -131,15 +134,17 @@ export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=fals
     }
   },[review,restoreFocus]);
   const data=finance.data,s=summary.data;
-  const eventReport=eventFocused&&!finance.loading&&!finance.error&&validEventEarnings(data?.eventEarnings)?data.eventEarnings:null;
+  const eventReport=eventFocused&&referenceReview&&!finance.loading&&!finance.error&&validEventEarnings(data?.eventEarnings)?data.eventEarnings:null;
   const simulated=s?.environment==='simulated';
-  const eligible=readPayoutMinor(s?.eligibleMinor);
+  const live=owner&&!simulated&&!liveSettlement.loading&&!liveSettlement.error&&liveSettlement.data?.available?liveSettlement.data:null;
+  const liveChanged=()=>{liveSettlement.reload();finance.reload();summary.reload();};
+  const eligible=readPayoutMinor(live?.eligibleMinor??s?.eligibleMinor);
   const ledger=readPayoutMinor(data?.payableMinor,true), debt=readPayoutMinor(data?.recoveryDebtMinor);
   const financeReady=!!data&&!finance.loading&&!finance.error;
   const canSimulate=canWithdraw&&financeReady&&owner&&simulated&&!summary.loading&&!summary.error&&eligible!==null&&eligible>BigInt(0);
   const amount=custom?parseWithdrawalAmount(value):eligible?.toString()??null;
   const amountValid=amount!==null&&eligible!==null&&BigInt(amount)>BigInt(0)&&BigInt(amount)<=eligible;
-  const bankStatus=simulated?'Bank transfers unavailable':s?.environment==='live'&&s.recipient?'Verified recipient ✓':s?.environment==='live'?'Setup required':'Live payouts unavailable';
+  const bankStatus=simulated?'Bank transfers unavailable':live?.status==='active'?'Verified settlement account ✓':live?.status==='reviewed'?'Ready to activate':live?.available?'Review required':'Live payouts unavailable';
   const recent=requests.data?.data?.items?.filter(row=>['Settlement account review','Payout review'].includes(row.title))??[];
   const openReview=(next:Review|null)=>{setError('');setReview(next);};
   const closeWithdrawal=()=>{
@@ -199,7 +204,8 @@ export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=fals
       <summary className="payout-bank-row">{bankRow}</summary>
       <div className="payout-bank-content">
         <BusinessState loading={summary.loading} error={summary.error} retry={summary.reload}>
-          {s&&!simulated&&<>
+          {live&&<LiveSettlementControls key={root+':activate'} root={root} state={live} action="activate" canWithdraw={canWithdraw} onChanged={liveChanged}/>}
+          {s&&!simulated&&(!live||['not_verified','review_required','disabled'].includes(live.status??''))&&<>
             <p>{tr('Contact support for account setup.')}</p>
             {canWithdraw&&financeReady&&sent?.kind!=='bank'&&review?.kind!=='bank'&&
               <button className="payout-button" type="button" ref={bankTrigger} disabled={busy||withdrawOpen||Boolean(review)} onClick={()=>openReview({kind:'bank'})}>{tr('Request settlement account review')}</button>}
@@ -235,10 +241,10 @@ export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=fals
           {eligible!==null?<strong className="payout-figure">{headingAmount(eligible)}</strong>:<p>{tr('Balance unavailable')}</p>}
         </BusinessState>
         <p>{tr('The portion that meets current settlement rules.')}</p>
-        {owner?<button className="payout-button payout-primary payout-withdraw-trigger" type="button" ref={withdrawTrigger} aria-expanded={withdrawOpen} disabled={busy||!canSimulate||Boolean(review)||sent!==null||withdrawOpen} onClick={()=>setWithdrawOpen(true)}><DashboardIcon name="Finance"/>{tr('Withdraw')}</button>:
+        {owner?<button className="payout-button payout-primary payout-withdraw-trigger" type="button" ref={withdrawTrigger} aria-expanded={withdrawOpen} disabled={busy||(!canSimulate&&!(live&&canWithdraw&&financeReady&&live.status==='active'&&(eligible!==null&&eligible>BigInt(0)||hasPendingWithdrawal(root,live.reviewId))))||Boolean(review)||sent!==null||withdrawOpen} onClick={()=>setWithdrawOpen(true)}><DashboardIcon name="Finance"/>{tr('Withdraw')}</button>:
           <p>{tr('Only the owner can withdraw here.')}</p>}
-        {owner&&!canWithdraw&&<p>{tr('Withdrawals require business approval.')}</p>}{owner&&canWithdraw&&s&&!simulated&&<p>{tr('Live withdrawals cannot be started here.')}</p>}
-        {owner&&simulated&&eligible===BigInt(0)&&<p>{tr('No balance is eligible for payout yet.')}</p>}
+        {owner&&!canWithdraw&&<p>{tr('Withdrawals require business approval.')}</p>}{owner&&canWithdraw&&s&&!simulated&&!live&&<p>{tr('Live withdrawals cannot be started here.')}</p>}
+        {owner&&(simulated||live?.status==='active'&&!hasPendingWithdrawal(root,live.reviewId))&&eligible===BigInt(0)&&<p>{tr('No balance is eligible for payout yet.')}</p>}
       </section>
       <div className="payout-reference-secondary">
         <section className="payout-card payout-reference-metric" aria-label={tr('Ledger payable')}>
@@ -257,9 +263,9 @@ export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=fals
       </div>
       {withdrawOpen&&<section className="payout-card payout-withdraw-panel" aria-labelledby="payout-controls" ref={withdrawSection} tabIndex={-1}>
         <h2 id="payout-controls">{tr('Withdraw')}</h2>
-        {!sent&&<p className="payout-warning">{tr('No bank transfer will be sent.')}</p>}
+        {!sent&&simulated&&<p className="payout-warning">{tr('No bank transfer will be sent.')}</p>}
         <BusinessState loading={summary.loading||finance.loading} error={summary.error||finance.error} retry={()=>{summary.reload();finance.reload();}}>
-          {sent?.kind==='payout'||review?.kind==='payout'?reviewContent('payout'):
+          {live?<LiveSettlementControls key={root+':withdraw'} root={root} state={live} action="withdraw" canWithdraw={canWithdraw} onChanged={liveChanged} onCancel={closeWithdrawal}/>:sent?.kind==='payout'||review?.kind==='payout'?reviewContent('payout'):
             canSimulate?<div className="payout-amount">
               <div className="payout-tabs" role="group" aria-label={tr('Requested amount (₦)')}>
                 {(['Full amount','Enter amount'] as const).map((label,i)=><button type="button" key={label} aria-pressed={custom===Boolean(i)} onClick={()=>setCustom(Boolean(i))}>{tr(label)}</button>)}
@@ -281,5 +287,6 @@ export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=fals
       {policy}
     </div>
   </div>;
-  return eventFocused?<><EventEarnings report={null} bank={bank} loading={finance.loading}/><details className="event-operational-balances" open={!canWithdraw||undefined}><summary>{tr('Bank and payout')}</summary>{balance}</details></>:balance;
+  const eventLedger=eventFocused&&!finance.loading&&!finance.error&&validEventLedger(data?.eventLedger)?data.eventLedger:null;
+  return eventFocused?<>{eventLedger?<LedgerEventEarnings report={eventLedger} bank={bank}/>:<EventEarnings report={null} bank={bank} loading={finance.loading}/>}<details className="event-operational-balances" open={!canWithdraw||undefined}><summary>{tr('Bank and payout')}</summary>{balance}</details></>:balance;
 }
