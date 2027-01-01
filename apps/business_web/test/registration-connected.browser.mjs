@@ -357,8 +357,41 @@ try{
  }else{
   await title('Your place').waitFor();await direct('Your place');await place();await click('Continue');await title('Opening hours').waitFor();
   for(const width of [320,390,768,1363]){await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);}
-  await direct('Opening hours');await capture('opening-hours');await click('Save and continue');await title('Tables and seats').waitFor();await direct('Tables and seats');await capture('seating');await click('More tables');await click('More seats');await click('More seats');await page.getByText('30 people at once',{exact:true}).waitFor();await click('Continue');await title('Booking rules').waitFor();await direct('Booking rules');await capture('booking-rules');await click('1.5 hours');await click('30 days');await click('Continue');await title('Food add-ons').waitFor();await direct('Food add-ons');await capture('food-addons');
-  await click('Add food item');await fill('Food name','Rice');await fill('Price (₦)','6500');await click('Add food item');await click('Continue');
+  await direct('Opening hours');
+  for(const width of [320,360,390,430,768,1024,1363])for(const theme of ['dark','light']){
+   await page.setViewportSize({width,height:900});await page.locator('.reg-journey').evaluate((el,theme)=>{el.dataset.theme=theme;},theme);await page.evaluate(()=>document.fonts.ready);
+   const result=await page.locator('.reg-hours-connected select').evaluateAll(els=>els.map(el=>{
+    const rect=el.getBoundingClientRect(),row=el.closest('.reg-hour-row').getBoundingClientRect(),style=getComputedStyle(el);
+    const ctx=document.createElement('canvas').getContext('2d');ctx.font=style.font;const textWidth=ctx.measureText(el.selectedOptions[0].textContent).width;
+    return {width:rect.width,height:rect.height,contained:rect.left>=row.left&&rect.right<=row.right,textFits:textWidth<=rect.width-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-2};
+   }));
+   assert.equal(result.length,36);assert.ok(result.every(x=>x.width>=44&&x.height>=40&&x.contained&&x.textFits),JSON.stringify({width,theme,result}));
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   if(process.env.REGISTRATION_CAPTURE_DIR&&[320,768].includes(width))await page.screenshot({path:process.env.REGISTRATION_CAPTURE_DIR+'/hours-'+width+'-'+theme+'.png',fullPage:true});
+  }
+  await page.setViewportSize({width:390,height:900});await page.getByLabel('Mon Opens Hour',{exact:true}).selectOption('11');await page.getByLabel('Mon Opens Minutes',{exact:true}).selectOption('15');
+  await page.getByRole('switch',{name:'Tue open',exact:true}).click();assert.equal(await page.getByLabel('Tue Opens Hour',{exact:true}).count(),0);
+  await page.getByRole('switch',{name:'Tue open',exact:true}).click();await page.getByLabel('Tue Opens Hour',{exact:true}).waitFor();
+  await capture('opening-hours');await click('Save and continue');await title('Tables and seats').waitFor();
+  assert.deepEqual(JSON.parse(JSON.parse(draft.data.fields).v2).hours[0].from,['11','15','PM']);
+  await click('Back');await title('Opening hours').waitFor();assert.equal(await page.getByLabel('Mon Opens Hour',{exact:true}).inputValue(),'11');assert.equal(await page.getByLabel('Mon Opens Minutes',{exact:true}).inputValue(),'15');
+  await click('Save and continue');await title('Tables and seats').waitFor();await direct('Tables and seats');await capture('seating');await click('More tables');await click('More seats');await click('More seats');await page.getByText('30 people at once',{exact:true}).waitFor();await click('Continue');await title('Booking rules').waitFor();await direct('Booking rules');await capture('booking-rules');await click('1.5 hours');await click('30 days');await click('Continue');await title('Food add-ons').waitFor();await direct('Food add-ons');await capture('food-addons');
+  await page.getByText('No food items yet',{exact:true}).waitFor();
+  assert.equal(await page.getByText('Jollof rice and chicken',{exact:true}).count(),0);
+  await click('Add food item');await fill('Food name','Rice');await fill('Price (₦)','6500');await click('Add food item');
+  await page.getByRole('button',{name:'Edit Rice',exact:true}).waitFor();
+  await click('Add food item');await fill('Food name','Chicken');await fill('Price (₦)','2000');await click('Add food item');
+  await page.getByRole('switch',{name:'Offer Chicken',exact:true}).click();
+  await page.getByRole('button',{name:'Edit Chicken',exact:true}).click();assert.equal(await page.getByLabel('Food name',{exact:true}).inputValue(),'Chicken');await click('Remove item');
+  await page.getByRole('button',{name:'Edit Rice',exact:true}).click();await fill('Price (₦)','6500');await click('Save changes');
+  assert.equal(await page.getByRole('switch',{name:'Offer Rice',exact:true}).getAttribute('aria-checked'),'true');
+  for(const width of [320,390,768])for(const theme of ['dark','light']){
+   await page.setViewportSize({width,height:900});await page.locator('.reg-journey').evaluate((el,theme)=>{el.dataset.theme=theme;},theme);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   assert.equal(await page.getByRole('button',{name:'Continue',exact:true}).evaluate(el=>getComputedStyle(el).borderRadius),'14px');
+   if(process.env.REGISTRATION_CAPTURE_DIR&&width===768)await page.screenshot({path:process.env.REGISTRATION_CAPTURE_DIR+'/food-'+theme+'.png',fullPage:true});
+  }
+  await page.setViewportSize({width:390,height:900});await click('Continue');
  }
  await title('Where should we pay you?').waitFor();await direct('Where should we pay you?');await checkLater();
  const payoutWrites=()=>calls.filter(([method,route])=>method==='PUT'&&route.endsWith('/payout-account')).length;
