@@ -1,6 +1,9 @@
 import {optionalCoordinates} from '../location/coordinates';
 import {parseV2Setup,validateV2Submission,type V2Setup} from './v2-registration';
 import {BadRequestException} from '@nestjs/common';
+export function containsCertificateControl(name:string){
+ return Array.from(name).some(char=>char.charCodeAt(0)<32||char.charCodeAt(0)===127);
+}
 export type ApplicationSnapshot={businessName:string;category:string;services:string[];scale:string;contact:{fullName:string;email:string;phone:string};business:{registrationNumber:string;address:string;certificateName?:string};location:{city:string;area:string;landmark:string;latitude?:number;longitude?:number};verificationStatus:'not_reviewed';v2?:V2Setup};
 /** Validate the complete application independently of the browser's current step. */
 export function applicationSnapshot(data:{step:number;businessName:string;fields?:string},allowExistingUnspecifiedScale=false):ApplicationSnapshot{
@@ -18,7 +21,7 @@ export function applicationSnapshot(data:{step:number;businessName:string;fields
  if(setup)validateV2Submission(setup,services as string[],category);
  const registrationNumber=text('regNum',0,120);
  const certificateName=fields.certificateName===undefined||fields.certificateName===''?undefined:text('certificateName',2,120);
- if(certificateName&&(!registrationNumber||/[\u0000-\u001f\u007f]/u.test(certificateName)))throw new BadRequestException('Invalid certificate name');
+ if(certificateName&&(!registrationNumber||containsCertificateControl(certificateName)))throw new BadRequestException('Invalid certificate name');
 
  return {businessName,category,services:[...services].sort(),scale,contact:{fullName,email,phone},business:{registrationNumber,address:text('bizAddr',setup?.kind==='tickets'&&!setup.fixed&&setup.locationDeferred?0:1,1000),...(certificateName?{certificateName}:{})},location:{city:text('city',setup?.locationDeferred?0:1,120),area:text('lga',setup?.locationDeferred?0:1,120),landmark:text('landmark',0,300),...optionalCoordinates(fields.latitude,fields.longitude)},verificationStatus:'not_reviewed',...(setup?{v2:setup}:{})};
 }

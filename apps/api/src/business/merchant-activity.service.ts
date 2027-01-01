@@ -69,7 +69,7 @@ export class MerchantActivityService{
       COALESCE((SELECT json_agg(page ORDER BY "occurredAt" DESC,id DESC) FROM page),'[]'::json) AS rows`,
     [...args,cursor?.time??null,cursor?.id??null,filters.limit+1]);
    const {total,people,rows}=result.rows[0] as {total:number;people:number;rows:Array<{id:string;actorName:string|null;action:string;branchName:string|null;occurredAt:string;cursor_time:string}>};
-   const entries=rows.slice(0,filters.limit).map(({cursor_time:_,...entry})=>({...entry,occurredAt:new Date(entry.occurredAt).toISOString()}));
+   const entries=rows.slice(0,filters.limit).map(({id,actorName,action,branchName,occurredAt})=>({id,actorName,action,branchName,occurredAt:new Date(occurredAt).toISOString()}));
    const last=rows[filters.limit-1],nextCursor=rows.length>filters.limit&&last?Buffer.from(JSON.stringify({time:last.cursor_time,id:last.id})).toString('base64url'):null;
    await c.query('COMMIT');
    return {entries,branches,total,people,nextCursor,startDate,endDate};

@@ -12,7 +12,7 @@ import {formatCapturedReceipt,type CapturedReceiptRow} from './receipt';
 import {parseV2Setup} from './v2-registration';
 import {advancePayoutDraft} from './payout-account';
 import {isNinEvidenceKind,openNinEvidence,requireNinReviewEvidence} from './nin-evidence';
-import {correctionDraft,type ApplicationSnapshot} from './onboarding';
+import {containsCertificateControl,correctionDraft,type ApplicationSnapshot} from './onboarding';
 const hash=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
 @Injectable()
 export class WebCompletionService {
@@ -87,7 +87,7 @@ export class WebCompletionService {
   let fields:Record<string,unknown>;try{fields=JSON.parse(input.fields??'{}');}catch{throw new BadRequestException('Invalid draft');}
   const keys=['category','services','scale','fullName','email','phone','bizAddr','regNum','certificateName','city','lga','landmark','idType','v2'];
   if(!fields||Array.isArray(fields)||typeof fields!=='object'||Object.keys(fields).some(key=>!keys.includes(key)&&key!=='latitude'&&key!=='longitude')||Object.entries(fields).filter(([key])=>key!=='latitude'&&key!=='longitude'&&key!=='v2').some(([key,value])=>key==='services'?(!Array.isArray(value)||value.length>20||value.some(item=>typeof item!=='string'||item.length>64)):(typeof value!=='string'||value.length>1000)))throw new BadRequestException('Unexpected draft field');
-  if(fields.certificateName!==undefined&&(typeof fields.certificateName!=='string'||fields.certificateName.length>120||/[\u0000-\u001f\u007f]/u.test(fields.certificateName)))throw new BadRequestException('Invalid certificate name');
+  if(fields.certificateName!==undefined&&(typeof fields.certificateName!=='string'||fields.certificateName.length>120||containsCertificateControl(fields.certificateName)))throw new BadRequestException('Invalid certificate name');
   if(fields.idType!==undefined&&!['','business_registration','business_nin','business_passport','business_drivers_license'].includes(String(fields.idType)))throw new BadRequestException('Unsupported business evidence type');
   if(fields.v2!==undefined){if(correction)throw new BadRequestException('Use the existing correction workflow');parseV2Setup(fields.v2);}
   optionalCoordinates(fields.latitude,fields.longitude);
