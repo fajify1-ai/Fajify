@@ -241,7 +241,7 @@ export default function ServicesView({
                         </button>
                       ) : (
                         <small>
-                          {t.metric ? tr("Paused") : tr("Contact a business manager")}
+                          {t.metric ? tr("Paused") : tr(onPrepareDraft?"After approval":"Contact a business manager")}
                         </small>
                       )}
                       {onPrepareDraft && draftKind && (

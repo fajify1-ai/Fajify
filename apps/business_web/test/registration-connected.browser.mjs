@@ -127,6 +127,7 @@ const api=createServer(async(req,res)=>{
   else {status=404;result={message:'No schedule yet'};}
  }
  else if(route.endsWith('/media'))result={data:{items:[]}};
+ else if(route.endsWith('/presentation'))result={display_name:'Synthetic Restaurant',name:'Synthetic venue',summary:'',verified:false,brand_images:{}};
  else if(route==='/api/auth/update-user'||route==='/api/auth/change-password')result={success:true};
  else if(route.endsWith('/unread-count'))result={data:{unread:applied&&!noticeRead?1:0}};
  else if(route==='/api/v1/business/onboarding/account/notifications')result={data:{items:applied?[{id:'synthetic-review-notice',businessId:id,businessName:'Synthetic Restaurant',kind:'business_verification',title:'Business under review',description:'Your business application was submitted.',created_at:new Date().toISOString(),read:noticeRead}]:[],nextOffset:null}};
@@ -217,6 +218,11 @@ try{
     await page.getByRole('button',{name:'Save Item',exact:true}).click();await page.getByText('Private draft meal',{exact:true}).waitFor();
     await page.reload();await page.getByText('Private draft meal',{exact:true}).waitFor();
     assert.equal(await page.getByRole('switch',{name:'Publication of Private draft meal'}).isDisabled(),true);
+    await nav.getByRole('button',{name:'Account',exact:true}).click();
+    await page.getByRole('button',{name:/View my store/}).click();await page.getByText('Private preview · not published',{exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Private draft meal',exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Add Private draft meal',exact:true}).isDisabled(),true);
+    assert.ok(!calls.some(([,route])=>route==='/api/v1/discovery/venues/'+branchId));
    }else{
     await nav.getByRole('button',{name:'Events',exact:true}).click();await page.getByRole('button',{name:'Create event',exact:true}).click();
     await page.locator('.menu-sheet input[name=name]').fill('Private draft event');await page.locator('.menu-sheet input[name=price]').fill('2500');
@@ -224,7 +230,7 @@ try{
     await page.locator('.v2-event-schedule input[name=start]').fill('2028-01-05T17:00');
     await page.locator('.v2-event-schedule input[name=end]').fill('2028-01-05T20:00');await page.locator('.v2-event-schedule input[name=guests]').fill('70');
     await page.getByRole('button',{name:'Save and continue',exact:true}).click();await page.getByLabel('Ticket capacity',{exact:true}).fill('60');
-    await page.getByRole('button',{name:/Save inventory:/i}).click();await page.getByText('Saved by the server.',{exact:true}).waitFor();
+    const inventoryResponse=page.waitForResponse(r=>r.url().endsWith('/inventory')&&r.request().method()==='POST');await page.getByRole('button',{name:/Save inventory:/i}).click();assert.equal((await inventoryResponse).status(),200);await page.waitForLoadState('networkidle');
     await page.getByRole('button',{name:/Review event/}).click();await page.getByRole('heading',{name:'Private draft event',exact:true}).waitFor();
     assert.equal(pendingInventory.get(pendingItems.find(x=>x.kind==='event').id),60);
     await page.reload();await page.getByRole('button',{name:/Drafts/}).click();await page.getByRole('button',{name:'Open Private draft event',exact:true}).click();
@@ -673,6 +679,13 @@ try{
   assert.equal(await page.locator('.merchant-shell').getAttribute('data-event-workspace'),'true');
   await page.reload();await page.locator('.v2-event-home').waitFor();
   assert.equal(await title('Which business?').count(),0);
+  // Existing correction resubmission returns through this authorized notifications hash.
+  await page.goto(origin+'/business/dashboard#notifications/'+ticketId);
+  await page.locator('.merchant-shell[data-business-tab="Notifications"]').waitFor();
+  await page.getByRole('button',{name:'Switch business',exact:true}).filter({hasText:'Synthetic Ticketing'}).waitFor();
+  assert.equal(await title('Which business?').count(),0);
+  await page.getByRole('navigation',{name:'Merchant navigation'}).getByRole('button',{name:'Home',exact:true}).click();
+  await page.locator('.v2-event-home').waitFor();
   await page.getByRole('button',{name:'Switch business',exact:true}).click();
   await title('Which business?').waitFor();await page.getByRole('button',{name:/Synthetic Restaurant/}).click();
   await page.locator('.merchant-overview').waitFor();

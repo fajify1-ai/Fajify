@@ -273,7 +273,7 @@ const { tr, locale } = useBusinessLanguage();
     {!eventFocused&&canManage&&selectedBranch&&<AccountLink icon="tab2" label={tr('Reservation setup')} onClick={()=>chooseTab('Reservation setup')}/>}
     {canManage&&<AccountTeamLink root={root} key={root} onClick={()=>chooseTab('Staff')}/>}
     {canManage&&<AccountLink icon="activity" label={tr('Activity log')} tail={tr('Who did what')} disabled={!referenceReview} onClick={()=>chooseTab('Activity log')}/>}
-    {canManage&&canTransact&&selectedBranch&&<AccountLink icon="store" label={tr('View my store')} tail={tr('As customers see it')} chevron={false} onClick={()=>chooseTab('View my store')}/>}
+    {canManage&&selectedBranch&&<AccountLink icon="store" label={tr('View my store')} tail={tr('As customers see it')} chevron={false} onClick={()=>chooseTab('View my store')}/>}
    </div></>}
    <h2 className="v2-account-label">{tr('FINANCE')}</h2><div className="v2-account-links">
     {canManage&&<AccountLink icon="reports" label={tr('Earnings')} onClick={()=>chooseTab('Finance')}/>}
@@ -285,7 +285,7 @@ const { tr, locale } = useBusinessLanguage();
   </section>
  </div>}
  {tab==='Activity log'&&(canManage?<AccountActivityLog/>:<State error="This operation requires owner or manager access."/>)}
- {tab==='View my store'&&(canManage&&selectedBranch&&canTransact?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}><AccountStorePreview key={branch} branch={branch} branchId={selectedBranch} businessId={businessId} items={catalogue.data??[]} venue={showBranch&&branchName?workspaceTitle+' '+branchName:workspaceTitle} referenceReview={referenceReview} back={()=>chooseTab('My account')} dashboard={()=>chooseTab('Home')}/></State>:<State error="Store preview unavailable"/>)}
+ {tab==='View my store'&&(canManage&&selectedBranch?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}><AccountStorePreview key={branch} draftPreview={!canTransact} branch={branch} branchId={selectedBranch} businessId={businessId} items={catalogue.data??[]} venue={showBranch&&branchName?workspaceTitle+' '+branchName:workspaceTitle} referenceReview={referenceReview} back={()=>chooseTab('My account')} dashboard={()=>chooseTab('Home')}/></State>:<State error="Store preview unavailable"/>)}
  {tab==='Payout account'&&(isOwner&&v2Setup?<><PayoutAccountSettings key={businessId} business={businessId}/>{canTransact&&<Payouts key={root} root={root} owner={isOwner} finance={finance} bankOnly eventFocused={eventFocused}/>}</>:isOwner&&canTransact?<Payouts key={root} root={root} owner={isOwner} finance={finance} bankOnly eventFocused={eventFocused}/>:<State error="Payout account unavailable"/>)}
  {tab==='ID and business check'&&<AccountVerificationOverview key={root+':'+selectedBranch} root={root} branch={selectedBranch?branch:null} businessStatus={verificationStatus} kycStatus={kyc.data?.data.status} owner={isOwner} manage={canManage} referenceReview={referenceReview} open={chooseTab} back={()=>chooseTab('My account')}/>}
  {tab==='Support'&&<section className="workspace-list account-help">
@@ -341,7 +341,7 @@ const { tr, locale } = useBusinessLanguage();
  {tab==='Verification'&&business.data&&<section className="faji-stack">{isOwner?<ApplicationRecovery key={businessId} business={business.data} onEdit={editApplication} onSubmitted={()=>{business.reload();chooseTab('Notifications')}}/>:<p>{businessName} · {business.data.status}</p>}</section>}
  {['Location','Profile','Gallery','Hours'].includes(tab)&&canManage&&(!selectedBranch?<p>{tr("Choose an active branch in Manage branches.")}</p>:tab==='Hours'?<OpeningHours key={`OpeningHours:${branch}`} branch={branch}/>:<VenueSettings key={branch+tab} branch={branch} page={tab} allowManualLocation={v2Setup&&business.data?.location_deferred===true}/>)}
  {tab==='Staff'&&canManage&&(referenceReview?<ReferenceTeam key={root} root={root} owner={isOwner} activity={()=>chooseTab('Activity log')}/>:<Staff key={`Staff:${root}`} root={root} owner={isOwner} approved={business.data?.status==='approved'} branches={branches.data??[]} activity={()=>chooseTab('Activity log')}/>)}
- {tab==='Packages'&&canManage&&selectedBranch?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>{catalogue.data?.some(item=>item.kind==='event'||item.kind==='package')?<ExperienceEditor branch={branch} items={catalogue.data}/>:<article className="brand-panel"><h2>{tr("No experiences yet")}</h2><p>{tr("Add an event or package to your menu first.")}</p><button className="venue-save" onClick={()=>chooseTab('Menu')}>{tr("Open menu")}</button></article>}</State>:null}
+ {tab==='Packages'&&canManage&&selectedBranch?<State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>{catalogue.data?.some(item=>item.kind==='event'||item.kind==='package')?<ExperienceEditor branch={branch} items={catalogue.data} canTransact={canTransact}/>:<article className="brand-panel"><h2>{tr("No experiences yet")}</h2><p>{tr("Add an event or package to your menu first.")}</p><button className="venue-save" onClick={()=>chooseTab('Menu')}>{tr("Open menu")}</button></article>}</State>:null}
 
  {tab==='Reports'&&canManage?<Reports key={root} root={root}/>:null}
 
