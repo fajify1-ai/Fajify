@@ -406,3 +406,30 @@
  .reg-journey .reg-wrap .reg-detail-sub{margin-bottom:14px}
 }
 .reg-journey :is(input,select,textarea){scroll-margin-block:16px}
+
+/* Location confirmation uses the prototype's map panel and GPS action.
+   The closed map is a launch control, not a claim of a resolved address. */
+.reg-journey .reg-map-launch{display:block;width:100%;padding:0;cursor:pointer}
+.reg-journey .reg-map-label{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);color:var(--reg-muted);font-size:11px;white-space:nowrap}
+.reg-journey .reg-map-launch:focus-visible{outline:2px solid var(--reg-red);outline-offset:2px}
+.reg-journey .reg-location-picker .reg-device-location{margin-top:20px}
+.reg-journey .reg-location-search,.reg-journey .reg-location-details{margin:8px 0 0;color:var(--reg-muted);font-size:12px}
+.reg-journey .reg-location-details{margin:8px 0 12px}
+.reg-journey :is(.reg-location-search,.reg-location-details) summary{cursor:pointer;min-height:32px;padding:7px 0;line-height:1.4}
+.reg-journey .reg-location-details summary span{margin-inline-start:8px;overflow-wrap:anywhere}
+.reg-journey .reg-location-search .address-lookup{display:grid;gap:8px;margin-top:8px}
+.reg-journey .reg-location-search .address-lookup input{display:block;width:100%;padding:10px 12px;margin-top:4px;background:var(--reg-input);color:var(--reg-text);border:1px solid var(--reg-border);border-radius:10px}
+.reg-journey .reg-location-search .address-lookup ul{list-style:none;padding:0;display:grid;gap:6px}
+.reg-journey .reg-location-picker :is(.faji-primary,.faji-outline){width:100%;min-height:44px;border:1px solid var(--reg-border);border-radius:12px;padding:10px;color:var(--reg-text);background:var(--reg-card)}
+.reg-journey .reg-location-picker .faji-primary{background:var(--reg-red);border-color:transparent;color:#fff}
+.reg-journey .reg-location-picker .premises-address{margin-top:12px;background:var(--reg-card);border:1px solid var(--reg-border);border-radius:12px;padding:12px;color:var(--reg-text)}
+.reg-journey .reg-location-picker :is([role=status],.location-map-error){font-size:12px;color:var(--reg-muted);margin:8px 0;overflow-wrap:anywhere}
+.reg-journey .reg-location-details .reg-field{margin-top:8px}
+.reg-journey .reg-location-picker .reg-field>label{font-size:11px;font-weight:400;letter-spacing:.8px;text-transform:uppercase;color:var(--reg-muted);line-height:1.45}
+.reg-journey .reg-address-input{position:relative}
+.reg-journey .reg-address-input input{padding-right:43px}
+.reg-journey .reg-address-input>button{position:absolute;right:3px;top:1px;bottom:1px;width:38px;display:grid;place-items:center;border:0;border-radius:9px;background:transparent;color:var(--reg-muted);padding:0}
+.reg-journey .reg-address-input>button:disabled{opacity:.55}
+.reg-journey .reg-location-search ul{list-style:none;padding:0;display:grid;gap:6px}
+.reg-journey .reg-nin-evidence{display:grid;gap:10px;margin:12px 0}
+@media(max-height:720px){.reg-journey .reg-nin-evidence .reg-drop{min-height:92px;padding-block:12px}}

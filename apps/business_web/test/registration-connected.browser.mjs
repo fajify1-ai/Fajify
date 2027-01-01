@@ -7,7 +7,7 @@ const origin=process.env.REGISTRATION_TEST_ORIGIN??'http://127.0.0.1:3191';
 assert.ok(['127.0.0.1','localhost'].includes(new URL(origin).hostname),'Synthetic registration test must run locally');
 const secureCookie=origin.startsWith('https:')?'; Secure':'';
 const port=4191,uid='synthetic-business-user',id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false,slowVerification=false,requireMfa=false,bankDetails=null,applicationBank=null;
+let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false,slowVerification=false,requireMfa=false,bankDetails=null,applicationBank=null,ninEvidence=false;
 const calls=[];
 let feeDefaults={ticket:{commissionBps:800,version:1},reservation:{commissionBps:3000,version:1},order:{commissionBps:1000,version:1},package:{commissionBps:1000,version:1},other:{commissionBps:1000,version:1}};
 const ticketing=process.env.REGISTRATION_KIND==='tickets';
@@ -39,6 +39,12 @@ const api=createServer(async(req,res)=>{
  else if(route==='/api/auth/faji/registration-email/send'){assert.deepEqual(body,{});emailSends++;if(emailSends===1){status=503;result={message:'Provider rejected delivery'};}else result={sent:true,verified:false};}
  else if(route==='/api/auth/faji/registration-email/verify'){assert.deepEqual(Object.keys(body),['code']);if(body.code!=='123456'){status=400;result={message:'Invalid verification code'};}else{user={...user,emailVerified:true};verified=true;result={verified:true};}}
  else if(route==='/api/v1/business/onboarding/fees'){result={data:feeDefaults};}
+ else if(route==='/api/v1/mapping/web-load'){status=503;result={message:'Map unavailable in disposable test'};}
+ else if(route==='/api/v1/business/onboarding/location-search'){
+  const point={latitude:6.6,longitude:3.35};
+  if(body.query)assert.ok(body.query.length>=3);else assert.deepEqual(body,point);
+  result=[{address:'12 Confirmed Street, Ikeja, Lagos',city:'Lagos',area:'Ikeja',...point}];
+ }
  else if(route==='/api/v1/business/onboarding/draft/current/payout-account/banks'){
   result={data:ticketing?[{name:'GTBank',code:'058'},{name:'Access Bank',code:'044'}]:[]};
  }else if(route==='/api/v1/business/onboarding/draft/current/payout-account/resolve'){
@@ -55,14 +61,23 @@ const api=createServer(async(req,res)=>{
  }else if(route==='/api/v1/business/onboarding/draft/current'){
   if(method==='PUT'){
    assert.equal(body.revision,draft.revision);assert.ok(body.step<=8);const fields=JSON.parse(body.fields);
-   for(const forbidden of ['password','otp','nin','accountNumber','file'])assert.equal(forbidden in fields,false);
+   for(const forbidden of ['password','otp','nin','dateOfBirth','ninSlip','selfie','accountNumber','file'])assert.equal(forbidden in fields,false);
    draft={revision:draft.revision+1,data:{step:body.step,businessName:body.businessName,fields:body.fields}};if(body.fields==='{}')bankDetails=null;
    result={data:draft};
   }else result={data:{...draft,...(applied&&draft.data.step===8?{resumeApplicationId:id}:{})}};
+ }else if(route==='/api/v1/business/onboarding/account/kyc/nin'){
+  assert.equal(user.emailVerified,true);
+  if(method==='POST'){
+   assert.equal(body.draftRevision,draft.revision);assert.equal(JSON.parse(JSON.parse(draft.data.fields).v2).stage,'owner-id');
+   assert.equal(body.nin,'01234567890');assert.equal(body.dateOfBirth,'1990-01-15');
+   assert.equal(body.ninSlip.mime,'application/pdf');assert.equal(body.selfie.mime,'image/png');assert.notEqual(body.ninSlip.base64,body.selfie.base64);
+   assert.ok(!draft.data.fields.includes(body.nin));assert.ok(!draft.data.fields.includes(body.dateOfBirth));ninEvidence=true;kyc='pending';
+  }
+  result={data:{status:kyc,method:ninEvidence?'nin':null,acceptedForV2:ninEvidence}};
  }else if(route==='/api/v1/business/onboarding/account/kyc')result={data:{status:kyc,documents:[]}};
  else if(route==='/api/v1/business/onboarding/account/kyc/documents'){assert.equal(body.mime,'image/png');kyc='pending';result={data:{status:kyc}};}
  else if(route==='/api/v1/business/onboarding'&&method==='POST'){
-  assert.equal(verified,true);assert.equal(kyc,'pending');assert.equal(body.draftRevision,draft.revision);assert.equal(draft.data.step,8);applyCount++;applied=true;applicationBank=bankDetails;assert.equal(applicationBank.accountName,'Manually confirmed name');
+  assert.equal(verified,true);assert.equal(kyc,'pending');assert.equal(body.draftRevision,draft.revision);assert.equal(draft.data.step,8);applyCount++;applied=true;applicationBank=bankDetails;assert.equal(applicationBank.accountName,'Manually confirmed name');assert.equal(JSON.parse(draft.data.fields).certificateName,'Synthetic Legal Name Ltd');assert.equal(JSON.parse(draft.data.fields).latitude,6.6);
   const f=JSON.parse(draft.data.fields),v2=JSON.parse(f.v2);assert.equal(v2.kind,ticketing?'tickets':'restaurant');assert.equal(v2.categoryLabel,'');assert.equal(f.category,'other');assert.equal(f.scale,'');if(ticketing){assert.equal(v2.fixed,!mobileVenue);assert.deepEqual(f.services,['tickets']);}else{assert.equal(v2.menu[0].name,'Rice');assert.equal(v2.menu[0].priceMinor,650000);}result={id,status:'pending'};status=201;
  }else if(route===`/api/v1/business/onboarding/${id}/verification-documents`&&method==='POST'){
   if(body.documentType==='business_photo'&&!failedUpload){failedUpload=true;status=503;result={message:'Temporary outage'};}
@@ -210,6 +225,16 @@ try{
   assert.ok(!calls.slice(callsBefore).some(([,route])=>route.includes('/overview')||route.includes('/account/notifications')||route==='/api/auth/update-user'||route==='/api/auth/change-password'));
   assert.equal(await page.locator('.merchant-shell').count(),0);
  };
+ const capture=async(name)=>{
+  const path=process.env.REGISTRATION_CAPTURE_DIR;if(!path)return;
+  const original=page.viewportSize(),theme=await page.locator('.reg-journey').getAttribute('data-theme');
+  await page.setViewportSize({width:768,height:1024});
+  await page.locator('.reg-journey').evaluate(el=>{el.dataset.theme='dark';});
+  await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(260);
+  await page.screenshot({path:path+'/'+name+'.png',fullPage:true});
+  if(original)await page.setViewportSize(original);
+  await page.locator('.reg-journey').evaluate((el,theme)=>{el.dataset.theme=theme??'dark';},theme);
+ };
  const checkStageFit=async(label)=>{
   const original=page.viewportSize();
   const originalTheme=await page.locator('.reg-journey').getAttribute('data-theme');
@@ -348,9 +373,38 @@ try{
  assert.equal(await page.getByLabel('Account name',{exact:true}).inputValue(),'Manually confirmed name');
  await click('Continue');await title('Verify your business').waitFor();await direct('Verify your business');
  assert.match(await page.getByRole('button',{name:/Bank account/}).textContent(),/Details saved · verification pending/);
- await page.getByRole('button',{name:/Owner ID/}).click();await title('Owner ID').waitFor();await direct('Owner ID');
- await page.getByRole('button',{name:/Upload government-issued ID/}).click({noWaitAfter:true});await file('owner.png','image/png',png);await click('Continue');await title('Business registration').waitFor();await direct('Business registration');
- await fill('RC or BN number','RC123456');await page.getByRole('button',{name:/Upload CAC certificate/}).click({noWaitAfter:true});await file('cac.pdf','application/pdf',Buffer.from('%PDF-1.4\nSynthetic certificate\n%%EOF'));await click('Continue');await title('Confirm your location').waitFor();await rejectDashboard('Confirm your location');if(ticketing&&mobileVenue)await place();
+ await page.getByRole('button',{name:/Owner ID/}).click();await title('Owner ID').waitFor();await direct('Owner ID');await capture('owner-nin');
+ assert.equal(await page.getByText('Pick one',{exact:true}).count(),0);assert.equal(await page.getByText('BVN',{exact:true}).count(),0);
+ await fill('National Identification Number (NIN)','0123456789');await fill('Date of birth','1990-01-15');
+ await page.getByLabel('NIN slip file',{exact:true}).setInputFiles({name:'synthetic-nin.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nSynthetic identity slip\n%%EOF')});
+ await page.getByLabel('Selfie file',{exact:true}).setInputFiles({name:'synthetic-selfie.png',mimeType:'image/png',buffer:png});
+ await page.getByRole('button',{name:/Selfie added/}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Continue',exact:true}).isDisabled(),true);
+ await fill('National Identification Number (NIN)','01234567890');await click('Continue');await title('Business registration').waitFor();assert.ok(ninEvidence);
+ await direct('Business registration');assert.ok(!(await page.locator('.reg-journey').innerText()).includes('01234567890'));
+ await page.getByRole('button',{name:'Not yet',exact:true}).click();
+ assert.equal(await page.getByLabel('Business name on certificate',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:/Upload NIN slip/}).count(),1);
+ await page.getByRole('button',{name:"Yes, it's registered",exact:true}).click();
+ await fill('RC or BN number','RC123456');await fill('Business name on certificate','Synthetic Legal Name Ltd');
+ await page.getByRole('button',{name:/Upload CAC certificate/}).click({noWaitAfter:true});await file('cac.pdf','application/pdf',Buffer.from('%PDF-1.4\nSynthetic certificate\n%%EOF'));
+ await page.getByRole('button',{name:/CAC certificate added/}).waitFor();await capture('cac');assert.equal(await page.getByText('Tap to change',{exact:true}).count(),1);
+ await click('Continue');await title('Confirm your location').waitFor();await rejectDashboard('Confirm your location');
+ if(ticketing&&mobileVenue)await place();
+ else{assert.equal(await page.getByLabel('City',{exact:true}).count(),0);assert.equal(await page.getByLabel('Area / LGA',{exact:true}).count(),0);}
+ assert.equal(await page.getByRole('button',{name:'Open interactive map',exact:true}).count(),1);await capture('location');
+ await page.getByRole('button',{name:'Open interactive map',exact:true}).click();
+ await page.getByRole('status').filter({hasText:/interactive map is unavailable/i}).waitFor();
+ if(ticketing){
+  await page.context().grantPermissions(['geolocation'],{origin});await page.context().setGeolocation({latitude:6.6,longitude:3.35,accuracy:25});
+  await page.getByRole('button',{name:"I'm at my business, use my location",exact:true}).click();
+ }else{
+  await fill('Address','12 Confirmed Street');await page.getByRole('button',{name:'Search address',exact:true}).click();
+  await page.getByRole('button',{name:'12 Confirmed Street, Ikeja, Lagos',exact:true}).click();
+ }
+ await page.getByRole('button',{name:'Confirm business location',exact:true}).click();
+ assert.equal(await page.getByLabel('Address',{exact:true}).inputValue(),'12 Confirmed Street, Ikeja, Lagos');
+ assert.equal(await page.getByLabel('City',{exact:true}).count(),0);
+ assert.equal(await page.getByLabel('Area / LGA',{exact:true}).count(),0);
  await page.getByRole('button',{name:/Take a photo of your storefront/}).click({noWaitAfter:true});await file('front.png','image/png',png);await click('Submit for review');await page.locator('.reg-connection-error').waitFor();
  assert.equal(applyCount,1,await page.getByRole('alert').allTextContents());assert.equal(documents.length,1);
  // Reload after a partial submission; the owned pending application is resumed.

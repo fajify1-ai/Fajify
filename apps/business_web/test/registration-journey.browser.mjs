@@ -67,7 +67,7 @@ try{
  await next();await page.getByRole('button',{name:'3 hours'}).click();await page.getByRole('button',{name:'30 days'}).click();
  await next();await page.getByRole('switch',{name:'Chapman jug'}).click();await page.getByRole('button',{name:'Add food item'}).click();await page.getByLabel('Food name').fill('Fictional item');await page.getByLabel('Price (₦)').fill('2000');await page.getByRole('button',{name:'Add food item'}).click();assert.equal(await page.getByText('Fictional item',{exact:true}).count(),1);
  await next();await next();
- await page.getByRole('button',{name:/Owner ID/}).click();await page.getByLabel('Number',{exact:true}).fill('00000000000');await page.getByLabel('Date of birth').fill('01/01/1990');await page.getByRole('button',{name:/Take a selfie/}).click();await next();
+ await page.getByRole('button',{name:/Owner ID/}).click();await page.getByLabel('National Identification Number (NIN)',{exact:true}).fill('00000000000');await page.getByLabel('Date of birth').fill('01/01/1990');await page.getByRole('button',{name:/Upload NIN slip/}).click();await page.getByRole('button',{name:/Take a selfie/}).click();await next();
  await heading('cac').waitFor();await page.getByRole('button',{name:'Not yet'}).click();await next();
  await heading('location').waitFor();await page.getByRole('button',{name:/use my location/}).click();await page.getByRole('button',{name:/Take a photo/}).click();await page.getByRole('button',{name:'Submit for review'}).click();
  await heading('in-review').waitFor();checks++;

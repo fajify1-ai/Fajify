@@ -4,7 +4,7 @@ import {headers} from 'next/headers';
 import {redirect} from 'next/navigation';
 import {authConfiguration,authCookies} from '@faji/web-auth/config';
 import type {Identity} from '@faji/web-ui/types';
-import type {RegistrationBootstrap,MerchantSession,PayoutAccount,RegistrationFeeDefaults} from '@faji/business-web/connected/ConnectedRegistration';
+import type {RegistrationBootstrap,MerchantSession,PayoutAccount,RegistrationFeeDefaults,NinStatus} from '@faji/business-web/connected/ConnectedRegistration';
 
 type RegistrationDraft=RegistrationBootstrap['draft'];
 type SessionUser=MerchantSession&{accountType:'customer'|'business'|'admin';emailVerified:boolean};
@@ -77,6 +77,15 @@ export async function businessRegistrationFees(draft:RegistrationDraft):Promise<
  if(!result.data)throw Error('Registration fees unavailable');
  return result.data;
 }
+export async function businessRegistrationNin(draft:RegistrationDraft):Promise<NinStatus|undefined>{
+ const fields=JSON.parse(draft.data.fields??'{}');
+ const stage=typeof fields.v2==='string'?JSON.parse(fields.v2).stage:null;
+ if(!['payout','verify','owner-id','cac','location'].includes(stage)&&!draft.resumeApplicationId)return undefined;
+ const incoming=await headers();
+ const result=await readUpstream<{data:NinStatus}>('/api/v1/business/onboarding/account/kyc/nin',incoming.get('cookie')??'');
+ if(!result.data||typeof result.data.acceptedForV2!=='boolean')throw Error('Identity verification unavailable');
+ return result.data;
+}
 export async function businessRegistrationPayout(draft:RegistrationDraft):Promise<{payoutAccount?:PayoutAccount|null;bankSaved?:boolean}>{
  const fields=JSON.parse(draft.data.fields??'{}');
  const stage=typeof fields.v2==='string'?JSON.parse(fields.v2).stage:null;
@@ -109,6 +118,7 @@ function permitsOnboarding(request:Request){
  if(rest==='draft/current/payout-account/banks')return method==='GET';
  if(rest==='draft/current/payout-account/resolve')return method==='POST';
  if(rest==='account/kyc')return method==='GET';
+ if(rest==='account/kyc/nin')return ['GET','POST'].includes(method);
  if(rest==='account/kyc/documents'||rest==='location-search')return method==='POST';
  return /^[a-f0-9-]{36}(?:\/verification-documents)?$/i.test(rest)&&(method==='GET'||method==='POST'&&rest.endsWith('/verification-documents'));
 }
