@@ -369,12 +369,12 @@ try{
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    if(process.env.REGISTRATION_CAPTURE_DIR&&[320,768].includes(width))await page.screenshot({path:process.env.REGISTRATION_CAPTURE_DIR+'/hours-'+width+'-'+theme+'.png',fullPage:true});
   }
-  await page.setViewportSize({width:390,height:900});await page.getByLabel('Mon Opens Hour',{exact:true}).selectOption('11');await page.getByLabel('Mon Opens Minutes',{exact:true}).selectOption('15');
+  await page.setViewportSize({width:390,height:900});await page.getByLabel('Mon Opens Hour',{exact:true}).selectOption('1');await page.getByLabel('Mon Opens Minutes',{exact:true}).selectOption('15');
   await page.getByRole('switch',{name:'Tue open',exact:true}).click();assert.equal(await page.getByLabel('Tue Opens Hour',{exact:true}).count(),0);
   await page.getByRole('switch',{name:'Tue open',exact:true}).click();await page.getByLabel('Tue Opens Hour',{exact:true}).waitFor();
   await capture('opening-hours');await click('Save and continue');await title('Tables and seats').waitFor();
-  assert.deepEqual(JSON.parse(JSON.parse(draft.data.fields).v2).hours[0].from,['11','15','PM']);
-  await click('Back');await title('Opening hours').waitFor();assert.equal(await page.getByLabel('Mon Opens Hour',{exact:true}).inputValue(),'11');assert.equal(await page.getByLabel('Mon Opens Minutes',{exact:true}).inputValue(),'15');
+  assert.deepEqual(JSON.parse(JSON.parse(draft.data.fields).v2).hours[0].from,['1','15','PM']);
+  await click('Back');await title('Opening hours').waitFor();assert.equal(await page.getByLabel('Mon Opens Hour',{exact:true}).inputValue(),'1');assert.equal(await page.getByLabel('Mon Opens Minutes',{exact:true}).inputValue(),'15');
   await click('Save and continue');await title('Tables and seats').waitFor();await direct('Tables and seats');await capture('seating');await click('More tables');await click('More seats');await click('More seats');await page.getByText('30 people at once',{exact:true}).waitFor();await click('Continue');await title('Booking rules').waitFor();await direct('Booking rules');await capture('booking-rules');await click('1.5 hours');await click('30 days');await click('Continue');await title('Food add-ons').waitFor();await direct('Food add-ons');await capture('food-addons');
   await page.getByText('No food items yet',{exact:true}).waitFor();
   assert.equal(await page.getByText('Jollof rice and chicken',{exact:true}).count(),0);
