@@ -1,3 +1,4 @@
+import {grantTicketEventLinkRuntime} from './grant-ticket-event-link-runtime';
 import {grantMerchantLiveSettlementRuntime} from './grant-merchant-live-settlement-runtime';
 import {Pool} from 'pg';
 import {assertDisposable} from './disposable-target';
@@ -24,6 +25,7 @@ export async function grantM5RuntimeGrants(pool:Pool,runtimeUrl:string){
  await pool.query('GRANT USAGE ON SCHEMA public TO '+quoted);
  if((await pool.query("SELECT to_regclass('merchant_activity') IS NOT NULL AS present")).rows[0].present)await grantMerchantActivityRuntime(pool,runtimeUrl);
  if((await pool.query("SELECT to_regclass('ticket_classes') IS NOT NULL AS present")).rows[0].present)await grantTicketCommerceRuntime(pool,runtimeUrl);
+ if((await pool.query("SELECT to_regclass('ticket_event_slugs') IS NOT NULL AS present")).rows[0].present)await grantTicketEventLinkRuntime(pool,runtimeUrl);
  if((await pool.query("SELECT to_regclass('web_onboarding_payout_accounts') IS NOT NULL AS present")).rows[0].present)await grantOnboardingPayoutRuntime(pool,runtimeUrl);
  if((await pool.query("SELECT to_regclass('platform_fee_defaults') IS NOT NULL AS present")).rows[0].present)await grantPlatformFeeRuntime(pool,runtimeUrl);
  await pool.query('GRANT SELECT,INSERT,UPDATE,DELETE ON auth_user,auth_session,auth_account,auth_verification,auth_rate_limit,auth_two_factor TO '+quoted);

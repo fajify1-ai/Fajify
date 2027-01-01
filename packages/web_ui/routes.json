@@ -1373,5 +1373,20 @@
     "path": "businesses/{businessId}/live-settlement/withdraw",
     "method": "POST",
     "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/public-link",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/public-link",
+    "method": "PATCH",
+    "audience": "business"
+  },
+  {
+    "path": "discovery/events/by-slug/{slug}",
+    "method": "GET",
+    "audience": "customer"
   }
 ]
