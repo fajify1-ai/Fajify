@@ -281,12 +281,14 @@ try{
        scrollTo({top:documentHeight,behavior:"instant"});const finalBottom=content.getBoundingClientRect().bottom-clearance;
        const navTop=height>0?nav.getBoundingClientRect().top:innerHeight;
        scrollTo({top:0,behavior:"instant"});
-       return {width:doc.scrollWidth,viewportWidth:innerWidth,view,documentHeight,shellBottom,contentBottom:rect.bottom,clearance,height,finalBottom,navTop,overflow:getComputedStyle(document.body).overflowY};
+       const nested=[...content.querySelectorAll('.business-options,.account-help,.branch-list,.services-page,.branch-form,.guest-scanner')].filter(el=>el.getClientRects().length>0).map(el=>({class:el.className,extra:parseFloat(getComputedStyle(el)[el.matches('.branch-form,.guest-scanner')?'marginBottom':'paddingBottom'])}));
+       return {nested,width:doc.scrollWidth,viewportWidth:innerWidth,view,documentHeight,shellBottom,contentBottom:rect.bottom,clearance,height,finalBottom,navTop,overflow:getComputedStyle(document.body).overflowY};
       });
       const label=currentTab+' '+width+'x'+height+' '+theme+': '+JSON.stringify(size);
       const verify=(ok,message)=>{if(!ok)layoutIssues.push(message+' '+label);};
       verify(size.width<=size.viewportWidth+1,'Horizontal overflow');
       verify(size.clearance<=size.height+23,'Extra bottom whitespace');
+      verify(size.nested.every(e=>e.extra<=1),'Duplicate nested bottom whitespace');
       // Full-bleed preview and identity details intentionally hide the bottom nav.
       verify(size.height===0||size.clearance>=size.height+18,'Insufficient navigation clearance');
       verify(size.documentHeight<=Math.max(size.view,size.shellBottom)+2,'Document extends beyond shell');

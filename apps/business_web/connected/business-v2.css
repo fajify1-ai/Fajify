@@ -1814,7 +1814,7 @@ html:has(.business-v2.merchant-shell),body:has(.business-v2.merchant-shell){min-
  padding-block-end:calc(var(--v2-nav-height,70px) + 20px + env(safe-area-inset-bottom))!important;
 }
 .business-v2.merchant-shell[data-theme] .content:not(:has(.merchant-nav)){padding-block-end:20px!important}
-.business-v2.merchant-shell[data-theme] .content :is(.business-options,.account-help,.branch-list){padding-bottom:0!important}
+.business-v2.merchant-shell[data-theme] .content :is(.business-options,.account-help,.branch-list,.services-page){padding-bottom:0!important}
 .business-v2.merchant-shell[data-theme] .content :is(.branch-form,.guest-scanner){margin-bottom:0!important}
 .business-v2.merchant-shell[data-theme] .content :is(input,textarea,select,button,summary):focus-visible{scroll-margin-block:12px calc(var(--v2-nav-height,70px) + 20px)}
 @media(max-height:720px){
