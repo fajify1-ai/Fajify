@@ -1,5 +1,5 @@
 import {BadRequestException,ConflictException,ForbiddenException,HttpException,Inject,Injectable,Optional,ServiceUnavailableException} from '@nestjs/common';
-import {createCipheriv,createDecipheriv,createHmac,randomBytes} from 'node:crypto';
+import {createCipheriv,createDecipheriv,createHash,createHmac,randomBytes} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
 import {DATABASE_POOL} from '../tokens';
@@ -244,4 +244,18 @@ export class OnboardingPayoutAccounts {
   // This matches a provider's account name, not proof that the merchant owns the account.
   return result;
  }
+}
+
+
+/** Decrypt only inside the gated settlement service. Evidence is never returned to the caller. */
+export async function settlementBankEvidence(c:PoolClient,business:string){
+ const row=(await c.query<CipherRow&{subject:string}>(`SELECT s.subject,s.draft_revision,s.ciphertext,s.iv,s.tag
+ FROM web_business_payout_submissions s JOIN active_businesses b ON b.id=s.application_id AND b.applicant_subject=s.subject
+ JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=b.id AND m.identity_subject=s.subject AND m.role='owner' AND m.active
+ JOIN account_kyc_verifications k ON k.identity_subject=s.subject AND k.status='verified'
+ JOIN account_access a ON a.identity_subject=s.subject AND a.account_type='business' AND NOT a.suspended
+ JOIN user_profiles p ON p.identity_subject=s.subject AND NOT p.suspended
+ WHERE s.application_id=$1 AND b.status='approved' FOR SHARE OF b,m,k,a,p`,[business])).rows[0];
+ if(!row)throw new ConflictException('Approved owner and submitted bank details required');
+ return {owner:row.subject,revision:row.draft_revision,digest:createHash('sha256').update(row.iv).update(row.tag).update(row.ciphertext).digest('hex'),bank:open(row,row.subject,business)};
 }

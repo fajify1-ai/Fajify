@@ -76,6 +76,17 @@ export class AccessService {
    ORDER BY g.starts_at,g.id LIMIT 250`,[subject]);
   return result.rows;
  }
+ async customAssignments(subject:string){
+  const result=await this.pool.query(`SELECT g.id AS "grantId",g.business_id AS "businessId",g.branch_id AS "branchId",b.display_name AS "businessName",br.name AS "branchName",
+   r.name AS "roleName",r.permissions,g.expires_at AS "expiresAt"
+   FROM merchant_custom_grants g JOIN merchant_custom_roles r ON r.id=g.role_id AND r.business_id=g.business_id
+   JOIN active_businesses b ON b.id=g.business_id AND b.status='approved' JOIN business_branches br ON br.id=g.branch_id AND br.business_id=g.business_id AND br.active AND br.archived_at IS NULL
+   JOIN auth_user u ON u.id=g.identity_subject AND u.email_verified AND u.account_type='business'
+   JOIN account_access a ON a.identity_subject=g.identity_subject AND a.account_type='business' AND NOT a.suspended
+   JOIN user_profiles p ON p.identity_subject=g.identity_subject AND NOT p.suspended
+   WHERE g.identity_subject=$1 AND r.archived_at IS NULL AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>clock_timestamp())
+   ORDER BY g.business_id,g.branch_id,g.id LIMIT 250`,[subject]);return result.rows;
+ }
  async accountKycStatus(subject:string){
   const result=await this.pool.query<{status:string;rejection_reason:string|null;submitted_at:Date|null;reviewed_at:Date|null}>(
    "SELECT status,rejection_reason,submitted_at,reviewed_at FROM account_kyc_verifications WHERE identity_subject=$1",[subject]);

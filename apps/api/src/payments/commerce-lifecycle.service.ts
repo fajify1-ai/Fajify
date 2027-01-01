@@ -1,3 +1,4 @@
+import {recordMerchantActivity} from '../business/merchant-activity';
 import {requireBusinessSalesOpen} from '../business/business-sales-pause';
 import {cancellationSplit,settleCancellation,resumeMissedPayment} from './cancellation';
 import {requireArrival} from '../business/arrival';
@@ -445,7 +446,7 @@ export class CommerceLifecycle {
    const approved=await this.merchant(c,who.subject,business,branch,true,true);
    const config=await merchantEvent(c,business,branch,event,approved,true);
    const saved=await configureClass(c,event,config.max_guests,input,classId);
-   await this.ledger.event(c,'inventory',saved.id,'ticket_class_configured',who.subject);return saved;
+   await this.ledger.event(c,'inventory',saved.id,'ticket_class_configured',who.subject);await recordMerchantActivity(c,who.subject,business,branch,'ticket.class.updated');return saved;
   });
  }
  async merchantPromos(who:VerifiedIdentity,business:string,branch:string){
@@ -455,12 +456,12 @@ export class CommerceLifecycle {
  async savePromo(who:VerifiedIdentity,business:string,branch:string,input:TicketPromoInput){
   return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.merchant(c,who.subject,business,branch,true,true);
    await merchantBranch(c,business,branch);const saved=await createPromo(c,business,branch,input);
-   await this.ledger.event(c,'promo',saved.id,'ticket_promo_created',who.subject);return saved;});
+   await this.ledger.event(c,'promo',saved.id,'ticket_promo_created',who.subject);await recordMerchantActivity(c,who.subject,business,branch,'ticket.promo.created');return saved;});
  }
  async setPromoActive(who:VerifiedIdentity,business:string,branch:string,id:string,active:boolean){
   return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);await this.merchant(c,who.subject,business,branch,true,true);
    await merchantBranch(c,business,branch);const saved=await togglePromo(c,business,branch,id,active);
-   await this.ledger.event(c,'promo',saved.id,active?'ticket_promo_enabled':'ticket_promo_disabled',who.subject);return saved;});
+   await this.ledger.event(c,'promo',saved.id,active?'ticket_promo_enabled':'ticket_promo_disabled',who.subject);await recordMerchantActivity(c,who.subject,business,branch,active?'ticket.promo.enabled':'ticket.promo.disabled');return saved;});
  }
  async inventory(who:VerifiedIdentity,business:string,branch:string,catalogue:string,capacity:number){
   return this.customers.withAccountTransaction(who,async c=>{await this.ledger.lock(c,business);const approved=await this.merchant(c,who.subject,business,branch,true,true);
@@ -468,7 +469,7 @@ export class CommerceLifecycle {
    if(!event||capacity>event.max_guests)throw new ConflictException('Inventory exceeds event capacity');
    if((await c.query('SELECT 1 FROM ticket_classes WHERE catalogue_id=$1 LIMIT 1',[catalogue])).rowCount)throw new ConflictException('Manage this capacity through ticket categories');
    const r=await c.query('INSERT INTO ticket_inventory(catalogue_id,capacity) VALUES($1,$2) ON CONFLICT(catalogue_id) DO UPDATE SET capacity=EXCLUDED.capacity WHERE ticket_inventory.held+ticket_inventory.issued<=EXCLUDED.capacity RETURNING *',[catalogue,capacity]);
-   if(!r.rowCount)throw new ConflictException('Capacity below reserved inventory');await this.ledger.event(c,'inventory',catalogue,'configured',who.subject);return r.rows[0];});
+   if(!r.rowCount)throw new ConflictException('Capacity below reserved inventory');await this.ledger.event(c,'inventory',catalogue,'configured',who.subject);await recordMerchantActivity(c,who.subject,business,branch,'ticket.inventory.updated');return r.rows[0];});
  }
  async tickets(subject:string,limit:number,offset:number){
   const rows=(await this.ledger.pool.query('SELECT t.id,t.nonce,t.key_id,t.state,t.redeemed_at,h.catalogue_id,h.ticket_class_name,h.id AS hold_id,e.starts_at,e.ends_at FROM issued_tickets t JOIN paid_holds h ON h.id=t.hold_id JOIN business_event_config e ON e.catalogue_id=h.catalogue_id WHERE h.customer_subject=$1 ORDER BY t.created_at DESC,t.id DESC LIMIT $2 OFFSET $3',[subject,limit,offset])).rows;
@@ -492,7 +493,7 @@ export class CommerceLifecycle {
      if(reservation.status!=='confirmed')throw new ConflictException('Reservation already used or cancelled');
      await requireArrival(c,reservation.availability_id);
      await c.query("UPDATE business_reservations SET status='checked_in',updated_at=now() WHERE id=$1",[reservation.id]);
-     await c.query("INSERT INTO outbox_events(event_type,payload) VALUES('business.reservation.checked_in',$1)",[JSON.stringify({businessId:business,resourceId:reservation.id})]);
+     await c.query("INSERT INTO outbox_events(event_type,payload) VALUES('business.reservation.checked_in',$1)",[JSON.stringify({businessId:business,resourceId:reservation.id})]);await recordMerchantActivity(c,who.subject,business,branch,'reservation.checked_in');
      return {id:reservation.id,status:'checked_in'};
     }
    }
@@ -508,7 +509,7 @@ export class CommerceLifecycle {
        AND e.starts_at<=clock_timestamp() AND least(g.ends_at,e.ends_at)>clock_timestamp()))
     RETURNING id`,[t.id,who.subject,grantId]);
    if(!admitted.rowCount)throw new ForbiddenException('No active door access for this event');
-   await this.ledger.event(c,'ticket',t.id,'redeemed',who.subject);return {id:t.id,status:'redeemed'};
+   await this.ledger.event(c,'ticket',t.id,'redeemed',who.subject);await recordMerchantActivity(c,who.subject,business,branch,'ticket.redeemed');return {id:t.id,status:'redeemed'};
   });
  }
 }

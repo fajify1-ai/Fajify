@@ -654,9 +654,18 @@ test('shared API keeps web cookie and mobile bearer sessions in sync without ena
  const booking=await api().post(branch+'/reservations').set(browser).send({requestKey:randomUUID(),availabilityId:slot.body.id,customerSubject:customer.id,guests:2});
  assert.equal(booking.status,201,JSON.stringify(booking.body));
  for(const [path,id] of [[branch+'/orders',order.body.id],[branch+'/reservations',booking.body.id],[root+'/overview',null],[root+'/finance',null]] as const){
+  const started=Date.now();
   const [left,right]=await Promise.all([api().get(path).set(mobile),api().get(path).set(browser)]);
+  const finished=Date.now();
   assert.equal(left.status,200,JSON.stringify(left.body));
   assert.equal(right.status,200,JSON.stringify(right.body));
+  if(path===root+'/finance'){
+   for(const response of [left,right]){
+    const stamp=Date.parse(response.body.eventLedger.asOf);
+    assert.ok(stamp>=started&&stamp<=finished,'Each finance response carries its own fresh observation timestamp');
+    delete response.body.eventLedger.asOf;
+   }
+  }
   assert.deepEqual(left.body,right.body,path);
   if(id)assert.ok(left.body.some((row:{id:string})=>row.id===id),path);
   assert.equal((await api().get(path).set(auth(b))).status,403);

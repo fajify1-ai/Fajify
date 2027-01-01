@@ -7,12 +7,13 @@ import type {Pool} from 'pg';
 import type {AccessService} from '../src/auth/access.service';
 const business='ae5d7bce-c422-4eae-bf45-e68e46c06c11';
 const branch='ae5d7bce-c422-4eae-bf45-e68e46c06c12';
-function fixture(opts:{owner?:boolean;targetActive?:boolean;branchExists?:boolean;suspended?:boolean}={}){
+function fixture(opts:{owner?:boolean;targetActive?:boolean;branchExists?:boolean;suspended?:boolean;customAccess?:boolean}={}){
  const queries:{sql:string;args?:unknown[]}[]=[];
  const c={query:async(sql:string,args?:unknown[])=>{
   queries.push({sql,args});
   if(sql.includes('FROM active_businesses b JOIN resource_memberships'))return {rowCount:opts.owner===false?0:1,rows:[{id:business}]};
   if(sql.includes('FROM account_access a JOIN user_profiles'))return {rowCount:opts.targetActive===false?0:1,rows:[{}]};
+  if(sql.includes('FROM merchant_custom_grants'))return {rowCount:opts.customAccess===true?1:0,rows:opts.customAccess===true?[{}]:[]};
   if(sql.includes('FROM business_branches WHERE'))return {rowCount:opts.branchExists===false?0:1,rows:[{}]};
   return {rowCount:1,rows:[{id:branch}]};
  },release(){}};
@@ -35,6 +36,11 @@ test('no manager grants with branch scope, no unscoped staff, no self escalation
 test('grant is blocked for disabled target and cross-tenant branch',async()=>{
  await assert.rejects(()=>fixture({targetActive:false}).service.grant('owner',business,'target','staff',branch),ConflictException);
  await assert.rejects(()=>fixture({branchExists:false}).service.grant('owner',business,'target','staff',branch),NotFoundException);
+});
+test('legacy staff grant cannot silently override active custom access',async()=>{
+ const {service,queries}=fixture({customAccess:true});
+ await assert.rejects(()=>service.grant('owner',business,'target','staff',branch),ConflictException);
+ assert.equal(queries.filter(q=>q.sql.includes('INSERT INTO resource_memberships')).length,0);
 });
 test('branch staff grant includes both business and branch scopes in one transaction',async()=>{
  const {service,queries}=fixture();
