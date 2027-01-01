@@ -22,11 +22,12 @@ export function AccountPortfolio({members,current,subject,version,openStatus,onS
  const [result,setResult]=useState<{scope:string;cards:AccountCard[];missing:number}>();
  useEffect(()=>{
   let live=true;
-  const month=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',timeZone:'Africa/Lagos'}).format(new Date());
-  Promise.allSettled((JSON.parse(key) as Member[]).map(async member=>{
+  const parts=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',timeZone:'Africa/Lagos'}).formatToParts(new Date());
+  const month=parts.find(p=>p.type==='year')?.value+'-'+parts.find(p=>p.type==='month')?.value;
+  Promise.allSettled([...new Map((JSON.parse(key) as Member[]).sort((a,b)=>Number(a.role==='owner')-Number(b.role==='owner')).map(m=>[m.resourceId,m])).values()].map(async member=>{
    const card=await businessCard(member);
    let monthNet:bigint|null=null,health:number|null=null;
-   if(member.role==='owner'&&card.status==='approved'){
+   if(member.role==='owner'){
     const [fin,overview]=await Promise.allSettled([platform<{accountMonth?:unknown}>(`businesses/${card.id}/finance`),platform<{health_score?:number}>(`businesses/${card.id}/overview`)]);
     for(const row of [fin,overview])if(row.status==='rejected'&&row.reason instanceof PlatformError&&row.reason.status===401)throw row.reason;
     if(fin.status==='fulfilled')monthNet=readAccountMonth(fin.value.accountMonth,month);
@@ -43,10 +44,10 @@ export function AccountPortfolio({members,current,subject,version,openStatus,onS
  },[scope,key,onSessionLost]);
  const data=result?.scope===scope?result:null;
  const owns=members.filter(row=>row.role==='owner'),ownedIds=new Set(owns.map(row=>row.resourceId));
- const total=data&&owns.length===members.length?accountMonthTotal(data.cards.filter(row=>ownedIds.has(row.id)),owns.length):null;
+ const total=data?accountMonthTotal(data.cards.filter(row=>ownedIds.has(row.id)),ownedIds.size):null;
  const money=total===null?'—':formatPayoutMinor(total).replace(/\.00$/,"");
  return <div className="v2-account-portfolio">
- {owns.length>0&&<div className="v2-account-month"><span>{tr('All businesses this month')}</span><strong>{money}</strong><small>{tr('Money in after Fajify’s fees, tables and tickets together')}</small></div>}
+ {owns.length>0&&<div className="v2-account-month"><span>{tr('All businesses this month')}</span><strong>{money}</strong><small>{tr('Recorded net income across your businesses, after fees and adjustments')}</small></div>}
  {!data?<BusinessLoading label={tr('Loading business cards')} variant="rows"/>:<>
  {[...data.cards].sort((a,b)=>Number(b.capability==='tickets')-Number(a.capability==='tickets')).map(card=>{
   const selected=card.id===current,canManage=members.some(row=>row.resourceId===card.id&&['owner','manager'].includes(row.role));
