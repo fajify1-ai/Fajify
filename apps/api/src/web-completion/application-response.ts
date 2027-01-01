@@ -6,6 +6,7 @@ export class WebApplicationContact {
 }
 export class WebApplicationBusiness {
  @ApiProperty({type:String}) registrationNumber!:string;
+ @ApiPropertyOptional({type:String,maxLength:120}) certificateName?:string;
  @ApiProperty({type:String}) address!:string;
 }
 export class WebApplicationLocation {

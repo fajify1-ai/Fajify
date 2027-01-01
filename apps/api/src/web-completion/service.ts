@@ -11,6 +11,7 @@ import {merchantInbox} from './merchant-inbox';
 import {formatCapturedReceipt,type CapturedReceiptRow} from './receipt';
 import {parseV2Setup} from './v2-registration';
 import {advancePayoutDraft} from './payout-account';
+import {isNinEvidenceKind,openNinEvidence,requireNinReviewEvidence} from './nin-evidence';
 import {correctionDraft,type ApplicationSnapshot} from './onboarding';
 const hash=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
 @Injectable()
@@ -84,8 +85,9 @@ export class WebCompletionService {
  }
  private async saveDraftRow(client:Pool|PoolClient,id:string,input:DraftInput,correction:boolean){
   let fields:Record<string,unknown>;try{fields=JSON.parse(input.fields??'{}');}catch{throw new BadRequestException('Invalid draft');}
-  const keys=['category','services','scale','fullName','email','phone','bizAddr','regNum','city','lga','landmark','idType','v2'];
+  const keys=['category','services','scale','fullName','email','phone','bizAddr','regNum','certificateName','city','lga','landmark','idType','v2'];
   if(!fields||Array.isArray(fields)||typeof fields!=='object'||Object.keys(fields).some(key=>!keys.includes(key)&&key!=='latitude'&&key!=='longitude')||Object.entries(fields).filter(([key])=>key!=='latitude'&&key!=='longitude'&&key!=='v2').some(([key,value])=>key==='services'?(!Array.isArray(value)||value.length>20||value.some(item=>typeof item!=='string'||item.length>64)):(typeof value!=='string'||value.length>1000)))throw new BadRequestException('Unexpected draft field');
+  if(fields.certificateName!==undefined&&(typeof fields.certificateName!=='string'||fields.certificateName.length>120||/[\u0000-\u001f\u007f]/u.test(fields.certificateName)))throw new BadRequestException('Invalid certificate name');
   if(fields.idType!==undefined&&!['','business_registration','business_nin','business_passport','business_drivers_license'].includes(String(fields.idType)))throw new BadRequestException('Unsupported business evidence type');
   if(fields.v2!==undefined){if(correction)throw new BadRequestException('Use the existing correction workflow');parseV2Setup(fields.v2);}
   optionalCoordinates(fields.latitude,fields.longitude);
@@ -151,7 +153,8 @@ export class WebCompletionService {
   const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv);cipher.setAAD(Buffer.from('account-kyc:'+subject));const ciphertext=Buffer.concat([cipher.update(bytes),cipher.final()]);
   const client=await this.pool.connect();try{
    await client.query('BEGIN');
-   const state=await client.query("INSERT INTO account_kyc_verifications(identity_subject) VALUES($1) ON CONFLICT(identity_subject) DO UPDATE SET updated_at=now() RETURNING status",[subject]);
+   const state=await client.query("INSERT INTO account_kyc_verifications(identity_subject) VALUES($1) ON CONFLICT(identity_subject) DO UPDATE SET updated_at=now() RETURNING status,evidence_method",[subject]);
+   if(state.rows[0].evidence_method==='nin')throw new ConflictException('Use the NIN identity evidence workflow');
    if(state.rows[0].status==='verified')throw new ConflictException('Account KYC is already verified');
    if(state.rows[0].status==='rejected')await client.query('DELETE FROM account_kyc_documents WHERE identity_subject=$1',[subject]);
    const count=await client.query('SELECT count(*)::int AS n FROM account_kyc_documents WHERE identity_subject=$1',[subject]);
@@ -162,8 +165,14 @@ export class WebCompletionService {
    await client.query('COMMIT');return {status:'pending',document:result.rows[0]??null};
   }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
  }
- async kycDocument(actor:string,subject:string,id:string){
+ async kycDocument(actor:string,subject:string,id:string,privileged=false){
   const row=(await this.pool.query('SELECT * FROM account_kyc_documents WHERE id=$1 AND identity_subject=$2',[id,subject])).rows[0];if(!row)throw new NotFoundException();
+  if(isNinEvidenceKind(row.evidence_kind)){
+   if(!privileged)throw new NotFoundException();
+   const plain=openNinEvidence(row);
+   await this.pool.query("INSERT INTO audit_events(actor_subject,action,resource_type,resource_id) VALUES($1,'account_kyc.document_read','verification_document',$2)",[actor,id]);
+   return {id:row.id,name:row.name,mime:row.mime,base64:plain.toString('base64')};
+  }
   return this.decrypt(row,'account-kyc:'+subject,'account_kyc.document_read',actor,id);
  }
  async kycHistory(page:PageQuery){
@@ -207,6 +216,9 @@ export class WebCompletionService {
  }
  async decideKycInTransaction(client:PoolClient,actor:string,subject:string,decision:'verified'|'rejected',reason?:string){
   if(decision==='rejected'&&(!reason||reason.trim().length<8||reason.trim().length>500))throw new BadRequestException('A rejection reason of 8 to 500 characters is required');
+  const current=(await client.query("SELECT status,evidence_method FROM account_kyc_verifications WHERE identity_subject=$1 FOR UPDATE",[subject])).rows[0];
+  if(current?.status!=='pending')throw new ConflictException('Account KYC is not awaiting review');
+  if(decision==='verified'&&current.evidence_method==='nin')await requireNinReviewEvidence(client,subject,actor);
   const result=await client.query("UPDATE account_kyc_verifications SET status=$3,reviewer_subject=$1,reviewed_at=now(),rejection_reason=$4,updated_at=now() WHERE identity_subject=$2 AND status='pending' RETURNING identity_subject,status,rejection_reason",[actor,subject,decision,decision==='rejected'?reason!.trim():null]);
   if(!result.rowCount)throw new ConflictException('Account KYC is not awaiting review');
   await client.query('INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,$2,$3)',[actor,'account_kyc_'+decision,subject]);

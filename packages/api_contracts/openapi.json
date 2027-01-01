@@ -14428,6 +14428,209 @@
           "web-onboarding"
         ]
       }
+    },
+    "/api/v1/business/onboarding/account/kyc/nin": {
+      "get": {
+        "operationId": "WebOnboardingController_ninStatus_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "status",
+                        "method",
+                        "acceptedForV2"
+                      ],
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "unverified",
+                            "pending",
+                            "verified",
+                            "rejected"
+                          ]
+                        },
+                        "method": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            "nin",
+                            "legacy"
+                          ]
+                        },
+                        "acceptedForV2": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      },
+      "post": {
+        "operationId": "WebOnboardingController_submitNin_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "draftRevision",
+                  "nin",
+                  "dateOfBirth",
+                  "ninSlip",
+                  "selfie"
+                ],
+                "properties": {
+                  "draftRevision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "nin": {
+                    "type": "string",
+                    "pattern": "^[0-9]{11}$",
+                    "writeOnly": true
+                  },
+                  "dateOfBirth": {
+                    "type": "string",
+                    "format": "date",
+                    "writeOnly": true
+                  },
+                  "ninSlip": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "mime",
+                      "base64"
+                    ],
+                    "properties": {
+                      "mime": {
+                        "type": "string",
+                        "enum": [
+                          "image/jpeg",
+                          "image/png",
+                          "application/pdf"
+                        ]
+                      },
+                      "base64": {
+                        "type": "string",
+                        "writeOnly": true,
+                        "maxLength": 2796204
+                      }
+                    }
+                  },
+                  "selfie": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "mime",
+                      "base64"
+                    ],
+                    "properties": {
+                      "mime": {
+                        "type": "string",
+                        "enum": [
+                          "image/jpeg",
+                          "image/png"
+                        ]
+                      },
+                      "base64": {
+                        "type": "string",
+                        "writeOnly": true,
+                        "maxLength": 2796204
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "status",
+                        "method",
+                        "acceptedForV2"
+                      ],
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "unverified",
+                            "pending",
+                            "verified",
+                            "rejected"
+                          ]
+                        },
+                        "method": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            "nin",
+                            "legacy"
+                          ]
+                        },
+                        "acceptedForV2": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "web-onboarding"
+        ]
+      }
     }
   },
   "info": {
@@ -19200,6 +19403,10 @@
         "properties": {
           "registrationNumber": {
             "type": "string"
+          },
+          "certificateName": {
+            "type": "string",
+            "maxLength": 120
           },
           "address": {
             "type": "string"

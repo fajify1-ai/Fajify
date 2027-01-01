@@ -3,7 +3,7 @@ import 'reflect-metadata';
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
-import {randomUUID,createHmac,generateKeyPairSync} from 'node:crypto';
+import {randomUUID,createHmac,createHash,generateKeyPairSync} from 'node:crypto';
 import {Pool} from 'pg';
 import {Test} from '@nestjs/testing';
 import request from 'supertest';
@@ -30,6 +30,7 @@ import {FinancialOperations} from '../src/payments/financial-operations.service'
 import {PaymentsService} from '../src/payments/payments.service';
 import {CustomerService} from '../src/customer/customer.service';
 import {BusinessApprovalService} from '../src/auth/business-approval.service';
+import {applicationSnapshot} from '../src/web-completion/onboarding';
 import {registrationSmtpFixture} from './registration-smtp-fixture';
 let registrationMail:Awaited<ReturnType<typeof registrationSmtpFixture>>;
 const bankLookupCalls:string[]=[];
@@ -701,7 +702,7 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
  assert.equal((await owner.query("SELECT count(*)::int AS n FROM identity_security_events WHERE actor_subject=$1 AND event_type='business_registration_email_verified'",[merchant.id])).rows[0].n,1);
   const hours=Array.from({length:7},(_,i)=>({open:i===0,from:['10','00','PM'],to:['2','00','AM']}));
   const setup={stage:'location',kind:'restaurant',fixed:true,categoryLabel:'',hours,menu:[{name:'Synthetic rice',priceMinor:650000}]};
-  const fields={category:'other',services:['reservations','ordering'],scale:'',fullName:'V2 synthetic owner',email,phone,regNum:'RC1234',bizAddr:'12 Synthetic Street',city:'Lagos',lga:'Ikeja',landmark:'',idType:'business_registration',v2:JSON.stringify(setup)};
+  const fields={category:'other',services:['reservations','ordering'],scale:'',fullName:'V2 synthetic owner',email,phone,regNum:'RC1234',certificateName:'V2 Synthetic Legal Entity Ltd',bizAddr:'12 Synthetic Street',city:'Lagos',lga:'Ikeja',landmark:'',idType:'business_registration',v2:JSON.stringify(setup)};
   const draftRoute='/api/v1/business/onboarding/draft/current',bankRoute=draftRoute+'/payout-account';
   const payoutDraft={revision:0,step:6,businessName:'V2 synthetic restaurant',fields:JSON.stringify({...fields,v2:JSON.stringify({...setup,stage:'payout'})})};
   const initialPayout=await api().put(draftRoute).set(authenticated).send(payoutDraft);
@@ -755,18 +756,60 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   assert.equal((await api().get(bankRoute).set(authenticated)).body.data,null);
   const manuallyEntered={bankName:'Another synthetic bank',accountName:'Another synthetic account',accountNumber:'0987654321'};
   const resaved=await storeBank({...manuallyEntered,draftRevision:bankRevision});assert.equal(resaved.status,200);bankRevision=resaved.body.data.draftRevision;
-  const draft={revision:bankRevision,step:8,businessName:'V2 synthetic restaurant',fields:JSON.stringify(fields)};
+  const ninRoute='/api/v1/business/onboarding/account/kyc/nin',legacyRoute='/api/v1/business/onboarding/account/kyc/documents';
+  const validPng='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=';
+  const slip=Buffer.from('%PDF-1.4\nSynthetic NIN slip only\n%%EOF').toString('base64');
+  const suppliedNin='01234567891',suppliedDOB='1990-02-28';
+  const locationDraft={revision:bankRevision,step:8,businessName:'V2 synthetic restaurant',fields:JSON.stringify(fields)};
+  const earlyLocation=await api().put(draftRoute).set(authenticated).send(locationDraft);
+  assert.equal(earlyLocation.status,200,JSON.stringify(earlyLocation.body));
+  const earlyRevision=earlyLocation.body.data.revision;
+  const earlyApply=()=>api().post('/api/v1/business/onboarding').set(authenticated).send({displayName:locationDraft.businessName,draftRevision:earlyRevision});
+  assert.equal((await earlyApply()).status,409,'cannot submit before owner NIN evidence');
+  const ownerDoc=await api().post(legacyRoute).set(authenticated).send({name:'owner.png',mime:'image/png',base64:validPng});
+  assert.equal(ownerDoc.status,200,'legacy shared clients retain their generic KYC upload workflow');
+  assert.deepEqual((await api().get(ninRoute).set(authenticated)).body.data,{status:'pending',method:'legacy',acceptedForV2:false});
+  assert.equal((await earlyApply()).status,409,'generic pending KYC cannot qualify for new V2 registration');
+  const ownerDraft={...locationDraft,revision:earlyRevision,step:7,fields:JSON.stringify({...fields,v2:JSON.stringify({...setup,stage:'owner-id'})})};
+  const ownerSaved=await api().put(draftRoute).set(authenticated).send(ownerDraft);
+  assert.equal(ownerSaved.status,200,JSON.stringify(ownerSaved.body));const ownerRevision=ownerSaved.body.data.revision;
+  const ninPayload={draftRevision:ownerRevision,nin:suppliedNin,dateOfBirth:suppliedDOB,ninSlip:{mime:'application/pdf',base64:slip},selfie:{mime:'image/png',base64:validPng}};
+  const sendNin=(payload:object)=>api().post(ninRoute).set(authenticated).send(payload);
+  assert.equal((await api().get(ninRoute)).status,401);
+  assert.equal((await api().get(ninRoute).set(auth(customer))).status,403);
+  for(const bad of [{nin:'1234567890'},{dateOfBirth:'2000-02-30'},{dateOfBirth:'1899-12-31'},{dateOfBirth:'2999-12-31'},{selfie:{mime:'application/pdf',base64:slip}},{ninSlip:{mime:'image/png',base64:validPng}},{verified:true},{ninSlip:{mime:'application/pdf',base64:Buffer.alloc(2*1024*1024+1,7).toString('base64')}}]){
+   const invalid=await sendNin({...ninPayload,...bad});assert.equal(invalid.status,400,'malformed or oversized NIN evidence rejected');assert.ok(!JSON.stringify(invalid.body).includes(suppliedNin));
+  }
+  assert.equal((await sendNin({...ninPayload,draftRevision:earlyRevision})).status,409);
+  assert.equal((await api().post(ninRoute).set(otherProofHeaders).send(ninPayload)).status,409,'another owner cannot submit to this draft');
+  assert.equal((await api().put(draftRoute).set(authenticated).send({...ownerDraft,revision:ownerRevision,fields:JSON.stringify({...fields,nin:suppliedNin,dateOfBirth:suppliedDOB})})).status,400,'ordinary draft prohibits raw NIN and DOB');
+  const ninSaved=await sendNin(ninPayload);assert.equal(ninSaved.status,200,JSON.stringify(ninSaved.body));
+  assert.deepEqual(ninSaved.body.data,{status:'pending',method:'nin',acceptedForV2:true});
+  assert.deepEqual((await sendNin(ninPayload)).body.data,ninSaved.body.data,'exact encrypted evidence retry is idempotent');
+  assert.equal((await sendNin({...ninPayload,nin:'01234567892'})).status,409,'pending evidence cannot be replaced');
+  assert.equal((await api().post(legacyRoute).set(authenticated).send({name:'owner.png',mime:'image/png',base64:validPng})).status,409,'legacy API cannot overwrite NIN evidence');
+  const ninStatus=await api().get(ninRoute).set(authenticated);
+  assert.equal(ninStatus.headers['cache-control'],'no-store');assert.deepEqual(ninStatus.body.data,ninSaved.body.data);
+  assert.deepEqual((await api().get(ninRoute).set(otherProofHeaders)).body.data,{status:'unverified',method:null,acceptedForV2:false});
+  const storedNinDocs=(await owner.query('SELECT id,name,evidence_kind,ciphertext,digest FROM account_kyc_documents WHERE identity_subject=$1 ORDER BY evidence_kind',[merchant.id])).rows;
+  assert.deepEqual(storedNinDocs.map(row=>row.evidence_kind),['nin_details','nin_selfie','nin_slip']);
+  for(const row of storedNinDocs){
+   assert.ok(!row.ciphertext.includes(suppliedNin)&&!row.ciphertext.includes(suppliedDOB));
+   assert.ok(!row.name.includes(suppliedNin)&&!row.name.includes(suppliedDOB));
+   assert.equal((await api().get(legacyRoute+'/'+row.id).set(authenticated)).status,404,'NIN files are review-only, not downloadable by ordinary owner session');
+   assert.equal((await api().get(legacyRoute+'/'+row.id).set(otherProofHeaders)).status,404);
+  }
+  const genericKyc=await api().get('/api/v1/business/onboarding/account/kyc').set(authenticated);
+  assert.ok(!JSON.stringify(genericKyc.body).includes(suppliedNin)&&!JSON.stringify(genericKyc.body).includes(suppliedDOB)&&!JSON.stringify(genericKyc.body).includes(validPng));
+  assert.equal((await owner.query("SELECT count(*)::int AS n FROM identity_security_events WHERE details LIKE $1 OR details LIKE $2",['%'+suppliedNin+'%','%'+suppliedDOB+'%'])).rows[0].n,0);
+  const draft={...locationDraft,revision:ownerRevision};
   const save=await api().put(draftRoute).set(authenticated).send(draft);
   assert.equal(save.status,200,JSON.stringify(save.body));const revision=save.body.data.revision;
   assert.deepEqual((await api().get(bankRoute).set(authenticated)).body.data,{...manuallyEntered,draftRevision:revision,verification:'manual',locked:false});
   assert.equal((await storeBank({...bank,draftRevision:revision})).status,409,'mutations are allowed only at payout step');
   const apply=()=>api().post('/api/v1/business/onboarding').set(authenticated).send({displayName:draft.businessName,draftRevision:revision});
-  assert.equal((await apply()).status,409,'cannot submit before owner evidence');
-  const validPng='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=';
-  const ownerDoc=await api().post('/api/v1/business/onboarding/account/kyc/documents').set(authenticated).send({name:'owner.png',mime:'image/png',base64:validPng});
-  assert.equal(ownerDoc.status,200,JSON.stringify(ownerDoc.body));
   const application=await apply();assert.equal(application.status,201,JSON.stringify(application.body));const id=application.body.id;
-  const submitted=(await owner.query('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[id])).rows[0].snapshot;assert.equal(submitted.category,'other');assert.equal(submitted.scale,'');assert.equal(submitted.v2.categoryLabel,'');
+  const submitted=(await owner.query('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[id])).rows[0].snapshot;assert.equal(submitted.category,'other');assert.equal(submitted.scale,'');assert.equal(submitted.v2.categoryLabel,'');assert.equal(submitted.business.certificateName,'V2 Synthetic Legal Entity Ltd');
   assert.equal((await apply()).body.id,id,'same revision does not create duplicate business');
   assert.ok(!JSON.stringify(submitted).includes(manuallyEntered.accountNumber),'bank details are not in generic application snapshot');
   const submittedBank=(await owner.query('SELECT subject,draft_revision,ciphertext FROM web_business_payout_submissions WHERE application_id=$1',[id])).rows[0];
@@ -827,7 +870,60 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
    const cleared=await api().put('/api/v1/business/onboarding/draft/current').set(authenticated).send({revision:nextRevision,step:1,businessName:'',fields:'{}'});
    assert.equal(cleared.status,200);nextRevision=cleared.body.data.revision;
   }
-  await app.get(WebCompletionService).decideKyc('synthetic-admin',merchant.id,'verified');
+  // The existing MFA-protected governance review queue can inspect each NIN evidence
+  // file, and only the reviewer who opened the three files can verify the account.
+  const ninReviewer=await scopedReviewer();
+  for(const scope of ['governance.read','governance.write'])await owner.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,$2,'disposable-operator')",[ninReviewer.id,scope]);
+  const reviewRoute='/api/v1/admin/governance/kyc/'+merchant.id;
+  const review=()=>api().post(reviewRoute+'/review').set(auth(ninReviewer)).send({decision:'verified',requestKey:randomUUID()});
+  assert.equal((await review()).status,409,'cannot verify NIN before opening all three current evidence files');
+  const reviewFiles=await api().get(reviewRoute+'/documents').set(auth(ninReviewer));
+  assert.equal(reviewFiles.status,200);assert.equal(reviewFiles.body.documents.length,3);assert.ok(!JSON.stringify(reviewFiles.body).includes(suppliedNin));
+  for(const row of storedNinDocs){
+   const file=await api().get(reviewRoute+'/documents/'+row.id).set(auth(ninReviewer));
+   assert.equal(file.status,200,JSON.stringify({status:file.status,error:file.body.error}));
+   const decoded=Buffer.from(file.body.base64,'base64');
+   if(row.evidence_kind==='nin_details'){assert.ok(decoded.includes(suppliedNin)&&decoded.includes(suppliedDOB));assert.ok(decoded.includes('No automated NIMC verification'));}
+   if(row.evidence_kind==='nin_selfie')assert.equal(file.body.base64,validPng);
+   if(row.evidence_kind==='nin_slip')assert.equal(file.body.base64,slip);
+  }
+  assert.equal((await review()).status,200);
+  assert.deepEqual((await api().get(ninRoute).set(authenticated)).body.data,{status:'verified',method:'nin',acceptedForV2:true});
+  assert.equal((await owner.query('SELECT nin_legacy_accepted FROM account_kyc_verifications WHERE identity_subject=$1',[merchant.id])).rows[0].nin_legacy_accepted,false);
+  // Simulate an already-submitted pre-migration V2 application for a different
+  // verified-email owner. Its pending generic evidence may still resume; a fresh
+  // V2 application cannot leverage generic verification approved after migration.
+  assert.equal((await api().post(legacyRoute).set(otherProofHeaders).send({name:'legacy.png',mime:'image/png',base64:validPng})).status,200);
+  const foreignFields={...fields,fullName:otherSignup.body.user.name,email:otherSignup.body.user.email};
+  const foreignDraft={revision:0,step:8,businessName:'Historical synthetic application',fields:JSON.stringify(foreignFields)};
+  const foreignSaved=await api().put(draftRoute).set(otherProofHeaders).send(foreignDraft);
+  assert.equal(foreignSaved.status,200);const oldRevision=foreignSaved.body.data.revision;
+  const foreignApply=(revision:number,name:string)=>api().post('/api/v1/business/onboarding').set(otherProofHeaders).send({displayName:name,draftRevision:revision});
+  assert.equal((await foreignApply(oldRevision,foreignDraft.businessName)).status,409);
+  const historicalSnapshot=applicationSnapshot(foreignDraft);
+  const historicalApplication=(await owner.query("INSERT INTO business_onboarding(applicant_subject,display_name) VALUES($1,$2) RETURNING id",[other.id,foreignDraft.businessName])).rows[0].id;
+  await owner.query("INSERT INTO web_business_submissions(application_id,subject,draft_revision,content_hash,snapshot) VALUES($1,$2,$3,$4,$5)",[historicalApplication,other.id,oldRevision,createHash('sha256').update(JSON.stringify(historicalSnapshot)).digest('hex'),JSON.stringify(historicalSnapshot)]);
+  assert.deepEqual((await api().get(ninRoute).set(otherProofHeaders)).body.data,{status:'pending',method:'legacy',acceptedForV2:true});
+  assert.equal((await foreignApply(oldRevision,foreignDraft.businessName)).body.id,historicalApplication,'historical submission retries remain compatible');
+  await app.get(WebCompletionService).decideKyc('synthetic-admin',other.id,'verified');
+  assert.equal((await owner.query('SELECT nin_legacy_accepted FROM account_kyc_verifications WHERE identity_subject=$1',[other.id])).rows[0].nin_legacy_accepted,false,'future generic approval must not be grandfathered');
+  await owner.query("UPDATE business_onboarding SET status='rejected',reviewer_subject='synthetic-admin',reviewed_at=now(),review_reason='Historical test fixture closed' WHERE id=$1",[historicalApplication]);
+  const newForeign={...foreignDraft,revision:oldRevision,businessName:'New synthetic application'};
+  const newForeignSaved=await api().put(draftRoute).set(otherProofHeaders).send(newForeign);
+  assert.equal(newForeignSaved.status,200);const newRevision=newForeignSaved.body.data.revision;
+  assert.deepEqual((await api().get(ninRoute).set(otherProofHeaders)).body.data,{status:'verified',method:'legacy',acceptedForV2:false});
+  assert.equal((await foreignApply(newRevision,newForeign.businessName)).status,409,'future generic verification cannot bypass NIN');
+  const foreignOwnerStep=await api().put(draftRoute).set(otherProofHeaders).send({...newForeign,revision:newRevision,step:7,fields:JSON.stringify({...foreignFields,v2:JSON.stringify({...setup,stage:'owner-id'})})});
+  assert.equal(foreignOwnerStep.status,200);
+  const foreignNin=await api().post(ninRoute).set(otherProofHeaders).send({...ninPayload,draftRevision:foreignOwnerStep.body.data.revision,nin:'01234567893'});
+  assert.equal(foreignNin.status,200,JSON.stringify(foreignNin.body));
+  assert.deepEqual(foreignNin.body.data,{status:'pending',method:'nin',acceptedForV2:true});
+  assert.equal((await owner.query("SELECT count(*)::int AS n FROM account_kyc_documents WHERE identity_subject=$1 AND evidence_kind='legacy'",[other.id])).rows[0].n,1,'approved legacy evidence is retained when explicitly upgrading');
+  // Existing verified-at-migration owner does not have to re-verify the account.
+  await owner.query('UPDATE auth_user SET email_verified=true WHERE id=$1',[a.id]);
+  await owner.query("UPDATE account_kyc_verifications SET nin_legacy_accepted=true WHERE identity_subject=$1 AND status='verified'",[a.id]);
+  assert.deepEqual((await api().get(ninRoute).set(auth(a))).body.data,{status:'verified',method:'legacy',acceptedForV2:true});
+
   await new BusinessApprovalService(runtime).review('synthetic-admin',id,'rejected','Correct the submitted business contact.');
   const correction='/api/v1/business/onboarding/'+id+'/correction-draft';
   const correctionResult=await api().get(correction).set(authenticated);

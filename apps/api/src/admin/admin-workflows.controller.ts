@@ -103,7 +103,7 @@ export class AdminKycController {
  @Get(':subject/documents') @RequireAdminScope('governance.read') @Header('Cache-Control','no-store')
  documents(@Param('subject')subject:string){return this.verification.kycDocuments(subject);}
  @Get(':subject/documents/:documentId') @RequireAdminScope('governance.read') @Header('Cache-Control','no-store')
- document(@Req()req:ActorRequest,@Param('subject')subject:string,@Param('documentId',new ParseUUIDPipe())id:string){return this.verification.kycDocument(req.identity.subject,subject,id);}
+ document(@Req()req:ActorRequest,@Param('subject')subject:string,@Param('documentId',new ParseUUIDPipe())id:string){return this.verification.kycDocument(req.identity.subject,subject,id,true);}
  @Post(':subject/review') @RequireAdminScope('governance.write') @HttpCode(200) @Header('Cache-Control','no-store') @ApiBody({type:KycDecisionInput})
  decide(@Req()req:ActorRequest,@Param('subject')subject:string,@Body(validated(KycDecisionInput))input:KycDecisionInput){
   const reason=input.reason?.trim();
