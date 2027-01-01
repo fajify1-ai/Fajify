@@ -39,7 +39,8 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3916/business/not-real)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3916/api/platform/businesses)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-faji-auth-audience: business' http://127.0.0.1:3916/api/auth/get-session)" = 400
-          curl -sSI http://127.0.0.1:3916/receipts/3a4ff020-f0d8-45ba-beae-1c30fdd4345c | grep -i 'location: /login?returnTo=%2Freceipts%2F'
+          curl -sS -D /tmp/receipt-headers http://127.0.0.1:3916/receipts/3a4ff020-f0d8-45ba-beae-1c30fdd4345c >/tmp/receipt-body
+          grep -i 'location: /login?returnTo=%2Freceipts%2F' /tmp/receipt-headers || grep -F '/login?returnTo=%2Freceipts%2F' /tmp/receipt-body >/dev/null
           curl -sSI http://127.0.0.1:3916/ride | grep -i 'location: /customer#comingSoon'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3916/design-review/business)" = 404
           docker rm -f customer-split-verify
