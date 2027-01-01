@@ -116,16 +116,20 @@ try {
       await page.keyboard.press('Enter');
       const planAction=planner.getByRole('button',{name:'Plan for me',exact:true});
       await planAction.waitFor();
-      assert.ok(await planner.evaluate(el=>{
+      const geometry=await planner.evaluate(el=>{
         const trigger=el.querySelector('summary').getBoundingClientRect();
         const pairs=[...el.querySelectorAll('button')].map(button=>button.getBoundingClientRect());
         const nav=document.querySelector('.customer-live-nav').getBoundingClientRect();
         const outside=rect=>rect.right<=nav.left||rect.left>=nav.right||rect.bottom<=nav.top||rect.top>=nav.bottom;
-        return getComputedStyle(el).position==='fixed' && getComputedStyle(el,'::before').content!=='none' &&
-         [trigger,...pairs].every(rect=>rect.left>=0&&rect.top>=0&&rect.right<=innerWidth&&rect.bottom<=innerHeight&&outside(rect)) &&
-         pairs[0].bottom<pairs[1].top&&pairs[1].bottom<trigger.top&&
-         document.documentElement.scrollWidth<=innerWidth+1;
-      }),`Floating planning geometry: ${mode} ${width}×${height}`);
+        const all=[trigger,...pairs];
+        return {position:getComputedStyle(el).position,overlay:getComputedStyle(el,'::before').content,
+          trigger:trigger.toJSON(),pairs:pairs.map(p=>p.toJSON()),nav:nav.toJSON(),outside:all.map(outside),
+          within:all.map(r=>r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight),
+          firstGap:pairs[0].bottom<pairs[1].top,secondGap:pairs[1].bottom<trigger.top,
+          scroll:document.documentElement.scrollWidth,width:innerWidth,height:innerHeight};
+      });
+      assert.ok(geometry.position==='fixed'&&geometry.overlay!=='none'&&geometry.outside.every(Boolean)&&geometry.within.every(Boolean)&&geometry.firstGap&&geometry.secondGap&&geometry.scroll<=geometry.width+1,
+        JSON.stringify({mode,width,height,geometry}));
       if(evidence&&[390,768,1440].includes(width))
         await page.screenshot({path:`${evidence}/${mode}-${width}.png`,animations:'disabled'});
       await planAction.focus();
