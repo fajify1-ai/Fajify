@@ -8,6 +8,7 @@ import {z} from 'zod';
 import {createHash} from 'node:crypto';
 import {trustedProxies,requestIp} from './request-ip';
 import {normalizeAuthenticationOrigin,normalizeAuthenticationOrigins} from './auth-origins';
+import {businessWebRecoveryCallback} from './password-recovery-callback';
 import {DATABASE_POOL} from '../tokens';
 import * as schema from './auth.schema';
 import type {IdentityVerifier, VerifiedIdentity} from './identity.types';
@@ -67,7 +68,7 @@ export class BetterAuthService implements IdentityVerifier, OnModuleInit {
      // The Business web response must not reveal mailbox existence through
      // a slow or failed provider submission. This Nest process can finish
      // delivery after returning the same acknowledgement used for unknown users.
-     if(request?.headers.get('x-faji-auth-audience')==='business'&&request.headers.get('origin')&&new URL(new URL(url).searchParams.get('callbackURL')??this.baseURL).pathname==='/business/recover'){
+     if(businessWebRecoveryCallback(url,this.baseURL,request?.headers)){
       void this.email.send('recovery',user.email,url,token).catch(()=>{ /* no provider details or recipient in public errors */ });
       return;
      }
