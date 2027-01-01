@@ -61,7 +61,8 @@ test('registration email is client-compatible, copyable and brand-visible in dar
  assert.match(mail.text,/five minutes/);
  assert.match(mail.text,/Do not share this code/);
  assert.deepEqual(mail.attachments.map(a=>a.cid),['fajify-brand-logo@fajify.com']);
- // Detect a regression to the older transparent wordmark-only image dimensions.
- assert.equal(mail.attachments[0].content.readUInt32BE(16),336);
- assert.equal(mail.attachments[0].content.readUInt32BE(20),140);
+ // Keep the square red app icon and independently readable wordmark.
+ assert.equal(mail.attachments[0].content.readUInt32BE(16),144);
+ assert.equal(mail.attachments[0].content.readUInt32BE(20),144);
+ assert.match(mail.html,/class="brand-wordmark"[^>]*>fajify<\/td>/);
 });
