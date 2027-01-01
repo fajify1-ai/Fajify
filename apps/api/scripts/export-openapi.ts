@@ -73,6 +73,21 @@ async function run(){
    if(!response||!('content' in response)||!response.content?.['application/json']?.schema)
     throw new Error('Missing M4 response schema: '+contract.method+' '+contract.path);
   }
+  const ticketMerchant='/api/v1/businesses/{businessId}/branches/{branchId}';
+  for(const [path,method,protectedRoute] of [
+   [ticketMerchant+'/events/{eventId}/ticket-classes','get',true],
+   [ticketMerchant+'/events/{eventId}/ticket-classes','post',true],
+   [ticketMerchant+'/events/{eventId}/ticket-classes/{classId}','patch',true],
+   [ticketMerchant+'/promo-codes','get',true],
+   [ticketMerchant+'/promo-codes','post',true],
+   [ticketMerchant+'/promo-codes/{promoId}','patch',true],
+   ['/api/v1/customer/paid-holds/ticket-quote','post',true],
+   ['/api/v1/discovery/events/{eventId}/ticket-classes','get',false],
+  ] as const){
+   const op=doc.paths[path]?.[method];
+   if(!op?.responses?.['200']||(method!=='get'&&!op.requestBody)||
+      (protectedRoute&&!op.security?.some(entry=>Object.hasOwn(entry,'session'))))throw Error('Incomplete ticket commerce contract '+method+' '+path);
+  }
   for(const [path,method,body] of M5_OPERATIONS){
    const op=doc.paths[path]?.[method];
    if(!op?.security?.some(s=>Object.hasOwn(s,'session')))throw new Error('Missing protected M5 lifecycle operation: '+method+' '+path);
@@ -213,11 +228,17 @@ async function run(){
      if(current.properties[field]?.type!==type||current.required.includes(field))throw new Error('Invalid eligibility field '+field);
      delete current.properties[field];delete old.properties[field];
     }
-    for(const field of ['startsAt','endsAt','branchName','offeringName','reservationStatus','penaltyMinor','businessPenaltyMinor','refundMinor','cancellationKind']){
+    for(const field of ['startsAt','endsAt','branchName','offeringName','reservationStatus','penaltyMinor','businessPenaltyMinor','refundMinor','cancellationKind','ticketClassId','ticketClassName','promoCode','subtotalMinor','discountMinor']){
      if(current.properties[field]?.type!=='string'||current.required.includes(field))throw new Error('Booking detail must remain optional: '+field);
      delete current.properties[field];delete old.properties[field];
     }
     if(!isDeepStrictEqual(current,old))throw new Error('Existing hold fields changed');
+   }else if(name==='M5TicketResponse'){
+    const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
+    const old=JSON.parse(JSON.stringify(schema));
+    if(current.properties.ticketClassName?.type!=='string'||current.required.includes('ticketClassName'))throw new Error('Ticket category metadata must remain optional');
+    delete current.properties.ticketClassName;delete old.properties.ticketClassName;
+    if(!isDeepStrictEqual(current,old))throw new Error('Existing ticket fields changed');
    }else if(name==='VenueView'||name==='VenueDetail'){
     const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
     const old=JSON.parse(JSON.stringify(schema));

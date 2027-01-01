@@ -225,8 +225,10 @@ export class WebCompletionService {
   return result.rows[0];
  }
  async receipt(subject:string,id:string){
-  const row=(await this.pool.query<CapturedReceiptRow>(`SELECT p.id,p.amount_minor::text,p.currency,p.verified_at,r.evidence_source,p.environment
+  const row=(await this.pool.query<CapturedReceiptRow>(`SELECT p.id,p.amount_minor::text,p.currency,p.verified_at,r.evidence_source,p.environment,
+   h.ticket_class_name,h.ticket_promo_code,h.ticket_subtotal_minor::text,h.ticket_discount_minor::text
    FROM payment_intents p JOIN payment_receipts r ON r.intent_id=p.id JOIN ledger_entries l ON l.intent_id=p.id
+   LEFT JOIN paid_holds h ON h.intent_id=p.id AND h.customer_subject=p.customer_subject AND h.business_id=p.business_id AND h.kind='ticket'
    WHERE p.id=$1 AND p.customer_subject=$2 AND p.status='succeeded' AND l.amount_minor=p.amount_minor AND l.currency=p.currency`,[id,subject])).rows[0];
   if(!row)throw new NotFoundException('Payment receipt not found');
   return formatCapturedReceipt(row);
