@@ -1,4 +1,4 @@
-name: Business V2 NIN and fee scoped release
+name: Business V2 Owner ID hotfix
 on:
   workflow_dispatch:
 permissions:
@@ -10,94 +10,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 7a7824697bf2e57edb863087e60da6a04fccc4a8
+          ref: 03983df1f2c045cceebce72fbb6b4a07e40396c4
           persist-credentials: false
       - name: Verify exact tested source
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "7a7824697bf2e57edb863087e60da6a04fccc4a8"
-          test "$(git rev-parse HEAD^{tree})" = "16fc7e1ff3acebb11a0cffa96b3c7974e1069eee"
+          test "$(git rev-parse HEAD)" = "03983df1f2c045cceebce72fbb6b4a07e40396c4"
+          test "$(git rev-parse HEAD^{tree})" = "5fabb95685e4a6f672cb58c02bc760cee2a56c2a"
           test -z "$(git status --porcelain)"
       - name: Build scoped image
         run: |
           set -euo pipefail
-          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=customer_web --label org.opencontainers.image.revision=7a7824697bf2e57edb863087e60da6a04fccc4a8 -t fajify-business-v2:7a7824697bf2e57edb863087e60da6a04fccc4a8 .
+          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=customer_web --label org.opencontainers.image.revision=03983df1f2c045cceebce72fbb6b4a07e40396c4 -t fajify-business-v2:03983df1f2c045cceebce72fbb6b4a07e40396c4 .
       - name: Package immutable artifact
         run: |
           set -euo pipefail
           mkdir -p release
-          printf '%s\n' '7a7824697bf2e57edb863087e60da6a04fccc4a8' > release/revision
-          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' fajify-business-v2:7a7824697bf2e57edb863087e60da6a04fccc4a8 > release/images
-          docker save fajify-business-v2:7a7824697bf2e57edb863087e60da6a04fccc4a8 | gzip -1 > release/business-image.tar.gz
+          printf '%s\n' '03983df1f2c045cceebce72fbb6b4a07e40396c4' > release/revision
+          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' fajify-business-v2:03983df1f2c045cceebce72fbb6b4a07e40396c4 > release/images
+          docker save fajify-business-v2:03983df1f2c045cceebce72fbb6b4a07e40396c4 | gzip -1 > release/business-image.tar.gz
           (cd release && sha256sum revision images business-image.tar.gz > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: business-v2-7a7824697bf2e57edb863087e60da6a04fccc4a8
-          path: release/
-          if-no-files-found: error
-          retention-days: 3
-  shared-api:
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 8c38e8c694d85d3f4582005082636905b9a5306d
-          persist-credentials: false
-      - name: Verify exact tested source
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "8c38e8c694d85d3f4582005082636905b9a5306d"
-          test "$(git rev-parse HEAD^{tree})" = "55873b6953ba2ac07e2325088db64a43a8cd8322"
-          test -z "$(git status --porcelain)"
-      - name: Build scoped image
-        run: |
-          set -euo pipefail
-          docker build -f infrastructure/deployment/staging/api.Dockerfile --target runtime --label org.opencontainers.image.revision=8c38e8c694d85d3f4582005082636905b9a5306d -t fajify-admin-api:8c38e8c694d85d3f4582005082636905b9a5306d .
-      - name: Package immutable artifact
-        run: |
-          set -euo pipefail
-          mkdir -p release
-          printf '%s\n' '8c38e8c694d85d3f4582005082636905b9a5306d' > release/revision
-          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' fajify-admin-api:8c38e8c694d85d3f4582005082636905b9a5306d > release/images
-          docker save fajify-admin-api:8c38e8c694d85d3f4582005082636905b9a5306d | gzip -1 > release/api-image.tar.gz
-          cp packages/database/migrations/0147_business_onboarding_payout_accounts.sql packages/database/migrations/0148_platform_fee_defaults.sql packages/database/migrations/0149_account_kyc_nin_evidence.sql release/
-          (cd release && sha256sum revision images api-image.tar.gz 0147*.sql 0148*.sql 0149*.sql > SHA256SUMS)
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shared-api-8c38e8c694d85d3f4582005082636905b9a5306d
-          path: release/
-          if-no-files-found: error
-          retention-days: 3
-  admin-fees:
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 36a84bce7d682a49c4064d2e33a05122b04b472a
-          persist-credentials: false
-      - name: Verify exact tested source
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "36a84bce7d682a49c4064d2e33a05122b04b472a"
-          test "$(git rev-parse HEAD^{tree})" = "1427c29b80b683fb48bb528136cd1d9ed843ccd4"
-          test -z "$(git status --porcelain)"
-      - name: Build scoped image
-        run: |
-          set -euo pipefail
-          docker build -f infrastructure/deployment/staging/web.Dockerfile --build-arg WEB_APP=admin_web --label org.opencontainers.image.revision=36a84bce7d682a49c4064d2e33a05122b04b472a -t fajify-admin-dashboard:36a84bce7d682a49c4064d2e33a05122b04b472a .
-      - name: Package immutable artifact
-        run: |
-          set -euo pipefail
-          mkdir -p release
-          printf '%s\n' '36a84bce7d682a49c4064d2e33a05122b04b472a' > release/revision
-          docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .RepoTags 0}}' fajify-admin-dashboard:36a84bce7d682a49c4064d2e33a05122b04b472a > release/images
-          docker save fajify-admin-dashboard:36a84bce7d682a49c4064d2e33a05122b04b472a | gzip -1 > release/admin-image.tar.gz
-          (cd release && sha256sum revision images admin-image.tar.gz > SHA256SUMS)
-      - uses: actions/upload-artifact@v4
-        with:
-          name: admin-fees-36a84bce7d682a49c4064d2e33a05122b04b472a
+          name: business-v2-03983df1f2c045cceebce72fbb6b4a07e40396c4
           path: release/
           if-no-files-found: error
           retention-days: 3
