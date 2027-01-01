@@ -1318,5 +1318,20 @@
     "path": "businesses/{businessId}/custom-grants/{grantId}/revoke",
     "method": "POST",
     "audience": "business"
+  },
+  {
+    "path": "discovery/events/by-slug/{slug}",
+    "method": "GET",
+    "audience": "customer"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/public-link",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/public-link",
+    "method": "PATCH",
+    "audience": "business"
   }
 ]

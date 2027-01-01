@@ -1846,3 +1846,26 @@ html:has(.business-v2.merchant-shell),body:has(.business-v2.merchant-shell){min-
 .business-v2 .v2-activity-page{display:flex;justify-content:space-between;padding:8px 16px}
 .business-v2 .v2-activity-page button,.business-v2 .v2-activity-row>button{font-size:12px;color:var(--v2-link);min-height:36px}
 .business-v2 .v2-activity-page button:disabled{opacity:.5}
+
+/* Event-specific public link editor; uses the existing ticket event column. */
+.business-v2 .v2-event-public-link{min-width:0;border:1px solid var(--v2-edge);background:var(--v2-card);color:var(--v2-ink);border-radius:14px;padding:14px;display:grid;gap:10px}
+.business-v2 .v2-event-public-link h2{font-size:15px;font-weight:600;margin:0;color:var(--v2-ink)}
+.business-v2 .v2-event-public-link .overview-heading{align-items:center}
+.business-v2 .v2-event-public-link p,.business-v2 .v2-event-public-link small{font-size:12px;line-height:1.45;overflow-wrap:anywhere;margin:0}
+.business-v2 .v2-event-public-link small,.business-v2 .v2-event-link-hint{color:var(--v2-muted)}
+.business-v2 .v2-event-link-url{user-select:all;color:var(--v2-link)}
+.business-v2 .v2-event-link-form{display:grid;gap:8px;min-width:0}
+.business-v2 .v2-event-link-form label{font-size:13px;font-weight:500;line-height:1.4}
+.business-v2 .v2-event-link-prefix{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);align-items:center;gap:0;border:1px solid var(--v2-edge);border-radius:10px;min-width:0;overflow:hidden}
+.business-v2 .v2-event-link-prefix:focus-within{outline:2px solid #fa3f38;outline-offset:1px}
+.business-v2 .v2-event-link-prefix span{font-size:11px;padding-left:8px;color:var(--v2-muted);white-space:nowrap}
+.business-v2.merchant-shell[data-theme] .content .v2-event-link-form input{min-width:0;width:100%;height:42px;min-height:42px;background:transparent;border:0!important;outline:none!important;box-shadow:none!important;font-size:13px;padding-inline:3px 8px!important;border-radius:0}
+.business-v2 .v2-event-link-actions{display:flex;gap:8px;flex-wrap:wrap}
+.business-v2.merchant-shell[data-theme] .content .v2-event-public-link button{min-height:36px;padding:8px 12px!important;border-radius:10px!important;font-size:12px;font-weight:600;white-space:normal}
+.business-v2 .v2-event-link-actions button{flex:1}
+.business-v2 .v2-event-link-error{color:var(--v2-link)}
+/* Shared customer storefront retains prototype typography inside the merchant shell. */
+.business-v2.merchant-shell .content .tstore-list h2{font-weight:700;letter-spacing:normal}
+.business-v2 .v2-ticket-preview-retry{max-width:760px;margin:0 auto;padding:12px 16px;font-size:13px;color:var(--v2-muted)}
+.business-v2 .v2-ticket-preview-retry button{margin-left:6px}
+.business-v2 .v2-ticket-store-preview{min-width:0;width:100%}

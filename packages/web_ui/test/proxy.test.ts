@@ -366,3 +366,16 @@ test('finance account bridge relays only reviewed errors on exact merchant route
  globalThis.fetch=async()=>Response.json({error:{message:'sensitive unreviewed provider details'}},{status:409});
  response=await platformProxy(req(path,'POST','https://customer.test','{}'),'business');assert.equal(response.status,409);assert.ok(!(await response.text()).includes('sensitive unreviewed'));
 });
+
+test('merchant event public-link bridge is scoped and reports only fixed validation errors',async()=>{
+ setup();const path='businesses/abc/branches/def/events/ghi/public-link',lookup='discovery/events/by-slug/lagospoolparty';
+ assert.equal(allowedRoute(path,'GET','business'),true);assert.equal(allowedRoute(path,'PATCH','business'),true);
+ assert.equal(allowedRoute(path,'PATCH','customer'),false);assert.equal(allowedRoute(path,'PATCH','admin'),false);
+ assert.equal(allowedRoute(lookup,'GET','customer'),true);assert.equal(allowedRoute(lookup,'POST','customer'),false);
+ globalThis.fetch=async()=>Response.json({error:{message:'This event link is already taken'}},{status:409});
+ let response=await platformProxy(req(path,'PATCH','https://customer.test','{"slug":"lagospoolparty"}'),'business');
+ assert.equal(response.status,409);assert.deepEqual(await response.json(),{message:'This event link is already taken'});
+ response=await platformProxy(req(path,'PATCH','https://customer.test','{}'),'customer');assert.equal(response.status,404);
+ globalThis.fetch=async()=>Response.json({error:{message:'private merchant identity'}},{status:409});
+ response=await platformProxy(req(path,'PATCH','https://customer.test','{}'),'business');assert.equal(response.status,409);assert.ok(!(await response.text()).includes('private merchant identity'));
+});
