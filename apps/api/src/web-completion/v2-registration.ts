@@ -5,13 +5,14 @@ const stages=['goals','fees','r-place','r-hours','r-tables','r-rules','r-food','
 const preferences=z.strictObject({tables:z.number().int().min(1).max(1000),seats:z.number().int().min(1).max(50),duration:z.union([z.literal(60),z.literal(90),z.literal(120),z.literal(180)]),ahead:z.union([z.literal(3),z.literal(10),z.literal(30)]),foodEnabled:z.boolean()});
 const setupSchema=z.strictObject({stage:z.enum(stages),kind:z.enum(['restaurant','tickets']),fixed:z.boolean(),categoryLabel:z.string().max(64),
  hours:z.array(z.strictObject({open:z.boolean(),from:time,to:time})).length(7),
- menu:z.array(z.strictObject({name:z.string().trim().min(2).max(160),priceMinor:z.number().int().min(1).max(10000000000),enabled:z.boolean().optional()})).max(10),reservation:preferences.optional(),locationDeferred:z.boolean().optional()});
+ menu:z.array(z.strictObject({name:z.string().trim().min(2).max(160),priceMinor:z.number().int().min(1).max(10000000000),enabled:z.boolean().optional()})).max(10),reservation:preferences.optional(),locationDeferred:z.boolean().optional(),venueCapacity:z.number().int().min(1).max(1000000).optional()});
 export type V2Setup=z.infer<typeof setupSchema>;
 export function parseV2Setup(raw:unknown):V2Setup{
  if(typeof raw!=='string'||raw.length>4000)throw new BadRequestException('Invalid registration setup');
  let parsed:unknown;try{parsed=JSON.parse(raw);}catch{throw new BadRequestException('Invalid registration setup');}
  const result=setupSchema.safeParse(parsed);
  if(!result.success)throw new BadRequestException('Invalid registration setup');
+ if(result.data.venueCapacity!==undefined&&(result.data.kind!=='tickets'||!result.data.fixed))throw new BadRequestException('Venue capacity applies only to a fixed ticketing venue');
  return result.data;
 }
 const minute=(v:[string,string,'AM'|'PM'])=>(Number(v[0])%12+(v[2]==='PM'?12:0))*60+Number(v[1]);

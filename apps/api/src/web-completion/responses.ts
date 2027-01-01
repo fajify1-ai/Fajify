@@ -42,6 +42,10 @@ export class WebUploadResult {
  @ApiProperty({type:String}) verificationStatus!:string;
 }
 export class WebReceipt {
+ @ApiPropertyOptional({type:String}) ticketClassName?:string;
+ @ApiPropertyOptional({type:String}) promoCode?:string;
+ @ApiPropertyOptional({type:String}) subtotalMinor?:string;
+ @ApiPropertyOptional({type:String}) discountMinor?:string;
  @ApiProperty({type:String}) id!:string;
  @ApiProperty({type:String}) amount_minor!:string;
  @ApiProperty({type:String}) currency!:string;

@@ -71,8 +71,8 @@ export class BusinessApprovalService {
     ON CONFLICT(identity_subject,resource_type,resource_id,role) DO UPDATE SET active=true`,[subject,row.rows[0].id]);
    if(submission){
     const {businessName,business,contact}=submission.snapshot;
-    const branch=(await client.query('INSERT INTO business_branches(business_id,name,address,contact_email,is_default,registered_location) VALUES($1,$2,$3,$4,true,true) RETURNING id',[row.rows[0].id,businessName,business.address,contact.email])).rows[0].id;
     const setup=submission.snapshot.v2;
+    const branch=(await client.query('INSERT INTO business_branches(business_id,name,address,contact_email,is_default,registered_location,ticket_venue_capacity) VALUES($1,$2,$3,$4,true,true,$5) RETURNING id',[row.rows[0].id,businessName,business.address,contact.email,setup?.venueCapacity??null])).rows[0].id;
     if(setup?.kind==='restaurant'){
      for(const slot of registrationSlots(setup))await client.query('INSERT INTO business_branch_hours(business_id,branch_id,weekday,opens_minute,closes_minute) VALUES($1,$2,$3,$4,$5)',[row.rows[0].id,branch,slot.weekday,slot.opensMinute,slot.closesMinute]);
      await client.query('UPDATE business_branches SET hours_configured=true WHERE id=$1',[branch]);
@@ -167,7 +167,7 @@ export class BusinessApprovalService {
       WHERE business_id=$1 AND archived_at IS NULL AND (registered_location OR lower(trim(address))=lower(trim($2)))
       ORDER BY registered_location DESC,is_default DESC,created_at,id LIMIT 1 FOR UPDATE`,[id,snapshot.business.address])).rows[0];
      await client.query('UPDATE business_branches SET is_default=false WHERE business_id=$1 AND is_default',[id]);
-     const branchId=setupBranch?.id??(await client.query('INSERT INTO business_branches(business_id,name,address,contact_email) VALUES($1,$2,$3,$4) RETURNING id',[id,snapshot.businessName,snapshot.business.address,snapshot.contact.email])).rows[0].id;
+     const branchId=setupBranch?.id??(await client.query('INSERT INTO business_branches(business_id,name,address,contact_email,ticket_venue_capacity) VALUES($1,$2,$3,$4,$5) RETURNING id',[id,snapshot.businessName,snapshot.business.address,snapshot.contact.email,snapshot.v2?.venueCapacity??null])).rows[0].id;
      await client.query('UPDATE business_branches SET is_default=true,registered_location=true WHERE id=$1',[branchId]);
      if(point.latitude!==undefined&&point.longitude!==undefined){
       if(!(await client.query("SELECT 1 FROM branch_location_reviews WHERE branch_id=$1 AND status='approved'",[branchId])).rowCount){
