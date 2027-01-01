@@ -30,3 +30,7 @@
 @media(max-width:360px){.v2-business-selector .v2-business-choice-row{padding:12px;gap:8px}.v2-business-selector .v2-business-choice-avatar{width:42px;height:42px}}
 .v2-business-selector[data-theme=dark] .v2-business-choice-avatar{border-radius:12px}
 .v2-business-selector[data-theme=dark] .v2-business-choice-back{color:var(--choice-red)}
+
+/* Retain the selected card while the already-authorized dashboard resolves. */
+.v2-business-selector[data-opening=true] .v2-business-choice-row[aria-pressed=true]{opacity:1;background:color-mix(in srgb,var(--choice-red) 4%,var(--choice-card))}
+@media(prefers-reduced-motion:no-preference){.v2-business-selector .v2-business-choice-row{transition:background-color .18s ease,opacity .18s ease}}

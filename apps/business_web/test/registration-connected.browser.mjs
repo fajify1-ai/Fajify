@@ -10,7 +10,7 @@ const port=4191,uid='synthetic-business-user',id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbb
 const branchId='cccccccc-cccc-4ccc-8ccc-cccccccccccc';let noticeRead=false;
  const ticketId='dddddddd-dddd-4ddd-8ddd-dddddddddddd',otherId='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',hiddenId='ffffffff-ffff-4fff-8fff-ffffffffffff';
  const ticketBranch='11111111-1111-4111-8111-111111111111',otherBranch='22222222-2222-4222-8222-222222222222';
- let workspaceMemberships=null;
+ let workspaceMemberships=null,slowSelection=false;
  const membership=(resourceId,role,status='approved')=>({resourceType:'business',resourceId,role,status});
 let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false,slowVerification=false,requireMfa=false,bankDetails=null,applicationBank=null,ninEvidence=false;
 const calls=[];
@@ -25,6 +25,7 @@ const api=createServer(async(req,res)=>{
  const auth=(req.headers.cookie??'').includes('better-auth.session_token=synthetic');
  calls.push([method,route]);
  if(slowVerification&&['/api/v1/auth/me','/api/auth/get-session','/api/v1/business/onboarding/draft/current'].includes(route))await new Promise(resolve=>setTimeout(resolve,550));
+ if(slowSelection&&(route.includes(ticketId)||route.includes(ticketBranch)))await new Promise(resolve=>setTimeout(resolve,700));
  let status=200,result;
  if(route==='/api/auth/sign-up/email'){
   assert.equal(body.accountType,'business');assert.equal(body.termsAccepted,true);assert.equal(body.password,'SyntheticPassword123!');assert.equal(body.phoneNumber,'+2348012345678');assert.equal('nin'in body,false);assert.equal('confirmPassword'in body,false);
@@ -602,8 +603,12 @@ try{
    await page.setViewportSize({width,height:900});
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   }
+  slowSelection=true;
   await page.getByRole('button',{name:/Synthetic Ticketing/}).click();
-  await page.locator('.v2-event-home').waitFor();
+  await page.locator('.v2-business-choice-row[aria-busy="true"]').waitFor();
+  assert.equal(await page.locator('.merchant-shell').count(),0,'Never show a loading or wrong dashboard before the selected workspace resolves');
+  assert.equal(await page.getByRole('button',{name:/Synthetic Ticketing/}).isDisabled(),true);
+  await page.locator('.v2-event-home').waitFor();slowSelection=false;
   assert.equal(await page.locator('.merchant-shell').getAttribute('data-event-workspace'),'true');
   await page.reload();await page.locator('.v2-event-home').waitFor();
   assert.equal(await title('Which business?').count(),0);
