@@ -111,14 +111,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   web-images:
-    name: ${{ matrix.app == 'admin_web' && 'Independent Admin Docker image' || format('Independent Business and Customer Docker images ({0})', matrix.app) }}
+    name: ${{ matrix.app == 'admin_web' && 'Independent Admin Docker image' || matrix.app == 'ticket_web' && 'Independent Ticket Docker image' || format('Independent Business and Customer Docker images ({0})', matrix.app) }}
     runs-on: ubuntu-latest
     env:
-      FAJI_IMAGE_REPOSITORY: ${{ matrix.app == 'business_web' && 'fajify-business-v2' || matrix.app == 'admin_web' && 'fajify-admin-dashboard' || 'fajify-customer-v2' }}
+      FAJI_IMAGE_REPOSITORY: ${{ matrix.app == 'business_web' && 'fajify-business-v2' || matrix.app == 'admin_web' && 'fajify-admin-dashboard' || matrix.app == 'ticket_web' && 'fajify-ticket-web' || 'fajify-customer-v2' }}
     strategy:
       fail-fast: false
       matrix:
-        app: [business_web, customer_web, admin_web]
+        app: [business_web, customer_web, admin_web, ticket_web]
     steps:
       - uses: actions/checkout@v4
       - name: Build the scoped image and verify the installed app
@@ -147,7 +147,7 @@ jobs:
           (cd release && sha256sum revision images web-image.tar.gz > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.app == 'business_web' && 'business-v2' || matrix.app == 'admin_web' && 'admin-web' || 'customer-v2' }}-${{ github.sha }}
+          name: ${{ matrix.app == 'business_web' && 'business-v2' || matrix.app == 'admin_web' && 'admin-web' || matrix.app == 'ticket_web' && 'ticket-web' || 'customer-v2' }}-${{ github.sha }}
           path: release/
           if-no-files-found: error
           retention-days: 7
@@ -212,3 +212,57 @@ jobs:
           COMMENT ON DATABASE fajify_m5_test_event_admissions IS 'fajify:m5:disposable';
           SQL
           pnpm --filter @faji/api exec node --import tsx --test test/event-door-staff.database.test.ts
+
+      - name: Exercise email OTP registration and rejected V2 application correction
+        env:
+          NODE_ENV: test
+          FAJI_DISPOSABLE_DATABASE: fajify_m8_test_business_corrections
+          FAJI_DATABASE_URL: postgresql://postgres:disposable_test_password@127.0.0.1:5432/fajify_m8_test_business_corrections
+          FAJI_RUNTIME_DATABASE_URL: postgresql://faji_runtime:disposable_runtime@127.0.0.1:5432/fajify_m8_test_business_corrections
+          FAJI_PAYMENT_MODE: simulated
+          FAJI_RIDE_STORAGE_ENABLED: 'false'
+          FAJI_BACKGROUND_JOBS_ENABLED: 'false'
+        run: |
+          set -euo pipefail
+          db="${{ job.services.db.id }}"
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE DATABASE fajify_m8_test_business_corrections;
+          COMMENT ON DATABASE fajify_m8_test_business_corrections IS 'fajify:m8:disposable';
+          SQL
+          pnpm --filter @faji/api exec node --import tsx --test --test-name-pattern='V2 registration verifies email without linking a phone' test/web-completion.database.test.ts
+
+      - name: Exercise public event links and publication isolation
+        env:
+          NODE_ENV: test
+          FAJI_DISPOSABLE_DATABASE: fajify_m5_test_ticket_links
+          FAJI_DATABASE_URL: postgresql://postgres:disposable_test_password@127.0.0.1:5432/fajify_m5_test_ticket_links
+          FAJI_RUNTIME_DATABASE_URL: postgresql://faji_runtime:disposable_runtime@127.0.0.1:5432/fajify_m5_test_ticket_links
+          FAJI_PAYMENT_MODE: simulated
+          FAJI_RIDE_STORAGE_ENABLED: 'false'
+          FAJI_BACKGROUND_JOBS_ENABLED: 'false'
+        run: |
+          set -euo pipefail
+          db="${{ job.services.db.id }}"
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE DATABASE fajify_m5_test_ticket_links;
+          COMMENT ON DATABASE fajify_m5_test_ticket_links IS 'fajify:m5:disposable';
+          SQL
+          pnpm --filter @faji/api exec node --import tsx --test test/ticket-event-link.database.test.ts
+
+      - name: Exercise simulated checkout, receipt issuance and category/promo integrity
+        env:
+          NODE_ENV: test
+          FAJI_DISPOSABLE_DATABASE: fajify_m5_test_ticket_checkout
+          FAJI_DATABASE_URL: postgresql://postgres:disposable_test_password@127.0.0.1:5432/fajify_m5_test_ticket_checkout
+          FAJI_RUNTIME_DATABASE_URL: postgresql://faji_runtime:disposable_runtime@127.0.0.1:5432/fajify_m5_test_ticket_checkout
+          FAJI_PAYMENT_MODE: simulated
+          FAJI_RIDE_STORAGE_ENABLED: 'false'
+          FAJI_BACKGROUND_JOBS_ENABLED: 'false'
+        run: |
+          set -euo pipefail
+          db="${{ job.services.db.id }}"
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE DATABASE fajify_m5_test_ticket_checkout;
+          COMMENT ON DATABASE fajify_m5_test_ticket_checkout IS 'fajify:m5:disposable';
+          SQL
+          pnpm --filter @faji/api exec node --import tsx --test test/payment-simulation.database.test.ts

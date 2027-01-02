@@ -26,6 +26,19 @@ export function applicationSnapshot(data:{step:number;businessName:string;fields
  return {businessName,category,services:[...services].sort(),scale,contact:{fullName,email,phone},business:{registrationNumber,address:text('bizAddr',setup?.kind==='tickets'&&!setup.fixed&&setup.locationDeferred?0:1,1000),...(certificateName?{certificateName}:{})},location:{city:text('city',setup?.locationDeferred?0:1,120),area:text('lga',setup?.locationDeferred?0:1,120),landmark:text('landmark',0,300),...optionalCoordinates(fields.latitude,fields.longitude)},verificationStatus:'not_reviewed',...(setup?{v2:setup}:{})};
 }
 
+/** V2 corrections can amend applicant evidence/contact/business details, not
+ * replace the expression or its approved/deferred location through a legacy form.
+ * Preserve the original setup; location changes use the separate scoped review. */
+export function canonicalCorrectionData<T extends {step:number;businessName:string;fields?:string}>(data:T,previous?:ApplicationSnapshot|null):T{
+ if(!previous?.v2)return data;
+ let fields:Record<string,unknown>;try{fields=JSON.parse(data.fields??'{}')}catch{throw new BadRequestException('Invalid correction draft')}
+ if(!fields||Array.isArray(fields)||typeof fields!=='object')throw new BadRequestException('Invalid correction draft');
+ const trusted=JSON.stringify(previous.v2);parseV2Setup(trusted);
+ return {...data,fields:JSON.stringify({...fields,category:previous.category,services:previous.services,scale:previous.scale,v2:trusted,
+  bizAddr:previous.business.address,city:previous.location.city,lga:previous.location.area,landmark:previous.location.landmark,latitude:previous.location.latitude,longitude:previous.location.longitude,
+  ...(fields.certificateName===undefined&&fields.regNum===previous.business.registrationNumber&&previous.business.certificateName?{certificateName:previous.business.certificateName}:{})})};
+}
+
 /** Seed corrections from the selected submission without touching the new-business draft. */
 export function correctionDraft(name:string,snapshot:ApplicationSnapshot|null){
  if(!snapshot)return {step:1,businessName:name,fields:'{}'};
@@ -34,5 +47,6 @@ export function correctionDraft(name:string,snapshot:ApplicationSnapshot|null){
   fullName:snapshot.contact.fullName,email:snapshot.contact.email,phone:snapshot.contact.phone,
   regNum:snapshot.business.registrationNumber,...(snapshot.business.certificateName?{certificateName:snapshot.business.certificateName}:{}),bizAddr:snapshot.business.address,
   city:snapshot.location.city,lga:snapshot.location.area,landmark:snapshot.location.landmark,latitude:snapshot.location.latitude,longitude:snapshot.location.longitude,
+  ...(snapshot.v2?{v2:JSON.stringify(snapshot.v2)}:{}),
  })};
 }

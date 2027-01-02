@@ -12,7 +12,7 @@ import {formatCapturedReceipt,type CapturedReceiptRow} from './receipt';
 import {parseV2Setup} from './v2-registration';
 import {advancePayoutDraft} from './payout-account';
 import {isNinEvidenceKind,openNinEvidence,requireNinReviewEvidence} from './nin-evidence';
-import {containsCertificateControl,correctionDraft,type ApplicationSnapshot} from './onboarding';
+import {canonicalCorrectionData,containsCertificateControl,correctionDraft,type ApplicationSnapshot} from './onboarding';
 const hash=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
 @Injectable()
 export class WebCompletionService {
@@ -62,7 +62,7 @@ export class WebCompletionService {
   }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
  }
  async correction(subject:string,application:string){
-  const result=await this.pool.query<{display_name:string;snapshot:ApplicationSnapshot|null;revision:number|null;data:unknown;updated_at:Date|null}>(`
+  const result=await this.pool.query<{display_name:string;snapshot:ApplicationSnapshot|null;revision:number|null;data:Pick<DraftInput,'step'|'businessName'|'fields'>;updated_at:Date|null}>(`
    SELECT b.display_name,s.snapshot,d.revision,d.data,d.updated_at
    FROM active_businesses b LEFT JOIN web_business_submissions s ON s.application_id=b.id
    LEFT JOIN web_business_correction_drafts d ON d.application_id=b.id
@@ -70,7 +70,7 @@ export class WebCompletionService {
   const row=result.rows[0];
   if(!row)throw new NotFoundException('Rejected business application not found');
   return row.revision===null?{revision:0,data:correctionDraft(row.display_name,row.snapshot)}
-   :{revision:row.revision,data:row.data,updated_at:row.updated_at};
+   :{revision:row.revision,data:canonicalCorrectionData(row.data,row.snapshot),updated_at:row.updated_at};
  }
  async saveCorrection(subject:string,application:string,input:DraftInput){
   const client=await this.pool.connect();
@@ -78,18 +78,20 @@ export class WebCompletionService {
    await client.query('BEGIN');
    const result=await client.query("SELECT 1 FROM active_businesses WHERE id=$1 AND applicant_subject=$2 AND status='rejected' FOR UPDATE",[application,subject]);
    if(!result.rowCount)throw new NotFoundException('Rejected business application not found');
-   const saved=await this.saveDraftRow(client,application,input,true);
+   const previous=(await client.query<{snapshot:ApplicationSnapshot}>('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[application])).rows[0]?.snapshot;
+   const canonical=canonicalCorrectionData(input,previous);
+   const saved=await this.saveDraftRow(client,application,canonical,true,!!previous?.v2);
    await client.query('COMMIT');
    return saved;
   }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
  }
- private async saveDraftRow(client:Pool|PoolClient,id:string,input:DraftInput,correction:boolean){
+ private async saveDraftRow(client:Pool|PoolClient,id:string,input:DraftInput,correction:boolean,trustedV2Correction=false){
   let fields:Record<string,unknown>;try{fields=JSON.parse(input.fields??'{}');}catch{throw new BadRequestException('Invalid draft');}
   const keys=['category','services','scale','fullName','email','phone','bizAddr','regNum','certificateName','city','lga','landmark','idType','v2'];
   if(!fields||Array.isArray(fields)||typeof fields!=='object'||Object.keys(fields).some(key=>!keys.includes(key)&&key!=='latitude'&&key!=='longitude')||Object.entries(fields).filter(([key])=>key!=='latitude'&&key!=='longitude'&&key!=='v2').some(([key,value])=>key==='services'?(!Array.isArray(value)||value.length>20||value.some(item=>typeof item!=='string'||item.length>64)):(typeof value!=='string'||value.length>1000)))throw new BadRequestException('Unexpected draft field');
   if(fields.certificateName!==undefined&&(typeof fields.certificateName!=='string'||fields.certificateName.length>120||containsCertificateControl(fields.certificateName)))throw new BadRequestException('Invalid certificate name');
   if(fields.idType!==undefined&&!['','business_registration','business_nin','business_passport','business_drivers_license'].includes(String(fields.idType)))throw new BadRequestException('Unsupported business evidence type');
-  if(fields.v2!==undefined){if(correction)throw new BadRequestException('Use the existing correction workflow');parseV2Setup(fields.v2);}
+  if(fields.v2!==undefined){if(correction&&!trustedV2Correction)throw new BadRequestException('Use the existing correction workflow');parseV2Setup(fields.v2);}
   optionalCoordinates(fields.latitude,fields.longitude);
   const table=correction?'web_business_correction_drafts':'web_onboarding_drafts';
   const column=correction?'application_id':'subject';

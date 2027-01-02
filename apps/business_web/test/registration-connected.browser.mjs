@@ -15,6 +15,7 @@ const branchId='cccccccc-cccc-4ccc-8ccc-cccccccccccc';let noticeRead=false;
  const membership=(resourceId,role,status='approved')=>({resourceType:'business',resourceId,role,status});
 let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false,slowVerification=false,requireMfa=false,bankDetails=null,applicationBank=null,ninEvidence=false;
 const calls=[];let activeProof=0,proofOverlap=0;
+let submittedFields=null,correctionFixture=null,resubmitAttempts=0;
 let feeDefaults={ticket:{commissionBps:800,version:1},reservation:{commissionBps:3000,version:1},order:{commissionBps:1000,version:1},package:{commissionBps:1000,version:1},other:{commissionBps:1000,version:1}};
 const ticketing=process.env.REGISTRATION_KIND==='tickets';
 const mobileVenue=process.env.REGISTRATION_FIXED==='false';
@@ -91,14 +92,21 @@ const api=createServer(async(req,res)=>{
  else if(route==='/api/v1/business/onboarding/account/kyc/documents'){assert.equal(body.mime,'image/png');kyc='pending';result={data:{status:kyc}};}
  else if(route==='/api/v1/business/onboarding'&&method==='POST'){
   assert.equal(verified,true);assert.equal(kyc,'pending');assert.equal(body.draftRevision,draft.revision);assert.equal(draft.data.step,8);applyCount++;applied=true;applicationBank=bankDetails;if(deferLocation)assert.equal(applicationBank,null);else assert.equal(applicationBank.accountName,'Manually confirmed name');assert.equal(JSON.parse(draft.data.fields).certificateName,'Synthetic Legal Name Ltd');if(!deferLocation)assert.equal(JSON.parse(draft.data.fields).latitude,6.6);else assert.equal(JSON.parse(draft.data.fields).latitude,undefined);
-  const f=JSON.parse(draft.data.fields),v2=JSON.parse(f.v2);assert.equal(v2.kind,ticketing?'tickets':'restaurant');assert.equal(v2.categoryLabel,ticketing?'':'Restaurant');assert.equal(f.category,ticketing?'other':'restaurant');assert.equal(f.scale,'');if(ticketing){assert.equal(v2.fixed,!mobileVenue);assert.equal(v2.venueCapacity,mobileVenue?undefined:120);assert.deepEqual(f.services,['tickets']);assert.equal(v2.locationDeferred,deferLocation);}else{assert.equal(v2.menu[0].name,'Rice');assert.equal(v2.menu[0].priceMinor,650000);assert.deepEqual(v2.reservation,{tables:5,seats:6,duration:90,ahead:30,foodEnabled:true});assert.equal(v2.locationDeferred,deferLocation);}result={id,status:'pending'};status=201;
+  const f=JSON.parse(draft.data.fields),v2=JSON.parse(f.v2);submittedFields=structuredClone(f);assert.equal(v2.kind,ticketing?'tickets':'restaurant');assert.equal(v2.categoryLabel,ticketing?'':'Restaurant');assert.equal(f.category,ticketing?'other':'restaurant');assert.equal(f.scale,'');if(ticketing){assert.equal(v2.fixed,!mobileVenue);assert.equal(v2.venueCapacity,mobileVenue?undefined:120);assert.deepEqual(f.services,['tickets']);assert.equal(v2.locationDeferred,deferLocation);}else{assert.equal(v2.menu[0].name,'Rice');assert.equal(v2.menu[0].priceMinor,650000);assert.deepEqual(v2.reservation,{tables:5,seats:6,duration:90,ahead:30,foodEnabled:true});assert.equal(v2.locationDeferred,deferLocation);}result={id,status:'pending'};status=201;
+ }else if(route===`/api/v1/business/onboarding/${id}/correction-draft`&&correctionFixture){
+  if(method==='PUT'){assert.equal(body.revision,correctionFixture.revision);const f=JSON.parse(body.fields);assert.deepEqual(JSON.parse(f.v2),JSON.parse(submittedFields.v2));assert.equal(f.category,submittedFields.category);assert.deepEqual(f.services,submittedFields.services);assert.equal(f.bizAddr,submittedFields.bizAddr);correctionFixture={revision:body.revision+1,data:{step:body.step,businessName:body.businessName,fields:body.fields}};}
+  result={data:correctionFixture};
+ }else if(route===`/api/v1/business/onboarding/${id}/resubmit`&&correctionFixture&&method==='POST'){
+  assert.equal(body.draftRevision,correctionFixture.revision);resubmitAttempts++;
+  if(resubmitAttempts===1){status=409;result={error:{message:'Draft changed. Reload before submitting.'}};}
+  else{status=201;result={id,status:'pending'};workspaceMemberships=[membership(id,'owner','pending')];}
  }else if(route===`/api/v1/business/onboarding/${id}/verification-documents`&&method==='POST'){
   if(body.documentType==='business_photo'&&!failedUpload){failedUpload=true;status=503;result={message:'Temporary outage'};}
   else{if(!documents.some(x=>x.base64===body.base64))documents.push(body);result={data:{stored:true}};}
  }else if(route===`/api/v1/business/onboarding/${id}/payout-account`){
   if(method==='PUT'){assert.equal(body.accountNumber,'0123456788');applicationBank=body;}
   result={data:applicationBank?{bankName:applicationBank.bankName,accountName:applicationBank.accountName,accountLast4:applicationBank.accountNumber.slice(-4),verification:'manual'}:null};
- }else if(route===`/api/v1/business/onboarding/${id}`||route===`/api/v1/business/onboarding/${id}/workspace`)result={id,status:'pending',display_name:'Synthetic Restaurant',registration_kind:ticketing?'tickets':'restaurant',registered_branch_id:branchId,location_deferred:deferLocation,location_verified:!deferLocation,location_photo_added:documents.some(item=>item.documentType==='business_photo')};
+ }else if(route===`/api/v1/business/onboarding/${id}`||route===`/api/v1/business/onboarding/${id}/workspace`)result={id,status:workspaceMemberships?.find(m=>m.resourceId===id)?.status??'pending',display_name:'Synthetic Restaurant',registration_kind:ticketing?'tickets':'restaurant',registered_branch_id:branchId,location_deferred:deferLocation,location_verified:!deferLocation,location_photo_added:documents.some(item=>item.documentType==='business_photo')};
  else if(route===`/api/v1/business/onboarding/${ticketId}/workspace`||route===`/api/v1/business/onboarding/${otherId}/workspace`){
   const extraId=route.includes(ticketId)?ticketId:otherId;
   if(!workspaceMemberships?.some(m=>m.resourceId===extraId&&m.status==='approved')){status=403;result={message:'Forbidden'};}
@@ -829,8 +837,40 @@ try{
  assert.equal(documents.length,2);assert.equal(applyCount,1);assert.equal(emailSends,2);assert.ok(!calls.some(([,route])=>route==='/api/auth/faji/step-up'));assert.ok(!calls.some(([,route])=>route.includes('phone-number/')));assert.equal(draft.data.step,1);await noSkeleton();await click('Go to my dashboard');await page.locator('.merchant-shell').waitFor();await checkNewWorkspace();assert.equal(new URL(page.url()).pathname,'/dashboard');assert.deepEqual(errors,[]);
  // A completed account still lands in its workspace rather than restarting registration.
  await page.context().clearCookies();await page.goto(origin+'/login');await title('Welcome back').waitFor();await page.waitForLoadState('networkidle');
- await fill('Email address','synthetic@example.test');await fill('Password','SyntheticPassword123!');await click('Log in');
+ await fill('Email address','synthetic@example.test');await fill('Password','SyntheticPassword123!');
+ const completedRoutes=[],loginCallsBefore=calls.length;
+ const recordCompletedRoute=req=>{if(req.method()==='GET'&&['/onboarding','/dashboard'].includes(new URL(req.url()).pathname))completedRoutes.push(new URL(req.url()).pathname)};
+ page.on('request',recordCompletedRoute);await click('Log in');
  await page.waitForURL('**/dashboard');await page.locator('.merchant-shell').waitFor();assert.equal(await page.locator('.reg-journey').count(),0);
+ await page.waitForLoadState('networkidle');page.off('request',recordCompletedRoute);
+ assert.ok(completedRoutes.includes('/onboarding'),'Completed login still uses protected server landing');
+ assert.ok(!completedRoutes.includes('/dashboard'),'Completed login avoids a redundant dashboard server navigation after permission checks');
+ assert.equal(calls.slice(loginCallsBefore).filter(([method,route])=>method==='GET'&&route==='/api/v1/business/onboarding/account/kyc').length,0,'Completed dashboard does not fetch unused KYC evidence');
+ if(ticketing&&mobileVenue&&deferLocation){
+  // Rejected mobile-ticket organizer: use canonical server correction data, no
+  // legacy edits to expression or location; a safe conflict is visible in both themes.
+  workspaceMemberships=[membership(id,'owner','rejected')];kyc='verified';
+  correctionFixture={revision:20,data:{step:8,businessName:'Synthetic Restaurant',fields:JSON.stringify(submittedFields)}};
+  await page.goto(origin+'/dashboard#onboarding/'+id);
+  await page.getByRole('heading',{name:/Review your application/}).waitFor();
+  assert.equal(await page.getByText('Ticketing',{exact:true}).count(),1);
+  assert.equal(await page.getByText('Location changes are managed in business settings.',{exact:true}).count(),1);
+  assert.equal(await page.getByRole('button',{name:'Edit',exact:true}).count(),3,'Only Contact, Business and Verification are editable for V2 corrections');
+  await page.getByRole('button',{name:'Submit Application',exact:true}).click();
+  const errorBox=page.locator('.onboarding-error[role=alert]');
+  await errorBox.waitFor();assert.equal((await errorBox.textContent())?.trim(),'Your application changed. Reopen it before submitting again.');
+  for(const theme of ['dark','light']){
+   await page.locator('.onboarding-shell').evaluate((el,value)=>el.dataset.theme=value,theme);
+   const ratio=await errorBox.evaluate(el=>{
+    const color=v=>v.match(/\\d+(?:\\.\\d+)?/g).slice(0,3).map(Number).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+    const s=getComputedStyle(el),a=color(s.color),b=color(s.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+   });
+   assert.ok(ratio>=4.5,'Correction error visible in '+theme+' theme; contrast '+ratio);
+  }
+  await page.getByRole('button',{name:'Submit Application',exact:true}).click();
+  await page.locator('.merchant-shell').waitFor();assert.equal(resubmitAttempts,2);
+  console.log('PASS V2 ticket correction: immutable setup, readable error, retry into pending review with no publication.');
+ }
  assert.deepEqual(errors,[]);
  console.log('PASS V2 '+(ticketing?(mobileVenue?'ticketing changing venue':'ticketing fixed venue'):'restaurant')+': signup, OTP, every-stage access gate, back and resume, document retry, one application, dashboard only after completion.');
  if(!ticketing){

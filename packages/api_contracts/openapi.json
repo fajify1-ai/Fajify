@@ -16565,6 +16565,52 @@
           "merchant-ticketing"
         ]
       }
+    },
+    "/api/v1/customer/payments/{id}/ticket-scope": {
+      "get": {
+        "operationId": "CustomerPaymentsController_ticketScope_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ticket"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "ticket": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Check whether a payment belongs to the current customer and a ticket hold",
+        "tags": [
+          "customer-payments"
+        ]
+      }
     }
   },
   "info": {

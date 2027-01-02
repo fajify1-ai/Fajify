@@ -70,3 +70,8 @@ test('M5 reconciliation: snapshot query and attributed read audit never repair f
  const failed={query:async(sql:string)=>{if(sql.startsWith('INSERT'))throw new Error('audit unavailable');return {rows:[captured]};}} as unknown as Pool;
  await assert.rejects(()=>new PaymentReadsService(failed).reconciliation('admin',id),/audit unavailable/);
 });
+
+test('ticket payment scope is exact, customer owned, ticket-only and read-only',async()=>{
+ const argsSeen:unknown[][]=[];const pool={query:async(sql:string,args:unknown[])=>{assert.match(sql,/FROM paid_holds h JOIN payment_intents p ON p.id=h.intent_id AND p.customer_subject=h.customer_subject/);assert.match(sql,/h.intent_id=\$1 AND h.customer_subject=\$2 AND h.kind='ticket'/);assert.ok(!/UPDATE|DELETE|INSERT/i.test(sql));argsSeen.push(args);return {rowCount:args[1]==='owner'?1:0,rows:[]};}} as unknown as Pool;
+ const service=new PaymentReadsService(pool);assert.deepEqual(await service.customerTicketScope('owner',id),{ticket:true});await assert.rejects(()=>service.customerTicketScope('foreign',id),NotFoundException);assert.deepEqual(argsSeen,[[id,'owner'],[id,'foreign']]);
+});

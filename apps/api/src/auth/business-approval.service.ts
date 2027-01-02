@@ -4,7 +4,7 @@ import {BadRequestException,ConflictException,Inject,Injectable,NotFoundExceptio
 import {Pool,type PoolClient} from 'pg';
 import {createHash} from 'node:crypto';
 import {registrationSlots} from '../web-completion/v2-registration';
-import {applicationSnapshot} from '../web-completion/onboarding';
+import {applicationSnapshot,canonicalCorrectionData,type ApplicationSnapshot} from '../web-completion/onboarding';
 import {attachPayoutDraft,rejectUnattachedPayout} from '../web-completion/payout-account';
 import {requireV2OwnerEvidence} from '../web-completion/nin-evidence';
 import {DATABASE_POOL} from '../tokens';
@@ -51,13 +51,7 @@ export class BusinessApprovalService {
     if(!draft.rows[0]||draft.rows[0].revision!==draftRevision)throw new ConflictException('Draft changed. Reload before submitting.');
     const snapshot=applicationSnapshot(draft.rows[0].data);
     if(snapshot.businessName!==name.trim())throw new BadRequestException('Business name must match the saved application');
-    if(snapshot.v2){
-     const identity=await client.query("SELECT u.name,u.email,u.email_verified,u.registration_phone,u.phone_number,u.phone_number_verified FROM auth_user u WHERE u.id=$1 FOR SHARE OF u",[subject]);
-     const account=identity.rows[0];
-     if(!account?.email_verified||account.email.toLowerCase()!==snapshot.contact.email.toLowerCase()||account.name.trim()!==snapshot.contact.fullName)throw new ConflictException('Verify your account email before submitting');
-     const contactPhone=account.phone_number_verified&&account.phone_number?account.phone_number:account.registration_phone;
-     if(contactPhone&&contactPhone!==snapshot.contact.phone)throw new ConflictException('Use the current account contact phone');
-    }
+    if(snapshot.v2)await this.requireV2Contact(client,subject,snapshot);
     const hash=createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
     const previous=await client.query("SELECT b.id,b.status,s.draft_revision FROM web_business_submissions s JOIN active_businesses b ON b.id=s.application_id WHERE s.subject=$1 AND s.content_hash=$2 AND b.status IN ('pending','approved') ORDER BY b.created_at DESC LIMIT 1",[subject,hash]);
     if(snapshot.v2)await requireV2OwnerEvidence(client,subject,previous.rows[0]?.draft_revision===draftRevision);
@@ -98,12 +92,22 @@ export class BusinessApprovalService {
   if(!result.rowCount)throw new NotFoundException('Business workspace unavailable');
   return result.rows[0];
  }
- private async requireApprovalEvidence(client:PoolClient,subject:string,id:string){
+ private async requireV2Contact(client:PoolClient,subject:string,snapshot:ApplicationSnapshot){
+  const identity=await client.query("SELECT u.name,u.email,u.email_verified,u.registration_phone,u.phone_number,u.phone_number_verified FROM auth_user u WHERE u.id=$1 FOR SHARE OF u",[subject]);
+  const account=identity.rows[0];
+  if(!account?.email_verified||account.email.toLowerCase()!==snapshot.contact.email.toLowerCase()||account.name.trim()!==snapshot.contact.fullName)throw new ConflictException('Verify your account email before submitting');
+  const contactPhone=account.phone_number_verified&&account.phone_number?account.phone_number:account.registration_phone;
+  if(contactPhone&&contactPhone!==snapshot.contact.phone)throw new ConflictException('Use the current account contact phone');
+ }
+ private async requireApprovalEvidence(client:PoolClient,subject:string,id:string,requireApprovedLocation=true){
     const kyc=await client.query("SELECT 1 FROM account_kyc_verifications WHERE identity_subject=$1 AND status='verified'",[subject]);
     if(!kyc.rowCount)throw new ConflictException('Account identity verification must be approved first');
     const evidence=await client.query(`SELECT count(*) FILTER(WHERE document_type IN ('business_registration','business_nin','business_passport','business_drivers_license') AND mime IN ('application/pdf','image/jpeg','image/png'))::int AS registration,
      count(*) FILTER(WHERE document_type='business_photo' AND mime IN ('image/jpeg','image/png'))::int AS photos FROM web_verification_documents WHERE application_id=$1`,[id]);
     if(!evidence.rows[0]||evidence.rows[0].registration<1||evidence.rows[0].photos<1)throw new ConflictException('A CAC or accepted alternative ID document and at least one business photo are required');
+    // Resubmission only re-enters the pending queue. Final approval always
+    // checks the independent location decision; it cannot be bypassed by correction.
+    if(!requireApprovedLocation)return;
     // A deferred map is not a verified location. Require the existing, independently
     // approved registered-branch location before making this business public.
     const deferred=(await client.query("SELECT 1 FROM web_business_submissions WHERE application_id=$1 AND snapshot->'v2'->>'kind' IN ('restaurant','tickets') AND snapshot->'v2'->>'locationDeferred'='true'",[id])).rowCount;
@@ -118,7 +122,7 @@ export class BusinessApprovalService {
     'SELECT status FROM active_businesses WHERE id=$1 AND applicant_subject=$2 FOR UPDATE',[id,subject]);
    if(!result.rowCount)throw new NotFoundException('Business application not found');
    if(result.rows[0].status!=='rejected')throw new ConflictException('Only a rejected application can be resubmitted');
-   await this.requireApprovalEvidence(client,subject,id);
+   await this.requireApprovalEvidence(client,subject,id,false);
    await client.query(`INSERT INTO web_business_review_history(application_id,display_name,snapshot,submitted_at,reviewer_subject,reviewed_at,review_reason)
     SELECT b.id,b.display_name,s.snapshot,s.submitted_at,b.reviewer_subject,b.reviewed_at,b.review_reason
     FROM active_businesses b LEFT JOIN web_business_submissions s ON s.application_id=b.id WHERE b.id=$1`,[id]);
@@ -126,11 +130,21 @@ export class BusinessApprovalService {
    if(draftRevision!==undefined){
     const draft=await client.query('SELECT revision,data FROM web_business_correction_drafts WHERE application_id=$1 FOR UPDATE',[id]);
     if(draft.rows[0]?.revision!==draftRevision)throw new ConflictException('Draft changed. Reload before submitting.');
-    // A previously accepted application without size must remain correctable.
-    const previous=await client.query<{unspecified:boolean}>("SELECT snapshot->>'scale'='' AS unspecified FROM web_business_submissions WHERE application_id=$1",[id]);
-    const snapshot=applicationSnapshot(draft.rows[0].data,previous.rows[0]?.unspecified===true);
+    // Reconcile stale legacy correction drafts against the already submitted
+    // expression and location. The application lock protects this snapshot.
+    const previous=(await client.query<{snapshot:ApplicationSnapshot}>('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[id])).rows[0]?.snapshot;
+    const data=canonicalCorrectionData(draft.rows[0].data,previous);
+    if(!previous?.v2&&JSON.parse(data.fields??'{}').v2!==undefined)throw new BadRequestException('Use the existing correction workflow');
+    const snapshot=applicationSnapshot(data,previous?.scale==='');
     displayName=snapshot.businessName;
-    await client.query('UPDATE business_branches SET name=$2,address=$3,contact_email=$4 WHERE business_id=$1 AND is_default AND registered_location',[id,displayName,snapshot.business.address,snapshot.contact.email]);
+    if(snapshot.v2){
+     await this.requireV2Contact(client,subject,snapshot);
+     // Actual branch location is changed only through the separately reviewed
+     // location endpoint, not by resubmitting business evidence.
+     await client.query('UPDATE business_branches SET name=$2,contact_email=$3 WHERE business_id=$1 AND is_default AND registered_location',[id,displayName,snapshot.contact.email]);
+    }else{
+     await client.query('UPDATE business_branches SET name=$2,address=$3,contact_email=$4 WHERE business_id=$1 AND is_default AND registered_location',[id,displayName,snapshot.business.address,snapshot.contact.email]);
+    }
     const json=JSON.stringify(snapshot);
     await client.query(`INSERT INTO web_business_submissions(application_id,subject,draft_revision,content_hash,snapshot)
      VALUES($1,$2,$3,$4,$5) ON CONFLICT(application_id) DO UPDATE SET draft_revision=EXCLUDED.draft_revision,

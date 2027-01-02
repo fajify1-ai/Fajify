@@ -136,6 +136,23 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
      if(safe.includes(detail))message=detail;
     }catch{/* Never reflect uploaded data. */}
    }
+   if(audience==='business'&&((request.method==='POST'&&/^business\/onboarding\/[a-f0-9-]{36}\/resubmit$/i.test(path))||(request.method==='PUT'&&/^business\/onboarding\/[a-f0-9-]{36}\/correction-draft$/i.test(path)))&&upstream.status===409){
+    const known:Readonly<Record<string,string>>={
+     'Only a rejected application can be resubmitted':'This application is no longer rejected. Open Notifications to check its current status.',
+     'Draft changed. Reload before submitting.':'Your application changed. Reopen it before submitting again.',
+     'Draft changed. Reload before saving.':'Your application changed. Reopen it before saving again.',
+     'Account identity verification must be approved first':'Complete account identity verification before resubmitting.',
+     'A CAC or accepted alternative ID document and at least one business photo are required':'Add a business registration document and at least one business photo before resubmitting.',
+     'Complete and approve the registered location before approving this business':'Confirm your business location and request a location review.',
+     'Verify your account email before submitting':'Verify your account email before submitting.',
+     'Use the current account contact phone':'Use the current verified account contact phone.',
+    };
+    try{const result=JSON.parse(raw);const detail=result?.error?.message??result?.message;if(typeof detail==='string'&&Object.hasOwn(known,detail))message=known[detail];}catch{/* Keep the safe fallback. */}
+   }
+   if(audience==='customer'&&request.method==='POST'&&path==='customer/paid-holds'&&[404,409].includes(upstream.status)){
+    const known=['Offering unavailable','Paid offering unavailable','Merchant unavailable','Ticket category inventory changed'];
+    try{const result=JSON.parse(raw);const detail=result?.error?.message??result?.message;if(known.includes(detail))message=detail;}catch{/* Keep generic fallback. */}
+   }
    if(upstream.status===409){
     try{
      const detail=JSON.parse(raw)?.error?.message;

@@ -1002,9 +1002,12 @@
 .onboarding-actions button{min-height:50px;width:100%;cursor:pointer}
 .onboarding-actions button:disabled{cursor:default}
 .onboarding-error,.onboarding-shell .connection-state {
-  font-size:14px;line-height:1.45;padding:12px 14px;margin:0 0 10px;
+  font-size:14px;line-height:1.5;padding:12px 14px;margin:0 0 10px;
   border-radius:12px;background:#d942351c;color:var(--setup-ink);overflow-wrap:anywhere;
 }
+/* Keep critical correction/errors readable despite global role=alert styles. */
+.connected.onboarding-shell[data-theme=dark] :is(.onboarding-error,.connection-state)[role=alert]{color:#ffb8b3!important;background:#33191a;border:1px solid #854442;font-weight:600}
+.connected.onboarding-shell[data-theme=light] :is(.onboarding-error,.connection-state)[role=alert]{color:#861e1d!important;background:#fff0ef;border:1px solid #e8aaa6;font-weight:600}
 .onboarding-shell .business-onboarding input:not([type=radio],[type=file]){font-size:16px;min-width:0;scroll-margin-block:32px 104px}
 .onboarding-shell .business-onboarding[data-step="1"] .grid{padding-bottom:16px}
 .onboarding-shell .premises-picker .address-lookup{display:grid;gap:10px;min-width:0}
