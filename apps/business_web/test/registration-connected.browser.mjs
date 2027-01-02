@@ -435,6 +435,9 @@ try{
  }
  await click('Show password');assert.equal(await loginPassword.getAttribute('type'),'text');await click('Hide password');assert.equal(await loginPassword.getAttribute('type'),'password');
  await page.setViewportSize({width:390,height:900});
+ const registrationSessionGets=[];
+ const recordRegistrationSession=request=>{if(request.method()==='GET'&&new URL(request.url()).pathname==='/api/auth/get-session')registrationSessionGets.push(1)};
+ page.on('request',recordRegistrationSession);
  await page.goto(origin+'/register');await title('Create your business account').waitFor();
  await checkFit('signup','.reg-glass');
  await page.setViewportSize({width:390,height:420});const continueButton=page.getByRole('button',{name:'Continue',exact:true});await continueButton.scrollIntoViewIfNeeded();assert.ok(await continueButton.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}));
@@ -464,6 +467,9 @@ try{
  assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);assert.equal(await page.getByText('Authenticator code (if enabled)').count(),0);assert.equal(await page.getByRole('button',{name:'Sign out',exact:true}).count(),0);
  await click('Resend code');await page.getByText('We sent a 6-digit code to',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:/Resend in/}).isDisabled(),true);
  await checkFit('otp sent','.reg-glass');
+ await page.waitForLoadState('networkidle');
+ assert.equal(registrationSessionGets.length,0,'Signup and OTP do not need a browser session probe');
+ page.off('request',recordRegistrationSession);
  // An active registration session must not enter settings by URL, reload or API.
  slowVerification=true;
  for(const path of ['/business/dashboard?tab=My%20account','/dashboard?tab=My%20account','/dashboard?tab=Password%20and%20security','/verification','/login','/','/account-security?experience=business']){
@@ -499,6 +505,8 @@ try{
  assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Sign out',exact:true}).count(),0);
  await fill('Digit 1','000000');await click('Confirm');await page.getByText('Invalid verification code',{exact:true}).waitFor();
  await fill('Digit 1','123456');await click('Confirm');await title('What do you want to do?').waitFor();
+ await page.waitForLoadState('networkidle');
+ assert.equal(calls.filter(([method,route])=>method==='GET'&&route.endsWith('/account/kyc/nin')).length,0,'Do not fetch NIN ahead of verification');
  const rejectDashboard=async(label)=>{
   const callsBefore=calls.length;
   const result=await page.evaluate(async()=>Promise.all([
@@ -695,6 +703,8 @@ try{
   await page.setViewportSize({width:390,height:900});await click('Continue');
  }
  await title('Where should we pay you?').waitFor();await direct('Where should we pay you?');await checkLater();
+ await page.waitForLoadState('networkidle');
+ assert.ok(calls.some(([method,route])=>method==='GET'&&route.endsWith('/account/kyc/nin')),'Verify owner status when onboarding reaches payout');
  const payoutWrites=()=>calls.filter(([method,route])=>method==='PUT'&&route.endsWith('/payout-account')).length;
  const beforeSkip=payoutWrites();
  await click('Do it later');await title('Verify your business').waitFor();
