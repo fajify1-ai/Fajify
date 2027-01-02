@@ -63,16 +63,16 @@ try{
 
  await page.getByRole('button',{name:'Hold tickets'}).click();await page.getByRole('button',{name:/^Pay /}).click();await page.getByText('Payment confirmed.',{exact:false}).waitFor();await page.getByRole('button',{name:'Finish'}).click();
  assert.equal(holds.length,2);assert.equal(paid.size,2);await page.getByRole('link',{name:'View payment receipt'}).first().click();await page.getByRole('heading',{name:'Payment receipt'}).waitFor();await page.getByText('Simulated payment · No real charge',{exact:true}).waitFor();if(!process.env.FAJI_VISUAL_ONLY_OLD_IMAGE){const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download receipt (PDF)'}).click();assert.match((await download).suggestedFilename(),/^fajify-receipt-.*\.pdf$/);}
- await page.getByRole('link',{name:'View tickets'}).click();await page.getByRole('img',{name:'Ticket admission code'}).first().waitFor();assert.equal(await page.getByRole('img',{name:'Ticket admission code'}).count(),3);
+ await page.getByRole('link',{name:'View tickets'}).click();await page.getByRole('img',{name:'Ticket admission code'}).first().waitFor();assert.equal(await page.getByRole('img',{name:'Ticket admission code'}).count(),3);const codes=await page.getByRole('img',{name:'Ticket admission code'}).evaluateAll(nodes=>nodes.map(n=>n.innerHTML));assert.equal(new Set(codes).size,3);
  await page.goto(origin+'/lagospoolparty');await page.getByRole('heading',{name:'Island Vibes'}).waitFor();
  await page.clock.install({time:new Date()});await page.getByRole('button',{name:'More Regular tickets'}).click();await page.locator('.tstore-sticky button').click();
  await page.getByRole('button',{name:'Hold tickets'}).click();await page.getByText('Payment status: pending',{exact:true}).waitFor();
- const expiredHold=holds.at(-1);await page.clock.fastForward(310000);assert.equal(await page.getByRole('button',{name:/^Pay /}).isDisabled(),true);assert.equal(await page.getByRole('button',{name:'Start a new hold'}).count(),0);
+ const expiredHold=holds.at(-1);await page.clock.fastForward(310000);await page.getByRole('button',{name:'Check expired hold'}).waitFor();assert.equal(await page.getByRole('button',{name:/^Pay /}).isDisabled(),true);assert.equal(await page.getByRole('button',{name:'Start a new hold'}).count(),0);
  expiredHold.status='expired';await page.getByRole('button',{name:'Check expired hold'}).click();await page.getByRole('button',{name:'Start a new hold'}).click();
  await page.getByRole('button',{name:'Check previous payment'}).click();await page.getByText('Payment status: pending',{exact:true}).waitFor();
  const history=await page.evaluate(()=>JSON.parse(Object.entries(sessionStorage).find(([key])=>key.endsWith(':previous'))[1]));assert.equal(history[0].id,expiredHold.paymentIntentId);assert.equal(history[0].requestKey,expiredHold.requestKey);
- await page.getByRole('button',{name:'Hold tickets'}).click();await page.getByText('Payment status: pending',{exact:true}).last().waitFor();assert.notEqual(holds.at(-1).requestKey,expiredHold.requestKey);
+ await page.getByRole('button',{name:'Hold tickets'}).click();await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent?.startsWith('Pay ')&&!b.disabled));assert.equal(holds.length,4);assert.notEqual(holds.at(-1).requestKey,expiredHold.requestKey);
  const denied=await page.request.post(origin+'/api/platform/customer/orders',{data:{},headers:{origin}});assert.equal(denied.status(),404);
  const cross=await page.request.post(origin+'/api/auth/sign-in/email',{data:{email:'qa@example.invalid',password:'test'},headers:{origin,'x-faji-auth-audience':'business'}});assert.equal(cross.status(),400);
  assert.ok(!calls.some(([path])=>path==='customer/orders'));console.log('PASS standalone ticket store, responsive layouts, canonical event chips, scoped customer login, separate class payment, promo quote, receipt, QR and denied unrelated operations.');
-}finally{releasePending();await browser.close();await new Promise(resolve=>api.close(resolve))}
+}finally{releasePending();await browser.close();api.closeAllConnections();await new Promise(resolve=>api.close(resolve))}

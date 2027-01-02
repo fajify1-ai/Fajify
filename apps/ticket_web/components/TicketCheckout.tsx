@@ -33,18 +33,18 @@ export function TicketCheckout({event,quantities,theme,onBack}:{event:TicketStor
  const [selection]=useState<Selection[]>(()=>event.classes.filter(c=>(quantities[c.id]??0)>0).map(c=>({classId:c.id,name:c.name,quantity:quantities[c.id]})));
  const [index,setIndex]=useState(0),[attempt,setAttempt]=useState<Attempt|null>(null),[paymentResult,setPayment]=useState<Schema<'PaymentStatusResponse'>>(),[finished,setFinished]=useState<string[]>([]);
  const [subject,setSubject]=useState('');const [auth,setAuth]=useState<'checking'|'signedout'|'ready'|'wrong'>('checking'),[guest,setGuest]=useState(''),[promo,setPromo]=useState(''),[promoInput,setPromoInput]=useState(''),[quoteResult,setQuoteResult]=useState<{key:string,quote:TicketQuote}>(),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0),[loaded,setLoaded]=useState(false);
- const [denied,setDenied]=useState(false),[previous,setPrevious]=useState<PreviousPayment[]>([]),[now,setNow]=useState(Date.now);
+ const [denied,setDenied]=useState(false),[terminalId,setTerminalId]=useState(''),[previous,setPrevious]=useState<PreviousPayment[]>([]),[now,setNow]=useState(Date.now);
  const lock=useRef(false),authRead=useRef(0),paymentRead=useRef(0),current=selection[index],active=attempt?.hold;
  const payment=active&&attempt&&validPaymentStatus(paymentResult,active.paymentIntentId,attempt.expectedAmountMinor)?paymentResult:undefined;
  const expired=!!active&&holdExpired(active.expiresAt,now);
- const mayRestart=!!active&&!!payment&&payment.status!=='succeeded'&&(payment.status==='failed'||payment.status==='cancelled'||terminalHold(active.status));
+ const mayRestart=!!active&&!!payment&&payment.status!=='succeeded'&&(payment.status==='failed'||payment.status==='cancelled'||terminalId===active.id&&terminalHold(active.status));
  const resumed=attempt&&(!current||attempt.classId!==current.classId||attempt.quantity!==current.quantity);
  const classId=attempt?.classId??current?.classId,qty=attempt?.quantity??current?.quantity,category=event.classes.find(c=>c.id===classId)?.name??current?.name??'Ticket category';
  const qkey=current?JSON.stringify([current.classId,current.quantity,promo,revision]):'';const quote=quoteResult?.key===qkey?quoteResult.quote:undefined;
  const selected=!!classId&&!!qty,complete=index>=selection.length&&!attempt;
  function persist(a:Attempt|null){if(!subject)throw Error('Sign in to continue.');writeAttempt(event.id,subject,a);if(a?.hold?.paymentIntentId!==active?.paymentIntentId){paymentRead.current++;setPayment(undefined)}setAttempt(a);}
  function checkAuth(){
-  const generation=++authRead.current;paymentRead.current++;setAuth('checking');setSubject('');setAttempt(null);setPayment(undefined);setGuest('');setFinished([]);setPrevious([]);setDenied(false);setQuoteResult(undefined);setError('');
+  const generation=++authRead.current;paymentRead.current++;setAuth('checking');setSubject('');setAttempt(null);setPayment(undefined);setGuest('');setFinished([]);setPrevious([]);setDenied(false);setTerminalId('');setQuoteResult(undefined);setError('');
   void platform<{accountType?:string;subject?:string}>('auth/me').then(async identity=>{
    if(generation!==authRead.current)return;if(identity.accountType!=='customer'||typeof identity.subject!=='string'||!identity.subject){setAuth('wrong');return}
    setSubject(identity.subject);setAttempt(readAttempt(event.id,identity.subject));try{setPrevious(readPrevious(event.id,identity.subject))}catch{setError('Saved payment history is unavailable.')}setAuth('ready');
@@ -67,7 +67,7 @@ export function TicketCheckout({event,quantities,theme,onBack}:{event:TicketStor
   lock.current=true;setBusy(true);const a=attempt??{key:requestKey(),sourceId:event.id,classId:classId!,quantity:qty!,expectedAmountMinor:quote!.amountMinor,guestName:guest.trim(),...(promo?{promoCode:promo}:{})};
   try{persist(a);const result=await platform<Hold>('customer/paid-holds',{kind:'ticket',sourceId:a.sourceId,quantity:a.quantity,requestKey:a.key,expectedAmountMinor:a.expectedAmountMinor,guestName:a.guestName,...(a.classId==='legacy'?{}:{ticketClassId:a.classId}),...(a.promoCode?{promoCode:a.promoCode}:{})});
    if(!matchesHold(result,a))throw Error('Hold response unavailable. Refresh or retry the same hold.');
-   persist({...a,hold:result});if(a.hold)await refresh(result.paymentIntentId,a.expectedAmountMinor);
+   persist({...a,hold:result});setTerminalId(terminalHold(result.status)?result.id:'');if(a.hold)await refresh(result.paymentIntentId,a.expectedAmountMinor);
   }catch(error){setError(error instanceof Error?error.message:'Could not confirm hold. Retry the same request.');if(!a.hold&&error instanceof PlatformError&&definitiveHoldDenial(error.status,error.message))setDenied(true);}
   finally{lock.current=false;setBusy(false)}
  }
@@ -83,7 +83,7 @@ export function TicketCheckout({event,quantities,theme,onBack}:{event:TicketStor
     const history=prior.some(p=>p.id===active.paymentIntentId)?prior:[...prior,{id:active.paymentIntentId,amountMinor:attempt.expectedAmountMinor,requestKey:attempt.key}];
     sessionStorage.setItem(keyFor(event.id,subject)+':previous',JSON.stringify(history));setPrevious(history);
    }
-   persist(null);setDenied(false);setQuoteResult(undefined);setError('');setRevision(v=>v+1)
+   persist(null);setDenied(false);setTerminalId('');setQuoteResult(undefined);setError('');setRevision(v=>v+1)
   }catch(e){setError(e instanceof Error?e.message:'Unable to restart. Your previous hold is preserved.')}
  }
  if(auth==='checking'||!loaded)return <main className="ticket-shell" data-theme={theme}><p role="status">Checking account…</p></main>;
