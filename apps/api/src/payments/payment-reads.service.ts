@@ -52,6 +52,11 @@ export class PaymentReadsService {
     status:event.resulting_status,createdAt:event.created_at.toISOString()}))};
  }
 
+ async customerTicketScope(subject:string,id:string){
+  const result=await this.pool.query("SELECT 1 FROM paid_holds h JOIN payment_intents p ON p.id=h.intent_id AND p.customer_subject=h.customer_subject WHERE h.intent_id=$1 AND h.customer_subject=$2 AND h.kind='ticket'",[id,subject]);
+  if(result.rowCount!==1)throw new NotFoundException('Payment not found');
+  return {ticket:true};
+ }
  async reconciliation(actor:string,id:string){
   // One statement gives one MVCC snapshot even while a webhook commits concurrently.
   const result=await this.pool.query<CaptureSnapshot>(`SELECT p.id,p.status,p.amount_minor::text,p.currency,p.created_at,p.verified_at,

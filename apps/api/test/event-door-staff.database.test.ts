@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import {PaymentReadsService} from '../src/payments/payment-reads.service';
+import {SimulatedCheckoutProvider} from '../src/payments/checkout-provider';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -72,10 +74,10 @@ test('Event door grants and paid admissions are event/merchant scoped; expiry, r
    }):{};
    const hold=await commerce.hold(identity(customer),{kind:'ticket',sourceId:id,quantity:3,guestName:'Synthetic guest',requestKey:randomUUID(),...selection});
    if(tiered){assert.equal(hold.amountMinor,'135000');assert.equal(hold.ticketClassName,'VIP');}
-   await commerce.checkout(identity(customer),hold.paymentIntentId);await payments.simulate('fixture-admin',hold.paymentIntentId,'succeeded');
+   await commerce.checkout(identity(customer),hold.paymentIntentId);const checkoutProvider=new SimulatedCheckoutProvider(runtime,payments);assert.equal(await checkoutProvider.start(hold.paymentIntentId),'succeeded');assert.equal(await checkoutProvider.start(hold.paymentIntentId),'succeeded');assert.equal((await admin.query('SELECT count(*)::int AS n FROM payment_receipts WHERE intent_id=$1',[hold.paymentIntentId])).rows[0].n,1);
    const tickets=(await commerce.tickets(customer,50,0)).filter(t=>t.holdId===hold.id);
    assert.equal(tickets.length,3);if(tiered)assert.ok(tickets.every(ticket=>ticket.ticketClassName==='VIP'));
-   return {id,tickets};
+   return {id,tickets,paymentIntentId:hold.paymentIntentId};
   };
   const first=await event('First event',true),second=await event('Second event');
   const foreignBusiness=(await admin.query("INSERT INTO business_onboarding(applicant_subject,display_name,status,reviewer_subject,reviewed_at) VALUES($1,'Foreign fixture','approved','fixture-admin',now()) RETURNING id",[outsider])).rows[0].id;
@@ -101,6 +103,11 @@ test('Event door grants and paid admissions are event/merchant scoped; expiry, r
   const slot=(await merchant.createSlot(owner,business,branch,{catalogueId:service,capacity:2,startsAt:new Date(Date.now()+1200000).toISOString(),endsAt:new Date(Date.now()+3600000).toISOString()})).id;
   const reservation=await commerce.hold(identity(customer),{kind:'reservation',sourceId:String(slot),quantity:1,guestName:'Synthetic guest',requestKey:randomUUID()});
   await commerce.checkout(identity(customer),reservation.paymentIntentId);await payments.simulate('fixture-admin',reservation.paymentIntentId,'succeeded');
+  const paymentReads=new PaymentReadsService(runtime);
+  assert.deepEqual(await paymentReads.customerTicketScope(customer,first.paymentIntentId),{ticket:true});
+  await assert.rejects(()=>paymentReads.customerTicketScope(outsider,first.paymentIntentId),{status:404});
+  await assert.rejects(()=>paymentReads.customerTicketScope(customer,reservation.paymentIntentId),{status:404});
+  await assert.rejects(()=>paymentReads.customerTicketScope(customer,randomUUID()),{status:404});
   const reservationId=(await admin.query('SELECT reservation_id FROM paid_holds WHERE id=$1',[reservation.id])).rows[0].reservation_id;
   const app=await Test.createTestingModule({controllers:[M5MerchantController,MerchantTicketCommerceController,SessionController],providers:[
    IdentityGuard,AccountGuard,CustomerWriteGuard,PrivilegedGuard,

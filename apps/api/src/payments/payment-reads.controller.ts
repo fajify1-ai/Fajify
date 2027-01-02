@@ -50,6 +50,13 @@ export class CustomerPaymentsController {
  payment(@Req()req:{identity:VerifiedIdentity},@Param('id',new ParseUUIDPipe())id:string){
   return this.service.customerPayment(req.identity.subject,id);
  }
+ @Get(':id/ticket-scope') @ApiOperation({summary:'Check whether a payment belongs to the current customer and a ticket hold'})
+ @ApiParam({name:'id',type:String,format:'uuid',required:true})
+ @Header('Cache-Control','no-store')
+ @ApiOkResponse({schema:{type:'object',required:['ticket'],additionalProperties:false,properties:{ticket:{type:'boolean'}}}})
+ ticketScope(@Req()req:{identity:VerifiedIdentity},@Param('id',new ParseUUIDPipe())id:string){
+  return this.service.customerTicketScope(req.identity.subject,id);
+ }
 }
 
 @ApiTags('finance-admin') @ApiBearerAuth('session')

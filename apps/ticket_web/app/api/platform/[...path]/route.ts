@@ -6,19 +6,10 @@ export const dynamic='force-dynamic';
 const secure={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'};
 function fail(message:string,status:number){return Response.json({message},{status,headers:secure});}
 async function authorizedTicketIntent(request:NextRequest,id:string){
- const {api}=authConfiguration();const cookie=authCookies(request.headers.get('cookie')??'');
- if(!cookie)return 401;
- let offset=0;
- for(let page=0;page<20;page++){
-  const response=await fetch(new URL('/api/v1/customer/paid-holds?limit=50&offset='+offset,api),{headers:{cookie},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
-  if(!response.ok)return response.status===401||response.status===403?response.status:503;
-  const data=await response.json();if(!Array.isArray(data.items))return 503;
-  const match=data.items.find((hold:{paymentIntentId?:string})=>hold.paymentIntentId===id);
-  if(match)return match.kind==='ticket'?200:404;
-  if(!Number.isSafeInteger(data.nextOffset)||data.nextOffset<=offset)return 404;
-  offset=data.nextOffset;
- }
- return 404;
+ const {api}=authConfiguration();const cookie=authCookies(request.headers.get('cookie')??'');if(!cookie)return 401;
+ const response=await fetch(new URL('/api/v1/customer/payments/'+id+'/ticket-scope',api),{headers:{cookie},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+ if(!response.ok)return [401,403,404].includes(response.status)?response.status:503;
+ const data=await response.json();return data?.ticket===true?200:503;
 }
 async function handler(request:NextRequest){
  const path=request.nextUrl.pathname.slice('/api/platform/'.length);

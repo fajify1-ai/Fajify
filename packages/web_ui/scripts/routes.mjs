@@ -80,6 +80,8 @@ const adminRoutes=new Set([
 for(const [path,operations] of Object.entries(paths)){
  // Native clients register devices directly; the browser bridge deliberately does not proxy this route.
  if(path==='/api/v1/business/onboarding/account/notifications/device')continue;
+ // Internal standalone Ticket payment ownership check; never proxy this directly to the browser.
+ if(path==='/api/v1/customer/payments/{id}/ticket-scope')continue;
  const rider=['/api/v1/customer/rides','/api/v1/customer/rides/quotes','/api/v1/customer/rides/{id}/cancellation','/api/v1/customer/rides/{id}/payment-intent'].includes(path);
  if(/ride|dispatch|delivery/.test(path)&&!rider)continue;
  for(const method of Object.keys(operations)){

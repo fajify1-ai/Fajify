@@ -28,6 +28,7 @@ async function fixture(){
   authTime:token==='stalemfa.jwt'?now-301:now-5})};
  const service={
   customerPayment:async(subject:string,paymentId:string)=>{calls.push(['customer',subject,paymentId]);if(subject!=='customer.jwt')throw new NotFoundException('Payment not found');return {paymentIntentId:paymentId,status:'pending',amountMinor:'100',currency:'NGN',createdAt:new Date().toISOString(),verifiedAt:null};},
+  customerTicketScope:async(subject:string,paymentId:string)=>{calls.push(['ticket-scope',subject,paymentId]);if(subject!=='customer.jwt')throw new NotFoundException('Payment not found');return {ticket:true};},
   reconciliation:async(subject:string,paymentId:string)=>{calls.push(['admin',subject,paymentId]);return {paymentIntentId:paymentId,internalStatus:'consistent',scope:'internal_capture',providerReconciliation:'not_checked'};}
  };
  const access={state:async(subject:string)=>({suspended:subject==='suspended.jwt',revokedAfter:subject==='cutoff.jwt'?new Date(now*1000):null}),
@@ -69,7 +70,7 @@ test('M5 HTTP: read operations publish bearer-protected response and identifier 
  const {app}=await fixture();
  try{
   const doc=apiDocument(app);
-  for(const url of ['/api/v1/customer/payments/{id}','/api/v1/admin/finance/payments/{id}/reconciliation']){
+  for(const url of ['/api/v1/customer/payments/{id}','/api/v1/customer/payments/{id}/ticket-scope','/api/v1/admin/finance/payments/{id}/reconciliation']){
    const operation=doc.paths[url]?.get;
    assert.ok(operation);
    assert.ok(operation?.security?.some(s=>Object.hasOwn(s,'session')));
@@ -101,4 +102,9 @@ test('M5 HTTP: provider recovery rejects weak identities, malformed IDs and clie
   assert.deepEqual(result.body,{paymentIntentId:id,status:'succeeded',replayed:false});
   assert.deepEqual(calls,[['recheck','admin.jwt',id]]);
  }finally{await app.close();}
+});
+
+test('ticket scope denies anonymous, revoked, non-customer and foreign identities',async()=>{
+ const {app,calls}=await fixture();const url='/api/v1/customer/payments/'+id+'/ticket-scope';const get=(token:string,path=url)=>request(app.getHttpServer()).get(path).set('Authorization','Bearer '+token);
+ try{assert.equal((await request(app.getHttpServer()).get(url)).status,401);for(const token of ['suspended.jwt','revoked.jwt','cutoff.jwt','admin.jwt'])assert.equal((await get(token)).status,403);assert.equal((await get('customer.jwt','/api/v1/customer/payments/invalid/ticket-scope')).status,400);assert.equal(calls.length,0);assert.equal((await get('foreign.jwt')).status,404);const owned=await get('customer.jwt');assert.equal(owned.status,200);assert.equal(owned.headers['cache-control'],'no-store');assert.deepEqual(owned.body,{ticket:true});assert.deepEqual(calls.at(-1),['ticket-scope','customer.jwt',id]);}finally{await app.close()}
 });

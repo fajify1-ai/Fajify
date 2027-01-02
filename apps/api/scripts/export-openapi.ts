@@ -50,7 +50,7 @@ async function run(){
    !simulation.security?.some(v=>Object.hasOwn(v,'session'))||
    !simulation.parameters?.some(p=>'name' in p&&p.name==='id'&&p.in==='path'&&p.required))
    throw new Error('Missing protected M5 simulated-payment outcome contract');
-  for(const path of ['/api/v1/customer/payments/{id}','/api/v1/admin/finance/payments/{id}/reconciliation']){
+  for(const path of ['/api/v1/customer/payments/{id}','/api/v1/customer/payments/{id}/ticket-scope','/api/v1/admin/finance/payments/{id}/reconciliation']){
    const operation=doc.paths[path]?.get;
    if(!operation?.security?.some(v=>Object.hasOwn(v,'session'))||!operation.responses?.['200']||
     !operation.parameters?.some(p=>'name' in p&&p.name==='id'&&p.in==='path'&&p.required))
