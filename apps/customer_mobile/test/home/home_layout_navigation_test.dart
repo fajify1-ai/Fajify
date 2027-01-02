@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:faji_app/core/theme/faji_theme.dart';
 import 'package:faji_app/core/customer_api/customer_api.dart';
@@ -21,6 +22,8 @@ import 'package:faji_app/features/home/presentation/widgets/home_header.dart';
 import 'package:faji_app/features/home/presentation/widgets/promo_banner_carousel.dart';
 import 'package:faji_app/features/home/presentation/widgets/whats_on_section.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../auth/fake_auth_repository.dart';
@@ -37,18 +40,32 @@ void main() {
     )..switchAccount('customer-one');
     addTearDown(controller.dispose);
     await controller.load();
-    await tester.pumpWidget(MaterialApp(
-      theme: FajiTheme.light,
-      home: UserHomeScreen(
-        repository: _SuccessfulEmptyDiscoveryRepository(),
-        promotionsController: controller,
-        demoConfiguration: const DiscoveryDemoConfiguration(
-          requestedEnabled: true,
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        home: UserHomeScreen(
+          repository: _SuccessfulEmptyDiscoveryRepository(),
+          promotionsController: controller,
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: true,
+          ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     expect(find.text('Server-authored offer'), findsOneWidget);
+    expect(find.text('CURRENT OFFER · ILLUSTRATIVE PHOTO'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName.endsWith(
+              'photo-1559339352-11d035aa65de.jpg',
+            ),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Expired offer'), findsNothing);
     expect(find.text('Get 20% off your next reservation'), findsNothing);
     expect(find.text('Claim Offer'), findsNothing);
@@ -63,9 +80,75 @@ void main() {
     controller.switchAccount('customer-two');
     await tester.pumpAndSettle();
     expect(find.text('Server-authored offer'), findsNothing);
-    expect(find.byKey(const ValueKey('home-promotions-unavailable')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('home-promotions-unavailable')),
+      findsOneWidget,
+    );
     expect(find.text('Get 20% off your next reservation'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'explicit Figma review renders original prototype independently of live inventory',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repository = _SuccessfulEmptyDiscoveryRepository();
+      final api = _HomePromotionsTransport();
+      final controller = CustomerPromotionsController(
+        CustomerPromotionsRepository(api),
+      )..switchAccount('customer-one');
+      addTearDown(controller.dispose);
+      await controller.load();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: FajiTheme.light,
+          home: UserHomeScreen(
+            repository: repository,
+            promotionsController: controller,
+            demoConfiguration: const DiscoveryDemoConfiguration(
+              requestedEnabled: true,
+              requestedFigmaHomeReview: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.queries, isEmpty);
+      expect(find.text('Alex Johnson'), findsNothing);
+      expect(find.text('Welcome'), findsOneWidget);
+      expect(find.text('Get 20% off your\nnext reservation'), findsOneWidget);
+      expect(find.text('Server-authored offer'), findsNothing);
+      expect(find.text('Deadpool & Wolverine'), findsOneWidget);
+      expect(find.text('NOW IN CINEMAS'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('home-search-field')),
+        'Landmark',
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const ValueKey('customer-home-scroll')),
+        const Offset(0, -560),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Landmark Beach'), findsOneWidget);
+      expect(find.text('Shiro Lagos'), findsNothing);
+      expect(repository.queries, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test('Figma review cannot be enabled without demo opt-in', () {
+    expect(
+      const DiscoveryDemoConfiguration(
+        requestedEnabled: false,
+        requestedFigmaHomeReview: true,
+      ).isFigmaHomeReview,
+      isFalse,
+    );
   });
 
   testWidgets('Home offers errors can retry independently of the venue feed', (
@@ -77,16 +160,18 @@ void main() {
     )..switchAccount('customer-one');
     addTearDown(controller.dispose);
     await controller.load();
-    await tester.pumpWidget(MaterialApp(
-      theme: FajiTheme.light,
-      home: UserHomeScreen(
-        repository: _SuccessfulVenueDiscoveryRepository(),
-        promotionsController: controller,
-        demoConfiguration: const DiscoveryDemoConfiguration(
-          requestedEnabled: false,
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        home: UserHomeScreen(
+          repository: _SuccessfulVenueDiscoveryRepository(),
+          promotionsController: controller,
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: false,
+          ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     expect(find.text('Unable to load offers.'), findsOneWidget);
     api.fail = false;
@@ -102,28 +187,31 @@ void main() {
   ) async {
     final repository = _FeaturedEventDiscovery();
     CustomerOfferingDestination? opened;
-    await tester.pumpWidget(MaterialApp(
-      theme: FajiTheme.light,
-      onGenerateRoute: (settings) {
-        expect(settings.name, CustomerDestination.offeringDetail);
-        opened = settings.arguments! as CustomerOfferingDestination;
-        return MaterialPageRoute<void>(
-          builder: (_) => Scaffold(
-            appBar: AppBar(title: const Text('Event detail')),
-            body: const Text('Event detail content'),
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FajiTheme.light,
+        onGenerateRoute: (settings) {
+          expect(settings.name, CustomerDestination.offeringDetail);
+          opened = settings.arguments! as CustomerOfferingDestination;
+          return MaterialPageRoute<void>(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: const Text('Event detail')),
+              body: const Text('Event detail content'),
+            ),
+          );
+        },
+        home: UserHomeScreen(
+          repository: repository,
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: false,
           ),
-        );
-      },
-      home: UserHomeScreen(
-        repository: repository,
-        demoConfiguration: const DiscoveryDemoConfiguration(
-          requestedEnabled: false,
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     expect(repository.eventCalls, 1);
     expect(find.text('Live concert'), findsOneWidget);
+    expect(find.text('Illustrative photo'), findsOneWidget);
     expect(find.text('Unrelated product'), findsNothing);
     await tester.tap(find.text('View details'));
     await tester.pumpAndSettle();
@@ -169,6 +257,11 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('All'), findsOneWidget);
+    await tester.drag(
+      find.byKey(const ValueKey('customer-home-scroll')),
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
     expect(
       find.textContaining('Discovery is not configured yet'),
       findsOneWidget,
@@ -199,6 +292,60 @@ void main() {
       expect(find.bySemanticsLabel('Notifications'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'signed-in design review shows real account name, photo and changing local greeting',
+    (tester) async {
+      final subject = 'faith-review';
+      final data = await rootBundle.load(
+        'assets/home_images/photo-1534528741775-53994a69daeb.jpg',
+      );
+      final photo = base64Encode(data.buffer.asUint8List());
+      SharedPreferences.setMockInitialValues({
+        'fajify.customer.avatar.${base64Url.encode(utf8.encode(subject))}':
+            photo,
+      });
+      final repository = FakeAuthRepository()
+        ..session = AuthSession(
+          subject: subject,
+          provider: IdentityProvider.betterAuth,
+          expiresAt: DateTime.now().add(const Duration(hours: 1)),
+          emailVerified: true,
+          customerAccess: true,
+        );
+      final auth = AuthController(repository);
+      await auth.restore();
+      var now = DateTime(2026, 12, 31, 7);
+      await tester.pumpWidget(
+        AuthScope(
+          controller: auth,
+          child: MaterialApp(
+            home: Scaffold(
+              body: HomeHeader(figmaReview: true, clock: () => now),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Customer faith-review'), findsOneWidget);
+      expect(find.text('Good morning'), findsOneWidget);
+      expect(find.bySemanticsLabel('Profile photo'), findsOneWidget);
+      expect(find.text('Alex Johnson'), findsNothing);
+      now = DateTime(2026, 12, 31, 18);
+      await tester.pump(const Duration(minutes: 1));
+      expect(find.text('Good evening'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      auth.dispose();
+      await repository.changes.close();
+    },
+  );
+
+  test('Greeting follows local time throughout the day', () {
+    expect(greetingForTime(DateTime(2026, 12, 31, 7)), 'Good morning');
+    expect(greetingForTime(DateTime(2026, 12, 31, 13)), 'Good afternoon');
+    expect(greetingForTime(DateTime(2026, 12, 31, 18)), 'Good evening');
+    expect(greetingForTime(DateTime(2026, 12, 31, 23)), 'Good night');
+  });
 
   testWidgets('Home distinguishes loading from a successful empty response', (
     tester,
@@ -322,11 +469,26 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(PromoBannerCarousel), findsNothing);
+      expect(
+        find.byKey(const ValueKey('home-promotions-unavailable')),
+        findsOneWidget,
+      );
+      expect(find.text('Get 20% off your next reservation'), findsNothing);
+      expect(find.text('Plan an outing'), findsOneWidget);
       expect(find.byType(WhatsOnSection), findsNothing);
+      await tester.drag(
+        find.byKey(const ValueKey('customer-home-scroll')),
+        const Offset(0, -450),
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Real venue from API'), findsOneWidget);
-      final image = tester.widget<DiscoveryMediaImage>(find.byType(DiscoveryMediaImage));
-      expect(image.media?.url, 'https://api.example.test/api/v1/discovery/venues/live-venue-id/cover');
+      final image = tester.widget<DiscoveryMediaImage>(
+        find.byType(DiscoveryMediaImage),
+      );
+      expect(
+        image.media?.url,
+        'https://api.example.test/api/v1/discovery/venues/live-venue-id/cover',
+      );
       expect(find.textContaining('not live merchant inventory'), findsNothing);
       expect(tester.takeException(), isNull);
     },
@@ -600,7 +762,6 @@ class _SuccessfulVenueDiscoveryRepository extends CustomerDiscoveryRepository {
     nextOffset: null,
   );
 }
-
 
 class _HomePromotionsTransport implements AuthenticatedCustomerTransport {
   int calls = 0;

@@ -10,6 +10,8 @@ import 'plans/data/repositories/planning_repository.dart';
 import 'plans/presentation/screens/customer_recommendation_card.dart';
 import 'plans/presentation/screens/customer_saved_plans_list.dart';
 import 'tickets/presentation/customer_live_tickets_screen.dart';
+import 'home/data/development_discovery_placeholders.dart';
+import 'commerce/presentation/screens/cinema_ticket_review_screen.dart';
 
 class CustomerOrdersScreen extends StatefulWidget {
   const CustomerOrdersScreen({super.key});
@@ -535,10 +537,14 @@ class _CustomerPlanRecommendationsScreenState
 class _CustomerTicketsScreenState extends State<CustomerTicketsScreen> {
   @override
   Widget build(BuildContext context) {
+    final review = DiscoveryDemoConfiguration.development.isFigmaHomeReview;
     final services = CustomerServicesScope.maybeOf(context);
     final subject = services?.subject;
     if (services == null || subject == null) {
-      return const Scaffold(body: Center(child: Text('Sign in to view server-issued tickets.')));
+      if (review) return const CinemaReviewTicketsScreen();
+      return const Scaffold(
+        body: Center(child: Text('Sign in to view server-issued tickets.')),
+      );
     }
     return CustomerLiveTicketsScreen(
       key: ValueKey(subject),
@@ -546,6 +552,7 @@ class _CustomerTicketsScreenState extends State<CustomerTicketsScreen> {
       subject: subject,
       currentSubject: () => services.subject,
       accountChanges: services.orders,
+      emptyReviewFallback: review ? const CinemaReviewTicketsScreen() : null,
     );
   }
 }

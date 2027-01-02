@@ -4,10 +4,57 @@ import 'package:faji_app/features/commerce/data/customer_demo_commerce_state.dar
 import 'package:faji_app/features/home/data/development_discovery_placeholders.dart';
 import 'package:faji_app/features/plans/presentation/screens/demo_browse_plans_section.dart';
 import 'package:flutter/material.dart';
+import 'package:faji_app/main.dart';
+import 'package:faji_app/features/auth/application/auth_controller.dart';
+import 'package:faji_app/features/auth/domain/auth_session.dart';
+
+import '../auth/fake_auth_repository.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('signed-in app Browse Plans named route opens prototype cards', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repo = FakeAuthRepository()
+      ..session = AuthSession(
+        subject: 'browse-test-account',
+        provider: IdentityProvider.betterAuth,
+        expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        emailVerified: true,
+        customerAccess: true,
+      );
+    final auth = AuthController(repo);
+    var disposed = false;
+    addTearDown(() {
+      if (!disposed) auth.dispose();
+    });
+    addTearDown(repo.changes.close);
+    await tester.pumpWidget(FajiApp(authController: auth));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    navigatorKey.currentState!.pushNamed(FajiRoutes.customerBrowsePlans);
+    await tester.pumpAndSettle();
+    expect(find.byType(DemoBrowsePlansSection), findsOneWidget);
+    expect(find.text('ILASHE BEACH'), findsNothing);
+    expect(find.text('GAME NIGHT'), findsOneWidget);
+    final all = find.byKey(const ValueKey('demo-browse-budget-All Plans'));
+    await tester.ensureVisible(all);
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    expect(find.text('ILASHE BEACH'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    auth.dispose();
+    disposed = true;
+    expect(tester.takeException(), isNull);
+  }, skip: !DiscoveryDemoConfiguration.development.isEnabled);
+
   testWidgets('Browse Plans budget and guest alternatives update locally', (
     tester,
   ) async {
@@ -38,6 +85,19 @@ void main() {
       await tester.tap(find.byKey(key));
       await tester.pumpAndSettle();
       expect(tester.widget<ChoiceChip>(find.byKey(key)).selected, isTrue);
+      final limit = switch (budget) {
+        'Under ₦100k' => 100000,
+        'Under ₦500k' => 500000,
+        'Under ₦50k' => 50000,
+        'Under ₦1M' => 1000000,
+        _ => null,
+      };
+      for (final p in DiscoveryDemoPlaceholders.browsePlans) {
+        expect(
+          find.text(p.name),
+          limit == null || p.priceNaira < limit ? findsOneWidget : findsNothing,
+        );
+      }
     }
 
     final guestKey = ValueKey('demo-browse-guests-${plan.id}');
@@ -47,7 +107,6 @@ void main() {
       '3–4 people',
       '5–6 people',
       '7–10 people',
-      '10+ people',
     ]) {
       await tester.ensureVisible(find.byKey(guestKey));
       await tester.tap(find.byKey(guestKey));
@@ -78,6 +137,10 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    final all = find.byKey(const ValueKey('demo-browse-budget-All Plans'));
+    await tester.ensureVisible(all);
+    await tester.tap(all);
     await tester.pumpAndSettle();
     final bookButton = find.byKey(ValueKey('demo-browse-book-${plan.id}'));
     await tester.ensureVisible(bookButton);
@@ -110,6 +173,10 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
+      final all = find.byKey(const ValueKey('demo-browse-budget-All Plans'));
+      await tester.ensureVisible(all);
+      await tester.tap(all);
       await tester.pumpAndSettle();
       expect(find.text(plan.name), findsOneWidget);
       expect(

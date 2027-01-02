@@ -311,6 +311,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // The four-second debug disclosure is intentionally non-interactive.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
       final planActions = find.byKey(
         const ValueKey('home-plan-actions-toggle'),
       );

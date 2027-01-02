@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../auth/presentation/customer_auth_navigation.dart';
 import '../../data/customer_demo_commerce_state.dart';
+import 'nok_review_cart_screen.dart';
 import '../../../home/data/development_discovery_placeholders.dart';
 
 /// Cross-venue cart presentation. A combined production checkout is unavailable.
@@ -44,6 +45,93 @@ class _GlobalCartScreenState extends State<GlobalCartScreen> {
     animation: CustomerDemoCommerceState.instance,
     builder: (context, _) {
       final cart = CustomerDemoCommerceState.instance;
+      final reviewVenues = [
+        if (DiscoveryDemoConfiguration.development.isFigmaHomeReview &&
+            cart.nokLines.isNotEmpty)
+          'nok',
+        if (DiscoveryDemoConfiguration.development.isFigmaHomeReview &&
+            cart.skyLines.isNotEmpty)
+          'sky',
+        if (DiscoveryDemoConfiguration.development.isFigmaHomeReview &&
+            cart.shiroLines.isNotEmpty)
+          'shiro',
+        if (DiscoveryDemoConfiguration.development.isFigmaHomeReview &&
+            cart.hardRockLines.isNotEmpty)
+          'hardrock',
+      ];
+      Widget diningCart(BuildContext ctx, String venue) => NokReviewCartScreen(
+        sky: venue == 'sky',
+        shiro: venue == 'shiro',
+        hardRock: venue == 'hardrock',
+        onAddMore: () => Navigator.of(ctx).pushNamed(
+          CustomerDestination.venueDetail,
+          arguments: CustomerVenueDestination(
+            venueId: venue == 'sky'
+                ? 'demo-venue-sky-bar'
+                : venue == 'shiro'
+                ? 'demo-venue-shiro-lagos'
+                : venue == 'hardrock'
+                ? 'demo-venue-hard-rock-cafe'
+                : 'demo-venue-nok-by-alara',
+            businessId: venue == 'sky'
+                ? 'demo-business-sky-bar'
+                : venue == 'shiro'
+                ? 'demo-business-shiro-lagos'
+                : venue == 'hardrock'
+                ? 'demo-business-hard-rock-cafe'
+                : 'demo-business-nok-by-alara',
+            isPlaceholder: true,
+          ),
+        ),
+      );
+      Widget group(String venue) => Card(
+        child: ListTile(
+          leading: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.asset(
+              venue == 'sky'
+                  ? skyVenueImage
+                  : venue == 'shiro'
+                  ? shiroVenueImage
+                  : venue == 'hardrock'
+                  ? hardRockVenueImage
+                  : nokVenueImage,
+              width: 44,
+              height: 44,
+              fit: BoxFit.cover,
+            ),
+          ),
+          title: Text(
+            venue == 'sky'
+                ? 'Sky Bar Lagos'
+                : venue == 'shiro'
+                ? 'Shiro Lagos'
+                : venue == 'hardrock'
+                ? 'Hard Rock Cafe'
+                : 'Nok by Alara',
+          ),
+          subtitle: Text(
+            '${cart.diningLines(sky: venue == 'sky', shiro: venue == 'shiro', hardRock: venue == 'hardrock').fold<int>(0, (sum, line) => sum + line.quantity)} items · separate review checkout',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (ctx) => diningCart(ctx, venue)),
+          ),
+        ),
+      );
+      if (cart.lines.isEmpty && reviewVenues.length == 1) {
+        return diningCart(context, reviewVenues.single);
+      }
+      if (cart.lines.isEmpty && reviewVenues.length > 1) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('My Cart')),
+          body: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [for (final venue in reviewVenues) group(venue)],
+          ),
+        );
+      }
+
       final content = cart.lines.isEmpty
           ? Center(
               child: Column(
@@ -72,6 +160,7 @@ class _GlobalCartScreenState extends State<GlobalCartScreen> {
           : ListView(
               padding: const EdgeInsets.all(20),
               children: [
+                for (final sky in reviewVenues) group(sky),
                 Container(
                   decoration: BoxDecoration(
                     color: Colors.white,

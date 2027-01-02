@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../data/development_discovery_placeholders.dart';
 
 import '../../../../core/theme/faji_colors.dart';
 import '../../../plans/presentation/screens/plan_results_screen.dart';
@@ -95,6 +96,15 @@ enum PlanTimeOfDay {
   final earliest = now.add(const Duration(minutes: 2));
   final from = start.isAfter(earliest) ? start : earliest;
   return end.isAfter(from) ? (from: from, to: end) : null;
+}
+
+/// The current weekend includes Sunday; construct calendar dates rather than
+/// adding 24 hours so local midnight is preserved through clock changes.
+DateTime planWeekendDate(DateTime now) {
+  final days = now.weekday == DateTime.sunday
+      ? 0
+      : (DateTime.saturday - now.weekday + 7) % 7;
+  return DateTime(now.year, now.month, now.day + days);
 }
 
 enum PlanVibe {
@@ -385,7 +395,7 @@ class PlanForMeStepTwoPlaceholderScreen extends StatefulWidget {
 class _PlanForMeStepTwoScreenState
     extends State<PlanForMeStepTwoPlaceholderScreen> {
   static const _minimumPeople = 1;
-  static const _maximumPeople = 100;
+  static const _maximumPeople = 50;
 
   late int _exactPeopleCount;
   PeopleRange? _selectedRange;
@@ -963,7 +973,7 @@ class _CustomLocationSheetState extends State<_CustomLocationSheet> {
 
   void _submit() {
     final location = _controller.text.trim();
-    if (location.isNotEmpty) Navigator.of(context).pop(location);
+    if (location.isNotEmpty && location.length <= 120) Navigator.of(context).pop(location);
   }
 
   @override
@@ -989,6 +999,7 @@ class _CustomLocationSheetState extends State<_CustomLocationSheet> {
         const SizedBox(height: 14),
         TextField(
           controller: _controller,
+          inputFormatters: [LengthLimitingTextInputFormatter(120)],
           autofocus: true,
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _submit(),
@@ -1374,11 +1385,7 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
   DateTime _dateOnly(DateTime date) =>
       DateTime(date.year, date.month, date.day);
 
-  DateTime _weekendDate() {
-    final today = _dateOnly(DateTime.now());
-    final daysUntilSaturday = (DateTime.saturday - today.weekday + 7) % 7;
-    return today.add(Duration(days: daysUntilSaturday));
-  }
+  DateTime _weekendDate() => planWeekendDate(DateTime.now());
 
   void _selectDate(PlanDateOption option, DateTime date) {
     HapticFeedback.lightImpact();
@@ -1388,7 +1395,7 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
       widget.flowState.selectedDateOption = option;
       widget.flowState.selectedDate = _selectedDate;
       if (_selectedTimeOfDay != null &&
-          !_isTimeAvailable(_selectedTimeOfDay!, option: option)) {
+          !_isTimeAvailable(_selectedTimeOfDay!)) {
         _selectedTimeOfDay = null;
         widget.flowState.selectedTimeOfDay = null;
         widget.flowState.selectedTimeRange = null;
@@ -1396,15 +1403,9 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
     });
   }
 
-  bool _isTimeAvailable(PlanTimeOfDay time, {PlanDateOption? option}) {
-    if ((option ?? _selectedDateOption) != PlanDateOption.today) return true;
-    final hour = TimeOfDay.now().hour;
-    return switch (time) {
-      PlanTimeOfDay.morning => hour < 12,
-      PlanTimeOfDay.afternoon => hour < 16,
-      PlanTimeOfDay.evening => hour < 21,
-      PlanTimeOfDay.night => true,
-    };
+  bool _isTimeAvailable(PlanTimeOfDay time) {
+    final date = _selectedDate;
+    return date == null || planTimeWindow(date, time, DateTime.now()) != null;
   }
 
   Future<void> _chooseCustomDate() async {
@@ -1444,6 +1445,17 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
 
   void _continue() {
     if (_selectedDate == null || _selectedTimeOfDay == null) return;
+    if (!_isTimeAvailable(_selectedTimeOfDay!)) {
+      setState(() {
+        _selectedTimeOfDay = null;
+        widget.flowState.selectedTimeOfDay = null;
+        widget.flowState.selectedTimeRange = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('That time has passed. Choose another time.'),
+      ));
+      return;
+    }
     widget.flowState.selectedDate = _selectedDate;
     widget.flowState.selectedDateOption = _selectedDateOption;
     widget.flowState.selectedTimeOfDay = _selectedTimeOfDay;
@@ -1466,7 +1478,7 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
   @override
   Widget build(BuildContext context) {
     final today = _dateOnly(DateTime.now());
-    final tomorrow = today.add(const Duration(days: 1));
+    final tomorrow = DateTime(today.year, today.month, today.day + 1);
     final dateSelected = _selectedDate != null;
 
     return Scaffold(
@@ -1582,7 +1594,7 @@ class _PlanForMeStepFiveScreenState extends State<PlanForMeStepFiveScreen> {
                     width: double.infinity,
                     height: 56,
                     child: FilledButton(
-                      onPressed: dateSelected && _selectedTimeOfDay != null
+                      onPressed: dateSelected && _selectedTimeOfDay != null && _isTimeAvailable(_selectedTimeOfDay!)
                           ? _continue
                           : null,
                       style: FilledButton.styleFrom(
@@ -1829,17 +1841,24 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
     widget.flowState.selectedVibes = {..._selectedVibes};
     final services = CustomerServicesScope.maybeOf(context);
     final state = widget.flowState;
-    if (services == null) {
+    if (DiscoveryDemoConfiguration.development.isEnabled &&
+        (services == null || const bool.fromEnvironment('FAJIFY_FIGMA_HOME_REVIEW'))) {
       await Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => PlanResultsScreen(flowState: state)),
       );
+      return;
+    }
+    if (services == null || services.subject == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Sign in to find available plans.'),
+      ));
       return;
     }
     final owner = services.subject;
     final selectedDate = state.selectedDate;
     final time = state.selectedTimeOfDay;
     if (owner == null || selectedDate == null || time == null) return;
-    final window = planTimeWindow(selectedDate, time, DateTime.now());
+    var window = planTimeWindow(selectedDate, time, DateTime.now());
     if (window == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('The selected time has passed. Go back and choose another time.'),
@@ -1857,7 +1876,10 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
         null => null,
       };
       int? guests = state.exactPeopleCount;
-      int? budget = state.selectedBudget?.max;
+      final selectedMaximum = state.selectedBudget?.max;
+      BigInt? budget = state.selectedBudget == PlanBudget.notSure
+          ? BigInt.zero // The live recommendation API treats zero as flexible budget.
+          : selectedMaximum == null ? null : BigInt.from(selectedMaximum);
       if (range != null || guests == null || budget == null) {
         final guestController = TextEditingController(
           text: range != null ? '${range.$2}' : guests?.toString() ?? '',
@@ -1869,10 +1891,11 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
         final accepted = await showDialog<bool>(context: context, builder: (dialogContext) =>
           AlertDialog(
             title: const Text('Confirm planning details'),
+            scrollable: true,
             content: Form(
               key: form,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Text('Live recommendations need an exact party size and maximum budget.'),
+                const Text('Confirm the details needed for available plans.'),
                 const SizedBox(height: 12),
                 if (range != null || guests == null)
                   TextFormField(controller: guestController, keyboardType: TextInputType.number,
@@ -1888,8 +1911,8 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
                   TextFormField(controller: budgetController, keyboardType: TextInputType.number,
                     decoration: const InputDecoration(labelText: 'Maximum budget (NGN)'),
                     validator: (value) {
-                      final amount = int.tryParse(value ?? '');
-                      return amount == null || amount < (state.selectedBudget?.min ?? 1)
+                      final amount = BigInt.tryParse((value ?? '').trim());
+                      return amount == null || amount < BigInt.from(state.selectedBudget?.min ?? 1) || amount * BigInt.from(100) > BigInt.parse('9223372036854775807')
                         ? 'Enter a valid maximum budget.' : null;
                     }),
               ]),
@@ -1903,16 +1926,24 @@ class _PlanForMeStepSixScreenState extends State<PlanForMeStepSixScreen> {
           ));
         if (accepted == true) {
           guests = int.tryParse(guestController.text.trim());
-          budget = int.tryParse(budgetController.text.trim());
+          budget = BigInt.tryParse(budgetController.text.trim());
         }
         guestController.dispose();
         budgetController.dispose();
         if (accepted != true || !mounted || services.subject != owner) return;
       }
       if (guests == null || budget == null || !mounted || services.subject != owner) return;
+      // A confirmation dialog may stay open until the selected time expires.
+      window = planTimeWindow(selectedDate, time, DateTime.now());
+      if (window == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('That time has passed. Go back and choose another time.'),
+        ));
+        return;
+      }
       final preferences = PlanningPreferences(
         occasion: state.planType?.label ?? 'Plan',
-        budgetMinor: BigInt.from(budget) * BigInt.from(100),
+        budgetMinor: budget * BigInt.from(100),
         currency: 'NGN',
         guests: guests,
         startsAfter: window.from,

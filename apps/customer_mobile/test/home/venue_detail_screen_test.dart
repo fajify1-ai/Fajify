@@ -1,4 +1,3 @@
-
 import 'package:faji_app/features/auth/presentation/customer_auth_navigation.dart';
 import 'package:faji_app/features/home/data/models/discovery_presentations.dart';
 import 'package:faji_app/features/home/data/models/home_discovery_query.dart';
@@ -15,30 +14,48 @@ const venueId = '11111111-1111-4111-8111-111111111111';
 const businessId = '22222222-2222-4222-8222-222222222222';
 
 void main() {
-  testWidgets('live venue reservation CTA chooses actual service catalogue and supports menu search', (tester) async {
-    final repo = _VenueRepository(detail: _detail());
-    await tester.pumpWidget(MaterialApp(home: VenueDetailScreen(
-      destination: const CustomerVenueDestination(venueId: venueId, businessId: businessId),
-      repository: repo,
-    )));
-    await tester.pumpAndSettle();
-    final reserve = find.byKey(const ValueKey('venue-reservation-selection'));
-    await tester.scrollUntilVisible(reserve, 200, scrollable: find.byType(Scrollable).first);
-    await tester.ensureVisible(reserve);
-    await tester.pumpAndSettle();
-    await tester.tap(reserve);
-    await tester.pumpAndSettle();
-    expect(repo.offeringKinds.last, OfferingKind.service);
-    final search = find.byType(TextField);
-    await tester.scrollUntilVisible(search, 160, scrollable: find.byType(Scrollable).first);
-    await tester.ensureVisible(search);
-    await tester.pumpAndSettle();
-    await tester.enterText(search, 'table');
-    await tester.tap(find.byTooltip('Search venue menu'));
-    await tester.pumpAndSettle();
-    expect(repo.offeringQueries.last, 'table');
-    expect(repo.offeringBranchIds.last, venueId);
-  });
+  testWidgets(
+    'live venue reservation CTA chooses actual service catalogue and supports menu search',
+    (tester) async {
+      final repo = _VenueRepository(detail: _detail());
+      await tester.pumpWidget(
+        MaterialApp(
+          home: VenueDetailScreen(
+            destination: const CustomerVenueDestination(
+              venueId: venueId,
+              businessId: businessId,
+            ),
+            repository: repo,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final reserve = find.byKey(const ValueKey('venue-reservation-selection'));
+      await tester.scrollUntilVisible(
+        reserve,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(reserve);
+      await tester.pumpAndSettle();
+      await tester.tap(reserve);
+      await tester.pumpAndSettle();
+      expect(repo.offeringKinds.last, OfferingKind.service);
+      final search = find.byType(TextField);
+      await tester.scrollUntilVisible(
+        search,
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(search);
+      await tester.pumpAndSettle();
+      await tester.enterText(search, 'table');
+      await tester.tap(find.byTooltip('Search venue menu'));
+      await tester.pumpAndSettle();
+      expect(repo.offeringQueries.last, 'table');
+      expect(repo.offeringBranchIds.last, venueId);
+    },
+  );
 
   testWidgets('demo venue uses the reference detail presentation safely', (
     tester,
@@ -67,21 +84,28 @@ void main() {
       tester.getSize(find.byKey(const ValueKey('venue-detail-gallery'))).height,
       260,
     );
+    final gallery = find.byKey(const ValueKey('venue-detail-gallery'));
+    final rounded = find.byKey(const ValueKey('venue-rounded-details'));
+    expect(
+      tester.getTopLeft(rounded).dy,
+      tester.getBottomLeft(gallery).dy - 24,
+    );
+    final clip = tester.widget<ClipRRect>(
+      find.ancestor(of: rounded, matching: find.byType(ClipRRect)).first,
+    );
+    expect(
+      clip.borderRadius,
+      const BorderRadius.vertical(top: Radius.circular(28)),
+    );
 
     expect(
       find.byKey(const ValueKey('venue-detail-statistics')),
       findsOneWidget,
     );
 
-    expect(
-      find.byKey(const ValueKey('venue-demo-promotion')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('venue-demo-promotion')), findsOneWidget);
 
-    expect(
-      find.textContaining('Date Night Special'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Date Night Special'), findsOneWidget);
 
     expect(
       find.byKey(const ValueKey('venue-reservation-selection')),
@@ -121,10 +145,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(
-        find.text('Book Your\nReservation here'),
-        findsOneWidget,
-      );
+      expect(find.text('Book Your\nReservation here'), findsOneWidget);
 
       expect(repository.detailCalls, isEmpty);
       expect(repository.offeringBranchIds, isEmpty);
@@ -138,10 +159,7 @@ void main() {
 
     final wishlist = WishlistRepository.instance
       ..clearAccount()
-      ..bindDemoAccount(
-        'catalogue-heart-customer',
-        enabled: true,
-      );
+      ..bindDemoAccount('catalogue-heart-customer', enabled: true);
 
     final offering = DiscoveryDemoPlaceholders.offerings.firstWhere(
       (item) => item.summary.branchId == 'demo-venue-shiro-lagos',
@@ -172,21 +190,13 @@ void main() {
     await tester.tap(venueHeart);
     await tester.pumpAndSettle();
 
-    expect(
-      wishlist.isSaved('demo-venue-shiro-lagos'),
-      isTrue,
-    );
+    expect(wishlist.isSaved('demo-venue-shiro-lagos'), isTrue);
 
-    await tester.tap(
-      find.byTooltip('Remove from wishlist').first,
-    );
+    await tester.tap(find.byTooltip('Remove from wishlist').first);
 
     await tester.pumpAndSettle();
 
-    expect(
-      wishlist.isSaved('demo-venue-shiro-lagos'),
-      isFalse,
-    );
+    expect(wishlist.isSaved('demo-venue-shiro-lagos'), isFalse);
 
     await tester.scrollUntilVisible(
       find.text('Wagyu Beef Tenderloin'),
@@ -194,9 +204,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
 
-    final heart = find.byKey(
-      ValueKey('offering-save-${offering.summary.id}'),
-    );
+    final heart = find.byKey(ValueKey('offering-save-${offering.summary.id}'));
 
     expect(heart, findsOneWidget);
     expect(wishlist.isSaved(offering.summary.id), isFalse);
@@ -207,10 +215,7 @@ void main() {
 
     expect(wishlist.isSaved(offering.summary.id), isTrue);
 
-    expect(
-      tester.widget<IconButton>(heart).tooltip,
-      'Remove from wishlist',
-    );
+    expect(tester.widget<IconButton>(heart).tooltip, 'Remove from wishlist');
 
     await tester.tap(heart);
     await tester.pumpAndSettle();
@@ -240,9 +245,7 @@ void main() {
     expect(find.byType(ReservationScreen), findsOneWidget);
     expect(find.text('Number of guest'), findsOneWidget);
 
-    tester.state<NavigatorState>(
-      find.byType(Navigator).first,
-    ).pop();
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
 
     await tester.pumpAndSettle();
 
@@ -252,209 +255,90 @@ void main() {
     await (await SharedPreferences.getInstance()).clear();
   });
 
-  testWidgets('loads venue, branch, hours, rating and public review', (
-    tester,
-  ) async {
-    final repository = _VenueRepository(
-      detail: _detail(),
-      reviews: const DiscoveryPage(
-        items: [
-          VenueReview(
-            id: 'review-1',
-            rating: 5,
-            body: 'Friendly service',
-            createdAt: '2026-06-04T10:30:00Z',
-            author: 'Verified customer',
-          ),
-        ],
-        nextOffset: null,
-      ),
-    );
-
+  testWidgets('live venue information opens published merchant details without hidden review reads', (tester) async {
+    final repository = _VenueRepository(detail: _detail(), reviewFailures: 1);
     await tester.pumpWidget(_app(repository));
     await tester.pumpAndSettle();
-
-    expect(find.text('Harbor Branch'), findsWidgets);
-    expect(find.text('Fajify Kitchens'), findsOneWidget);
-
-    await _scrollToReviews(tester);
-
-    expect(repository.detailCalls, [venueId]);
-    expect(repository.reviewOffsets, [0]);
-
+    expect(find.text('Opening hours'), findsNothing);
+    final action = find.byKey(const ValueKey('live-venue-information'));
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
     expect(find.text('Fresh local meals'), findsOneWidget);
     expect(find.text('12 Marina Road, Lagos'), findsOneWidget);
     expect(find.text('+234 800 000 0000'), findsOneWidget);
-    expect(find.text('Day 1'), findsOneWidget);
-
-    expect(
-      find.text('9:00 AM – 12:00 PM\n1:00 PM – 6:00 PM'),
-      findsOneWidget,
-    );
-
-    expect(
-      find.text('Times shown in Africa/Lagos.'),
-      findsOneWidget,
-    );
-
-    expect(find.text('Friendly service'), findsOneWidget);
-    expect(find.text('Verified customer'), findsOneWidget);
+    expect(find.text('Monday · 09:00 – 12:00'), findsOneWidget);
+    expect(find.text('Monday · 13:00 – 18:00'), findsOneWidget);
+    expect(find.textContaining('Wednesday ·'), findsNothing);
+    expect(repository.detailCalls, [venueId]);
+    expect(repository.reviewOffsets, isEmpty);
+    await tester.tap(find.byTooltip('Close venue information'));
+    await tester.pumpAndSettle();
+    expect(find.text('Opening hours'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
-  testWidgets('keeps venue information visible when reviews fail and retries', (
+  testWidgets('venue catalogue ends without extra detail or review reads', (
     tester,
   ) async {
-    final repository = _VenueRepository(
-      detail: _detail(),
-      reviewFailures: 1,
-    );
-
+    final repository = _VenueRepository(detail: _detail(), reviewFailures: 1);
     await tester.pumpWidget(_app(repository));
     await tester.pumpAndSettle();
-
     expect(find.text('Harbor Branch'), findsWidgets);
-
-    await _scrollToReviews(tester);
-
-    final reviewRetry = find.byKey(
-      const ValueKey('venue-reviews-retry'),
-    );
-
-    expect(reviewRetry, findsOneWidget);
-
-    expect(
-      find.textContaining('temporarily unavailable'),
-      findsOneWidget,
-    );
-
-    await tester.ensureVisible(reviewRetry);
-    await tester.tap(reviewRetry);
-    await tester.pumpAndSettle();
-
-    expect(repository.reviewOffsets, [0, 0]);
-  });
-
-  testWidgets('catalogue and review retries reload only their own sections', (
-    tester,
-  ) async {
-    final repository = _VenueRepository(
-      detail: _detail(),
-      offeringFailures: 1,
-      reviewFailures: 1,
-    );
-
-    await tester.pumpWidget(_app(repository));
-    await tester.pumpAndSettle();
-
-    expect(repository.offeringBranchIds, [venueId]);
-    expect(repository.reviewOffsets, [0]);
-
+    expect(find.text('Fajify Kitchens'), findsOneWidget);
     await tester.drag(
       find.byKey(const ValueKey('venue-detail-scroll')),
-      const Offset(0, -1000),
+      const Offset(0, -1800),
     );
-
     await tester.pumpAndSettle();
-
-    final catalogueRetry = find.byKey(
-      const ValueKey('venue-catalogue-retry'),
-    );
-
-    expect(catalogueRetry, findsOneWidget);
-
-    await tester.ensureVisible(catalogueRetry);
-    await tester.tap(catalogueRetry);
-    await tester.pumpAndSettle();
-
-    expect(repository.offeringBranchIds, [venueId, venueId]);
-    expect(repository.reviewOffsets, [0]);
-    expect(catalogueRetry, findsNothing);
-
-    await _scrollToReviews(tester);
-
-    final reviewsRetry = find.byKey(
-      const ValueKey('venue-reviews-retry'),
-    );
-
-    expect(reviewsRetry, findsOneWidget);
-
-    await tester.ensureVisible(reviewsRetry);
-    await tester.tap(reviewsRetry);
-    await tester.pumpAndSettle();
-
-    expect(repository.offeringBranchIds, [venueId, venueId]);
-    expect(repository.reviewOffsets, [0, 0]);
-    expect(reviewsRetry, findsNothing);
+    expect(repository.detailCalls, [venueId]);
+    expect(repository.reviewOffsets, isEmpty);
+    expect(find.text('About'), findsNothing);
+    expect(find.text('Location & contact'), findsNothing);
+    expect(find.text('Opening hours'), findsNothing);
+    expect(find.textContaining('Load more reviews'), findsNothing);
+    expect(find.text('Fresh local meals'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
-  testWidgets('paginates reviews and prevents duplicate records', (
-    tester,
-  ) async {
-    final repository = _VenueRepository(
-      detail: _detail(),
-      reviewPages: {
-        0: const DiscoveryPage(
-          items: [
-            VenueReview(
-              id: 'review-1',
-              rating: 4,
-              body: 'First review',
-              createdAt: '2026-01-01T00:00:00Z',
-              author: 'Customer',
-            ),
-          ],
-          nextOffset: 20,
-        ),
-        20: const DiscoveryPage(
-          items: [
-            VenueReview(
-              id: 'review-1',
-              rating: 4,
-              body: 'First review',
-              createdAt: '2026-01-01T00:00:00Z',
-              author: 'Customer',
-            ),
-            VenueReview(
-              id: 'review-2',
-              rating: 3,
-              body: 'Second review',
-              createdAt: '2026-02-01T00:00:00Z',
-              author: 'Another customer',
-            ),
-          ],
-          nextOffset: null,
-        ),
-      },
-    );
-
-    await tester.pumpWidget(_app(repository));
-    await tester.pumpAndSettle();
-
-    await _scrollToReviews(tester);
-
-    await tester.tap(find.text('Load more reviews'));
-    await tester.pumpAndSettle();
-
-    expect(repository.reviewOffsets, [0, 20]);
-    expect(find.text('First review'), findsOneWidget);
-    expect(find.text('Second review'), findsOneWidget);
-  });
+  testWidgets(
+    'catalogue retry is independent and hidden reviews are never fetched',
+    (tester) async {
+      final repository = _VenueRepository(
+        detail: _detail(),
+        offeringFailures: 1,
+        reviewFailures: 1,
+      );
+      await tester.pumpWidget(_app(repository));
+      await tester.pumpAndSettle();
+      expect(repository.offeringBranchIds, [venueId]);
+      expect(repository.reviewOffsets, isEmpty);
+      final retry = find.byKey(const ValueKey('venue-catalogue-retry'));
+      await tester.drag(
+        find.byKey(const ValueKey('venue-detail-scroll')),
+        const Offset(0, -1000),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(retry);
+      await tester.pumpAndSettle();
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(repository.offeringBranchIds, [venueId, venueId]);
+      expect(repository.reviewOffsets, isEmpty);
+      expect(retry, findsNothing);
+    },
+  );
 
   testWidgets('shows retry state when venue detail is unavailable', (
     tester,
   ) async {
-    final repository = _VenueRepository(
-      detailError: true,
-      detail: _detail(),
-    );
+    final repository = _VenueRepository(detailError: true, detail: _detail());
 
     await tester.pumpWidget(_app(repository));
     await tester.pumpAndSettle();
 
     expect(
-      find.textContaining(
-        'Venue information is temporarily unavailable.',
-      ),
+      find.textContaining('Venue information is temporarily unavailable.'),
       findsOneWidget,
     );
 
@@ -486,18 +370,13 @@ void main() {
           ),
         ],
       ),
-      reviews: const DiscoveryPage(
-        items: [],
-        nextOffset: null,
-      ),
+      reviews: const DiscoveryPage(items: [], nextOffset: null),
     );
 
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            disableAnimations: true,
-          ),
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
           child: child!,
         ),
         home: VenueDetailScreen(
@@ -512,33 +391,19 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(
-      find.bySemanticsLabel('Photo 1 of 2'),
-      findsOneWidget,
-    );
+    expect(find.bySemanticsLabel('Photo 1 of 2'), findsOneWidget);
 
-    expect(
-      find.bySemanticsLabel('Show photo 2'),
-      findsOneWidget,
-    );
+    expect(find.bySemanticsLabel('Show photo 2'), findsOneWidget);
 
-    await tester.tap(
-      find.bySemanticsLabel('Show photo 2'),
-    );
+    await tester.tap(find.bySemanticsLabel('Show photo 2'));
 
     await tester.pumpAndSettle();
 
-    expect(
-      find.bySemanticsLabel('Photo 2 of 2'),
-      findsOneWidget,
-    );
+    expect(find.bySemanticsLabel('Photo 2 of 2'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 5));
 
-    expect(
-      find.bySemanticsLabel('Photo 2 of 2'),
-      findsOneWidget,
-    );
+    expect(find.bySemanticsLabel('Photo 2 of 2'), findsOneWidget);
   });
 
   testWidgets(
@@ -553,9 +418,8 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: const TextScaler.linear(1.6),
-            ),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
             child: child!,
           ),
           home: VenueDetailScreen(
@@ -577,7 +441,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Opening hours'), findsOneWidget);
+      expect(find.text('Opening hours'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -601,10 +465,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('This venue link is not valid.'),
-      findsOneWidget,
-    );
+    expect(find.text('This venue link is not valid.'), findsOneWidget);
 
     expect(repository.detailCalls, isEmpty);
   });
@@ -652,18 +513,7 @@ Widget _app(_VenueRepository repository) => MaterialApp(
   ),
 );
 
-Future<void> _scrollToReviews(WidgetTester tester) async {
-  await tester.drag(
-    find.byKey(const ValueKey('venue-detail-scroll')),
-    const Offset(0, -1800),
-  );
-
-  await tester.pumpAndSettle();
-}
-
-VenueDetail _detail({
-  List<DiscoveryMedia> media = const [],
-}) => VenueDetail(
+VenueDetail _detail({List<DiscoveryMedia> media = const []}) => VenueDetail(
   id: venueId,
   businessId: businessId,
   businessName: 'Fajify Kitchens',
@@ -680,32 +530,16 @@ VenueDetail _detail({
   reviewCount: 31,
   media: media,
   hours: const [
-    VenueHours(
-      weekday: 1,
-      opensMinute: 540,
-      closesMinute: 720,
-    ),
-    VenueHours(
-      weekday: 1,
-      opensMinute: 780,
-      closesMinute: 1080,
-    ),
-    VenueHours(
-      weekday: 3,
-      opensMinute: -1,
-      closesMinute: 1080,
-    ),
+    VenueHours(weekday: 1, opensMinute: 540, closesMinute: 720),
+    VenueHours(weekday: 1, opensMinute: 780, closesMinute: 1080),
+    VenueHours(weekday: 3, opensMinute: -1, closesMinute: 1080),
   ],
 );
 
 class _VenueRepository extends CustomerDiscoveryRepository {
   _VenueRepository({
     required this.detail,
-    this.reviews = const DiscoveryPage(
-      items: [],
-      nextOffset: null,
-    ),
-    this.reviewPages = const {},
+    this.reviews = const DiscoveryPage(items: [], nextOffset: null),
     this.offeringFailures = 0,
     this.reviewFailures = 0,
     this.detailError = false,
@@ -713,7 +547,6 @@ class _VenueRepository extends CustomerDiscoveryRepository {
 
   final VenueDetail detail;
   final DiscoveryPage<VenueReview> reviews;
-  final Map<int, DiscoveryPage<VenueReview>> reviewPages;
 
   int offeringFailures;
   int reviewFailures;
@@ -754,10 +587,7 @@ class _VenueRepository extends CustomerDiscoveryRepository {
       throw Exception('private backend diagnostic');
     }
 
-    return const DiscoveryPage(
-      items: [],
-      nextOffset: null,
-    );
+    return const DiscoveryPage(items: [], nextOffset: null);
   }
 
   @override
@@ -773,6 +603,6 @@ class _VenueRepository extends CustomerDiscoveryRepository {
       throw Exception('private backend diagnostic');
     }
 
-    return reviewPages[offset] ?? reviews;
+    return reviews;
   }
 }

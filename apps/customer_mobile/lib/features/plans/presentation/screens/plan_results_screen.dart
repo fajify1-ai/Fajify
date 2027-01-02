@@ -209,6 +209,11 @@ class _ResultsContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final best = result.bestMatch;
+    final closest = best != null &&
+        PlanRecommendationService.budgetDistance(best, state.selectedBudget) > 0;
+    final aboveBudget = best != null &&
+        PlanRecommendationService.isOverBudget(best, state.selectedBudget);
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 180),
       children: [
@@ -256,10 +261,10 @@ class _ResultsContent extends StatelessWidget {
         const SizedBox(height: 19),
         if (result.bestMatch != null)
           _ResultSection(
-            title: 'BEST MATCH FOR YOU',
+            title: closest ? 'CLOSEST AVAILABLE OPTION' : 'BEST MATCH FOR YOU',
             color: FajiColors.primary,
             plans: [result.bestMatch!],
-            badge: '★ Best Match',
+            badge: aboveBudget ? 'Closest · Over Budget' : closest ? 'Closest · Below Budget' : '★ Best Match',
             onSaved: onSaved,
             onBook: onBook,
             savedPlanIds: savedPlanIds,
@@ -279,7 +284,7 @@ class _ResultsContent extends StatelessWidget {
             title: 'WORTH STRETCHING FOR',
             color: const Color(0xffa957ed),
             plans: [result.worthStretching!],
-            badge: '↑ Worth It',
+            badge: '↑ Worth It · Over Budget',
             onSaved: onSaved,
             onBook: onBook,
             savedPlanIds: savedPlanIds,
@@ -290,6 +295,7 @@ class _ResultsContent extends StatelessWidget {
             color: FajiColors.textSecondary,
             plans: result.moreOptions,
             badge: 'More',
+            budget: state.selectedBudget,
             onSaved: onSaved,
             onBook: onBook,
             savedPlanIds: savedPlanIds,
@@ -361,8 +367,10 @@ class _ResultSection extends StatelessWidget {
     required this.onSaved,
     required this.onBook,
     required this.savedPlanIds,
+    this.budget,
   });
 
+  final PlanBudget? budget;
   final String title;
   final Color color;
   final List<PlanOption> plans;
@@ -394,7 +402,8 @@ class _ResultSection extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 10),
             child: RecommendationCard(
               plan: plan,
-              badge: badge,
+              badge: PlanRecommendationService.isOverBudget(plan, budget)
+                  ? 'More · Over Budget' : badge,
               badgeColor: color,
               saved: savedPlanIds.contains(plan.id),
               onSaved: (saved) => onSaved(plan, saved),

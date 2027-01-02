@@ -1,6 +1,8 @@
 import '../../../../core/customer_api/customer_api.dart';
 import '../models/customer_notification.dart';
 
+enum CustomerNotificationFilter { all, unread, read }
+
 class CustomerNotificationsRepository {
   const CustomerNotificationsRepository(this.api);
   final AuthenticatedCustomerTransport api;
@@ -8,10 +10,14 @@ class CustomerNotificationsRepository {
   Future<CustomerPage<CustomerNotification>> list({
     int limit = 20,
     int offset = 0,
+    CustomerNotificationFilter filter = CustomerNotificationFilter.all,
   }) => api.request(
     'GET',
     ['customer', 'notifications'],
-    queryParameters: _pageQuery(limit, offset),
+    queryParameters: {
+      ..._pageQuery(limit, offset),
+      if (filter != CustomerNotificationFilter.all) 'state': filter.name,
+    },
     decode: (json) => decodeCustomerPage(
       json,
       CustomerNotification.fromJson,
@@ -20,17 +26,17 @@ class CustomerNotificationsRepository {
     ),
   );
 
-  Future<int> unreadCount() => api.request(
-    'GET',
-    ['customer', 'notifications', 'unread-count'],
-    decode: _decodeUnread,
-  );
+  Future<int> unreadCount() => api.request('GET', [
+    'customer',
+    'notifications',
+    'unread-count',
+  ], decode: _decodeUnread);
 
-  Future<int> markAllRead() => api.request(
-    'PUT',
-    ['customer', 'notifications', 'read-all'],
-    decode: _decodeUnread,
-  );
+  Future<int> markAllRead() => api.request('PUT', [
+    'customer',
+    'notifications',
+    'read-all',
+  ], decode: _decodeUnread);
 
   Future<CustomerNotification> markRead(String id) {
     requireLiveId(id);

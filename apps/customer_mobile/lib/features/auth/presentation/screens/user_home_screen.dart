@@ -56,6 +56,8 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   late final CustomerDiscoveryRepository _repository =
       widget.repository ?? HomeBusinessRepository();
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
+  String? _dismissedEmptyNotice;
   final _scrollController = ScrollController();
 
   List<VenueSummary> _businesses = const [];
@@ -81,9 +83,15 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   String? _pageError;
   final Set<int> _requestedOffsets = {};
 
+  bool get _figmaHomeReview => widget.demoConfiguration.isFigmaHomeReview;
+
   List<VenueSummary> get _visibleBusinesses {
     if (_demoVenueIds.isEmpty) {
-      return _businesses;
+      final rating = _demoFilters?.minimumRating;
+      if (rating == null) return _businesses;
+      return _businesses
+          .where((venue) => (venue.verifiedAverageRating ?? 0) >= rating)
+          .toList(growable: false);
     }
     return _businesses
         .where((venue) {
@@ -93,6 +101,21 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
           if (_selectedCategory != 'All' &&
               presentation.categoryLabel != _selectedCategory) {
             return false;
+          }
+          if (_figmaHomeReview) {
+            final q = _query.q?.toLowerCase();
+            final address = _figmaReviewLocation(venue).toLowerCase();
+            if (q != null &&
+                q.isNotEmpty &&
+                !venue.name.toLowerCase().contains(q) &&
+                !address.contains(q)) {
+              return false;
+            }
+            if (_location != null &&
+                _location!.isNotEmpty &&
+                !address.contains(_location!.toLowerCase())) {
+              return false;
+            }
           }
           final budget = _demoFilters?.budget;
           if (budget != null &&
@@ -110,6 +133,17 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
         .toList(growable: false);
   }
 
+  String _figmaReviewLocation(VenueSummary venue) => switch (venue.id) {
+    'demo-venue-landmark-beach' => 'Lekki',
+    _ => venue.address ?? venue.city,
+  };
+
+  String? _figmaReviewRating(VenueSummary venue, String? original) =>
+      switch (venue.id) {
+        'demo-venue-silverbird' => '4.5',
+        _ => original,
+      };
+
   bool _demoPriceMatches(int? price, String range) {
     if (price == null) return false;
     return switch (range) {
@@ -122,20 +156,53 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     };
   }
 
-  Set<String> get _enabledCategories {
-    final canOfferDemoCategories =
-        _demoVenueIds.isNotEmpty ||
-        (_demoHomeContentEligible && _businesses.isEmpty);
-    if (canOfferDemoCategories) {
-      return {
-        'All',
-        ...DiscoveryDemoPlaceholders.venues
-            .map((venue) => venue.presentation.categoryLabel)
-            .whereType<String>(),
-      };
-    }
-    return {'All'};
+  bool get _usesDemoCategories =>
+      _figmaHomeReview ||
+      _demoVenueIds.isNotEmpty ||
+      (_demoHomeContentEligible &&
+          _businesses.isEmpty &&
+          _query.category == null);
+
+  List<String> get _homeCategories =>
+      _usesDemoCategories ? homeCategories : liveHomeCategories;
+
+  OfferingKind? _liveCategory(String label) => switch (label) {
+    'Products' => OfferingKind.product,
+    'Services' => OfferingKind.service,
+    'Packages' => OfferingKind.package,
+    'Events' => OfferingKind.event,
+    _ => null,
+  };
+
+  void _selectCategory(String category) {
+    if (category == _selectedCategory) return;
+    final demo = _usesDemoCategories;
+    setState(() {
+      _selectedCategory = category;
+      _dismissedEmptyNotice = null;
+    });
+    if (demo) return;
+    _loadBusinesses(
+      HomeDiscoveryQuery(
+        q: HomeDiscoveryQuery.normalize(_searchController.text),
+        location: _location,
+        category: _liveCategory(category),
+      ),
+    );
   }
+
+  String get _emptyNoticeKey =>
+      '${_query.q}|$_location|$_selectedCategory|${_demoFilters?.budget}|${_demoFilters?.minimumRating}';
+
+  bool get _showEmptyNotice =>
+      !_loading &&
+      !_unavailable &&
+      _loadError == null &&
+      _nextOffset == null &&
+      _visibleBusinesses.isEmpty &&
+      _filtersActive &&
+      HomeDiscoveryQuery.normalize(_searchText) == _query.q &&
+      _dismissedEmptyNotice != _emptyNoticeKey;
 
   @override
   void initState() {
@@ -150,12 +217,15 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Presentation preview · sample interactions stay on this device.',
+              _figmaHomeReview
+                  ? 'Figma design review · sample content, no live offers.'
+                  : 'Presentation preview · sample interactions stay on this device.',
             ),
             duration: Duration(seconds: 4),
             behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.fromLTRB(20, 0, 20, 100),
           ),
         );
       });
@@ -183,6 +253,7 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     _searchDebounce?.cancel();
     _requestGeneration++;
     _searchController.dispose();
+    _searchFocus.dispose();
     _scrollController
       ..removeListener(_maybeLoadMore)
       ..dispose();
@@ -201,6 +272,7 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     _searchController.clear();
     setState(() {
       _searchText = '';
+      _dismissedEmptyNotice = null;
       _query = const HomeDiscoveryQuery();
       _location = null;
       _selectedCategory = 'All';
@@ -214,6 +286,29 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
 
   Future<void> _loadBusinesses(HomeDiscoveryQuery query) async {
     final request = ++_requestGeneration;
+    if (_figmaHomeReview) {
+      // This is an explicit visual-review mode, not a fallback for real
+      // inventory. All fixture identifiers keep their existing local guards.
+      final venues = DiscoveryDemoPlaceholders.venues
+          .where((venue) => venue.summary.id != 'demo-venue-balmoral')
+          .map((venue) => venue.summary)
+          .toList(growable: false);
+      if (!mounted) return;
+      setState(() {
+        _defaultFeedResolved = true;
+        _demoHomeContentEligible = true;
+        _businesses = venues;
+        _demoVenueIds = venues.map((venue) => venue.id).toSet();
+        _query = query;
+        _loading = false;
+        _unavailable = false;
+        _loadingMore = false;
+        _nextOffset = null;
+        _loadError = null;
+        _pageError = null;
+      });
+      return;
+    }
     final isDefaultFeed = query.toQueryParameters().isEmpty;
     if (isDefaultFeed) _latestDefaultFeedRequest = request;
     _requestedOffsets.clear();
@@ -279,6 +374,13 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
         : realVenues;
     setState(() {
       _businesses = displayedVenues;
+      if (realVenues.isNotEmpty &&
+          !liveHomeCategories.contains(_selectedCategory)) {
+        _selectedCategory = 'All';
+      }
+      if (useDemoVenues && !homeCategories.contains(_selectedCategory)) {
+        _selectedCategory = 'All';
+      }
       _demoVenueIds = useDemoVenues
           ? displayedVenues.map((venue) => venue.id).toSet()
           : const {};
@@ -347,6 +449,13 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   }
 
   void _maybeLoadMore() {
+    // A local rating filter can reject an entire page. Do not silently scan
+    // every page of a real catalogue; a visible Load more control continues.
+    if (_demoVenueIds.isEmpty &&
+        _demoFilters?.minimumRating != null &&
+        _visibleBusinesses.isEmpty) {
+      return;
+    }
     if (_scrollController.hasClients &&
         _scrollController.position.extentAfter < 320) {
       _loadMoreBusinesses();
@@ -395,7 +504,10 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
 
   void _onSearchChanged(String value) {
     _searchDebounce?.cancel();
-    setState(() => _searchText = value);
+    setState(() {
+      _searchText = value;
+      _dismissedEmptyNotice = null;
+    });
     _searchDebounce = Timer(const Duration(milliseconds: 300), () {
       if (!mounted) return;
       _submitSearch(value);
@@ -405,8 +517,14 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   void _submitSearch(String value) {
     _searchDebounce?.cancel();
     final q = HomeDiscoveryQuery.normalize(value);
-    final query = HomeDiscoveryQuery(q: q, location: _location);
-    if (query.q == _query.q && query.location == _query.location) {
+    final query = HomeDiscoveryQuery(
+      q: q,
+      location: _location,
+      category: _usesDemoCategories ? null : _liveCategory(_selectedCategory),
+    );
+    if (query.q == _query.q &&
+        query.location == _query.location &&
+        query.category == _query.category) {
       return;
     }
     _loadBusinesses(query);
@@ -418,6 +536,7 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     _searchController.clear();
     setState(() {
       _searchText = '';
+      _dismissedEmptyNotice = null;
       _location = null;
       _demoFilters = null;
       _selectedCategory = 'All';
@@ -458,15 +577,24 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
         location: _location,
         demoMode: _demoVenueIds.isNotEmpty,
         demoFilters: _demoFilters,
+        ratingAvailable: true,
         onDemoFiltersApply: (filters) => setState(() => _demoFilters = filters),
         onApply: (location) {
           final nextQuery = HomeDiscoveryQuery(
             q: HomeDiscoveryQuery.normalize(_searchController.text),
-            location: location,
+            location: HomeDiscoveryQuery.normalize(location),
+            category: _usesDemoCategories
+                ? null
+                : _liveCategory(_selectedCategory),
           );
           final queryChanged =
-              nextQuery.q != _query.q || nextQuery.location != _query.location;
-          setState(() => _location = location);
+              nextQuery.q != _query.q ||
+              nextQuery.location != _query.location ||
+              nextQuery.category != _query.category;
+          setState(() {
+            _location = nextQuery.location;
+            _dismissedEmptyNotice = null;
+          });
           Navigator.of(context).pop();
           if (queryChanged) _loadBusinesses(nextQuery);
         },
@@ -474,7 +602,20 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     );
   }
 
+  void _openHomePlanner() => _navigateCustomer(
+    context,
+    CustomerDestination.planForMe,
+    const PlanForMeStepOneScreen(),
+  );
+
   Widget _homePromotions(CustomerPromotionsController? controller) {
+    if (_figmaHomeReview) {
+      return PromoBannerCarousel(
+        key: const ValueKey('figma-home-review-promotions'),
+        items: DiscoveryDemoPlaceholders.figmaHomePromotions,
+        onCtaPressed: _openDemoPromotion,
+      );
+    }
     if (controller == null) {
       if (!_defaultFeedResolved) return const _PromoLoadingState();
       return _demoHomeContentEligible
@@ -482,12 +623,14 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
               items: DiscoveryDemoPlaceholders.promotions,
               onCtaPressed: _openDemoPromotion,
             )
-          : const _UnavailableHomeBanner();
+          : _UnavailableHomeBanner(onPlan: _openHomePlanner);
     }
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
-        if (controller.subject == null) return const _UnavailableHomeBanner();
+        if (controller.subject == null) {
+          return _UnavailableHomeBanner(onPlan: _openHomePlanner);
+        }
         final offers = controller.promotions
             .where((offer) => !offer.isExpired)
             .take(4)
@@ -506,18 +649,22 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
               ],
             );
           }
-          return const _UnavailableHomeBanner();
+          return _UnavailableHomeBanner(onPlan: _openHomePlanner);
         }
         // The promotion contract has no image or redemption action. Use a
-        // neutral fallback and link to the real read-only Offers screen.
+        // clearly illustrative lifestyle artwork and link to the real read-only Offers screen.
         return PromoBannerCarousel(
-          key: ValueKey((controller.subject, offers.map((o) => o.id).join(','))),
+          key: ValueKey((
+            controller.subject,
+            offers.map((o) => o.id).join(','),
+          )),
           items: [
             for (final offer in offers)
               HomePromo(
                 id: offer.id,
-                imagePath: '',
-                eyebrow: 'Current offer',
+                imagePath:
+                    'assets/home_images/photo-1559339352-11d035aa65de.jpg',
+                eyebrow: 'Current offer · illustrative photo',
                 title: offer.title,
                 ctaText: 'View offers',
               ),
@@ -534,14 +681,15 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final promotions = widget.promotionsController ??
+    final promotions =
+        widget.promotionsController ??
         CustomerServicesScope.maybeOf(context)?.promotions;
     return AnimatedBuilder(
       animation: WishlistRepository.instance,
       builder: (context, _) {
         final results = _visibleBusinesses;
         return Scaffold(
-          backgroundColor: FajiColors.background,
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           body: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 430),
@@ -561,15 +709,28 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                           // + 16px bottom padding. The primary sliver includes
                           // the Android status inset; keep its content aligned
                           // to that same 120px design block.
-                          toolbarHeight: 96,
-                          backgroundColor: FajiColors.background,
+                          toolbarHeight: _figmaHomeReview
+                              ? (120 - MediaQuery.viewPaddingOf(context).top)
+                                    .clamp(72.0, 120.0)
+                              : 96,
+                          backgroundColor: Theme.of(context)
+                              .scaffoldBackgroundColor,
                           surfaceTintColor: Colors.transparent,
                           scrolledUnderElevation: 0,
                           automaticallyImplyLeading: false,
                           titleSpacing: 0,
                           title: Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                            padding: EdgeInsets.fromLTRB(
+                              20,
+                              _figmaHomeReview
+                                  ? (40 - MediaQuery.viewPaddingOf(context).top)
+                                        .clamp(0.0, 40.0)
+                                  : 16,
+                              20,
+                              0,
+                            ),
                             child: HomeHeader(
+                              figmaReview: _figmaHomeReview,
                               repository: widget.profileRepository,
                             ),
                           ),
@@ -579,12 +740,43 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                           sliver: SliverToBoxAdapter(
                             child: HomeSearchBar(
                               controller: _searchController,
+                              focusNode: _searchFocus,
                               onChanged: _onSearchChanged,
                               onSubmitted: _submitSearch,
                               onFilter: _openFilters,
                               filterActive: _filtersActive,
                             ),
                           ),
+                        ),
+                        SliverToBoxAdapter(
+                          key: const ValueKey('home-search-notice-slot'),
+                          child: _showEmptyNotice
+                              ? Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    0,
+                                    20,
+                                    16,
+                                  ),
+                                  child: _EmptySearchNotice(
+                                    query: _query.q,
+                                    onDismiss: () => setState(
+                                      () => _dismissedEmptyNotice =
+                                          _emptyNoticeKey,
+                                    ),
+                                    onSearchAgain: () {
+                                      _searchFocus.requestFocus();
+                                      _searchController.selection =
+                                          TextSelection(
+                                            baseOffset: 0,
+                                            extentOffset:
+                                                _searchController.text.length,
+                                          );
+                                    },
+                                    onClear: _clearFilters,
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
                         ),
                         SliverPadding(
                           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -614,9 +806,9 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                           sliver: SliverToBoxAdapter(
                             child: HomeCategoryFilter(
                               selectedCategory: _selectedCategory,
-                              enabledCategories: _enabledCategories,
-                              onSelected: (category) =>
-                                  setState(() => _selectedCategory = category),
+                              enabledCategories: _homeCategories.toSet(),
+                              categories: _homeCategories,
+                              onSelected: _selectCategory,
                             ),
                           ),
                         ),
@@ -631,6 +823,23 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                                   message:
                                       _loadError ?? 'Discovery is unavailable.',
                                   onRetry: () => _loadBusinesses(_query),
+                                )
+                              else if (results.isEmpty && _nextOffset != null)
+                                Column(
+                                  children: [
+                                    const Text('More venues are available.'),
+                                    if (_loadingMore || _pageError != null)
+                                      _PaginationFooter(
+                                        loading: _loadingMore,
+                                        error: _pageError,
+                                        onRetry: _loadMoreBusinesses,
+                                      )
+                                    else
+                                      TextButton(
+                                        onPressed: _loadMoreBusinesses,
+                                        child: const Text('Load more venues'),
+                                      ),
+                                  ],
                                 )
                               else if (results.isEmpty)
                                 _loadError != null
@@ -677,11 +886,20 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                                             presentation?.categoryIcon,
                                         demoTagLabel: presentation?.tagLabel,
                                         demoPriceLabel:
-                                            presentation?.priceLabel,
+                                            _figmaHomeReview && venue.id == 'demo-venue-muri-okunola-park'
+                                            ? 'Free'
+                                            : presentation?.priceLabel,
+                                        demoLocationLabel: _figmaHomeReview
+                                            ? _figmaReviewLocation(venue)
+                                            : null,
                                         demoStatusLabel:
                                             presentation?.statusLabel,
-                                        demoRatingLabel:
-                                            presentation?.ratingLabel,
+                                        demoRatingLabel: _figmaHomeReview
+                                            ? _figmaReviewRating(
+                                                venue,
+                                                presentation?.ratingLabel,
+                                              )
+                                            : presentation?.ratingLabel,
                                         demoHealthScores:
                                             presentation?.healthScores,
                                         demoHealthInfoExpanded:
@@ -868,7 +1086,7 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
         _navigateCustomer(
           context,
           CustomerDestination.offers,
-          const OffersPrototypeScreen(),
+          OffersPrototypeScreen(demoConfiguration: widget.demoConfiguration),
         );
       case 'demo-promo-rooftop':
         _openDemoVenuePromotion('demo-venue-shiro-lagos');
@@ -915,38 +1133,25 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
 }
 
 class _UnavailableHomeBanner extends StatelessWidget {
-  const _UnavailableHomeBanner();
+  const _UnavailableHomeBanner({required this.onPlan});
+
+  final VoidCallback onPlan;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => KeyedSubtree(
     key: const ValueKey('home-promotions-unavailable'),
-    height: 130,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: FajiColors.secondary,
-      borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: FajiColors.border),
-    ),
-    child: const Padding(
-      padding: EdgeInsets.all(18),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.local_offer_outlined, color: FajiColors.primary, size: 28),
-          SizedBox(width: 12),
-          Flexible(
-            child: Text(
-              'Promotions will appear here when they are available.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: FajiColors.textPrimary,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
+    child: PromoBannerCarousel(
+      autoplay: false,
+      items: const [
+        HomePromo(
+          id: 'home-plan-discovery',
+          imagePath: 'assets/home_images/photo-1477959858617-67f85cf4f1df.jpg',
+          eyebrow: 'Discover something new',
+          title: 'Make your next\nouting memorable',
+          ctaText: 'Plan an outing',
+        ),
+      ],
+      onCtaPressed: (_) => onPlan(),
     ),
   );
 }
@@ -1171,6 +1376,127 @@ class _PaginationFooter extends StatelessWidget {
       );
     }
     return const SizedBox(height: 16);
+  }
+}
+
+/// A non-blocking search notification. It appears beside the search field,
+/// not on a stale response or a network failure, and is screen-reader announced.
+class _EmptySearchNotice extends StatelessWidget {
+  const _EmptySearchNotice({
+    required this.query,
+    required this.onDismiss,
+    required this.onSearchAgain,
+    required this.onClear,
+  });
+
+  final String? query;
+  final VoidCallback onDismiss;
+  final VoidCallback onSearchAgain;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      key: const ValueKey('home-no-results-notice'),
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 8),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          border: Border.all(color: scheme.outline),
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0b000000),
+              blurRadius: 12,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Icon(
+                Icons.search_off_rounded,
+                color: FajiColors.primary,
+                size: 24,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    query == null
+                        ? 'No places match your filters'
+                        : 'No matching places found',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Try another restaurant name or location, or reset your filters.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.4,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      TextButton(
+                        key: const ValueKey('home-no-results-search-again'),
+                        onPressed: onSearchAgain,
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 36),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          textStyle: const TextStyle(
+                            fontFamily: FajiTypography.bodyFamily,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        child: const Text('Search again'),
+                      ),
+                      TextButton(
+                        key: const ValueKey('home-no-results-clear'),
+                        onPressed: onClear,
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 36),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          textStyle: const TextStyle(
+                            fontFamily: FajiTypography.bodyFamily,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        child: const Text('Reset filters'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('home-no-results-dismiss'),
+              tooltip: 'Dismiss search notice',
+              constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+              padding: EdgeInsets.zero,
+              onPressed: onDismiss,
+              icon: const Icon(Icons.close, size: 18),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

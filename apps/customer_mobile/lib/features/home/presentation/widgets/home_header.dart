@@ -1,3 +1,8 @@
+import 'dart:async';
+
+import '../../../profile/application/customer_avatar_store.dart';
+import '../../../profile/presentation/customer_avatar.dart';
+import '../../../customer_app_services.dart';
 import '../../data/repositories/customer_profile_repository.dart';
 import '../../../auth/presentation/auth_scope.dart';
 
@@ -8,15 +13,88 @@ import '../../../../core/theme/faji_colors.dart';
 import '../../../../core/theme/faji_typography.dart';
 
 class HomeHeader extends StatefulWidget {
-  const HomeHeader({super.key, this.repository});
+  const HomeHeader({
+    super.key,
+    this.repository,
+    this.figmaReview = false,
+    this.clock,
+  });
+  final DateTime Function()? clock;
+  final bool figmaReview;
   final CustomerProfileRepository? repository;
 
   @override
   State<HomeHeader> createState() => _HomeHeaderState();
 }
 
-class _HomeHeaderState extends State<HomeHeader> {
-  String _greeting = _greetingForTime(DateTime.now());
+class _HomeHeaderState extends State<HomeHeader> with WidgetsBindingObserver {
+  late String _greeting = greetingForTime(_now());
+  Timer? _clockTimer;
+  String? _subject;
+  CustomerProfileRepository? _activeRepository;
+  DateTime _now() => widget.clock?.call() ?? DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    CustomerAvatarStore.instance.addListener(_profileChanged);
+    _clockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      _refreshGreeting();
+      _refreshUnread();
+    });
+  }
+
+  void _refreshGreeting() {
+    final value = greetingForTime(_now());
+    if (mounted && value != _greeting) setState(() => _greeting = value);
+  }
+
+  void _refreshUnread() {
+    if (!mounted ||
+        _subject == null ||
+        ModalRoute.of(context)?.isCurrent == false ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.detached) {
+      return;
+    }
+    final services = context
+        .getInheritedWidgetOfExactType<CustomerServicesScope>()
+        ?.services;
+    final controller = services?.notifications;
+    if (controller != null &&
+        controller.subject == _subject &&
+        !controller.loading &&
+        !controller.writing) {
+      unawaited(controller.refreshUnread());
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshGreeting();
+      _profileChanged();
+      _refreshUnread();
+    }
+  }
+
+  void _profileChanged() {
+    final repository = _activeRepository;
+    if (mounted && repository != null) {
+      unawaited(_loadHeader(repository, retain: true));
+    }
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    CustomerAvatarStore.instance.removeListener(_profileChanged);
+    ++_request;
+    super.dispose();
+  }
+
   String _name = '';
   String? _photoUrl;
   bool _loading = true;
@@ -35,46 +113,62 @@ class _HomeHeaderState extends State<HomeHeader> {
   @override
   void didUpdateWidget(HomeHeader oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.repository != widget.repository) {
+    if (oldWidget.repository != widget.repository ||
+        oldWidget.figmaReview != widget.figmaReview) {
       _initialized = false;
       _resolveProfile();
     }
   }
 
   void _resolveProfile() {
+    final auth = context
+        .dependOnInheritedWidgetOfExactType<AuthScope>()
+        ?.notifier;
+    final subject = auth?.canAccessCustomer == true
+        ? auth?.state.session?.subject
+        : null;
+    _subject = subject;
     final injected = widget.repository;
     if (injected != null) {
       if (!_initialized) {
         _initialized = true;
-        _loadHeader(injected);
+        _activeRepository = injected;
+        unawaited(_loadHeader(injected));
       }
       return;
     }
-    final auth = context
-        .dependOnInheritedWidgetOfExactType<AuthScope>()
-        ?.notifier;
     if (auth == null) {
       if (!_initialized) {
         _initialized = true;
-        _loadHeader(const UnavailableCustomerProfileRepository());
+        _activeRepository = null;
+        _name = 'Welcome';
+        _photoUrl = null;
+        _loading = false;
+        ++_request;
       }
       return;
     }
-    final session = auth.state.session;
+    final session = subject;
     final allowed = auth.canAccessCustomer;
-    if (!_initialized || !identical(session, _session) || allowed != _allowed) {
+    if (!_initialized || session != _session || allowed != _allowed) {
       _initialized = true;
       _session = session;
       _allowed = allowed;
-      _loadHeader(AuthenticatedCustomerProfileRepository(auth));
+      _activeRepository = AuthenticatedCustomerProfileRepository(auth);
+      unawaited(_loadHeader(_activeRepository!));
     }
   }
 
-  Future<void> _loadHeader(CustomerProfileRepository repository) async {
+  Future<void> _loadHeader(
+    CustomerProfileRepository repository, {
+    bool retain = false,
+  }) async {
     final request = ++_request;
-    _name = '';
-    _photoUrl = null;
-    _loading = true;
+    if (!retain) {
+      _name = '';
+      _photoUrl = null;
+      _loading = true;
+    }
     CustomerProfile? profile;
     try {
       profile = await repository.loadCurrentProfile();
@@ -83,8 +177,10 @@ class _HomeHeaderState extends State<HomeHeader> {
     }
     if (!mounted || request != _request) return;
     setState(() {
-      _greeting = _greetingForTime(DateTime.now());
-      _name = profile?.fullName ?? 'Profile unavailable';
+      _greeting = greetingForTime(_now());
+      _name =
+          profile?.fullName ??
+          (retain && _name.isNotEmpty ? _name : 'Profile unavailable');
       _photoUrl = profile?.photoUrl;
       _loading = false;
     });
@@ -92,11 +188,20 @@ class _HomeHeaderState extends State<HomeHeader> {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       key: const ValueKey('home-header'),
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        _ProfileAvatar(name: _name, photoUrl: _photoUrl, loading: _loading),
+        if (_subject != null && _photoUrl == null && !_loading)
+          CustomerAvatar(
+            subject: _subject,
+            displayName: _name,
+            size: 48,
+            borderWidth: 2,
+          )
+        else
+          _ProfileAvatar(name: _name, photoUrl: _photoUrl, loading: _loading),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -110,8 +215,10 @@ class _HomeHeaderState extends State<HomeHeader> {
                       _greeting,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: FajiColors.textPrimary,
+                      style: TextStyle(
+                        color: dark
+                            ? FajiColors.darkInk
+                            : const Color(0xff1a1a1a),
                         fontFamily: FajiTypography.bodyFamily,
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
@@ -120,13 +227,10 @@ class _HomeHeaderState extends State<HomeHeader> {
                     ),
                   ),
                   const SizedBox(width: 5),
-                  const Text(
-                    '✦',
-                    style: TextStyle(
-                      color: FajiColors.primary,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
+                  const Icon(
+                    Icons.auto_awesome,
+                    color: FajiColors.primary,
+                    size: 16,
                   ),
                 ],
               ),
@@ -152,8 +256,10 @@ class _HomeHeaderState extends State<HomeHeader> {
                       key: const ValueKey('name'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: FajiColors.textSecondary,
+                      style: TextStyle(
+                        color: dark
+                            ? FajiColors.darkMutedForeground
+                            : const Color(0xff777777),
                         fontFamily: FajiTypography.bodyFamily,
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
@@ -163,10 +269,25 @@ class _HomeHeaderState extends State<HomeHeader> {
           ),
         ),
         const SizedBox(width: 12),
-        _NotificationButton(
-          onTap: () {
-            HapticFeedback.lightImpact();
-            Navigator.of(context).pushNamed('/customer/notifications');
+        Builder(
+          builder: (context) {
+            final controller = CustomerServicesScope.maybeOf(context)
+                ?.notifications;
+            void open() {
+              HapticFeedback.lightImpact();
+              Navigator.of(context).pushNamed('/customer/notifications');
+            }
+
+            if (controller == null) return _NotificationButton(onTap: open);
+            return AnimatedBuilder(
+              animation: controller,
+              builder: (context, _) => _NotificationButton(
+                onTap: open,
+                unread: controller.subject == _subject
+                    ? controller.unread ?? 0
+                    : 0,
+              ),
+            );
           },
         ),
       ],
@@ -174,9 +295,10 @@ class _HomeHeaderState extends State<HomeHeader> {
   }
 }
 
-String _greetingForTime(DateTime time) {
+String greetingForTime(DateTime time) {
   if (time.hour >= 5 && time.hour < 12) return 'Good morning';
   if (time.hour >= 12 && time.hour < 17) return 'Good afternoon';
+  if (time.hour >= 17 && time.hour < 22) return 'Good evening';
   return 'Good night';
 }
 
@@ -261,7 +383,8 @@ class _InitialsAvatar extends StatelessWidget {
 }
 
 class _NotificationButton extends StatelessWidget {
-  const _NotificationButton({required this.onTap});
+  const _NotificationButton({required this.onTap, this.unread = 0});
+  final int unread;
 
   final VoidCallback onTap;
 
@@ -292,19 +415,23 @@ class _NotificationButton extends StatelessWidget {
                       size: 20,
                     ),
                   ),
-                  Positioned(
-                    top: 9,
-                    right: 9,
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: FajiColors.primary,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: FajiColors.surface, width: 2),
+                  if (unread > 0)
+                    Positioned(
+                      top: 9,
+                      right: 9,
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: FajiColors.primary,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: FajiColors.surface,
+                            width: 2,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

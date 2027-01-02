@@ -38,6 +38,22 @@ void main() {
     expect(page.nextOffset, 20);
   });
 
+  test('venue search combines server category, name and location', () async {
+    late http.Request request;
+    final repository = _repository((value) async {
+      request = value;
+      return _json({'items': [], 'nextOffset': null});
+    });
+    final page = await repository.loadHomeVenuePage(query: const HomeDiscoveryQuery(
+      q: 'restaurant', location: 'Lekki', category: OfferingKind.product,
+    ));
+    expect(request.url.queryParameters, {
+      'q': 'restaurant', 'location': 'Lekki', 'category': 'product',
+      'limit': '20', 'offset': '0',
+    });
+    expect(page.items, isEmpty);
+  });
+
   test('published venue covers resolve without extra discovery requests', () async {
     const id = '11111111-1111-4111-8111-111111111111';
     const path = '/api/v1/discovery/venues/$id/cover';

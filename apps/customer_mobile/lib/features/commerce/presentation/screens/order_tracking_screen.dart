@@ -9,10 +9,16 @@ class OrderTrackingScreen extends StatelessWidget {
     required this.onBack,
     this.onHome,
     this.onMyOrders,
+    this.merchantName = "Domino's Pizza",
+    this.itemLabel = '2 sample items · demo only',
+    this.totalLabel = '₦42,500',
+    this.imageAsset,
   });
   final VoidCallback onBack;
   final VoidCallback? onHome;
   final VoidCallback? onMyOrders;
+  final String merchantName, itemLabel, totalLabel;
+  final String? imageAsset;
   static const _steps = [
     'Order placed',
     'Restaurant confirmed',
@@ -29,7 +35,7 @@ class OrderTrackingScreen extends StatelessWidget {
         onPressed: onBack,
         icon: const Icon(Icons.chevron_left),
       ),
-      title: const Column(
+      title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
@@ -37,7 +43,7 @@ class OrderTrackingScreen extends StatelessWidget {
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
           ),
           Text(
-            "Domino's Pizza",
+            merchantName,
             style: TextStyle(fontSize: 11, color: Colors.black54),
           ),
         ],
@@ -148,27 +154,38 @@ class OrderTrackingScreen extends StatelessWidget {
             color: Colors.white,
             borderRadius: BorderRadius.circular(24),
           ),
-          child: const Row(
+          child: Row(
             children: [
-              Icon(Icons.local_pizza, color: _red, size: 38),
+              if (imageAsset != null)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.asset(
+                    imageAsset!,
+                    width: 52,
+                    height: 52,
+                    fit: BoxFit.cover,
+                  ),
+                )
+              else
+                const Icon(Icons.local_pizza, color: _red, size: 38),
               SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      "Domino's Pizza",
+                      merchantName,
                       style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                     Text(
-                      '2 sample items · demo only',
+                      itemLabel,
                       style: TextStyle(color: Colors.black54, fontSize: 11),
                     ),
                   ],
                 ),
               ),
               Text(
-                '₦42,500',
+                totalLabel,
                 style: TextStyle(color: _red, fontWeight: FontWeight.w800),
               ),
             ],

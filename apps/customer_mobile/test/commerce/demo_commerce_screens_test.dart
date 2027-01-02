@@ -329,29 +329,32 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: BookingsScreen()));
     await tester.pumpAndSettle();
     expect(find.text('Demo Dinner'), findsOneWidget);
-    expect(find.textContaining('DEMO · upcoming'), findsOneWidget);
-    expect(find.text('Cancel'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
+    expect(find.text('Demo'), findsOneWidget);
+    await tester.tap(find.text('Demo Dinner'));
     await tester.pumpAndSettle();
-    expect(find.text('Cancel demonstration reservation?'), findsOneWidget);
-    await tester.tap(find.text('Cancel reservation').last);
+    await tester.tap(find.text('Cancel booking'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel demonstration booking?'), findsOneWidget);
+    await tester.tap(find.text('Cancel booking').last);
     await tester.pumpAndSettle();
     expect(state.reservations.single.status, 'cancelled');
-    await tester.tap(find.text('Cancelled'));
+    await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.textContaining('DEMO · cancelled'), findsOneWidget);
-    await tester.tap(find.text('Upcoming'));
+    await tester.tap(find.byKey(const ValueKey('bookings-tab-Cancelled')));
+    await tester.pumpAndSettle();
+    expect(find.text('Demo Dinner'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('bookings-tab-Upcoming')));
     await tester.pumpAndSettle();
     expect(find.text('Demo Dinner'), findsNothing);
-    await tester.tap(find.text('Orders'));
+    await tester.tap(find.byKey(const ValueKey('bookings-tab-Orders')));
     await tester.pumpAndSettle();
-    expect(find.text('Orders'), findsOneWidget);
+    expect(find.byKey(const ValueKey('bookings-tab-Orders')), findsOneWidget);
     expect(
-      find.text('Orders are unavailable until API_BASE_URL is configured.'),
+      find.text('Local preview orders'),
       findsOneWidget,
     );
     state.clear();
-  });
+  }, skip: !DiscoveryDemoConfiguration.development.isEnabled);
 
   testWidgets('Reservation keeps date, time and guest selection local', (
     tester,

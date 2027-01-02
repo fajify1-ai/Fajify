@@ -11,6 +11,7 @@ class DiscoveryMediaImage extends StatelessWidget {
     this.borderRadius = 0,
     this.semanticLabel,
     this.showLoadingIndicator = true,
+    this.fallback,
   });
 
   final DiscoveryMedia? media;
@@ -18,6 +19,7 @@ class DiscoveryMediaImage extends StatelessWidget {
   final double borderRadius;
   final String? semanticLabel;
   final bool showLoadingIndicator;
+  final Widget? fallback;
 
   @override
   Widget build(BuildContext context) {
@@ -29,12 +31,12 @@ class DiscoveryMediaImage extends StatelessWidget {
             assetPath,
             fit: fit,
             semanticLabel: label?.isEmpty == true ? null : label,
-            errorBuilder: (_, _, _) => const _MediaFallback(),
+            errorBuilder: (_, _, _) => fallback ?? const _MediaFallback(),
           )
         : safeMedia == null ||
               !safeMedia.isSafeHttpsUrl ||
               safeMedia.url.trim().isEmpty
-        ? const _MediaFallback()
+        ? fallback ?? const _MediaFallback()
         : Image.network(
             safeMedia.url,
             fit: fit,
@@ -46,7 +48,7 @@ class DiscoveryMediaImage extends StatelessWidget {
               }
               return const _MediaFallback(loading: true);
             },
-            errorBuilder: (_, _, _) => const _MediaFallback(),
+            errorBuilder: (_, _, _) => fallback ?? const _MediaFallback(),
           );
     if (borderRadius <= 0) return image;
     return ClipRRect(

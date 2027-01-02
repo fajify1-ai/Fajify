@@ -142,7 +142,8 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox.shrink())));
     final preloadContext = tester.element(find.byType(Scaffold));
     final imagePaths = <String>{
-      ...DiscoveryDemoPlaceholders.promotions.map((promo) => promo.imagePath),
+      'assets/home_images/photo-1534528741775-53994a69daeb.jpg',
+      ...DiscoveryDemoPlaceholders.figmaHomePromotions.map((promo) => promo.imagePath),
       ...DiscoveryDemoPlaceholders.whatsOn.map((event) => event.image),
       DiscoveryDemoPlaceholders.venues.first.presentation.imageAsset,
     };
@@ -159,7 +160,7 @@ void main() {
         home: UserHomeScreen(
           repository: _EmptyDiscovery(),
           profileRepository: const _QaProfile(),
-          demoConfiguration: const DiscoveryDemoConfiguration(requestedEnabled: true),
+          demoConfiguration: const DiscoveryDemoConfiguration(requestedEnabled: true, requestedFigmaHomeReview: true),
         ),
       ),
     ));
@@ -167,7 +168,87 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('home-search-field')), findsOneWidget);
+    expect(find.text('QA Customer'), findsOneWidget);
+    expect(find.text('Alex Johnson'), findsNothing);
+    expect(find.text('Get 20% off your\nnext reservation'), findsOneWidget);
     await saveScreen(tester, key, '02-customer-home-demo-widget-fixture');
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, skip: !captureEnabled);
+
+  testWidgets('capture Home no-result search notice', (tester) async {
+    phoneViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    final key = GlobalKey();
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox.shrink())));
+    final context = tester.element(find.byType(Scaffold));
+    await tester.runAsync(() async {
+      for (final path in <String>{
+        'assets/home_images/photo-1534528741775-53994a69daeb.jpg',
+        ...DiscoveryDemoPlaceholders.figmaHomePromotions.map((promo) => promo.imagePath),
+        ...DiscoveryDemoPlaceholders.whatsOn.map((event) => event.image),
+        DiscoveryDemoPlaceholders.venues.first.presentation.imageAsset,
+      }) {
+        await precacheImage(AssetImage(path), context);
+      }
+    });
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: FajiTheme.light,
+        home: UserHomeScreen(
+          repository: _EmptyDiscovery(),
+          demoConfiguration: const DiscoveryDemoConfiguration(requestedEnabled: true, requestedFigmaHomeReview: true),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('home-search-field')), 'Example Restaurant');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-no-results-notice')), findsOneWidget);
+    await saveScreen(tester, key, '48-customer-home-no-results-widget-fixture');
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, skip: !captureEnabled);
+
+  testWidgets('capture Home backend-contract fixture', (tester) async {
+    phoneViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    final key = GlobalKey();
+    final controller = CustomerPromotionsController(CustomerPromotionsRepository(_QaPromotions()))
+      ..switchAccount('qa-customer');
+    addTearDown(controller.dispose);
+    await controller.load();
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox.shrink())));
+    final context = tester.element(find.byType(Scaffold));
+    await tester.runAsync(() async {
+      for (final path in [
+        'assets/home_images/photo-1559339352-11d035aa65de.jpg',
+        'assets/home_images/photo-1470225620780-dba8ba36b745.jpg',
+        'assets/home_images/photo-1477959858617-67f85cf4f1df.jpg',
+      ]) {
+        await precacheImage(AssetImage(path), context);
+      }
+    });
+    await tester.pumpWidget(RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: FajiTheme.light,
+        home: UserHomeScreen(
+          repository: _QaHomeDiscovery(),
+          profileRepository: const _QaProfile(),
+          promotionsController: controller,
+          demoConfiguration: const DiscoveryDemoConfiguration(requestedEnabled: false),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('QA weekend offer'), findsOneWidget);
+    expect(find.text('QA published concert'), findsOneWidget);
+    await saveScreen(tester, key, '47-customer-home-backend-contract-widget-fixture');
     await tester.pumpWidget(const SizedBox.shrink());
   }, skip: !captureEnabled);
 
@@ -845,6 +926,28 @@ class _QaPromotions implements AuthenticatedCustomerTransport {
       ],
     });
   }
+}
+
+class _QaHomeDiscovery extends _QaEventDiscovery {
+  @override
+  Future<List<VenueSummary>> loadHomeBusinesses({HomeDiscoveryQuery query = const HomeDiscoveryQuery()}) async => const [
+    VenueSummary(
+      id: '22222222-2222-4222-8222-222222222222',
+      businessId: '33333333-3333-4333-8333-333333333333',
+      businessName: 'QA Business',
+      name: 'QA Venue',
+      address: 'Victoria Island',
+      timezone: 'Africa/Lagos',
+      summary: 'Backend-contract fixture',
+      city: 'Lagos',
+      publicPhone: null,
+      latitude: null,
+      longitude: null,
+      distanceKm: null,
+      rating: '4.5',
+      reviewCount: 2,
+    ),
+  ];
 }
 
 class _QaEventDiscovery extends _EmptyDiscovery {

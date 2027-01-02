@@ -33,16 +33,28 @@ class WhatsOnSection extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Text(
-                "What's On 🔥",
-                style: const TextStyle(
-                  fontFamily: FajiTypography.bodyFamily,
-                  color: FajiColors.textPrimary,
-                  fontSize: 19,
-                  height: 1.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.57,
-                ),
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      "What's On",
+                      style: TextStyle(
+                        fontFamily: FajiTypography.bodyFamily,
+                        color: Theme.of(context).colorScheme.onSurface,
+                        fontSize: 19,
+                        height: 1.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.57,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  const Icon(
+                    Icons.local_fire_department_rounded,
+                    color: Color(0xfff97316),
+                    size: 21,
+                  ),
+                ],
               ),
             ),
             TextButton(

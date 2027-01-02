@@ -103,6 +103,7 @@ void main() {
   });
 
   test('search emits only backend-supported filters, including package category and pagination', () {
+    final futureDate = DateTime.now().toUtc().add(const Duration(days: 30));
     final f = PlanSearchFilters(
       query: ' dinner ',
       location: 'Lagos',
@@ -110,7 +111,7 @@ void main() {
       maximumBudgetMinor: BigInt.from(500),
       currency: 'NGN',
       guests: 4,
-      startsAt: DateTime.utc(2027, 1, 1),
+      startsAt: futureDate,
       offset: 20,
       limit: 10,
     );
@@ -121,7 +122,7 @@ void main() {
       'maxBudgetMinor': '500',
       'currency': 'NGN',
       'guests': '4',
-      'startsAt': '2027-01-01T00:00:00.000Z',
+      'startsAt': futureDate.toIso8601String(),
       'category': 'package',
       'limit': '10',
       'offset': '20',
@@ -174,6 +175,16 @@ void main() {
       throwsArgumentError,
     );
   });
+  test('planning preferences enforce exact signed bigint budget maximum', () {
+    final from = DateTime.now().toUtc().add(const Duration(days: 1));
+    PlanningPreferences prefs(String budget) => PlanningPreferences(
+      occasion: 'birthday', budgetMinor: BigInt.parse(budget), currency: 'NGN',
+      guests: 1, startsAfter: from, startsBefore: from.add(const Duration(hours: 2)),
+    );
+    expect(() => prefs('9223372036854775807').validate(), returnsNormally);
+    expect(() => prefs('9223372036854775808').validate(), throwsArgumentError);
+  });
+
   test('quote request validates package guest and add-on bounds', () {
     final addon = PackageAddon(
       catalogueId: id,
@@ -204,6 +215,18 @@ void main() {
       throwsArgumentError,
     );
   });
+  test('quote minor-unit signed bigint cap is exact on all platforms', () {
+    Map<String, Object> quote(String total) => {
+      'catalogueId': id, 'guests': 1, 'baseMinor': total, 'totalMinor': total,
+      'currency': 'NGN', 'addOns': [], 'capacityHeld': false,
+      'checkoutEnabled': false,
+    };
+    expect(PackageQuote.fromJson(quote('9223372036854775807')).totalMinor,
+        BigInt.parse('9223372036854775807'));
+    expect(() => PackageQuote.fromJson(quote('9223372036854775808')),
+        throwsFormatException);
+  });
+
   test('quote decoding preserves exact minor units and rejects binding capabilities or malformed totals', () {
     final quote = PackageQuote.fromJson({
       'catalogueId': id,
@@ -372,6 +395,63 @@ void main() {
     );
     client.close();
   });
+  test('strict browse cap accepts ₦99,999.99 and filters boundary, group prices and currencies', () async {
+    PlanPackage row(
+      String id,
+      String price,
+      String total, {
+      String currency = 'NGN',
+      String pricing = 'per_group',
+    }) => PlanPackage.fromJson({
+      'id': id,
+      'businessId': 'business',
+      'branchId': 'branch',
+      'businessName': 'Merchant',
+      'branchName': 'Branch',
+      'name': id,
+      'description': null,
+      'address': null,
+      'priceMinor': price,
+      'groupTotalMinor': total,
+      'currency': currency,
+      'pricingModel': pricing,
+      'minGuests': 2,
+      'maxGuests': 8,
+    });
+    final repo = FakePackages();
+    final controller = BrowsePlansController(repo);
+    addTearDown(controller.dispose);
+    final under = row('under', '9999999', '9999999');
+    final equal = row('equal', '10000000', '10000000');
+    final above = row('above', '10000001', '10000001');
+    final perGuest = row(
+      'per-guest',
+      '6000000',
+      '12000000',
+      pricing: 'per_guest',
+    );
+    final wrongCurrency = row('usd', '50', '50', currency: 'USD');
+    repo.results.add(
+      () async =>
+          PackagePage([under, equal, above, perGuest, wrongCurrency], 20),
+    );
+    final filters = PlanSearchFilters(
+      maximumBudgetMinor: BigInt.from(10000000) - BigInt.one,
+    );
+    expect(filters.toQueryParameters()['maxBudgetMinor'], '9999999');
+    await controller.search(filters);
+    expect(controller.packages.map((p) => p.id), ['under']);
+    repo.results.add(
+      () async => PackagePage([equal, perGuest, wrongCurrency], null),
+    );
+    await controller.loadNextPage();
+    expect(controller.packages.map((p) => p.id), ['under']);
+    repo.results.add(() async => PackagePage([equal], null));
+    await controller.search(filters);
+    expect(controller.state, PlansLoadState.empty);
+    expect(controller.packages, isEmpty);
+  });
+
   test('older browse response cannot replace latest filters and account switch clears state', () async {
     final repo = FakePackages(), c = BrowsePlansController(repo);
     final completer = Completer<PackagePage>();

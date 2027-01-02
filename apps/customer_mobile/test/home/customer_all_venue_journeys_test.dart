@@ -229,9 +229,12 @@ void main() {
         );
         expect(repository.detailCalls, 0);
 
-        await tester.tap(
-          find.byKey(const ValueKey('venue-reservation-selection')),
+        final reservationAction = find.byKey(
+          const ValueKey('venue-reservation-selection'),
         );
+        await tester.ensureVisible(reservationAction);
+        await tester.pumpAndSettle();
+        await tester.tap(reservationAction);
         await tester.pumpAndSettle();
         expect(find.byType(ReservationScreen), findsOneWidget, reason: id);
 
@@ -333,6 +336,9 @@ void main() {
           findsOneWidget,
           reason: 'back $id',
         );
+        await tester.drag(find.byKey(const ValueKey('venue-detail-scroll')), const Offset(0, 1600));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byTooltip('Back'));
         await tester.tap(find.byTooltip('Back'));
         await tester.pumpAndSettle();
         expect(find.byType(UserHomeScreen), findsOneWidget, reason: 'back $id');

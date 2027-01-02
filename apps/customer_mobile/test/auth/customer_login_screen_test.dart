@@ -125,8 +125,11 @@ void main() {
   testWidgets(
     'valid email is normalized, password preserved, role gates access',
     (tester) async {
-      final repo = FakeAuthRepository()..session = customerSession();
+      // Start signed out, then make the fake sign-in return a valid session.
+      // A pre-restored session would race startup routing and bypass the form.
+      final repo = FakeAuthRepository();
       final (_, controller) = await openLogin(tester, repository: repo);
+      repo.session = customerSession();
       await tester.enterText(
         find.byType(TextFormField).first,
         ' User@Example.com ',

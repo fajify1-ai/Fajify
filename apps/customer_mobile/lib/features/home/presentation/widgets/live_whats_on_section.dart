@@ -68,11 +68,14 @@ class _LiveWhatsOnSectionState extends State<LiveWhatsOnSection> {
       if (!mounted || generation != _generation) return;
       setState(() {
         final ids = _events.map((event) => event.id).toSet();
-        _events.addAll(page.items.where(
-          (event) => event.kind == OfferingKind.event &&
-              _destination(event).isValid &&
-              ids.add(event.id),
-        ));
+        _events.addAll(
+          page.items.where(
+            (event) =>
+                event.kind == OfferingKind.event &&
+                _destination(event).isValid &&
+                ids.add(event.id),
+          ),
+        );
         _nextOffset = page.nextOffset;
         _loading = false;
       });
@@ -103,10 +106,9 @@ class _LiveWhatsOnSectionState extends State<LiveWhatsOnSection> {
     if (auth != null) {
       openCustomerOfferingDestination(context, auth, destination);
     } else {
-      Navigator.of(context).pushNamed(
-        CustomerDestination.offeringDetail,
-        arguments: destination,
-      );
+      Navigator.of(
+        context,
+      ).pushNamed(CustomerDestination.offeringDetail, arguments: destination);
     }
   }
 
@@ -116,32 +118,35 @@ class _LiveWhatsOnSectionState extends State<LiveWhatsOnSection> {
     category: 'Event',
     subtitle: event.branchName,
     ctaText: 'View details',
+    image: 'assets/home_images/photo-1470225620780-dba8ba36b745.jpg',
+    promoText: 'Illustrative photo',
     // Catalogue summaries carry no event-resource ID, image or date.
     // The detail flow revalidates the selected offering before any action.
   );
 
   Future<void> _save(OfferingSummary event) async {
     final repository = WishlistRepository.instance;
-    await repository.toggle(WishlistItem(
-      id: 'offering_${event.id}',
-      sourceId: event.id,
-      sourceType: WishlistSourceType.business,
-      businessId: event.businessId,
-      branchId: event.branchId,
-      catalogueId: event.id,
-      title: event.name,
-      imageUrl: '',
-      category: 'event',
-      location: event.address ?? event.branchName,
-      price: int.tryParse(event.priceMinor),
-      rating: null,
-      isPlaceholder: false,
-      createdAt: DateTime.now(),
-    ));
+    await repository.toggle(
+      WishlistItem(
+        id: 'offering_${event.id}',
+        sourceId: event.id,
+        sourceType: WishlistSourceType.business,
+        businessId: event.businessId,
+        branchId: event.branchId,
+        catalogueId: event.id,
+        title: event.name,
+        imageUrl: '',
+        category: 'event',
+        location: event.address ?? event.branchName,
+        price: int.tryParse(event.priceMinor),
+        rating: null,
+        isPlaceholder: false,
+        createdAt: DateTime.now(),
+      ),
+    );
     if (mounted && repository.actionError.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(repository.actionError)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(repository.actionError)));
     }
   }
 
@@ -164,20 +169,51 @@ class _LiveWhatsOnSectionState extends State<LiveWhatsOnSection> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!widget.fullList)
-                Text("What's On", style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 10),
-              Container(
-                key: const ValueKey('home-whats-on-unavailable'),
-                padding: const EdgeInsets.all(16),
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: FajiColors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: FajiColors.border),
+                Text(
+                  "What's On",
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-                child: Text(_failed
-                    ? 'Unable to load featured events.'
-                    : 'Featured events and offers are not available yet.'),
+              const SizedBox(height: 10),
+              ClipRRect(
+                key: const ValueKey('home-whats-on-unavailable'),
+                borderRadius: BorderRadius.circular(20),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 130,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.asset(
+                        'assets/home_images/photo-1470225620780-dba8ba36b745.jpg',
+                        fit: BoxFit.cover,
+                        excludeFromSemantics: true,
+                      ),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x33000000), Color(0xe6000000)],
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Align(
+                          alignment: Alignment.bottomLeft,
+                          child: Text(
+                            _failed ? 'Unable to load featured events.' : 'Featured events and offers are not available yet.',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
               if (_failed)
                 TextButton(
@@ -197,17 +233,19 @@ class _LiveWhatsOnSectionState extends State<LiveWhatsOnSection> {
             onCtaPressed: (item) =>
                 _open(context, _events.firstWhere((e) => e.id == item.id)),
             onSeeAll: () => Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(builder: (_) => Scaffold(
-                backgroundColor: FajiColors.background,
-                appBar: AppBar(title: const Text("What's On")),
-                body: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: LiveWhatsOnSection(
-                    repository: widget.repository,
-                    fullList: true,
+              MaterialPageRoute<void>(
+                builder: (_) => Scaffold(
+                  backgroundColor: FajiColors.background,
+                  appBar: AppBar(title: const Text("What's On")),
+                  body: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: LiveWhatsOnSection(
+                      repository: widget.repository,
+                      fullList: true,
+                    ),
                   ),
                 ),
-              )),
+              ),
             ),
           );
         }
@@ -225,9 +263,11 @@ class _LiveWhatsOnSectionState extends State<LiveWhatsOnSection> {
                       ? IconButton(
                           tooltip: 'Save event',
                           onPressed: () => _save(event),
-                          icon: Icon(WishlistRepository.instance.isSaved(event.id)
-                              ? Icons.favorite
-                              : Icons.favorite_border),
+                          icon: Icon(
+                            WishlistRepository.instance.isSaved(event.id)
+                                ? Icons.favorite
+                                : Icons.favorite_border,
+                          ),
                         )
                       : const Icon(Icons.chevron_right),
                 ),

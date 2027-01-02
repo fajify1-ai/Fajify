@@ -41,6 +41,15 @@ void main() {
     expect(planTimeWindow(day, PlanTimeOfDay.morning, DateTime(2099, 1, 2, 15)), isNull);
   });
 
+  test('weekend and late-night boundaries retain the selected day', () {
+    expect(planWeekendDate(DateTime(2027, 1, 3)), DateTime(2027, 1, 3));
+    expect(planWeekendDate(DateTime(2027, 1, 1)), DateTime(2027, 1, 2));
+    expect(planTimeWindow(DateTime(2026, 12, 31), PlanTimeOfDay.night,
+        DateTime(2026, 12, 31, 23, 59)), isNull);
+    expect(planTimeWindow(DateTime(2026, 12, 31), PlanTimeOfDay.night,
+        DateTime(2026, 12, 31, 23, 50))!.to, DateTime(2027, 1, 1));
+  });
+
   test('recommendation preserves distinct offering, branch and business IDs', () {
     final destination = recommendationDestination(_recommendation())!;
     expect(destination.offeringId, offeringId);

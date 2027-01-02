@@ -11,9 +11,11 @@ class HomeSearchBar extends StatelessWidget {
     required this.onFilter,
     required this.filterActive,
     this.onSubmitted,
+    this.focusNode,
   });
 
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final ValueChanged<String> onChanged;
   final ValueChanged<String>? onSubmitted;
   final VoidCallback onFilter;
@@ -21,6 +23,10 @@ class HomeSearchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final muted = Theme.of(context).brightness == Brightness.dark
+        ? FajiColors.darkMutedForeground
+        : const Color(0xff777777);
     return Row(
       children: [
         Expanded(
@@ -28,36 +34,41 @@ class HomeSearchBar extends StatelessWidget {
             key: const ValueKey('home-search-field-container'),
             height: 48,
             decoration: BoxDecoration(
-              color: FajiColors.surface,
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: FajiColors.border),
+              color: scheme.surface,
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(color: scheme.outline),
             ),
             child: TextField(
               key: const ValueKey('home-search-field'),
               controller: controller,
+              focusNode: focusNode,
               onChanged: onChanged,
               onSubmitted: onSubmitted,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: FajiTypography.bodyFamily,
-                color: FajiColors.textPrimary,
+                color: scheme.onSurface,
                 fontSize: 14,
               ),
               cursorColor: FajiColors.primary,
               textInputAction: TextInputAction.search,
+              textAlignVertical: TextAlignVertical.center,
               keyboardType: TextInputType.text,
               textCapitalization: TextCapitalization.sentences,
               maxLength: 120,
               decoration: InputDecoration(
                 hintText: 'Search venues, events, movies...',
-                hintStyle: const TextStyle(
+                filled: false,
+                enabledBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                hintStyle: TextStyle(
                   fontFamily: FajiTypography.bodyFamily,
-                  color: FajiColors.textSecondary,
+                  color: muted,
                   fontSize: 14,
                 ),
-                prefixIcon: const Icon(
+                prefixIcon: Icon(
                   Icons.search_rounded,
                   size: 20,
-                  color: FajiColors.textSecondary,
+                  color: muted,
                   semanticLabel: 'Search',
                 ),
                 prefixIconConstraints: const BoxConstraints(
@@ -83,7 +94,11 @@ class HomeSearchBar extends StatelessWidget {
                 focusedBorder: InputBorder.none,
                 counterText: '',
                 isDense: true,
-                contentPadding: const EdgeInsets.only(right: 16),
+                contentPadding: const EdgeInsets.only(
+                  right: 16,
+                  top: 12,
+                  bottom: 12,
+                ),
               ),
             ),
           ),
@@ -95,28 +110,24 @@ class HomeSearchBar extends StatelessWidget {
           child: Stack(
             children: [
               Material(
-                color: FajiColors.surface,
+                color: scheme.surface,
                 shape: const CircleBorder(),
                 child: InkWell(
                   key: const ValueKey('home-filter-open'),
                   onTap: onFilter,
                   customBorder: const CircleBorder(),
-                  child: const SizedBox(
+                  child: SizedBox(
                     width: 48,
                     height: 48,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.fromBorderSide(
-                          BorderSide(color: FajiColors.border),
+                          BorderSide(color: scheme.outline),
                         ),
                       ),
                       child: Center(
-                        child: Icon(
-                          Icons.tune_rounded,
-                          size: 19,
-                          color: FajiColors.textSecondary,
-                        ),
+                        child: Icon(Icons.tune_rounded, size: 19, color: muted),
                       ),
                     ),
                   ),

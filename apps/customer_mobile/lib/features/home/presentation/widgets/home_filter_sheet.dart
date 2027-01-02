@@ -16,6 +16,7 @@ class HomeFilterSheet extends StatefulWidget {
     super.key,
     this.location,
     this.demoMode = false,
+    this.ratingAvailable = false,
     this.demoFilters,
     this.onDemoFiltersApply,
     required this.onApply,
@@ -23,6 +24,7 @@ class HomeFilterSheet extends StatefulWidget {
 
   final String? location;
   final bool demoMode;
+  final bool ratingAvailable;
   final HomeDemoFilters? demoFilters;
   final ValueChanged<HomeDemoFilters?>? onDemoFiltersApply;
   final ValueChanged<String?> onApply;
@@ -67,10 +69,11 @@ class _HomeFilterSheetState extends State<HomeFilterSheet> {
     setState(() => _applying = true);
     final literalLocation = _locationController.text.trim();
     widget.onDemoFiltersApply?.call(
-      widget.demoMode &&
-              (_budget != null || (_rating != null && _rating != 'Any'))
+      (widget.demoMode || widget.ratingAvailable) &&
+              ((widget.demoMode && _budget != null) ||
+                  (_rating != null && _rating != 'Any'))
           ? HomeDemoFilters(
-              budget: _budget,
+              budget: widget.demoMode ? _budget : null,
               minimumRating: _rating == null || _rating == 'Any'
                   ? null
                   : double.tryParse(_rating!.replaceAll('+', '')),
@@ -199,7 +202,7 @@ class _HomeFilterSheetState extends State<HomeFilterSheet> {
                 ),
               const SizedBox(height: 18),
               _label('RATING'),
-              if (widget.demoMode)
+              if (widget.demoMode || widget.ratingAvailable)
                 _demoChoices(
                   options: const ['4.5+', '4.0+', '3.5+', 'Any'],
                   selected: _rating,

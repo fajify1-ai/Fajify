@@ -16,6 +16,7 @@ class VenueCard extends StatelessWidget {
     this.onSelected,
     this.isPlaceholder = false,
     this.demoCategoryLabel,
+    this.demoLocationLabel,
     this.demoImageAsset,
     this.demoCategoryIcon,
     this.demoTagLabel,
@@ -38,6 +39,7 @@ class VenueCard extends StatelessWidget {
   final ValueChanged<DiscoverySelection>? onSelected;
   final bool isPlaceholder;
   final String? demoCategoryLabel;
+  final String? demoLocationLabel;
   final String? demoImageAsset;
   final String? demoCategoryIcon;
   final String? demoTagLabel;
@@ -51,7 +53,9 @@ class VenueCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final address = venue.address?.trim();
-    final location = address == null || address.isEmpty ? venue.city : address;
+    final location =
+        demoLocationLabel ??
+        (address == null || address.isEmpty ? venue.city : address);
     final rating = isPlaceholder ? null : venue.verifiedAverageRating;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardSurface = isDark ? const Color(0xff1c1c1c) : Colors.white;
@@ -121,6 +125,7 @@ class VenueCard extends StatelessWidget {
                         media: image ?? venue.cover,
                         semanticLabel: '${venue.name} image',
                         showLoadingIndicator: false,
+                        fallback: const _VenueImageFallback(),
                       ),
                     if (onSaved != null || saveUnavailableMessage != null)
                       Positioned(
@@ -164,9 +169,10 @@ class VenueCard extends StatelessWidget {
                             color: Colors.black.withValues(alpha: .45),
                             borderRadius: BorderRadius.circular(9),
                           ),
-                          child: Text(
-                            demoCategoryIcon!,
-                            style: const TextStyle(fontSize: 16),
+                          child: Icon(
+                            _venueCategoryIcon(demoCategoryLabel),
+                            color: Colors.white,
+                            size: 17,
                           ),
                         ),
                       ),
@@ -408,18 +414,15 @@ class VenueCard extends StatelessWidget {
                               children: const [
                                 _HealthInfoDescription(
                                   label: 'Resp.',
-                                  description:
-                                      'How quickly this venue responds to booking requests.',
+                                  description: 'How quickly this venue responds to booking requests.',
                                 ),
                                 _HealthInfoDescription(
                                   label: 'Satis.',
-                                  description:
-                                      'Average customer satisfaction from post-visit reviews.',
+                                  description: 'Average customer satisfaction from post-visit reviews.',
                                 ),
                                 _HealthInfoDescription(
                                   label: 'Qual.',
-                                  description:
-                                      'Consistency of food, service, and overall experience.',
+                                  description: 'Consistency of food, service, and overall experience.',
                                 ),
                               ],
                             ),
@@ -439,7 +442,10 @@ class VenueCard extends StatelessWidget {
 }
 
 class _HealthInfoDescription extends StatelessWidget {
-  const _HealthInfoDescription({required this.label, required this.description});
+  const _HealthInfoDescription({
+    required this.label,
+    required this.description,
+  });
 
   final String label;
   final String description;
@@ -631,14 +637,34 @@ class _PhotoPill extends StatelessWidget {
   );
 }
 
+IconData _venueCategoryIcon(String? category) => switch (category) {
+  'Restaurant' => Icons.restaurant,
+  'Beach' => Icons.beach_access,
+  'Cinema' => Icons.movie_outlined,
+  'Park' => Icons.park_outlined,
+  'Bar' => Icons.local_bar_outlined,
+  'Club' => Icons.music_note,
+  'Outdoor' => Icons.landscape_outlined,
+  _ => Icons.place_outlined,
+};
+
 class _VenueImageFallback extends StatelessWidget {
   const _VenueImageFallback();
 
   @override
-  Widget build(BuildContext context) => const ColoredBox(
-    color: FajiColors.mutedSurface,
-    child: Center(
-      child: Icon(Icons.place_outlined, color: FajiColors.textSecondary),
-    ),
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      Image.asset(
+        'assets/home_images/photo-1477959858617-67f85cf4f1df.jpg',
+        fit: BoxFit.cover,
+        excludeFromSemantics: true,
+      ),
+      const Positioned(
+        left: 10,
+        bottom: 10,
+        child: _PhotoPill(label: 'Illustrative photo'),
+      ),
+    ],
   );
 }

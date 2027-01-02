@@ -181,16 +181,11 @@ void main() {
       // Today, tomorrow, weekend and custom date alternatives; every time choice.
       await tapVisible(find.text('Today'));
       expect(flow.selectedDateOption, PlanDateOption.today);
-      final hour = TimeOfDay.now().hour;
+      final now = DateTime.now();
       for (final time in PlanTimeOfDay.values) {
         final before = flow.selectedTimeOfDay;
         await tapVisible(find.text(time.label));
-        final enabled = switch (time) {
-          PlanTimeOfDay.morning => hour < 12,
-          PlanTimeOfDay.afternoon => hour < 16,
-          PlanTimeOfDay.evening => hour < 21,
-          PlanTimeOfDay.night => true,
-        };
+        final enabled = planTimeWindow(flow.selectedDate!, time, now) != null;
         expect(
           flow.selectedTimeOfDay,
           enabled ? time : before,
@@ -201,13 +196,25 @@ void main() {
       expect(flow.selectedDateOption, PlanDateOption.tomorrow);
       await tapVisible(find.text('This Weekend'));
       expect(flow.selectedDateOption, PlanDateOption.weekend);
+      // Select a future date before the calendar test even on a Sunday night.
+      await tapVisible(find.text('Tomorrow'));
       await tapVisible(find.textContaining('Choose a date'));
       expect(find.byType(CalendarDatePicker), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(flow.selectedDateOption, PlanDateOption.weekend);
+      expect(flow.selectedDateOption, PlanDateOption.tomorrow);
       await tapVisible(find.textContaining('Choose a date'));
       expect(find.byType(CalendarDatePicker), findsOneWidget);
+      final date = flow.selectedDate!;
+      var friday = date;
+      while (friday.weekday != DateTime.friday) {
+        friday = DateTime(friday.year, friday.month, friday.day + 1);
+      }
+      if (friday.month != date.month) {
+        await tester.tap(find.byTooltip('Next month'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('${friday.day}').last);
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       expect(flow.selectedDateOption, PlanDateOption.custom);

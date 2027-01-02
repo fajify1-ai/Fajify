@@ -31,7 +31,7 @@ class PlanningPreferences {
       throw ArgumentError.value(occasion, 'occasion');
     }
     if (budgetMinor < BigInt.zero ||
-        budgetMinor > BigInt.parse('9999999999999999999')) {
+        budgetMinor > BigInt.parse('9223372036854775807')) {
       throw ArgumentError.value(budgetMinor, 'budgetMinor');
     }
     if (!RegExp(r'^[A-Z]{3}$').hasMatch(currency)) {

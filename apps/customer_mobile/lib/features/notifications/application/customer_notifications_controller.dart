@@ -18,6 +18,9 @@ class CustomerNotificationsController extends ChangeNotifier {
   bool writing = false;
   int? unread;
   String? error;
+  CustomerNotificationFilter filter = CustomerNotificationFilter.all;
+  bool hasReceivedLiveNotifications = false;
+  bool hasLoaded = false;
 
   void switchAccount(String? newSubject) {
     if (subject == newSubject) return;
@@ -29,10 +32,21 @@ class CustomerNotificationsController extends ChangeNotifier {
     nextOffset = null;
     supportNextOffset = null;
     unread = null;
+    filter = CustomerNotificationFilter.all;
+    hasReceivedLiveNotifications = false;
+    hasLoaded = false;
     error = null;
     loading = false;
     writing = false;
     notifyListeners();
+  }
+
+  Future<void> setFilter(CustomerNotificationFilter value) async {
+    if (value == filter || loading || writing || subject == null) return;
+    filter = value;
+    notifications.clear();
+    nextOffset = null;
+    await load();
   }
 
   Future<void> load({bool more = false}) async {
@@ -44,12 +58,14 @@ class CustomerNotificationsController extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final page = await repository.list(offset: offset);
+      final page = await repository.list(offset: offset, filter: filter);
       if (!_active(owner, generation)) return;
       if (!more) notifications.clear();
       final ids = notifications.map((item) => item.id).toSet();
       notifications.addAll(page.items.where((item) => ids.add(item.id)));
       nextOffset = page.nextOffset;
+      hasLoaded = true;
+      if (page.items.isNotEmpty) hasReceivedLiveNotifications = true;
     } catch (e) {
       if (_active(owner, generation)) error = _error(e);
     } finally {
@@ -94,6 +110,7 @@ class CustomerNotificationsController extends ChangeNotifier {
       final value = await repository.unreadCount();
       if (_active(owner, generation) && unreadGeneration == _unreadGeneration) {
         unread = value;
+        if (value > 0) hasReceivedLiveNotifications = true;
         notifyListeners();
       }
     } catch (e) {
@@ -121,6 +138,21 @@ class CustomerNotificationsController extends ChangeNotifier {
       if (wasUnread && result.readAt != null && unread != null) {
         unread = unread! > 0 ? unread! - 1 : 0;
       }
+      // Marking a filtered row read changes server pagination boundaries.
+      // Reload the filtered page after successful mutation instead of skipping
+      // the next row. Preserve the ordinary unfiltered flow without extra reads.
+      if (result.readAt != null &&
+          filter == CustomerNotificationFilter.unread) {
+        // Remove the confirmed read item immediately even if refresh fails.
+        notifications.removeWhere((item) => item.id == id);
+        nextOffset = null;
+        final page = await repository.list(filter: filter);
+        if (!_active(owner, generation)) return;
+        notifications
+          ..clear()
+          ..addAll(page.items);
+        nextOffset = page.nextOffset;
+      }
     } catch (e) {
       if (_active(owner, generation)) error = _error(e);
     } finally {
@@ -145,7 +177,7 @@ class CustomerNotificationsController extends ChangeNotifier {
       final count = await repository.markAllRead();
       if (!_active(owner, generation)) return;
       unread = count;
-      final page = await repository.list();
+      final page = await repository.list(filter: filter);
       if (!_active(owner, generation)) return;
       final currentUnread = await repository.unreadCount();
       if (!_active(owner, generation)) return;

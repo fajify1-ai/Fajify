@@ -4,6 +4,8 @@
 <dict>
 	<key>FajiMapsAPIKey</key>
 	<string>$(FAJI_IOS_MAPS_KEY)</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose an optional profile picture to display locally in Fajify.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Fajify uses your location when you ask to locate your business.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

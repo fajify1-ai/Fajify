@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:faji_app/features/profile/application/customer_theme_preferences.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faji_app/features/auth/presentation/customer_auth_navigation.dart';
@@ -132,13 +134,26 @@ void main() {
   testWidgets('settings toggles and every preference picker selection work', (
     tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: SettingsPrototypeScreen()));
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SettingsPrototypeScreen(
+          demoConfiguration: DiscoveryDemoConfiguration(
+            requestedEnabled: true,
+            requestedFigmaHomeReview: true,
+          ),
+        ),
+      ),
+    );
     expect(find.text('This feature is not available yet.'), findsNothing);
     for (final label in [
-      'Push notifications',
-      'Email updates',
+      'Push Notifications',
+      'Email Updates',
       'Location Services',
     ]) {
+      await tester.scrollUntilVisible(find.text(label), 150);
+      await tester.ensureVisible(find.text(label));
+      await tester.pumpAndSettle();
       final before = tester
           .widget<SwitchListTile>(
             find
@@ -183,20 +198,52 @@ void main() {
     for (final testCase in [
       ('Language', ['English', 'Yoruba', 'Igbo', 'Hausa', 'Pidgin', 'French']),
       ('Currency', ['NGN ₦', 'USD \$', 'GBP £', 'EUR €', 'GHS ₵', 'KES KSh']),
-      ('Theme', ['Light', 'Dark', 'System']),
     ]) {
       for (final option in testCase.$2) {
-        await tester.ensureVisible(find.text(testCase.$1));
-        await tester.tap(find.text(testCase.$1));
+        final row = find.text(testCase.$1);
+        await tester.scrollUntilVisible(
+          row,
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await Scrollable.ensureVisible(tester.element(row), alignment: .5);
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text(option).last);
-        await tester.tap(find.text(option).last);
+        await tester.tap(row.hitTestable());
+        await tester.pumpAndSettle();
+        final selection = find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.widgetWithText(ListTile, option),
+        );
+        await tester.scrollUntilVisible(
+          selection,
+          100,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await Scrollable.ensureVisible(
+          tester.element(selection),
+          alignment: .5,
+        );
+        await tester.pumpAndSettle();
+        expect(selection.hitTestable(), findsOneWidget);
+        await tester.tap(selection.hitTestable());
         await tester.pumpAndSettle();
         expect(find.text(option), findsOneWidget, reason: testCase.$1);
       }
     }
+    for (final mode in ThemeMode.values) {
+      final control = find.byKey(ValueKey('settings-theme-${mode.name}'));
+      await tester.scrollUntilVisible(control, 150);
+      await tester.ensureVisible(control);
+      await tester.pumpAndSettle();
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+      expect(CustomerThemePreferences.instance.value, mode);
+    }
+    await tester.runAsync(
+      () => CustomerThemePreferences.instance.select(ThemeMode.light),
+    );
     expect(tester.takeException(), isNull);
-  }, skip: !DiscoveryDemoConfiguration.development.isEnabled);
+  });
 
   testWidgets('each local Help topic opens its sheet and closes cleanly', (
     tester,
@@ -210,7 +257,11 @@ void main() {
       'Account and verification',
       'Promotions',
     ];
-    await tester.scrollUntilVisible(find.text('Your support cases'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(
+      find.text('Your support cases'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Your support cases'), findsOneWidget);
     expect(
       find.text('Sign in with API access to view support requests.'),
