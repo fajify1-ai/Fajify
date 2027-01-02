@@ -23,11 +23,12 @@ export default function History({navigate,payment,review}:{navigate:NavigateFn;p
  useEffect(()=>{
   const tick=()=>setNow(Date.now());
   const timer=setInterval(tick,1000);
-  window.addEventListener('focus',tick);
-  return ()=>{clearInterval(timer);window.removeEventListener('focus',tick);};
- },[]);
+  const onFocus=()=>{tick();tickets.reload();};
+  window.addEventListener('focus',onFocus);
+  return ()=>{clearInterval(timer);window.removeEventListener('focus',onFocus);};
+ },[tickets.reload]);
  const items:HistoryCard[]=[
-  ...(reservations.data?.items??[]).filter(row=>!holds.data?.items.some(hold=>hold.reservationId===row.id)).map(row=>({id:row.id,name:tr("Reservation")+" · "+quantityLabel(tr,row.guests,"guest"),venue:tr("Branch {id}",{id:row.branchId}),date:tr("Created {date}",{date:new Date(row.createdAt).toLocaleString(locale,{timeZone:"Africa/Lagos"})}),price:tr("See reservation record"),status:row.status,type:'reservation',group:row.status==='missed_order'?'Missed' as const:row.status==='completed'?'Completed' as const:row.status==='cancelled'?'Cancelled' as const:'Upcoming' as const,reference:row.id,qrToken:row.status==='confirmed'?'fajify:reservation:'+row.id:undefined,actions:<>{row.status==='confirmed'&&<small>{tr("Check in from 30 minutes before your visit until the booking ends.")}</small>}{row.status==='confirmed'&&<Action label="Cancel reservation" run={()=>platform(`customer/reservations/${row.id}/cancellation`,{})} onSuccess={reservations.reload}/ >}{row.status==='completed'&&review(`reservations/${row.id}`)}</>})),
+  ...(reservations.data?.items??[]).filter(row=>!holds.data?.items.some(hold=>hold.reservationId===row.id)).map(row=>({id:row.id,name:tr("Reservation")+" · "+quantityLabel(tr,row.guests,"guest"),venue:tr("Branch {id}",{id:row.branchId}),date:tr("Created {date}",{date:new Date(row.createdAt).toLocaleString(locale,{timeZone:"Africa/Lagos"})}),price:tr("See reservation record"),status:row.status,type:'reservation',group:row.status==='missed_order'?'Missed' as const:row.status==='completed'?'Completed' as const:row.status==='cancelled'?'Cancelled' as const:'Upcoming' as const,reference:row.id,actions:<>{row.status==='confirmed'&&<small>{tr("Check in from 30 minutes before your visit until the booking ends.")}</small>}{row.status==='confirmed'&&<Action label="Cancel reservation" run={()=>platform(`customer/reservations/${row.id}/cancellation`,{})} onSuccess={reservations.reload}/ >}{row.status==='completed'&&review(`reservations/${row.id}`)}</>})),
   ...(orders.data?.items??[]).map((row):HistoryCard=>{
    const latest={...row,status:terminalOrders[row.id]??row.status};
    const date=new Date(row.createdAt).toLocaleString(locale,{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Lagos'})+' (Lagos)';
@@ -49,7 +50,6 @@ export default function History({navigate,payment,review}:{navigate:NavigateFn;p
     venue:row.branchName??tr("Branch {id}",{id:row.branchId}),date,price:row.amountMinor?money(row.amountMinor,row.currency):tr("View payment status"),
     status,type:row.reservationId?'reservation':'hold',
     group:cancelled?"Cancelled":missed?"Missed":status==="completed"?"Completed":"Upcoming",reference:row.reservationId??row.id,
-    qrToken:status==='confirmed'&&row.reservationId?'fajify:reservation:'+row.reservationId:undefined,
     actions:<>
      {status==='confirmed'&&row.reservationId&&<p>{tr("Check-in opens 30 minutes before your visit and closes at the end of your seating.")}</p>}
       {payment(row,refresh)}
@@ -69,7 +69,7 @@ export default function History({navigate,payment,review}:{navigate:NavigateFn;p
     </>,
    };
   }),
-  ...(tickets.data?.items??[]).map((row:Schema<'M5TicketPage'>['items'][number]&TicketMetadata)=>({id:row.id,name:tr("Event ticket")+(row.ticketClassName?' · '+row.ticketClassName:''),venue:tr("Event {id}",{id:row.eventId}),date:new Date(row.startsAt).toLocaleString(locale,{timeZone:'Africa/Lagos',timeZoneName:'short'}),price:tr("See payment receipt"),status:row.status,type:'ticket',group:row.status==='redeemed'?'Completed' as const:row.status==='revoked'?'Cancelled' as const:'Upcoming' as const,reference:row.id,qrToken:row.status==='issued'?row.qrToken:undefined})),
+  ...(tickets.data?.items??[]).map((row:Schema<'M5TicketPage'>['items'][number]&TicketMetadata)=>({id:row.id,name:tr("Event ticket")+(row.ticketClassName?' · '+row.ticketClassName:''),venue:tr("Event {id}",{id:row.eventId}),date:new Date(row.startsAt).toLocaleString(locale,{timeZone:'Africa/Lagos',timeZoneName:'short'}),price:tr("See payment receipt"),status:row.status,type:'ticket',group:row.status==='redeemed'?'Completed' as const:row.status==='revoked'?'Cancelled' as const:'Upcoming' as const,reference:row.id,qrToken:row.status==='issued'?row.qrToken:undefined,actions:<button className="faji-outline" onClick={tickets.reload}>{tr("Refresh booking")}</button>})),
  ];
  const loading=reservations.loading||orders.loading||holds.loading||tickets.loading;
  const error=reservations.error||orders.error||holds.error||tickets.error;

@@ -16,6 +16,8 @@ import Notifications from './Notifications';
 import Wishlist from './Wishlist';
 import Promotions from './Promotions';
 import BookingFlow from './BookingFlow';
+import PlanBookingReview from './PlanBookingReview';
+import {encodePlanSelection,selectionFromRecommendation} from './planBookingContext';
 import {validTicketClasses,type TicketClasses} from './ticketCheckout';
 import Event from './Event';
 import History,{OrderCancellation} from './History';
@@ -39,10 +41,10 @@ import { QRCodeSVG } from 'qrcode.react';
 import { SignOut } from '@faji/web-auth/form';
 
 type View={name:string;id?:string};
-function ConnectedPlanWizard({navigate,onBook}:{navigate:(screen:Screen)=>void;onBook:(id:string)=>void}) {
+function ConnectedPlanWizard({navigate,onBook}:{navigate:(screen:Screen)=>void;onBook:(id:string,selectionToken?:string)=>void}) {
  const {tr,locale}=useCustomerLanguage();
  // Scoped to this wizard visit so exiting and starting over creates a new plan.
- const pending=useRef<{key:string;id:string}|null>(null);
+ const pending=useRef<{key:string;plan:Schema<'CustomerSavedPlanView'>}|null>(null);
  async function recommend(answers:PlanningAnswers){
   const window=planningWindow(answers.date,answers.time);
   if(!window)throw Error(tr('That time has passed in Lagos. Choose a later time.'));
@@ -54,19 +56,19 @@ function ConnectedPlanWizard({navigate,onBook}:{navigate:(screen:Screen)=>void;o
    answers.occasion,answers.guests,answers.location,budget,answers.date,answers.time,
    window.startsBefore,[...answers.vibes].sort(),
   ]);
-  let savedId=pending.current?.key===key?pending.current.id:undefined;
-  if(!savedId){
+  let saved=pending.current?.key===key?pending.current.plan:undefined;
+  if(!saved){
    pending.current=null;
-   const saved=await platform<Schema<'CustomerSavedPlanView'>>('plans',{
+   saved=await platform<Schema<'CustomerSavedPlanView'>>('plans',{
     occasion:answers.occasion,guests:Math.min(50,answers.guests),...(answers.location?{location:answers.location}:{}),budgetMinor:String(budget*100),
     currency:'NGN',...window,categories:['service','package','event'],attributes:answers.vibes
    });
-   savedId=saved.id;
    // Save succeeded independently of the recommendations request. Keep its
    // ID through a suggestions failure instead of creating a second draft.
-   pending.current={key,id:savedId};
+   pending.current={key,plan:saved};
   }
-  const results=await platform<Schema<'CustomerPlanRecommendationPage'>>(`plans/${encodeURIComponent(savedId)}/recommendations`);
+  const results=await platform<Schema<'CustomerPlanRecommendationPage'>>(`plans/${encodeURIComponent(saved.id)}/recommendations`);
+  const acceptedPlan=saved;
   const verified=await Promise.all(results.items.map(async item=>{
    if(item.category!=='event'&&item.bookingMethod!=='ticket')return item;
    try{
@@ -76,11 +78,11 @@ function ConnectedPlanWizard({navigate,onBook}:{navigate:(screen:Screen)=>void;o
     const min=classes.items.filter(c=>c.active&&c.remaining>=answers.guests).reduce<bigint|null>((n,c)=>n===null||BigInt(c.priceMinor)<n?BigInt(c.priceMinor):n,null);
     if(min===null)return null;
     const total=min*BigInt(answers.guests);
-    return budget>0&&total>BigInt(budget*100)?null:{...item,totalMinor:total.toString()};
+    return (budget>0&&total>BigInt(budget*100))||total.toString()!==item.totalMinor?null:item;
    }catch{return null;}
   }));
   const cards=verified.filter((item):item is NonNullable<typeof item>=>item!==null).map((item,index)=>({
-   id:item.id,matchKey:item.availabilityId,name:item.name,location:answers.location||'Lagos',
+   id:item.id,matchKey:item.availabilityId,selectionToken:((selection)=>selection?encodePlanSelection(selection):undefined)(selectionFromRecommendation(acceptedPlan,item)),name:item.name,location:answers.location||'Lagos',
    desc:tr('{date} Lagos time',{date:new Intl.DateTimeFormat(locale,{timeZone:'Africa/Lagos',dateStyle:'medium',timeStyle:'short'}).format(new Date(item.startsAt))}),
    people:tr('{count} guests',{count:answers.guests}),price:money(item.totalMinor,item.currency),image:'',tag:index===0?'Best Match':'More'
   }));
@@ -127,7 +129,7 @@ export default function CustomerApp({initial='landing'}:{initial?:string}) {
  return <div className="connected customer-shell">
  {view.name==='landing'?<LandingScreen live venues={liveVenues} onExplore={()=>go('home')} onSearch={value=>{setQuery(value);go('home');}} onGetStarted={()=>location.assign('/register')} onSignIn={()=>location.assign('/login')} onBusiness={()=>location.assign('https://business.fajify.com/')} onRide={()=>go('comingSoon')} onVenue={id=>go('restaurant',id)} onPlan={()=>go('planForMe')}/>:null}
  {view.name==='home'?<><HomeScreen live initialSearch={query} initialCategory={category} venues={liveVenues} profileName={profile.data?.displayName} profileError={profile.error} loading={venues.loading} error={venues.error} onRetry={venues.reload} searchFilters={searchFilters} onFilters={setSearchFilters} categoryOptions={[{id:'All',name:'All'},...(categories.data?.items??[])]} onQuery={(value,category)=>{setQuery(value);setCategory(category);}} navigate={navigate} pagination={<More resource={venues}/>}/></>:null}
- {view.name==='planForMe'?<ConnectedPlanWizard navigate={navigate} onBook={id=>go('offering',id)}/>:null}
+ {view.name==='planForMe'?<ConnectedPlanWizard navigate={navigate} onBook={(_,token)=>go('planBooking',token??'invalid')}/>:null}
  {view.name==='browsePlans'?<BrowsePlansScreen
   navigate={navigate}
   onBook={id=>go('offering',id)}
@@ -164,7 +166,8 @@ export default function CustomerApp({initial='landing'}:{initial?:string}) {
  {view.name==='onboarding'?<OnboardingScreen navigate={navigate}/>:null}
  {view.name==='myTickets'?<History navigate={navigate} payment={(hold,refresh)=><Payment hold={hold} refresh={refresh}/>} review={resource=><Review resource={resource}/>}/>:null}
  {view.name==='reviewHistory'?<main><h1>{tr('Review history')}</h1><ReviewHistory/></main>:null}
- {view.name==='savedPlans'?<SavedPlans open={id=>go('offering',id)}/>:null}
+ {view.name==='savedPlans'?<SavedPlans open={token=>go('planBooking',token)}/>:null}
+ {view.name==='planBooking'?<PlanBookingReview key={view.id} token={view.id??''} navigate={navigate} open={go}/>:null}
  {view.name==='restaurant'?<Venue id={view.id??''} navigate={navigate} open={id=>go('offering',id)}/>:null}
  {view.name==='eventDetail'?<Event id={view.id??''} navigate={navigate} open={go}/>:null}
  {view.name==='offering'?<Offering key={view.id} id={view.id??''} open={go}/>:null}
@@ -243,6 +246,6 @@ function Payment({hold,refresh}:{hold:Schema<'M5HoldResponse'>;refresh?:()=>void
  {status.data.status==='pending'&&hold.status==='held'&&Date.parse(hold.expiresAt)>Date.now()&&<SimulatedPayment total={money(status.data.amountMinor,status.data.currency)} id={hold.paymentIntentId} reload={()=>{status.reload();refresh?.();}}/>}
  <button className="faji-outline" onClick={status.reload}>{tr('Refresh payment status')}</button>{isVerifiedPayment(status.data,hold.paymentIntentId)&&<><a className="faji-outline" href={`/receipts/${hold.paymentIntentId}`}>{tr('View payment receipt')}</a></>}</>}</State></article>;}
 function Review({resource}:{resource:string}){const {tr}=useCustomerLanguage();const [body,setBody]=useState(''),[rating,setRating]=useState(5),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);return <details className="mt-5"><summary>{tr('Write or update a verified review')}</summary><form onSubmit={async event=>{event.preventDefault();setBusy(true);try{await platform(`customer/${resource}/review`,{rating,body},'PUT');setMessage('Review saved.');}catch(e){setMessage(e instanceof Error?e.message:'Review unavailable.');}finally{setBusy(false);}}}><label>{tr('Rating')}<input type="number" min={1} max={5} required value={rating} onChange={event=>setRating(Number(event.target.value))}/></label><label>{tr('Your review')}<textarea required maxLength={2000} value={body} onChange={event=>setBody(event.target.value)}/></label><button disabled={busy} className="faji-outline">{tr('Save review')}</button></form>{message&&<p role="status">{tr(message)}</p>}</details>;}
-function SavedPlans({open}:{open:(id:string)=>void}){const {tr,locale}=useCustomerLanguage();const plans=usePages<Schema<'CustomerSavedPlanPage'>>('plans');return <main><h1>{tr('My plans')}</h1><State loading={plans.loading} error={plans.error} empty={plans.data?.items.length===0} retry={plans.reload}>{plans.data?.items.map(plan=><article className="faji-card mt-5" key={plan.id}><h2>{plan.occasion}</h2><p>{tr('{count} guests',{count:plan.guests})} · {plan.location} · {new Date(plan.startsAfter).toLocaleString(locale,{timeZone:'Africa/Lagos'})}</p><p>{plan.budgetMinor==='0'?tr('Flexible budget'):money(plan.budgetMinor,plan.currency)} · {tr(plan.status)}</p>{plan.status!=='archived'&&<><SavedPlanEditor key={plan.revision} plan={plan} reload={plans.reload}/><PlanRecommendations id={plan.id} open={open}/><Action label="Archive plan" run={()=>platform(`plans/${plan.id}/archive`,{})} onSuccess={plans.reload}/></>}</article>)}</State><More resource={plans}/></main>;}
-function PlanRecommendations({id,open}:{id:string;open:(id:string)=>void}){const {tr}=useCustomerLanguage();const recommendations=useResource<Schema<'CustomerPlanRecommendationPage'>>(`plans/${id}/recommendations`);return <State loading={recommendations.loading} error={recommendations.error} empty={recommendations.data?.items.length===0} retry={recommendations.reload}>{recommendations.data?.items.map(item=><div className="faji-row" key={item.id}><p>{item.name} · {item.category==='event'||item.bookingMethod==='ticket'?tr('View ticket prices'):money(item.totalMinor,item.currency)}</p><button className="faji-outline" onClick={()=>open(item.id)}>{tr('View current availability')}</button></div>)}</State>;}
+function SavedPlans({open}:{open:(id:string)=>void}){const {tr,locale}=useCustomerLanguage();const plans=usePages<Schema<'CustomerSavedPlanPage'>>('plans');return <main><h1>{tr('My plans')}</h1><State loading={plans.loading} error={plans.error} empty={plans.data?.items.length===0} retry={plans.reload}>{plans.data?.items.map(plan=><article className="faji-card mt-5" key={plan.id}><h2>{plan.occasion}</h2><p>{tr('{count} guests',{count:plan.guests})} · {plan.location} · {new Date(plan.startsAfter).toLocaleString(locale,{timeZone:'Africa/Lagos'})}</p><p>{plan.budgetMinor==='0'?tr('Flexible budget'):money(plan.budgetMinor,plan.currency)} · {tr(plan.status)}</p>{plan.status!=='archived'&&<><SavedPlanEditor key={plan.revision} plan={plan} reload={plans.reload}/><PlanRecommendations plan={plan} open={open}/><Action label="Archive plan" run={()=>platform(`plans/${plan.id}/archive`,{})} onSuccess={plans.reload}/></>}</article>)}</State><More resource={plans}/></main>;}
+function PlanRecommendations({plan,open}:{plan:Schema<'CustomerSavedPlanView'>;open:(token:string)=>void}){const {tr}=useCustomerLanguage();const recommendations=useResource<Schema<'CustomerPlanRecommendationPage'>>(`plans/${plan.id}/recommendations`);return <State loading={recommendations.loading} error={recommendations.error} empty={recommendations.data?.items.length===0} retry={recommendations.reload}>{recommendations.data?.items.map(item=><div className="faji-row" key={item.id}><p>{item.name} · {item.category==='event'||item.bookingMethod==='ticket'?tr('View ticket prices'):money(item.totalMinor,item.currency)}</p><button className="faji-outline" onClick={()=>{const selection=selectionFromRecommendation(plan,item);open(selection?encodePlanSelection(selection):'invalid');}}>{tr('View current availability')}</button></div>)}</State>;}
 function SupportThread({id}:{id:string}){const messages=useResource<Schema<'SupportMessagePage'>>(`customer/support/${id}/messages`);const [body,setBody]=useState(''),[error,setError]=useState('');return <div><State loading={messages.loading} error={messages.error}>{messages.data?.items.map(message=><p key={message.id}>{message.body}</p>)}</State><form onSubmit={async event=>{event.preventDefault();try{await platform(`customer/support/${id}/messages`,{requestKey:requestKey(),message:body});setBody('');messages.reload();}catch(e){setError(e instanceof Error?e.message:'Unable to send reply.');}}}><label>Reply<textarea required maxLength={4000} value={body} onChange={event=>setBody(event.target.value)}/></label><button className="faji-outline">Send reply</button></form>{error&&<p role="alert">{error}</p>}<Action label="Close case" run={()=>platform(`customer/support/${id}/closure`,{},'PUT')}/></div>;}

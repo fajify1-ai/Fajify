@@ -8,8 +8,8 @@ import {planningWindow} from '../planning-window'
 import CustomerCover from '../components/CustomerCover'
 
 export type PlanningAnswers = { occasion:string; guests:number; location:string; budget:string; date:string; time:string; vibes:string[] }
-type PlanResult = typeof PLANS[number] & { matchKey?:string }
-type Props = { navigate: NavigateFn; recommend?: (answers:PlanningAnswers)=>Promise<PlanResult[]>; onBook?: (id:string)=>void }
+type PlanResult = typeof PLANS[number] & { matchKey?:string; selectionToken?:string }
+type Props = { navigate: NavigateFn; recommend?: (answers:PlanningAnswers)=>Promise<PlanResult[]>; onBook?: (id:string,selectionToken?:string)=>void }
 
 const RED = 'var(--customer-fill,#c73530)'
 
@@ -326,26 +326,26 @@ export default function PlanForMeScreen({ navigate, recommend, onBook }: Props) 
           {best.length > 0 && (
             <section>
               <h2 className="mb-3 text-[15px] font-black uppercase tracking-widest" style={{ color: RED }}>{tr("Best Match For You")}</h2>
-              {best.map(p => <PlanCard key={p.matchKey??p.id} live={!!recommend} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
+              {best.map(p => <PlanCard key={p.matchKey??p.id} live={!!recommend} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id,p.selectionToken) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
             </section>
           )}
           {less.length > 0 && (
             <section>
               <h2 className="mb-3 text-[15px] font-black uppercase tracking-widest text-[#22b969]">{tr("You Could Spend Less")}</h2>
-              {less.map(p => <PlanCard key={p.matchKey??p.id} live={!!recommend} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
+              {less.map(p => <PlanCard key={p.matchKey??p.id} live={!!recommend} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id,p.selectionToken) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
             </section>
           )}
           {stretch.length > 0 && (
             <section>
               <h2 className="mb-3 text-[15px] font-black uppercase tracking-widest text-[#7c3aed]">{tr("Worth Stretching For")}</h2>
-              {stretch.map(p => <PlanCard key={p.matchKey??p.id} live={!!recommend} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
+              {stretch.map(p => <PlanCard key={p.matchKey??p.id} live={!!recommend} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id,p.selectionToken) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
             </section>
           )}
           {more.length > 0 && (
             <section>
               <h2 className="mb-3 text-[15px] font-black uppercase tracking-widest" style={{ color: muted }}>{tr("More Options")}</h2>
               <div className="grid grid-cols-1 gap-4">
-                {more.map(p => <PlanCard key={p.matchKey??p.id} live={!!recommend} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
+                {more.map(p => <PlanCard key={p.matchKey??p.id} live={!!recommend} plan={p} dark={dark} onBook={() => { onBook ? onBook(p.id,p.selectionToken) : (setPendingPlanId(p.id), setBookingCalOpen(true)) }} />)}
               </div>
             </section>
           )}
