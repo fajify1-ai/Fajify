@@ -99,6 +99,9 @@ try{
   assert.equal(await home.getByText('No events in this view.',{exact:true}).count(),1,'Only one empty dashboard message');
   await home.getByRole('img',{name:'Fajify Tickets',exact:true}).waitFor();
   assert.equal(await home.locator('.v2-featured-event').count(),0,'No fabricated featured event');
+  assert.equal(await home.getByRole('button',{name:'Scan Tickets',exact:true}).isDisabled(),true,'No scan without a published event');
+  assert.equal(await home.getByRole('progressbar',{name:'Tickets sold',exact:true}).getAttribute('aria-valuenow'),'0');
+  assert.equal(await home.getByRole('progressbar',{name:'Tickets sold',exact:true}).getAttribute('aria-valuetext'),'0 / 0 sold');
   assert.equal((await emptyPage.request.get(origin+'/reference/v2/logo-white.svg')).status(),200,'Official logo served');
   for(const width of [320,390,720,768,820,1440]){
    await emptyPage.setViewportSize({width,height:950});

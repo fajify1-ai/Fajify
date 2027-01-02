@@ -239,6 +239,22 @@ export function MenuSheet({
       setBusy(false);
     }
   }
+  const photoGraphic = photo ? (
+              <img src={photo} alt={tr("Item preview")} />
+            ) : (
+              <svg
+                width="32"
+                height="32"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              >
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <circle cx="9" cy="9" r="2" />
+                <path d="m3 18 6-6 4 4 3-3 5 5" />
+              </svg>
+            );
   return (
     <dialog
       ref={dialog}
@@ -284,24 +300,9 @@ export function MenuSheet({
         <label>
           {tr(eventFlow?"Event flyer":"Item photo")}
           <span className="photo-target">
-            {photo ? (
-              <img src={photo} alt={tr("Item preview")} />
-            ) : (
-              <svg
-                width="32"
-                height="32"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-              >
-                <rect x="3" y="3" width="18" height="18" rx="3" />
-                <circle cx="9" cy="9" r="2" />
-                <path d="m3 18 6-6 4 4 3-3 5 5" />
-              </svg>
-            )}
+            {eventFlow ? <span className="v2-event-photo-frame">{photoGraphic}</span> : photoGraphic}
             {photo ? tr("Replace photo") : tr("Tap to upload photo")}
-            <small>{tr("JPG or PNG · up to 5 MB")}</small>
+            <small>{tr("JPG or PNG · up to 5 MB")}{eventFlow && <span className="v2-event-photo-dimensions">{tr("Best fit: 1280 × 720 px · All dimensions accepted")}</span>}</small>
             <input
               type="file"
               accept="image/png,image/jpeg"
@@ -313,7 +314,7 @@ export function MenuSheet({
                 setBusy(true);
                 setError('');
                 try {
-                  setPhoto(await thumbnail(file));
+                  setPhoto(await thumbnail(file, eventFlow ? null : 1));
                 } catch {
                   setError('Choose a valid JPG or PNG up to 5 MB.');
                 } finally {

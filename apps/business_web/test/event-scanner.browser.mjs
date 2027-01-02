@@ -12,6 +12,8 @@ const identity={subject:'fixture-owner',accountType:'business',roles:[],membersh
 const catalogue=[{id:event,name:'Fixture Ticket',kind:'event',active:true,published:true,price_minor:'1000000',currency:'NGN'},{id:draft,name:'Fixture Draft',kind:'event',active:true,published:false,price_minor:'1000000',currency:'NGN'},{id:past,name:'Fixture Past',kind:'event',active:true,published:true,price_minor:'1000000',currency:'NGN'}];
 const restaurant=[{id:table,name:'Table reservation',kind:'service',active:true,published:true,price_minor:'500000',currency:'NGN',reservation_capacity:40,reservation_minutes:90,max_party:4,min_party:1,reservation_open:720,reservation_close:1320,advance_days:30},{id:'meal',name:'Fixture Meal',kind:'product',active:true,published:true,price_minor:'650000',currency:'NGN',menu_category:'Mains'}];
 const requests=[],scans=[];
+const tier=(id,name,capacity,issued,held=0)=>({id,name,priceMinor:'1000000',capacity,issued,held,remaining:capacity-issued-held,active:true});
+const classes=[tier('regular','Regular',800,500,9),tier('vip','VIP',140,120),tier('balcony','Premium Balcony and Reserved Lounge Seating',60,0)];
 const wrongTicket='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',rightTicket='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const api=createServer(async(req,res)=>{
  const pathname=new URL(req.url,'http://127.0.0.1').pathname.replace(/^\/api\/v1\//,'');const business=pathname.includes(rest)?rest:biz;const branch=business===rest?rb:b;let body,status=200;requests.push([req.method,pathname]);
@@ -32,7 +34,7 @@ const api=createServer(async(req,res)=>{
  else if(pathname.endsWith('/settlement-summary'))body={environment:'simulated',recipient:true,eligibleMinor:'9000000'};
  else if(pathname==='discovery/events/'+event+'/availability')body={data:{capacity:1000,issued:620,held:9,remaining:371,startsAt:iso(-1),endsAt:iso(3)}};
  else if(pathname==='discovery/events/'+past+'/availability'){status=404;body={message:'Ticket availability is not published'};}
- else if(pathname.endsWith('/ticket-classes'))body={items:[]};
+ else if(pathname.endsWith('/ticket-classes'))body={items:pathname.endsWith('/events/'+event+'/ticket-classes')?classes:[]};
  else if(pathname.endsWith('/events/'+event))body={starts_at:iso(-1),ends_at:iso(3),max_guests:1000};
  else if(pathname.endsWith('/events/'+draft))body={starts_at:iso(24),ends_at:iso(27),max_guests:200};
  else if(pathname.endsWith('/events/'+past))body={starts_at:iso(-24),ends_at:iso(-21),max_guests:500};
@@ -60,8 +62,33 @@ try{
  await page.goto(origin+'/dashboard');
  await page.getByRole('button',{name:/Connected Events/}).click();
  await page.getByText('620 / 1,000 sold',{exact:true}).waitFor();
+ // Sales summary reconciles exact category names and counts, and ignores temporary holds.
+ const featured=page.locator('.v2-featured-event');
+ const progress=featured.getByRole('progressbar',{name:'Tickets sold',exact:true});
+ assert.equal(await progress.getAttribute('aria-valuenow'),'62');
+ assert.equal(await progress.getAttribute('aria-valuetext'),'620 / 1,000 sold');
+ const ticker=featured.getByRole('group',{name:'Ticket categories',exact:true});
+ await ticker.getByText('500 Regular · 120 VIP · 0 Premium Balcony and Reserved Lounge Seating',{exact:true}).first().waitFor();
+ await page.setViewportSize({width:320,height:900});
+ await page.waitForFunction(()=>document.querySelector('.v2-ticket-category-viewport')?.getAttribute('data-overflow')==='true');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ const track=ticker.locator('.v2-ticket-category-track');
+ assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'v2-ticket-category-scroll');
+ assert.equal(await ticker.locator('.v2-ticket-category-copy').getAttribute('aria-hidden'),'true');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'none');
+ await ticker.focus();
+ assert.equal(await ticker.evaluate(el=>getComputedStyle(el).overflowX),'auto');
+ await ticker.evaluate(el=>el.blur());
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ for(const width of [390,768,1440]){
+  await page.setViewportSize({width,height:950});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(await featured.getByText('620 / 1,000 sold',{exact:true}).count(),1);
+ }
+ assert.ok(requests.filter(([,path])=>path.endsWith('/ticket-classes')).every(([,path])=>path.endsWith('/events/'+event+'/ticket-classes')),'Only featured class data is fetched on Home');
  // Featured Home action must also carry the event rather than start a general scanner.
- await page.getByRole('button',{name:'Scan QR',exact:true}).click();
+ await page.getByRole('button',{name:'Scan for Fixture Ticket',exact:true}).click();
  await page.getByText('Only tickets for this event can be redeemed here.').waitFor();
  const input=()=>page.getByRole('textbox',{name:'Ticket ID',exact:true});
  await input().fill(wrongTicket);await page.getByRole('button',{name:'Verify and check in'}).click();

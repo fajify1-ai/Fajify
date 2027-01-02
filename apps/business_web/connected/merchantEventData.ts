@@ -2,6 +2,7 @@
 import {useEffect,useState,useCallback} from 'react';
 import {platform,PlatformError} from '@faji/web-ui/client';
 import type {MerchantRow} from '@faji/web-ui/types';
+import {useScoped} from './workspace';
 
 export type EventInventory={capacity:number;issued:number;held:number;remaining:number;startsAt:string;endsAt:string;saleEligible?:boolean;saleRemaining?:number;saleClosesAt?:string|null};
 type EventConfig={starts_at?:string;ends_at?:string;max_guests?:number;inventory?:unknown};
@@ -34,7 +35,7 @@ export function useMerchantEventData(branch:string,items:MerchantRow[],canManage
  const key=enabled&&branch?JSON.stringify([branch,canManage,items.filter(x=>x.kind==='event'&&x.active!==false).map(x=>[x.id,x.published===true]),scope]):'';
  const source=items.length?items:null;
  const [revision,setRevision]=useState(0);
- const [result,setResult]=useState<{key:string;revision:number;events:Record<string,EventRead>;error:string}>();
+ const [result,setResult]=useState<{key:string;revision:number;receivedAt:number;events:Record<string,EventRead>;error:string}>();
  useEffect(()=>{
   let live=true;
   setResult(previous=>previous?.key===key?previous:undefined);
@@ -57,10 +58,22 @@ export function useMerchantEventData(branch:string,items:MerchantRow[],canManage
      }
     }));
    }
-   if(live)setResult({key,revision,events,error:missing?'Some event details could not be loaded.':''});
+   if(live)setResult({key,revision,receivedAt:performance.now(),events,error:missing?'Some event details could not be loaded.':''});
   })();
   return ()=>{live=false;controller.abort()};
  },[key,revision,source]);
  const data=result?.key===key?result:null;
- return {events:data?.events??{},loading:!!key&&!data,error:data?.error??'',reload:useCallback(()=>setRevision(n=>n+1),[])};
+ // Keep the featured class projection in the parent workspace when Home
+ // and Events are toggled. It is scoped to the same identity/branch and
+ // refreshes only with an authoritative event inventory read.
+ const [selection,setSelection]=useState<{scope:string;id:string}|null>(null);
+ const selectFeatured=useCallback((id:string|null)=>{
+  setSelection(previous=>id&&scope?(previous?.scope===scope&&previous.id===id?previous:{scope,id}):null);
+ },[scope]);
+ const featuredId=scope&&selection&&selection.scope===scope?selection.id:undefined;
+ const categoryPath=key&&featuredId&&data?.events[featuredId]?.inventory&&
+  items.some(item=>item.id===featuredId&&item.active!==false&&item.published===true)
+   ?(canManage?branch+'/events/'+encodeURIComponent(featuredId)+'/ticket-classes':'discovery/events/'+encodeURIComponent(featuredId)+'/ticket-classes'):null;
+ const classes=useScoped<unknown>(categoryPath,data?.receivedAt??0,scope);
+ return {events:data?.events??{},featuredClasses:{eventId:categoryPath?featuredId:undefined,data:classes.error?null:classes.data},selectFeatured,loading:!!key&&!data,error:data?.error??'',reload:useCallback(()=>setRevision(n=>n+1),[])};
 }

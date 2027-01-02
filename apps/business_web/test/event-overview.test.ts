@@ -44,3 +44,24 @@ test('ticketing filters distinguish drafts, scheduled and truly ended events wit
  assert.equal(compactNaira(BigInt(1347800000)),'₦13.48M');
  assert.equal(eventDateLabel('2026-12-31T19:00Z','en-NG',now),'Today, 8 PM');
 });
+
+import {featuredTicketSales,soldPercent} from '../connected/featuredTicketSales';
+import type {EventInventory} from '../connected/merchantEventData';
+
+test('featured sales count paid/issued tickets rather than held or generic reservations',()=>{
+ const stock:EventInventory={capacity:1000,issued:620,held:9,remaining:371,startsAt:'2026-12-29T13:00Z',endsAt:'2026-12-29T14:00Z'};
+ const tier=(id:string,name:string,capacity:number,issued:number,held:number,active=true)=>({id,name,capacity,issued,held,remaining:capacity-issued-held,active,priceMinor:'1000000'});
+ const items=[tier('r','Regular',800,500,9),tier('v','VIP',140,120,0),tier('x','Balcony',60,0,0,false)];
+ const sales=featuredTicketSales(stock,{items})!;
+ assert.equal(sales.issued,620);assert.equal(sales.capacity,1000);assert.equal(soldPercent(sales),62);
+ assert.deepEqual(sales.categories,[{id:'r',name:'Regular',issued:500},{id:'v',name:'VIP',issued:120},{id:'x',name:'Balcony',issued:0}]);
+ // An omitted/paused class, duplicate row, inconsistent response, or concurrent sale
+ // never fabricates the category names or changes the authoritative sold total.
+ for(const malformed of [null,{items:[]},{items:items.slice(0,2)},{items:[items[0],items[0]]},{items:[tier('r','Regular',800,501,8),items[1],items[2]]}]){
+  assert.deepEqual(featuredTicketSales(stock,malformed),{capacity:1000,issued:620,categories:[]});
+ }
+ assert.equal(featuredTicketSales(null,{items}),null);
+ assert.equal(soldPercent({capacity:0,issued:0,categories:[]}),0);
+ assert.equal(soldPercent({capacity:1000,issued:0,categories:[]}),0);
+ assert.equal(soldPercent({capacity:1000,issued:1000,categories:[]}),100);
+});

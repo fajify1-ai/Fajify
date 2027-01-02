@@ -1,5 +1,5 @@
 'use client';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {useResource} from '@faji/web-ui/client';
 import type {BusinessOverview,MerchantRow} from '@faji/web-ui/types';
 import {useBusinessLanguage} from './businessLanguage';
@@ -10,6 +10,8 @@ import {type useMerchantEventData,eventDisplayRows} from './merchantEventData';
 import {eventDateLabel,eventListPhase,eventListSlot,pastEventCapacity,compactNaira,useEventClock} from './eventPresentation';
 import {validEventEarnings,type EventEarningsReport,validEventLedger,type EventLedgerReport} from './EventEarnings';
 import {validRating,validScore,knownCapacity} from './arrivalDisplay';
+import {featuredTicketSales} from './featuredTicketSales';
+import {FeaturedScanButton,TicketSalesProgress} from './FeaturedTicketControls';
 
 type Resource<T>={data:T|null;loading:boolean;error:string;reload:()=>void};
 type Finance={payableMinor:string;recoveryDebtMinor:string;eventEarnings?:EventEarningsReport;eventLedger?:EventLedgerReport};
@@ -71,11 +73,15 @@ export default function EventOverview({remote,overview,finance,slots,catalogue,b
  const eventLedger=!finance.loading&&!finance.error&&validEventLedger(finance.data?.eventLedger)?finance.data!.eventLedger:null;
  const fmt=(v:bigint)=>compactNaira(v)??formatPayoutMinor(v).replace(/\.00$/,'');
  const stock=featured?remote.events[featured.item.id]?.inventory:null;
+ const categoryEvent=approved&&!referenceReview&&stock&&featured?featured.item.id:null;
+ const selectFeatured=remote.selectFeatured;
+ useEffect(()=>{selectFeatured(categoryEvent)},[categoryEvent,selectFeatured]);
+ const classes=remote.featuredClasses.eventId===categoryEvent?remote.featuredClasses.data:null;
+ const sales=referenceReview&&featured?.capacity!=null&&featured.reserved!=null?{capacity:featured.capacity,issued:featured.reserved,categories:featured.item.id==='event1'?[{id:'regular',name:'Regular',issued:500},{id:'vip',name:'VIP',issued:120}]:[]}:featuredTicketSales(stock,classes);
  const ticketCount=(entry:EventEntry)=>{const read=remote.events[entry.item.id]?.inventory;return read?tr('{count} sold',{count:read.issued.toLocaleString(locale)}):referenceReview&&entry.reserved!=null?tr('{count} sold',{count:entry.reserved.toLocaleString(locale)}):tr(entry.item.published?'Published':'Draft')};
  const past=allItems.filter(i=>i.kind==='event'&&i.active!==false&&eventListPhase(i,allSlots,now)==='past').sort((a,b)=>time(eventListSlot(b,allSlots,now)?.ends_at)-time(eventListSlot(a,allSlots,now)?.ends_at));
  const current=entries.filter(e=>e.item.published&&eventListPhase(e.item,allSlots,now)!=='past');
  const today=featured?.slot&&date(featured.slot.starts_at).startsWith('Today')&&new Date(featured.slot.starts_at!).toLocaleString('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Africa/Lagos'})>='17';
- const percent=featured?.capacity?Math.min(100,Math.round((featured.reserved??0)/featured.capacity*100)):0;
  if(loading)return <BusinessLoading variant="dashboard" label={tr('Loading dashboard…')}/>;
  return <section className="v2-event-home" aria-label={tr('Business overview')}>
   {remote.error&&<div className="overview-stale"><p role="status">{tr(remote.error)}</p><button className="overview-link" onClick={remote.reload}>{tr('Try again')}</button></div>}
@@ -87,10 +93,10 @@ export default function EventOverview({remote,overview,finance,slots,catalogue,b
       <EventImage key={featured.item.id} item={featured.item} branch={branch}/><span className="v2-featured-badge">{tr(today&&featured.phase==='upcoming'?'Tonight':featured.phase==='current'?'In progress':featured.phase==='upcoming'?'Upcoming':'Published')}</span><span className="v2-featured-title"><strong>{referenceReview&&featured.item.name==='Rooftop Night Party'?<>Rooftop<br/>Night Party</>:featured.item.name}</strong><small>{featured.slot?.starts_at?[date(featured.slot.starts_at).replace(/^Today, /,''),place(featured)].filter(Boolean).join(', '):date(undefined)}</small></span>
      </button>
      <div className="v2-featured-content">
-      {featured.capacity!=null&&featured.reserved!=null?<><div className="overview-capacity" role="progressbar" aria-label={tr('Reserved capacity')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:percent+'%'}}/></div><div className="v2-featured-capacity"><span>{referenceReview&&featured.item.id==='event1'?'500 Regular, 120 VIP':stock?tr('{count} held',{count:stock.held.toLocaleString(locale)}):tr('Ticket capacity')}</span><strong>{(stock?.issued??featured.reserved).toLocaleString(locale)} / {featured.capacity.toLocaleString(locale)} {tr(stock||referenceReview?'sold':'reserved')}</strong></div></>:<p className="overview-caption">{tr(featured.sessions?'Capacity unavailable.':'No upcoming ticket availability.')}</p>}
-      {approved&&<button className="faji-primary" onClick={()=>onScan(featured.item.id)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4m6 0h4a1 1 0 0 1 1 1v4m0 6v4a1 1 0 0 1-1 1h-4m-6 0H5a1 1 0 0 1-1-1v-4M8 12h8"/></svg>{tr(referenceReview?'Scan for {name}':'Scan QR',{name:featured.item.name??''})}</button>}
+      {sales?<TicketSalesProgress sales={sales}/>:<p className="overview-caption">{tr(featured.sessions?'Capacity unavailable.':'No upcoming ticket availability.')}</p>}
+      <FeaturedScanButton name={featured.item.name} disabled={!approved} onScan={()=>onScan(featured.item.id)}/>
      </div>
-    </article>:<BrandedTicketPlaceholder/>}
+    </article>:<article className="v2-featured-ticket-empty overview-card"><BrandedTicketPlaceholder/><div className="v2-featured-content"><TicketSalesProgress sales={{capacity:0,issued:0,categories:[]}}/><FeaturedScanButton disabled/></div></article>}
    </State>
    <div className="v2-event-home-side">
     {canManage&&<button type="button" className="overview-card overview-health" onClick={onHealth}>
