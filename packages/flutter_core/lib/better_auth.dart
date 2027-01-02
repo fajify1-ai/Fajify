@@ -792,6 +792,100 @@ class FajiAuthClient {
     }
   }
 
+  /// Customer authenticator administration is separate from delivery features.
+  /// Keep opaque rotation tokens inside the existing secure-storage client.
+  Future<Map<String, dynamic>?> customerAuthenticatorRequest(
+    String action, {
+    required String expectedSubject,
+    required bool Function() stillActive,
+    String password = '',
+    String code = '',
+    String backupCode = '',
+  }) async {
+    if (accountType != 'customer') {
+      throw const FajiAuthException(
+        'Customer account required.',
+        kind: FajiAuthFailureKind.forbidden,
+      );
+    }
+    final epoch = _generation;
+    final session = await request(
+      '/api/auth/get-session',
+      requireCurrentSession: true,
+    );
+    final user = session?['user'];
+    final identity = await request(
+      '/api/v1/auth/me',
+      requireCurrentSession: true,
+    );
+    final roles = identity?['roles'];
+    final token = await _readUsableToken();
+    if (!stillActive() ||
+        token == null ||
+        epoch != _generation ||
+        user is! Map ||
+        user['id'] != expectedSubject ||
+        identity?['subject'] != expectedSubject ||
+        identity?['accountType'] != 'customer' ||
+        roles is! List ||
+        !roles.contains('customer')) {
+      throw const FajiAuthException(
+        'Sign in again.',
+        kind: FajiAuthFailureKind.invalidSession,
+      );
+    }
+    final (path, body) = switch (action) {
+      'step-up' => (
+        '/api/auth/faji/step-up',
+        <String, dynamic>{
+          'password': password,
+          if (code.isNotEmpty) 'code': code,
+          if (backupCode.isNotEmpty) 'backupCode': backupCode,
+        },
+      ),
+      'enable' => (
+        '/api/auth/two-factor/enable',
+        <String, dynamic>{'password': password},
+      ),
+      'verify' => (
+        '/api/auth/two-factor/verify-totp',
+        <String, dynamic>{'code': code, 'trustDevice': false},
+      ),
+      'disable' => (
+        '/api/auth/two-factor/disable',
+        <String, dynamic>{'password': password},
+      ),
+      'codes' => (
+        '/api/auth/two-factor/generate-backup-codes',
+        <String, dynamic>{'password': password},
+      ),
+      _ => throw ArgumentError('Unsupported authenticator action.'),
+    };
+    final result = await request(path, body: body, requireCurrentSession: true);
+    if (epoch != _generation) {
+      throw const FajiAuthException(
+        'The account changed. Sign in again.',
+        kind: FajiAuthFailureKind.invalidSession,
+      );
+    }
+    // Better Auth may return a rotated token in the header or response body.
+    // The request transport already handles the header. Rotate body-only
+    // tokens only while the exact old token/generation still owns the session.
+    final rotated = result?['token'];
+    if (rotated is String && rotated.isNotEmpty && rotated != token) {
+      await _rotateToken(token, rotated, epoch);
+    }
+    if (epoch != _generation) {
+      throw const FajiAuthException(
+        'The account changed. Sign in again.',
+        kind: FajiAuthFailureKind.invalidSession,
+      );
+    }
+    return result == null
+        ? null
+        : (Map<String, dynamic>.of(result)..remove('token'));
+  }
+
   Future<void> signOut() async {
     final result = await signOutWithResult();
     if (!result.localCredentialsRemoved ||

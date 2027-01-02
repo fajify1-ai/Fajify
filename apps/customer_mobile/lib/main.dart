@@ -1,5 +1,4 @@
 import 'package:faji_flutter_core/better_auth.dart';
-import 'package:faji_flutter_core/security_screen.dart';
 import 'package:faji_flutter_core/auth_screen.dart';
 import 'package:faji_business/core/config.dart';
 
@@ -11,6 +10,7 @@ import 'core/theme/faji_theme.dart';
 import 'features/profile/application/customer_theme_preferences.dart';
 import 'features/legal/presentation/legal_document_screen.dart';
 import 'features/legal/presentation/legal_routes.dart';
+import 'features/auth/presentation/screens/customer_authenticator_screen.dart';
 import 'features/auth/application/auth_controller.dart';
 import 'features/auth/data/customer_auth_composition.dart';
 import 'features/auth/domain/auth_session.dart';
@@ -677,17 +677,7 @@ Widget? _customerDestination(String? name) => switch (name) {
   CustomerDestination.orders => const SizedBox.shrink(),
   CustomerDestination.savedPlans => const SizedBox.shrink(),
   CustomerDestination.orderTracking => const SizedBox.shrink(),
-  '/account-security' =>
-    DeferredAuthFeatures.enabled
-        ? FajiSecurityScreen(
-            client: FajiAuthClient(
-              baseUrl: const String.fromEnvironment('API_BASE_URL'),
-            ),
-          )
-        : const DeferredAuthFeaturesScreen(
-            title: 'Account security',
-            message: 'Multi-factor authentication and phone verification are temporarily paused.',
-          ),
+  '/account-security' => const CustomerAuthenticatorScreen(),
   _ => null,
 };
 
