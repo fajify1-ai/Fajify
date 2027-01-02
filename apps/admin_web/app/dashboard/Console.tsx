@@ -40,7 +40,7 @@ import {DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuLabel,Drop
 import {cn} from '../../lib/cn';
 import {adminRequest} from '../../lib/admin-api';
 
-type DashboardAccess={canManageAdmins:boolean;managerSubject:string|null;scopes:string[]};
+export type DashboardAccess={canManageAdmins:boolean;managerSubject:string|null;scopes:string[]};
 type Page<T>={items:T[];nextOffset:number|null};
 type QueueState<T>={items:T[];nextOffset:number|null;loading:boolean;loadingMore:boolean;error:string|null};
 type SelectedApplication={row:Application;detail:ApplicationDetails|null;loading:boolean;error:string|null;following:Application[]};
@@ -84,13 +84,13 @@ function QueueError({message,onRetry}:{message:string;onRetry:()=>void}){
  </div>;
 }
 
-export default function Console({initialView}:{initialView:AdminView}){
+export default function Console({initialView,access}:{initialView:AdminView;access:DashboardAccess|null}){
  const [requestedView,setRequestedView]=useState<AdminView>(initialView);
- const [access,setAccess]=useState<DashboardAccess|null>(null);
- const [accessError,setAccessError]=useState(false);
+ const [searchOpen,setSearchOpen]=useState(false);
+ const accessError=!access;
  const allowedViews=useMemo(()=>availableAdminViews(access?.scopes??[],access?.canManageAdmins??false),[access]);
  const activeView=allowedViews.has(requestedView)?requestedView:'overview';
- const queueState=useAttentionQueues(activeView==='overview');
+ const queueState=useAttentionQueues(activeView==='overview',!!access);
  const attention={...queueState,queues:queueState.queues.filter(queue=>allowedViews.has(attentionQueues[queue.queue].view))};
  const canReadApplications=allowedViews.has('applications');
  const canReadPayments=allowedViews.has('payments');
@@ -125,6 +125,8 @@ export default function Console({initialView}:{initialView:AdminView}){
 
  const [applications,setApplications]=useState<QueueState<Application>>({items:[],nextOffset:null,loading:true,loadingMore:false,error:null});
  const applicationReadVersion=useRef(0);
+ const applicationRequested=useRef(false),paymentsRequested=useRef(false);
+ const paymentReadVersion=useRef(0),historyReadVersion=useRef(0);
  const [applicationMode,setApplicationMode]=useState<'pending'|'history'>('pending');
  const [applicationHistory,setApplicationHistory]=useState<QueueState<Application>>({items:[],nextOffset:null,loading:false,loadingMore:false,error:null});
  const [payments,setPayments]=useState<QueueState<Payment>>({items:[],nextOffset:null,loading:true,loadingMore:false,error:null});
@@ -138,17 +140,8 @@ export default function Console({initialView}:{initialView:AdminView}){
  const decisionForm=useForm<Acknowledgement>({resolver:zodResolver(acknowledgementSchema),defaultValues:{acknowledged:false}});
  const paymentForm=useForm<Acknowledgement>({resolver:zodResolver(acknowledgementSchema),defaultValues:{acknowledged:false}});
 
- useEffect(()=>{
-  let active=true;
-  void adminRequest<DashboardAccess>('admin/access/manager').then(result=>{
-   if(active)setAccess(result);
-  }).catch(()=>{
-   if(active)setAccessError(true);
-  });
-  return ()=>{active=false;};
- },[]);
-
  const refreshApplications=useCallback(async()=>{
+  applicationRequested.current=true;
   const version=++applicationReadVersion.current;
   setApplications(current=>({...current,loading:true,error:null}));
   try{
@@ -163,49 +156,63 @@ export default function Console({initialView}:{initialView:AdminView}){
  },[]);
 
  const refreshApplicationHistory=useCallback(async()=>{
+  const version=++historyReadVersion.current;
   setApplicationHistory(current=>({...current,loading:true,error:null}));
   try{
    const result=await adminRequest<Page<Application>>('admin/governance/approvals/history?limit=50&offset=0');
+   if(version!==historyReadVersion.current)return;
    setApplicationHistory({items:result.items,nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null});
   }catch(error){
+   if(version!==historyReadVersion.current)return;
    setApplicationHistory(current=>({...current,loading:false,error:error instanceof Error?error.message:'Unable to load application history.'}));
   }
  },[]);
 
  const refreshPayments=useCallback(async()=>{
+  paymentsRequested.current=true;
+  const version=++paymentReadVersion.current;
   setPayments(current=>({...current,loading:true,error:null}));
   try{
    const result=await adminRequest<Page<Payment>>('admin/finance/simulations?limit=50&offset=0');
+   if(version!==paymentReadVersion.current)return;
    setPayments({items:result.items,nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null});
   }catch(error){
+   if(version!==paymentReadVersion.current)return;
    const message=error instanceof Error?error.message:'Unable to load simulated payments.';
    setPayments(current=>({...current,loading:false,error:message}));
   }
  },[]);
 
+ // The overview, the matching queue or global search need these rows. Other
+ // workspaces do not spend privileged request budget fetching hidden queues.
+ // Re-use only this console's already loaded rows; explicit refresh and mutations
+ // still revalidate. Permissions remain checked on every endpoint.
  useEffect(()=>{
-  if(canReadApplications)void refreshApplications();
-  if(canReadPayments)void refreshPayments();
- },[canReadApplications,canReadPayments,refreshApplications,refreshPayments]);
+  if(canReadApplications&&!applicationRequested.current&&(activeView==='overview'||activeView==='applications'||searchOpen))void refreshApplications();
+  if(canReadPayments&&!paymentsRequested.current&&(activeView==='overview'||activeView==='payments'||searchOpen))void refreshPayments();
+ },[activeView,searchOpen,canReadApplications,canReadPayments,refreshApplications,refreshPayments]);
  useEffect(()=>{
   if(activeView==='applications'&&applicationMode==='history')void refreshApplicationHistory();
  },[activeView,applicationMode,refreshApplicationHistory]);
 
  async function loadMoreApplicationHistory(){
   const offset=applicationHistory.nextOffset;
-  if(offset===null||applicationHistory.loadingMore)return;
+  if(offset===null||applicationHistory.loadingMore||applicationHistory.loading)return;
+  const version=historyReadVersion.current;
   setApplicationHistory(current=>({...current,loadingMore:true,error:null}));
   try{
    const result=await adminRequest<Page<Application>>(`admin/governance/approvals/history?limit=50&offset=${offset}`);
+   if(version!==historyReadVersion.current)return;
    setApplicationHistory(current=>({items:appendUnique(current.items,result.items),nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null}));
   }catch(error){
+   if(version!==historyReadVersion.current)return;
    setApplicationHistory(current=>({...current,loadingMore:false,error:error instanceof Error?error.message:'Unable to load more application history.'}));
   }
  }
 
  async function loadMoreApplications(){
   const offset=applications.nextOffset;
-  if(offset===null||applications.loadingMore)return;
+  if(offset===null||applications.loadingMore||applications.loading)return;
   const version=applicationReadVersion.current;
   setApplications(current=>({...current,loadingMore:true,error:null}));
   try{
@@ -220,12 +227,15 @@ export default function Console({initialView}:{initialView:AdminView}){
 
  async function loadMorePayments(){
   const offset=payments.nextOffset;
-  if(offset===null||payments.loadingMore)return;
+  if(offset===null||payments.loadingMore||payments.loading)return;
+  const version=paymentReadVersion.current;
   setPayments(current=>({...current,loadingMore:true,error:null}));
   try{
    const result=await adminRequest<Page<Payment>>(`admin/finance/simulations?limit=50&offset=${offset}`);
+   if(version!==paymentReadVersion.current)return;
    setPayments(current=>({items:appendUnique(current.items,result.items),nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null}));
   }catch(error){
+   if(version!==paymentReadVersion.current)return;
    setPayments(current=>({...current,loadingMore:false,error:error instanceof Error?error.message:'Unable to load more payment simulations.'}));
   }
  }
@@ -327,7 +337,7 @@ export default function Console({initialView}:{initialView:AdminView}){
    </div>}
   </>;
 
- return <AdminShell activeView={activeView} onNavigate={navigate} attention={attention} applications={searchApplications} payments={payments.items} allowedViews={allowedViews} onInspectApplication={inspect}>
+ return <AdminShell activeView={activeView} onNavigate={navigate} attention={attention} applications={searchApplications} payments={payments.items} allowedViews={allowedViews} onInspectApplication={inspect} searchOpen={searchOpen} setSearchOpen={setSearchOpen} searchLoading={(canReadApplications&&applications.loading)||(canReadPayments&&payments.loading)} searchError={!!((canReadApplications&&applications.error)||(canReadPayments&&payments.error))}>
   {accessError&&<p role="alert" className="mb-5 rounded-xl border bg-card p-4 text-sm">Dashboard permissions could not be verified. Reload the page to try again.</p>}
   {access&&requestedView!==activeView&&<p role="status" className="mb-5 rounded-xl border bg-card p-4 text-sm">You do not have permission to open this workspace.</p>}
   {activeView==='overview'&&<div className="space-y-6">

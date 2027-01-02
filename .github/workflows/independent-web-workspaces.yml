@@ -111,14 +111,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   web-images:
-    name: Independent Business and Customer Docker images (${{ matrix.app }})
+    name: ${{ matrix.app == 'admin_web' && 'Independent Admin Docker image' || format('Independent Business and Customer Docker images ({0})', matrix.app) }}
     runs-on: ubuntu-latest
     env:
-      FAJI_IMAGE_REPOSITORY: ${{ matrix.app == 'business_web' && 'fajify-business-v2' || 'fajify-customer-v2' }}
+      FAJI_IMAGE_REPOSITORY: ${{ matrix.app == 'business_web' && 'fajify-business-v2' || matrix.app == 'admin_web' && 'fajify-admin-dashboard' || 'fajify-customer-v2' }}
     strategy:
       fail-fast: false
       matrix:
-        app: [business_web, customer_web]
+        app: [business_web, customer_web, admin_web]
     steps:
       - uses: actions/checkout@v4
       - name: Build the scoped image and verify the installed app
@@ -147,7 +147,7 @@ jobs:
           (cd release && sha256sum revision images web-image.tar.gz > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.app == 'business_web' && 'business-v2' || 'customer-v2' }}-${{ github.sha }}
+          name: ${{ matrix.app == 'business_web' && 'business-v2' || matrix.app == 'admin_web' && 'admin-web' || 'customer-v2' }}-${{ github.sha }}
           path: release/
           if-no-files-found: error
           retention-days: 7

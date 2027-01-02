@@ -106,6 +106,7 @@ export function AdminShell({
  payments,
  allowedViews,
  onInspectApplication,
+ searchOpen,setSearchOpen,searchLoading,searchError,
  children
 }:{
  activeView:AdminView;
@@ -115,11 +116,14 @@ export function AdminShell({
  payments:Payment[];
  allowedViews:ReadonlySet<AdminView>;
  onInspectApplication:(application:Application)=>void;
+ searchOpen:boolean;
+ setSearchOpen:(value:boolean|((previous:boolean)=>boolean))=>void;
+ searchLoading:boolean;
+ searchError:boolean;
  children:ReactNode;
 }){
  const [collapsed,setCollapsed]=useState(false);
  const [mobileOpen,setMobileOpen]=useState(false);
- const [searchOpen,setSearchOpen]=useState(false);
  const [query,setQuery]=useState('');
  const [theme,setTheme]=useState<'light'|'dark'>('light');
  const [signingOut,setSigningOut]=useState(false);
@@ -151,7 +155,7 @@ export function AdminShell({
    if(themeTimer.current)clearTimeout(themeTimer.current);
    delete root.dataset.themeTransition;
   };
- },[]);
+ },[setSearchOpen]);
 
  function navigate(view:AdminView){
   onNavigate(view);
@@ -330,7 +334,9 @@ export function AdminShell({
         <CreditCard className="size-4 text-muted-foreground"/><span className="flex-1">Open simulation queue</span><span className="max-w-40 truncate font-mono text-[10px] text-muted-foreground">{payment.id}</span>
        </button>)}
       </section>}
-      {!navMatches.length&&!applicationMatches.length&&!paymentMatches.length&&<p className="px-3 py-8 text-center text-sm text-muted-foreground">No results found in the current workspace.</p>}
+      {searchLoading&&<p role="status" className="px-3 py-3 text-center text-sm text-muted-foreground">Checking current queues…</p>}
+      {!searchLoading&&searchError&&<p role="status" className="px-3 py-3 text-center text-sm text-muted-foreground">Some queues are unavailable. Open the relevant page to retry.</p>}
+      {!searchLoading&&!searchError&&!navMatches.length&&!applicationMatches.length&&!paymentMatches.length&&<p className="px-3 py-8 text-center text-sm text-muted-foreground">No results found in the current workspace.</p>}
      </>}
     </div>
     <div className="flex items-center gap-4 border-t px-4 py-2.5 text-[10px] text-muted-foreground"><span><kbd className="mr-1 rounded border px-1">↵</kbd>Open</span><span><kbd className="mr-1 rounded border px-1">⌘ K</kbd>Search</span><span className="ml-auto">Fajify Admin</span></div>
