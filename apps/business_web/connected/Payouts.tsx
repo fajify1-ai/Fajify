@@ -106,11 +106,12 @@ function History({finance,eventFocused}: {finance:ReturnType<typeof useScoped<Fi
   </section>;
 }
 
-export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=false,referenceReview=false,canWithdraw=true }: {
-  root: string; owner: boolean; finance: ReturnType<typeof useScoped<Finance>>; eventFocused?:boolean; bankOnly?:boolean; referenceReview?:boolean;canWithdraw?:boolean;
+export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=false,referenceReview=false,canWithdraw=true,onBank,score }: {
+  root: string; owner: boolean; finance: ReturnType<typeof useScoped<Finance>>; eventFocused?:boolean; bankOnly?:boolean; referenceReview?:boolean;canWithdraw?:boolean;onBank?:()=>void;score?:unknown;
 }) {
   const { tr, locale } = useBusinessLanguage();
   const summary = useScoped<Summary>(root + '/settlement-summary');
+  const account=useScoped<{data:{bankName:string;accountName:string;accountLast4:string;verification:'manual'}|null}>(owner&&eventFocused&&!bankOnly&&!referenceReview?'business/onboarding/'+root.split('/')[1]+'/payout-account':null);
   const liveSettlement=useScoped<LiveSettlement>(owner?root+'/live-settlement':null);
   const requests = useScoped<{ data: { items: { id: string; title: string; status: string; created_at: string }[] } }>(
     owner ? root + '/support?limit=50&offset=0' : null,
@@ -191,11 +192,13 @@ export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=fals
       {error&&<p role="alert">{tr(error)}</p>}
     </div>;
   }
+  const evidence=owner&&!account.loading&&!account.error?account.data?.data:null;
+  const savedBank=evidence&&typeof evidence.bankName==='string'&&evidence.bankName.trim()&&typeof evidence.accountName==='string'&&evidence.accountName.trim()&&/^\d{4}$/.test(evidence.accountLast4)&&(!live?.accountLast4||live.accountLast4===evidence.accountLast4)?evidence:null;
   const bankRow=<>
     <PayoutIcon name="bank"/>
     <span className="payout-bank-copy">
-      <strong>{owner&&eventReport?.bank?eventReport.bank.name+' ···· '+eventReport.bank.lastFour:tr('Settlement account')}</strong>
-      <small>{owner&&eventReport?.bank?eventReport.bank.accountName:tr(summary.loading?'Loading…':summary.error||!s?'Balance unavailable':bankStatus)}</small>
+      <strong>{owner&&eventReport?.bank?eventReport.bank.name+' ···· '+eventReport.bank.lastFour:savedBank?savedBank.bankName+' ···· '+savedBank.accountLast4:tr('Settlement account')}</strong>
+      <small>{owner&&eventReport?.bank?eventReport.bank.accountName:savedBank?savedBank.accountName:tr(summary.loading?'Loading…':summary.error||!s?'Balance unavailable':bankStatus)}</small>
     </span>
     <span className="payout-owner-lock"><PayoutIcon name="lock"/>{tr('Owner only')}</span>
   </>;
@@ -223,16 +226,16 @@ export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=fals
       </div>
     </details>:<div className="payout-card payout-bank-card"><div className="payout-bank-row">{bankRow}</div>{summary.error&&<BusinessState error={summary.error} retry={summary.reload}/>}</div>}
   </section>;
-  const policy=<details className="payout-card payout-disclosure payout-policy" open={eventFocused||referenceReview||undefined}>
+  const simpleBank=<section className="payout-bank" aria-label={tr('Bank details')}><div className="payout-card payout-bank-card">{owner&&onBank?<button type="button" className="payout-bank-row" onClick={onBank}>{bankRow}</button>:<div className="payout-bank-row">{bankRow}</div>}</div></section>;
+  const policy=<details className="payout-card payout-disclosure payout-policy" open={referenceReview||undefined}>
     <summary>{tr('How you get paid')}</summary>
     <p>{tr(payoutPolicyCopy(eventFocused,referenceReview))}</p>
     {!(referenceReview&&!eventFocused)&&typeof data?.policy?.settlementDelayHours==='number'&&Number.isSafeInteger(data.policy.settlementDelayHours)&&data.policy.settlementDelayHours>=0&&
       <div className="payout-policy-line"><span>{tr('Settlement delay')}</span><strong>{tr('{count} hours',{count:data.policy.settlementDelayHours})}</strong></div>}
   </details>;
-  // The dedicated design renders independently of the legacy general balance.
-  // Preserve the existing settlement operations where the event report is not yet served.
-  if(bankOnly)return <div className="payout-page payout-reference">{bank}</div>;
-  if(eventFocused&&eventReport)return <EventEarnings report={eventReport} bank={<section className="payout-bank" aria-label={tr('Bank details')}><div className="payout-card payout-bank-card"><div className="payout-bank-row">{bankRow}</div></div></section>}/>;
+  // Keep settlement operations on the existing payout-account page, not a second Earnings dashboard.
+  if(bankOnly&&!eventFocused)return <div className="payout-page payout-reference">{bank}</div>;
+  if(eventFocused&&eventReport&&!bankOnly)return <EventEarnings report={eventReport} bank={simpleBank} score={score}/>;
   const balance=<div className="payout-page payout-reference" data-event-earnings={eventFocused||undefined}>
     <div className="payout-summary">
       <section className="payout-card payout-primary-balance" aria-label={tr('Eligible for payout')}>
@@ -284,9 +287,10 @@ export function Payouts({ root, owner, finance, eventFocused=false,bankOnly=fals
     </div>
     <div className="payout-history-column">
       {!eventFocused&&<History finance={finance} eventFocused={eventFocused}/>}
-      {policy}
+      {!eventFocused&&policy}
     </div>
   </div>;
   const eventLedger=eventFocused&&!finance.loading&&!finance.error&&validEventLedger(data?.eventLedger)?data.eventLedger:null;
-  return eventFocused?<>{eventLedger?<LedgerEventEarnings report={eventLedger} bank={bank}/>:<EventEarnings report={null} bank={bank} loading={finance.loading}/>}<details className="event-operational-balances" open={!canWithdraw||undefined}><summary>{tr('Bank and payout')}</summary>{balance}</details></>:balance;
+  if(bankOnly)return <><div className="payout-page payout-reference">{bank}</div>{balance}{eventLedger&&<LedgerEventEarnings report={eventLedger} bank={null} detailed score={score}/>}</>;
+  return eventFocused?(eventLedger?<LedgerEventEarnings report={eventLedger} bank={simpleBank} score={score}/>:<EventEarnings report={null} bank={simpleBank} loading={finance.loading} score={score}/>):balance;
 }

@@ -236,9 +236,10 @@
 .event-timing-lines>div{padding:5px 0}
 .event-timing-lines>div[data-current]{padding:8px 9px;margin-inline:-9px;background:var(--v2-tint);border-radius:9px}
 .event-timing-lines>div[data-current] dt{font-weight:600;color:var(--v2-link)}
-.event-operational-balances{margin-top:12px}
-.event-operational-balances>summary{padding:12px;border:1px solid var(--v2-edge);border-radius:var(--v2-radius);color:var(--v2-ink);font-weight:600}
-.event-operational-balances[open]>summary{margin-bottom:12px}
+/* The prototype uses two equal columns on desktop; keep the complete reading order on narrow views. */
+@media(min-width:960px){.business-v2.merchant-shell[data-theme] .event-earnings-reference{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}}
+.business-v2.merchant-shell[data-theme] .event-earnings-reference button.payout-bank-row{width:100%;border:0;background:transparent;text-align:start;color:var(--v2-ink);border-radius:var(--v2-radius);cursor:pointer}
+.business-v2.merchant-shell[data-theme] .event-earnings-reference button.payout-bank-row:focus-visible{outline:2px solid var(--v2-red);outline-offset:2px}
 /* Keep the prototype section order at every width instead of moving timing above payouts. */
 @media(max-width:370px){.business-v2.merchant-shell[data-theme] .event-earnings-reference .payout-card{padding:14px}.business-v2.merchant-shell[data-theme] .event-earnings-reference .payout-bank-card,.business-v2.merchant-shell[data-theme] .event-earnings-reference .payout-history-surface{padding:0}.event-payout-lines>div{flex-wrap:wrap}.event-earnings-reference .event-payout-lines dd{max-width:100%;flex:auto}}
 .event-ledger-scope{display:block;width:100%;min-width:0;min-height:42px;margin:0 0 4px;padding:8px 10px;border:1px solid var(--v2-edge);border-radius:10px;background:var(--v2-card);color:var(--v2-ink);font:inherit;color-scheme:light}

@@ -31,6 +31,7 @@ const api=createServer((req,res)=>{
  else if(!auth){code=401;body={message:'Unauthorized'};}
  else if(clean==='auth/me')body=identity;
  else if(clean.endsWith('/workspace'))body={id:merchantId,display_name:name,status,registration_kind:kind};
+ else if(clean.endsWith('/payout-account'))body={data:{bankName:'Synthetic bank',accountName:'Synthetic owner',accountLast4:'6789',verification:'manual'}};
  else if(clean.endsWith('/branches'))body=merchantId===biz?[{id:branch,business_id:biz,name:'Victoria Island',active:true,address:'Lagos'}]:[];
  else if(clean.endsWith('/catalogue'))body=merchantId===biz?catalogue:[];
  else if(clean.endsWith('/services'))body={listings:{}};
@@ -60,7 +61,7 @@ try{
   await page.getByText('Finance owner',{exact:true}).first().click();
   const nav=page.getByRole('navigation',{name:'Merchant navigation'});
   await nav.getByRole('button',{name:'Earnings',exact:true}).click();
-  await page.getByLabel('Event',{exact:true}).waitFor();
+  await page.getByRole('region',{name:'Ticket sales this month',exact:true}).waitFor();
   return {page,nav};
  }
  for(const theme of ['light','dark']){
@@ -68,6 +69,23 @@ try{
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   const panel=page.getByRole('region',{name:'Ticket sales this month',exact:true});
   await panel.locator('.payout-figure').filter({hasText:/^₦29$/}).waitFor();
+  assert.equal(await page.getByLabel('Event',{exact:true}).count(),0,'No event filter in reference Earnings');
+  assert.equal(await page.locator('.event-operational-balances, .payout-policy, .payout-bank-card summary').count(),0,'No duplicate operational collapse controls on ticket Earnings');
+  assert.equal(await page.getByText('How you get paid',{exact:true}).count(),0);
+  await page.getByRole('region',{name:'Next payout',exact:true}).getByText('Payout schedule unavailable',{exact:true}).waitFor();
+  await page.getByRole('img',{name:'Business score: 72 / 100',exact:true}).waitFor();
+  const bank=page.getByRole('region',{name:'Bank details',exact:true});
+  await bank.getByText('Synthetic bank ···· 6789',{exact:true}).waitFor();
+  for(const width of [320,390,768,1024,1440]){
+   await page.setViewportSize({width,height:900});
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   assert.equal(await page.locator('.merchant-shell').getAttribute('data-theme'),theme);
+   const columns=page.locator('.event-earnings-column');
+   const [a,b]=await Promise.all([columns.nth(0).boundingBox(),columns.nth(1).boundingBox()]);
+   assert.ok(a&&b&&(width>=960?Math.abs(a.y-b.y)<=1&&b.x>a.x:b.y>=a.y+a.height-1),'Reference column order at '+width);
+  }
+  await bank.getByRole('button',{name:/Synthetic bank/}).click();
+  await page.locator('.merchant-page-heading h1').filter({hasText:'Payout account'}).waitFor();
   const picker=page.getByLabel('Event',{exact:true});
   await picker.selectOption(event);
   await panel.locator('.payout-figure').filter({hasText:/^-₦1$/}).waitFor();
@@ -81,8 +99,10 @@ try{
   await history.getByText('No recent payouts.',{exact:true}).waitFor();
   await page.getByText('Earliest estimated eligibility',{exact:true}).waitFor();
   assert.equal(await page.getByText('Next recorded eligibility',{exact:true}).count(),0);
-  await page.locator('.event-operational-balances > summary').click();
-  await page.locator('.event-operational-balances').getByRole('region',{name:'Ledger payable',exact:true}).waitFor();
+  await page.getByRole('region',{name:'Ledger payable',exact:true}).waitFor();
+  await page.getByRole('region',{name:'Eligible for payout',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Back',exact:true}).click();
+  await page.getByRole('region',{name:'Ticket sales this month',exact:true}).waitFor();
   for(const width of [320,390,768,1440]){
    await page.setViewportSize({width,height:900});
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -100,6 +120,6 @@ try{
  await page.locator('.v2-account-business').filter({hasText:'Second owner'}).waitFor();
  await page.locator('.v2-account-month').getByText('—',{exact:true}).waitFor();
  assert.ok(!requests.some(([method])=>method!=='GET'),'report review is read-only');
- console.log('PASS: event-specific signed net, exact payout states and eligibility estimate, bank controls retained, owned-business monthly income excludes staff, unavailable total, responsive light/dark across 4 viewports each.');
+ console.log('PASS: reference ticket Earnings layout at five widths per theme; no extra controls, real masked bank row, score, payout status and timing, owner bank navigation, retained event-specific signed net and withdrawals, owned-business monthly income excludes staff.');
  await page.context().close();
 }finally{await browser.close();api.closeAllConnections();await new Promise(resolve=>api.close(resolve));}
