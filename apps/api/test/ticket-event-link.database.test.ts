@@ -120,6 +120,7 @@ test('Ticket event public links are globally unique, historical, published-only 
   await assert.rejects(merchant.saveMenu(subjects.owner,first.business,first.branch,{...menu,eventArtwork:jpeg(thumb)}),{status:409});
   await assert.rejects(merchant.saveMenu(subjects.foreign,first.business,first.branch,{...menu,id:artworkId}),{status:403});
   await http.get(artworkPath).expect(404);
+  await management.configureEvent(subjects.owner,first.business,first.branch,artworkId,{...eventTimes,venueAddress:'Artwork venue'});
   await admin.query('UPDATE business_catalogue SET published=true WHERE id=$1',[artworkId]);
   const artworkResponse=await http.get(artworkPath).expect(200);
   assert.equal(artworkResponse.headers['content-type'],'image/jpeg');assert.equal(artworkResponse.headers['cache-control'],'no-store');
@@ -128,6 +129,11 @@ test('Ticket event public links are globally unique, historical, published-only 
   await merchant.saveMenu(subjects.owner,first.business,first.branch,{...legacyMenu,id:artworkId,published:true});
   assert.deepEqual((await http.get(artworkPath).expect(200)).body,full,'legacy metadata edit retains HD');
   assert.equal((await marketplace.offering(artworkId)).media[0].url,jpeg(thumb),'catalogue JSON contains only the thumbnail');
+  const copy={...legacyMenu,requestKey:randomUUID(),eventArtworkSourceId:artworkId};
+  const duplicated=await merchant.saveMenu(subjects.owner,first.business,first.branch,copy);
+  assert.deepEqual((await admin.query('SELECT image FROM ticket_event_artwork WHERE catalogue_id=$1',[duplicated.id])).rows[0].image,full);
+  await assert.rejects(merchant.saveMenu(subjects.foreign,other.business,other.branch,{...copy,requestKey:randomUUID()}),{status:409});
+
   await merchant.saveMenu(subjects.owner,first.business,first.branch,{...legacyMenu,id:artworkId,published:true,eventArtwork:''});
   assert.deepEqual((await http.get(artworkPath).expect(200)).body,thumb,'legacy photo fallback remains available');
   await admin.query('UPDATE business_catalogue SET published=false WHERE id=$1',[artworkId]);await http.get(artworkPath).expect(404);

@@ -562,3 +562,17 @@ test('Business correction conflicts reveal only fixed actionable messages',async
  const unknown=await platformProxy(req(path,'POST','https://customer.test','{}'),'business');
  assert.equal(unknown.status,409);assert.doesNotMatch(await unknown.text(),/secret personal details/);
 });
+
+
+test('large event flyer body fits only the authorized menu route',async()=>{
+ setup();const id='ae5d7bce-c422-4eae-bf45-e68e46c06c11',path='businesses/'+id+'/branches/'+id+'/menu';
+ const body=JSON.stringify({kind:'event',eventArtwork:'A'.repeat(900000),photo:'A'.repeat(44000)});
+ let forwards=0;
+ globalThis.fetch=async(_url,init)=>{forwards++;assert.equal(init?.body,body);return Response.json({id});};
+ assert.equal((await platformProxy(req(path,'POST','https://customer.test',body),'business')).status,200);
+ assert.equal((await platformProxy(req(path,'POST','https://customer.test',body),'customer')).status,404);
+ assert.equal((await platformProxy(req(path,'POST','https://untrusted.test',body),'business')).status,403);
+ assert.equal((await platformProxy(req(path,'POST','https://customer.test',body+' '.repeat(40000)),'business')).status,413);
+ assert.equal((await platformProxy(req('businesses/'+id+'/branches/'+id+'/catalogue','POST','https://customer.test',body),'business')).status,413);
+ assert.equal(forwards,1);
+});

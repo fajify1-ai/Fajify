@@ -231,7 +231,7 @@ export function MenuSheet({
         description: String(form.get('description')),
         kind: item?.kind ?? (eventFlow?'event':String(form.get('kind'))),
         photo,
-        ...(eventFlow&&artwork!==undefined?{eventArtwork:artwork}:{}),
+        ...(eventFlow&&artwork!==undefined?{eventArtwork:artwork}:eventFlow&&!item&&duplicateFrom&&photo&&photo===copyPhoto?{eventArtworkSourceId:duplicateFrom.id}:{}),
         category,
         published,
       });

@@ -6610,6 +6610,7 @@ export interface components {
             description: string;
             photo: string;
             eventArtwork?: string;
+            eventArtworkSourceId?: string;
             priceMinor: number;
             published: boolean;
         };

@@ -166,11 +166,20 @@ export class BusinessService {
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],undefined,true);const permissions=await c.query("SELECT role FROM resource_memberships WHERE identity_subject=$1 AND resource_type='business' AND resource_id=$2 AND active AND role IN ('owner','manager') LIMIT 1",[subject,businessId]);
    return (await c.query(permissions.rowCount?'SELECT * FROM business_branches WHERE business_id=$1 AND archived_at IS NULL ORDER BY is_default DESC,created_at,id':"SELECT b.* FROM business_branches b JOIN resource_memberships m ON m.resource_type='branch' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active AND m.role='staff' WHERE b.business_id=$1 AND b.archived_at IS NULL ORDER BY b.is_default DESC,b.created_at,b.id",permissions.rowCount?[businessId]:[businessId,subject])).rows;});
  }
- async saveMenu(subject:string,business:string,branch:string,input:{requestKey:string;id?:string;name:string;description:string;category:string;photo:string;eventArtwork?:string;priceMinor:number;published:boolean;kind:string}){
-  const artwork=submittedEventArtwork(input.kind,input.photo,input.eventArtwork);
+ async saveMenu(subject:string,business:string,branch:string,input:{requestKey:string;id?:string;name:string;description:string;category:string;photo:string;eventArtwork?:string;eventArtworkSourceId?:string;priceMinor:number;published:boolean;kind:string}){
+  const uploaded=submittedEventArtwork(input.kind,input.photo,input.eventArtwork);
+  if(input.eventArtworkSourceId&&(input.id||input.kind!=='event'||uploaded!==undefined||!input.photo))throw new BadRequestException('Invalid event artwork copy.');
   return this.tx(async c=>{
    await this.authorized(c,subject,business,['owner','manager'],branch,!input.published);
    if(input.name.trim().length<2||!input.category.trim())throw new BadRequestException('Name and category required');
+   let artwork=uploaded;
+   if(input.eventArtworkSourceId){
+    const source=await c.query<{image:Buffer|null}>(`SELECT a.image FROM business_catalogue i LEFT JOIN ticket_event_artwork a
+     ON a.catalogue_id=i.id AND a.business_id=i.business_id AND a.branch_id=i.branch_id
+     WHERE i.id=$1 AND i.business_id=$2 AND i.branch_id=$3 AND i.kind='event' AND i.active AND i.menu_photo=$4 FOR SHARE OF i`,[input.eventArtworkSourceId,business,branch,input.photo]);
+    if(!source.rowCount)throw new ConflictException('Original event photo changed. Choose a photo again.');
+    artwork=source.rows[0].image;
+   }
    const values=[business,branch,input.name.trim(),input.description.trim()||null,input.kind,input.priceMinor,input.published,input.category.trim(),input.photo||null];
    const storeArtwork=async(id:string,data:Buffer|null)=>{
     if(data===null){await c.query('DELETE FROM ticket_event_artwork WHERE catalogue_id=$1 AND business_id=$2 AND branch_id=$3',[id,business,branch]);return;}
