@@ -17,13 +17,30 @@ export class FinanceJobs {
   this.timer=setInterval(async()=>{
    if(this.running)return;
    this.running=true;
-   try{await this.commerce.expire(100);await this.operations.fulfilment(100);}
+   try{await this.maintainSimulated();}
    catch{console.error('Simulated booking maintenance failed');}
    finally{this.running=false;}
   },5000);
   this.timer.unref();
  }
  onModuleDestroy(){clearInterval(this.timer);}
+ // Only API fallback timers compete here. Dedicated m5-worker deployments
+ // disable API timers with FAJI_BACKGROUND_JOBS_ENABLED=false.
+ async maintainSimulated(){
+  const lease=randomUUID();
+  const claim=await this.ledger.pool.query(`
+   UPDATE commerce_maintenance SET lease_id=$1,lease_until=now()+interval '2 minutes',
+    next_at=now()+interval '5 seconds'
+   WHERE singleton AND next_at<=now() AND (lease_until IS NULL OR lease_until<=now())`,[lease]);
+  if(!claim.rowCount)return;
+  try{
+   await this.commerce.expire(100);
+   await this.operations.fulfilment(100);
+  }finally{
+   await this.ledger.pool.query(
+    'UPDATE commerce_maintenance SET lease_id=NULL,lease_until=NULL WHERE singleton AND lease_id=$1',[lease]);
+  }
+ }
  async consume(limit=100){
   const c=await this.ledger.pool.connect();try{
    await c.query('BEGIN');const rows=(await c.query(`SELECT o.id,o.event_type,o.payload FROM outbox_events o

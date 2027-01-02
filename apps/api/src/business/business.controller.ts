@@ -1,5 +1,6 @@
+import {historyPage,historyResult} from './history';
 import {BranchLocationInput} from "../location/location.dto";
-import {BadRequestException,Body,Controller,Get,Inject,Param,Patch,Post,Req,UseGuards,ParseUUIDPipe,ValidationPipe} from '@nestjs/common';
+import {Query,BadRequestException,Body,Controller,Get,Inject,Param,Patch,Post,Req,UseGuards,ParseUUIDPipe,ValidationPipe} from '@nestjs/common';
 import {ApiParam,ApiCreatedResponse,ApiBearerAuth,ApiTags,ApiProperty,ApiPropertyOptional,ApiBody} from '@nestjs/swagger';
 import {IsArray,ArrayMaxSize,ArrayMinSize,Equals,IsBoolean,IsEmail,IsIn,IsInt,IsISO8601,IsOptional,IsString,IsUUID,Length,Matches,Max,Min,ValidateNested} from 'class-validator';
 import {Type} from 'class-transformer';
@@ -188,6 +189,11 @@ export class BusinessController{
  @Post('branches/:branchId/reservations') @RequireResource('business','businessId','owner','manager','staff')
  @ApiBody({type:ReservationInput})
  reserve(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:ReservationInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:ReservationInput){return this.service.reserve(r.identity.subject,b,v,i);}
+ @Get('branches/:branchId/reservations/page') @RequireResource('business','businessId','owner','manager','staff')
+ async reservationsPage(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Query()query:Record<string,unknown>){
+  const page=historyPage(query,'confirmed checked_in completed cancelled missed_order'.split(' '));
+  return historyResult(await this.service.reservations(r.identity.subject,b,v,page),page.limit);
+ }
  @Get('branches/:branchId/reservations') @RequireResource('business','businessId','owner','manager','staff')
  reservations(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string){return this.service.reservations(r.identity.subject,b,v);}
  @Patch('branches/:branchId/reservations/:id/status') @RequireResource('business','businessId','owner','manager','staff')
@@ -196,6 +202,11 @@ export class BusinessController{
  @Post('branches/:branchId/orders') @RequireResource('business','businessId','owner','manager','staff')
  @ApiBody({type:OrderInput})
  placeOrder(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Body(new ValidationPipe({expectedType:OrderInput,whitelist:true,forbidNonWhitelisted:true,transform:true}))i:OrderInput){return this.service.placeOrder(r.identity.subject,b,v,i);}
+ @Get('branches/:branchId/orders/page') @RequireResource('business','businessId','owner','manager','staff')
+ async ordersPage(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string,@Query()query:Record<string,unknown>){
+  const page=historyPage(query,'placed accepted preparing ready fulfilled cancelled'.split(' '));
+  return historyResult(await this.service.orders(r.identity.subject,b,v,page),page.limit);
+ }
  @Get('branches/:branchId/orders') @RequireResource('business','businessId','owner','manager','staff')
  orders(@Req()r:Request,@Param('businessId')b:string,@Param('branchId',new ParseUUIDPipe())v:string){return this.service.orders(r.identity.subject,b,v);}
  @Post('branches/:branchId/orders/:id/pickup') @RequireResource('business','businessId','owner','manager','staff')

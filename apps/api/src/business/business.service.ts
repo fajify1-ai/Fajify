@@ -1,3 +1,4 @@
+import {historySource,type HistoryPage} from './history';
 import {recordMerchantActivity} from './merchant-activity';
 import {holdMissedPayment,settleCancellation} from '../payments/cancellation';
 import {FinanceLedger,type FinanceIntent} from '../payments/finance-ledger.service';
@@ -251,8 +252,10 @@ export class BusinessService {
    if(!updated.rowCount)throw new ConflictException('Slot unavailable or capacity exhausted');
    const r=await c.query("INSERT INTO business_reservations(business_id,branch_id,availability_id,customer_subject,guests,request_key) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",[businessId,branchId,input.availabilityId,input.customerSubject,input.guests,input.requestKey??null]);await this.emit(c,'business.reservation.confirmed',businessId,r.rows[0].id);await recordMerchantActivity(c,subject,businessId,branchId,'reservation.confirmed');return r.rows[0];});
  }
- async reservations(subject:string,businessId:string,branchId:string){
+ async reservations(subject:string,businessId:string,branchId:string,page?:HistoryPage){
   return this.tx(async c=>{const role=await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
+   const values:unknown[]=[businessId,branchId,role==='owner'||role==='manager',process.env.FAJI_PAYMENT_MODE==='simulated'];
+   const source=historySource('business_reservations',page,values);
    return (await c.query(`SELECT r.*,
       (SELECT json_agg(m ORDER BY m.changed_at DESC) FROM (SELECT previous_start,next_start,changed_at FROM business_seating_moves WHERE reservation_id=r.id ORDER BY changed_at DESC LIMIT 30) m) AS seating_moves,
       p.id IS NOT NULL AS paid,
@@ -265,11 +268,11 @@ export class BusinessService {
        'cancellation_refund_minor',t.returned_minor::text,
        'refunded_minor',(SELECT coalesce(sum(amount_minor),0)::text FROM finance_refunds WHERE intent_id=p.id AND state='processed')
       ) END AS payment_breakdown
-     FROM business_reservations r
+     FROM ${source} r
      LEFT JOIN paid_holds h ON h.reservation_id=r.id AND h.business_id=r.business_id AND h.branch_id=r.branch_id
      LEFT JOIN payment_intents p ON p.id=h.intent_id AND p.business_id=r.business_id AND p.status='succeeded'
      LEFT JOIN payment_terms t ON t.intent_id=p.id
-     WHERE r.business_id=$1 AND r.branch_id=$2 ORDER BY r.created_at DESC`,[businessId,branchId,role==='owner'||role==='manager',process.env.FAJI_PAYMENT_MODE==='simulated'])).rows;});
+     WHERE r.business_id=$1 AND r.branch_id=$2 ORDER BY r.created_at DESC,r.id DESC`,values)).rows;});
  }
  async reservationStatus(subject:string,businessId:string,branchId:string,id:string,to:ReservationState,fullSimulatedRefund=false,customRole=false){
   if(customRole&&(fullSimulatedRefund||!['checked_in','completed'].includes(to)))throw new ForbiddenException('Custom role permission required');
@@ -347,8 +350,11 @@ export class BusinessService {
    for(const item of input.items)await c.query("INSERT INTO business_order_items(business_id,branch_id,order_id,catalogue_id,quantity,unit_price_minor) VALUES($1,$2,$3,$4,$5,$6)",[businessId,branchId,order.rows[0].id,item.catalogueId,item.quantity,byId.get(item.catalogueId)!.price_minor]);
    await this.emit(c,'business.order.placed',businessId,order.rows[0].id);await recordMerchantActivity(c,subject,businessId,branchId,'order.placed');return order.rows[0];});
  }
- async orders(subject:string,businessId:string,branchId:string){
+ async orders(subject:string,businessId:string,branchId:string,page?:HistoryPage){
   return this.tx(async c=>{const role=await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
+   await c.query('SET LOCAL jit = off');
+   const values:unknown[]=[businessId,branchId,role==='owner'||role==='manager'];
+   const source=historySource('business_orders',page,values);
    return (await c.query(`SELECT o.id,o.business_id,o.branch_id,o.customer_subject,o.walk_in_name,o.status,o.total_minor,o.currency,
      o.created_at,o.updated_at,o.cancellation_reason,o.pickup_verified_at,o.delivery_address IS NOT NULL AS delivery,
      CASE WHEN o.status NOT IN ('fulfilled','cancelled') THEN o.delivery_address END AS delivery_address,
@@ -368,7 +374,7 @@ export class BusinessService {
        ORDER BY i.catalogue_id) FROM business_order_items i
        JOIN business_catalogue p ON p.id=i.catalogue_id AND p.branch_id=i.branch_id AND p.business_id=i.business_id
        WHERE i.order_id=o.id AND i.branch_id=o.branch_id AND i.business_id=o.business_id) AS items
-     FROM business_orders o ${currentOrderPayment} WHERE o.business_id=$1 AND o.branch_id=$2 ORDER BY o.created_at DESC`,[businessId,branchId,role==='owner'||role==='manager'])).rows;});
+     FROM ${source} o ${currentOrderPayment} WHERE o.business_id=$1 AND o.branch_id=$2 ORDER BY o.created_at DESC,o.id DESC`,values)).rows;});
  }
  async orderStatus(subject:string,businessId:string,branchId:string,id:string,to:OrderState,code?:string,cancellationReason?:string,customRole=false){
   if(customRole&&(cancellationReason!==undefined||!['accepted','preparing','ready','fulfilled'].includes(to)))throw new ForbiddenException('Custom role permission required');
