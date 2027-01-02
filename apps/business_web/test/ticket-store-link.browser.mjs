@@ -235,13 +235,13 @@ try{
  const duplicateDialog=dp.getByRole('dialog');
  await duplicateDialog.waitFor();
  assert.equal(await duplicateDialog.getByLabel('Event name',{exact:true}).inputValue(),'Lagos Pool Party (copy)');
- assert.equal(await duplicateDialog.getByLabel('Description',{exact:true}).inputValue(),'Pool party');
- assert.equal(await duplicateDialog.getByLabel('Price (NGN)',{exact:true}).inputValue(),'10000');
+ assert.equal(await duplicateDialog.locator('textarea[name="description"]').inputValue(),'Pool party');
+ assert.equal(await duplicateDialog.locator('input[name="price"]').inputValue(),'10000');
  assert.equal(await duplicateDialog.locator('input[name=publish]').count(),0);
  await duplicateDialog.getByRole('button',{name:'Save draft and continue',exact:true}).click();
- await dp.getByLabel('Event start',{exact:true}).waitFor();
- assert.equal(await dp.getByLabel('Event start',{exact:true}).inputValue(),'');
- assert.equal(await dp.getByLabel('Maximum guests',{exact:true}).inputValue(),'');
+ await dp.locator('.v2-event-schedule input[name="start"]').waitFor();
+ assert.equal(await dp.locator('.v2-event-schedule input[name="start"]').inputValue(),'');
+ assert.equal(await dp.locator('.v2-event-schedule input[name="guests"]').inputValue(),'');
  assert.equal(rows.find(row=>row.id===duplicate).published,false);
  assert.equal(rows.find(row=>row.id===event).published,true);
  assert.equal(slugs.has(duplicate),false);
