@@ -550,3 +550,15 @@ test('Managed test returns only fixed SES failure categories, never provider res
  const unknown=await platformProxy(req('admin/settings/email/test','POST','https://customer.test','{}'),'admin');
  assert.equal(unknown.status,503);assert.doesNotMatch(await unknown.text(),/sensitive-raw-provider-text/);
 });
+
+
+test('Business correction conflicts reveal only fixed actionable messages',async()=>{
+ setup();
+ const id='11111111-1111-4111-8111-111111111111',path='business/onboarding/'+id+'/resubmit';
+ globalThis.fetch=async()=>Response.json({error:{message:'Draft changed. Reload before submitting.'}},{status:409});
+ const response=await platformProxy(req(path,'POST','https://customer.test','{}'),'business');
+ assert.equal(response.status,409);assert.deepEqual(await response.json(),{message:'Your application changed. Reopen it before submitting again.'});
+ globalThis.fetch=async()=>Response.json({error:{message:'Draft changed. secret personal details'}},{status:409});
+ const unknown=await platformProxy(req(path,'POST','https://customer.test','{}'),'business');
+ assert.equal(unknown.status,409);assert.doesNotMatch(await unknown.text(),/secret personal details/);
+});

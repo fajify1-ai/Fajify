@@ -108,6 +108,10 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
     const safe=["Choose an available ticket category", "Ticket category sold out", "Tickets exhausted", "Promo code unavailable for this event", "Promo code usage limit reached", "Promo code must leave a positive payable amount", "Enter a valid promo code", "Event unavailable", "Price changed. Refresh availability before booking.", "Hold retry key conflict", "Resolve existing ticket commitments before switching to ticket categories", "Ticket category limit reached", "Ticket category name already exists", "Ticket categories exceed event capacity", "Capacity below reserved category inventory", "Promo code already exists", "Selected events unavailable", "Invalid promo code settings", "Promo code unavailable or expired", "Venue capacity cannot be lower than an active event or its ticket inventory", "Enter a venue capacity from 1 to 1000000", "Choose an access window of up to seven days ending no later than this event", "Enter the verified email of an active Fajify Business account.", "This person already has door access. Revoke the existing grant first.", "Cannot grant yourself door access.", "Door grant unavailable"];
     try{const result=JSON.parse(raw);const detail=result?.error?.message??result?.message;if(typeof detail==='string'&&safe.includes(detail))message=detail;}catch{/* Keep the generic privacy-safe error. */}
    }
+   if(audience==='customer'&&request.method==='POST'&&path==='customer/paid-holds'&&[404,409].includes(upstream.status)){
+    const known=['Offering unavailable','Paid offering unavailable','Merchant unavailable','Ticket category inventory changed'];
+    try{const detail=JSON.parse(raw)?.error?.message??JSON.parse(raw)?.message;if(known.includes(detail))message=detail;}catch{/* Keep generic fallback. */}
+   }
    // Ticket public-link edits expose fixed validation messages, never another owner's event or slug details.
    if(/^businesses\/[^/]+\/branches\/[^/]+\/events\/[^/]+\/public-link$/.test(path)&&[400,409].includes(upstream.status)){
     const safeLinkMessages=['Use 3–64 letters, numbers and single hyphens for the event link','This event link name is reserved','This event link is already taken','Event link change limit reached','Event link changed; retry'];
@@ -136,7 +140,7 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
      if(safe.includes(detail))message=detail;
     }catch{/* Never reflect uploaded data. */}
    }
-   if(audience==='business'&&((request.method==='POST'&&new RegExp('^business/onboarding/[a-f0-9-]{36}/resubmit
+   if(audience==='business'&&((request.method==='POST'&&new RegExp('^business/onboarding/[a-f0-9-]{36}/resubmit$','i').test(path))||(request.method==='PUT'&&new RegExp('^business/onboarding/[a-f0-9-]{36}/correction-draft$','i').test(path)))&&upstream.status===409){
     const known:Readonly<Record<string,string>>={
      'Only a rejected application can be resubmitted':'This application is no longer rejected. Open Notifications to check its current status.',
      'Draft changed. Reload before submitting.':'Your application changed. Reopen it before submitting again.',
