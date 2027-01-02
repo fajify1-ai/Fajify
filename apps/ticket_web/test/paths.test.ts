@@ -20,8 +20,8 @@ test('merchant-uploaded JPEG media is accepted without allowing active or malfor
  ])assert.equal(mediaUrl(invalid),undefined);
 });
 test('published event upload leads the storefront gallery and event detail, even with a venue cover',()=>{
- const detail={id,businessId:id,branchId:id,businessName:'Event brand',branchName:'Venue',name:'Uploaded event',category:'event',priceMinor:'1000000',currency:'NGN',media:[{id,url:upload,alt:'Uploaded event',position:0}],event:{startsAt:'2099-01-01T12:00:00Z',endsAt:'2099-01-01T14:00:00Z',maxGuests:20}} as Parameters<typeof toStoreEvent>[0];
- const event=toStoreEvent(detail,{remaining:20} as Parameters<typeof toStoreEvent>[1],{legacy:true,items:[]},'uploaded-event');
+ const detail:Parameters<typeof toStoreEvent>[0]={id,businessId:id,branchId:id,businessName:'Event brand',branchName:'Venue',address:null,description:null,package:null,customerReservationEnabled:false,customerOrderEnabled:false,name:'Uploaded event',category:'event',priceMinor:'1000000',currency:'NGN',media:[{id,url:upload,alt:'Uploaded event',position:0}],event:{startsAt:'2099-01-01T12:00:00Z',endsAt:'2099-01-01T14:00:00Z',maxGuests:20}};
+ const event=toStoreEvent(detail,{remaining:20,capacity:20,issued:0,held:0,startsAt:'2099-01-01T12:00:00Z',endsAt:'2099-01-01T14:00:00Z'},{legacy:true,items:[]},'uploaded-event');
  const artwork='/api/platform/discovery/events/'+id+'/artwork';
  assert.equal(event.imageUrl,artwork);
  const venue={id,businessId:id,media:[{id,url:'https://example.invalid/venue.jpg',position:0}]} as Parameters<typeof makeStore>[1];
@@ -29,8 +29,8 @@ test('published event upload leads the storefront gallery and event detail, even
 });
 
 test('legacy complimentary tickets and events that already started are read-only, and promo syntax matches API',()=>{
- const detail={id,businessId:id,branchId:id,businessName:'Event brand',branchName:'Venue',name:'Event',category:'event',priceMinor:'0',currency:'NGN',media:[],event:{startsAt:'2099-01-01T12:00:00Z',endsAt:'2099-01-01T14:00:00Z',maxGuests:20}} as Parameters<typeof toStoreEvent>[0];
- const inventory={remaining:20} as Parameters<typeof toStoreEvent>[1],classes={legacy:true,items:[]};
+ const detail:Parameters<typeof toStoreEvent>[0]={id,businessId:id,branchId:id,businessName:'Event brand',branchName:'Venue',address:null,description:null,package:null,customerReservationEnabled:false,customerOrderEnabled:false,name:'Event',category:'event',priceMinor:'0',currency:'NGN',media:[],event:{startsAt:'2099-01-01T12:00:00Z',endsAt:'2099-01-01T14:00:00Z',maxGuests:20}};
+ const inventory={remaining:20,capacity:20,issued:0,held:0,startsAt:'2099-01-01T12:00:00Z',endsAt:'2099-01-01T14:00:00Z'},classes={legacy:true,items:[]};
  assert.equal(toStoreEvent(detail,inventory,classes,'event-link').classes[0].unavailable,true);
  assert.equal(toStoreEvent({...detail,priceMinor:'100000'},inventory,classes,'event-link').classes[0].unavailable,false);
  assert.equal(toStoreEvent({...detail,priceMinor:'100000',event:{...detail.event!,startsAt:'2000-01-01T12:00:00Z'}},inventory,classes,'event-link').classes[0].unavailable,true);
