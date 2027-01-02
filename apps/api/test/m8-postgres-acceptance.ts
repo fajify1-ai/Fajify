@@ -22,9 +22,10 @@ test('M8 restricted PostgreSQL: scope grants, immutable commands, moderation bar
  try{
   await assertDisposable(migrator);
   const id=randomUUID(),admin='m8-admin-'+id,owner='m8-owner-'+id,customer='m8-customer-'+id;
-  for(const sub of [admin,owner,customer]){
-   await migrator.query('INSERT INTO user_profiles(identity_subject) VALUES($1)',[sub]);
-   await migrator.query('INSERT INTO account_access(identity_subject) VALUES($1)',[sub]);
+  // The directory requires matching typed auth and access records. Exercise
+  // the same provisioning trigger as account creation instead of orphan profiles.
+  for(const [subject,type] of [[admin,'admin'],[owner,'business'],[customer,'customer']]){
+   await migrator.query('INSERT INTO auth_user(id,name,email,account_type) VALUES($1,$1,$2,$3)',[subject,subject+'@example.test',type]);
   }
   for(const scope of ['governance.read','governance.write','support.write','monitoring.read','incidents.write']){
    await migrator.query('INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES($1,$2,$3)',[admin,scope,'operator:test']);

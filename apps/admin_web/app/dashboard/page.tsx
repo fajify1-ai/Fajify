@@ -21,5 +21,5 @@ export default async function Page({searchParams}:{searchParams:Promise<{view?:s
   }
  }catch{/* Keep the fail-closed permissions error in Console; never render unverified scopes. */}
  if(signedOut)redirect('/login');
- return <Console key={identity.subject} initialView={adminView((await searchParams).view)} access={access}/>;
+ return <Console key={JSON.stringify([identity.subject,access?.canManageAdmins,access?.scopes])} initialView={adminView((await searchParams).view)} access={access}/>;
 }

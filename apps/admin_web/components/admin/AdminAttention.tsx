@@ -28,11 +28,31 @@ export function useAttentionQueues(onOverview:boolean,enabled:boolean){
  const [loading,setLoading]=useState(true);
  const [version,setVersion]=useState(0);
  const wasOverview=useRef(onOverview);
+ const lastRead=useRef(0);
+ // The overview is live while visible. Navigation and explicit refresh
+ // still revalidate immediately, regardless of the foreground interval.
+ useEffect(()=>{
+  if(!enabled||!onOverview||loading)return;
+  const update=()=>{
+   if(document.hidden||performance.now()-lastRead.current<15000)return;
+   lastRead.current=performance.now();
+   setVersion(value=>value+1);
+  };
+  const timer=window.setInterval(update,30000);
+  window.addEventListener('focus',update);
+  document.addEventListener('visibilitychange',update);
+  return ()=>{
+   window.clearInterval(timer);
+   window.removeEventListener('focus',update);
+   document.removeEventListener('visibilitychange',update);
+  };
+ },[enabled,onOverview,loading]);
  // Entering Overview refreshes the counts; leaving it doesn't dispatch another read.
  useEffect(()=>{if(onOverview&&!wasOverview.current)setVersion(value=>value+1);wasOverview.current=onOverview;},[onOverview]);
  useEffect(()=>{
   if(!enabled){setQueues([]);setLoading(false);setFailure(false);return;}
   const controller=new AbortController();let active=true;
+  lastRead.current=performance.now();
   setLoading(true);
   setFailure(false);
   void adminRequest<QueueSummary[]>('admin/operations/attention',undefined,controller.signal).then(data=>{

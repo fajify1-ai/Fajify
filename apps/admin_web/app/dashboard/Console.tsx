@@ -1,5 +1,6 @@
 'use client';
-import BusinessPolicies from './BusinessPolicies';
+import dynamic from 'next/dynamic';
+const BusinessPolicies=dynamic(()=>import('./BusinessPolicies'),{loading:LoadingRows});
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {
@@ -17,22 +18,22 @@ import {useForm,type UseFormRegisterReturn} from 'react-hook-form';
 import {toast} from 'sonner';
 import {z} from 'zod';
 import {AdminShell} from '../../components/admin/AdminShell';
-import AdminBackendViews from '../../components/admin/AdminBackendViews';
+const AdminBackendViews=dynamic(()=>import('../../components/admin/AdminBackendViews'),{loading:LoadingRows});
 import {availableAdminViews} from '../../components/admin/view-access';
 import {AdminAttention,attentionQueues,useAttentionQueues} from '../../components/admin/AdminAttention';
-import AdminAccessWorkspace from '../../components/admin/AdminAccessWorkspace';
+const AdminAccessWorkspace=dynamic(()=>import('../../components/admin/AdminAccessWorkspace'),{loading:LoadingRows});
 import {DataTable,StatusBadge,type TableColumn} from '../../components/admin/DataTable';
 import {adminView,type AdminView,type Application,type ApplicationDetails,type Payment} from '../../components/admin/types';
 import {Badge} from '../../components/ui/badge';
 import {Button} from '../../components/ui/button';
 import {Card,CardContent,CardDescription,CardHeader,CardTitle} from '../../components/ui/card';
 import {Checkbox} from '../../components/ui/checkbox';
-import EmailSettings from '../../components/admin/EmailSettings';
-import FirebaseSettings from '../../components/admin/FirebaseSettings';
-import MapSettings from '../../components/admin/MapSettings';
-import ProviderSettings from '../../components/admin/ProviderSettings';
-import DefaultFeeSettings from '../../components/admin/DefaultFeeSettings';
-import LocationReviews from '../../components/admin/LocationReviews';
+const EmailSettings=dynamic(()=>import('../../components/admin/EmailSettings'),{loading:LoadingRows});
+const FirebaseSettings=dynamic(()=>import('../../components/admin/FirebaseSettings'),{loading:LoadingRows});
+const MapSettings=dynamic(()=>import('../../components/admin/MapSettings'),{loading:LoadingRows});
+const ProviderSettings=dynamic(()=>import('../../components/admin/ProviderSettings'),{loading:LoadingRows});
+const DefaultFeeSettings=dynamic(()=>import('../../components/admin/DefaultFeeSettings'),{loading:LoadingRows});
+const LocationReviews=dynamic(()=>import('../../components/admin/LocationReviews'),{loading:LoadingRows});
 import {BusinessReviewDetails,approvalRequirements} from '../../components/admin/BusinessReviewDetails';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '../../components/ui/dialog';
 import {Skeleton} from '../../components/ui/skeleton';
@@ -59,10 +60,12 @@ function formatMoney(amountMinor:string,currency:string){
  return new Intl.NumberFormat('en-NG',{style:'currency',currency,maximumFractionDigits:2}).format(amount);
 }
 
-function formatDate(value:string|null|undefined,options:Intl.DateTimeFormatOptions={dateStyle:'medium'}){
+const mediumDate=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium'});
+const mediumDateTime=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short'});
+function formatDate(value:string|null|undefined,includeTime=false){
  if(!value)return 'Not provided';
  const date=new Date(value);
- return Number.isNaN(date.valueOf())?'Date unavailable':new Intl.DateTimeFormat('en-GB',options).format(date);
+ return Number.isNaN(date.valueOf())?'Date unavailable':(includeTime?mediumDateTime:mediumDate).format(date);
 }
 
 function LoadingRows(){
@@ -125,7 +128,8 @@ export default function Console({initialView,access}:{initialView:AdminView;acce
 
  const [applications,setApplications]=useState<QueueState<Application>>({items:[],nextOffset:null,loading:true,loadingMore:false,error:null});
  const applicationReadVersion=useRef(0);
- const applicationRequested=useRef(false),paymentsRequested=useRef(false);
+ const applicationRequested=useRef(0),paymentsRequested=useRef(0);
+ const applicationReceived=useRef(0),paymentReceived=useRef(0);
  const paymentReadVersion=useRef(0),historyReadVersion=useRef(0);
  const [applicationMode,setApplicationMode]=useState<'pending'|'history'>('pending');
  const [applicationHistory,setApplicationHistory]=useState<QueueState<Application>>({items:[],nextOffset:null,loading:false,loadingMore:false,error:null});
@@ -140,18 +144,22 @@ export default function Console({initialView,access}:{initialView:AdminView;acce
  const decisionForm=useForm<Acknowledgement>({resolver:zodResolver(acknowledgementSchema),defaultValues:{acknowledged:false}});
  const paymentForm=useForm<Acknowledgement>({resolver:zodResolver(acknowledgementSchema),defaultValues:{acknowledged:false}});
 
- const refreshApplications=useCallback(async()=>{
-  applicationRequested.current=true;
+ const refreshApplications=useCallback(async(limit=50)=>{
+  applicationRequested.current=limit;
+  applicationReceived.current=0;
   const version=++applicationReadVersion.current;
   setApplications(current=>({...current,loading:true,error:null}));
   try{
-   const result=await adminRequest<Page<Application>>('admin/governance/approvals?limit=50&offset=0');
+   const result=await adminRequest<Page<Application>>(`admin/governance/approvals?limit=${limit}&offset=0`);
    if(version!==applicationReadVersion.current)return;
+   applicationReceived.current=performance.now();
+   if(result.nextOffset===null)applicationRequested.current=50;
    setApplications({items:result.items,nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null});
   }catch(error){
    if(version!==applicationReadVersion.current)return;
    const message=error instanceof Error?error.message:'Unable to load business applications.';
-   setApplications(current=>({...current,loading:false,error:message}));
+   applicationRequested.current=0;
+   setApplications({items:[],nextOffset:null,loading:false,loadingMore:false,error:message});
   }
  },[]);
 
@@ -168,28 +176,35 @@ export default function Console({initialView,access}:{initialView:AdminView;acce
   }
  },[]);
 
- const refreshPayments=useCallback(async()=>{
-  paymentsRequested.current=true;
+ const refreshPayments=useCallback(async(limit=50)=>{
+  paymentsRequested.current=limit;
+  paymentReceived.current=0;
   const version=++paymentReadVersion.current;
   setPayments(current=>({...current,loading:true,error:null}));
   try{
-   const result=await adminRequest<Page<Payment>>('admin/finance/simulations?limit=50&offset=0');
+   const result=await adminRequest<Page<Payment>>(`admin/finance/simulations?limit=${limit}&offset=0`);
    if(version!==paymentReadVersion.current)return;
+   paymentReceived.current=performance.now();
+   if(result.nextOffset===null)paymentsRequested.current=50;
    setPayments({items:result.items,nextOffset:result.nextOffset,loading:false,loadingMore:false,error:null});
   }catch(error){
    if(version!==paymentReadVersion.current)return;
    const message=error instanceof Error?error.message:'Unable to load simulated payments.';
-   setPayments(current=>({...current,loading:false,error:message}));
+   paymentsRequested.current=0;
+   setPayments({items:[],nextOffset:null,loading:false,loadingMore:false,error:message});
   }
  },[]);
 
- // The overview, the matching queue or global search need these rows. Other
- // workspaces do not spend privileged request budget fetching hidden queues.
- // Re-use only this console's already loaded rows; explicit refresh and mutations
- // still revalidate. Permissions remain checked on every endpoint.
+ // A preview needs five rows. Upgrade to a full page only when opening the
+ // queue or search. Reuse complete responses within this permission scope.
  useEffect(()=>{
-  if(canReadApplications&&!applicationRequested.current&&(activeView==='overview'||activeView==='applications'||searchOpen))void refreshApplications();
-  if(canReadPayments&&!paymentsRequested.current&&(activeView==='overview'||activeView==='payments'||searchOpen))void refreshPayments();
+  const applicationLimit=activeView==='applications'||searchOpen?50:activeView==='overview'?5:0;
+  const paymentLimit=activeView==='payments'||searchOpen?50:activeView==='overview'?5:0;
+  const expired=(received:number)=>received>0&&performance.now()-received>=30000;
+  if(canReadApplications&&applicationLimit&&(applicationRequested.current<applicationLimit||expired(applicationReceived.current)))
+   void refreshApplications(applicationLimit);
+  if(canReadPayments&&paymentLimit&&(paymentsRequested.current<paymentLimit||expired(paymentReceived.current)))
+   void refreshPayments(paymentLimit);
  },[activeView,searchOpen,canReadApplications,canReadPayments,refreshApplications,refreshPayments]);
  useEffect(()=>{
   if(activeView==='applications'&&applicationMode==='history')void refreshApplicationHistory();
@@ -268,7 +283,8 @@ export default function Console({initialView,access}:{initialView:AdminView;acce
    await adminRequest(`business/onboarding/${application.id}/review`,{decision,reviewRevision:reviewAction.reviewRevision,...(reviewReason.trim()?{reason:reviewReason.trim()}: {})});
    toast.success(decision==='approved'?'Business application approved.':'Business application rejected.');
    setReviewAction(null);
-   setNextApplications(selectedApplication?.following??[]);
+   const position=applications.items.findIndex(row=>row.id===application.id);
+   setNextApplications(position>=0?applications.items.slice(position+1):selectedApplication?.following??[]);
    setSelectedApplication(null);
    applicationReadVersion.current++;
    setApplications(current=>{
@@ -310,7 +326,7 @@ export default function Console({initialView,access}:{initialView:AdminView;acce
    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground"><Building2 className="size-4"/></span>
    <span className="min-w-0"><span className="block truncate font-medium">{row.displayName}</span><span className="mt-0.5 block max-w-48 truncate font-mono text-[10px] text-muted-foreground">{row.id}</span></span>
   </div>},
-  {id:'created',header:'Created',sortValue:row=>new Date(row.createdAt).getTime(),exportValue:row=>row.createdAt,cell:row=><span className="whitespace-nowrap text-sm text-muted-foreground">{formatDate(row.createdAt,{dateStyle:'medium',timeStyle:'short'})}</span>},
+  {id:'created',header:'Created',sortValue:row=>new Date(row.createdAt).getTime(),exportValue:row=>row.createdAt,cell:row=><span className="whitespace-nowrap text-sm text-muted-foreground">{formatDate(row.createdAt,true)}</span>},
   {id:'status',header:'Status',sortValue:row=>row.status,exportValue:row=>row.status,cell:row=><StatusBadge status={row.status}/>}
  ],[]);
  const paymentColumns=useMemo<TableColumn<Payment>[]>(()=>[
@@ -318,7 +334,7 @@ export default function Console({initialView,access}:{initialView:AdminView;acce
    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-foreground"><CreditCard className="size-4"/></span>
    <span className="min-w-0"><span className="block font-medium">{formatMoney(row.amountMinor,row.currency)}</span><span className="mt-0.5 block max-w-48 truncate font-mono text-[10px] text-muted-foreground">{row.id}</span></span>
   </div>},
-  {id:'created',header:'Created',sortValue:row=>new Date(row.createdAt).getTime(),exportValue:row=>row.createdAt,cell:row=><span className="whitespace-nowrap text-sm text-muted-foreground">{formatDate(row.createdAt,{dateStyle:'medium',timeStyle:'short'})}</span>},
+  {id:'created',header:'Created',sortValue:row=>new Date(row.createdAt).getTime(),exportValue:row=>row.createdAt,cell:row=><span className="whitespace-nowrap text-sm text-muted-foreground">{formatDate(row.createdAt,true)}</span>},
   {id:'status',header:'Status',exportValue:()=>'pending simulation',cell:()=><Badge variant="warning"><Clock3 className="size-3.5"/>Pending simulation</Badge>}
  ],[]);
 
@@ -343,8 +359,8 @@ export default function Console({initialView,access}:{initialView:AdminView;acce
   {activeView==='overview'&&<div className="space-y-6">
    <AdminAttention state={attention} onNavigate={navigate}/>
    <section aria-label="Queue previews" className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-    {attention.queues.some(queue=>queue.queue==='business_approvals')&&<QueuePreview title="Business approvals" description="The first five applications awaiting review." icon={Building2} loading={applications.loading} error={applications.error} rows={applications.items.slice(0,5).map(row=>({id:row.id,title:row.displayName,detail:formatDate(row.createdAt,{dateStyle:'medium'}),status:row.status}))} emptyTitle="No applications are awaiting review" onViewAll={()=>{setApplicationMode('pending');navigate('applications');}} onOpen={id=>{const position=applications.items.findIndex(item=>item.id===id);if(position>=0){navigate('applications');void inspect(applications.items[position],applications.items.slice(position+1));}}}/>}
-    {canReadPayments&&!payments.loading&&!payments.error&&<QueuePreview title="Payment simulations" description="Pending test outcomes." icon={CreditCard} loading={false} error={null} rows={payments.items.slice(0,5).map(row=>({id:row.id,title:formatMoney(row.amountMinor,row.currency),detail:formatDate(row.createdAt,{dateStyle:'medium'}),status:'pending'}))} emptyTitle="No payment simulations are pending" onViewAll={()=>navigate('payments')} onOpen={()=>navigate('payments')}/>}
+    {attention.queues.some(queue=>queue.queue==='business_approvals')&&<QueuePreview title="Business approvals" description="The first five applications awaiting review." icon={Building2} loading={applications.loading} error={applications.error} rows={applications.items.slice(0,5).map(row=>({id:row.id,title:row.displayName,detail:formatDate(row.createdAt),status:row.status}))} emptyTitle="No applications are awaiting review" onViewAll={()=>{setApplicationMode('pending');navigate('applications');}} onOpen={id=>{const position=applications.items.findIndex(item=>item.id===id);if(position>=0){navigate('applications');void inspect(applications.items[position],applications.items.slice(position+1));}}}/>}
+    {canReadPayments&&!payments.loading&&!payments.error&&<QueuePreview title="Payment simulations" description="Pending test outcomes." icon={CreditCard} loading={false} error={null} rows={payments.items.slice(0,5).map(row=>({id:row.id,title:formatMoney(row.amountMinor,row.currency),detail:formatDate(row.createdAt),status:'pending'}))} emptyTitle="No payment simulations are pending" onViewAll={()=>navigate('payments')} onOpen={()=>navigate('payments')}/>}
    </section>
   </div>}
 
@@ -363,7 +379,7 @@ export default function Console({initialView,access}:{initialView:AdminView;acce
    {applicationMode==='pending'?<QueueSection title="Business application queue" description="Applications returned by the platform review endpoint. Decisions are recorded individually and require explicit confirmation." loading={applications.loading} error={applications.error} onRetry={()=>void refreshApplications()} onLoadMore={loadMoreApplications} loadingMore={applications.loadingMore} hasMore={applications.nextOffset!==null} loadedCount={applications.items.length}>
     <DataTable rows={applications.items} columns={applicationColumns} rowKey={row=>row.id} searchText={row=>`${row.displayName} ${row.id} ${row.status}`} emptyTitle="No business applications awaiting review" emptyDescription="New submissions will appear here when the governance service returns them." filter={{label:'Filter by status',options:[...new Set(applications.items.map(row=>row.status))].map(status=>({label:capitalize(status),value:status})),getValue:row=>row.status}} actions={(row,following)=><Button type="button" size="sm" variant="outline" aria-label={`Review ${row.displayName}`} onClick={()=>void inspect(row,following())}>Review<ChevronRight className="size-3.5"/></Button>}/>
    </QueueSection>:<QueueSection title="Business application activity history" description="Current application states and stored prior review decisions. Historical approvals are not the current business authorization status." loading={applicationHistory.loading} error={applicationHistory.error} onRetry={()=>void refreshApplicationHistory()} onLoadMore={loadMoreApplicationHistory} loadingMore={applicationHistory.loadingMore} hasMore={applicationHistory.nextOffset!==null} loadedCount={applicationHistory.items.length}>
-    <DataTable<Application> rows={applicationHistory.items} columns={[{id:'displayName',header:'Business',cell:(row:Application)=><span className="font-semibold">{row.displayName}</span>},{id:'status',header:'Current status',cell:(row:Application)=><StatusBadge status={row.status}/>},{id:'createdAt',header:'Submitted',cell:(row:Application)=>formatDate(row.createdAt,{dateStyle:'medium',timeStyle:'short'})},{id:'id',header:'Reference',cell:(row:Application)=><span className="font-mono text-xs">{row.id}</span>}]} rowKey={row=>row.id} searchText={row=>`${row.displayName} ${row.id} ${row.status}`} emptyTitle="No application history" emptyDescription="Completed and submitted application events will appear here." actions={row=><Button type="button" size="sm" variant="outline" onClick={()=>void inspect(row)}>View<ChevronRight className="size-3.5"/></Button>}/>
+    <DataTable<Application> rows={applicationHistory.items} columns={[{id:'displayName',header:'Business',cell:(row:Application)=><span className="font-semibold">{row.displayName}</span>},{id:'status',header:'Current status',cell:(row:Application)=><StatusBadge status={row.status}/>},{id:'createdAt',header:'Submitted',cell:(row:Application)=>formatDate(row.createdAt,true)},{id:'id',header:'Reference',cell:(row:Application)=><span className="font-mono text-xs">{row.id}</span>}]} rowKey={row=>row.id} searchText={row=>`${row.displayName} ${row.id} ${row.status}`} emptyTitle="No application history" emptyDescription="Completed and submitted application events will appear here." actions={row=><Button type="button" size="sm" variant="outline" onClick={()=>void inspect(row)}>View<ChevronRight className="size-3.5"/></Button>}/>
    </QueueSection>}
     </div>
     {inlineReview&&<aside aria-label="Application review" className="min-w-0 self-start rounded-xl border bg-card p-4 xl:sticky xl:top-24">
