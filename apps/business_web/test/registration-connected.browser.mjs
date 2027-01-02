@@ -112,7 +112,7 @@ const api=createServer(async(req,res)=>{
  else if(route.endsWith('/support'))result={data:{items:[],nextOffset:null}};
  else if(route.endsWith('/simulated-payouts')){throw Error('Pending browser must not request payout');}
  else if(route===`/api/v1/businesses/${id}/branches/${branchId}/menu`&&method==='POST'){
-  assert.equal(body.published,false);const item={id:body.id??'33333333-3333-4333-8333-'+String(pendingItems.length+1).padStart(12,'0'),kind:body.kind,name:body.name,published:false,price_minor:String(body.priceMinor),currency:'NGN',description:body.description,menu_category:body.category,active:true};
+  assert.equal(body.published,false);const item={id:body.id??'33333333-3333-4333-8333-'+String(pendingItems.length+1).padStart(12,'0'),kind:body.kind,name:body.name,published:false,price_minor:String(body.priceMinor),currency:'NGN',description:body.description,menu_category:body.category,menu_photo:body.photo,active:true};
   const index=pendingItems.findIndex(x=>x.id===item.id);if(index>=0)pendingItems[index]=item;else pendingItems.push(item);
   result={id:item.id,published:false};status=201;
  }
@@ -246,8 +246,73 @@ try{
     await page.getByRole('button',{name:'Back to my dashboard',exact:true}).click();
    }else{
     await nav.getByRole('button',{name:'Events',exact:true}).click();await page.getByRole('button',{name:'Create event',exact:true}).click();
+    // The original file only needs to be a decodable JPEG or PNG at or below 5 MB.
+    // A genuine one-pixel image is allowed; a zero/invalid image is not.
+    const photoInput=page.locator('.menu-sheet input[type=file]'),preview=page.locator('.menu-sheet .photo-target img');
+    const target=page.locator('.v2-event-editor .photo-target');
+    await page.getByText('Best fit: 1280 × 720 px · All dimensions accepted',{exact:true}).waitFor();
+    const viewport=page.viewportSize();
+    const geometry=async()=>await target.evaluate(el=>{
+      const r=el.getBoundingClientRect(),f=el.querySelector('.v2-event-photo-frame').getBoundingClientRect();
+      return {width:r.width,height:r.height,ratio:f.width/f.height,contained:f.left>=r.left&&f.right<=r.right+1,overflow:el.scrollWidth>el.clientWidth+1};
+    });
+    const before=new Map();
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:900});
+      const g=await geometry();assert.ok(Math.abs(g.ratio-16/9)<0.02&&g.contained&&!g.overflow);
+      before.set(width,g.height);
+    }
+    await page.setViewportSize(viewport);
+    const tiny=await page.evaluate(()=>{
+      const c=document.createElement('canvas');c.width=1;c.height=1;
+      const ctx=c.getContext('2d');ctx.fillStyle='#fa3f38';ctx.fillRect(0,0,1,1);
+      return {png:c.toDataURL('image/png').split(',')[1],jpeg:c.toDataURL('image/jpeg').split(',')[1]};
+    });
+    const png=Buffer.from(tiny.png,'base64'),jpg=Buffer.from(tiny.jpeg,'base64');
+    assert.ok(png.length<1024&&jpg.length<1024);
+    const errorMessage='Choose a valid JPG or PNG up to 5 MB.';
+    await photoInput.setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('not an image')});
+    await page.locator('.menu-sheet form [role=alert]').filter({hasText:errorMessage}).waitFor();
+    await photoInput.setInputFiles({name:'one-pixel.png',mimeType:'image/png',buffer:png});
+    await preview.waitFor();await page.waitForFunction(()=>document.querySelector('.menu-sheet .photo-target img')?.naturalWidth===1);
+    const pngPreview=await preview.getAttribute('src');assert.match(pngPreview,/^data:image\/jpeg;base64,\/9j\//);
+    await photoInput.setInputFiles({name:'too-big.jpg',mimeType:'image/jpeg',buffer:Buffer.concat([jpg,Buffer.alloc(5*1024*1024+1-jpg.length)])});
+    await page.locator('.menu-sheet form [role=alert]').filter({hasText:errorMessage}).waitFor();
+    assert.equal(await preview.getAttribute('src'),pngPreview,'An oversized replacement must not discard the valid picture');
+    await photoInput.setInputFiles({name:'one-pixel.jpg',mimeType:'image/jpeg',buffer:jpg});
+    await page.locator('.menu-sheet form [role=alert]').filter({hasText:errorMessage}).waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.querySelector('.menu-sheet .photo-target img')?.naturalHeight===1);
+    // A tall original must also be accepted, but neither its size nor aspect
+    // ratio may change the displayed frame or create horizontal overflow.
+    const portrait=Buffer.from(await page.evaluate(()=>{
+      const c=document.createElement('canvas');c.width=1600;c.height=2600;
+      const ctx=c.getContext('2d');ctx.fillStyle='#fa3f38';ctx.fillRect(0,0,c.width,c.height);
+      ctx.fillStyle='#123456';ctx.fillRect(0,0,600,2400);
+      return c.toDataURL('image/png').split(',')[1];
+    }),'base64');
+    assert.ok(portrait.length<5*1024*1024);
+    await photoInput.setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:portrait});
+    await page.waitForFunction(()=>document.querySelector('.menu-sheet .photo-target img')?.naturalWidth>100);
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:900});
+      const g=await geometry();
+      assert.ok(Math.abs(g.ratio-16/9)<0.02&&g.contained&&!g.overflow);
+      assert.ok(Math.abs(g.height-before.get(width))<=2,'Photo upload changes the card height: '+width);
+      assert.equal(await preview.evaluate(el=>getComputedStyle(el).objectFit),'contain');
+      const sourceRatio=await preview.evaluate(el=>el.naturalWidth/el.naturalHeight);
+      assert.ok(Math.abs(sourceRatio-1600/2600)<0.02,'stored portrait composition must be preserved');
+    }
+    await page.setViewportSize(viewport);
+    await photoInput.setInputFiles({name:'one-pixel-final.jpg',mimeType:'image/jpeg',buffer:jpg});
+    await page.waitForFunction(()=>document.querySelector('.menu-sheet .photo-target img')?.naturalHeight===1);
     await page.locator('.menu-sheet input[name=name]').fill('Private draft event');await page.locator('.menu-sheet input[name=price]').fill('2500');
+    const photoWrite=page.waitForResponse(r=>r.url().endsWith('/menu')&&r.request().method()==='POST');
     await page.getByRole('button',{name:'Save draft and continue',exact:true}).click();
+    const savedPhoto=await photoWrite;assert.equal(savedPhoto.status(),201);
+    const photoBody=savedPhoto.request().postDataJSON();
+    assert.match(photoBody.photo,/^data:image\/jpeg;base64,\/9j\//);assert.ok(photoBody.photo.length<=44000);
+    assert.equal(pendingItems.find(item=>item.kind==='event').menu_photo,photoBody.photo);
+    console.log('PASS event flyer: tiny JPEG and PNG accepted, invalid and oversized images rejected before save.');
     await page.locator('.v2-event-schedule input[name=start]').fill('2028-01-05T17:00');
     await page.locator('.v2-event-schedule input[name=end]').fill('2028-01-05T20:00');await page.locator('.v2-event-schedule input[name=guests]').fill('70');
     await page.getByRole('button',{name:'Save and continue',exact:true}).click();await page.getByLabel('Ticket capacity',{exact:true}).fill('60');

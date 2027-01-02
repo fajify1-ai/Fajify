@@ -1,3 +1,4 @@
+import {admissionsPage,readEventAdmissions} from './event-admissions';
 import {merchantEventLink,saveEventLink,resolvePublicEventLink} from './ticket-event-link';
 import {recordMerchantActivity} from '../business/merchant-activity';
 import {requireBusinessSalesOpen} from '../business/business-sales-pause';
@@ -453,6 +454,16 @@ export class CommerceLifecycle {
     await recordMerchantActivity(c,who.subject,business,branch,'event.updated');
    }
    return result.link;
+  });
+ }
+ async merchantAdmissions(who:VerifiedIdentity,business:string,branch:string,event:string,query:Record<string,unknown>){
+  const page=admissionsPage(query);
+  return this.customers.withAccountTransaction(who,async c=>{
+   await this.ledger.lock(c,business);
+   await this.merchant(c,who.subject,business,branch,true);
+   await merchantBranch(c,business,branch);
+   await merchantEvent(c,business,branch,event,true);
+   return readEventAdmissions(c,business,branch,event,page);
   });
  }
  async merchantClasses(who:VerifiedIdentity,business:string,branch:string,event:string){

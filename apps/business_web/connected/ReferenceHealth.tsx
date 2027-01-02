@@ -10,7 +10,7 @@ export function HealthRing({score}:{score:number|null}){
  const {tr}=useBusinessLanguage();
  return <div className="v2-score-ring" role="img" aria-label={score===null?tr('Score unavailable'):tr('{score} out of 100',{score})}><svg aria-hidden="true" viewBox="0 0 116 116"><circle cx="58" cy="58" r="50"/>{score!==null&&<circle className="v2-score-fill" cx="58" cy="58" r="50" pathLength="100" strokeDasharray={score+' 100'} data-tone={score>=80?'good':score>=70?'watch':'poor'}/>}</svg><strong>{score??'—'}</strong></div>;
 }
-export function HealthFactor({icon,title,description,tail,tone,onClick}:{icon:Parameters<typeof HealthGlyph>[0]['name'];title:string;description:string;tail:string;tone?:'good'|'watch'|'poor';onClick?:()=>void}){
+export function HealthFactor({icon,title,description,tail,tone,onClick}:{icon:Parameters<typeof HealthGlyph>[0]['name'];title:string;description:string;tail:string;tone?:'good'|'watch'|'poor'|'unknown';onClick?:()=>void}){
  const content=<><HealthGlyph name={icon}/><span className="health-factor-copy"><strong>{title}</strong><small>{description}</small></span><span className="health-factor-tail" data-tone={tone}>{tail}</span>{onClick&&<HealthGlyph name="next"/>}</>;
  return onClick?<button type="button" className="health-factor-row" onClick={onClick}>{content}</button>:<div className="health-factor-row">{content}</div>;
 }

@@ -197,3 +197,18 @@ jobs:
           test "$(digest)" = "$first"
           echo "Validated unchanged migration ledger $first"
           git diff --exit-code -- packages/database/migrations
+      - name: Exercise paid admission scope and counts against a disposable PostgreSQL database
+        env:
+          NODE_ENV: test
+          FAJI_DISPOSABLE_DATABASE: fajify_m5_test_event_admissions
+          FAJI_DATABASE_URL: postgresql://postgres:disposable_test_password@127.0.0.1:5432/fajify_m5_test_event_admissions
+          FAJI_RUNTIME_DATABASE_URL: postgresql://faji_runtime:disposable_runtime@127.0.0.1:5432/fajify_m5_test_event_admissions
+          FAJI_PAYMENT_MODE: simulated
+        run: |
+          set -euo pipefail
+          db="${{ job.services.db.id }}"
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE DATABASE fajify_m5_test_event_admissions;
+          COMMENT ON DATABASE fajify_m5_test_event_admissions IS 'fajify:m5:disposable';
+          SQL
+          pnpm --filter @faji/api exec node --import tsx --test test/event-door-staff.database.test.ts

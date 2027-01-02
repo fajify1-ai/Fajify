@@ -441,9 +441,9 @@ main[data-connected-auth][data-account=business] [aria-label="Apple, coming soon
 .business-v2 .v2-event-home-main{display:grid;gap:16px;align-items:start;grid-template-columns:minmax(0,1fr)}
 .business-v2 .v2-event-home-side{display:grid;gap:12px;min-width:0}
 .business-v2 .v2-event-home .overview-card{padding:18px}
-.business-v2 .v2-event-home .v2-featured-event{padding:0;overflow:hidden}
-.business-v2 .v2-featured-ticket-art{display:grid;place-items:center;min-width:0;min-height:148px;height:clamp(148px,24vw,190px);padding:8px 16px;overflow:hidden;border:1px solid var(--v2-edge);border-radius:18px;background:var(--v2-card)}
-.business-v2 .v2-featured-ticket-art svg{display:block;width:100%;max-width:360px;height:100%;min-height:0;max-height:178px;overflow:visible}
+.business-v2 .v2-event-home :is(.v2-featured-event,.v2-featured-ticket-empty){padding:0;overflow:hidden;min-width:0}
+.business-v2 .v2-featured-ticket-art{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);box-sizing:border-box;place-items:center;min-width:0;min-height:148px;height:clamp(148px,24vw,190px);padding:8px 16px;overflow:hidden;border:1px solid var(--v2-edge);border-radius:18px;background:var(--v2-card)}
+.business-v2 .v2-featured-ticket-art svg{display:block;width:100%;min-width:0;max-width:360px;height:100%;min-height:0;max-height:178px;overflow:visible}
 .business-v2 .v2-ticket-art-orbits{color:var(--v2-link);opacity:.18}
 .business-v2 .v2-ticket-art-back{fill:var(--v2-tint);stroke:var(--v2-link);stroke-opacity:.46}
 .business-v2 .v2-ticket-art-front{filter:drop-shadow(0 6px 9px rgb(0 0 0 / .18))}
@@ -608,7 +608,7 @@ main[data-connected-auth][data-account=business] [aria-label="Apple, coming soon
 .business-v2 .v2-arrival-note{padding:12px 14px;border-radius:12px;background:var(--v2-field);color:var(--v2-muted);font-size:12px;line-height:1.55;margin:0}
 .business-v2 .v2-event-home-side:empty{display:none}
 .business-v2 .v2-event-home-main:not(:has(.v2-event-home-side>*)),
-.business-v2 .v2-event-home-main:not(:has(>.v2-featured-event,>.v2-featured-ticket-art,>.business-loading,>.business-resource-state)){grid-template-columns:minmax(0,1fr)}
+.business-v2 .v2-event-home-main:not(:has(>.v2-featured-event,>.v2-featured-ticket-art,>.v2-featured-ticket-empty,>.business-loading,>.business-resource-state)){grid-template-columns:minmax(0,1fr)}
 .business-v2 .overview-actions:has(>button:only-child){grid-template-columns:minmax(0,1fr)}
 .business-v2 .overview-actions:has(>button:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
 .business-v2 .merchant-nav button:focus-visible,.business-v2 .merchant-topbar button:focus-visible{outline:2px solid var(--v2-link);outline-offset:2px}
@@ -1875,3 +1875,125 @@ html:has(.business-v2.merchant-shell),body:has(.business-v2.merchant-shell){min-
 .business-v2 .v2-ticket-preview-retry{max-width:760px;margin:0 auto;padding:12px 16px;font-size:13px;color:var(--v2-muted)}
 .business-v2 .v2-ticket-preview-retry button{margin-left:6px}
 .business-v2 .v2-ticket-store-preview{min-width:0;width:100%}
+
+/* Featured ticket sales: one fixed total and a category ticker only when needed. */
+.business-v2 .v2-featured-ticket-empty .v2-featured-ticket-art{border:0;border-radius:0}
+.business-v2 .v2-featured-content{min-width:0}
+.business-v2 .v2-featured-capacity{min-width:0;gap:8px}
+.business-v2 .v2-featured-capacity strong{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.business-v2 .v2-ticket-category-viewport{flex:1 1 0;min-width:0;overflow:hidden;line-height:1.5}
+.business-v2 .v2-ticket-category-track{display:flex;width:max-content;gap:24px;align-items:center}
+.business-v2 .v2-ticket-category-track>span{white-space:nowrap;flex:none}
+.business-v2 .v2-ticket-category-viewport[data-overflow=true] .v2-ticket-category-track{animation:v2-ticket-category-scroll var(--ticket-scroll-duration,16s) linear infinite}
+.business-v2 .v2-ticket-category-viewport:hover .v2-ticket-category-track{animation-play-state:paused}
+.business-v2 .v2-ticket-category-viewport:focus{overflow-x:auto;outline:2px solid var(--v2-link);outline-offset:2px;border-radius:3px}
+.business-v2 .v2-ticket-category-viewport:focus .v2-ticket-category-track{animation:none}
+.business-v2 .v2-ticket-category-viewport:focus .v2-ticket-category-copy{display:none}
+.business-v2 .v2-featured-scan svg{flex:none}
+.business-v2 .v2-featured-scan span{min-width:0;overflow-wrap:anywhere}
+.business-v2 .v2-featured-scan:disabled{opacity:.46;cursor:not-allowed;pointer-events:none}
+@keyframes v2-ticket-category-scroll{to{transform:translateX(calc(-50% - 12px))}}
+@media(prefers-reduced-motion:reduce){
+ .business-v2 .v2-ticket-category-viewport[data-overflow=true]{overflow-x:auto}
+ .business-v2 .v2-ticket-category-viewport[data-overflow=true] .v2-ticket-category-track{animation:none}
+ .business-v2 .v2-ticket-category-copy{display:none}
+}
+
+/* Accept any source dimensions; the event flyer preview keeps a fixed ratio. */
+.business-v2 .v2-event-editor .photo-target{padding:12px;gap:5px}
+.business-v2 .v2-event-editor .v2-event-photo-frame{display:grid;place-items:center;width:clamp(144px,42vw,192px);max-width:100%;aspect-ratio:16/9;min-width:0;min-height:0;overflow:hidden;border-radius:12px}
+.business-v2 .v2-event-editor .v2-event-photo-frame img{display:block;width:100%;height:100%;min-width:0;min-height:0;max-width:100%;max-height:100%;aspect-ratio:auto;object-fit:contain;border-radius:0}
+.business-v2 .v2-event-editor .photo-target small{display:block;text-align:center;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.business-v2 .v2-event-editor .v2-event-photo-dimensions{display:block;margin-top:3px}
+
+/* Ticket business health: the prototype is full-width on tablet, unlike Reviews. */
+.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Health] .content{max-width:var(--v2-width)!important;padding-top:22px!important}
+.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Health] .content>.merchant-page-heading{margin:0 0 18px!important;width:100%}
+.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Health] .content>.merchant-page-heading h1{gap:10px;display:flex;align-items:center;font-size:21px!important;font-weight:700;line-height:1.45;letter-spacing:normal;margin:0!important}
+.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Health] .workspace-back{margin:0!important;padding:0!important;width:40px;height:40px;min-width:40px;min-height:40px;background:var(--v2-card);color:var(--v2-red);border:0;border-radius:50%}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-health{width:100%;max-width:none;margin:0;gap:12px}
+.business-v2 .v2-ticket-health .v2-score-ring svg{transform:rotate(-90deg) scale(1.08);stroke-linecap:butt}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-health .health-factor-row>svg:last-child:not(:first-child){width:16px;height:16px;color:var(--v2-muted)}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-health .health-factor-tail[data-tone=unknown]{background:var(--v2-field);color:var(--v2-muted)}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-health-tips{min-height:172px;align-content:start;gap:16px}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-health-benefits{min-height:120px;align-content:start;gap:10px}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-health-benefits .health-benefit strong{color:var(--v2-muted);font-weight:400;text-align:right}
+@media(max-width:340px){.business-v2.merchant-shell[data-theme] .content .v2-ticket-health .health-factor-tail{max-width:40%;padding-inline:8px}}
+
+/* Ticketing Reviews: centered summary and one divided review list. */
+.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Reviews] .content>.merchant-page-heading{margin:0 auto 18px!important;width:100%;max-width:508px}
+.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Reviews] .content>.merchant-page-heading h1{display:flex;align-items:center;gap:10px;font-size:21px!important;font-weight:700;line-height:1.45;letter-spacing:normal;margin:0!important}
+.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Reviews] .workspace-back{margin:0!important;padding:0!important;width:40px;height:40px;min-width:40px;min-height:40px;background:var(--v2-card);color:var(--v2-red);border:0;border-radius:50%}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-reviews{display:grid;gap:12px;width:100%;max-width:508px;margin:0 auto;min-width:0}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-review-summary{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px!important;min-height:102px;border-radius:18px!important;box-shadow:none;min-width:0}
+.business-v2 .v2-ticket-review-overall{display:grid;gap:5px;flex:none;text-align:left}
+.business-v2 .v2-ticket-review-overall>strong{font-size:24px;font-weight:800;line-height:1.2;letter-spacing:normal}
+.business-v2 .v2-ticket-review-stars{color:#f5cb65;font-size:13px;letter-spacing:1.4px;line-height:1.5;white-space:nowrap;flex:none;font-family:system-ui,sans-serif}
+.business-v2[data-theme=light] .v2-ticket-review-stars{color:#956000}
+.business-v2 .v2-ticket-review-overall .v2-ticket-review-stars{font-size:15px}
+.business-v2 .v2-ticket-review-meta{display:grid;gap:3px;color:var(--v2-muted);font-size:12px;line-height:1.45;text-align:right;min-width:0;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-review-list{display:block;padding:18px!important;border-radius:18px!important;box-shadow:none;overflow:hidden;min-width:0}
+.business-v2 .v2-ticket-review-row{padding:16px 0 22px;min-width:0}
+.business-v2 .v2-ticket-review-row:first-child{padding-top:0}
+.business-v2 .v2-ticket-review-row:last-child{padding-bottom:14px}
+.business-v2 .v2-ticket-review-row+.v2-ticket-review-row{border-top:1px solid var(--v2-edge)}
+.business-v2 .v2-ticket-review-row-title{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;min-width:0}
+.business-v2 .v2-ticket-review-row-title>strong{font-size:14px;font-weight:650;line-height:1.45;min-width:0;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-review-row>p{font-size:12px;line-height:1.5;margin:8px 0 6px!important;white-space:pre-wrap;overflow-wrap:anywhere}
+.business-v2 .v2-ticket-review-row time{display:block;color:var(--v2-muted);font-size:11px;line-height:1.45}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-review-reply{display:inline-flex;align-items:center;min-height:28px;font-size:13px;line-height:1.45;font-weight:400;color:var(--v2-link);border:0;background:transparent;padding:3px 0!important;margin:3px 0 0!important}
+.business-v2 .v2-ticket-review-reply:disabled{cursor:not-allowed;opacity:.65}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-review-empty{font-size:13px;line-height:1.5;color:var(--v2-muted);text-align:center;margin:0!important;padding:20px 0}
+@media(max-width:340px){.business-v2.merchant-shell[data-theme] .content :is(.v2-ticket-review-summary,.v2-ticket-review-list){padding:15px!important}.business-v2 .v2-ticket-review-summary{gap:9px}.business-v2 .v2-ticket-review-stars{letter-spacing:.6px}}
+@media(max-height:540px) and (orientation:landscape){.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Health] .content{padding-top:12px!important}}
+
+/* Published-event metadata stays within the image without widening the card. */
+.business-v2 .v2-featured-cover .v2-featured-badge{max-width:calc(100% - 28px);overflow-wrap:anywhere;text-align:right}
+.business-v2 .v2-featured-cover .v2-featured-title small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;min-width:0;max-width:100%;line-height:1.4}
+
+/* Published ticket detail: prototype card ordering, responsive hero and real admissions. */
+.business-v2 .v2-event-detail[data-section=overview][data-published-ticket=true]>.v2-event-hero{width:min(100vw,var(--v2-width));max-width:none;margin-inline:calc((100% - min(100vw,var(--v2-width)))/2);height:260px}
+.business-v2 .v2-event-detail[data-published-ticket=true] .v2-hero-back{width:40px;height:40px;background:#140b08bb;color:var(--v2-red);border:0}
+.business-v2 .v2-event-detail[data-published-ticket=true] .v2-event-hero-copy p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;line-height:1.45}
+.business-v2 .v2-ticket-event-overview{display:grid;gap:12px;min-width:0}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-sold-card{padding:18px!important;gap:12px;border-radius:18px!important}
+.business-v2 .v2-ticket-sold-card .overview-heading>strong{font-weight:600;white-space:nowrap}
+.business-v2 .v2-ticket-sold-card .overview-capacity{height:8px;margin:0}
+.business-v2 .v2-ticket-sold-card .v2-event-data-row{font-size:14px;line-height:1.45;min-width:0;gap:8px}
+.business-v2 .v2-ticket-sold-card .v2-event-data-row>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.business-v2 .v2-ticket-sold-card .v2-event-data-row>strong{flex:none;max-width:50%;overflow-wrap:anywhere}
+.business-v2 .v2-ticket-checkin-row strong[data-known=true]{color:#49cd82}
+.business-v2[data-theme=light] .v2-ticket-checkin-row strong[data-known=true]{color:#17864c}
+.business-v2 .v2-ticket-event-status{font-size:12px;color:var(--v2-muted);margin:0}
+.business-v2 .v2-event-admission-retry{min-width:28px;min-height:28px;color:var(--v2-link);background:none;border:0}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-event-actions{gap:10px}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-event-actions button{min-height:112px;padding:12px 6px!important;font-size:14px;line-height:1.3;gap:10px;border-radius:18px!important;overflow-wrap:anywhere;text-align:center}
+.business-v2 .v2-ticket-event-actions button>span{background:var(--v2-tint);border-radius:14px;color:var(--v2-red)}
+.business-v2 .v2-ticket-event-actions button.v2-scan-action>span{background:#ffffff30;color:#fff}
+.business-v2 .v2-ticket-event-actions button:disabled{opacity:.55;cursor:not-allowed}
+.business-v2 .v2-ticket-event-tool-caption{margin:4px 4px -3px;font-size:11px;font-weight:400;letter-spacing:.06em}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-event-tools{display:grid;gap:0;overflow:hidden;border-radius:18px!important}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-event-tool{display:flex;align-items:center;gap:12px;min-height:56px;width:100%;text-align:left}
+.business-v2 .v2-ticket-event-tool>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.business-v2 .v2-ticket-event-tool svg:last-child,.business-v2 .v2-ticket-edit-actions svg:last-child{margin-left:auto;color:var(--v2-muted);width:16px;height:16px}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-event-edit{display:flex;align-items:center;justify-content:center;gap:9px;min-height:50px;border:1px solid var(--v2-edge);border-radius:14px!important;background:none;font-size:15px;font-weight:600;color:var(--v2-ink);margin-top:8px}
+.business-v2 .v2-event-admissions,.business-v2 .v2-event-admissions-section{display:grid;gap:12px;min-width:0}
+.business-v2 .v2-event-admissions-section h3{font-size:16px;font-weight:700;margin:0}
+.business-v2 .v2-complimentary-note{display:grid;gap:10px;color:var(--v2-muted);font-size:13px}
+.business-v2 .v2-complimentary-note button:disabled{opacity:.55;cursor:not-allowed}
+.business-v2 .v2-event-admission-summary{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--v2-muted)}
+.business-v2 .v2-event-admission-summary strong{color:var(--v2-ink)}
+.business-v2.merchant-shell[data-theme] .content .v2-event-admission-list{padding:0!important;overflow:hidden}
+.business-v2 .v2-event-admission-row{display:flex;align-items:center;gap:10px;padding:14px;min-width:0}
+.business-v2 .v2-event-admission-row+.v2-event-admission-row{border-top:1px solid var(--v2-edge)}
+.business-v2 .v2-event-admission-avatar{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:var(--v2-tint);color:var(--v2-link);flex:none;font-size:12px;font-weight:600}
+.business-v2 .v2-event-admission-person{display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.business-v2 .v2-event-admission-person small,.business-v2 .v2-event-admission-status{font-size:11px;color:var(--v2-muted)}
+.business-v2 .v2-event-admission-status{text-align:right;max-width:40%;overflow-wrap:anywhere}
+.business-v2 .v2-event-admission-status[data-redeemed=true]{color:#49cd82}
+.business-v2[data-theme=light] .v2-event-admission-status[data-redeemed=true]{color:#17864c}
+.business-v2 .v2-event-admission-pages{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.business-v2 .v2-event-admission-empty{text-align:center;color:var(--v2-muted);font-size:13px}
+.business-v2 .v2-door-standalone,.business-v2 .v2-door-standalone .v2-door-settings-body{margin-top:0}
+@media(max-width:600px){.business-v2 .v2-event-detail[data-section=overview][data-published-ticket=true]>.v2-event-hero{height:245px}.business-v2.merchant-shell[data-theme] .content .v2-ticket-event-actions button{min-height:100px;font-size:12px}}
+@media(max-width:340px){.business-v2.merchant-shell[data-theme] .content .v2-ticket-sold-card{padding:14px!important}.business-v2 .v2-ticket-event-actions button>span{width:38px;height:38px}.business-v2 .v2-ticket-sold-card .v2-event-data-row{font-size:13px}}

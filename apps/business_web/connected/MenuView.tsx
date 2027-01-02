@@ -133,6 +133,7 @@ function MenuRow({
 export function MenuSheet({
   branch,
   item,
+  duplicateFrom,
   items,
   canTransact,
   availabilityName,
@@ -143,6 +144,7 @@ export function MenuSheet({
 }: {
   branch: string;
   item: Item | null;
+  duplicateFrom?: Item;
   items: Item[];
   canTransact: boolean;
   onClose: () => void;
@@ -152,11 +154,16 @@ export function MenuSheet({
   reload: (message: string, id: string) => void;
 }) {
   const { tr } = useBusinessLanguage();
+  // A duplicate is only a new event draft. Never reuse source identity,
+  // schedule, stock, links, access grants or any publication state.
+  const preset = item ?? (eventFlow ? duplicateFrom : undefined);
+  const duplicatePhoto=duplicateFrom?.menu_photo;
+  const copyPhoto=typeof duplicatePhoto==='string'&&duplicatePhoto.length<=56000&&/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+={0,2}$/.test(duplicatePhoto)?duplicatePhoto:'';
   const dialog = useRef<HTMLDialogElement>(null),
     lock = useRef(false);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [photo, setPhoto] = useState(item?.menu_photo ?? ''),
+    [photo, setPhoto] = useState(item?.menu_photo ?? (eventFlow?copyPhoto:'')),
     [key] = useState(requestKey);
   const forAvailability = availabilityName !== undefined;
   const categories = Array.from(
@@ -239,6 +246,22 @@ export function MenuSheet({
       setBusy(false);
     }
   }
+  const photoGraphic = photo ? (
+              <img src={photo} alt={tr("Item preview")} />
+            ) : (
+              <svg
+                width="32"
+                height="32"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              >
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <circle cx="9" cy="9" r="2" />
+                <path d="m3 18 6-6 4 4 3-3 5 5" />
+              </svg>
+            );
   return (
     <dialog
       ref={dialog}
@@ -284,24 +307,9 @@ export function MenuSheet({
         <label>
           {tr(eventFlow?"Event flyer":"Item photo")}
           <span className="photo-target">
-            {photo ? (
-              <img src={photo} alt={tr("Item preview")} />
-            ) : (
-              <svg
-                width="32"
-                height="32"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-              >
-                <rect x="3" y="3" width="18" height="18" rx="3" />
-                <circle cx="9" cy="9" r="2" />
-                <path d="m3 18 6-6 4 4 3-3 5 5" />
-              </svg>
-            )}
+            {eventFlow ? <span className="v2-event-photo-frame">{photoGraphic}</span> : photoGraphic}
             {photo ? tr("Replace photo") : tr("Tap to upload photo")}
-            <small>{tr("JPG or PNG · up to 5 MB")}</small>
+            <small>{tr("JPG or PNG · up to 5 MB")}{eventFlow && <span className="v2-event-photo-dimensions">{tr("Best fit: 1280 × 720 px · All dimensions accepted")}</span>}</small>
             <input
               type="file"
               accept="image/png,image/jpeg"
@@ -313,7 +321,7 @@ export function MenuSheet({
                 setBusy(true);
                 setError('');
                 try {
-                  setPhoto(await thumbnail(file));
+                  setPhoto(await thumbnail(file, eventFlow ? null : 1));
                 } catch {
                   setError('Choose a valid JPG or PNG up to 5 MB.');
                 } finally {
@@ -335,7 +343,7 @@ export function MenuSheet({
             required
             minLength={2}
             maxLength={160}
-            defaultValue={item?.name ?? availabilityName}
+            defaultValue={item?.name ?? (preset?.name?tr('{name} (copy)',{name:preset.name}).slice(0,160):availabilityName)}
             placeholder={eventFlow?tr("e.g. Sunday brunch"):forAvailability ? tr("e.g. Sunday brunch") : tr("e.g. Grilled Snapper")}
             aria-invalid={fieldError?.name==='name'||undefined}
             aria-describedby={fieldError?.name==='name'?'menu-name-error':undefined}
@@ -365,7 +373,7 @@ export function MenuSheet({
             aria-describedby={fieldError?.name==='category'?'menu-category-error':undefined}
             name="category"
             required
-            defaultValue={item?.menu_category ?? (eventFlow?'Events':forAvailability ? 'Experiences' : '')}
+            defaultValue={preset?.menu_category ?? (eventFlow?'Events':forAvailability ? 'Experiences' : '')}
           >
             <option value="">{tr("Select a category")}</option>
             {categories.map((c) => (
@@ -383,8 +391,8 @@ export function MenuSheet({
             step="0.01"
             required
             defaultValue={
-              item?.price_minor != null
-                ? Number(item.price_minor) / 100
+              preset?.price_minor != null
+                ? Number(preset.price_minor) / 100
                 : undefined
             }
             placeholder="0"
@@ -410,7 +418,7 @@ export function MenuSheet({
           <textarea
             name="description"
             maxLength={4000}
-            defaultValue={item?.description ?? ''}
+            defaultValue={preset?.description ?? ''}
           />
         </label>
         {!forAvailability && (!eventFlow||!!item) && <label className="publish-choice">

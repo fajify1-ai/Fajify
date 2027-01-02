@@ -8,9 +8,9 @@ import './door-staff.css';
 
 type Grant={id:string;email?:string|null;startsAt:string;endsAt:string;status:'scheduled'|'active'|'expired'|'revoked';revokedAt?:string|null};
 
-export default function EventDoorStaff({branch,eventId,eventStart,eventEnd}:{branch:string;eventId:string;eventStart:string;eventEnd:string}){
+export default function EventDoorStaff({branch,eventId,eventStart,eventEnd,standalone=false}:{branch:string;eventId:string;eventStart:string;eventEnd:string;standalone?:boolean}){
  const {tr,locale}=useBusinessLanguage();
- const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
+ const [open,setOpen]=useState(standalone),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  const lock=useRef(false),path=branch+'/events/'+eventId+'/door-staff',resource=useResource<Grant[]>(open?path:null);
  const start=Math.max(Date.now(),Date.parse(eventStart)-2*3600000),end=Math.min(Date.parse(eventEnd),start+7*86400000);
  const formatDate=(value:string)=>new Date(value).toLocaleString(locale,{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Lagos'});
@@ -31,9 +31,7 @@ export default function EventDoorStaff({branch,eventId,eventStart,eventEnd}:{bra
   catch(e){setError(e instanceof Error?tr(e.message):tr('Unable to update access.'));}
   finally{lock.current=false;setBusy(false);}
  }
- return <details className="faji-card v2-door-settings" onToggle={event=>setOpen(event.currentTarget.open)}>
-  <summary>{tr('Door staff')}</summary>
-  <div className="v2-door-settings-body">
+ const content=<div className="v2-door-settings-body">
    <p>{tr('Give an existing verified Fajify Business account temporary access to scan tickets for this event only.')}</p>
    {Number.isFinite(start)&&Number.isFinite(end)&&end>start&&<form className="v2-door-form" onSubmit={e=>{e.preventDefault();void grant(e.currentTarget);}}>
     <label>{tr('Business account email')}<input type="email" name="email" autoComplete="off" required maxLength={254} disabled={busy}/></label>
@@ -53,6 +51,6 @@ export default function EventDoorStaff({branch,eventId,eventStart,eventEnd}:{bra
      {['active','scheduled'].includes(row.status)&&<button className="faji-outline" onClick={()=>void revoke(row.id)} disabled={busy}>{tr('Remove access')}</button>}
     </div>)}
    </BusinessState>
-  </div>
- </details>;
+  </div>;
+ return standalone?<section className="faji-card v2-door-settings v2-door-standalone">{content}</section>:<details className="faji-card v2-door-settings" onToggle={event=>setOpen(event.currentTarget.open)}><summary>{tr('Door staff')}</summary>{content}</details>;
 }

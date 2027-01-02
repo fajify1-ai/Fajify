@@ -34,6 +34,12 @@ if [ -z "$CHROMIUM_PATH" ]; then
  export CHROMIUM_PATH="$(pnpm --filter "./apps/$app" exec node -p 'require("playwright").chromium.executablePath()')"
 fi
 if [ "$app" = business_web ];then
+ # Exercise the ticketing release gates first; retain the complete onboarding and role matrix below.
+ boot 4198
+ EVENT_TEST_ORIGIN="$origin" EVENT_TEST_API_PORT=4198 node apps/business_web/test/ticket-history.browser.mjs
+ TICKET_STORE_WEB_ORIGIN="$origin" TICKET_STORE_API_PORT=4198 node apps/business_web/test/ticket-store-link.browser.mjs
+ boot 4197
+ EVENT_SCANNER_WEB_ORIGIN="$origin" EVENT_SCANNER_API_PORT=4197 node apps/business_web/test/event-scanner.browser.mjs
  boot 4191
  STANDALONE_TEST_ORIGIN="$origin" node apps/business_web/test/standalone-routes.browser.mjs
  REGISTRATION_TEST_ORIGIN="$origin" node apps/business_web/test/registration-connected.browser.mjs
@@ -45,10 +51,7 @@ if [ "$app" = business_web ];then
  DOOR_WEB_ORIGIN="$origin" DOOR_API_PORT=4198 node apps/business_web/test/event-door-staff.browser.mjs
  DOOR_WEB_ORIGIN="$origin" DOOR_API_PORT=4198 node apps/business_web/test/custom-roles.browser.mjs
  FINANCE_REPORT_WEB_ORIGIN="$origin" FINANCE_REPORT_API_PORT=4198 node apps/business_web/test/finance-report.browser.mjs
- EVENT_TEST_ORIGIN="$origin" EVENT_TEST_API_PORT=4198 node apps/business_web/test/ticket-history.browser.mjs
- TICKET_STORE_WEB_ORIGIN="$origin" TICKET_STORE_API_PORT=4198 node apps/business_web/test/ticket-store-link.browser.mjs
- boot 4197
- EVENT_SCANNER_WEB_ORIGIN="$origin" EVENT_SCANNER_API_PORT=4197 node apps/business_web/test/event-scanner.browser.mjs
+
 else
  boot 4191
  # No authenticated or provider requests; validate fixed external navigation and auth audience.

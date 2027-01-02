@@ -38,6 +38,9 @@ const api=createServer((req,res)=>{
  else if(clean.endsWith('/finance'))body={payableMinor:'0',recoveryDebtMinor:'0',payments:[],batches:[]};
  else if(clean.endsWith('/settlement-summary'))body={environment:'simulated',recipient:true,eligibleMinor:'0'};
  else if(clean.startsWith('discovery/events/')){status=404;body={message:'Public inventory is not the merchant inventory'};}
+ else if(clean.endsWith('/promo-codes'))body={items:[]};
+ else if(clean.endsWith('/ticket-classes'))body={items:clean.includes(fixtures[0][0])?[{id:'regular',name:'Regular',priceMinor:'1000000',capacity:800,issued:500,held:9,remaining:291,active:true},{id:'vip',name:'VIP',priceMinor:'3000000',capacity:200,issued:120,held:0,remaining:80,active:true}]:[]};
+ else if(clean.endsWith('/admissions')){const match=fixtures.find(row=>clean.includes(row[0]));body={total:match?.[5]??0,checkedIn:0,items:[],nextOffset:null};}
  else if(clean.startsWith('businesses/'+biz+'/branches/'+branch+'/events/')){
   const f=fixtures.find(row=>clean.endsWith('/'+row[0]));
   if(f){const [, , ,start,end,capacity,issued,held,cutoff,saleEligible,,saleRemaining]=f;
@@ -62,18 +65,67 @@ try{
  await page.locator('.v2-featured-event').waitFor();
  assert.equal(await page.locator('.v2-featured-ticket-art').count(),0,'Published events replace the branded illustration');
  const nav=page.getByRole('navigation',{name:'Merchant navigation'});
+ await page.locator('.v2-event-home .overview-health').click();
+ const health=page.locator('.v2-ticket-health');
+ await health.getByRole('heading',{name:'Good',exact:true}).waitFor();
+ assert.equal(await health.getByRole('img',{name:'72 out of 100',exact:true}).count(),1);
+ const factors=health.locator('.health-factor-row');assert.equal(await factors.count(),4);
+ await factors.first().getByText('4.7 from 3 reviews',{exact:true}).waitFor();
+ await factors.first().getByText('Strong',{exact:true}).waitFor();
+ for(const label of ['Events that ran as planned','Refund complaints','Replies to reviews']){
+  const row=factors.filter({hasText:label});assert.equal(await row.getByText('Unavailable',{exact:true}).count(),1);
+ }
+ await health.getByRole('heading',{name:'How to raise it',exact:true}).waitFor();
+ assert.equal(await health.locator('.v2-ticket-health-tips p').count(),3);
+ await health.getByRole('heading',{name:'What a good score gets you',exact:true}).waitFor();
+ assert.equal(await health.locator('.v2-ticket-health-benefits .health-benefit').count(),2);
+ assert.equal(await health.getByText('Paid before your events',{exact:true}).count(),0,'Unsupported payout rewards must not be promised');
+ for(const width of [320,390,768,1440]){
+  await page.setViewportSize({width,height:950});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  const box=await health.boundingBox();assert.ok(box&&box.width>0&&box.x>=0&&box.x+box.width<=width+1);
+  if(width===768)assert.ok(box.width>=width-40,'Health must occupy tablet width like the reference');
+ }
+ assert.equal(await nav.getByRole('button',{name:'Home',exact:true}).getAttribute('aria-current'),'page');
+ await factors.first().click();
+ await page.getByRole('heading',{name:/Reviews/}).waitFor();
+ await page.getByRole('button',{name:'Back',exact:true}).click();
+ await health.getByRole('heading',{name:'Good',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Back',exact:true}).click();
+ await page.locator('.v2-featured-event').waitFor();
  await nav.getByRole('button',{name:'Events',exact:true}).click();
  await page.getByRole('button',{name:'Upcoming (7)',exact:true}).waitFor();
  for(const [id,name,published,start,end,capacity,issued,held,cutoff,eligible,status] of fixtures.filter(row=>row[2]&&row[4]>0)){
   if(name==='Fixture Disabled stock'&&!tierAware)continue;
   const card=page.locator('.v2-event-card').filter({has:page.getByRole('button',{name:'Open '+name,exact:true})});
   await card.locator('.v2-event-card-status').getByText(status,{exact:true}).waitFor();
+  if(name==='Fixture Ticket'){const listProgress=card.getByRole('progressbar',{name:'Tickets sold',exact:true});await listProgress.waitFor();assert.equal(await listProgress.getAttribute('aria-valuenow'),'62','Listed event progress excludes 9 temporary holds');}
   await page.getByRole('button',{name:'Open '+name,exact:true}).click();
   const detail=page.locator('.v2-event-detail');
-  await detail.locator('.v2-featured-badge').getByText(status,{exact:true}).waitFor();
+  await detail.locator('.v2-featured-badge').waitFor();
+  if(status==='In progress')await detail.locator('.v2-featured-badge').getByText('Live',{exact:true}).waitFor();
+  if(['Sold out','Sales closed','Paused','No tickets available'].includes(status))await detail.locator('.v2-ticket-event-status').getByText(status,{exact:true}).waitFor();
   if(name==='Fixture Ticket'){
    await detail.getByText('620 / 1,000',{exact:true}).waitFor();
-   await detail.locator('.v2-event-data-row').filter({hasText:'Held'}).getByText('9',{exact:true}).waitFor();
+   const sold=detail.locator('.v2-ticket-sold-card');
+   assert.equal(await sold.getByRole('progressbar',{name:'Tickets sold'}).getAttribute('aria-valuenow'),'62');
+   await sold.getByText('Regular, ₦10,000',{exact:true}).waitFor();
+   await sold.getByText('500 / 800',{exact:true}).waitFor();
+   await sold.getByText('VIP, ₦30,000',{exact:true}).waitFor();
+   await sold.getByText('120 / 200',{exact:true}).waitFor();
+   await sold.getByText('0 so far',{exact:true}).waitFor();
+   assert.equal(await sold.getByText('Held',{exact:true}).count(),0);
+   assert.deepEqual(await detail.locator('.v2-ticket-event-actions button').allTextContents(),['Share','Scan','Door staff']);
+   assert.ok(await detail.getByRole('button',{name:'Send update',exact:true}).isDisabled());
+   for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:950});
+    const layout=await detail.evaluate(el=>{
+     const card=el.querySelector('.v2-ticket-sold-card').getBoundingClientRect(),hero=el.querySelector('.v2-event-hero').getBoundingClientRect(),tiles=el.querySelector('.v2-ticket-event-actions').getBoundingClientRect();
+     return {overflow:document.documentElement.scrollWidth>innerWidth+1,hero:hero.width,card:card.width,tiles:tiles.width};
+    });
+    assert.ok(!layout.overflow&&Math.abs(layout.card-layout.tiles)<=1&&layout.hero>=layout.card,JSON.stringify(layout));
+   }
+   await page.setViewportSize({width:390,height:900});
   }
   await detail.getByRole('button',{name:'Back',exact:true}).click();
  }
@@ -91,20 +143,40 @@ try{
  emptyCatalogue=true;
  for(const theme of ['dark','light']){
   const emptyPage=await browser.newPage({viewport:{width:390,height:900},ignoreHTTPSErrors:true,reducedMotion:'reduce'});
-  await emptyPage.addInitScript(t=>localStorage.setItem('fajify:merchant-theme',t),theme);
+  await emptyPage.addInitScript(({subject,theme})=>localStorage.setItem('fajify:business:'+subject+':theme',theme),{subject,theme});
   await emptyPage.context().addCookies([{name:'better-auth.session_token',value:'fixture',url:origin}]);
   await emptyPage.goto(origin+'/dashboard');
+  await emptyPage.locator('.v2-event-home .overview-health').click();
+  const healthPage=emptyPage.locator('.v2-ticket-health');
+  await healthPage.getByRole('heading',{name:'Good',exact:true}).waitFor();
+  assert.equal(await emptyPage.locator('.merchant-shell').getAttribute('data-theme'),theme);
+  for(const width of [320,390,720,768,820,1440]){
+   await emptyPage.setViewportSize({width,height:950});
+   assert.equal(await emptyPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   assert.equal(await healthPage.locator('.health-factor-row').count(),4);
+  }
+  await emptyPage.getByRole('button',{name:'Back',exact:true}).click();
   const home=emptyPage.locator('.v2-event-home');
   await home.locator('.v2-event-empty').waitFor();
   assert.equal(await home.getByText('No events in this view.',{exact:true}).count(),1,'Only one empty dashboard message');
   await home.getByRole('img',{name:'Fajify Tickets',exact:true}).waitFor();
   assert.equal(await home.locator('.v2-featured-event').count(),0,'No fabricated featured event');
+  assert.equal(await home.getByRole('button',{name:'Scan Tickets',exact:true}).isDisabled(),true,'No scan without a published event');
+  assert.equal(await home.getByRole('progressbar',{name:'Tickets sold',exact:true}).getAttribute('aria-valuenow'),'0');
+  assert.equal(await home.getByRole('progressbar',{name:'Tickets sold',exact:true}).getAttribute('aria-valuetext'),'0 / 0 sold');
   assert.equal((await emptyPage.request.get(origin+'/reference/v2/logo-white.svg')).status(),200,'Official logo served');
   for(const width of [320,390,720,768,820,1440]){
    await emptyPage.setViewportSize({width,height:950});
    const art=home.getByRole('img',{name:'Fajify Tickets',exact:true});
-   const [artBox,svgBox]=await Promise.all([art.boundingBox(),art.locator('svg').boundingBox()]);
-   assert.ok(artBox&&svgBox&&artBox.width>=svgBox.width&&artBox.height>=svgBox.height&&artBox.x>=0&&artBox.x+artBox.width<=width+1,`Responsive ticket art ${theme}/${width}`);
+   // Read both rectangles in the same layout frame, after responsive styles settle.
+   await art.waitFor({state:'visible'});
+   const artGeometry=await art.evaluate(async el=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const art=el.getBoundingClientRect(),svg=el.querySelector('svg').getBoundingClientRect();
+    return {art:art.toJSON(),svg:svg.toJSON(),viewport:innerWidth};
+   });
+   const {art:a,svg:s,viewport}=artGeometry;
+   assert.ok(viewport===width&&a.width>0&&a.height>0&&s.width>0&&s.height>0&&s.left>=a.left-1&&s.top>=a.top-1&&s.right<=a.right+1&&s.bottom<=a.bottom+1&&a.left>=-1&&a.right<=width+1,`Responsive ticket art ${theme}/${width}: ${JSON.stringify(artGeometry)}`);
    assert.equal(await art.locator('image').getAttribute('href'),'/reference/v2/logo-white.svg');
    const empty=home.locator('.v2-event-home-list .v2-event-home-rows .v2-event-empty');
    const geometry=await empty.evaluate(el=>({margin:getComputedStyle(el).marginTop,radius:getComputedStyle(el).borderRadius,background:getComputedStyle(el).backgroundColor}));

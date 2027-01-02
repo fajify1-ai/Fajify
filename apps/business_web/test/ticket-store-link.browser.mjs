@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const origin=process.env.TICKET_STORE_WEB_ORIGIN??'https://127.0.0.1:3220',apiPort=Number(process.env.TICKET_STORE_API_PORT??4198);
 assert.ok(['localhost','127.0.0.1'].includes(new URL(origin).hostname));
 const biz='11111111-1111-4111-8111-111111111111',branch='22222222-2222-4222-8222-222222222222',subject='fixture-ticket-store';
-const event='55555555-5555-4555-8555-555555555555',draft='66666666-6666-4666-8666-666666666666',event2='77777777-7777-4777-8777-777777777777';
+const event='55555555-5555-4555-8555-555555555555',draft='66666666-6666-4666-8666-666666666666',event2='77777777-7777-4777-8777-777777777777',duplicate='88888888-8888-4888-8888-888888888888';
 const pathBase='businesses/'+biz+'/branches/'+branch;
 const now=Date.now(),iso=h=>new Date(now+h*3600000).toISOString(),url=slug=>'https://ticket.fajify.com/'+slug;
 const rows=[
@@ -14,12 +14,20 @@ const rows=[
  {id:draft,name:'Sunrise Party',kind:'event',active:true,published:false,price_minor:'1000000',currency:'NGN'}
 ];
 const early={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'Early bird',priceMinor:'500000',capacity:5,held:0,issued:5,remaining:0,active:true};
-const regular={id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',name:'Regular',priceMinor:'1000000',capacity:30,held:0,issued:2,remaining:28,active:true};
+const regular={id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',name:'Regular',priceMinor:'1000000',capacity:30,held:0,issued:22,remaining:8,active:true};
 const vip={id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',name:'VIP',priceMinor:'2500000',capacity:12,held:0,issued:0,remaining:12,active:true};
-let pending=false;const slugs=new Map([[event,'lagospoolparty'],[event2,'afrobeats-friday']]),requests=[];
+let pending=false,emptyReviews=false;
+const promoRows=[{id:'promo',code:'EARLY10',discountKind:'percent',discountValue:'10',expiresAt:iso(120),usageLimit:100,perPersonLimit:1,eventIds:[event],active:true,used:2,held:0},{id:'other-promo',code:'OTHER10',discountKind:'percent',discountValue:'10',expiresAt:iso(120),usageLimit:100,perPersonLimit:1,eventIds:[event2],active:true,used:0,held:0}];
+const roster=Array.from({length:27},(_,i)=>({key:'paid-'+i,name:'Paid attendee '+(i+1),ticketClassName:i<5?'Early bird':'Regular',status:i<2?'redeemed':'issued'}));
+const reviewRows=[
+ {id:'review-one',rating:5,author:'Verified customer',body:'Entry was fast with the QR code.',createdAt:iso(-48)},
+ {id:'review-two',rating:4,author:'Verified customer',body:'Great music, the bar line was long though.',createdAt:iso(-96)},
+ {id:'review-three',rating:5,author:'Verified customer',body:'Booked in a minute. Will come again.',createdAt:iso(-168)}
+];
+const slugs=new Map([[event,'lagospoolparty'],[event2,'afrobeats-friday']]),requests=[];
 const api=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://127.0.0.1').pathname,clean=path.replace(/^\/api\/v1\//,'');
- const reqBody=req.method==='PATCH'?JSON.parse(await new Promise((resolve,reject)=>{let body='';req.on('data',data=>body+=data);req.on('end',()=>resolve(body));req.on('error',reject)})):undefined;
+ const reqBody=['PATCH','POST'].includes(req.method)?JSON.parse(await new Promise((resolve,reject)=>{let body='';req.on('data',data=>body+=data);req.on('end',()=>resolve(body||'null'));req.on('error',reject)})):undefined;
  requests.push([req.method,clean,reqBody]);
  const auth=(req.headers.cookie??'').includes('better-auth.session_token=fixture');
  const identity={subject,accountType:'business',roles:[],memberships:[{resourceType:'business',resourceId:biz,role:'owner',status:pending?'pending':'approved'}],accountKyc:{status:'verified'}};
@@ -32,8 +40,19 @@ const api=createServer(async(req,res)=>{
  else if(clean.endsWith('/workspace'))body={id:biz,display_name:'Island Vibes',status:pending?'pending':'approved',registration_kind:'tickets'};
  else if(clean.endsWith('/branches'))body=[{id:branch,business_id:biz,name:'Victoria Island',active:true,address:'Lagos'}];
  else if(clean.endsWith('/catalogue'))body=rows;
+ else if(clean===pathBase+'/menu'&&req.method==='POST'){
+  assert.equal(reqBody.id,undefined);assert.equal(reqBody.kind,'event');assert.equal(reqBody.published,false);
+  assert.equal(reqBody.name,'Lagos Pool Party (copy)');assert.equal(reqBody.description,'Pool party');assert.equal(reqBody.priceMinor,1000000);
+  assert.ok(!('inventory' in reqBody)&&!('slug' in reqBody)&&!('startsAt' in reqBody)&&!('ticketClasses' in reqBody));
+  rows.push({id:duplicate,name:reqBody.name,kind:'event',active:true,published:false,price_minor:String(reqBody.priceMinor),currency:'NGN',description:reqBody.description,menu_category:reqBody.category});body={id:duplicate,published:false};status=201;
+ }
+ else if(clean===pathBase+'/promo-codes')body={items:promoRows};
  else if(clean===pathBase+'/presentation')body={display_name:'Island Vibes',category:'Parties and nightlife',address:'Victoria Island',verified:!pending,brand_images:{cover:'/reference/v2/pod.jpg',photo1:'/reference/v2/dance.jpg'}};
- else if(clean==='discovery/venues/'+branch)body={id:branch,rating:'4.8',reviewCount:126,timezone:'Africa/Lagos',hours:[]};
+ else if(clean==='discovery/venues/'+branch)body={id:branch,rating:emptyReviews?'0':'4.8',reviewCount:emptyReviews?0:126,timezone:'Africa/Lagos',hours:[]};
+ else if(clean==='discovery/venues/'+branch+'/reviews'){
+  const offset=Number(new URL(req.url,'http://127.0.0.1').searchParams.get('offset')??0);
+  body=emptyReviews?{items:[],nextOffset:null}:offset?{items:reviewRows.slice(2),nextOffset:null}:{items:reviewRows.slice(0,2),nextOffset:2};
+ }
  else if(clean.endsWith('/services'))body={listings:{}};
  else if(clean.endsWith('/overview'))body={branches:1,orders:0,reservations:0,catalogue_items:3,fulfilled_order_total_minor:'0',customer_rating:4.8,review_count:126,health_score:72};
  else if(clean.endsWith('/finance'))body={payableMinor:'0',recoveryDebtMinor:'0',payments:[],batches:[],accountMonth:{month:'2027-01',currency:'NGN',netMinor:'0'}};
@@ -54,9 +73,11 @@ const api=createServer(async(req,res)=>{
    }
    if(status===200){const slug=slugs.get(id)??null;body={slug,url:slug?url(slug):null,published:!!slug&&row.published&&!pending};}
   }
-  else if(clean.endsWith('/ticket-classes'))body={items:id===event?[early,regular,vip]:[regular]};
+  else if(clean.endsWith('/ticket-classes'))body={items:id===event?[early,regular,vip]:id===duplicate?[]:[regular]};
+  else if(clean.endsWith('/admissions')){const q=new URL(req.url,'http://127.0.0.1').searchParams,limit=Number(q.get('limit')),offset=Number(q.get('offset'));assert.equal(id,event);assert.ok(limit===0||limit===25);const items=limit?roster.slice(offset,offset+limit):[];body={total:roster.length,checkedIn:2,items,nextOffset:limit&&offset+items.length<roster.length?offset+items.length:null};}
   else if(clean.endsWith('/door-staff'))body={items:[]};
-  else{const start=iso(id===event?10:20),end=iso(id===event?15:24);body={starts_at:start,ends_at:end,max_guests:100,inventory:{capacity:100,issued:10,held:0,remaining:90,startsAt:start,endsAt:end,saleEligible:row.published&&!pending,saleRemaining:90,saleClosesAt:iso(9)}}}
+  else if(id===duplicate){status=404;body={message:'Event configuration unavailable'};}
+  else{const start=iso(id===event?10:20),end=iso(id===event?15:24),capacity=id===event?47:30,issued=id===event?27:22;body={starts_at:start,ends_at:end,max_guests:100,inventory:{capacity,issued,held:0,remaining:capacity-issued,startsAt:start,endsAt:end,saleEligible:row.published&&!pending,saleRemaining:capacity-issued,saleClosesAt:iso(9)}}}
  }
  else {status=404;body={message:'Fixture route unavailable'}}
  res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(body));
@@ -86,6 +107,37 @@ try{
  const {page,nav,context}=await open('light');
  await nav.getByRole('button',{name:'Events',exact:true}).click();
  await page.getByRole('button',{name:'Open Lagos Pool Party',exact:true}).click();
+ const eventDetail=page.locator('.v2-event-detail');
+ await eventDetail.locator('.v2-ticket-sold-card').getByText('2 so far',{exact:true}).waitFor();
+ await eventDetail.getByRole('button',{name:'Promo codes 1 active',exact:true}).waitFor();
+ assert.equal(await eventDetail.getByRole('button',{name:'Send update',exact:true}).isDisabled(),true);
+ assert.equal(await eventDetail.getByRole('button',{name:'Guest list',exact:true}).isEnabled(),true);
+ await eventDetail.getByRole('button',{name:'Guest list',exact:true}).click();
+ await eventDetail.getByRole('heading',{name:'Ticket admissions',exact:true}).waitFor();
+ await eventDetail.getByText('27 admissions',{exact:true}).waitFor();
+ await eventDetail.getByText('2 checked in',{exact:true}).waitFor();
+ assert.equal(await eventDetail.getByRole('button',{name:'Add guest',exact:true}).isDisabled(),true);
+ assert.equal(await eventDetail.locator('.v2-event-admission-row').count(),25);
+ await eventDetail.getByText('Paid attendee 1',{exact:true}).waitFor();
+ assert.equal(await eventDetail.locator('.v2-event-admission-status[data-redeemed=true]').count(),2);
+ await eventDetail.getByRole('button',{name:'Next',exact:true}).click();
+ await eventDetail.getByText('Paid attendee 26',{exact:true}).waitFor();
+ assert.equal(await eventDetail.locator('.v2-event-admission-row').count(),2);
+ await eventDetail.getByRole('button',{name:'Previous',exact:true}).click();
+ await eventDetail.getByText('Paid attendee 1',{exact:true}).waitFor();
+ await eventDetail.locator('.v2-back').click();
+ await eventDetail.getByRole('button',{name:'Promo codes 1 active',exact:true}).click();
+ await page.getByRole('heading',{name:'Promo codes',exact:true}).waitFor();
+ await page.locator('.v2-promo-heading').getByRole('button',{name:'Back',exact:true}).click();
+ await eventDetail.getByRole('heading',{name:'Lagos Pool Party',exact:true}).waitFor();
+ await eventDetail.getByRole('button',{name:'Edit event',exact:true}).click();
+ await eventDetail.getByRole('button',{name:'When and where',exact:true}).waitFor();
+ await eventDetail.getByRole('button',{name:'Event details',exact:true}).click();
+ await page.getByRole('dialog').waitFor();
+ await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
+ await eventDetail.getByRole('button',{name:'Tickets',exact:true}).waitFor();
+ await eventDetail.locator('.v2-back').click();
+ await eventDetail.getByRole('button',{name:'Share',exact:true}).click();
  const link=page.getByRole('region',{name:'Event link',exact:true});
  await link.getByText(url('lagospoolparty'),{exact:true}).waitFor();
  await link.getByRole('button',{name:'Edit',exact:true}).click();
@@ -97,6 +149,7 @@ try{
  await link.getByText(url('lagos-pool-party-2027'),{exact:true}).waitFor();
  await link.getByRole('button',{name:'Copy link',exact:true}).click();await link.getByText('Link copied.',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),url('lagos-pool-party-2027'));
+ await eventDetail.locator('.v2-back').click();
  await page.locator('.v2-event-detail').getByRole('button',{name:'Back',exact:true}).click();
  await page.getByRole('button',{name:'Drafts (1)',exact:true}).click();
  await page.getByRole('button',{name:'Open Sunrise Party',exact:true}).click();
@@ -126,6 +179,75 @@ try{
  await verifyLayout(page,store,'dark');
  await store.getByRole('button',{name:'Back to my dashboard',exact:true}).click();await nav.getByRole('button',{name:'Home',exact:true}).waitFor();
  await context.close();
+ // Ticketing reviews use actual all-time branch statistics and paginated review
+ // records; unsupported merchant replies are disabled and never write.
+ for(const theme of ['dark','light']){
+  const reviewSession=await open(theme);
+  const rp=reviewSession.page;
+  await rp.goto(origin+'/dashboard?tab=Reviews');
+  const reviewSummary=rp.locator('.v2-ticket-review-summary'),reviewList=rp.locator('.v2-ticket-review-list');
+  await reviewSummary.getByText('126 reviews',{exact:true}).waitFor();
+  await reviewSummary.getByText('4.8',{exact:true}).waitFor();
+  assert.equal(await reviewSummary.getByText('All time',{exact:true}).count(),1);
+  assert.equal(await reviewSummary.getByText('Last 90 days',{exact:true}).count(),0);
+  assert.equal(await reviewSummary.getByRole('img',{name:'4.8 out of 5'}).textContent(),'★★★★★');
+  await reviewList.getByText(reviewRows[0].body,{exact:true}).waitFor();
+  assert.equal(await reviewList.locator('.v2-ticket-review-row').count(),2);
+  assert.equal(await reviewList.getByRole('img',{name:'4 out of 5'}).textContent(),'★★★★☆');
+  await reviewList.getByText('2 days ago',{exact:true}).waitFor();
+  assert.equal(await reviewList.getByText('Verified customer',{exact:true}).count(),2);
+  const replies=reviewList.getByRole('button',{name:'Reply unavailable',exact:true});
+  assert.equal(await replies.count(),2);
+  for(const button of await replies.all())assert.equal(await button.isDisabled(),true);
+  await rp.getByRole('button',{name:'Load more',exact:true}).click();
+  await reviewList.getByText(reviewRows[2].body,{exact:true}).waitFor();
+  assert.equal(await reviewList.locator('.v2-ticket-review-row').count(),3);
+  assert.equal(await reviewList.getByText('1 week ago',{exact:true}).count(),1);
+  assert.equal(await rp.getByRole('button',{name:'Load more',exact:true}).count(),0);
+  assert.equal(await reviewSession.nav.getByRole('button',{name:'Home',exact:true}).getAttribute('aria-current'),'page');
+  for(const width of [320,390,768,1440]){
+   await rp.setViewportSize({width,height:900});
+   const geometry=await reviewSummary.evaluate(el=>{
+    const list=document.querySelector('.v2-ticket-review-list'),a=el.getBoundingClientRect(),b=list.getBoundingClientRect();
+    return {width:a.width,aligned:Math.abs(a.left-b.left)<=1&&Math.abs(a.width-b.width)<=1,background:getComputedStyle(el).backgroundColor,overflow:document.documentElement.scrollWidth>innerWidth+1||list.scrollWidth>list.clientWidth+1};
+   });
+   assert.ok(geometry.aligned&&!geometry.overflow&&geometry.width<=510&&geometry.width>0,JSON.stringify(geometry));
+   assert.equal(geometry.background,theme==='dark'?'rgb(25, 25, 25)':'rgb(255, 255, 255)');
+  }
+  await rp.locator('.merchant-page-heading').getByRole('button',{name:'Back',exact:true}).click();
+  await reviewSummary.waitFor({state:'detached'});
+  await reviewSession.context.close();
+ }
+ emptyReviews=true;
+ const empty=await open('dark');
+ await empty.page.goto(origin+'/dashboard?tab=Reviews');
+ const emptySummary=empty.page.locator('.v2-ticket-review-summary');
+ await emptySummary.getByText('0 reviews',{exact:true}).waitFor();
+ assert.equal(await emptySummary.getByRole('img',{name:'Rating unavailable',exact:true}).textContent(),'☆☆☆☆☆');
+ await empty.page.getByText('No reviews yet.',{exact:true}).waitFor();
+ assert.equal(await empty.page.locator('.v2-ticket-review-row').count(),0);
+ await empty.context.close();
+ emptyReviews=false;
+ const duplicateSession=await open('light'),dp=duplicateSession.page;
+ await duplicateSession.nav.getByRole('button',{name:'Events',exact:true}).click();
+ await dp.getByRole('button',{name:'Open Lagos Pool Party',exact:true}).click();
+ await dp.getByRole('button',{name:'Duplicate event',exact:true}).click();
+ const duplicateDialog=dp.getByRole('dialog');
+ await duplicateDialog.waitFor();
+ assert.equal(await duplicateDialog.getByLabel('Event name',{exact:true}).inputValue(),'Lagos Pool Party (copy)');
+ assert.equal(await duplicateDialog.locator('textarea[name="description"]').inputValue(),'Pool party');
+ assert.equal(await duplicateDialog.locator('input[name="price"]').inputValue(),'10000');
+ assert.equal(await duplicateDialog.locator('input[name=publish]').count(),0);
+ await duplicateDialog.getByRole('button',{name:'Save draft and continue',exact:true}).click();
+ await dp.locator('.v2-event-schedule input[name="start"]').waitFor();
+ assert.equal(await dp.locator('.v2-event-schedule input[name="start"]').inputValue(),'');
+ assert.equal(await dp.locator('.v2-event-schedule input[name="guests"]').inputValue(),'');
+ assert.equal(rows.find(row=>row.id===duplicate).published,false);
+ assert.equal(rows.find(row=>row.id===event).published,true);
+ assert.equal(slugs.has(duplicate),false);
+ await duplicateSession.context.close();
+ console.log('PASS published event detail: actual paid admission summary/list/paging, promo return to same event, share and edit actions, safe duplicate draft with no inherited inventory or schedule.');
+ console.log('PASS Ticketing Reviews: actual all-time rating and count, five-star rows, relative age, pagination, unavailable reply, empty state and responsive light/dark layout.');
  pending=true;const privatePage=await open('dark');
  await privatePage.nav.getByRole('button',{name:'Account',exact:true}).click();
  await privatePage.page.getByRole('button',{name:/View my store/}).click();
@@ -136,8 +258,9 @@ try{
  await preview.getByRole('button',{name:'More Regular tickets',exact:true}).click();
  await preview.locator('.tstore-sticky').getByText(/1 ticket.*10,000/).waitFor();
  await privatePage.context.close();
- assert.deepEqual(requests.filter(([m])=>m!=='GET').map(([m,p,b])=>[m,p,b]),[
+ assert.deepEqual(requests.filter(([m,p])=>m!=='GET'&&p!==pathBase+'/menu').map(([m,p,b])=>[m,p,b]),[
   ['PATCH',pathBase+'/events/'+event+'/public-link',{slug:'taken-event'}],['PATCH',pathBase+'/events/'+event+'/public-link',{slug:'lagos-pool-party-2027'}],['PATCH',pathBase+'/events/'+draft+'/public-link',{slug:'sunrise-party'}]
  ],'Preview operations never make purchase, save or payment requests');
+ assert.equal(requests.filter(([m,p])=>m==='POST'&&p===pathBase+'/menu').length,1,'Only explicitly confirmed duplicate creates a new draft');
  console.log('PASS: Business event link customization, collision retry, copy, draft isolation, prototype ticket store reuses selected branch data, multi-tier preview read-only, responsive light and dark, pending merchants preview but cannot share.');
 }finally{await browser.close();api.closeAllConnections();await new Promise(resolve=>api.close(resolve));}
