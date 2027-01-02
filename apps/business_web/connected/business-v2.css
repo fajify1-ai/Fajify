@@ -1905,3 +1905,44 @@ html:has(.business-v2.merchant-shell),body:has(.business-v2.merchant-shell){min-
 .business-v2 .v2-event-editor .v2-event-photo-frame img{display:block;width:100%;height:100%;min-width:0;min-height:0;max-width:100%;max-height:100%;aspect-ratio:auto;object-fit:contain;border-radius:0}
 .business-v2 .v2-event-editor .photo-target small{display:block;text-align:center;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .business-v2 .v2-event-editor .v2-event-photo-dimensions{display:block;margin-top:3px}
+
+/* Ticket business health: the prototype is full-width on tablet, unlike Reviews. */
+.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Health] .content{max-width:var(--v2-width)!important;padding-top:22px!important}
+.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Health] .content>.merchant-page-heading{margin:0 0 18px!important;width:100%}
+.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Health] .content>.merchant-page-heading h1{gap:10px;display:flex;align-items:center;font-size:21px!important;font-weight:700;line-height:1.45;letter-spacing:normal;margin:0!important}
+.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Health] .workspace-back{margin:0!important;padding:0!important;width:40px;height:40px;min-width:40px;min-height:40px;background:var(--v2-card);color:var(--v2-red);border:0;border-radius:50%}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-health{width:100%;max-width:none;margin:0;gap:12px}
+.business-v2 .v2-ticket-health .v2-score-ring svg{transform:rotate(-90deg) scale(1.08);stroke-linecap:butt}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-health .health-factor-row>svg:last-child:not(:first-child){width:16px;height:16px;color:var(--v2-muted)}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-health .health-factor-tail[data-tone=unknown]{background:var(--v2-field);color:var(--v2-muted)}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-health-tips{min-height:172px;align-content:start;gap:16px}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-health-benefits{min-height:120px;align-content:start;gap:10px}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-health-benefits .health-benefit strong{color:var(--v2-muted);font-weight:400;text-align:right}
+@media(max-width:340px){.business-v2.merchant-shell[data-theme] .content .v2-ticket-health .health-factor-tail{max-width:40%;padding-inline:8px}}
+
+/* Ticketing Reviews: centered summary and one divided review list. */
+.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Reviews] .content>.merchant-page-heading{margin:0 auto 18px!important;width:100%;max-width:508px}
+.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Reviews] .content>.merchant-page-heading h1{display:flex;align-items:center;gap:10px;font-size:21px!important;font-weight:700;line-height:1.45;letter-spacing:normal;margin:0!important}
+.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Reviews] .workspace-back{margin:0!important;padding:0!important;width:40px;height:40px;min-width:40px;min-height:40px;background:var(--v2-card);color:var(--v2-red);border:0;border-radius:50%}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-reviews{display:grid;gap:12px;width:100%;max-width:508px;margin:0 auto;min-width:0}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-review-summary{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px!important;min-height:102px;border-radius:18px!important;box-shadow:none;min-width:0}
+.business-v2 .v2-ticket-review-overall{display:grid;gap:5px;flex:none;text-align:left}
+.business-v2 .v2-ticket-review-overall>strong{font-size:24px;font-weight:800;line-height:1.2;letter-spacing:normal}
+.business-v2 .v2-ticket-review-stars{color:#f5cb65;font-size:13px;letter-spacing:1.4px;line-height:1.5;white-space:nowrap;flex:none;font-family:system-ui,sans-serif}
+.business-v2[data-theme=light] .v2-ticket-review-stars{color:#956000}
+.business-v2 .v2-ticket-review-overall .v2-ticket-review-stars{font-size:15px}
+.business-v2 .v2-ticket-review-meta{display:grid;gap:3px;color:var(--v2-muted);font-size:12px;line-height:1.45;text-align:right;min-width:0;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-review-list{display:block;padding:18px!important;border-radius:18px!important;box-shadow:none;overflow:hidden;min-width:0}
+.business-v2 .v2-ticket-review-row{padding:16px 0 22px;min-width:0}
+.business-v2 .v2-ticket-review-row:first-child{padding-top:0}
+.business-v2 .v2-ticket-review-row:last-child{padding-bottom:14px}
+.business-v2 .v2-ticket-review-row+.v2-ticket-review-row{border-top:1px solid var(--v2-edge)}
+.business-v2 .v2-ticket-review-row-title{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;min-width:0}
+.business-v2 .v2-ticket-review-row-title>strong{font-size:14px;font-weight:650;line-height:1.45;min-width:0;overflow-wrap:anywhere}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-review-row>p{font-size:12px;line-height:1.5;margin:8px 0 6px!important;white-space:pre-wrap;overflow-wrap:anywhere}
+.business-v2 .v2-ticket-review-row time{display:block;color:var(--v2-muted);font-size:11px;line-height:1.45}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-review-reply{display:inline-flex;align-items:center;min-height:28px;font-size:13px;line-height:1.45;font-weight:400;color:var(--v2-link);border:0;background:transparent;padding:3px 0!important;margin:3px 0 0!important}
+.business-v2 .v2-ticket-review-reply:disabled{cursor:not-allowed;opacity:.65}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-review-empty{font-size:13px;line-height:1.5;color:var(--v2-muted);text-align:center;margin:0!important;padding:20px 0}
+@media(max-width:340px){.business-v2.merchant-shell[data-theme] .content :is(.v2-ticket-review-summary,.v2-ticket-review-list){padding:15px!important}.business-v2 .v2-ticket-review-summary{gap:9px}.business-v2 .v2-ticket-review-stars{letter-spacing:.6px}}
+@media(max-height:540px) and (orientation:landscape){.business-v2.merchant-shell[data-theme][data-event-workspace=true][data-business-tab=Health] .content{padding-top:12px!important}}

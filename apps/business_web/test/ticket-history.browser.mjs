@@ -62,6 +62,34 @@ try{
  await page.locator('.v2-featured-event').waitFor();
  assert.equal(await page.locator('.v2-featured-ticket-art').count(),0,'Published events replace the branded illustration');
  const nav=page.getByRole('navigation',{name:'Merchant navigation'});
+ await page.locator('.v2-event-home .overview-health').click();
+ const health=page.locator('.v2-ticket-health');
+ await health.getByRole('heading',{name:'Good',exact:true}).waitFor();
+ assert.equal(await health.getByRole('img',{name:'72 out of 100',exact:true}).count(),1);
+ const factors=health.locator('.health-factor-row');assert.equal(await factors.count(),4);
+ await factors.first().getByText('4.7 from 3 reviews',{exact:true}).waitFor();
+ await factors.first().getByText('Strong',{exact:true}).waitFor();
+ for(const label of ['Events that ran as planned','Refund complaints','Replies to reviews']){
+  const row=factors.filter({hasText:label});assert.equal(await row.getByText('Unavailable',{exact:true}).count(),1);
+ }
+ await health.getByRole('heading',{name:'How to raise it',exact:true}).waitFor();
+ assert.equal(await health.locator('.v2-ticket-health-tips p').count(),3);
+ await health.getByRole('heading',{name:'What a good score gets you',exact:true}).waitFor();
+ assert.equal(await health.locator('.v2-ticket-health-benefits .health-benefit').count(),2);
+ assert.equal(await health.getByText('Paid before your events',{exact:true}).count(),0,'Unsupported payout rewards must not be promised');
+ for(const width of [320,390,768,1440]){
+  await page.setViewportSize({width,height:950});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  const box=await health.boundingBox();assert.ok(box&&box.width>0&&box.x>=0&&box.x+box.width<=width+1);
+  if(width===768)assert.ok(box.width>=width-40,'Health must occupy tablet width like the reference');
+ }
+ assert.equal(await nav.getByRole('button',{name:'Home',exact:true}).getAttribute('aria-current'),'page');
+ await factors.first().click();
+ await page.getByRole('heading',{name:'Reviews',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Back',exact:true}).click();
+ await health.getByRole('heading',{name:'Good',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Back',exact:true}).click();
+ await page.locator('.v2-featured-event').waitFor();
  await nav.getByRole('button',{name:'Events',exact:true}).click();
  await page.getByRole('button',{name:'Upcoming (7)',exact:true}).waitFor();
  for(const [id,name,published,start,end,capacity,issued,held,cutoff,eligible,status] of fixtures.filter(row=>row[2]&&row[4]>0)){
@@ -94,6 +122,16 @@ try{
   await emptyPage.addInitScript(t=>localStorage.setItem('fajify:merchant-theme',t),theme);
   await emptyPage.context().addCookies([{name:'better-auth.session_token',value:'fixture',url:origin}]);
   await emptyPage.goto(origin+'/dashboard');
+  await emptyPage.locator('.v2-event-home .overview-health').click();
+  const healthPage=emptyPage.locator('.v2-ticket-health');
+  await healthPage.getByRole('heading',{name:'Good',exact:true}).waitFor();
+  assert.equal(await emptyPage.locator('.merchant-shell').getAttribute('data-theme'),theme);
+  for(const width of [320,390,720,768,820,1440]){
+   await emptyPage.setViewportSize({width,height:950});
+   assert.equal(await emptyPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   assert.equal(await healthPage.locator('.health-factor-row').count(),4);
+  }
+  await emptyPage.getByRole('button',{name:'Back',exact:true}).click();
   const home=emptyPage.locator('.v2-event-home');
   await home.locator('.v2-event-empty').waitFor();
   assert.equal(await home.getByText('No events in this view.',{exact:true}).count(),1,'Only one empty dashboard message');

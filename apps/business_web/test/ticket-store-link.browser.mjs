@@ -16,7 +16,13 @@ const rows=[
 const early={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'Early bird',priceMinor:'500000',capacity:5,held:0,issued:5,remaining:0,active:true};
 const regular={id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',name:'Regular',priceMinor:'1000000',capacity:30,held:0,issued:2,remaining:28,active:true};
 const vip={id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',name:'VIP',priceMinor:'2500000',capacity:12,held:0,issued:0,remaining:12,active:true};
-let pending=false;const slugs=new Map([[event,'lagospoolparty'],[event2,'afrobeats-friday']]),requests=[];
+let pending=false,emptyReviews=false;
+const reviewRows=[
+ {id:'review-one',rating:5,author:'Verified customer',body:'Entry was fast with the QR code.',createdAt:iso(-48)},
+ {id:'review-two',rating:4,author:'Verified customer',body:'Great music, the bar line was long though.',createdAt:iso(-96)},
+ {id:'review-three',rating:5,author:'Verified customer',body:'Booked in a minute. Will come again.',createdAt:iso(-168)}
+];
+const slugs=new Map([[event,'lagospoolparty'],[event2,'afrobeats-friday']]),requests=[];
 const api=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://127.0.0.1').pathname,clean=path.replace(/^\/api\/v1\//,'');
  const reqBody=req.method==='PATCH'?JSON.parse(await new Promise((resolve,reject)=>{let body='';req.on('data',data=>body+=data);req.on('end',()=>resolve(body));req.on('error',reject)})):undefined;
@@ -33,7 +39,11 @@ const api=createServer(async(req,res)=>{
  else if(clean.endsWith('/branches'))body=[{id:branch,business_id:biz,name:'Victoria Island',active:true,address:'Lagos'}];
  else if(clean.endsWith('/catalogue'))body=rows;
  else if(clean===pathBase+'/presentation')body={display_name:'Island Vibes',category:'Parties and nightlife',address:'Victoria Island',verified:!pending,brand_images:{cover:'/reference/v2/pod.jpg',photo1:'/reference/v2/dance.jpg'}};
- else if(clean==='discovery/venues/'+branch)body={id:branch,rating:'4.8',reviewCount:126,timezone:'Africa/Lagos',hours:[]};
+ else if(clean==='discovery/venues/'+branch)body={id:branch,rating:emptyReviews?'0':'4.8',reviewCount:emptyReviews?0:126,timezone:'Africa/Lagos',hours:[]};
+ else if(clean==='discovery/venues/'+branch+'/reviews'){
+  const offset=Number(new URL(req.url,'http://127.0.0.1').searchParams.get('offset')??0);
+  body=emptyReviews?{items:[],nextOffset:null}:offset?{items:reviewRows.slice(2),nextOffset:null}:{items:reviewRows.slice(0,2),nextOffset:2};
+ }
  else if(clean.endsWith('/services'))body={listings:{}};
  else if(clean.endsWith('/overview'))body={branches:1,orders:0,reservations:0,catalogue_items:3,fulfilled_order_total_minor:'0',customer_rating:4.8,review_count:126,health_score:72};
  else if(clean.endsWith('/finance'))body={payableMinor:'0',recoveryDebtMinor:'0',payments:[],batches:[],accountMonth:{month:'2027-01',currency:'NGN',netMinor:'0'}};
@@ -126,6 +136,56 @@ try{
  await verifyLayout(page,store,'dark');
  await store.getByRole('button',{name:'Back to my dashboard',exact:true}).click();await nav.getByRole('button',{name:'Home',exact:true}).waitFor();
  await context.close();
+ // Ticketing reviews use actual all-time branch statistics and paginated review
+ // records; unsupported merchant replies are disabled and never write.
+ for(const theme of ['dark','light']){
+  const reviewSession=await open(theme);
+  const rp=reviewSession.page;
+  await rp.goto(origin+'/dashboard?tab=Reviews');
+  const reviewSummary=rp.locator('.v2-ticket-review-summary'),reviewList=rp.locator('.v2-ticket-review-list');
+  await reviewSummary.getByText('126 reviews',{exact:true}).waitFor();
+  await reviewSummary.getByText('4.8',{exact:true}).waitFor();
+  assert.equal(await reviewSummary.getByText('All time',{exact:true}).count(),1);
+  assert.equal(await reviewSummary.getByText('Last 90 days',{exact:true}).count(),0);
+  assert.equal(await reviewSummary.getByRole('img',{name:'4.8 out of 5'}).textContent(),'★★★★★');
+  await reviewList.getByText(reviewRows[0].body,{exact:true}).waitFor();
+  assert.equal(await reviewList.locator('.v2-ticket-review-row').count(),2);
+  assert.equal(await reviewList.getByRole('img',{name:'4 out of 5'}).textContent(),'★★★★☆');
+  await reviewList.getByText('2 days ago',{exact:true}).waitFor();
+  assert.equal(await reviewList.getByText('Verified customer',{exact:true}).count(),2);
+  const replies=reviewList.getByRole('button',{name:'Reply unavailable',exact:true});
+  assert.equal(await replies.count(),2);
+  for(const button of await replies.all())assert.equal(await button.isDisabled(),true);
+  await rp.getByRole('button',{name:'Load more',exact:true}).click();
+  await reviewList.getByText(reviewRows[2].body,{exact:true}).waitFor();
+  assert.equal(await reviewList.locator('.v2-ticket-review-row').count(),3);
+  assert.equal(await reviewList.getByText('1 week ago',{exact:true}).count(),1);
+  assert.equal(await rp.getByRole('button',{name:'Load more',exact:true}).count(),0);
+  assert.equal(await reviewSession.nav.getByRole('button',{name:'Home',exact:true}).getAttribute('aria-current'),'page');
+  for(const width of [320,390,768,1440]){
+   await rp.setViewportSize({width,height:900});
+   const geometry=await reviewSummary.evaluate(el=>{
+    const list=document.querySelector('.v2-ticket-review-list'),a=el.getBoundingClientRect(),b=list.getBoundingClientRect();
+    return {width:a.width,aligned:Math.abs(a.left-b.left)<=1&&Math.abs(a.width-b.width)<=1,background:getComputedStyle(el).backgroundColor,overflow:document.documentElement.scrollWidth>innerWidth+1||list.scrollWidth>list.clientWidth+1};
+   });
+   assert.ok(geometry.aligned&&!geometry.overflow&&geometry.width<=510&&geometry.width>0,JSON.stringify(geometry));
+   assert.equal(geometry.background,theme==='dark'?'rgb(25, 25, 25)':'rgb(255, 255, 255)');
+  }
+  await rp.locator('.merchant-page-heading').getByRole('button',{name:'Back',exact:true}).click();
+  await reviewSummary.waitFor({state:'detached'});
+  await reviewSession.context.close();
+ }
+ emptyReviews=true;
+ const empty=await open('dark');
+ await empty.page.goto(origin+'/dashboard?tab=Reviews');
+ const emptySummary=empty.page.locator('.v2-ticket-review-summary');
+ await emptySummary.getByText('0 reviews',{exact:true}).waitFor();
+ assert.equal(await emptySummary.getByRole('img',{name:'Rating unavailable',exact:true}).textContent(),'☆☆☆☆☆');
+ await empty.page.getByText('No reviews yet.',{exact:true}).waitFor();
+ assert.equal(await empty.page.locator('.v2-ticket-review-row').count(),0);
+ await empty.context.close();
+ emptyReviews=false;
+ console.log('PASS Ticketing Reviews: actual all-time rating and count, five-star rows, relative age, pagination, unavailable reply, empty state and responsive light/dark layout.');
  pending=true;const privatePage=await open('dark');
  await privatePage.nav.getByRole('button',{name:'Account',exact:true}).click();
  await privatePage.page.getByRole('button',{name:/View my store/}).click();
