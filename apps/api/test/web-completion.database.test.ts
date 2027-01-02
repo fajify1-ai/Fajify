@@ -1015,7 +1015,18 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
    assert.equal((await owner.query('SELECT address FROM business_branches WHERE id=$1',[deferredWorkspace.body.registered_branch_id])).rows[0].address,branchBefore);
    assert.equal((await service.review('synthetic-admin',deferredId,'approved',undefined,reviewRevision)).status,'approved');
   }
-  if(!isRestaurant){if(deferredKind!=='mobile tickets')assert.equal((await service.review('synthetic-admin',deferredId,'approved',undefined,reviewRevision)).status,'approved');continue;}
+  if(!isRestaurant){
+   if(deferredKind!=='mobile tickets')assert.equal((await service.review('synthetic-admin',deferredId,'approved',undefined,reviewRevision)).status,'approved');
+   const branchId=deferredWorkspace.body.registered_branch_id;
+   const item=(await owner.query("INSERT INTO business_catalogue(business_id,branch_id,name,kind,price_minor,currency,published) VALUES($1,$2,'Venue required','event',10000,'NGN',false) RETURNING id",[deferredId,branchId])).rows[0].id;
+   await owner.query("INSERT INTO business_event_config(catalogue_id,business_id,branch_id,starts_at,ends_at,max_guests) VALUES($1,$2,$3,now()+interval '2 days',now()+interval '3 days',10)",[item,deferredId,branchId]);
+   await assert.rejects(owner.query("UPDATE business_catalogue SET published=true WHERE id=$1",[item]),{code:'23514',message:'Set the event venue before publishing'});
+   await assert.rejects(owner.query("INSERT INTO business_catalogue(business_id,branch_id,name,kind,price_minor,currency,published) VALUES($1,$2,'Not a ticket','product',10000,'NGN',true)",[deferredId,branchId]),{code:'23514',message:'Ticketing businesses can only publish events'});
+   await owner.query("UPDATE business_event_config SET venue_address='Manual event venue' WHERE catalogue_id=$1",[item]);
+   await owner.query("UPDATE business_catalogue SET published=true WHERE id=$1",[item]);
+   assert.equal((await owner.query("SELECT published FROM business_catalogue WHERE id=$1",[item])).rows[0].published,true);
+   continue;
+  }
   const deferredBranch=deferredWorkspace.body.registered_branch_id;
   const loc='/api/v1/businesses/'+deferredId+'/branches/'+deferredBranch+'/location';
   const locSaved=await api().put(loc+'/draft').set(authenticated).send({revision:0,address:'12 Synthetic Street',city:'Lagos',area:'Ikeja',landmark:'',latitude:6.6,longitude:3.35});

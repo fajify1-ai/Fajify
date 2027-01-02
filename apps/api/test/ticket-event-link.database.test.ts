@@ -117,6 +117,9 @@ test('Ticket event public links are globally unique, historical, published-only 
   assert.deepEqual((await http.get(publicPath(slug)).expect(200)).body,{slug,eventId:a,relatedEvents:[{slug:related,eventId:a2}]});
   const otherVenue=await marketplace.offering(a2);assert.equal(otherVenue.address,'Synthetic Rooftop Venue');assert.equal(otherVenue.event?.venueLatitude,6.51);assert.equal(otherVenue.event?.venueLongitude,3.4);
   assert.equal((await customers.detail(a)).address,'Synthetic Pool Venue');
+  await management.configureEvent(subjects.owner,first.business,first.branch,a2,{...eventTimes,venueLatitude:6.52,venueLongitude:3.41});
+  const mapOnly=await marketplace.offering(a2);assert.equal(mapOnly.address,'6.52, 3.41');assert.equal(mapOnly.event?.venueLatitude,6.52);
+
 
   await admin.query('UPDATE business_catalogue SET published=false WHERE id=ANY($1::uuid[])',[[a2,b,branchEvent]]);
 
