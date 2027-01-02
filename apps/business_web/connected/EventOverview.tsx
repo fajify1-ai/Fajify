@@ -7,7 +7,7 @@ import {BusinessLoading,BusinessState as State} from './BusinessLoading';
 import DashboardIcon from './DashboardIcon';
 import {formatPayoutMinor,readPayoutMinor} from './payoutAmounts';
 import {type useMerchantEventData,eventDisplayRows} from './merchantEventData';
-import {eventDateLabel,eventListPhase,eventListSlot,pastEventCapacity,compactNaira,useEventClock} from './eventPresentation';
+import {eventDateLabel,eventListPhase,eventListSlot,pastEventCapacity,compactNaira,useEventClock,featuredEventTiming,featuredEventVenue} from './eventPresentation';
 import {validEventEarnings,type EventEarningsReport,validEventLedger,type EventLedgerReport} from './EventEarnings';
 import {validRating,validScore,knownCapacity} from './arrivalDisplay';
 import {featuredTicketSales} from './featuredTicketSales';
@@ -81,7 +81,9 @@ export default function EventOverview({remote,overview,finance,slots,catalogue,b
  const ticketCount=(entry:EventEntry)=>{const read=remote.events[entry.item.id]?.inventory;return read?tr('{count} sold',{count:read.issued.toLocaleString(locale)}):referenceReview&&entry.reserved!=null?tr('{count} sold',{count:entry.reserved.toLocaleString(locale)}):tr(entry.item.published?'Published':'Draft')};
  const past=allItems.filter(i=>i.kind==='event'&&i.active!==false&&eventListPhase(i,allSlots,now)==='past').sort((a,b)=>time(eventListSlot(b,allSlots,now)?.ends_at)-time(eventListSlot(a,allSlots,now)?.ends_at));
  const current=entries.filter(e=>e.item.published&&eventListPhase(e.item,allSlots,now)!=='past');
- const today=featured?.slot&&date(featured.slot.starts_at).startsWith('Today')&&new Date(featured.slot.starts_at!).toLocaleString('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Africa/Lagos'})>='17';
+ const timing=featured?featuredEventTiming(featured.slot,approved&&featured.item.published===true,now,locale):null;
+ const location=featured&&timing?featuredEventVenue(place(featured)):undefined;
+ const subtitle=timing?[timing.time,location].filter(Boolean).join(', '):'';
  if(loading)return <BusinessLoading variant="dashboard" label={tr('Loading dashboard…')}/>;
  return <section className="v2-event-home" aria-label={tr('Business overview')}>
   {remote.error&&<div className="overview-stale"><p role="status">{tr(remote.error)}</p><button className="overview-link" onClick={remote.reload}>{tr('Try again')}</button></div>}
@@ -90,7 +92,7 @@ export default function EventOverview({remote,overview,finance,slots,catalogue,b
    <State loading={catalogue.loading||(referenceReview?slots.loading:remote.loading)} error={catalogue.error||(referenceReview?slots.error:'')} retry={()=>{catalogue.reload();slots.reload();remote.reload()}}>
     {featured?<article className="v2-featured-event overview-card">
      <button className="v2-featured-cover" onClick={()=>onEvent(featured.item.id)} aria-label={tr('Open')+' '+featured.item.name}>
-      <EventImage key={featured.item.id} item={featured.item} branch={branch}/><span className="v2-featured-badge">{tr(today&&featured.phase==='upcoming'?'Tonight':featured.phase==='current'?'In progress':featured.phase==='upcoming'?'Upcoming':'Published')}</span><span className="v2-featured-title"><strong>{referenceReview&&featured.item.name==='Rooftop Night Party'?<>Rooftop<br/>Night Party</>:featured.item.name}</strong><small>{featured.slot?.starts_at?[date(featured.slot.starts_at).replace(/^Today, /,''),place(featured)].filter(Boolean).join(', '):date(undefined)}</small></span>
+      <EventImage key={featured.item.id} item={featured.item} branch={branch}/>{timing&&<span className="v2-featured-badge">{timing.kind==='status'?tr(timing.badge):timing.badge}</span>}<span className="v2-featured-title"><strong>{referenceReview&&featured.item.name==='Rooftop Night Party'?<>Rooftop<br/>Night Party</>:featured.item.name}</strong>{subtitle&&<small title={subtitle}>{subtitle}</small>}</span>
      </button>
      <div className="v2-featured-content">
       {sales?<TicketSalesProgress sales={sales}/>:<p className="overview-caption">{tr(featured.sessions?'Capacity unavailable.':'No upcoming ticket availability.')}</p>}

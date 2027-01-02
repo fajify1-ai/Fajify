@@ -11,6 +11,11 @@ export const languages = { en: 'English', pcm: 'Nigerian Pidgin', yo: 'Yorùbá'
 type Language = keyof typeof languages;
 const index = { pcm: 0, yo: 1, ig: 2, ha: 3 };
 const messages: Record<string, [string, string, string, string]> = {
+    "This morning": ["This morning","Òwúrọ̀ yìí","Ụtụtụ a","Safiyar yau"],
+    "Today": ["Today","Òní","Taa","Yau"],
+    "This evening": ["This evening","Ìrọ̀lẹ́ yìí","Anyasị a","Yammacin yau"],
+    "Tonight": ["Tonight","Alẹ́ yìí","Abalị a","Daren yau"],
+    "Live": ["Live now","Ń lọ lọ́wọ́","Na-aga ugbu a","Ana gudana yanzu"],
     "Unavailable": ["No dey available","Kò sí","Adịghị","Babu"],
     "Review count unavailable": ["Review count no dey available","Iye àyẹ̀wò kò sí","Ọnụọgụ nyocha adịghị","Ba a samu adadin sharhi ba"],
     "Guest reviews": ["Guest reviews","Àyẹ̀wò àwọn àlejò","Nyocha ndị ọbịa","Sharhin baƙi"],

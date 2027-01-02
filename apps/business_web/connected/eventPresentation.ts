@@ -49,6 +49,44 @@ export function eventDateLabel(value:string|undefined,locale:string,now:number,e
  const time=new Intl.DateTimeFormat(locale,{hour:'numeric',...(Number(new Intl.DateTimeFormat('en-GB',{minute:'2-digit',timeZone:zone}).format(date))===0?{}:{minute:'2-digit'}),hour12:true,timeZone:zone}).format(date).toUpperCase();
  return day+', '+time;
 }
+/** The featured badge describes a confirmed event schedule, never sale
+ * availability or a placeholder. The merchant's wall-clock time is Lagos. */
+export function featuredEventTiming(slot:Pick<MerchantRow,'starts_at'|'ends_at'>|undefined,published:boolean,now:number,locale:string){
+ if(!published||!slot||!Number.isFinite(now))return null;
+ // The API sends ISO timestamps with a timezone. Do not interpret an
+ // incomplete calendar date or a device-local timestamp as a real event time.
+ const zoned=(s?:string)=>{
+  const parts=typeof s==='string'?s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i):null;
+  if(!parts)return NaN;
+  const [,y,m,d,h,min,sec]=parts,year=Number(y),month=Number(m),day=Number(d);
+  const leap=year%4===0&&(year%100!==0||year%400===0);
+  const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+  if(month<1||month>12||day<1||day>days[month-1]||Number(h)>23||Number(min)>59||Number(sec??0)>59)return NaN;
+  return Date.parse(s!);
+ };
+ const start=zoned(slot.starts_at),end=zoned(slot.ends_at);
+ if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||now>=end)return null;
+ const date=new Date(start),current=new Date(now);
+ const minute=Number(new Intl.DateTimeFormat('en-GB',{minute:'2-digit',timeZone:zone}).format(date));
+ const time=new Intl.DateTimeFormat(locale,{hour:'numeric',...(minute===0?{}:{minute:'2-digit'}),hour12:true,timeZone:zone}).format(date).toUpperCase();
+ if(now>=start)return {kind:'status' as const,badge:'Live',time};
+ if(dayKey(date)===dayKey(current)){
+  const hour=Number(new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:zone}).format(date));
+  const badge=hour<12?'This morning':hour<17?'Today':hour<20?'This evening':'Tonight';
+  return {kind:'status' as const,badge,time};
+ }
+ const yearKey=(value:Date)=>new Intl.DateTimeFormat('en-GB',{year:'numeric',timeZone:zone}).format(value);
+ const badge=new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',...(yearKey(date)!==yearKey(current)?{year:'numeric'}:{}),timeZone:zone}).format(date);
+ return {kind:'date' as const,badge,time};
+}
+/** Branch addresses are the only stored venue/location data for events today.
+ * Do not turn placeholder or empty values into a real venue label. */
+export function featuredEventVenue(address?:string|null){
+ if(typeof address!=='string')return undefined;
+ const value=address.trim();
+ if(!value||/^(?:[-—–]|n\/?a|none|unknown|not applicable|not provided|not set|tbd|tba|to be (?:confirmed|provided|announced)|(?:location|venue|address)(?: is)? (?:pending|deferred|unavailable|not available|not set|not provided|to be (?:confirmed|provided|announced))|pending (?:location|venue|address)|deferred)$/i.test(value))return undefined;
+ return value;
+}
 export function compactNaira(minor:bigint){
  const negative=minor<BigInt(0);const n=negative?-minor:minor;
  if(n<BigInt(100000000))return null;
