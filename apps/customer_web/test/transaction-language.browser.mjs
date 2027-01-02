@@ -30,6 +30,7 @@ try{
   if(path==='customer/orders/'+orderId)return json(order);
   if(path==='customer/orders/'+orderId+'/payment-state'||path==='customer/orders/'+orderId+'/payment-intent')return json({delivery:false,paymentIntentId:paymentId,status:paid?'succeeded':'pending',submitted:paid,mode:'simulated'});
   if(path==='customer/payments/'+paymentId+'/checkout'&&method==='POST'){paid=true;return json({paymentIntentId:paymentId,status:'succeeded'});}
+  if(path==='customer/payments/'+paymentId)return json({paymentIntentId:paymentId,status:paid?'succeeded':'pending',verifiedAt:paid?new Date().toISOString():null,amountMinor:'250000',currency:'NGN',createdAt:new Date().toISOString(),events:[]});
   if(path==='customer/payments/'+paymentId+'/receipt')return json({data:receipt});
   if(path==='customer/notifications')return list([{id:'fixture-alert',title:'Merchant-authored event invite',resourceType:'order',status:'placed',createdAt:'2026-12-20T21:00:00Z',readAt:notification??null}]);
   if(path==='customer/notifications/fixture-alert/read'&&method==='PUT'){notification='2026-12-20T21:00:00Z';return json({ok:true});}

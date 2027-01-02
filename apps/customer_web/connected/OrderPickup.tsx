@@ -2,6 +2,8 @@
 import {transactionStatus} from "../webapp/locales/transactionStatus";
 import { useCustomerLanguage } from "../webapp/store/customerLanguage";
 import {PayButton,submitPayment} from './SimulatedPayment';
+import {isVerifiedPayment} from './paymentVerification';
+import type {Schema} from '@faji/web-ui/types';
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {platform} from '@faji/web-ui/client';
@@ -123,7 +125,7 @@ export default function OrderPickup({
   );
 }
 
-type PaymentState={delivery:boolean;paymentIntentId:string|null;status:string|null;mode:string|null;submitted:boolean};
+type PaymentState={delivery:boolean;paymentIntentId:string|null;status:string|null;mode:string|null;submitted:boolean;verified?:boolean};
 function OrderPayment({id,placed,onDelivery,total}:{id:string;total:string;placed:boolean;onDelivery:(delivery:boolean)=>void}){
   const { tr } = useCustomerLanguage();
  const [payment,setPayment]=useState<PaymentState>();
@@ -136,7 +138,15 @@ function OrderPayment({id,placed,onDelivery,total}:{id:string;total:string;place
   const check=async()=>{
    try{
     const result=await platform<PaymentState>(root+'/payment-state');
-    if(active){setPayment(result);onDelivery(result.delivery)}
+    // The order projection omits verifiedAt. Read the owning payment before showing Paid.
+    let verified=false;
+    if(result.status==='succeeded'&&result.paymentIntentId){
+      try{
+        const status=await platform<Schema<'PaymentStatusResponse'>>('customer/payments/'+encodeURIComponent(result.paymentIntentId));
+        verified=isVerifiedPayment(status,result.paymentIntentId);
+      }catch{/* The order still exists; remain pending confirmation. */}
+    }
+    if(active){setPayment({...result,verified});onDelivery(result.delivery)}
    }catch{if(active)setPayment(undefined)}
   };
   void check();
@@ -146,11 +156,13 @@ function OrderPayment({id,placed,onDelivery,total}:{id:string;total:string;place
  if(!payment)return <button onClick={()=>refresh(v=>v+1)}>{tr("Refresh payment status")}</button>;
  const retry=payment.status==='failed'||payment.status==='cancelled';
  const submitted=payment.status==='pending'&&payment.submitted;
- const paid=payment.status==='succeeded';
+ const accepted=payment.status==='succeeded';
+ const paid=accepted&&payment.verified===true;
  return <section className="checkout-summary">
   <p className="checkout-state" data-paid={paid} aria-live="polite">{paid?(payment.mode==='simulated'?tr("Payment confirmed · Simulation"):tr("Paid")):submitted?tr("Payment incomplete"):retry?tr("Payment unsuccessful"):payment.status?tr("Payment pending"):placed?tr("Awaiting payment"):tr("No online payment")}</p>
   {paid&&payment.paymentIntentId&&<a className="faji-outline" href={`/receipts/${payment.paymentIntentId}`}>{tr("View payment receipt")}</a>}
-  {placed&&!paid&&(!payment.mode||payment.mode==='simulated')&&<form className="faji-stack" onSubmit={async e=>{
+  {accepted&&!paid&&<button type="button" className="faji-outline" onClick={()=>refresh(v=>v+1)}>{tr("Refresh payment status")}</button>}
+  {placed&&!accepted&&(!payment.mode||payment.mode==='simulated')&&<form className="faji-stack" onSubmit={async e=>{
    e.preventDefault();
    if(busy)return;
    setBusy(true);setError('');
@@ -159,7 +171,8 @@ function OrderPayment({id,placed,onDelivery,total}:{id:string;total:string;place
      payment.paymentIntentId?payment:await platform<PaymentState>(root+'/payment-intent',{requestKey:'pickup-'+id});
     if(!intent.paymentIntentId)throw new Error(tr("Payment unavailable."));
     await submitPayment(intent.paymentIntentId);
-    setPayment({...intent,status:'succeeded',mode:'simulated'});
+    // Do not infer final payment from the POST. Wait for owner-scoped status reads.
+    setPayment(undefined);
    }catch(e){setError(e instanceof Error?e.message:"Refresh your payment status and retry.")}
    finally{refresh(v=>v+1);setBusy(false)}
   }}>

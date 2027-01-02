@@ -6,6 +6,7 @@ import { useCustomerLanguage } from "../webapp/store/customerLanguage";
 import {CustomerState as State} from './LoadingFallback';
 import {useState,useEffect,useRef} from 'react';
 import {submitPayment} from './SimulatedPayment';
+import {isVerifiedPayment,visiblePaymentStatus} from './paymentVerification';
 import CheckoutScreen from '../webapp/screens/CheckoutScreen';
 import ReservationScreen from '../webapp/screens/ReservationScreen';
 import type {NavigateFn} from '../webapp/App';
@@ -81,8 +82,9 @@ export default function BookingFlow({id,mode,navigate,open}:{id:string;mode:'res
  if(isEvent&&!hold&&(classes.loading||classes.error||!tiers))return <State loading={classes.loading} error={classes.error||(!classes.loading&&!tiers?'Ticket classes unavailable.':'')} retry={classes.reload}/>;
  const detail=item.data,total=hold?.amountMinor??(isEvent?quote?.amountMinor??'0':String(BigInt(detail.category==="service"?(slot?.priceMinor??detail.priceMinor):detail.priceMinor)*BigInt(detail.package?.pricingModel==='per_group'?1:guests))),price=money(total,hold?.currency??detail.currency);
  if(mode==='reservation'&&!isEvent)return <ReservationScreen key={id} venueId={id} navigate={navigate} live={{minGuests,maxGuests,slots:slots.data?.items.map(s=>({...s,fee:detail.category==="service"&&s.priceMinor?money(s.priceMinor,detail.currency):undefined}))??[],selectedSlot:selection,selectSlot:value=>revise(()=>setSelected(value)),guests,setGuests:value=>revise(()=>{setGuests(value);setSelected(slot&&slot.remaining>=value?slot.id:"")}),price,availabilityPending:slots.loadingMore,availabilityHasMore:slots.hasMore,availabilityError:!!slots.error,onBack:()=>open('offering',id),status:<><State loading={slots.loading} error={slots.error} retry={slots.reload}/>{slots.loadingMore?<p role="status">{tr("Loading more dates…")}</p>:<More resource={slots}/>}</>,onContinue:()=>open('checkout',id)}}/>;
- const paid=payment.data?.status==='succeeded';
- const expired=!!hold&&!paid&&(expiredId===hold.id||Date.parse(hold.expiresAt)<=Date.now());
+ const accepted=payment.data?.status==='succeeded';
+ const paid=!!hold&&isVerifiedPayment(payment.data,hold.paymentIntentId);
+ const expired=!!hold&&!accepted&&(expiredId===hold.id||Date.parse(hold.expiresAt)<=Date.now());
  const details=hold?metadataAmounts(hold,total):quote?metadataAmounts(quote,total):null;
  const safeTotal=Number(total),baseTotal=Number(details?.subtotal??total),discountTotal=Number(details?.discount??'0');if(![safeTotal,baseTotal,discountTotal].every(Number.isSafeInteger))return <State error="This amount cannot be displayed safely. Contact the venue before continuing."/>;
  const startsAt=isEvent?detail.event?.startsAt:slot?.startsAt;
@@ -107,7 +109,7 @@ export default function BookingFlow({id,mode,navigate,open}:{id:string;mode:'res
   busy,
   canPay:!reservation&&!expired&&(hold?payment.data?.status==='pending':availabilitySelected),
   confirmed:reservation?.status==='confirmed',
-  actionLabel:reservation?tr("Reservation submitted"):paid?tr("Paid"):expired?tr("Hold expired"):hold?tr("Pay now"):!isEvent&&detail.customerReservationEnabled?tr("Reserve a place"):tr("Hold a place"),
+  actionLabel:reservation?tr("Reservation submitted"):paid?tr("Paid"):accepted?tr("Payment pending"):expired?tr("Hold expired"):hold?tr("Pay now"):!isEvent&&detail.customerReservationEnabled?tr("Reserve a place"):tr("Hold a place"),
   payment:<div className="connected-adapter faji-stack">
    {isEvent&&<>
      {hold?<>{hold.ticketClassName&&<p>{tr('Ticket class')}: <strong>{hold.ticketClassName}</strong></p>}{hold.promoCode&&<p>{tr('Promo code')}: <strong>{hold.promoCode}</strong></p>}</>:<>
@@ -120,16 +122,16 @@ export default function BookingFlow({id,mode,navigate,open}:{id:string;mode:'res
      </>}
    </>}
    <label>{tr("Guest name")}<input required maxLength={120} disabled={!!hold||!!reservation} value={name} onChange={event=>setGuestName(event.target.value)}/></label>
-   <p>{paid?tr("Payment confirmed. View your booking or ticket below."):expired?tr("Start a new booking to try again."):hold?tr("Pay before your hold expires to confirm."):!isEvent&&detail.customerReservationEnabled?tr("The server confirms availability when you submit."):isEvent&&maxGuests<1&&(tiers?.legacy||selectedClass||activeClasses.every(row=>row.remaining<1))?tr("There are no tickets available."):isEvent&&!tiers?.legacy&&!selectedClass?tr('Choose ticket class'):tr("Capacity and final price are determined by the server when you request a hold.")}</p>
+   <p>{paid?tr("Payment confirmed. View your booking or ticket below."):accepted?tr("Refresh payment status"):expired?tr("Start a new booking to try again."):hold?tr("Pay before your hold expires to confirm."):!isEvent&&detail.customerReservationEnabled?tr("The server confirms availability when you submit."):isEvent&&maxGuests<1&&(tiers?.legacy||selectedClass||activeClasses.every(row=>row.remaining<1))?tr("There are no tickets available."):isEvent&&!tiers?.legacy&&!selectedClass?tr('Choose ticket class'):tr("Capacity and final price are determined by the server when you request a hold.")}</p>
    {(isEvent||!detail.customerReservationEnabled)&&<p>{tr("Simulation only · Your receipt is saved to your account.")}</p>}
   </div>,
   status:<>
    <State error={error}/>
    {reservation&&<p role="status">{tr("Reservation {id}: {status}",{id:reservation.id,status:tr(transactionStatus(reservation.status))})}</p>}
    {hold&&<>
-    {!paid&&<p role="status">{tr('Hold expires {date}',{date:new Date(hold.expiresAt).toLocaleString(locale,{timeZone:'Africa/Lagos'})})}</p>}
+    {!accepted&&<p role="status">{tr('Hold expires {date}',{date:new Date(hold.expiresAt).toLocaleString(locale,{timeZone:'Africa/Lagos'})})}</p>}
     <State loading={payment.loading} error={payment.error} retry={payment.reload}/>
-    {payment.data&&<p>{tr('Simulated payment: {status}',{status:tr(transactionStatus(payment.data.status))})}</p>}
+    {payment.data&&<p>{tr('Simulated payment: {status}',{status:tr(transactionStatus(visiblePaymentStatus(payment.data,hold.paymentIntentId)))})}</p>}
     <button className="faji-outline" onClick={payment.reload}>{tr("Refresh payment status")}</button>
     {paid&&<a href={`/receipts/${hold.paymentIntentId}`}>{tr("View payment receipt")}</a>}
    </>}
