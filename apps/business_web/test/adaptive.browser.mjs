@@ -491,7 +491,7 @@ try {
     assert.equal(await start.inputValue(),'2030-01-02T13:00');
     await end.fill('2030-01-02T12:00');await page.getByRole('button',{name:'Save and continue',exact:true}).click();
     await page.getByRole('alert').filter({hasText:'Enter a valid schedule'}).waitFor();assert.equal(v2ScheduleWrites,0);
-    await end.fill('2030-01-02T17:00');await page.getByLabel('Maximum guests',{exact:true}).fill('55');await page.getByRole('button',{name:'Save and continue',exact:true}).click();
+    await end.fill('2030-01-02T17:00');await page.getByLabel('Maximum guests',{exact:true}).fill('55');await page.getByLabel('Event venue / address',{exact:true}).fill('Synthetic Venue A');await page.getByRole('button',{name:'Save and continue',exact:true}).click();
     await page.getByLabel('Ticket capacity',{exact:true}).waitFor();assert.equal(v2Config.get('event-fixture').ends_at,'2030-01-02T16:00:00.000Z');assert.equal(v2Config.get('event-fixture').max_guests,55);
     await page.getByLabel('Ticket capacity',{exact:true}).fill('50');await page.getByRole('button',{name:/Save inventory:/i}).click();await page.getByText('Saved by the server.',{exact:true}).waitFor();assert.equal(v2Inventory.get('event-fixture'),50);
     await page.getByRole('button',{name:'Review event',exact:false}).click();await page.getByText('Maximum guests: 55',{exact:true}).waitFor();
@@ -499,7 +499,7 @@ try {
     await page.getByRole('button',{name:/Create event/}).click();const draft=page.getByRole('dialog');
     await draft.getByLabel('Event name',{exact:true}).fill('V2 draft event');await draft.getByLabel('Price (NGN)',{exact:true}).fill('8500');await draft.getByRole('button',{name:'Save draft and continue',exact:true}).click();await page.getByLabel('Event start',{exact:true}).waitFor();
     assert.equal(v2Events.find(row=>row.id==='event-created').published,false);
-    await page.getByLabel('Event start',{exact:true}).fill('2030-02-03T13:00');await page.getByLabel('Event end',{exact:true}).fill('2030-02-03T16:00');await page.getByLabel('Maximum guests',{exact:true}).fill('20');await page.getByRole('button',{name:'Save and continue',exact:true}).click();
+    await page.getByLabel('Event start',{exact:true}).fill('2030-02-03T13:00');await page.getByLabel('Event end',{exact:true}).fill('2030-02-03T16:00');await page.getByLabel('Maximum guests',{exact:true}).fill('20');await page.getByLabel('Event venue / address',{exact:true}).fill('Synthetic Venue B');await page.getByRole('button',{name:'Save and continue',exact:true}).click();
     await page.getByLabel('Ticket capacity',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Review event',exact:false}).click();await page.getByText('Maximum guests: 20',{exact:true}).waitFor();
     for(const width of [320,390,768]){

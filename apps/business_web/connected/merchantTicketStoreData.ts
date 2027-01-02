@@ -1,3 +1,4 @@
+import {eventVenueLabel} from './eventVenue';
 import type {MerchantRow} from '@faji/web-ui/types';
 import type {TicketStoreClass,TicketStoreEvent} from '@faji/web-ui/ticket-storefront';
 import type {EventRead} from './merchantEventData';
@@ -27,7 +28,7 @@ export function previewEvent(item:PreviewTicketItem,config:EventRead,classes:unk
    if(minor!==null)rows.push({id:item.id+'-standard',name:'Ticket',priceMinor:minor,currency:item.currency,remaining:canChoose&&aggregate!==0?aggregate??0:stock.remaining,...(!draftPreview&&cutoff?{salesEnd:cutoff}:{}),unavailable:!canChoose||aggregate===0&&stock.remaining>0});
   }
  }
- return {event:{id:item.id,name:item.name!,slug:link?.slug??undefined,startsAt:config.start,location,description:item.description,imageUrl:item.menu_photo||media,classes:rows},end:config.end,capacity:canChoose?aggregate:0,link,published:item.published===true};
+ return {event:{id:item.id,name:item.name!,slug:link?.slug??undefined,startsAt:config.start,location:eventVenueLabel(item,location),venueLatitude:item.venue_latitude,venueLongitude:item.venue_longitude,description:item.description,imageUrl:item.menu_photo||media,classes:rows},end:config.end,capacity:canChoose?aggregate:0,link,published:item.published===true};
 }
 export function visiblePreviewEvents(events:PreviewEvent[],draftPreview:boolean,now:number){
  return events.filter(row=>{const end=row.end&&Date.parse(row.end);return draftPreview&&!row.published||!end||end>now;}).sort((a,b)=>(Date.parse(a.event.startsAt??'')||Number.MAX_SAFE_INTEGER)-(Date.parse(b.event.startsAt??'')||Number.MAX_SAFE_INTEGER));

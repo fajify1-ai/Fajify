@@ -25,10 +25,12 @@ export function VenueSettings({
   page,
   branch,
   allowManualLocation=false,
+  ticketing=false,
 }: {
   page: string;
   branch: string;
   allowManualLocation?: boolean;
+  ticketing?:boolean;
 }) {
   const { tr } = useBusinessLanguage();
   const path = branch + '/presentation',
@@ -195,14 +197,14 @@ export function VenueSettings({
                 </>
               ) : (
                 <>
-                  <label>
+                  {!ticketing&&<label>
                     {tr("Address")}
                     <textarea
                       readOnly
                       rows={2}
                       value={v.address || tr("No approved address")}
                     />
-                  </label>
+                  </label>}
                   <label>
                     {tr("Public phone")}
                     <input
@@ -230,14 +232,14 @@ export function VenueSettings({
                       defaultValue={v.instagram ?? ''}
                     />
                   </label>
-                  <div className="venue-row">
+                  {!ticketing&&<div className="venue-row">
                     Google Maps{' '}
                     <strong className={v.verified ? 'verified' : ''}>
                       {v.verified
                         ? tr("Verified location ✓")
                         : tr("Location awaiting verification")}
                     </strong>
-                  </div>
+                  </div>}
                 </>
               )}
               <button className="venue-save" disabled={pending}>
@@ -248,7 +250,7 @@ export function VenueSettings({
           {pending && <p role="status">{tr("Saving…")}</p>}
           {notice && <p role="status">{notice}</p>}
           {error && <p role="alert">{error}</p>}
-          {page === 'Location' && (
+          {page === 'Location' && !ticketing && (
             <details
               onToggle={(event) =>
                 setChangingLocation(event.currentTarget.open)

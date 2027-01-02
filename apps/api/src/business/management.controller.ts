@@ -1,7 +1,7 @@
 import {Body,Controller,Get,Header,Inject,Param,Patch,Post,Req,UseGuards,ParseUUIDPipe,ValidationPipe} from '@nestjs/common';
 import {ApiBearerAuth,ApiTags,ApiProperty,ApiPropertyOptional,ApiBody,ApiOkResponse} from '@nestjs/swagger';
 import {Type} from 'class-transformer';
-import {IsBoolean,IsEmail,IsIn,IsInt,IsOptional,IsString,IsUUID,Length,Max,Min,IsISO8601,IsArray,ArrayMaxSize,ValidateNested} from 'class-validator';
+import {IsBoolean,IsEmail,IsIn,IsInt,IsNumber,IsOptional,IsString,IsUUID,Length,Max,Min,IsISO8601,IsArray,ArrayMaxSize,ValidateNested} from 'class-validator';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {ResourceGuard,RequireResource} from '../auth/resource.guard';
@@ -32,7 +32,7 @@ class CatalogueUpdate{
  @ApiPropertyOptional({type:Boolean}) @IsOptional() @IsBoolean() active?:boolean;
 }
 class SlotUpdate { @ApiProperty({type:Boolean}) @IsBoolean() active!:boolean; }
-class EventConfig { @ApiProperty({type:String}) @IsISO8601({strict:true}) startsAt!:string; @ApiProperty({type:String}) @IsISO8601({strict:true}) endsAt!:string; @ApiProperty({type:Number}) @IsInt() @Min(1) @Max(1000000) maxGuests!:number; }
+class EventConfig { @ApiProperty({type:String}) @IsISO8601({strict:true}) startsAt!:string; @ApiProperty({type:String}) @IsISO8601({strict:true}) endsAt!:string; @ApiProperty({type:Number}) @IsInt() @Min(1) @Max(1000000) maxGuests!:number; @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Length(2,1000) venueAddress?:string; @ApiPropertyOptional({type:Number}) @IsOptional() @IsNumber() @Min(-90) @Max(90) venueLatitude?:number; @ApiPropertyOptional({type:Number}) @IsOptional() @IsNumber() @Min(-180) @Max(180) venueLongitude?:number; }
 class PackageLine { @ApiProperty({type:String}) @IsUUID() catalogueId!:string; @ApiProperty({type:Number}) @IsInt() @Min(1) @Max(10000) quantity!:number; }
 class PackageConfig { @ApiProperty({type:()=>[PackageLine]}) @IsArray() @ArrayMaxSize(50) @ValidateNested({each:true}) @Type(()=>PackageLine) components!:PackageLine[]; }
 class WeeklyHour { @ApiProperty({type:Number}) @IsInt() @Min(0) @Max(6) weekday!:number; @ApiProperty({type:Number}) @IsInt() @Min(0) @Max(1439) opensMinute!:number; @ApiProperty({type:Number}) @IsInt() @Min(1) @Max(1440) closesMinute!:number; }
@@ -51,7 +51,7 @@ export class ManagementController{
  @Get('branches/:branchId/events/:itemId') @RequireResource('business','businessId','owner','manager') @Header('Cache-Control','no-store')
  @ApiOkResponse({schema:{type:'object',required:['catalogue_id','business_id','branch_id','starts_at','ends_at','max_guests','inventory'],properties:{
   catalogue_id:{type:'string',format:'uuid'},business_id:{type:'string',format:'uuid'},branch_id:{type:'string',format:'uuid'},
-  starts_at:{type:'string',format:'date-time'},ends_at:{type:'string',format:'date-time'},max_guests:{type:'integer'},
+  starts_at:{type:'string',format:'date-time'},ends_at:{type:'string',format:'date-time'},max_guests:{type:'integer'},venue_address:{type:'string',nullable:true},venue_latitude:{type:'number',nullable:true},venue_longitude:{type:'number',nullable:true},
   inventory:{type:'object',nullable:true,required:['capacity','issued','held','remaining','saleRemaining','startsAt','endsAt','saleClosesAt','saleEligible'],properties:{
    capacity:{type:'integer'},issued:{type:'integer'},held:{type:'integer'},remaining:{type:'integer'},saleRemaining:{type:'integer'},
    startsAt:{type:'string',format:'date-time'},endsAt:{type:'string',format:'date-time'},

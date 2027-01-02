@@ -1,3 +1,4 @@
+import {optionalCoordinates} from '../location/coordinates';
 import {recordMerchantActivity} from './merchant-activity';
 import {BadRequestException,ConflictException,ForbiddenException,Inject,Injectable,NotFoundException} from '@nestjs/common';
 import type {Pool,PoolClient} from 'pg';
@@ -113,15 +114,19 @@ export class ManagementService {
   });
  }
 
- async configureEvent(actor:string,business:string,branch:string,item:string,input:{startsAt:string;endsAt:string;maxGuests:number}){
+ async configureEvent(actor:string,business:string,branch:string,item:string,input:{startsAt:string;endsAt:string;maxGuests:number;venueAddress?:string;venueLatitude?:number;venueLongitude?:number}){
   const start=Date.parse(input.startsAt),end=Date.parse(input.endsAt);
+  const point=optionalCoordinates(input.venueLatitude,input.venueLongitude);
+  const address=input.venueAddress?.trim();
+  if(address!==undefined&&(address.length<2||address.length>1000))throw new BadRequestException('Enter a valid event venue');
+  const venueSupplied=address!==undefined||point.latitude!==undefined;
   if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||!Number.isSafeInteger(input.maxGuests)||input.maxGuests<1)throw new BadRequestException('Invalid event configuration');
   return this.transaction(async c=>{await this.owner(c,actor,business,true);
    const matching=await c.query("SELECT 1 FROM business_catalogue WHERE id=$1 AND business_id=$2 AND branch_id=$3 AND kind='event' AND active FOR UPDATE",[item,business,branch]);
    if(matching.rowCount!==1)throw new NotFoundException('Event catalogue item unavailable');
-   const updated=await c.query(`INSERT INTO business_event_config(catalogue_id,business_id,branch_id,starts_at,ends_at,max_guests) VALUES($1,$2,$3,$4,$5,$6)
-    ON CONFLICT(catalogue_id) DO UPDATE SET starts_at=EXCLUDED.starts_at,ends_at=EXCLUDED.ends_at,max_guests=EXCLUDED.max_guests
-    RETURNING *`,[item,business,branch,input.startsAt,input.endsAt,input.maxGuests]);
+   const updated=await c.query(`INSERT INTO business_event_config(catalogue_id,business_id,branch_id,starts_at,ends_at,max_guests,venue_address,venue_latitude,venue_longitude) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+    ON CONFLICT(catalogue_id) DO UPDATE SET starts_at=EXCLUDED.starts_at,ends_at=EXCLUDED.ends_at,max_guests=EXCLUDED.max_guests,venue_address=CASE WHEN $10 THEN EXCLUDED.venue_address ELSE business_event_config.venue_address END,venue_latitude=CASE WHEN $10 THEN EXCLUDED.venue_latitude ELSE business_event_config.venue_latitude END,venue_longitude=CASE WHEN $10 THEN EXCLUDED.venue_longitude ELSE business_event_config.venue_longitude END
+    RETURNING *`,[item,business,branch,input.startsAt,input.endsAt,input.maxGuests,address??null,point.latitude??null,point.longitude??null,venueSupplied]);
    await this.audit(c,actor,'merchant_event_updated',item);await recordMerchantActivity(c,actor,business,branch,'event.updated');return updated.rows[0];
   });
  }

@@ -491,7 +491,7 @@ export default function BusinessOnboardingScreen({ translate, submissionError,li
           { title: 'Contact',       step: 4, content: [fullName, email, phone].filter(Boolean).join(' · ') || '—' },
           { title: 'Business',      step: 5, content: [bizName, bizAddr].filter(Boolean).join(' — ')    || '—' },
           { title: 'Verification',  step: 6, content: evidence.length ? `${tr(ID_TYPES.find(type=>type.value===idType)?.label??"Document")} · ${tr("{count} business photo(s) selected", { count: photos.length })}` : correction ? tr("Existing evidence remains attached") : tr("Documents not selected") },
-          { title: 'Location',      step: 7, content: v2Correction?tr('Location changes are managed in business settings.'):[city, lga, landmark].filter(Boolean).join(' · ') || '—' },
+          ...(retainedSetup?.kind==='tickets'?[]:[{ title: 'Location',      step: 7, content: v2Correction?tr('Location changes are managed in business settings.'):[city, lga, landmark].filter(Boolean).join(' · ') || '—' }]),
         ].filter(row=>!v2Correction||row.step!==3||!!scaleObj).map(row => (
           <div key={tr(row.title)} className="rounded-[18px] p-4 flex items-start justify-between gap-3"
             style={{ background: s.surface, border: `1px solid ${s.border}` }}>

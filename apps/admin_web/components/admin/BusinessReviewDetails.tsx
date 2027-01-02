@@ -21,7 +21,7 @@ export function approvalRequirements(detail:ApplicationDetails){
  return [
   {label:'Account identity verified',met:detail.accountKycStatus==='verified'},
   {label:'CAC or alternative ID evidence',met:detail.verificationDocuments.some(file=>['business_registration','business_nin','business_passport','business_drivers_license'].includes(file.documentType)&&[...imageTypes,'application/pdf'].includes(file.mime))},
-  {label:'At least one business photo',met:detail.verificationDocuments.some(file=>file.documentType==='business_photo'&&imageTypes.includes(file.mime))},
+  ...(detail.application?.v2?.kind==='tickets'?[]:[{label:'At least one business photo',met:detail.verificationDocuments.some(file=>file.documentType==='business_photo'&&imageTypes.includes(file.mime))}]),
  ];
 }
 
@@ -51,12 +51,12 @@ export function BusinessReviewDetails({detail,retrieve}:{detail:ApplicationDetai
    <Section title="Contact information"><Fields items={[
     ['Full name',application.contact?.fullName],['Email address',application.contact?.email],['Phone number',application.contact?.phone],
    ]}/></Section>
-   <Section title="Location information"><Fields items={[
+   {application.v2?.kind!=='tickets'&&<Section title="Location information"><Fields items={[
     ['City',application.location?.city],['Area',application.location?.area],
     ['Address',application.location?.address??application.business?.address],['Landmark',application.location?.landmark],
-   ]}/></Section>
+   ]}/></Section>}
   </div>:<p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">This application has no submitted form details.</p>}
-  {application&&<ReviewLocation title="Submitted location" location={{...application.location,address:application.business?.address}}/>}
+  {application&&application.v2?.kind!=='tickets'&&<ReviewLocation title="Submitted location" location={{...application.location,address:application.business?.address}}/>}
   <Section title="Verification documents">
    {detail.verificationDocuments.length?detail.verificationDocuments.map(file=><DocumentRow key={file.id} file={file} status={detail.status} retrieve={retrieve}/>):<p className="text-sm text-muted-foreground">No documents have been uploaded.</p>}
   </Section>

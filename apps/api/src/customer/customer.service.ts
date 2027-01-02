@@ -11,9 +11,10 @@ import type {CustomerOrderInput, CustomerReservationInput, DiscoveryQuery, PageQ
 const visible = `FROM customer_catalogue i
  JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
  JOIN active_businesses m ON m.id=i.business_id
+ LEFT JOIN business_event_config e ON e.catalogue_id=i.id AND e.business_id=i.business_id AND e.branch_id=i.branch_id
  WHERE i.active AND i.published AND b.active AND m.status='approved'`;
 const offering = `i.id,i.business_id AS "businessId",i.branch_id AS "branchId",
- m.display_name AS "businessName",b.name AS "branchName",b.address,
+ m.display_name AS "businessName",b.name AS "branchName",COALESCE(e.venue_address,CASE WHEN e.venue_latitude IS NOT NULL THEN e.venue_latitude::text||', '||e.venue_longitude::text END,b.address) AS address,
  i.name,i.description,i.menu_category AS "menuCategory",i.menu_photo AS "menuPhoto",i.kind AS category,i.price_minor::text AS "priceMinor",i.currency`;
 const reservation = `id,business_id AS "businessId",branch_id AS "branchId",
  availability_id AS "availabilityId",guests,guest_name AS "guestName",status,created_at AS "createdAt"`;
@@ -33,7 +34,7 @@ export class CustomerService {
  async discover(input:DiscoveryQuery){
   const filters:string[]=[]; const values:unknown[]=[];
   if(input.q){values.push(searchPattern(input.q));filters.push(`(i.name ILIKE $${values.length} OR m.display_name ILIKE $${values.length} OR b.name ILIKE $${values.length})`);}
-  if(input.location){values.push(searchPattern(input.location));filters.push(`b.address ILIKE $${values.length}`);}
+  if(input.location){values.push(searchPattern(input.location));filters.push(`COALESCE(e.venue_address,b.address) ILIKE $${values.length}`);}
   if(input.category){values.push(input.category);filters.push(`i.kind=$${values.length}`);}
   if(input.branchId){values.push(input.branchId);filters.push(`b.id=$${values.length}`);}
   values.push(input.limit+1,input.offset);

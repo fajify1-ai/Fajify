@@ -1,5 +1,7 @@
 'use client';
 import {useRef,useState,type FormEvent} from 'react';
+import {LocationPicker,isCoordinate,type Coordinates} from '@faji/web-ui/location';
+import {eventVenueLabel,type EventVenue} from './eventVenue';
 import {LedgerEventEarnings,validEventLedger} from './EventEarnings';
 import {platform,useResource} from '@faji/web-ui/client';
 import type {MerchantRow} from '@faji/web-ui/types';
@@ -21,7 +23,7 @@ import {type useMerchantEventData,eventDisplayRows} from './merchantEventData';
 import {eventListPhase,eventListSlot,eventDateLabel,pastEventCapacity,eventSaleStatus,useEventClock,featuredEventTiming,featuredEventVenue,type EventTab} from './eventPresentation';
 
 type EventItem=MerchantRow & {menu_photo?:string;description?:string;service_paused?:boolean;referenceVenue?:string};
-type EventConfig={starts_at?:string;ends_at?:string;max_guests?:number};
+type EventConfig=EventVenue&{starts_at?:string;ends_at?:string;max_guests?:number};
 type Resource=ReturnType<typeof useResource<EventItem[]>>;
 type EventSection='overview'|'schedule'|'tickets'|'sales'|'share'|'door'|'promo'|'guests'|'edit';
 
@@ -57,12 +59,12 @@ export default function BusinessEvents({remote,branch,resource,slots,canManage,c
  const endedCapacity=item&&isPast&&referenceReview?pastEventCapacity(item,rows,now):null;
  const counts=Object.fromEntries((['upcoming','drafts','past'] as const).map(v=>[v,events.filter(i=>eventListPhase(i,rows,now)===v).length]));
  const displayed=events.filter(i=>eventListPhase(i,rows,now)===filter);
- const listingDate=(event:EventItem,ended=false)=>[eventDateLabel(eventListSlot(event,rows,now)?.starts_at??event.starts_at,locale,now,ended)||tr('Schedule not available'),referenceReview&&event.referenceVenue?event.referenceVenue:venue].filter(Boolean).join(', ');
+ const listingDate=(event:EventItem,ended=false)=>[eventDateLabel(eventListSlot(event,rows,now)?.starts_at??event.starts_at,locale,now,ended)||tr('Schedule not available'),referenceReview&&event.referenceVenue?event.referenceVenue:eventVenueLabel(event,venue)].filter(Boolean).join(', ');
  const eventEntries=new Map(eventOverviewEntries(events,rows,now).map(entry=>[entry.item.id,entry]));
  const publishedTicket=Boolean(ticketing&&!referenceReview&&item?.published===true);
  const eventSlot=item?eventListSlot(item,rows,now):undefined;
  const timing=featuredEventTiming(eventSlot,publishedTicket&&admissionAllowed,now,locale);
- const eventPlace=featuredEventVenue(venue);
+ const eventPlace=featuredEventVenue(eventVenueLabel(item,venue));
  const timingCaption=(timing||publishedTicket&&isPast)&&eventSlot?.starts_at?eventDateLabel(eventSlot.starts_at,locale,now).replace(/^Today, /,tr('Today')+', '):'';
  const eventSubtitle=timingCaption?[timingCaption,eventPlace].filter(Boolean).join(', '):'';
  const saleStatus=item?eventSaleStatus(item,rows,now,stock,referenceReview):'Draft';
@@ -113,7 +115,7 @@ export default function BusinessEvents({remote,branch,resource,slots,canManage,c
    <button type="button" onClick={()=>showSection('tickets')}><DashboardIcon name="order"/>{tr('Tickets')}<EventToolGlyph name="next"/></button>
   </div>}
   {section==='sales'&&(canReadSales&&ledger?<LedgerEventEarnings key={item.id} report={ledger} bank={null} detailed initialEventId={item.id} score={score}/>:<State error="Event earnings unavailable"/>)}
-  {canManage&&section==='schedule'&&<State loading={config.loading} error={config.errorStatus===404?'':config.error} retry={config.reload}><EventSchedule key={item.id+JSON.stringify(config.data)} branch={branch} item={item} config={config.data} onSaved={()=>{config.reload();remote.reload();setSection('tickets')}}/></State>}
+  {canManage&&section==='schedule'&&<State loading={config.loading} error={config.errorStatus===404?'':config.error} retry={config.reload}><EventSchedule key={item.id+JSON.stringify(config.data)} branch={branch} item={item} config={config.data} onSaved={()=>{config.reload();remote.reload();resource.reload();setSection('tickets')}}/></State>}
   {canManage&&section==='tickets'&&<><TicketClasses key={item.id} branch={branch} eventId={item.id} legacyPrice={item.price_minor} currency={item.currency} referenceReview={referenceReview} onEditEvent={()=>setEditor({item})} onChanged={()=>{config.reload();remote.reload();resource.reload()}} legacyControls={<State loading={slots.loading} error={slots.error} retry={slots.reload}><SlotControls expanded branch={branch} canTransact={canTransact} eventInventory={stock?{[item.id]:stock.capacity}:undefined} slots={(slots.data??[]).filter(s=>s.catalogue_id===item.id)} items={[item]} reload={()=>{slots.reload();remote.reload()}}/></State>}/><button type="button" className="v2-event-next" onClick={()=>setSection('overview')}>{tr('Review event')} <span aria-hidden="true">›</span></button></>}
  </section>:<>
   <section className="v2-event-reference-list">
@@ -135,12 +137,16 @@ function EventSchedule({branch,item,config,onSaved}:{branch:string;item:EventIte
  const {tr}=useBusinessLanguage();
  const [saving,setSaving]=useState(false),[error,setError]=useState('');
  const lock=useRef(false);
+ const [address,setAddress]=useState(config?.venue_address??'');
+ const [point,setPoint]=useState<Coordinates|null>(()=>isCoordinate(config?.venue_latitude!=null&&config?.venue_longitude!=null?{latitude:config.venue_latitude,longitude:config.venue_longitude}:null)?{latitude:config!.venue_latitude!,longitude:config!.venue_longitude!}:null);
+ const [pending,setPending]=useState(false);
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(lock.current)return;
   const data=new FormData(e.currentTarget),payload=eventScheduleInput(String(data.get('start')),String(data.get('end')),String(data.get('guests')));
   if(!payload){setError(tr('Enter a valid schedule and maximum guest count.'));return;}
+  if(pending||address.trim().length===1||(!address.trim()&&!point)){setError(tr('Enter an event address or confirm a map pin.'));return;}
   lock.current=true;setSaving(true);setError('');
-  try{await platform(branch+'/events/'+item.id,payload,'PATCH');onSaved();}
+  try{await platform(branch+'/events/'+item.id,{...payload,...(address.trim()?{venueAddress:address.trim()}:{}),...(point?{venueLatitude:point.latitude,venueLongitude:point.longitude}:{})},'PATCH');onSaved();}
   catch(e){setError(e instanceof Error?tr(e.message):tr('Unable to save.'));}
   finally{lock.current=false;setSaving(false);}
  }
@@ -149,8 +155,10 @@ function EventSchedule({branch,item,config,onSaved}:{branch:string;item:EventIte
   <label>{tr('Event start')}<input type="datetime-local" name="start" step="any" defaultValue={eventInputTime(config?.starts_at)} required disabled={saving}/></label>
   <label>{tr('Event end')}<input type="datetime-local" name="end" step="any" defaultValue={eventInputTime(config?.ends_at)} required disabled={saving}/></label>
   <label>{tr('Maximum guests')}<input type="number" name="guests" min={1} max={1000000} defaultValue={config?.max_guests} required disabled={saving}/></label>
-  <p>{tr('This event is linked to the selected branch.')}</p>
+  <label>{tr('Event venue / address')}<input value={address} onChange={e=>setAddress(e.target.value)} maxLength={1000} disabled={saving}/></label>
+  <details><summary>{tr('Choose on map')}</summary><LocationPicker value={point} address={address} onPending={setPending} onUnresolvedPoint={setPoint} onConfirm={place=>{if(isCoordinate(place))setPoint(place);if(place.address)setAddress(place.address);}} lookup={input=>platform('business/onboarding/location-search',input)} translate={copy=>tr(copy)}/></details>
+  {point&&<div className="v2-event-data-row"><span>{tr('Map pin added')}</span><button type="button" onClick={()=>setPoint(null)}>{tr('Remove pin')}</button></div>}
   {error&&<p role="alert">{error}</p>}
-  <button className="faji-primary" disabled={saving}>{tr(saving?'Saving…':'Save and continue')}</button>
+  <button className="faji-primary" disabled={saving||pending}>{tr(saving?'Saving…':'Save and continue')}</button>
  </form>;
 }
