@@ -76,6 +76,7 @@ async function run(){
   }
   const ticketMerchant='/api/v1/businesses/{businessId}/branches/{branchId}';
   for(const [path,method,protectedRoute] of [
+   [ticketMerchant+'/events/{eventId}/admissions','get',true],
    [ticketMerchant+'/events/{eventId}/ticket-classes','get',true],
    [ticketMerchant+'/events/{eventId}/ticket-classes','post',true],
    [ticketMerchant+'/events/{eventId}/ticket-classes/{classId}','patch',true],

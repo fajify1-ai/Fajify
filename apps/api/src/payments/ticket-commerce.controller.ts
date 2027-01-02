@@ -1,5 +1,5 @@
-import {applyDecorators,Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Patch,Post,Req,UseGuards,ValidationPipe,type Type} from '@nestjs/common';
-import {ApiBearerAuth,ApiBody,ApiOkResponse,ApiParam,ApiProperty,ApiPropertyOptional,ApiTags} from '@nestjs/swagger';
+import {applyDecorators,Body,Controller,Get,Header,HttpCode,Inject,Param,ParseUUIDPipe,Patch,Post,Query,Req,UseGuards,ValidationPipe,type Type} from '@nestjs/common';
+import {ApiBearerAuth,ApiBody,ApiOkResponse,ApiParam,ApiProperty,ApiPropertyOptional,ApiQuery,ApiTags} from '@nestjs/swagger';
 import {ArrayMaxSize,ArrayUnique,IsArray,IsBoolean,IsIn,IsInt,IsISO8601,IsString,IsUUID,Length,Matches,Max,Min,ValidateIf} from 'class-validator';
 import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
@@ -96,6 +96,18 @@ export class MerchantTicketCommerceController {
  @Patch('events/:eventId/public-link') @Header('Cache-Control','no-store') @branchParams() @eventParam() @ApiBody({type:EventLinkInput}) @ApiOkResponse({type:MerchantEventLinkView})
  updateLink(@Req()r:Authenticated,@Param('businessId',ParseUUIDPipe)b:string,@Param('branchId',ParseUUIDPipe)branch:string,@Param('eventId',ParseUUIDPipe)event:string,@Body(strict(EventLinkInput))i:EventLinkInput){
   return this.commerce.setMerchantLink(r.identity,b,branch,event,i.slug);
+ }
+ @Get('events/:eventId/admissions') @Header('Cache-Control','no-store') @branchParams() @eventParam()
+ @ApiQuery({name:'offset',required:false,schema:{type:'integer',minimum:0,maximum:1000000}})
+ @ApiQuery({name:'limit',required:false,schema:{type:'integer',minimum:0,maximum:50}})
+ @ApiOkResponse({schema:{type:'object',required:['total','checkedIn','items','nextOffset'],properties:{
+  total:{type:'integer'},checkedIn:{type:'integer'},
+  items:{type:'array',items:{type:'object',required:['key','name','ticketClassName','status'],properties:{
+   key:{type:'string'},name:{type:'string'},ticketClassName:{type:'string',nullable:true},status:{type:'string',enum:['issued','redeemed']}
+  }}},nextOffset:{type:'integer',nullable:true}
+ }}})
+ admissions(@Req()r:Authenticated,@Param('businessId',ParseUUIDPipe)b:string,@Param('branchId',ParseUUIDPipe)branch:string,@Param('eventId',ParseUUIDPipe)event:string,@Query()query:Record<string,unknown>){
+  return this.commerce.merchantAdmissions(r.identity,b,branch,event,query);
  }
  @Get('events/:eventId/ticket-classes') @Header('Cache-Control','no-store') @branchParams() @eventParam() @ApiOkResponse({type:TicketClassList})
  classes(@Req()r:Authenticated,@Param('businessId',ParseUUIDPipe)b:string,@Param('branchId',ParseUUIDPipe)branch:string,@Param('eventId',ParseUUIDPipe)event:string){

@@ -1388,5 +1388,10 @@
     "path": "discovery/events/by-slug/{slug}",
     "method": "GET",
     "audience": "customer"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/admissions",
+    "method": "GET",
+    "audience": "business"
   }
 ]
