@@ -15,7 +15,9 @@ class SavedCustomerPlan {
     required this.location,
     required this.categories,
     required this.attributes,
-    this.latitude, this.longitude, this.radiusKm,
+    this.latitude,
+    this.longitude,
+    this.radiusKm,
   });
   final String id, status, occasion, budgetMinor, currency;
   final int revision, guests;
@@ -106,8 +108,114 @@ class PlanRecommendationPage {
   final List<String> alternatives;
 }
 
-/// Authenticated saved-plan and recommendation access. No booking or payment
-/// operations are exposed by this repository.
+/// The immutable server recommendation and saved-plan revision shown to the
+/// customer. Never substitute a different date, guest count, or offer.
+class PlanBookingSelection {
+  const PlanBookingSelection(this.plan, this.item);
+  final SavedCustomerPlan plan;
+  final PlanRecommendation item;
+
+  bool get supportsHold =>
+      plan.status == 'draft' &&
+      plan.revision > 0 &&
+      plan.guests >= 1 &&
+      plan.guests <= 50 &&
+      [
+        plan.id,
+        item.id,
+        item.availabilityId,
+        item.businessId,
+        item.branchId,
+      ].every((id) => id != null && isUuid(id)) &&
+      item.bookingMethod == 'paid_hold' &&
+      ['service', 'package'].contains(item.category) &&
+      item.currency == plan.currency &&
+      item.currency == 'NGN' &&
+      item.totalMinor > BigInt.zero &&
+      item.totalMinor <= BigInt.parse('9223372036854775807') &&
+      !item.startsAt.isBefore(plan.startsAfter) &&
+      !item.startsAt.isAfter(plan.startsBefore);
+
+  bool matchesPlan(SavedCustomerPlan current) =>
+      current.id == plan.id &&
+      current.revision == plan.revision &&
+      current.status == 'draft' &&
+      current.guests == plan.guests &&
+      current.currency == plan.currency;
+
+  bool matchesRecommendation(PlanRecommendation current) =>
+      current.id == item.id &&
+      current.availabilityId == item.availabilityId &&
+      current.businessId == item.businessId &&
+      current.branchId == item.branchId &&
+      current.category == item.category &&
+      current.bookingMethod == item.bookingMethod &&
+      current.startsAt == item.startsAt &&
+      current.totalMinor == item.totalMinor &&
+      current.currency == item.currency;
+}
+
+class PlanBookingHold {
+  const PlanBookingHold({
+    required this.id,
+    required this.paymentIntentId,
+    required this.catalogueId,
+    required this.availabilityId,
+    required this.amountMinor,
+    required this.currency,
+    required this.quantity,
+    required this.status,
+    required this.expiresAt,
+  });
+  final String id,
+      paymentIntentId,
+      catalogueId,
+      availabilityId,
+      currency,
+      status;
+  final BigInt amountMinor;
+  final int quantity;
+  final DateTime expiresAt;
+
+  factory PlanBookingHold.fromJson(Object? raw) {
+    final m = _obj(raw);
+    final amount = _str(m, 'amountMinor');
+    if (!RegExp(r'^(0|[1-9][0-9]{0,18})$').hasMatch(amount)) {
+      throw const FormatException('Invalid hold amount.');
+    }
+    final status = _str(m, 'status');
+    if (![
+      'held',
+      'confirmed',
+      'expired',
+      'cancelled',
+      'late',
+    ].contains(status)) {
+      throw const FormatException('Invalid hold status.');
+    }
+    return PlanBookingHold(
+      id: _id(_str(m, 'id')),
+      paymentIntentId: _id(_str(m, 'paymentIntentId')),
+      catalogueId: _id(_str(m, 'catalogueId')),
+      availabilityId: _id(_str(m, 'availabilityId')),
+      amountMinor: BigInt.parse(amount),
+      currency: requireCurrencyCode(m['currency']),
+      quantity: _integer(m, 'quantity'),
+      status: status,
+      expiresAt: parseApiDateTime(m['expiresAt']),
+    );
+  }
+
+  bool matches(PlanBookingSelection selection) =>
+      catalogueId == selection.item.id &&
+      availabilityId == selection.item.availabilityId &&
+      amountMinor == selection.item.totalMinor &&
+      currency == selection.item.currency &&
+      quantity == selection.plan.guests;
+}
+
+/// Authenticated saved-plan, recommendation and exact paid-hold access.
+/// This never initiates payment or treats a hold as confirmation.
 class CustomerPlanningRepository {
   CustomerPlanningRepository(this.transport);
   final AuthenticatedCustomerTransport transport;
@@ -170,6 +278,41 @@ class CustomerPlanningRepository {
     'categories': p.categories,
     'attributes': p.activityPreferences,
   };
+
+  Future<PlanBookingHold> createBookingHold(
+    PlanBookingSelection selection, {
+    required String guestName,
+    required String requestKey,
+  }) {
+    final name = guestName.trim();
+    if (!selection.supportsHold ||
+        name.isEmpty ||
+        name.length > 120 ||
+        !RegExp(r'^[A-Za-z0-9_-]{8,100}$').hasMatch(requestKey)) {
+      throw ArgumentError('Invalid exact plan booking request.');
+    }
+    return transport.request(
+      'POST',
+      ['plans', _id(selection.plan.id), 'booking-holds'],
+      body: {
+        'revision': selection.plan.revision,
+        'availabilityId': _id(selection.item.availabilityId),
+        'expectedTotalMinor': selection.item.totalMinor.toString(),
+        'guestName': name,
+        'requestKey': requestKey,
+      },
+      requestKey: requestKey,
+      decode: (raw) {
+        final hold = PlanBookingHold.fromJson(raw);
+        if (!hold.matches(selection)) {
+          throw const FormatException(
+            'Hold does not match selected recommendation.',
+          );
+        }
+        return hold;
+      },
+    );
+  }
 
   Future<PlanRecommendationPage> recommendations(String planId) async {
     requireLiveId(planId);

@@ -52,8 +52,18 @@ class BetterAuthRepository
     String code, {
     bool backup = false,
   }) async {
-    await client.verifyMfa(code, backup: backup);
-    return _authenticated();
+    if (!client.challengePending) {
+      throw const AuthFailure(
+        AuthErrorCode.sessionInvalid,
+        'Your sign-in challenge expired. Please sign in again.',
+      );
+    }
+    try {
+      await client.verifyMfa(code, backup: backup);
+      return await _authenticated();
+    } on FajiAuthException catch (error) {
+      throw _failure(error);
+    }
   }
 
   @override
@@ -158,7 +168,17 @@ class BetterAuthRepository
     debugPrint('FAJI_AUTH_DIAG stage=$stage passed=$passed reason=$reason');
   }
 
-  Future<AuthSession> _authenticated() async => (await restoreSession())!;
+  Future<AuthSession> _authenticated() async {
+    final session = await restoreSession();
+    if (session == null) {
+      throw const AuthFailure(
+        AuthErrorCode.sessionInvalid,
+        'No active session was returned. Please sign in again.',
+      );
+    }
+    return session;
+  }
+
   @override
   Future<AuthSession?> refreshSession() => restoreSession();
   @override

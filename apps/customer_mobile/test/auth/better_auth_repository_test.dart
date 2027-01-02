@@ -12,33 +12,172 @@ import 'package:faji_app/features/auth/domain/auth_session.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('Customer repository preserves invalid credential classification', () async {
+  test('optional backup challenge validates the new Customer identity, and switching accounts clears old proof', () async {
     FlutterSecureStorage.setMockInitialValues({});
+    var attempts = 0;
+    var factorCalls = 0;
     final repository = BetterAuthRepository(
       FajiAuthClient(
         baseUrl: 'https://api.example.test',
         client: MockClient((request) async {
-          expect(request.url.path, '/api/auth/sign-in/email');
-          return http.Response(
-            jsonEncode({
-              'code': 'INVALID_EMAIL_OR_PASSWORD',
-              'message': 'Invalid email or password',
-            }),
-            401,
-            headers: {'content-type': 'application/json'},
-          );
+          switch (request.url.path) {
+            case '/api/auth/sign-in/email':
+              attempts++;
+              return http.Response(
+                jsonEncode({'twoFactorRedirect': true}),
+                200,
+                headers: {
+                  'set-cookie':
+                      'better-auth.two_factor=challenge-$attempts; HttpOnly; Secure; SameSite=Lax',
+                },
+              );
+            case '/api/auth/two-factor/verify-backup-code':
+              factorCalls++;
+              expect(
+                request.headers['cookie'],
+                'better-auth.two_factor=challenge-2',
+              );
+              expect(request.headers['authorization'], isNull);
+              expect(jsonDecode(request.body), {
+                'code': 'backup-fixture',
+                'trustDevice': false,
+              });
+              return http.Response(jsonEncode({'token': 'fresh-session'}), 200);
+            case '/api/auth/get-session':
+              expect(request.headers['authorization'], 'Bearer fresh-session');
+              return http.Response(
+                jsonEncode({
+                  'user': {'id': 'new-account', 'emailVerified': true},
+                  'session': {
+                    'expiresAt': DateTime.now()
+                        .add(const Duration(hours: 1))
+                        .toUtc()
+                        .toIso8601String(),
+                  },
+                }),
+                200,
+              );
+            case '/api/v1/auth/me':
+              return http.Response(
+                jsonEncode({
+                  'subject': 'new-account',
+                  'accountType': 'customer',
+                  'roles': ['customer'],
+                }),
+                200,
+              );
+            default:
+              throw StateError('Unexpected request');
+          }
         }),
       ),
     );
     await expectLater(
-      repository.signIn('person@example.test', 'safe-test-password'),
-      throwsA(isA<AuthFailure>().having(
-        (failure) => failure.code,
-        'code',
-        AuthErrorCode.invalidCredentials,
-      )),
+      repository.signIn('old@example.test', 'test-password'),
+      throwsA(isA<AuthFailure>()),
     );
+    expect(repository.challengePending, isTrue);
+    expect(await repository.restoreSession(), isNull);
+    repository.cancelSecondFactor();
+    await expectLater(
+      repository.verifySecondFactor('backup-fixture', backup: true),
+      throwsA(isA<AuthFailure>()),
+    );
+    expect(factorCalls, 0);
+    await expectLater(
+      repository.signIn('new@example.test', 'test-password'),
+      throwsA(isA<AuthFailure>()),
+    );
+    final session = await repository.verifySecondFactor(
+      'backup-fixture',
+      backup: true,
+    );
+    expect(session.subject, 'new-account');
+    expect(session.emailVerified, isTrue);
+    expect(session.customerAccess, isTrue);
+    expect(repository.challengePending, isFalse);
+    expect(factorCalls, 1);
   });
+
+  test(
+    'expired server challenge never stores a token or grants Customer access',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      var calls = 0;
+      final repository = BetterAuthRepository(
+        FajiAuthClient(
+          baseUrl: 'https://api.example.test',
+          client: MockClient((request) async {
+            if (request.url.path == '/api/auth/sign-in/email') {
+              return http.Response(
+                jsonEncode({'twoFactorRedirect': true}),
+                200,
+                headers: {
+                  'set-cookie': 'better-auth.two_factor=expired; HttpOnly; Secure; SameSite=Lax',
+                },
+              );
+            }
+            expect(request.url.path, '/api/auth/two-factor/verify-totp');
+            calls++;
+            return http.Response(
+              jsonEncode({'code': 'INVALID_TWO_FACTOR_COOKIE'}),
+              400,
+            );
+          }),
+        ),
+      );
+      await expectLater(
+        repository.signIn('customer@example.test', 'test-password'),
+        throwsA(isA<AuthFailure>()),
+      );
+      await expectLater(
+        repository.verifySecondFactor('123456'),
+        throwsA(isA<AuthFailure>()),
+      );
+      expect(await repository.restoreSession(), isNull);
+      repository.cancelSecondFactor();
+      expect(repository.challengePending, isFalse);
+      await expectLater(
+        repository.verifySecondFactor('123456'),
+        throwsA(isA<AuthFailure>()),
+      );
+      expect(calls, 1);
+      expect(await const FlutterSecureStorage().readAll(), isEmpty);
+    },
+  );
+
+  test(
+    'Customer repository preserves invalid credential classification',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final repository = BetterAuthRepository(
+        FajiAuthClient(
+          baseUrl: 'https://api.example.test',
+          client: MockClient((request) async {
+            expect(request.url.path, '/api/auth/sign-in/email');
+            return http.Response(
+              jsonEncode({
+                'code': 'INVALID_EMAIL_OR_PASSWORD',
+                'message': 'Invalid email or password',
+              }),
+              401,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        ),
+      );
+      await expectLater(
+        repository.signIn('person@example.test', 'safe-test-password'),
+        throwsA(
+          isA<AuthFailure>().having(
+            (failure) => failure.code,
+            'code',
+            AuthErrorCode.invalidCredentials,
+          ),
+        ),
+      );
+    },
+  );
   test('native registration normalizes form profile and verifies backend access before opening home', () async {
     FlutterSecureStorage.setMockInitialValues({});
     final paths = <String>[];

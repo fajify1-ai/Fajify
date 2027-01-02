@@ -9,7 +9,6 @@ import '../../../../main.dart';
 import '../../domain/auth_repository.dart';
 import '../../domain/auth_input.dart';
 import '../../domain/auth_session.dart';
-import '../../domain/deferred_auth_features.dart';
 import '../widgets/auth_error_message.dart';
 import '../widgets/auth_form_layout.dart';
 import '../auth_scope.dart';
@@ -92,29 +91,27 @@ class _UserAuthScreenState extends State<UserAuthScreen>
     final auth = AuthScope.of(context);
     setState(() => signingIn = true);
     await auth.signIn(email, _signPassword.text);
-    var secondFactorUnavailable = false;
-    if (mounted && auth.needsSecondFactor) {
-      if (DeferredAuthFeatures.enabled) {
-        final result = await showDialog<({String code, bool backup})>(
-          context: context,
-          builder: (_) => const _SecondFactorDialog(),
-        );
-        if (result != null) {
-          await auth.verifySecondFactor(result.code, backup: result.backup);
-        }
-      } else {
+    // Authenticator and recovery-code challenges do not use email or SMS.
+    // The backend's challenge response is the only trigger for this optional
+    // second factor; delivery-dependent account features remain paused.
+    if (auth.needsSecondFactor) {
+      if (!mounted) {
         auth.cancelSecondFactor();
-        secondFactorUnavailable = true;
+        return;
       }
+      final result = await showDialog<({String code, bool backup})>(
+        context: context,
+        builder: (_) => const _SecondFactorDialog(),
+      );
+      if (result != null && mounted) {
+        await auth.verifySecondFactor(result.code, backup: result.backup);
+      }
+      // A dismissed, expired or failed challenge requires a fresh sign-in.
+      if (auth.needsSecondFactor) auth.cancelSecondFactor();
     }
     if (!mounted) return;
     _signPassword.clear();
     setState(() => signingIn = false);
-    if (secondFactorUnavailable) {
-      _message(
-        'Multi-factor sign-in is temporarily unavailable during development.',
-      );
-    }
     if (auth.canAccessCustomer) {
       continueToCustomerDestination(context, auth);
     }
@@ -841,8 +838,16 @@ class _SecondFactorDialogState extends State<_SecondFactorDialog> {
     ),
     actions: [
       TextButton(
-        onPressed: () =>
-            Navigator.pop(context, (code: input.text, backup: backup)),
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      TextButton(
+        onPressed: () {
+          final code = input.text.trim();
+          if (code.isNotEmpty) {
+            Navigator.pop(context, (code: code, backup: backup));
+          }
+        },
         child: const Text('Verify'),
       ),
     ],

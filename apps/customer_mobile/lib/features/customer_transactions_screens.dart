@@ -8,6 +8,7 @@ import 'payments/data/payment_models.dart';
 import 'plans/application/planning_preferences.dart';
 import 'plans/data/repositories/planning_repository.dart';
 import 'plans/presentation/screens/customer_recommendation_card.dart';
+import 'plans/presentation/screens/customer_plan_booking_review.dart';
 import 'plans/presentation/screens/customer_saved_plans_list.dart';
 import 'tickets/presentation/customer_live_tickets_screen.dart';
 import 'home/data/development_discovery_placeholders.dart';
@@ -361,24 +362,42 @@ class CustomerSavedPlansScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final services = CustomerServicesScope.maybeOf(context);
     if (services == null) {
-      return Scaffold(appBar: AppBar(title: const Text('Saved Plans')),
-        body: const Center(child: Text('Saved plans are unavailable until the API is configured.')));
-    }
-    return AnimatedBuilder(animation: services.orders, builder: (context, _) {
-      final subject = services.subject;
-      if (subject == null) {
-        return Scaffold(appBar: AppBar(title: const Text('Saved Plans')),
-          body: const Center(child: Text('Sign in to view your saved plans.')));
-      }
-      return CustomerSavedPlansList(
-        key: ValueKey(subject), repository: services.planning,
-        subject: subject, currentSubject: () => services.subject,
-        accountChanges: services.orders,
-        onRecommendations: (id) => Navigator.of(context).push<void>(
-          MaterialPageRoute<void>(builder: (_) => CustomerExistingPlanRecommendationsScreen(planId: id)),
+      return Scaffold(
+        appBar: AppBar(title: const Text('Saved Plans')),
+        body: const Center(
+          child: Text(
+            'Saved plans are unavailable until the API is configured.',
+          ),
         ),
       );
-    });
+    }
+    return AnimatedBuilder(
+      animation: services.orders,
+      builder: (context, _) {
+        final subject = services.subject;
+        if (subject == null) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Saved Plans')),
+            body: const Center(
+              child: Text('Sign in to view your saved plans.'),
+            ),
+          );
+        }
+        return CustomerSavedPlansList(
+          key: ValueKey(subject),
+          repository: services.planning,
+          subject: subject,
+          currentSubject: () => services.subject,
+          accountChanges: services.orders,
+          onRecommendations: (id) => Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  CustomerExistingPlanRecommendationsScreen(planId: id),
+            ),
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -396,6 +415,7 @@ class CustomerExistingPlanRecommendationsScreen extends StatefulWidget {
 class _CustomerExistingPlanRecommendationsScreenState
     extends State<CustomerExistingPlanRecommendationsScreen> {
   Future<PlanRecommendationPage>? _future;
+  SavedCustomerPlan? _plan;
   CustomerAppServices? _services;
   String? _owner;
   @override
@@ -405,55 +425,79 @@ class _CustomerExistingPlanRecommendationsScreenState
     if (_services == null && services != null && services.subject != null) {
       _services = services;
       _owner = services.subject;
-      _future = services.planning.recommendations(widget.planId);
+      _future = _load();
     }
+  }
+
+  Future<PlanRecommendationPage> _load() async {
+    final services = _services!;
+    final plan = await services.planning.get(widget.planId);
+    if (services.subject != _owner) throw StateError('Account changed.');
+    final page = await services.planning.recommendations(plan.id);
+    if (services.subject != _owner) throw StateError('Account changed.');
+    _plan = plan;
+    return page;
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Plan Recommendations')),
-    body: _services == null ? const Center(child: Text('Sign in to view your saved plan.'))
-      : AnimatedBuilder(animation: _services!.orders, builder: (context, _) {
-      if (_services?.subject != _owner) {
-        return const Center(child: Text('Sign in to view your saved plan.'));
-      }
-      return FutureBuilder<PlanRecommendationPage>(
-      future: _future,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('${snapshot.error}'),
-                TextButton(
-                  onPressed: () => setState(
-                    () =>
-                        _future = _services!.planning.recommendations(widget.planId),
-                  ),
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
-          );
-        }
-        if (!snapshot.hasData) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            for (final item in snapshot.data!.items)
-              CustomerRecommendationCard(item: item),
-            if (snapshot.data!.items.isEmpty)
-              const ListTile(title: Text('No matching recommendations yet.')),
-            for (final alt in snapshot.data!.alternatives)
-              ListTile(title: Text(alt)),
-          ],
-        );
-      },
-    );
-    }),
+    body: _services == null
+        ? const Center(child: Text('Sign in to view your saved plan.'))
+        : AnimatedBuilder(
+            animation: _services!.orders,
+            builder: (context, _) {
+              if (_services?.subject != _owner) {
+                return const Center(
+                  child: Text('Sign in to view your saved plan.'),
+                );
+              }
+              return FutureBuilder<PlanRecommendationPage>(
+                future: _future,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('${snapshot.error}'),
+                          TextButton(
+                            onPressed: () => setState(() => _future = _load()),
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+                  if (!snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  return ListView(
+                    padding: const EdgeInsets.all(20),
+                    children: [
+                      for (final item in snapshot.data!.items)
+                        CustomerRecommendationCard(
+                          item: item,
+                          onReview: (selected) => _openPlanReview(
+                            context,
+                            _services!,
+                            _owner!,
+                            _plan!,
+                            selected,
+                          ),
+                        ),
+                      if (snapshot.data!.items.isEmpty)
+                        const ListTile(
+                          title: Text('No matching recommendations yet.'),
+                        ),
+                      for (final alt in snapshot.data!.alternatives)
+                        ListTile(title: Text(alt)),
+                    ],
+                  );
+                },
+              );
+            },
+          ),
   );
 }
 
@@ -461,6 +505,7 @@ class _CustomerPlanRecommendationsScreenState
     extends State<CustomerPlanRecommendationsScreen> {
   Future<PlanRecommendationPage>? _future;
   String? _planId;
+  SavedCustomerPlan? _plan;
   CustomerAppServices? _services;
   String? _owner;
 
@@ -480,10 +525,16 @@ class _CustomerPlanRecommendationsScreenState
     final repo = services.planning;
     final owner = _owner;
     if (services.subject != owner) throw StateError('Account changed.');
-    final id = _planId ?? (await repo.create(widget.preferences)).id;
+    final plan = _planId == null
+        ? await repo.create(widget.preferences)
+        : await repo.get(_planId!);
+    final id = plan.id;
     if (services.subject != owner) throw StateError('Account changed.');
     _planId = id;
-    return repo.recommendations(id);
+    final page = await repo.recommendations(id);
+    if (services.subject != owner) throw StateError('Account changed.');
+    _plan = plan;
+    return page;
   }
 
   @override
@@ -493,44 +544,83 @@ class _CustomerPlanRecommendationsScreenState
       title: const Text('Your Faji Plans'),
       backgroundColor: FajiColors.background,
     ),
-    body: _services == null ? const Center(child: Text('Sign in to create your plan.'))
-      : AnimatedBuilder(animation: _services!.orders, builder: (context, _) {
-      if (_services?.subject != _owner) {
-        return const Center(child: Text('Sign in to view your recommendations.'));
-      }
-      return FutureBuilder<PlanRecommendationPage>(
-      future: _future,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('Plans could not be loaded. Please check your connection.'),
-                if (_planId != null)
-                  TextButton(
-                    onPressed: () => setState(() => _future = _submit()),
-                    child: const Text('Retry recommendations'),
-                  )
-                else
-                  const Text(
-                    'Check Saved Plans before submitting again to avoid creating a duplicate plan.',
-                  ),
-              ],
-            ),
-          );
-        }
-        if (!snapshot.hasData) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        return CustomerPlanResultsBody(
-          preferences: widget.preferences,
-          page: snapshot.data!,
-          onSavedPlans: () => Navigator.of(context).pushNamed<void>(CustomerDestination.savedPlans),
-        );
-      },
-    );
-    }),
+    body: _services == null
+        ? const Center(child: Text('Sign in to create your plan.'))
+        : AnimatedBuilder(
+            animation: _services!.orders,
+            builder: (context, _) {
+              if (_services?.subject != _owner) {
+                return const Center(
+                  child: Text('Sign in to view your recommendations.'),
+                );
+              }
+              return FutureBuilder<PlanRecommendationPage>(
+                future: _future,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'Plans could not be loaded. Please check your connection.',
+                          ),
+                          if (_planId != null)
+                            TextButton(
+                              onPressed: () =>
+                                  setState(() => _future = _submit()),
+                              child: const Text('Retry recommendations'),
+                            )
+                          else
+                            const Text(
+                              'Check Saved Plans before submitting again to avoid creating a duplicate plan.',
+                            ),
+                        ],
+                      ),
+                    );
+                  }
+                  if (!snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  return CustomerPlanResultsBody(
+                    preferences: widget.preferences,
+                    page: snapshot.data!,
+                    onReview: (item) => _openPlanReview(
+                      context,
+                      _services!,
+                      _owner!,
+                      _plan!,
+                      item,
+                    ),
+                    onSavedPlans: () =>
+                        Navigator.of(context)
+                            .pushNamed<void>(CustomerDestination.savedPlans),
+                  );
+                },
+              );
+            },
+          ),
+  );
+}
+
+void _openPlanReview(
+  BuildContext context,
+  CustomerAppServices services,
+  String owner,
+  SavedCustomerPlan plan,
+  PlanRecommendation item,
+) {
+  if (services.subject != owner) return;
+  Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      builder: (_) => CustomerPlanBookingReview(
+        selection: PlanBookingSelection(plan, item),
+        repository: services.planning,
+        subject: owner,
+        currentSubject: () => services.subject,
+        accountChanges: services.orders,
+      ),
+    ),
   );
 }
 

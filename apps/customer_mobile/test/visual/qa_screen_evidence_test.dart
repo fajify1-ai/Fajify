@@ -566,7 +566,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Ticket 11111111'), findsOneWidget);
     await saveScreen(tester, key, '22-customer-tickets-widget-fixture');
-    await tester.tap(find.text('Ticket 11111111'));
+    // The title is informational; only the View ticket button opens the
+    // server-revalidated detail. Scroll to the QR before saving the evidence.
+    await tester.tap(find.widgetWithText(TextButton, 'View ticket'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomerIssuedTicketDetailScreen), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byType(ServerIssuedQr),
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     expect(find.byType(QrImageView), findsOneWidget);
     expect(tester.widget<ServerIssuedQr>(find.byType(ServerIssuedQr)).credential, 'QA_ONLY_NOT_REDEEMABLE');
