@@ -141,7 +141,7 @@ const api=createServer(async(req,res)=>{
    else result={items:classes};
   }
   else if(route.endsWith('/inventory')&&method==='POST'){assert.ok(pendingEventConfig.has(eventId));pendingInventory.set(eventId,body.capacity);result={catalogue_id:eventId,capacity:body.capacity,issued:0,held:0};}
-  else if(method==='PATCH'){assert.ok(body.venueAddress||body.venueLatitude!==undefined);pendingEventConfig.set(eventId,{starts_at:body.startsAt,ends_at:body.endsAt,max_guests:body.maxGuests,venue_address:body.venueAddress});result=pendingEventConfig.get(eventId);}
+  else if(method==='PATCH'){assert.ok(body.venueAddress||body.venueLatitude!==undefined);pendingEventConfig.set(eventId,{starts_at:body.startsAt,ends_at:body.endsAt,max_guests:body.maxGuests,venue_address:body.venueAddress,venue_latitude:body.venueLatitude,venue_longitude:body.venueLongitude});result=pendingEventConfig.get(eventId);}
   else if(pendingEventConfig.has(eventId)){const config=pendingEventConfig.get(eventId),capacity=pendingInventory.get(eventId);result={...config,inventory:capacity===undefined?null:{capacity,issued:0,held:0,remaining:capacity,startsAt:config.starts_at,endsAt:config.ends_at}};}
   else {status=404;result={message:'No schedule yet'};}
  }
@@ -327,7 +327,20 @@ try{
     console.log('PASS event flyer: tiny JPEG and PNG accepted, invalid and oversized images rejected before save.');
     await page.locator('.v2-event-schedule input[name=start]').fill('2028-01-05T17:00');
     await page.locator('.v2-event-schedule input[name=end]').fill('2028-01-05T20:00');await page.locator('.v2-event-schedule input[name=guests]').fill('70');
-    await page.getByLabel('Event venue / address',{exact:true}).fill('Synthetic Event Venue');await page.getByRole('button',{name:'Save and continue',exact:true}).click();await page.getByLabel('Ticket capacity',{exact:true}).fill('60');
+    // Map provider may be unavailable but verified browser location lookup can still supply a pin.
+    const venueAddress=page.getByLabel('Event venue / address',{exact:true});
+    await page.getByText('Choose on map',{exact:true}).click();
+    await page.context().grantPermissions(['geolocation'],{origin});await page.context().setGeolocation({latitude:6.6,longitude:3.35,accuracy:25});
+    await page.getByRole('button',{name:'Use my current location',exact:true}).click();
+    await page.getByRole('button',{name:'Confirm event location',exact:true}).click();
+    await page.getByText('Map pin added',{exact:true}).waitFor();
+    assert.equal(await venueAddress.inputValue(),'12 Confirmed Street, Ikeja, Lagos');
+    await venueAddress.fill('Synthetic Event Venue');
+    const eventWrite=page.waitForResponse(r=>r.url().includes('/events/')&&r.request().method()==='PATCH');
+    await page.getByRole('button',{name:'Save and continue',exact:true}).click();
+    const venueResponse=await eventWrite;assert.equal(venueResponse.status(),200);const venuePayload=venueResponse.request().postDataJSON();
+    assert.deepEqual([venuePayload.venueAddress,venuePayload.venueLatitude,venuePayload.venueLongitude],['Synthetic Event Venue',6.6,3.35]);
+    await page.getByLabel('Ticket capacity',{exact:true}).fill('60');
     const inventoryResponse=page.waitForResponse(r=>r.url().endsWith('/inventory')&&r.request().method()==='POST');await page.getByRole('button',{name:/Save inventory:/i}).click();assert.equal((await inventoryResponse).status(),200);await page.waitForLoadState('networkidle');
     await page.getByRole('button',{name:'Add ticket class',exact:true}).click();await page.getByLabel('Name',{exact:true}).fill('Regular');await page.getByLabel('Price (₦)',{exact:true}).fill('2500');await page.getByLabel('Capacity',{exact:true}).fill('40');await page.getByRole('button',{name:'Save ticket class',exact:true}).click();await page.getByText('Regular',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Add ticket class',exact:true}).click();await page.getByLabel('Name',{exact:true}).fill('VIP');await page.getByLabel('Price (₦)',{exact:true}).fill('5000');await page.getByLabel('Capacity',{exact:true}).fill('20');await page.getByRole('button',{name:'Save ticket class',exact:true}).click();await page.getByText('VIP',{exact:true}).waitFor();
