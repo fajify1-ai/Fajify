@@ -1,5 +1,8 @@
 'use client';
 import { useBusinessLanguage } from './businessLanguage';
+import {useScoped} from './workspace';
+import {readRecord,type OrderTotals} from './branchHistory';
+import {ClosedOrders,HistoryList} from './HistoryList';
 import WalkIn from './WalkIn';
 import PickupVerifier, { paymentLabel } from './PickupVerifier';
 import { useRef, useState, useEffect } from 'react';
@@ -165,12 +168,13 @@ export default function OrdersView({
   branch,
   resource,
   canTransact,
-  initialOrderId,initialOrderStatus,venueName="",
+  initialOrderId,initialOrderStatus,venueName="",counts,scope,
 }: {
   branch: string;
   canTransact: boolean;
   catalogue?: MerchantRow[];
-  resource: ReturnType<typeof useResource<Order[]>>;
+  resource: ReturnType<typeof useResource<Order[]>> & {revision?:number};
+  counts?:OrderTotals;scope?:string;
   initialOrderId?: string; initialOrderStatus?:string;venueName?:string;
 }) {
   const { tr } = useBusinessLanguage();
@@ -186,7 +190,6 @@ export default function OrdersView({
     const refresh = () => {
       if (!document.hidden) reload();
     };
-    refresh();
     const timer = setInterval(refresh, 20000);
     window.addEventListener('focus', refresh);
     return () => {
@@ -199,6 +202,8 @@ export default function OrdersView({
       panel.current?.scrollIntoView({ block: 'center' });
   }, [verify, receipt]);
   const rows = resource.data ?? [];
+  const closed=filter==='Completed'?'fulfilled':filter==='Cancelled'?'cancelled':null;
+  const detail=useScoped(branch&&detailId?`${branch}/orders/page?record=${encodeURIComponent(detailId)}`:null,resource.revision,scope,readRecord);
   const scrolledTarget=useRef<string|null>(null);
   useEffect(()=>{if(initialOrderId&&resource.data&&scrolledTarget.current!==initialOrderId){const target=document.querySelector('[data-notification-order=true]');if(target){target.scrollIntoView({block:'center'});scrolledTarget.current=initialOrderId;}}},[initialOrderId,resource.data]);
   const matches = (row: Order, states: readonly string[]) =>
@@ -206,7 +211,19 @@ export default function OrdersView({
   const visible = rows.filter((row) =>
     matches(row, filters.find((f) => f[0] === filter)?.[1] ?? []),
   );
-  if(detailId){const row=rows.find(order=>order.id===detailId);return <BusinessState loading={resource.loading} error={resource.error} retry={reload}>{row?<OrderCard key={row.id} detail order={row} branch={branch} canTransact={canTransact} reload={reload} venueName={venueName} highlighted={row.id===initialOrderId} back={()=>{setDetailId(null);window.scrollTo(0,0)}} verify={()=>{setDetailId(null);setReceipt('');setVerify(row.id);}}/>:<section className="v2-order-detail"><DetailHeading title={tr('Order details')} back={()=>setDetailId(null)}/><p>{tr('Order unavailable')}</p></section>}</BusinessState>;}
+  const renderOrder=(order:Order)=>(
+            <OrderCard key={order.id} highlighted={order.id===initialOrderId} openDetails={()=>{setDetailId(order.id);window.scrollTo(0,0);}}
+              verify={() => {
+                setReceipt('');
+                setVerify(order.id);
+              }}
+              order={order}
+              branch={branch}
+              reload={resource.reload}
+              canTransact={canTransact}
+            />
+  );
+  if(detailId){const row=detail.data?.find(order=>order.id===detailId) as Order|undefined;return <BusinessState loading={resource.loading||detail.loading} error={resource.error||detail.error} retry={reload}>{row?<OrderCard key={row.id} detail order={row} branch={branch} canTransact={canTransact} reload={reload} venueName={venueName} highlighted={row.id===initialOrderId} back={()=>{setDetailId(null);window.scrollTo(0,0)}} verify={()=>{setDetailId(null);setReceipt('');setVerify(row.id);}}/>:<section className="v2-order-detail"><DetailHeading title={tr('Order details')} back={()=>setDetailId(null)}/><p>{tr('Order unavailable')}</p></section>}</BusinessState>;}
   return (
     <section className="orders-page">
       {canTransact && branch && (
@@ -297,23 +314,15 @@ export default function OrdersView({
                 aria-pressed={filter === name}
                 onClick={event => {setFilter(name);event.currentTarget.scrollIntoView({block:'nearest',inline:'nearest'});}}
               >
-                {tr(name)} {rows.filter((row) => matches(row, states)).length}
+                {tr(name)} {counts&&name==='Completed'?counts.fulfilled:counts&&name==='Cancelled'?counts.cancelled:rows.filter((row) => matches(row, states)).length}
               </button>
             ))}
           </div>
-          {visible.map((order) => (
-            <OrderCard key={order.id} highlighted={order.id===initialOrderId} openDetails={()=>{setDetailId(order.id);window.scrollTo(0,0);}}
-              verify={() => {
-                setReceipt('');
-                setVerify(order.id);
-              }}
-              order={order}
-              branch={branch}
-              reload={resource.reload}
-              canTransact={canTransact}
-            />
-          ))}
-          {!visible.length && (
+          {closed?<ClosedOrders key={JSON.stringify([scope,closed,counts?.[closed]])}
+            path={`${branch}/orders/page?status=${closed}&limit=50`} render={renderOrder}
+            empty={<p className="order-empty">{tr(emptyByFilter[filter])}</p>}/>
+           :<HistoryList key={filter} rows={visible} render={renderOrder}/>}
+          {!closed&&!visible.length && (
             <p className="order-empty">{tr(emptyByFilter[filter]??'No active orders.')}</p>
           )}
         </BusinessState>

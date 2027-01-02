@@ -3,12 +3,14 @@ import dynamic from 'next/dynamic';
 import {BusinessLoading} from './BusinessLoading';
 import { useBusinessLanguage } from './businessLanguage';
 import {save,useWorkspace,useScoped} from './workspace';
+import {readIndex,readOrders,readRecord,type BranchTasks} from './branchHistory';
+import {subscribeBranchChanges} from './branchChanges';
 import {subscribeHomeRefresh} from './homeRefresh';
 import {deniesWorkspaceAccess,homeSnapshotView} from './homeRefreshPolicy';
 import {SignOut} from '@faji/web-auth/form';
 const PayoutAccountSettings=dynamic(()=>import('./PayoutAccountSettings'),{loading:()=> <BusinessLoading variant="form"/>});
 import type {ReservationPreferences} from './registrationConnection';
-import GuestScanner from './GuestScanner';
+const GuestScanner=dynamic(()=>import('./GuestScanner'),{loading:()=> <BusinessLoading/>});
 const DoorWorkspace=dynamic(()=>import('./DoorWorkspace'),{loading:()=> <BusinessLoading variant="form"/>});
 const CustomWorkspace=dynamic(()=>import('./CustomWorkspace'),{loading:()=> <BusinessLoading variant="form"/>});
 import {eventScanPrefix,eventScannerHash,restoreEventScanner,eventScannerMatches,type EventScannerScope} from './eventScannerScope';
@@ -40,22 +42,24 @@ import {platform,useResource} from '@faji/web-ui/client';
 import {BusinessPageLoading,BusinessState as State} from './BusinessLoading';
 import type {BusinessOverview,Identity,MerchantRow} from '@faji/web-ui/types';
 import Overview from './Overview';
-import BusinessHealth from './BusinessHealth';
-import BusinessEvents from './BusinessEvents';
+const BusinessHealth=dynamic(()=>import('./BusinessHealth'),{loading:()=> <BusinessLoading/>});
+const BusinessEvents=dynamic(()=>import('./BusinessEvents'),{loading:()=> <BusinessLoading/>});
 const BusinessPromoCodes=dynamic(()=>import('./BusinessPromoCodes'),{loading:()=> <BusinessLoading variant="form"/>});
 import {useMerchantEventData} from './merchantEventData';
 import EventOverview from './EventOverview';
-import OrdersView from './OrdersView';
-import MenuView,{MenuSheet,type DraftKind} from './MenuView';
+const OrdersView=dynamic(()=>import('./OrdersView'),{loading:()=> <BusinessLoading/>});
+import type {DraftKind} from './MenuView';
+const MenuView=dynamic(()=>import('./MenuView'),{loading:()=> <BusinessLoading/>});
+const MenuSheet=dynamic(()=>import('./MenuView').then(module=>module.MenuSheet),{loading:()=> <BusinessLoading variant="form"/>});
 const ServicesView=dynamic(()=>import('./ServicesView'),{loading:()=> <BusinessLoading variant="form"/>});
 import type {TableItem} from './TableCalendar';
 const TableCalendar=dynamic(()=>import('./TableCalendar'),{loading:()=> <BusinessLoading variant="form"/>});
 import {ReferenceReservationSetup} from './ReferenceReservationSetup';
-import ReservationsView from './ReservationsView';
+const ReservationsView=dynamic(()=>import('./ReservationsView'),{loading:()=> <BusinessLoading/>});
 import NavIcon from './NavIcon';
 import FajifyLogo from '../webapp/components/FajifyLogo';
 import {BusinessOptions} from './BusinessOptions';
-import DraftOnboarding from './DraftOnboarding';
+const DraftOnboarding=dynamic(()=>import('./DraftOnboarding'),{loading:()=> <BusinessLoading/>});
 const ConnectedRegistration=dynamic(()=>import('./ConnectedRegistration'),{loading:()=> <BusinessLoading variant="form"/>});
 import type {BusinessSubmission} from '../webapp/screens/BusinessOnboardingScreen';
 import {journey} from './journeys';
@@ -149,10 +153,11 @@ const { tr, locale } = useBusinessLanguage();
  const catalogue=useScoped<MerchantRow[]>(branchScope?`${branch}/catalogue`:null,0,branchScope);
  // Ticket Home uses catalogue and availability only. Explicit booking routes still read their data.
  const ticketOnly=business.data?.registration_kind==='tickets';
- const reservations=useScoped<MerchantRow[]>(branchScope&&(!ticketOnly||tab==='Reservations')?`${branch}/reservations`:null,0,branchScope),
-  orders=useScoped<MerchantRow[]>(branchScope&&(!ticketOnly||tab==='Orders')?`${branch}/orders`:null,0,branchScope),
+ const tasks=useScoped<BranchTasks>(branchScope&&!ticketOnly&&tab==='Home'?`${branch}/tasks`:null,0,branchScope);
+ const reservations=useScoped(branchScope&&tab==='Reservations'?`${branch}/reservations/calendar`:null,0,branchScope,readIndex),
+  orders=useScoped(branchScope&&tab==='Orders'?`${branch}/orders`:null,0,branchScope,readOrders),
   slots=useScoped<MerchantRow[]>(branchScope?`${branch}/availability`:null,0,branchScope);
- const homeResources=[overview,finance,reservations,orders,slots,catalogue];
+ const homeResources=[overview,finance,tasks,reservations,orders,slots,catalogue];
  const homeCatalogue=homeSnapshotView(catalogue);
  const homeSessionDenied=[business,branches,accountHours,...homeResources].some(resource=>resource.errorStatus===401);
  useEffect(()=>{if(homeSessionDenied)invalidateAccess();},[homeSessionDenied,invalidateAccess]);
@@ -225,10 +230,10 @@ const { tr, locale } = useBusinessLanguage();
  const [requestError,setRequestError]=useState('');
  useEffect(()=>{setRequestError('');},[register,correction]);
  const {refreshIfIdle:refreshOverview}=overview,{refreshIfIdle:refreshFinance}=finance,
-  {refreshIfIdle:refreshSlots}=slots,{refreshIfIdle:refreshCatalogue}=catalogue,{refreshIfIdle:refreshReservations}=reservations,{refreshIfIdle:refreshOrders}=orders;
+  {refreshIfIdle:refreshSlots}=slots,{refreshIfIdle:refreshCatalogue}=catalogue,{refreshIfIdle:refreshTasks}=tasks;
  const refreshHome=useCallback(()=>{
-  refreshOverview();refreshFinance();refreshSlots();refreshReservations();refreshOrders();refreshCatalogue();
- },[refreshOverview,refreshFinance,refreshSlots,refreshReservations,refreshOrders,refreshCatalogue]);
+  refreshOverview();refreshFinance();refreshSlots();refreshTasks();refreshCatalogue();
+ },[refreshOverview,refreshFinance,refreshSlots,refreshTasks,refreshCatalogue]);
  useEffect(()=>{
   if(!ready||!routeReady||tab!=='Home'||!businessId||register)return;
   return subscribeHomeRefresh(refreshHome,window,document,(tick,delay)=>{
@@ -236,8 +241,21 @@ const { tr, locale } = useBusinessLanguage();
    return ()=>window.clearInterval(timer);
   });
  },[ready,routeReady,tab,businessId,register,refreshHome]);
+ const {refreshIfIdle:refreshOrders}=orders,{refreshIfIdle:refreshBookings}=reservations;
+ const refreshUnread=notificationCount.refresh;
+ useEffect(()=>{
+  if(!branchScope||!routeReady||register||typeof EventSource==='undefined')return;
+  if(tab!=='Orders'&&tab!=='Reservations'&&(tab!=='Home'||ticketOnly))return;
+  return subscribeBranchChanges(branch,()=>{
+   if(tab==='Home'){refreshTasks();refreshOverview();refreshFinance();}
+   if(tab==='Orders')refreshOrders();
+   if(tab==='Reservations')refreshBookings();
+   if(tab!=='Orders')refreshSlots();
+   void refreshUnread();
+  });
+ },[branchScope,branch,routeReady,register,tab,ticketOnly,refreshTasks,refreshOverview,refreshFinance,refreshOrders,refreshBookings,refreshSlots,refreshUnread]);
  const refreshOnReturn=()=>{
-  refreshOverview();refreshFinance();refreshReservations();refreshOrders();
+  refreshOverview();refreshFinance();refreshTasks();
   catalogue.refreshOnNavigation();slots.refreshOnNavigation();
  };
  const chooseTab=(value:Tab)=>{if(value==='Reservation setup'&&tab!=='Reservation setup'&&!(tab==='Hours'&&setupHoursBack))setReservationSetupReturn(tab==='My account'?'My account':'Reservations');if(value==='Hours')setSetupHoursBack(tab==='Reservation setup');else if(value!=='Reservation setup')setSetupHoursBack(false);if(tab==='My account'&&value!=='My account'){setAccountBack(value);setIdentityBack(null);}else if(tab==='ID and business check'&&value!=='My account')setIdentityBack(value);else if(value==='My account'){setAccountBack(null);setIdentityBack(null);}else if(value==='ID and business check')setIdentityBack(null);if(value==='Notifications'&&tab!=='Notifications')setNotificationReturn(tab);if(value==='Payout account'&&tab!=='Payout account')setPayoutReturn(tab==='Finance'?'Finance':'My account');setNoticeDestination(null);if(value==='Switch business'&&tab!=='Switch business')setSwitchReturn(tab);setEventDestination(null);if(value==='QR'&&tab!=='QR'){setScannerReturn(['Home','Events','Reservations'].includes(tab)?tab:'Reservations');setScannerEvent(null);setScannerBooking(null);}replaceDashboardLocation(value);setTab(value);if(value==='Finance')finance.reload();if(value==='Menu'||value==='Events'||value==='Reservations'||value==='Reservation setup'||value==='Services')catalogue.refreshOnNavigation();if(value==='Reservations'||value==='Reservation setup'||value==='Events'||value==='Services')slots.refreshOnNavigation();window.scrollTo(0,0);if(value==='Notifications')void notificationCount.refresh();if(value==='Home'||value==='Health')refreshOnReturn();};
@@ -246,7 +264,7 @@ const { tr, locale } = useBusinessLanguage();
  const closeScanner=()=>{chooseTab(scannerReturn);if(scannerReturn==='Events'&&scannerEvent&&scannerScopeMatches)setEventDestination(scannerEvent);if(scannerReturn==='Reservations'&&scannerBooking?.branchId===selectedBranch&&scannerBooking.businessId===businessId)setNoticeDestination({page:'Reservations',businessId,branchId:selectedBranch,recordId:scannerBooking.id});setScannerEvent(null);setScannerBooking(null);};
  const reviewNotification=async(row:BusinessNotice)=>{
   const started=noticeContext.current;
-  const destination=await resolveNotification(row,started.memberships,path=>platform<MerchantRow[]>(path));
+  const destination=await resolveNotification(row,started.memberships,path=>path.includes('/page?record=')?readRecord(path):platform<MerchantRow[]>(path));
   const current=noticeContext.current;
   if(!destination||current.tab!=='Notifications'||current.businessId!==started.businessId||!notificationPermission(row,current.memberships))return false;
   if(destination.businessId&&destination.businessId!==businessId)setBusinessId(destination.businessId);
@@ -388,15 +406,15 @@ const { tr, locale } = useBusinessLanguage();
   {tab==='Health'&&!canManage&&<p role="status">{tr('Business health is available to owners and managers.')}</p>}
  {special?null:!memberships.length?(tab==='Notifications'?null:tab==='Verification'?<section className="business-workspace-setup"><AccountVerification onSubmitted={()=>{kyc.reload();void notificationCount.refresh();}}/><ApplicationRecovery onEdit={editApplication} onSubmitted={id=>{setBusinessId(id);setBranchId('');business.reload();kyc.reload();chooseTab('Notifications');}}/><button className="faji-primary" disabled={!['pending','verified'].includes(kyc.data?.data.status??'')} onClick={()=>{location.hash='#onboarding';setRegister(true);}}>{tr("Register your business")}</button></section>:<section className="business-workspace-setup"><h2>{tr('Finish business setup to use {section}',{section:locale==='en-NG'?tab.toLowerCase():tr(tab)})}</h2><p>{tr("This section becomes available after you add a business to your workspace. Your account and Business dashboard remain accessible while you complete verification.")}</p><button className="faji-primary" onClick={()=>chooseTab('Verification')}>{tr("Continue business setup")}</button></section>):<>
  {tab==='Home'&&selectedBranch&&homeCatalogue.error&&<State error={homeCatalogue.error} retry={catalogue.reload}/>}
- {tab==='Home'?!workspaceResolved?<State loading={business.loading||branches.loading||catalogue.loading} variant="dashboard" label={tr('Loading dashboard…')}/>:eventFocused?<EventOverview remote={eventData} overview={homeSnapshotView(overview)} finance={homeSnapshotView(finance)} slots={homeSnapshotView(slots)} catalogue={homeCatalogue} branch={branch} venue={referenceReview?branchName:business.data?.location_deferred&&!business.data?.location_verified&&(!business.data?.registered_branch_id||business.data.registered_branch_id===selectedBranch)?undefined:selectedBranchData?.address} referenceReview={referenceReview} approved={referenceReview?canTransact:activeBranch} canManage={canManage} loading={business.loading||branches.loading} stale={homeResources.some(resource=>resource.staleData!==null)} onRefresh={refreshHome} onEvent={id=>{chooseTab('Events');setEventDestination({branchId:selectedBranch,eventId:id})}} onCreate={()=>{chooseTab('Events');setEventDestination({branchId:selectedBranch,create:true})}} onHealth={()=>chooseTab('Health')} onFinance={()=>chooseTab('Finance')} onScan={id=>scanEvent(id,'Home')} onEvents={()=>chooseTab('Events')}/>:<Overview overview={homeSnapshotView(overview)} finance={homeSnapshotView(finance)} businessStatus={business.data?.status} businessStatusLoading={business.loading} workspaceLoading={business.loading||branches.loading} slots={homeSnapshotView(slots)} reservations={homeSnapshotView(reservations)} orders={homeSnapshotView(orders)} stale={homeResources.some(resource=>resource.staleData!==null)} onRefresh={refreshHome} eventFocused={eventFocused} eventItems={eventFocused?catalogue.data??[]:[]} owner={isOwner} canViewHealth={canManage} canManage={canManage} branchSelected={!!selectedBranch} onTab={value=>{if(value==='Menu'&&canManage&&selectedBranch){setDraftKind(eventFocused?'event':'product');}chooseTab(value)}}/>:null}
+ {tab==='Home'?!workspaceResolved?<State loading={business.loading||branches.loading||catalogue.loading} variant="dashboard" label={tr('Loading dashboard…')}/>:eventFocused?<EventOverview remote={eventData} overview={homeSnapshotView(overview)} finance={homeSnapshotView(finance)} slots={homeSnapshotView(slots)} catalogue={homeCatalogue} branch={branch} venue={referenceReview?branchName:business.data?.location_deferred&&!business.data?.location_verified&&(!business.data?.registered_branch_id||business.data.registered_branch_id===selectedBranch)?undefined:selectedBranchData?.address} referenceReview={referenceReview} approved={referenceReview?canTransact:activeBranch} canManage={canManage} loading={business.loading||branches.loading} stale={homeResources.some(resource=>resource.staleData!==null)} onRefresh={refreshHome} onEvent={id=>{chooseTab('Events');setEventDestination({branchId:selectedBranch,eventId:id})}} onCreate={()=>{chooseTab('Events');setEventDestination({branchId:selectedBranch,create:true})}} onHealth={()=>chooseTab('Health')} onFinance={()=>chooseTab('Finance')} onScan={id=>scanEvent(id,'Home')} onEvents={()=>chooseTab('Events')}/>:<Overview overview={homeSnapshotView(overview)} finance={homeSnapshotView(finance)} businessStatus={business.data?.status} businessStatusLoading={business.loading} workspaceLoading={business.loading||branches.loading} slots={homeSnapshotView(slots)} tasks={homeSnapshotView(tasks)} stale={homeResources.some(resource=>resource.staleData!==null)} onRefresh={refreshHome} eventFocused={eventFocused} eventItems={eventFocused?catalogue.data??[]:[]} owner={isOwner} canViewHealth={canManage} canManage={canManage} branchSelected={!!selectedBranch} onTab={value=>{if(value==='Menu'&&canManage&&selectedBranch){setDraftKind(eventFocused?'event':'product');}chooseTab(value)}}/>:null}
 
 
- {tab==='Reservations'?<ReservationsView canTransact={canTransact} canManage={canManage} key={`ReservationsView:${branch}:${noticeDestination?.recordId??''}`} initialReservationId={noticeDestination?.page==='Reservations'&&noticeDestination.businessId===businessId&&noticeDestination.branchId===selectedBranch?noticeDestination.recordId:undefined} reservations={reservations} slots={slots} catalogue={catalogue.data??[]} branch={selectedBranch?branch:''} venueName={branchName&&workspaceTitle!==branchName?workspaceTitle+' '+branchName:businessName} referenceReview={referenceReview} onCheckIn={id=>{chooseTab('QR');if(id)setScannerBooking({businessId,branchId:selectedBranch,id});}} onSetup={()=>chooseTab('Reservation setup')}/>:null}
+ {tab==='Reservations'?<ReservationsView canTransact={canTransact} canManage={canManage} key={`ReservationsView:${branchScope}:${noticeDestination?.recordId??''}`} initialReservationId={noticeDestination?.page==='Reservations'&&noticeDestination.businessId===businessId&&noticeDestination.branchId===selectedBranch?noticeDestination.recordId:undefined} reservations={reservations} scope={branchScope} slots={slots} catalogue={catalogue.data??[]} branch={selectedBranch?branch:''} venueName={branchName&&workspaceTitle!==branchName?workspaceTitle+' '+branchName:businessName} referenceReview={referenceReview} onCheckIn={id=>{chooseTab('QR');if(id)setScannerBooking({businessId,branchId:selectedBranch,id});}} onSetup={()=>chooseTab('Reservation setup')}/>:null}
  {tab==='Reservation setup'&&canManage&&selectedBranch&&<section className="bookings-page v2-service-configuration">
   <State loading={catalogue.loading} error={catalogue.error} retry={catalogue.reload}>{catalogue.data&&(referenceReview?<ReferenceReservationSetup key={branch} branch={branch} items={catalogue.data} hours={()=>chooseTab('Hours')} menu={()=>chooseTab('Menu')} onSaved={()=>chooseTab(reservationSetupReturn)}/>:<TableCalendar key={`ReservationSetup:${branch}`} initialExpanded dedicated draft={registeredReservationDraft} branch={branch} item={(catalogue.data as TableItem[]).find(i=>i.reservation_capacity)} refresh={()=>{catalogue.reload();slots.reload();}} hours={()=>chooseTab('Hours')} menu={()=>chooseTab('Menu')}/>)}</State>
  </section>}
  {tab==='Reservation setup'&&(!canManage||!selectedBranch)&&<p role="status">{tr("Choose an active branch to manage reservations.")}</p>}
- {tab==='Orders'?<OrdersView venueName={branchName&&workspaceTitle!==branchName?workspaceTitle+' '+branchName:businessName} catalogue={catalogue.data??[]} resource={orders} canTransact={canTransact} key={`OrdersView:${branch}:${noticeDestination?.recordId??''}`} initialOrderId={noticeDestination?.page==='Orders'&&noticeDestination.businessId===businessId&&noticeDestination.branchId===selectedBranch?noticeDestination.recordId:undefined} initialOrderStatus={noticeDestination?.page==='Orders'&&noticeDestination.businessId===businessId&&noticeDestination.branchId===selectedBranch?noticeDestination.recordStatus:undefined} branch={selectedBranch?branch:''}/>:null}
+ {tab==='Orders'?<OrdersView venueName={branchName&&workspaceTitle!==branchName?workspaceTitle+' '+branchName:businessName} catalogue={catalogue.data??[]} resource={{...orders,data:orders.data?.items??null}} counts={orders.data?.counts} scope={branchScope} canTransact={canTransact} key={`OrdersView:${branchScope}:${noticeDestination?.recordId??''}`} initialOrderId={noticeDestination?.page==='Orders'&&noticeDestination.businessId===businessId&&noticeDestination.branchId===selectedBranch?noticeDestination.recordId:undefined} initialOrderStatus={noticeDestination?.page==='Orders'&&noticeDestination.businessId===businessId&&noticeDestination.branchId===selectedBranch?noticeDestination.recordStatus:undefined} branch={selectedBranch?branch:''}/>:null}
 
  {tab==='Menu'?<MenuView initialDraftKind={draftKind} onDraftOpened={()=>setDraftKind(undefined)} canTransact={canTransact} resource={catalogue} key={`MenuView:${branch}`} branch={selectedBranch?branch:''} canManage={canManage}/>:null}
  {tab==='Events'?<BusinessEvents remote={eventData} key={`Events:${branch}`} branch={selectedBranch?branch:''} resource={catalogue} slots={slots} ticketing={eventFocused} admissionAllowed={activeBranch} venue={eventFocused&&!referenceReview?(business.data?.location_deferred&&!business.data?.location_verified&&(!business.data?.registered_branch_id||business.data.registered_branch_id===selectedBranch)?undefined:selectedBranchData?.address):branchName} owner={isOwner} referenceReview={referenceReview} initialEventId={eventDestination?.branchId===selectedBranch?eventDestination.eventId:undefined} initialCreate={eventDestination?.branchId===selectedBranch&&eventDestination.create===true} canManage={canManage} canTransact={canTransact} financeReport={eventFocused&&canManage&&!finance.loading&&!finance.error?finance.data?.eventLedger:undefined} score={!overview.loading&&!overview.error?overview.data?.health_score:null} onPromo={eventFocused?mode=>{setPromoForm(mode==='add');chooseTab('Promo codes')}:undefined} onScan={id=>scanEvent(id,'Events')}/>:null}

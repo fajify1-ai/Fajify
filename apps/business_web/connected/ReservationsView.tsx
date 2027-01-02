@@ -1,4 +1,7 @@
 'use client';
+import {HistoryList} from './HistoryList';
+import {useScoped} from './workspace';
+import {readRecord} from './branchHistory';
 import { useBusinessLanguage } from './businessLanguage';
 import { useState, useEffect, useRef } from 'react';
 import { platform } from '@faji/web-ui/client';
@@ -10,20 +13,21 @@ type Resource = {
   data: MerchantRow[] | null;
   loading: boolean;
   error: string;
-  reload: () => void;
+  reload: () => void;revision?:number;
 };
 type Reservation=BookingRecord;
 function Chevron({direction='right'}:{direction?:'left'|'right'|'down'}) {
   return <svg aria-hidden="true" className={'booking-chevron '+direction} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m9 5 7 7-7 7"/></svg>;
 }
 const zone = 'Africa/Lagos';
-const dateKey = (date: string | Date) => {
-  const parts = new Intl.DateTimeFormat('en-CA', {
+const dayFormatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: zone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).formatToParts(new Date(typeof date === 'string' ? date : date.getTime()));
+  });
+const dateKey = (date: string | Date) => {
+  const parts=dayFormatter.formatToParts(new Date(typeof date === 'string' ? date : date.getTime()));
   return ['year', 'month', 'day']
     .map((type) => parts.find((p) => p.type === type)?.value)
     .join('-');
@@ -73,7 +77,7 @@ export default function ReservationsView({
   onCheckIn,
   onSetup,
   canManage=false,canTransact=true,
-  initialReservationId,
+  initialReservationId,scope,
   venueName="",referenceReview=false,
 }: {
   reservations: Resource;
@@ -83,7 +87,7 @@ export default function ReservationsView({
   onCheckIn: (id?:string) => void;
   onSetup?: () => void;
   canManage?:boolean;canTransact?:boolean;
-  initialReservationId?:string;
+  initialReservationId?:string;scope?:string;
   venueName?:string;referenceReview?:boolean;
 }) {
   const { tr, locale } = useBusinessLanguage();
@@ -98,6 +102,7 @@ export default function ReservationsView({
   const slotIndex = new Map((slots.data ?? []).map((slot) => [slot.id, slot]));
   const slotFor = (row: Reservation) =>
     slotIndex.get(row.availability_id ?? '');
+  const slotDays=new Map<string,string>();
   const days = new Map<string, Reservation[]>();
   const totals = new Map<
     string,
@@ -105,6 +110,7 @@ export default function ReservationsView({
   >();
   for (const slot of slots.data ?? []) {
     if (!slot.starts_at||!Number.isFinite(Date.parse(slot.starts_at))) continue;
+    slotDays.set(slot.id,dateKey(slot.starts_at));
     // Closed times stop new bookings, not already committed guests.
     if(slot.active!==true && !(typeof slot.reserved==='number'&&slot.reserved>0))continue;
     const key = dateKey(slot.starts_at),
@@ -116,10 +122,9 @@ export default function ReservationsView({
     totals.set(key, c);
   }
   for (const row of rows) {
-    const start = slotFor(row)?.starts_at;
-    if (!start||!Number.isFinite(Date.parse(start))) continue;
-    const key = dateKey(start),
-      list = days.get(key) ?? [];
+    const key=slotDays.get(row.availability_id??'');
+    if(!key)continue;
+    const list=days.get(key)??[];
     list.push(row);
     days.set(key, list);
   }
@@ -128,7 +133,8 @@ export default function ReservationsView({
     totals.get(day) ?? { total: 0, reserved: 0, known: false };
   const [confirmGuest,setConfirmGuest]=useState<string|null>(null);
   const [detailId,setDetailId]=useState<string|null>(initialReservationId??null);
-  const detailRow=rows.find(row=>row.id===detailId);
+  const detail=useScoped(branch&&detailId?`${branch}/reservations/page?record=${encodeURIComponent(detailId)}`:null,reservations.revision,scope,readRecord);
+  const detailRow=detail.data?.find(row=>row.id===detailId) as Reservation|undefined;
   const { reload: reloadRows } = reservations,
     { reload: reloadSlots } = slots;
   useEffect(() => {
@@ -139,7 +145,6 @@ export default function ReservationsView({
         reloadSlots();
       }
     };
-    update();
     window.addEventListener('focus', update);
     const timer = setInterval(update, 60000);
     return () => {
@@ -241,7 +246,7 @@ export default function ReservationsView({
       </section>
     );
   };
-  if(detailId)return <BusinessState loading={reservations.loading||slots.loading} error={reservations.error||slots.error} retry={refresh}>{detailRow?<BookingDetail key={detailRow.id} row={detailRow} slot={slotFor(detailRow)} item={catalogue.find(item=>item.id===slotFor(detailRow)?.catalogue_id)} branch={branch} venue={venueName} canManage={canManage} canTransact={canTransact} referenceReview={referenceReview} onCheckIn={onCheckIn} onBack={()=>{setDetailId(null);window.scrollTo(0,0)}} refresh={refresh}/>:<section className="v2-booking-detail"><button type="button" aria-label={tr("Back")} onClick={()=>setDetailId(null)}>←</button><p role="status">{tr("Booking details unavailable")}</p></section>}</BusinessState>;
+  if(detailId)return <BusinessState loading={reservations.loading||slots.loading||detail.loading} error={reservations.error||slots.error||detail.error} retry={refresh}>{detailRow?<BookingDetail key={detailRow.id} row={detailRow} slot={slotFor(detailRow)} item={catalogue.find(item=>item.id===slotFor(detailRow)?.catalogue_id)} branch={branch} venue={venueName} canManage={canManage} canTransact={canTransact} referenceReview={referenceReview} onCheckIn={onCheckIn} onBack={()=>{setDetailId(null);window.scrollTo(0,0)}} refresh={refresh}/>:<section className="v2-booking-detail"><button type="button" aria-label={tr("Back")} onClick={()=>setDetailId(null)}>←</button><p role="status">{tr("Booking details unavailable")}</p></section>}</BusinessState>;
   return (
     <section className="reservation-page" data-view={view} data-setup={view==='calendar'&&canManage&&!!onSetup&&!!branch}>
       {view==='calendar'&&canManage&&onSetup&&branch&&<button type="button" className="reservation-card v2-calendar-setup" onClick={onSetup}><span><strong>{tr("Reservation setup")}</strong><small>{tr("Tables, price and booking times")}</small></span><Chevron/></button>}
@@ -424,7 +429,7 @@ export default function ReservationsView({
                     ))}
                   </div>
                   <div className="v2-booking-list">
-                    {rows.filter((row)=>filter==='All'||row.status===filter).map(listCard)}
+                    <HistoryList key={filter} rows={rows.filter((row)=>filter==='All'||row.status===filter)} render={listCard}/>
                   </div>
                   {!rows.some(
                     (r) => filter === 'All' || r.status === filter,

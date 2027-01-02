@@ -5,6 +5,8 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import Overview from '../connected/Overview';
 
 Object.assign(globalThis,{React});
+const emptyTasks={orderCount:0,reservationCount:0,active:{placed:0,accepted:0,preparing:0,ready:0},confirmedCount:0,recent:[]};
+
 
 test('business dashboard shows real operational values without invented trends or ratings',()=>{
  const resource=<T,>(data:T|null)=>({data,loading:false,error:'',reload(){}});
@@ -13,8 +15,8 @@ test('business dashboard shows real operational values without invented trends o
   finance:resource({payableMinor:'320000',recoveryDebtMinor:'0'}),
   businessStatus:'approved',businessStatusLoading:false,
   slots:resource([{id:'slot-1',active:true,starts_at:new Date().toISOString(),capacity:12,reserved:8,ends_at:new Date(Date.now()+3600000).toISOString()}]),
-  reservations:resource([{id:'reservation-1',status:'confirmed',guests:4,created_at:'2026-11-22T09:00:00.000Z'}]),
-  orders:resource([{id:'order-1',status:'preparing',total_minor:'25000',currency:'NGN'}]),
+  tasks:resource({...emptyTasks,orderCount:1,reservationCount:1,confirmedCount:1,active:{...emptyTasks.active,preparing:1},
+    recent:[{id:'reservation-1',guests:4,created_at:'2026-11-22T09:00:00.000Z',paid:false}]}),
   onTab(){},
  }));
  assert.match(html,/Today’s revenue/);
@@ -40,8 +42,7 @@ test('business dashboard empty states do not present unavailable data as zeroed 
   finance:resource({payableMinor:'0',recoveryDebtMinor:'0'}),
   businessStatus:'approved',businessStatusLoading:false,
   slots:resource([]),
-  reservations:resource([]),
-  orders:resource([]),
+  tasks:resource(emptyTasks),
   onTab(){},
  }));
  assert.match(html,/No seatings scheduled today/);
@@ -57,14 +58,9 @@ test('recent reservations are sorted newest-first and capacity stays non-negativ
   finance:resource({payableMinor:'0',recoveryDebtMinor:'0'}),
   businessStatus:'approved',businessStatusLoading:false,
   slots:resource([{id:'slot-1',active:true,starts_at:new Date().toISOString(),capacity:4,reserved:6,ends_at:new Date(Date.now()+3600000).toISOString()}]),
-  reservations:resource([
-   {id:'older-reservation',status:'confirmed',created_at:'2026-11-20T09:00:00.000Z'},
-   {id:'newer-reservation',status:'confirmed',created_at:'2026-11-27T09:00:00.000Z'},
-  ]),
-  orders:resource([
-   {id:'older-order',status:'preparing',created_at:'2026-11-20T09:00:00.000Z'},
-   {id:'newer-order',status:'preparing',created_at:'2026-11-27T09:00:00.000Z'},
-  ]),
+  tasks:resource({...emptyTasks,orderCount:2,reservationCount:2,confirmedCount:2,active:{...emptyTasks.active,preparing:2},
+    recent:[{id:'older-reservation',created_at:'2026-11-20T09:00:00.000Z',paid:false},
+     {id:'newer-reservation',created_at:'2026-11-27T09:00:00.000Z',paid:false}]}),
   onTab(){},
  }));
  assert.ok(html.indexOf('Received 27 Nov')<html.indexOf('Received 20 Nov'));
@@ -78,7 +74,7 @@ test('unapproved owners see real balances and rating cards, without a withdrawal
   overview:resource({branches:1,catalogue_items:0,reservations:0,orders:0,fulfilled_order_total_minor:'0'}),
   finance:resource({payableMinor:'0',recoveryDebtMinor:'0',payments:[],batches:[]}),
   businessStatus:'pending',businessStatusLoading:false,
-  slots:resource([]),reservations:resource([]),orders:resource([]),onTab(){},
+  slots:resource([]),tasks:resource(emptyTasks),onTab(){},
  }));
  assert.match(html,/Available balance/);assert.match(html,/₦0/);assert.match(html,/View finances/);assert.doesNotMatch(html,/Withdraw/);
  assert.doesNotMatch(html,/Financial balances become available after your business is approved/);
@@ -94,8 +90,7 @@ test('dashboard uses Lagos collections and orders bookings by arrival, excluding
   owner:true,overview:resource({branches:1,catalogue_items:0,reservations:2,orders:0,fulfilled_order_total_minor:'0',collections_available:true,daily_collections:[{date,amount_minor:'1234500'}]}),
   finance:resource({payableMinor:'0',recoveryDebtMinor:'0'}),
   businessStatus:'approved',businessStatusLoading:false,slots:resource(slots),
-  reservations:resource(slots.map(slot=>({id:slot.id,availability_id:slot.id,guest_name:'Guest '+slot.id,status:'confirmed'}))),
-  orders:resource([]),onTab(){},
+  tasks:resource({...emptyTasks,reservationCount:8,confirmedCount:5,recent:slots.map(slot=>({id:slot.id,starts_at:slot.starts_at,guest_name:'Guest '+slot.id,paid:true}))}),onTab(){},
  }));
  assert.match(html,/₦12,345/);
  assert.match(html,/Withdraw/);
@@ -107,8 +102,9 @@ test('front desk dashboard presents branch operations without exposing unavailab
  const resource=<T,>(data:T|null)=>({data,loading:false,error:'',reload(){}});
  const html=renderToStaticMarkup(React.createElement(Overview,{
   overview:resource(null),finance:resource(null),businessStatus:'approved',businessStatusLoading:false,
-  canManage:false,branchSelected:true,slots:resource([]),reservations:resource([{id:'r',status:'confirmed'}]),orders:resource([{id:'o',status:'ready'}]),onTab(){},
+  canManage:false,branchSelected:true,slots:resource([]),tasks:resource({...emptyTasks,orderCount:351,reservationCount:471,active:{...emptyTasks.active,ready:3}}),onTab(){},
  }));
+ assert.match(html,/>351</);assert.match(html,/>471</);assert.match(html,/3 active orders/);
  assert.match(html,/Scan QR/);assert.match(html,/Selected branch/);
  assert.doesNotMatch(html,/Today’s revenue|View balance|View finances|Withdraw|Add item|Business health|Revenue this week/);
 });
@@ -118,7 +114,7 @@ test('malformed collection data does not crash the dashboard, and ledger display
  const html=renderToStaticMarkup(React.createElement(Overview,{
   overview:resource({branches:1,catalogue_items:1,reservations:0,orders:0,fulfilled_order_total_minor:'0',collections_available:true,daily_collections:[{date,amount_minor:'not-a-number'}],customer_rating:NaN,health_score:103}),
   finance:resource({payableMinor:'900719925474099399',recoveryDebtMinor:'0'}),businessStatus:'approved',businessStatusLoading:false,
-  slots:resource([{id:'slot',active:true,starts_at:new Date().toISOString(),capacity:8}]),reservations:resource([]),orders:resource([]),onTab(){},
+  slots:resource([{id:'slot',active:true,starts_at:new Date().toISOString(),capacity:8}]),tasks:resource(emptyTasks),onTab(){},
  }));
  assert.match(html,/Daily collections unavailable/);assert.match(html,/₦9,007,199,254,740,993\.99/);assert.match(html,/Capacity unavailable/);
  assert.doesNotMatch(html,/NaN|103 out of 100/);

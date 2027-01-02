@@ -28,10 +28,13 @@ const { chromium } = require("playwright"),
       await p.locator(".v2-slide-dots button").nth(1).waitFor();
       await p.locator(".v2-welcome-login").click();
       await p.waitForURL(base + "/login");
-      await p.locator('input[name="email"]').fill("merchant@example.test");
+      await p.locator('input[type="email"][autocomplete="email"]').fill("merchant@example.test");
       await p.keyboard.press("Tab");
-      await p.locator('input[name="password"]').waitFor();
-      await p.evaluate(() => document.fonts.ready);
+      await p.locator('input[type="password"][autocomplete="current-password"]').waitFor();
+      await p.evaluate(async () => {
+        await document.fonts.ready;
+        await document.querySelector('main[data-connected-auth] img[src="/reference/v2/bottles.webp"]').decode();
+      });
       assert.equal(
         await p.evaluate(() => document.documentElement.dataset.merchant),
         theme,
@@ -40,7 +43,7 @@ const { chromium } = require("playwright"),
         await p.evaluate(
           () =>
             document.documentElement.scrollWidth <= innerWidth &&
-            document.querySelector(".auth-art img").naturalWidth > 0,
+            document.querySelector('main[data-connected-auth] img[src="/reference/v2/bottles.webp"]').naturalWidth > 0,
         ),
       );
       assert.deepEqual(errors, []);

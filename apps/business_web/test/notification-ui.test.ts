@@ -49,4 +49,12 @@ test('pending owners can act on their location and verification notifications wi
  assert.equal(await resolveNotification({id:'pending',kind:'location',businessId:'b3'},rows,never),null);
  assert.equal(await resolveNotification({id:'pending',kind:'ticket_purchase',businessId:'b1'},rows,never),null);
  });
- 
+
+test('an obsolete order identifier falls back to the authorized page',async()=>{
+ const row={id:'legacy',resourceId:'legacy-order',kind:'order',businessId:'b1'};
+ const destination=await resolveNotification(row,[member('b1')],async path=>{
+  assert.equal(path,'businesses/b1/branches');
+  return [{id:'a',business_id:'b1',active:true}];
+ });
+ assert.deepEqual(destination,{page:'Orders',businessId:'b1'});
+});

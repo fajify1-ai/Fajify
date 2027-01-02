@@ -1,5 +1,6 @@
 'use client';
 import { useBusinessLanguage } from './businessLanguage';
+import type {BranchTasks} from './branchHistory';
 import DashboardIcon from './DashboardIcon';
 import {BusinessState as State,BusinessLoading} from './BusinessLoading';
 import type {BusinessOverview,MerchantRow} from '@faji/web-ui/types';
@@ -10,13 +11,14 @@ type Resource<T>={data:T|null;loading:boolean;error:string;reload:()=>void};
 type Finance={payableMinor:string;recoveryDebtMinor:string};
 type Tab='Reservations'|'Orders'|'Menu'|'Events'|'Health'|'QR'|'Finance';
 
-type Booking=MerchantRow & {availability_id?:string;guest_name?:string|null;paid?:boolean};
+
 const zone='Africa/Lagos';
-const dayKey=(date:Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
+const dayFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'});
+const dayKey=(date:Date)=>dayFormatter.format(date);
 const amount=(minor:string)=>{const parsed=readPayoutMinor(minor,true);return parsed===null?'—':formatPayoutMinor(parsed).replace(/\.00$/,'');};
 
 
-export default function Overview({owner=false,overview,finance,businessStatus,businessStatusLoading,workspaceLoading=false,slots,reservations,orders,onTab,stale=false,onRefresh,eventFocused=false,eventItems=[],canViewHealth=false,canManage=true,branchSelected=true}:{canManage?:boolean;branchSelected?:boolean;owner?:boolean;canViewHealth?:boolean;eventFocused?:boolean;eventItems?:MerchantRow[];overview:Resource<BusinessOverview>;finance:Resource<Finance>;businessStatus?:string;businessStatusLoading:boolean;workspaceLoading?:boolean;slots:Resource<MerchantRow[]>;reservations:Resource<MerchantRow[]>;orders:Resource<MerchantRow[]>;onTab:(tab:Tab)=>void;stale?:boolean;onRefresh?:()=>void}){
+export default function Overview({owner=false,overview,finance,businessStatus,businessStatusLoading,workspaceLoading=false,slots,tasks,onTab,stale=false,onRefresh,eventFocused=false,eventItems=[],canViewHealth=false,canManage=true,branchSelected=true}:{canManage?:boolean;branchSelected?:boolean;owner?:boolean;canViewHealth?:boolean;eventFocused?:boolean;eventItems?:MerchantRow[];overview:Resource<BusinessOverview>;finance:Resource<Finance>;businessStatus?:string;businessStatusLoading:boolean;workspaceLoading?:boolean;slots:Resource<MerchantRow[]>;tasks:Resource<BranchTasks>;onTab:(tab:Tab)=>void;stale?:boolean;onRefresh?:()=>void}){
 const { tr, locale } = useBusinessLanguage();
  const rowDate=(value?:string)=>{
   const date=value?new Date(value):undefined;
@@ -24,8 +26,8 @@ const { tr, locale } = useBusinessLanguage();
  };
  const activeLabels={placed:'New',accepted:'Accepted',preparing:'Preparing',ready:'Ready'} as const;
    const pending=workspaceLoading||overview.loading;
- const tasksPending=workspaceLoading||reservations.loading||orders.loading;
- const tasksUnavailable=Boolean(reservations.error||orders.error)||!reservations.data||!orders.data;
+ const tasksPending=workspaceLoading||tasks.loading;
+ const tasksUnavailable=Boolean(tasks.error)||!tasks.data;
  const data=overview.data;
  const HealthCard=canViewHealth?'button':'article';
  const now=new Date();
@@ -48,19 +50,14 @@ const { tr, locale } = useBusinessLanguage();
  const capacity=activeSlots.reduce((total,slot)=>total+(Number.isFinite(slot.capacity)?Math.max(0,slot.capacity??0):0),0);
  const reserved=activeSlots.reduce((total,slot)=>total+(Number.isFinite(slot.reserved)?Math.max(0,slot.reserved??0):0),0);
  const percent=capacity?Math.min(100,Math.round(reserved/capacity*100)):0;
- const byId=new Map(slots.data?.map(slot=>[slot.id,slot]));
- const confirmed=((reservations.data??[]) as Booking[]).filter(item=>item.status==='confirmed').map(item=>{
-  const slot=byId.get(item.availability_id??'');
-  const time=Date.parse(slot?.starts_at??item.starts_at??'');
-  return {...item,time,end:Date.parse(slot?.ends_at??item.ends_at??'')};
- }).filter(row=>!Number.isFinite(row.end)||row.end>now.getTime());
- const activeOrders=(orders.data??[]).filter(item=>['placed','accepted','preparing','ready'].includes(item.status??''));
- const recentReservations=[...confirmed].sort((a,b)=>(Number.isFinite(a.time)?a.time:Infinity)-(Number.isFinite(b.time)?b.time:Infinity)||Date.parse(b.created_at??'')-Date.parse(a.created_at??'')).slice(0,3);
-
+ const confirmedCount=tasks.data?.confirmedCount??0;
+ const activeCount=tasks.data?Object.values(tasks.data.active).reduce((sum,n)=>sum+n,0):0;
+ const recentReservations=(tasks.data?.recent??[]).map(item=>({...item,time:Date.parse(item.starts_at??'')}))
+  .sort((a,b)=>(Number.isFinite(a.time)?a.time:Infinity)-(Number.isFinite(b.time)?b.time:Infinity)||Date.parse(b.created_at??'')-Date.parse(a.created_at??''));
  const nextArrival=recentReservations.find(item=>Number.isFinite(item.time)&&item.time>=now.getTime()&&dayKey(new Date(item.time))===today&&item.guest_name?.trim());
  const arrivalTime=nextArrival?new Intl.DateTimeFormat(locale,{hour:'numeric',minute:'2-digit',timeZone:zone}).format(new Date(nextArrival.time)):'';
  const breakdown=(Object.keys(activeLabels) as (keyof typeof activeLabels)[]).flatMap(status=>{
-  const count=activeOrders.filter(order=>order.status===status).length;
+  const count=tasks.data?.active[status]??0;
   return count?[count+' '+(locale==='en-NG'?activeLabels[status].toLowerCase():tr(activeLabels[status]))]:[];
  }).join(' · ');
  if(pending)return <BusinessLoading variant="dashboard" label={tr("Loading dashboard…")}/>;
@@ -128,20 +125,20 @@ const { tr, locale } = useBusinessLanguage();
   </div><div className="v2-restaurant-column">
   <section className="overview-panel overview-metrics" aria-label={tr("Operational totals")}>
    <button className="overview-card overview-metric" onClick={()=>onTab(eventFocused?'Events':'Reservations')}>
-    <span className="overview-eyebrow">{tr(eventFocused?'Events':'Reservations')}</span><strong className="overview-value">{eventFocused?activeEventIds.size:overview.loading?'—':(canManage?overview.data?.reservations:reservations.data?.length)??'—'}</strong><span className="overview-caption">{tr(eventFocused||!canManage?'Selected branch':'Across all branches')}</span>
+    <span className="overview-eyebrow">{tr(eventFocused?'Events':'Reservations')}</span><strong className="overview-value">{eventFocused?activeEventIds.size:overview.loading?'—':(canManage?overview.data?.reservations:tasks.data?.reservationCount)??'—'}</strong><span className="overview-caption">{tr(eventFocused||!canManage?'Selected branch':'Across all branches')}</span>
    </button>
    <button className="overview-card overview-metric" onClick={()=>onTab('Orders')}>
-    <span className="overview-eyebrow">{tr('Orders')}</span><strong className="overview-value">{overview.loading?'—':(canManage?overview.data?.orders:orders.data?.length)??'—'}</strong><span className="overview-caption">{tr(canManage?"Across all branches":"Selected branch")}</span>
+    <span className="overview-eyebrow">{tr('Orders')}</span><strong className="overview-value">{overview.loading?'—':(canManage?overview.data?.orders:tasks.data?.orderCount)??'—'}</strong><span className="overview-caption">{tr(canManage?"Across all branches":"Selected branch")}</span>
    </button>
   </section>
 
   <section className="overview-panel overview-tasks">
-   <State loading={tasksPending} error={reservations.error||orders.error} retry={()=>{reservations.reload();orders.reload();}}>
-    {tasksUnavailable?<div className="overview-empty">{tr("Branch tasks unavailable.")}</div>:confirmed.length+activeOrders.length===0
+   <State loading={tasksPending} error={tasks.error} retry={tasks.reload}>
+    {tasksUnavailable?<div className="overview-empty">{tr("Branch tasks unavailable.")}</div>:confirmedCount+activeCount===0
      ? <div className="overview-empty">{tr("You’re all caught up. New reservations and orders will appear here.")}</div>
      : <>
-        {confirmed.length>0&&<button className="overview-task" onClick={()=>onTab('Reservations')}><span className="overview-task-mark arrival" aria-hidden="true"><DashboardIcon name="clock"/></span><span><strong>{nextArrival?tr('{name} arrives at {time}',{name:nextArrival.guest_name!,time:arrivalTime}):tr(confirmed.length===1?'{count} confirmed reservation':'{count} confirmed reservations',{count:confirmed.length})}</strong><small>{nextArrival?tr(nextArrival.guests===1?'{count} guest':'{count} guests',{count:nextArrival.guests??1}):tr("Review guest arrivals and check-ins")}</small></span><span aria-hidden="true"><DashboardIcon name="next"/></span></button>}
-        {activeOrders.length>0&&<button className="overview-task" onClick={()=>onTab('Orders')}><span className="overview-task-mark" aria-hidden="true"><DashboardIcon name="order"/></span><span><strong>{tr(activeOrders.length===1?'{count} active order':'{count} active orders',{count:activeOrders.length})}</strong><small>{breakdown}</small></span><span aria-hidden="true"><DashboardIcon name="next"/></span></button>}
+        {confirmedCount>0&&<button className="overview-task" onClick={()=>onTab('Reservations')}><span className="overview-task-mark arrival" aria-hidden="true"><DashboardIcon name="clock"/></span><span><strong>{nextArrival?tr('{name} arrives at {time}',{name:nextArrival.guest_name!,time:arrivalTime}):tr(confirmedCount===1?'{count} confirmed reservation':'{count} confirmed reservations',{count:confirmedCount})}</strong><small>{nextArrival?tr(nextArrival.guests===1?'{count} guest':'{count} guests',{count:nextArrival.guests??1}):tr("Review guest arrivals and check-ins")}</small></span><span aria-hidden="true"><DashboardIcon name="next"/></span></button>}
+        {activeCount>0&&<button className="overview-task" onClick={()=>onTab('Orders')}><span className="overview-task-mark" aria-hidden="true"><DashboardIcon name="order"/></span><span><strong>{tr(activeCount===1?'{count} active order':'{count} active orders',{count:activeCount})}</strong><small>{breakdown}</small></span><span aria-hidden="true"><DashboardIcon name="next"/></span></button>}
        </>}
    </State>
   </section>
@@ -155,8 +152,8 @@ const { tr, locale } = useBusinessLanguage();
 
   <section className="overview-panel overview-list-panel">
    <div className="overview-heading"><div><h2>{tr('Upcoming')}</h2><p className="overview-caption">{tr("Your next confirmed bookings")}</p></div><button className="overview-link" onClick={()=>onTab('Reservations')}>{tr('View all')}</button></div>
-   <State loading={reservations.loading} error={reservations.error} retry={reservations.reload}>
-    {!reservations.data?<div className="overview-empty">{tr("Reservations unavailable.")}</div>:recentReservations.length===0
+   <State loading={tasks.loading} error={tasks.error} retry={tasks.reload}>
+    {!tasks.data?<div className="overview-empty">{tr("Reservations unavailable.")}</div>:recentReservations.length===0
      ? <div className="overview-empty">{tr("No upcoming bookings for this branch.")}</div>
      : recentReservations.map(item=>{
        const date=Number.isFinite(item.time)?new Date(item.time):null;

@@ -67,7 +67,8 @@ export function recentlyLoaded(
     result.receivedAt!==undefined && now-result.receivedAt>=0 && now-result.receivedAt<3000;
 }
 
-export function useScoped<T>(path: string | null, version = 0, homeScope?: string) {
+export function useScoped<T>(path: string | null, version = 0, homeScope?: string,
+  read?: (url:string,signal:AbortSignal)=>Promise<T>) {
   const [attempt, setAttempt] = useState<{revision:number; background?:{path:string; scope:string; version:number}}>({revision:0});
   const pending = useRef(false);
   const reload = useCallback(() => setAttempt(value => ({revision:value.revision+1})), []);
@@ -94,7 +95,7 @@ export function useScoped<T>(path: string | null, version = 0, homeScope?: strin
     if (path) {
       const background = homeScope && attempt.background?.path === path &&
         attempt.background.scope === homeScope && attempt.background.version === version;
-      platform<T>(path,undefined,'GET',controller.signal)
+      (read?read(path,controller.signal):platform<T>(path,undefined,'GET',controller.signal))
         .then((data) => {
           if (live) set({path,homeScope,data,error:'',errorStatus:null,stale:false,receivedAt:performance.now()});
         })
@@ -115,7 +116,7 @@ export function useScoped<T>(path: string | null, version = 0, homeScope?: strin
       controller.abort();
       pending.current = false;
     };
-  }, [path, attempt, version, homeScope]);
+  }, [path, attempt, version, homeScope, read]);
   const current = result?.path === path && result.homeScope === homeScope ? result : null;
   return {
     // A stale snapshot is display-only and only the Home view opts in. Workflow screens still see the real error.
@@ -124,6 +125,7 @@ export function useScoped<T>(path: string | null, version = 0, homeScope?: strin
     error: current?.error ?? '',
     errorStatus: current?.errorStatus ?? null,
     loading: !!path && !current,
+    revision: attempt.revision,
     reload,
     refreshIfIdle,
     refreshOnNavigation: () => {

@@ -41,8 +41,10 @@ export async function resolveNotification(row:NoticeTarget,members:readonly Memb
  const candidates=identifier(row.branchId)?branches.filter(b=>b.id===row.branchId):branches;
  if(!candidates.length)return base;
  if(!itemPath||!record)return {...base,branchId:candidates[0].id};
+ if(itemPath!=='catalogue'&&!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(record))return base;
  for(const branch of candidates){
-  const rows=await read(root+'/branches/'+encodeURIComponent(branch.id)+'/'+itemPath);
+  const lookup=itemPath==='catalogue'?'':'/page?record='+encodeURIComponent(record);
+  const rows=await read(root+'/branches/'+encodeURIComponent(branch.id)+'/'+itemPath+lookup);
   const exact=rows.find(r=>r.id===record&&(page!=='Events'||r.kind==='event')&&(!r.business_id||r.business_id===row.businessId)&&(!r.branch_id||r.branch_id===branch.id));
   if(exact)return {...base,branchId:branch.id,recordId:exact.id,recordStatus:exact.status};
  }

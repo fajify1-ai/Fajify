@@ -23,7 +23,11 @@ export function useUnreadNotifications(subject:string){
  },[subject]);
  useEffect(()=>{
   void refresh();
-  const visible=()=>{if(!document.hidden)void refresh();};
+  let last=performance.now();
+  const visible=()=>{
+   if(document.hidden||performance.now()-last<3000)return;
+   last=performance.now();void refresh();
+  };
   const timer=window.setInterval(visible,30000);
   window.addEventListener('focus',visible);
   document.addEventListener('visibilitychange',visible);
