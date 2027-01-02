@@ -200,19 +200,19 @@ void main() {
     expect(orderRepo.lastRequest!.cartRevision, 1);
     expect(find.text('Order recorded'), findsOneWidget);
     expect(find.text('No verified payment'), findsOneWidget);
-    expect(api.methods, isEmpty);
+    expect(api.methods, ['GET']);
     await tester.ensureVisible(find.text('Prepare payment intent'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Prepare payment intent'));
     await tester.pumpAndSettle();
-    expect(api.methods, ['POST']);
-    expect(find.text('No verified payment'), findsOneWidget);
+    expect(api.methods, ['GET', 'POST', 'GET', 'GET', 'GET']);
+    expect(find.text('Simulated payment status; no money was moved.'), findsOneWidget);
     await tester.ensureVisible(find.text('Refresh payment status'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Refresh payment status'));
     await tester.pumpAndSettle();
-    expect(api.methods, ['POST', 'GET']);
-    expect(find.text('Payment not verified'), findsOneWidget);
+    expect(api.methods, ['GET', 'POST', 'GET', 'GET', 'GET', 'GET', 'GET', 'GET']);
+    expect(find.text('Simulated payment status; no money was moved.'), findsOneWidget);
     expect(find.text('Payment verified by server'), findsNothing);
     api.simulated = false;
     await tester.ensureVisible(find.text('Refresh payment status'));
@@ -684,6 +684,7 @@ class _CheckoutPaymentTransport {
   static const intentId = '88888888-8888-4888-8888-888888888888';
   final List<String> methods = [];
   bool simulated = true;
+  bool prepared = false;
 
   Future<T> request<T>(
     String method, List<String> pathSegments, {
@@ -696,6 +697,7 @@ class _CheckoutPaymentTransport {
     if (method == 'POST') {
       expect(pathSegments, ['customer', 'orders', orderId, 'payment-intent']);
       expect(body?['requestKey'], requestKey);
+      prepared = true;
       return decode({
         'paymentIntentId': intentId, 'orderId': orderId,
         'status': 'pending', 'amountMinor': '250', 'currency': 'NGN',
@@ -703,6 +705,23 @@ class _CheckoutPaymentTransport {
       });
     }
     expect(method, 'GET');
+    if (pathSegments.last == 'payment-state') {
+      expect(pathSegments, ['customer', 'orders', orderId, 'payment-state']);
+      return decode({
+        'paymentIntentId': prepared ? intentId : null,
+        'status': prepared ? 'succeeded' : null,
+        'mode': prepared ? (simulated ? 'simulated' : 'legacy') : null,
+        'submitted': prepared, 'delivery': false,
+      });
+    }
+    if (pathSegments.last == 'receipt') {
+      expect(pathSegments, ['customer', 'payments', intentId, 'receipt']);
+      return decode({
+        'id': intentId, 'amount_minor': '250', 'currency': 'NGN',
+        'verified_at': '2026-12-23T10:01:00Z', 'payment_mode': simulated ? 'simulated' : 'live',
+        'filename': 'receipt.txt', 'contentType': 'text/plain', 'content': 'Server receipt fixture',
+      });
+    }
     expect(pathSegments, ['customer', 'payments', intentId]);
     return decode({
       'paymentIntentId': intentId, 'status': 'succeeded',

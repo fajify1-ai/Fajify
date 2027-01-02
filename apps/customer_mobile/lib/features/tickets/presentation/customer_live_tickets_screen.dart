@@ -46,12 +46,32 @@ class _CustomerLiveTicketsScreenState extends State<CustomerLiveTicketsScreen> {
         },
       )
       .toList(growable: false);
-  bool get _active => widget.currentSubject() == widget.subject;
+  bool _accountInvalidated = false;
+  bool get _active => !_accountInvalidated && widget.currentSubject() == widget.subject;
 
   @override
   void initState() {
     super.initState();
+    widget.accountChanges.addListener(_accountChanged);
     _load();
+  }
+
+  void _accountChanged() {
+    if (!_accountInvalidated && widget.currentSubject() != widget.subject) {
+      setState(() {
+        _accountInvalidated = true;
+        _generation++;
+        _tickets = const [];
+        _offsets.clear();
+        _nextOffset = null;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.accountChanges.removeListener(_accountChanged);
+    super.dispose();
   }
 
   Future<void> _load({bool more = false}) async {
@@ -205,12 +225,30 @@ class _CustomerIssuedTicketDetailScreenState
   bool _loading = true;
   String? _error;
   int _generation = 0;
-  bool get _active => widget.currentSubject() == widget.subject;
+  bool _accountInvalidated = false;
+  bool get _active => !_accountInvalidated && widget.currentSubject() == widget.subject;
 
   @override
   void initState() {
     super.initState();
+    widget.accountChanges.addListener(_accountChanged);
     _load();
+  }
+
+  void _accountChanged() {
+    if (!_accountInvalidated && widget.currentSubject() != widget.subject) {
+      setState(() {
+        _accountInvalidated = true;
+        _generation++;
+        _ticket = null;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.accountChanges.removeListener(_accountChanged);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -326,7 +364,7 @@ class _CustomerIssuedTicketCardState extends State<CustomerIssuedTicketCard> {
   @override
   Widget build(BuildContext context) {
     final t = widget.ticket;
-    final credential = t.status == 'issued' ? t.backendIssuedCredential : null;
+    final credential = t.status == 'issued' && !t.eventHasEndedByClock ? t.backendIssuedCredential : null;
     final date = t.startsAt.toLocal();
     final status = t.status == 'revoked'
         ? 'Cancelled'
@@ -354,7 +392,7 @@ class _CustomerIssuedTicketCardState extends State<CustomerIssuedTicketCard> {
             children: [
               ticketDocumentBand(
                 context,
-                receipt ? 'Receipt' : 'Booking ticket',
+                receipt ? 'Ticket summary' : 'Booking ticket',
               ),
               if (!receipt)
                 Container(

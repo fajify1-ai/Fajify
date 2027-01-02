@@ -54,7 +54,20 @@ class CustomerPaymentsRepository {
         ['customer', 'paid-holds'],
         body: body,
         requestKey: key,
-        decode: PaidHold.fromJson,
+        decode: (raw) {
+          final hold = PaidHold.fromJson(raw);
+          if (hold.kind != input.kind ||
+              hold.quantity != input.quantity ||
+              hold.guestName != guestName ||
+              (input.kind == PaidHoldKind.ticket
+                          ? hold.catalogueId
+                          : hold.availabilityId)
+                      ?.toLowerCase() !=
+                  sourceId.toLowerCase()) {
+            throw const FormatException('Hold does not match the request.');
+          }
+          return hold;
+        },
       ),
     );
   }
@@ -79,7 +92,11 @@ class CustomerPaymentsRepository {
         'POST',
         ['customer', 'paid-holds', id, 'cancellation'],
         body: const {},
-        decode: PaidHold.fromJson,
+        decode: (raw) {
+          final hold = PaidHold.fromJson(raw);
+          _matchId(hold.id, id);
+          return hold;
+        },
       ),
     );
   }
@@ -101,7 +118,14 @@ class CustomerPaymentsRepository {
         ['customer', 'orders', id, 'payment-intent'],
         body: body,
         requestKey: key,
-        decode: PreparedPaymentIntent.fromJson,
+        decode: (raw) {
+          final intent = PreparedPaymentIntent.fromJson(raw);
+          _matchId(intent.orderId, id);
+          if (intent.checkoutEnabled) {
+            throw const FormatException('Unsupported checkout capability.');
+          }
+          return intent;
+        },
       ),
     );
   }
@@ -131,15 +155,33 @@ class CustomerPaymentsRepository {
         ['customer', 'orders', id, 'payment-retry'],
         body: body,
         requestKey: key,
-        decode: PreparedPaymentIntent.fromJson,
+        decode: (raw) {
+          final intent = PreparedPaymentIntent.fromJson(raw);
+          _matchId(intent.orderId, id);
+          if (intent.checkoutEnabled) {
+            throw const FormatException('Unsupported checkout capability.');
+          }
+          return intent;
+        },
       ),
     );
   }
 
   Future<PaymentStatusView> paymentStatus(String paymentIntentId) {
     final id = _liveId(paymentIntentId, 'paymentIntentId');
-    return _read(['customer', 'payments', id], PaymentStatusView.fromJson);
+    return _read(['customer', 'payments', id], (raw) {
+      final payment = PaymentStatusView.fromJson(raw);
+      _matchId(payment.paymentIntentId, id);
+      return payment;
+    });
   }
+
+  Future<OrderPaymentLink> orderPaymentState(String orderId) => _read([
+    'customer',
+    'orders',
+    _liveId(orderId, 'orderId'),
+    'payment-state',
+  ], OrderPaymentLink.fromJson);
 
   /// Backend checkout is currently simulated and explicitly disabled. Keep
   /// capability visible to callers without invoking the simulated write.
@@ -183,7 +225,16 @@ class CustomerPaymentsRepository {
         ['customer', 'payments', id, 'refunds'],
         body: body,
         requestKey: key,
-        decode: CustomerRefund.fromJson,
+        decode: (raw) {
+          final refund = CustomerRefund.fromJson(raw);
+          _matchId(refund.paymentIntentId, id);
+          if (refund.amountMinor != amountMinor) {
+            throw const FormatException(
+              'Refund amount does not match request.',
+            );
+          }
+          return refund;
+        },
       ),
     );
   }
@@ -201,12 +252,11 @@ class CustomerPaymentsRepository {
 
   Future<CustomerReceipt> receipt(String paymentIntentId) {
     final id = _liveId(paymentIntentId, 'paymentIntentId');
-    return _read([
-      'customer',
-      'payments',
-      id,
-      'receipt',
-    ], CustomerReceipt.fromJson);
+    return _read(['customer', 'payments', id, 'receipt'], (raw) {
+      final receipt = CustomerReceipt.fromJson(raw);
+      _matchId(receipt.id, id);
+      return receipt;
+    });
   }
 
   Future<CustomerPage<T>> _page<T>(
@@ -310,6 +360,14 @@ class CustomerPaymentsRepository {
     if (limit < 1 || limit > 50 || offset < 0 || offset > 10000) {
       throw ArgumentError(
         'Pagination must satisfy limit 1–50 and offset 0–10000.',
+      );
+    }
+  }
+
+  static void _matchId(String actual, String expected) {
+    if (actual.toLowerCase() != expected.toLowerCase()) {
+      throw const FormatException(
+        'Server response does not match the requested resource.',
       );
     }
   }

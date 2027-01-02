@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'activity/customer_activity_controller.dart';
+import 'activity/customer_activity_hub.dart';
+import 'activity/customer_activity_repository.dart';
+
 import '../core/theme/faji_colors.dart';
 import '../core/theme/faji_typography.dart';
 import 'auth/presentation/customer_auth_navigation.dart';
@@ -363,6 +367,31 @@ class _CustomerNotificationsScreenState
     final owner = controller.subject;
     if (item.unread) await controller.markRead(item.id);
     if (!mounted || !context.mounted || owner != controller.subject) return;
+    final services = _services ?? CustomerServicesScope.maybeOf(context);
+    final kind = item.activityKind;
+    final resource = item.resourceId;
+    if (owner != null &&
+        services?.subject == owner &&
+        kind != null &&
+        resource != null) {
+      final activity = CustomerActivityController(
+        CustomerActivityRepository(services!.api),
+        () => services.subject,
+      )..bind(owner);
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => CustomerActivityDetail(
+            controller: activity,
+            kind: kind,
+            id: resource,
+            owner: owner,
+            support: services.support,
+            disposeController: true,
+          ),
+        ),
+      );
+      return;
+    }
     if (item.destination != null) {
       Navigator.of(context).pushNamed(item.destination!);
     }
@@ -513,8 +542,12 @@ class _NotificationPresentation {
     required this.style,
     this.unread = false,
     this.destination,
+    this.activityKind,
+    this.resourceId,
   });
 
+  final ActivityKind? activityKind;
+  final String? resourceId;
   final String id;
   final String title;
   final String body;
@@ -563,6 +596,8 @@ class _NotificationPresentation {
           ? _NotificationStyle.booking
           : _NotificationStyle.order,
       unread: item.readAt == null,
+      activityKind: isBooking ? ActivityKind.reservation : ActivityKind.order,
+      resourceId: item.resourceId,
       destination: isBooking
           ? CustomerDestination.bookings
           : CustomerDestination.orders,

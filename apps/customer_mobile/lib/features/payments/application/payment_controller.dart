@@ -21,6 +21,8 @@ class PaymentController extends ChangeNotifier {
     required String requestKey,
   }) =>
       _repository.prepareOrderPayment(orderId: orderId, requestKey: requestKey);
+  Future<OrderPaymentLink> orderPaymentState(String orderId) =>
+      _repository.orderPaymentState(orderId);
   Future<PaymentStatusView> paymentStatus(String id) =>
       _repository.paymentStatus(id);
   Future<CustomerReceipt> receipt(String id) => _repository.receipt(id);
@@ -41,6 +43,7 @@ class PaymentController extends ChangeNotifier {
   Future<PaymentStatusView?> refresh(String paymentIntentId) async {
     final generation = ++_generation;
     phase = PaymentLoadPhase.loading;
+    payment = null;
     error = null;
     notifyListeners();
     try {
@@ -51,8 +54,7 @@ class PaymentController extends ChangeNotifier {
         CustomerPaymentState.pending ||
         CustomerPaymentState.cancelled => PaymentLoadPhase.pending,
         CustomerPaymentState.failed => PaymentLoadPhase.failed,
-        CustomerPaymentState.verifiedSuccess =>
-          PaymentLoadPhase.verifiedSuccess,
+        CustomerPaymentState.verifiedSuccess => PaymentLoadPhase.pending,
       };
       return result;
     } catch (exception) {

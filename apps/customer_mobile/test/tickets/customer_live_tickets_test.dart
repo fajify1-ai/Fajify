@@ -11,6 +11,7 @@ const _token = 'QA_ONLY_NON_REDEEMABLE';
 class _TicketApi {
   int calls = 0;
   String status = 'issued';
+  bool ended = false;
   Future<T> request<T>(String method, List<String> pathSegments, {
     Map<String, String> queryParameters = const {},
     Map<String, dynamic>? body, String? requestKey,
@@ -28,8 +29,8 @@ class _TicketApi {
           'holdId': '22222222-2222-4222-8222-222222222222',
           'eventId': '33333333-3333-4333-8333-333333333333',
           'status': status,
-          'startsAt': '2099-01-01T18:00:00Z',
-          'endsAt': '2099-01-01T20:00:00Z',
+          'startsAt': ended ? '2000-01-01T18:00:00Z' : '2099-01-01T18:00:00Z',
+          'endsAt': ended ? '2000-01-01T20:00:00Z' : '2099-01-01T20:00:00Z',
           'redeemedAt': null,
           // Deliberately include the token even after a revocation to ensure
           // the UI refuses to present an active QR for a revoked server ticket.
@@ -59,16 +60,24 @@ void main() {
     expect(find.byType(QrImageView), findsOneWidget);
     expect(tester.widget<ServerIssuedQr>(find.byType(ServerIssuedQr)).credential, _token);
     expect(find.text(_token), findsNothing);
+    api.ended = true;
+    await tester.tap(find.byTooltip('Refresh ticket'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QrImageView), findsNothing);
     api.status = 'revoked';
     await tester.tap(find.byTooltip('Refresh ticket'));
     await tester.pumpAndSettle();
-    expect(api.calls, 3);
+    expect(api.calls, 4);
     expect(find.byType(QrImageView), findsNothing);
     expect(find.text('Server status: revoked'), findsOneWidget);
     owner.value = 'account-b';
     await tester.pumpAndSettle();
     expect(find.text('Sign in to view this ticket.'), findsOneWidget);
     expect(find.text('Server status: revoked'), findsNothing);
+    owner.value = 'account-a';
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in to view this ticket.'), findsOneWidget);
+    expect(find.byType(QrImageView), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

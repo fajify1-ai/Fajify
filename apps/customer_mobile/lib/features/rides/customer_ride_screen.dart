@@ -1,8 +1,11 @@
 import 'dart:math';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import '../../core/theme/faji_colors.dart';
+import '../../core/customer_api/customer_api.dart';
+import 'customer_ride_details_screen.dart';
 import 'customer_rides_repository.dart';
 
 class CustomerRideScreen extends StatefulWidget {
@@ -23,20 +26,50 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
   CustomerRideRoute? _route;
   CustomerRideQuote? _quote;
   String? _requestKey, _error, _rideId;
-  bool _busy = false, _uncertain = false;
+  bool _busy = false, _uncertain = false, _invalidated = false;
+  Timer? _quoteExpiry;
+  bool _requesting = false, _allowLeave = false, _leavePrompt = false;
   List<CustomerRideHistoryItem> _rides = const [];
   int? _nextOffset;
-  bool get _active => mounted && widget.currentSubject() == widget.subject;
+  bool get _active => mounted && !_invalidated && widget.currentSubject() == widget.subject;
 
   @override
   void initState() {
     super.initState();
+    widget.accountChanges.addListener(_accountChanged);
     _history();
   }
   @override
   void dispose() {
+    widget.accountChanges.removeListener(_accountChanged);
+    _quoteExpiry?.cancel();
     for (final field in _fields) { field.dispose(); }
     super.dispose();
+  }
+
+  void _accountChanged() {
+    if (widget.currentSubject() != widget.subject) {
+      _invalidated = true;
+      _quoteExpiry?.cancel();
+      _route = null;
+      _quote = null;
+      _requestKey = null;
+      _rideId = null;
+      _rides = const [];
+      for (final field in _fields) { field.clear(); }
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _openRide(String id) async {
+    if (!_active || _busy || !isUuid(id)) return;
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => CustomerRideDetailsScreen(
+        rideId: id, repository: widget.repository,
+        active: () => _active, accountChanges: widget.accountChanges,
+      ),
+    ));
+    if (_active) await _history();
   }
 
   Future<void> _history({bool more = false}) async {
@@ -61,6 +94,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
   }
 
   void _clearQuote() {
+    _quoteExpiry?.cancel();
     setState(() { _route = null; _quote = null; _requestKey = null; _rideId = null; _error = null; });
   }
 
@@ -79,6 +113,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       setState(() => _error = 'Choose valid, distinct pickup and destination coordinates.');
       return;
     }
+    _quoteExpiry?.cancel();
     setState(() { _busy = true; _error = null; _quote = null; _rideId = null; _requestKey = null; });
     try {
       final quote = await widget.repository.quote(route);
@@ -87,6 +122,11 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       final random = Random.secure();
       final key = List.generate(24, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
       setState(() { _quote = quote; _route = route; _requestKey = key; });
+      _quoteExpiry = Timer(quote.expiresAt.difference(DateTime.now()), () {
+        if (_active && !_busy && !_uncertain && _rideId == null) {
+          setState(() { _quote = null; _route = null; _requestKey = null; _error = 'This fare expired. Get a new quote.'; });
+        }
+      });
     } catch (_) {
       if (_active) setState(() => _error = 'A live fare could not be obtained. Fajify Ride may not be configured.');
     } finally {
@@ -101,21 +141,55 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       setState(() { _quote = null; _error = 'This fare expired. Get a new quote.'; });
       return;
     }
-    setState(() { _busy = true; _error = null; });
+    setState(() { _busy = true; _requesting = true; _error = null; });
     try {
       final id = await widget.repository.create(route, quote, key);
       if (!_active) return;
       setState(() { _rideId = id; _uncertain = false; _busy = false; });
       await _history();
-    } catch (_) {
+    } catch (error) {
       if (_active) {
+        final definitelyRejected = !_uncertain && error is CustomerApiError && const {
+          CustomerApiErrorKind.validation, CustomerApiErrorKind.notFound, CustomerApiErrorKind.accessDenied,
+        }.contains(error.kind);
         setState(() {
-          _uncertain = true;
-          _error = 'Ride request not confirmed. Refresh your history or retry the SAME request key to avoid duplicates.';
+          if (definitelyRejected) {
+            _uncertain = false;
+            _quote = null;
+            _route = null;
+            _requestKey = null;
+            _error = 'The server rejected this ride request. Get a new fare before trying again.';
+          } else {
+            _uncertain = true;
+            _error = 'Ride request not confirmed. Refresh your history or retry the SAME request key to avoid duplicates.';
+          }
         });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() { _busy = false; _requesting = false; });
+    }
+  }
+
+  Future<void> _tryLeave(bool didPop) async {
+    if (didPop || !_active || _requesting || !_uncertain || _leavePrompt) return;
+    _leavePrompt = true;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ride request not confirmed'),
+        content: const Text('Retry this exact request to avoid duplicates. If you leave, check your ride history before requesting another ride.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Stay')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Leave screen')),
+        ],
+      ),
+    );
+    _leavePrompt = false;
+    if (leave == true && _active) {
+      setState(() => _allowLeave = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).maybePop();
+      });
     }
   }
 
@@ -123,7 +197,10 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
     '$currency ${minor ~/ BigInt.from(100)}.${(minor % BigInt.from(100)).toString().padLeft(2, '0')}';
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_active || _allowLeave || (!_uncertain && !_requesting),
+    onPopInvokedWithResult: (didPop, _) => _tryLeave(didPop),
+    child: Scaffold(
     backgroundColor: FajiColors.background,
     appBar: AppBar(
       title: const Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -208,7 +285,10 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
               child: Text(_uncertain ? 'Retry same ride request' : 'Request ride')),
           ],
         ))),
-        if (_rideId != null) const Text('Ride request accepted by server. Check ride history for current status. No payment has been made.'),
+        if (_rideId != null) ...[
+          const Text('Ride request accepted by server. Check ride history for current status. No payment has been made.'),
+          OutlinedButton(onPressed: _busy ? null : () => _openRide(_rideId!), child: const Text('View ride details')),
+        ],
         const SizedBox(height: 24),
         Row(children: [
           const Expanded(child: Text('My rides', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
@@ -216,6 +296,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
         ]),
         if (_rides.isEmpty && !_busy) const Text('No rides in the loaded history.'),
         for (final ride in _rides) Card(child: ListTile(
+          onTap: _busy ? null : () => _openRide(ride.id),
           leading: const Icon(Icons.directions_car_outlined, color: FajiColors.primary),
           title: Text(ride.status.replaceAll('_', ' ')),
           subtitle: Text(_money(ride.amountMinor, ride.currency)),
@@ -226,5 +307,6 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
         TextButton(onPressed: () => Navigator.of(context).maybePop(), child: const Text('Continue without a ride')),
       ]);
     }),
+    ),
   );
 }

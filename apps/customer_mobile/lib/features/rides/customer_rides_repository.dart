@@ -1,5 +1,20 @@
 import '../../core/customer_api/customer_api.dart';
 
+const customerRideStatuses = <String>{
+  'requested', 'offered', 'assigned', 'driver_arriving',
+  'driver_arrived', 'in_progress', 'completed', 'cancelled',
+};
+const customerRideTerminalStatuses = <String>{'completed', 'cancelled'};
+const customerRideCancellableStatuses = <String>{'requested', 'offered', 'assigned', 'driver_arriving'};
+const customerRideLocationStatuses = <String>{'assigned', 'driver_arriving', 'driver_arrived', 'in_progress'};
+
+String requireCustomerRideStatus(Object? value) {
+  if (value is! String || !customerRideStatuses.contains(value)) {
+    throw const FormatException('Unknown ride status.');
+  }
+  return value;
+}
+
 class CustomerRidePoint {
   const CustomerRidePoint(this.latitude, this.longitude);
   final double latitude, longitude;
@@ -53,7 +68,7 @@ class CustomerRideHistoryItem {
         value['status'] is! String || (value['status'] as String).isEmpty) {
       throw const FormatException('Invalid ride status.');
     }
-    return CustomerRideHistoryItem(id: value['id'] as String, status: value['status'] as String,
+    return CustomerRideHistoryItem(id: value['id'] as String, status: requireCustomerRideStatus(value['status']),
       currency: requireCurrencyCode(value['currency']),
       amountMinor: _minor(value['amount_minor']), createdAt: parseApiDateTime(value['created_at']));
   }
@@ -100,6 +115,10 @@ class CustomerRidesRepository {
   );
   Future<CustomerRideHistoryItem> detail(String id) {
     if (!isUuid(id)) throw ArgumentError('Invalid ride identifier.');
-    return api.request('GET', ['customer', 'rides', id], decode: CustomerRideHistoryItem.fromJson);
+    return api.request('GET', ['customer', 'rides', id], decode: (value) {
+      final item = CustomerRideHistoryItem.fromJson(value);
+      if (item.id != id) throw const FormatException('Ride detail does not match.');
+      return item;
+    });
   }
 }

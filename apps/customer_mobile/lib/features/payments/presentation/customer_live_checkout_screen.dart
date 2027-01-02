@@ -9,7 +9,7 @@ import '../../cart/presentation/cart_quote_thumbnail.dart';
 import '../../orders/application/orders_controller.dart';
 import '../../orders/data/order_models.dart';
 import '../application/payment_controller.dart';
-import '../data/payment_models.dart';
+import 'customer_order_payment_panel.dart';
 
 /// The real checkout review uses a single branch's current server quote.
 /// Payment collection is not supported by this build; a prepared intent is
@@ -34,10 +34,7 @@ class CustomerLiveCheckoutScreen extends StatefulWidget {
 
 class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen> {
   late String _orderKey = createRequestKey();
-  late final String _paymentKey = createRequestKey();
   CustomerOrderDetail? _placed;
-  PreparedPaymentIntent? _intent;
-  PaymentStatusView? _payment;
   bool _busy = false;
   bool _delivery = false;
   final _address = TextEditingController();
@@ -95,54 +92,6 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
         setState(() => _error = widget.orders.pendingRequest != null
           ? 'Order result is unknown. Retry the same server request to reconcile it.'
           : widget.orders.errorMessage ?? 'Unable to place this order. Review your cart.');
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _prepare() async {
-    if (!_active || _busy || _placed == null || _intent != null) return;
-    setState(() { _busy = true; _error = null; });
-    try {
-      final order = _placed!.order;
-      final intent = await widget.payments.prepareOrderPayment(
-        orderId: order.id, requestKey: _paymentKey,
-      );
-      if (!mounted || !_active) return;
-      if (intent.orderId != order.id ||
-          intent.amountMinor != BigInt.parse(order.totalMinor) ||
-          intent.currency != order.currency) {
-        setState(() => _error = 'Payment intent does not match the server order. No payment was confirmed.');
-        return;
-      }
-      setState(() => _intent = intent);
-    } catch (_) {
-      if (mounted && _active) {
-        setState(() => _error = 'Payment intent was not confirmed. Retry uses the same request key.');
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _refreshPayment() async {
-    final intent = _intent;
-    if (!_active || _busy || intent == null) return;
-    setState(() { _busy = true; _error = null; });
-    try {
-      final status = await widget.payments.paymentStatus(intent.paymentIntentId);
-      if (!mounted || !_active) return;
-      if (status.paymentIntentId != intent.paymentIntentId ||
-          status.amountMinor != intent.amountMinor ||
-          status.currency != intent.currency) {
-        setState(() => _error = 'Payment status did not match the order. No payment was confirmed.');
-        return;
-      }
-      setState(() => _payment = status);
-    } catch (_) {
-      if (mounted && _active) {
-        setState(() => _error = 'Unable to refresh payment status. No new charge was made.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -307,15 +256,6 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
 
   Widget _placedOrder(BuildContext context, CustomerOrderDetail detail) {
     final order = detail.order;
-    final intent = _intent;
-    final payment = _payment;
-    final paymentLabel = switch (payment?.customerState) {
-      CustomerPaymentState.verifiedSuccess => 'Payment verified by server',
-      CustomerPaymentState.cancelled => 'Payment cancelled',
-      CustomerPaymentState.failed => 'Payment failed',
-      CustomerPaymentState.pending => 'Payment not verified',
-      null => 'No verified payment',
-    };
     return ListView(padding: const EdgeInsets.all(20), children: [
       const Icon(Icons.receipt_long_outlined, size: 54, color: FajiColors.primary),
       const SizedBox(height: 10),
@@ -326,24 +266,20 @@ class _CustomerLiveCheckoutScreenState extends State<CustomerLiveCheckoutScreen>
           const Text('Order reference'),
           SelectableText(order.id),
           Text('Server status: ${order.status.name}'),
+          for (final line in detail.items)
+            Text('Item ${line.catalogueId.substring(0, 8)} · ${line.quantity} × ${formatMinorUnitsBigInt(BigInt.parse(line.unitPriceMinor), order.currency)}'),
           Text('Total: ${formatMinorUnitsBigInt(BigInt.parse(order.totalMinor), order.currency)}'),
         ],
       ))),
       const SizedBox(height: 16),
       Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(
         crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Payment status', style: TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Text(paymentLabel),
-          if (payment?.isSimulated == true)
-            const Text('Simulated status; not proof of payment.'),
-          if (intent != null) Text('Intent: ${intent.status.name}'),
-          const Text('No card details are collected and no charge is initiated by this screen.',
-            style: TextStyle(color: FajiColors.textSecondary)),
-          if (intent == null && order.status == CustomerOrderStatus.placed)
-            TextButton(onPressed: _busy ? null : _prepare, child: const Text('Prepare payment intent')),
-          if (intent != null)
-            TextButton(onPressed: _busy ? null : _refreshPayment, child: const Text('Refresh payment status')),
+          CustomerOrderPaymentPanel(
+            key: ValueKey((widget.subject, order.id)),
+            detail: detail, payments: widget.payments, subject: widget.subject,
+            currentSubject: () => _active ? widget.subject : null,
+            accountChanges: widget.orders,
+          ),
         ],
       ))),
       if (_busy) const LinearProgressIndicator(),

@@ -4,7 +4,7 @@ import '../core/theme/faji_colors.dart';
 import 'customer_app_services.dart';
 import 'orders/data/order_models.dart';
 import 'auth/presentation/customer_auth_navigation.dart';
-import 'payments/data/payment_models.dart';
+import 'payments/presentation/customer_order_payment_panel.dart';
 import 'plans/application/planning_preferences.dart';
 import 'plans/data/repositories/planning_repository.dart';
 import 'plans/presentation/screens/customer_recommendation_card.dart';
@@ -98,6 +98,10 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
                               final detail = await orders.detail(owner, order.id);
                               if (mounted && services.subject == owner &&
                                   generation == _detailGeneration) {
+                                if (detail == null || detail.order.id != order.id) {
+                                  setState(() => _error = 'Order details did not match the requested order.');
+                                  return;
+                                }
                                 setState(() => _detail = detail);
                               }
                             } catch (_) {
@@ -162,9 +166,6 @@ class _OrderDetailCard extends StatefulWidget {
 }
 
 class _OrderDetailCardState extends State<_OrderDetailCard> {
-  PreparedPaymentIntent? _intent;
-  PaymentStatusView? _status;
-  List<CustomerRefund>? _refunds;
   String? _error;
   bool _busy = false;
   @override
@@ -215,120 +216,14 @@ class _OrderDetailCardState extends State<_OrderDetailCard> {
                       },
                 child: const Text('Request cancellation'),
               ),
-            if (_intent == null)
-              FilledButton(
-                onPressed: _busy
-                    ? null
-                    : () async {
-                        setState(() {
-                          _busy = true;
-                          _error = null;
-                        });
-                        try {
-                          _intent = await widget.services.payments
-                              .prepareOrderPayment(
-                                orderId: order.id,
-                                requestKey:
-                                    'intent_${DateTime.now().microsecondsSinceEpoch}',
-                              );
-                        } catch (e) {
-                          _error = '$e';
-                        } finally {
-                          if (mounted) setState(() => _busy = false);
-                        }
-                      },
-                child: const Text('Prepare payment intent'),
+            if (widget.services.subject != null)
+              CustomerOrderPaymentPanel(
+                key: ValueKey((widget.services.subject, order.id)),
+                detail: widget.detail, payments: widget.services.payments,
+                subject: widget.services.subject!,
+                currentSubject: () => widget.services.subject,
+                accountChanges: widget.services.orders,
               ),
-            if (_intent != null) ...[
-              Text(
-                'Payment intent ${_intent!.paymentIntentId} · ${_intent!.status.name}',
-              ),
-              const Text(
-                'Checkout is unavailable. Payment is not confirmed by preparing an intent.',
-              ),
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () async {
-                        setState(() {
-                          _busy = true;
-                          _error = null;
-                        });
-                        try {
-                          _status = await widget.services.payments
-                              .paymentStatus(_intent!.paymentIntentId);
-                        } catch (e) {
-                          _error = '$e';
-                        } finally {
-                          if (mounted) setState(() => _busy = false);
-                        }
-                      },
-                child: const Text('Refresh payment status'),
-              ),
-              if (_status != null)
-                Text(
-                  'Server status: ${_status!.customerState.name}${_status!.verifiedAt == null ? '' : ' · verified ${_status!.verifiedAt}'}',
-                ),
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () async {
-                        try {
-                          final receipt = await widget.services.payments
-                              .receipt(_intent!.paymentIntentId);
-                          if (!context.mounted) return;
-                          if (!receipt.isSimulated) {
-                            showDialog<void>(
-                              context: context,
-                              builder: (_) => AlertDialog(
-                                title: const Text('Receipt'),
-                                content: SingleChildScrollView(
-                                  child: Text(receipt.content),
-                                ),
-                              ),
-                            );
-                          }
-                        } catch (e) {
-                          setState(() => _error = '$e');
-                        }
-                      },
-                child: const Text('View server receipt'),
-              ),
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () async {
-                        try {
-                          final page = await widget.services.payments.refunds();
-                          if (mounted) {
-                            setState(
-                              () => _refunds = page.items
-                                  .where(
-                                    (r) =>
-                                        r.paymentIntentId ==
-                                        _intent!.paymentIntentId,
-                                  )
-                                  .toList(),
-                            );
-                          }
-                        } catch (e) {
-                          if (mounted) setState(() => _error = '$e');
-                        }
-                      },
-                child: const Text('View refund information'),
-              ),
-              if (_refunds != null)
-                Text(
-                  _refunds!.isEmpty
-                      ? 'No refund records for this payment.'
-                      : _refunds!
-                            .map(
-                              (r) =>
-                                  '${r.status.name} · ${r.reason} · ${r.createdAt.toLocal()}',
-                            )
-                            .join('\n'),
-                ),
-            ],
             if (_error != null)
               Text(_error!, style: const TextStyle(color: Colors.red)),
             if (_busy) const LinearProgressIndicator(),

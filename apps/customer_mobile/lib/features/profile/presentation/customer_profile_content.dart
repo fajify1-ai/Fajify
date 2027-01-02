@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../activity/customer_activity_hub.dart';
+
 import '../../customer_app_services.dart';
 import '../application/customer_avatar_store.dart';
 import 'customer_avatar.dart';
@@ -327,6 +329,16 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
             active: widget.onSavedPlans != null,
             onTap: widget.onSavedPlans,
           ),
+          if (_subject != null &&
+              CustomerServicesScope.maybeOf(context)?.subject == _subject)
+            (
+              icon: Icons.history_rounded,
+              label: 'My Activity',
+              active: true,
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const CustomerActivityHub()),
+              ),
+            ),
           (
             icon: Icons.receipt_long_outlined,
             label: 'My Orders',
