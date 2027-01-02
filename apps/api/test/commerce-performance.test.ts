@@ -44,3 +44,13 @@ test('timer skips lost claims and releases only its own lease on failure',async(
  assert.equal(calls[1],calls[2]);
  assert.notEqual(calls[0],calls[1]);
 });
+
+test('detail requests are exact and cannot be combined with a filtered cursor',()=>{
+ const id='73581e91-b111-490b-a665-05e44f9ba535';
+ const parse=(query:Record<string,unknown>)=>historyPage(query,['placed']);
+ for(const value of [{record:''},{record:[id]},{record:id,status:'placed'},{record:id,before:id}])assert.throws(()=>parse(value));
+ const values:unknown[]=['business','branch',false];
+ const source=historySource('business_orders',parse({record:id}),values);
+ assert.match(source,/business_id=\$1 AND branch_id=\$2 AND id=\$4/);
+ assert.deepEqual(values.slice(3),[id,26]);
+});

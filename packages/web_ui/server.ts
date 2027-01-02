@@ -45,6 +45,17 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
     if(clientIp&&isIP(clientIp))headers['x-faji-client-ip']=clientIp;
    }
   }
+  // The stream contains only scoped invalidations. Forward cancellation and
+  // cap the connection lifetime independently of the JSON request timeout.
+  if(request.method==='GET'&&/^businesses\/[^/]+\/branches\/[^/]+\/changes$/.test(path)){
+   const stream=await fetch(target,{headers,cache:'no-store',redirect:'error',
+    signal:AbortSignal.any([request.signal,AbortSignal.timeout(130000)])});
+   if(stream.status!==200||stream.headers.get('content-type')?.split(';')[0]!=='text/event-stream'){
+    await stream.body?.cancel();
+    return new Response(null,{status:stream.ok?502:stream.status,headers:responseHeaders});
+   }
+   return new Response(stream.body,{headers:{...responseHeaders,'content-type':'text/event-stream','x-accel-buffering':'no','cache-control':'no-store, no-transform'}});
+  }
   const upstream=await fetch(target,{method:request.method,headers,body,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(ninUpload?25000:path==='admin/settings/email/test'?30000:path==='admin/settings/firebase/test'?18000:10000)});
   if(upstream.status>=300&&upstream.status<400)throw Error('Redirect refused');
   if(upstream.status===503&&path==='mapping/web-load')return Response.json({message:'The interactive map is unavailable. You can still use the location details on this page.'},{status:503,headers:responseHeaders});

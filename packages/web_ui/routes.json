@@ -1393,5 +1393,35 @@
     "path": "businesses/{businessId}/branches/{branchId}/events/{eventId}/admissions",
     "method": "GET",
     "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/changes",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/tasks",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/reservations/calendar",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/reservations/page",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/orders/counts",
+    "method": "GET",
+    "audience": "business"
+  },
+  {
+    "path": "businesses/{businessId}/branches/{branchId}/orders/page",
+    "method": "GET",
+    "audience": "business"
   }
 ]

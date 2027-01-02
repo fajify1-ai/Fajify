@@ -1,3 +1,4 @@
+import type {VerifiedIdentity} from '../auth/identity.types';
 import {historySource,type HistoryPage} from './history';
 import {recordMerchantActivity} from './merchant-activity';
 import {holdMissedPayment,settleCancellation} from '../payments/cancellation';
@@ -252,6 +253,55 @@ export class BusinessService {
    if(!updated.rowCount)throw new ConflictException('Slot unavailable or capacity exhausted');
    const r=await c.query("INSERT INTO business_reservations(business_id,branch_id,availability_id,customer_subject,guests,request_key) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",[businessId,branchId,input.availabilityId,input.customerSubject,input.guests,input.requestKey??null]);await this.emit(c,'business.reservation.confirmed',businessId,r.rows[0].id);await recordMerchantActivity(c,subject,businessId,branchId,'reservation.confirmed');return r.rows[0];});
  }
+ async authorizeStream(identity:VerifiedIdentity,business:string,branch:string){
+  return this.tx(async c=>{
+   await this.authorized(c,identity.subject,business,['owner','manager','staff'],branch,true);
+   const valid=await c.query(`SELECT 1 FROM auth_session s JOIN account_access a ON a.identity_subject=s.user_id
+    WHERE s.id=$1 AND s.user_id=$2 AND s.expires_at>now() AND a.account_type='business'
+    AND (a.revoked_after IS NULL OR a.revoked_after<to_timestamp($3))
+    AND NOT EXISTS(SELECT 1 FROM revoked_identity_sessions WHERE session_id=s.id AND identity_subject=s.user_id)`,
+    [identity.sessionId,identity.subject,identity.issuedAt]);
+   if(!valid.rowCount)throw new ForbiddenException();
+  });
+ }
+ // One statement gives the dashboard consistent, branch-wide counts and the
+ // next three arrivals. Only those three rows need a payment lookup.
+ async tasks(subject:string,businessId:string,branchId:string){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
+   const result=await c.query(`WITH upcoming AS (
+    SELECT r.id,r.guest_name,r.guests,r.created_at,a.starts_at
+    FROM business_reservations r
+    LEFT JOIN business_availability a ON a.id=r.availability_id AND a.business_id=r.business_id AND a.branch_id=r.branch_id
+    WHERE r.business_id=$1 AND r.branch_id=$2 AND r.status='confirmed' AND (a.ends_at IS NULL OR a.ends_at>now())
+   ), arrivals AS (
+    SELECT * FROM upcoming ORDER BY starts_at ASC NULLS LAST,created_at DESC,id DESC LIMIT 3
+   )
+   SELECT count(*)::int AS "orderCount",
+    json_build_object('placed',count(*) FILTER(WHERE status='placed'),'accepted',count(*) FILTER(WHERE status='accepted'),
+     'preparing',count(*) FILTER(WHERE status='preparing'),'ready',count(*) FILTER(WHERE status='ready')) AS active,
+    (SELECT count(*)::int FROM business_reservations WHERE business_id=$1 AND branch_id=$2) AS "reservationCount",
+    (SELECT count(*)::int FROM upcoming) AS "confirmedCount",
+    (SELECT coalesce(json_agg(json_build_object('id',r.id,'guest_name',r.guest_name,'guests',r.guests,
+      'created_at',r.created_at,'starts_at',r.starts_at,'paid',p.id IS NOT NULL)
+      ORDER BY r.starts_at ASC NULLS LAST,r.created_at DESC,r.id DESC),'[]')
+     FROM arrivals r LEFT JOIN paid_holds h ON h.reservation_id=r.id AND h.business_id=$1 AND h.branch_id=$2
+     LEFT JOIN payment_intents p ON p.id=h.intent_id AND p.business_id=$1 AND p.status='succeeded') AS recent
+   FROM business_orders WHERE business_id=$1 AND branch_id=$2`,[businessId,branchId]);
+   return result.rows[0];
+  });
+ }
+ // Calendar and filter counts need the complete booking index, never the
+ // payment, customer subject, refund or seating history of every guest.
+ async bookingIndex(subject:string,businessId:string,branchId:string,page:HistoryPage){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
+   const args:unknown[]=[businessId,branchId];
+   const source=historySource('business_reservations',page,args);
+   return (await c.query(`SELECT id,status,availability_id,guests,guest_name FROM ${source} r
+    ORDER BY created_at DESC,id DESC`,args)).rows;
+  });
+ }
  async reservations(subject:string,businessId:string,branchId:string,page?:HistoryPage){
   return this.tx(async c=>{const role=await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
    const values:unknown[]=[businessId,branchId,role==='owner'||role==='manager',process.env.FAJI_PAYMENT_MODE==='simulated'];
@@ -349,6 +399,14 @@ export class BusinessService {
    const order=await c.query("INSERT INTO business_orders(business_id,branch_id,customer_subject,total_minor,currency,request_key,walk_in_name) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *",[businessId,branchId,input.customerSubject,total.toString(),products.rows[0].currency,input.requestKey??null,input.customerName?.trim()||null]);
    for(const item of input.items)await c.query("INSERT INTO business_order_items(business_id,branch_id,order_id,catalogue_id,quantity,unit_price_minor) VALUES($1,$2,$3,$4,$5,$6)",[businessId,branchId,order.rows[0].id,item.catalogueId,item.quantity,byId.get(item.catalogueId)!.price_minor]);
    await this.emit(c,'business.order.placed',businessId,order.rows[0].id);await recordMerchantActivity(c,subject,businessId,branchId,'order.placed');return order.rows[0];});
+ }
+ async orderCounts(subject:string,businessId:string,branchId:string){
+  return this.tx(async c=>{
+   await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
+   return (await c.query(`SELECT count(*) FILTER(WHERE status='fulfilled')::int AS fulfilled,
+    count(*) FILTER(WHERE status='cancelled')::int AS cancelled
+    FROM business_orders WHERE business_id=$1 AND branch_id=$2`,[businessId,branchId])).rows[0];
+  });
  }
  async orders(subject:string,businessId:string,branchId:string,page?:HistoryPage){
   return this.tx(async c=>{const role=await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
