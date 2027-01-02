@@ -17,18 +17,31 @@ export function validClasses(value:unknown):value is TicketClasses{
  return typeof v.legacy==='boolean'&&Array.isArray(v.items)&&(!v.legacy||v.items.length===0)&&v.items.every(row=>row&&typeof row.id==='string'&&uuidPattern.test(row.id)&&typeof row.name==='string'&&validMinor(row.priceMinor)&&Number(row.priceMinor)>0&&typeof row.active==='boolean'&&[row.capacity,row.held,row.issued,row.remaining].every(n=>Number.isSafeInteger(n)&&n>=0)&&row.held+row.issued+row.remaining<=row.capacity);
 }
 export function mediaUrl(value:unknown):string|undefined{
- if(typeof value!=='string')return;try{if(value.startsWith('/api/platform/discovery/venues/')&&/^\/api\/platform\/discovery\/venues\/[a-f0-9-]{36}\/cover$/i.test(value))return value;
+ if(typeof value!=='string')return;
+ // Merchant event uploads are compressed JPEG data URLs (SaveMenuDto permits 56,000 characters).
+ // Accept only bounded raster JPEGs with valid base64 and JPEG boundary bytes, never SVG/HTML.
+ if(value.startsWith('data:')){
+  const prefix='data:image/jpeg;base64,';
+  if(value.length>56000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value))return;
+  try{const encoded=value.slice(prefix.length);if(encoded.length%4!==0)return;const bytes=atob(encoded);
+   if(bytes.length>4&&bytes.charCodeAt(0)===255&&bytes.charCodeAt(1)===216&&bytes.charCodeAt(2)===255&&bytes.charCodeAt(bytes.length-2)===255&&bytes.charCodeAt(bytes.length-1)===217)return value;
+  }catch{}return;
+ }
+ try{if(value.startsWith('/api/platform/discovery/venues/')&&/^\/api\/platform\/discovery\/venues\/[a-f0-9-]{36}\/cover$/i.test(value))return value;
  const url=new URL(value);if(url.protocol==='https:'&&!url.username&&!url.password)return url.href;}catch{}return;
 }
 export function toStoreEvent(detail:Schema<'OfferingDetail'>,inventory:Schema<'WebEventAvailability'>,classes:TicketClasses,slug:string):TicketStoreEvent{
  if(detail.category!=='event'||!detail.event||!uuidPattern.test(detail.id)||!validSlug(slug)||!validClasses(classes)||!Number.isSafeInteger(inventory.remaining)||inventory.remaining<0||!validMinor(detail.priceMinor)||detail.currency!=='NGN')throw Error('Event unavailable.');
  const sold=inventory.remaining===0,closed=Date.parse(detail.event.endsAt)<=Date.now();
  const out:TicketStoreClass[]=classes.legacy?[{id:'legacy',name:'General admission',priceMinor:Number(detail.priceMinor),currency:detail.currency,remaining:inventory.remaining,unavailable:closed}]:classes.items.filter(row=>row.active).map(row=>({id:row.id,name:row.name,priceMinor:Number(row.priceMinor),currency:'NGN',remaining:Math.min(row.remaining,inventory.remaining),unavailable:closed}));
- return {id:detail.id,slug,name:detail.name,startsAt:detail.event.startsAt,endsAt:detail.event.endsAt,location:detail.address||undefined,venueLatitude:detail.event.venueLatitude,venueLongitude:detail.event.venueLongitude,description:detail.description??undefined,imageUrl:detail.media?.map(x=>mediaUrl(x.url)).find(Boolean),aggregateRemaining:inventory.remaining,classes:out.map(c=>({...c,remaining:sold?0:c.remaining}))};
+ return {id:detail.id,slug,name:detail.name,startsAt:detail.event.startsAt,endsAt:detail.event.endsAt,location:detail.address||undefined,venueLatitude:detail.event.venueLatitude,venueLongitude:detail.event.venueLongitude,description:detail.description??undefined,imageUrl:offeringImages(detail)[0],aggregateRemaining:inventory.remaining,classes:out.map(c=>({...c,remaining:sold?0:c.remaining}))};
+}
+function offeringImages(detail:Schema<'OfferingDetail'>):string[]{
+ return Array.from(new Set((detail.media??[]).map(row=>mediaUrl(row.url)).filter((v):v is string=>typeof v==='string')));
 }
 export function makeStore(detail:Schema<'OfferingDetail'>,venue:Schema<'VenueDetail'>|null,events:TicketStoreEvent[]):TicketStoreData{
  const sameVenue=venue?.id===detail.branchId&&venue.businessId===detail.businessId?venue:null;
  const rating=Number(sameVenue?.rating),count=sameVenue?.reviewCount;
- return {name:detail.businessName,verified:true,subtitle:sameVenue?.summary||detail.branchName,images:[...(sameVenue?.media??[]).map(row=>mediaUrl(row.url)),...(detail.media??[]).map(row=>mediaUrl(row.url))].filter((v):v is string=>typeof v==='string'),review:count&&count>0&&Number.isFinite(rating)&&rating>=1&&rating<=5?{rating,count}:undefined,events};
+ return {name:detail.businessName,verified:true,subtitle:sameVenue?.summary||detail.branchName,images:Array.from(new Set([...offeringImages(detail),...(sameVenue?.media??[]).map(row=>mediaUrl(row.url))].filter((v):v is string=>typeof v==='string'))),review:count&&count>0&&Number.isFinite(rating)&&rating>=1&&rating<=5?{rating,count}:undefined,events};
 }
 export function parsePromo(raw:string){const code=raw.trim().toUpperCase();return /^[A-Z0-9_-]{3,32}$/.test(code)?code:null;}

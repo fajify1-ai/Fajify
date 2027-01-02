@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {randomUUID} from 'node:crypto';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {chromium} from 'playwright';
 const port=Number(process.env.FAJI_TICKET_FIXTURE_API_PORT??4191),origin=process.env.FAJI_TICKET_TEST_ORIGIN??'https://127.0.0.1:3220';
@@ -10,7 +10,8 @@ const ev='11111111-1111-4111-8111-111111111111',second='22222222-2222-4222-8222-
 const started=new Date(Date.now()+86400000).toISOString(),ended=new Date(Date.now()+172800000).toISOString(),holds=[],paid=new Set(),calls=[];
 let redeemedTicketId='';
 let priceChanged=false,regularMinor=1000000,deniedKey='',ambiguousKey='',retryKey='',delayPending=false,releasePending=()=>{},pendingStarted=()=>{};
-const event=id=>({id,category:'event',name:id===ev?'Lagos Pool Party':'Afrobeats Friday',branchName:'Island Vibes Rooftop',businessName:'Island Vibes',branchId:branch,businessId:biz,address:'Victoria Island',priceMinor:'1000000',currency:'NGN',media:visualMedia,event:{startsAt:started,endsAt:ended,maxGuests:20},customerReservationEnabled:false});
+const uploadedImage='data:image/jpeg;base64,'+(await readFile(new URL('./fixtures/uploaded-event-jpeg.b64',import.meta.url),'utf8')).trim();
+const event=id=>({id,category:'event',name:id===ev?'Lagos Pool Party':'Afrobeats Friday',branchName:'Island Vibes Rooftop',businessName:'Island Vibes',branchId:branch,businessId:biz,address:'Victoria Island',priceMinor:'1000000',currency:'NGN',menuPhoto:id===ev?uploadedImage:undefined,media:id===ev?[{id:ev,url:uploadedImage,alt:'Uploaded event artwork',position:0},...visualMedia]:visualMedia,event:{startsAt:started,endsAt:ended,maxGuests:20},customerReservationEnabled:false});
 const classes={legacy:false,items:[{id:regular,name:'Regular',priceMinor:'1000000',capacity:10,issued:0,held:0,remaining:10,active:true},{id:vip,name:'VIP',priceMinor:'2500000',capacity:10,issued:0,held:0,remaining:10,active:true}]};
 const visual=process.env.FAJI_TICKET_VISUAL_FIXTURES;const screenshotDir=process.env.FAJI_TICKET_TEST_OUTPUT??'test-output';
 const visualMedia=visual?[{id:'test-pod',url:'https://ticket-fixture.invalid/pod.jpg',alt:'Synthetic event visual QA',position:0},{id:'test-dance',url:'https://ticket-fixture.invalid/dance.jpg',alt:'Synthetic event visual QA',position:1}]:[];
@@ -49,7 +50,12 @@ try{
  const page=await browser.newPage({ignoreHTTPSErrors:true,viewport:{width:390,height:844},colorScheme:'dark'});
  if(visual)await page.route('https://ticket-fixture.invalid/**',route=>{const file=new URL(route.request().url()).pathname.split('/').at(-1);return ['pod.jpg','dance.jpg'].includes(file)?route.fulfill({path:join(visual,file),contentType:'image/jpeg'}):route.abort()});
  await mkdir(screenshotDir,{recursive:true});
- await page.goto(origin+'/lagospoolparty');await page.getByRole('heading',{name:'Island Vibes'}).waitFor();await page.getByRole('button',{name:'Afrobeats Friday'}).click();assert.ok(page.url().endsWith('/afrobeats-friday'));await page.getByRole('button',{name:'Lagos Pool Party'}).click();
+ await page.goto(origin+'/lagospoolparty');await page.getByRole('heading',{name:'Island Vibes'}).waitFor();
+ await page.waitForFunction(src=>['.tstore-hero-media','.tstore-clip'].every(selector=>{const image=document.querySelector(selector);return image instanceof HTMLImageElement&&image.src===src&&image.complete&&image.naturalWidth>0}),uploadedImage);
+ await page.getByRole('button',{name:'Afrobeats Friday'}).click();assert.ok(page.url().endsWith('/afrobeats-friday'));
+ await page.waitForFunction(src=>!Array.from(document.querySelectorAll('.tstore-hero-media,.tstore-clip')).some(img=>img.getAttribute('src')===src),uploadedImage);
+ await page.getByRole('button',{name:'Lagos Pool Party'}).click();
+ await page.waitForFunction(src=>['.tstore-hero-media','.tstore-clip'].every(selector=>{const image=document.querySelector(selector);return image instanceof HTMLImageElement&&image.src===src&&image.complete&&image.naturalWidth>0}),uploadedImage);
  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:844});for(const theme of ['light','dark']){await page.emulateMedia({colorScheme:theme});await page.locator('.tstore[data-theme='+theme+']').waitFor();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:join(screenshotDir,'storefront-'+width+'-'+theme+'.png'),fullPage:false,animations:'disabled'});}}
  await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'More Regular tickets'}).click();await page.getByRole('button',{name:'More Regular tickets'}).click();await page.getByRole('button',{name:'More VIP tickets'}).click();await page.locator('.tstore-list').scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'storefront-selected-390-dark.png'),animations:'disabled'});await page.locator('.tstore-sticky button').click();
  await page.getByRole('heading',{name:'Sign in to get tickets'}).waitFor();await page.getByLabel('Email').fill('qa@example.invalid');await page.getByLabel('Password').fill('synthetic-password');await page.getByRole('button',{name:'Continue',exact:true}).click();
