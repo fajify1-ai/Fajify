@@ -1,0 +1,89 @@
+name: Faith Customer Figma Review APK
+on:
+  push:
+    branches: [faith/customer-mobile-qa-20261223]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: faith-customer-figma-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  figma-review-apk:
+    if: github.ref == 'refs/heads/faith/customer-mobile-qa-20261223'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/customer_mobile
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Check the opted-in review entry points
+        run: |
+          set -euo pipefail
+          flutter test --no-pub --reporter expanded \
+            --dart-define=FAJIFY_DISCOVERY_DEMO=true \
+            --dart-define=FAJIFY_FIGMA_HOME_REVIEW=true \
+            test/home/hero_carousel_navigation_test.dart \
+            test/home/home_layout_navigation_test.dart \
+            test/visual/customer_ui_design_contract_test.dart
+      - name: Build the explicitly opted-in debug presentation APK
+        run: |
+          set -euo pipefail
+          flutter build apk --debug --no-pub \
+            --dart-define=API_BASE_URL=https://api.fajify.com \
+            --dart-define=FAJIFY_DISCOVERY_DEMO=true \
+            --dart-define=FAJIFY_FIGMA_HOME_REVIEW=true
+      - name: Package review APK and verification instructions
+        run: |
+          set -euo pipefail
+          mkdir -p build/figma-review-apk
+          cp build/app/outputs/flutter-apk/app-debug.apk \
+            build/figma-review-apk/fajify-customer-figma-review-debug.apk
+          cd build/figma-review-apk
+          unzip -tq fajify-customer-figma-review-debug.apk
+          sha256sum fajify-customer-figma-review-debug.apk > SHA256SUMS.txt
+          printf '%s\n' \
+            "Commit: $GITHUB_SHA" \
+            "Branch: $GITHUB_REF_NAME" \
+            "Mode: debug presentation review; not a production release" \
+            "API_BASE_URL=https://api.fajify.com" \
+            "FAJIFY_DISCOVERY_DEMO=true" \
+            "FAJIFY_FIGMA_HOME_REVIEW=true" > BUILD.txt
+          cat > READ-ME.txt <<'REVIEW'
+          FAJIFY CUSTOMER FIGMA REVIEW (ANDROID DEBUG)
+
+          Extract the artifact ZIP and install
+          fajify-customer-figma-review-debug.apk on your Android test phone.
+          Use a test account. The existing connected API may still support
+          account-backed features; sample design journeys are demonstration
+          data and are not proof of a successful live transaction.
+
+          This is separate from customer-mobile-debug-apk, which is the
+          existing backend-connected QA artifact without Figma review enabled.
+          Do not distribute this review APK as a production app.
+
+          Both APKs use the existing application identity. GitHub debug signing
+          may differ from a previously installed build. If Android refuses the
+          update, do not uninstall or clear app data without an explicit backup
+          and approval: local review data may be lost. Use a separate test
+          device/emulator or a locally signed matching debug build instead.
+
+          BUILD.txt identifies the exact source revision. SHA256SUMS.txt
+          identifies the APK downloaded in this artifact.
+          REVIEW
+      - uses: actions/upload-artifact@v4
+        with:
+          name: customer-mobile-figma-review-debug-apk-${{ github.sha }}
+          path: apps/customer_mobile/build/figma-review-apk/
+          retention-days: 7
+          if-no-files-found: error
