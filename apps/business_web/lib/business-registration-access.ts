@@ -97,8 +97,16 @@ async function incompleteRegistration(identity:RegistrationIdentity,cookie:strin
  const draft=await readRegistrationDraft(cookie);
  return {registrationOnly:draft.resumeApplicationId===members[0].resourceId,draft};
 }
-export async function businessRegistrationContext(identity:RegistrationIdentity,loadDraft=false):Promise<{user:SessionUser;registrationOnly:boolean;draft?:RegistrationDraft}>{
- const user=await businessRegistrationUser(identity.subject);
+/** Start a fresh session proof in parallel with the protected page's identity
+ * request. The page still completes requireIdentity first, and both subjects,
+ * account audience and email proof must agree before any draft read. */
+export function beginBusinessRegistrationProof(){
+ return (async()=>{const incoming=await headers();return sessionUser(incoming.get('cookie')??'',incoming.get('x-faji-client-ip'));})().then(user=>({ok:true as const,user}),()=>({ok:false as const}));
+}
+export async function businessRegistrationContext(identity:RegistrationIdentity,loadDraft=false,proof?:ReturnType<typeof beginBusinessRegistrationProof>):Promise<{user:SessionUser;registrationOnly:boolean;draft?:RegistrationDraft}>{
+ const result=proof?await proof:null;
+ const user=result?(result.ok?result.user:null):await businessRegistrationUser(identity.subject);
+ if(!user||user.id!==identity.subject||user.accountType!=='business')throw Error('Business session verification unavailable');
  if(!user.emailVerified)return {user,registrationOnly:true};
  const incoming=await headers();
  return {user,...await incompleteRegistration(identity,incoming.get('cookie')??'',loadDraft)};
