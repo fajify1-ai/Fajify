@@ -42,6 +42,36 @@ void main() {
         find.text('Not supplied by the reservation service'),
         findsOneWidget,
       );
+      await tester.scrollUntilVisible(
+        find.text('Manage linked ride'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Manage linked ride'));
+      await tester.pumpAndSettle();
+      expect(services.api.writes, isEmpty);
+      expect(find.text('Ride 66666666'), findsOneWidget);
+      await tester.tap(find.text('Link ride'));
+      await tester.pumpAndSettle();
+      expect(services.api.writes, isEmpty);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(services.api.writes, isEmpty);
+      await tester.tap(find.text('Link ride'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm link'));
+      await tester.pumpAndSettle();
+      expect(find.text('Linked'), findsOneWidget);
+      expect(services.api.writes, ['POST']);
+      await tester.tap(find.text('Unlink'));
+      await tester.pumpAndSettle();
+      expect(services.api.writes, ['POST']);
+      await tester.tap(find.text('Confirm unlink'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unlinked'), findsOneWidget);
+      expect(services.api.writes, ['POST', 'PUT']);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('bookings-tab-Orders')));
@@ -63,6 +93,8 @@ void main() {
 }
 
 class _FakeServices implements CustomerAppServices {
+  @override
+  final _RideApi api = _RideApi();
   @override
   String? subject = 'owner';
   @override
@@ -181,6 +213,79 @@ class _Tickets implements CustomerTicketsRepository {
         ],
         nextOffset: null,
       );
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _RideApi implements CustomerApiClient {
+  final writes = <String>[];
+  static const _booking = '11111111-1111-4111-8111-111111111111';
+  static const _ride = '66666666-6666-4666-8666-666666666666';
+  static const _link = '77777777-7777-4777-8777-777777777777';
+  Map<String, Object?> result(String status) => {
+    'id': _link,
+    'reservationId': _booking,
+    'rideId': _ride,
+    'status': status,
+    'createdAt': DateTime.utc(2026, 1, 1).toIso8601String(),
+    'cancelledAt': status == 'active'
+        ? null
+        : DateTime.utc(2026, 1, 2).toIso8601String(),
+  };
+  @override
+  Future<T> request<T>(
+    String method,
+    List<String> pathSegments, {
+    Map<String, String> queryParameters = const {},
+    Map<String, dynamic>? body,
+    String? requestKey,
+    required CustomerJsonDecoder<T> decode,
+  }) async {
+    if (method == 'GET' && pathSegments.last == 'booking-rides') {
+      expect(queryParameters, {'limit': '20', 'offset': '0'});
+      return decode({'items': [], 'nextOffset': null});
+    }
+    if (method == 'GET' && pathSegments.last == 'rides') {
+      return decode({
+        'items': [
+          {
+            'id': _ride,
+            'status': 'requested',
+            'currency': 'NGN',
+            'amount_minor': '50000',
+            'created_at': DateTime.utc(2026, 1, 1).toIso8601String(),
+          },
+        ],
+        'nextOffset': null,
+      });
+    }
+    writes.add(method);
+    if (method == 'POST') {
+      expect(pathSegments, ['customer', 'integrations', 'booking-rides']);
+      expect(body, {
+        'reservationId': _booking,
+        'rideId': _ride,
+        'requestKey': requestKey,
+        'consent': true,
+      });
+      expect(requestKey, isNotNull);
+      return decode(result('active'));
+    }
+    if (method == 'PUT') {
+      expect(pathSegments, [
+        'customer',
+        'integrations',
+        'booking-rides',
+        _link,
+        'unlink',
+      ]);
+      expect(body, isNull);
+      expect(requestKey, isNull);
+      return decode(result('cancelled'));
+    }
+    throw StateError('Unexpected request');
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

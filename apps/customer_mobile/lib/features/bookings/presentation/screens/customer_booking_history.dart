@@ -11,6 +11,9 @@ import '../../../home/data/development_discovery_placeholders.dart';
 import '../../../home/data/models/discovery_presentations.dart';
 import '../../../home/data/repositories/home_business_repository.dart';
 import '../../../tickets/data/customer_ticket.dart';
+import '../../../rides/customer_booking_ride_repository.dart';
+import '../../../rides/customer_booking_ride_screen.dart';
+import '../../../rides/customer_rides_repository.dart';
 import '../../application/reservation_controller.dart';
 import '../../data/models/customer_reservation.dart';
 
@@ -327,12 +330,15 @@ class _CustomerBookingHistoryState extends State<CustomerBookingHistory> {
     final services = _services;
     final owner = _owner;
     if (services == null || !_active(owner)) return;
+    final generation = _generation;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _LiveReservationDetails(
           controller: services.reservation,
           summary: summary,
-          active: () => _active(owner),
+          active: () => _active(owner) && generation == _generation,
+          links: CustomerBookingRideRepository(services.api),
+          rides: CustomerRidesRepository(services.api),
           venue: _venueDetails[summary.branchId],
         ),
       ),
@@ -1006,11 +1012,15 @@ class _LiveReservationDetails extends StatefulWidget {
     required this.controller,
     required this.summary,
     required this.active,
+    required this.links,
+    required this.rides,
     this.venue,
   });
   final ReservationController controller;
   final ReservationRecord summary;
   final bool Function() active;
+  final CustomerBookingRideRepository links;
+  final CustomerRidesRepository rides;
   final VenueSummary? venue;
   @override
   State<_LiveReservationDetails> createState() =>
@@ -1134,6 +1144,29 @@ class _LiveReservationDetailsState extends State<_LiveReservationDetails> {
                 child: const Text('Retry'),
               ),
             ],
+            if (!_busy &&
+                _error == null &&
+                _detail != null &&
+                isUuid(record.id))
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => CustomerBookingRideScreen(
+                      reservationId: record.id,
+                      mayLink: const [
+                        ReservationStatus.confirmed,
+                        ReservationStatus.checkedIn,
+                        ReservationStatus.completed,
+                      ].contains(record.status),
+                      links: widget.links,
+                      rides: widget.rides,
+                      active: widget.active,
+                      accountChanges: widget.controller,
+                    ),
+                  ),
+                ),
+                child: const Text('Manage linked ride'),
+              ),
             if (!_busy &&
                 _error == null &&
                 _detail?.cancellationMayBeAttempted == true)
