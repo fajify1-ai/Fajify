@@ -7,14 +7,15 @@ const origin='https://127.0.0.1:3343',api='http://127.0.0.1:3341';
 const revisions=['01234567-89ab-4cde-8fab-0123456789ab','11234567-89ab-4cde-8fab-0123456789ab','21234567-89ab-4cde-8fab-0123456789ab','31234567-89ab-4cde-8fab-0123456789ab'];
 const status={managed:true,configured:false,revision:revisions[0],draft:null,active:null,testedAt:null,canActivate:false};
 const calls=[];
+const headScopes=['operations.read','audit.read','governance.read','governance.write','identity.write','finance.read','finance.write','support.read','support.write','integrations.read','reports.read','monitoring.read','incidents.write','waitlist.read','business_waitlist.read'];
 let mode='head';
 function json(res,status,body){res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(body));}
 const backend=createServer(async(req,res)=>{
  const path=new URL(req.url,api).pathname;let body='';for await(const c of req)body+=c;
  let data;try{data=JSON.parse(body)}catch{data={}}
  if(path==='/api/v1/auth/admin-session')return json(res,200,{subject:mode,roles:['platform-admin'],accountType:'admin'});
- if(path==='/api/v1/admin/access/manager')return json(res,200,{canManageAdmins:mode==='head',managerSubject:mode==='head'?'head':null,scopes:mode==='staff'?['integrations.read']:[]});
- if(path==='/api/v1/admin/operations/attention')return json(res,200,{queues:[]});
+ if(path==='/api/v1/admin/access/manager')return json(res,200,{canManageAdmins:mode==='head',managerSubject:mode==='head'?'head':null,scopes:mode==='staff'?['integrations.read']:headScopes});
+ if(path==='/api/v1/admin/operations/attention')return json(res,200,[]);
  if(path==='/api/v1/admin/settings/maps')return json(res,200,{});
  if(path==='/api/v1/admin/settings/firebase')return json(res,200,{configured:false,androidConfigured:false,enabled:false,projectId:null,revision:'empty'});
  if(path==='/api/auth/faji/step-up'){calls.push('stepup');assert.equal(data.password,'synthetic-account-password');assert.equal(data.code,'123456');return json(res,201,{verified:true});}
@@ -60,8 +61,8 @@ const listen=(s,p)=>new Promise(resolve=>s.listen(p,'127.0.0.1',resolve));
   assert.equal(await page.getByLabel('SMTP username',{exact:true}).inputValue(),'');
   assert.equal(await page.getByText('unexpected-secret-redacted').count(),0);
   await page.screenshot({path:certDir+'/email-settings.png',fullPage:true});
-  mode='staff';await page.reload();await page.getByRole('heading',{name:'Firebase Cloud Messaging'}).waitFor();
-  assert.equal(await page.getByRole('heading',{name:'Email configuration'}).count(),0);assert.ok(!calls.includes('denied email route'));
-  console.log('PASS: production Admin browser Head-only settings, MFA before writes, save/test/activate, no credential echo, scoped staff sees Firebase without email configuration.');
+  mode='staff';await page.goto(origin+'/dashboard?view=settings');await page.getByText('You do not have permission to open this workspace.',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('heading',{name:'Firebase Cloud Messaging'}).count(),0);assert.equal(await page.getByRole('heading',{name:'Email configuration'}).count(),0);assert.ok(!calls.includes('denied email route'));
+  console.log('PASS: production Admin browser Head-only settings, MFA before writes, save/test/activate, no credential echo, scoped staff cannot open Head-only platform settings.');
  }finally{if(browser)await browser.close();server.kill();tls.close();backend.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
