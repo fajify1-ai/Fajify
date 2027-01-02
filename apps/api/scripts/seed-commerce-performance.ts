@@ -21,6 +21,7 @@ async function seed() {
   }
   await pool.query("INSERT INTO application_roles(identity_subject,role) VALUES('perf-admin','platform-admin')");
   await pool.query("INSERT INTO admin_scope_grants(identity_subject,scope,granted_by) VALUES ('perf-admin','governance.read','fixture'),('perf-admin','support.read','fixture')");
+  await pool.query("INSERT INTO business_onboarding(applicant_subject,display_name) SELECT 'perf-owner','Performance queue '||i FROM generate_series(1,55)i");
   const business=(await pool.query(`INSERT INTO business_onboarding(applicant_subject,display_name,status,reviewer_subject,reviewed_at)
     VALUES('perf-owner','Benchmark Kitchen','approved','fixture',now()) RETURNING id`)).rows[0].id;
   await pool.query("INSERT INTO resource_memberships(identity_subject,resource_type,resource_id,role,active) VALUES ('perf-owner','business',$1,'owner',true),('perf-staff','business',$1,'staff',true)",[business]);

@@ -67,7 +67,13 @@ async function benchmark(port,candidate){
  const home=candidate?reads('tasks'):reads('orders','reservations');
  await measure('home tasks',home);
  await measure('home tasks load',home,6,12);
- await measure('admin attention',async()=>Buffer.byteLength(await admin.get('admin/operations/attention')),1,8);
+ const approvals='admin/governance/approvals?limit='+(candidate?5:50)+'&offset=0';
+ await measure('admin preview',async()=>{
+  const response=await admin.get(approvals);
+  assert.equal(JSON.parse(response).items.length,candidate?5:50);
+  return Buffer.byteLength(response);
+ },1,6);
+ await measure('admin attention',async()=>Buffer.byteLength(await admin.get('admin/operations/attention')),1,6);
 }
 module.exports={signIn};
 if(require.main===module)benchmark(process.argv[2],process.argv.includes('--candidate')).catch(error=>{console.error(error);process.exitCode=1});
