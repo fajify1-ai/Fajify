@@ -33,20 +33,24 @@ const businessWaitlistCategoryLabels:Record<string,string>={
 };
 
 function useResource<T>(path:string|null){
- const [state,setState]=useState<RequestState<T>>({data:null,loading:false,error:null});
+ const [state,setState]=useState<RequestState<T>&{key:string}>({key:'',data:null,loading:false,error:null});
  const [version,setVersion]=useState(0);
+ const key=path?JSON.stringify([path,version]):'';
  useEffect(()=>{
-  if(!path){setState({data:null,loading:false,error:null});return;}
-  let active=true;
-  setState(current=>({...current,loading:true,error:null}));
-  void adminRequest<T>(path).then(data=>{
-   if(active)setState({data,loading:false,error:null});
+  if(!path){setState({key:'',data:null,loading:false,error:null});return;}
+  const controller=new AbortController();
+  setState({key,data:null,loading:true,error:null});
+  void adminRequest<T>(path,undefined,controller.signal).then(data=>{
+   if(!controller.signal.aborted)setState({key,data,loading:false,error:null});
   }).catch(error=>{
-   if(active)setState(current=>({...current,loading:false,error:error instanceof Error?error.message:'Unable to load administration data.'}));
+   if(!controller.signal.aborted)setState({key,data:null,loading:false,error:error instanceof Error?error.message:'Unable to load administration data.'});
   });
-  return ()=>{active=false;};
- },[path,version]);
- return {...state,refresh:()=>setVersion(value=>value+1)};
+  return ()=>controller.abort();
+ },[path,key]);
+ // The previous record is never rendered with controls for a new record,
+ // filter or refresh revision, even before the effect has run.
+ const current=state.key===key?state:{data:null,loading:!!path,error:null};
+ return {...current,refresh:()=>setVersion(value=>value+1)};
 }
 
 function usePage<T extends Row>(path:string|null){
@@ -56,40 +60,47 @@ function usePage<T extends Row>(path:string|null){
  const [error,setError]=useState<string|null>(null);
  const [moreError,setMoreError]=useState<string|null>(null);
  const [version,setVersion]=useState(0);
- const latest=useRef({path,version});
- latest.current={path,version};
+ const key=path?JSON.stringify([path,version]):'';
+ const [stateKey,setStateKey]=useState('');
+ const latest=useRef(key);
+ latest.current=key;
+ const moreFlight=useRef<AbortController|null>(null);
  useEffect(()=>{
-  if(!path){setPage({items:[],nextOffset:null});setLoading(false);setLoadingMore(false);setError(null);setMoreError(null);return;}
-  let active=true;
+  if(!path){setStateKey('');setPage({items:[],nextOffset:null});setLoading(false);setLoadingMore(false);setError(null);setMoreError(null);return;}
+  const controller=new AbortController();
+  setStateKey(key);
+  setPage({items:[],nextOffset:null});
   setLoading(true);
   setLoadingMore(false);
   setError(null);
   setMoreError(null);
-  void adminRequest<AdminPage<T>>(path).then(result=>{
-   if(active){setPage(result);setLoading(false);}
+  void adminRequest<AdminPage<T>>(path,undefined,controller.signal).then(result=>{
+   if(!controller.signal.aborted&&latest.current===key){setPage(result);setLoading(false);}
   }).catch(reason=>{
-   if(active){setError(reason instanceof Error?reason.message:'Unable to load administration data.');setLoading(false);}
+   if(!controller.signal.aborted&&latest.current===key){setError(reason instanceof Error?reason.message:'Unable to load administration data.');setLoading(false);}
   });
-  return ()=>{active=false;};
- },[path,version]);
+  return ()=>{controller.abort();moreFlight.current?.abort();moreFlight.current=null;};
+ },[path,key]);
  async function loadMore(){
-  if(!path||page.nextOffset===null||loadingMore)return;
-  const requestPath=path,requestVersion=version;
+  if(!path||stateKey!==key||loading||error||page.nextOffset===null||moreFlight.current)return;
+  const requestKey=key;
   const [route,query='']=path.split('?');
   const parameters=new URLSearchParams(query);
   parameters.set('offset',String(page.nextOffset));
+  const controller=new AbortController();moreFlight.current=controller;
   setLoadingMore(true);
   setMoreError(null);
   try{
-   const next=await adminRequest<AdminPage<T>>(`${route}?${parameters.toString()}`);
-   if(latest.current.path!==requestPath||latest.current.version!==requestVersion)return;
+   const next=await adminRequest<AdminPage<T>>(`${route}?${parameters.toString()}`,undefined,controller.signal);
+   if(controller.signal.aborted||latest.current!==requestKey)return;
    const keyOf=(item:Row)=>String(item.id??(route==='admin/governance/kyc'?item.subject:undefined)??`${String(item.resourceType??'')}:${String(item.resourceId??'')}`);
-   const known=new Set(page.items.map(keyOf));
-   setPage(current=>({items:[...current.items,...next.items.filter(item=>!known.has(keyOf(item)))],nextOffset:next.nextOffset}));
-  }catch(reason){if(latest.current.path===requestPath&&latest.current.version===requestVersion)setMoreError(reason instanceof Error?reason.message:'Unable to load additional records.');}
-  finally{if(latest.current.path===requestPath&&latest.current.version===requestVersion)setLoadingMore(false);}
+   setPage(current=>{const known=new Set(current.items.map(keyOf));return {items:[...current.items,...next.items.filter(item=>!known.has(keyOf(item)))],nextOffset:next.nextOffset}});
+  }catch(reason){if(!controller.signal.aborted&&latest.current===requestKey)setMoreError(reason instanceof Error?reason.message:'Unable to load additional records.');}
+  finally{if(moreFlight.current===controller){moreFlight.current=null;setLoadingMore(false);}}
  }
- return {page,hasMore:page.nextOffset!==null,loading,error,moreError,loadingMore,loadMore,refresh:()=>setVersion(value=>value+1)};
+ const current=stateKey===key&&!!path;
+ const visible=current?page:{items:[],nextOffset:null};
+ return {page:visible,hasMore:visible.nextOffset!==null,loading:!!path&&(!current||loading),error:current?error:null,moreError:current?moreError:null,loadingMore:current&&loadingMore,loadMore,refresh:()=>setVersion(value=>value+1)};
 }
 
 function PageFrame({title,description,loading,error,onRefresh,children,hasMore,loadingMore,moreError,onLoadMore}:{

@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {Building2,ChevronRight,CircleHelp,MapPin,RefreshCw,ShieldCheck,TriangleAlert} from 'lucide-react';
 import type {components} from '@faji/web-ui/contracts';
 import {adminRequest} from '../../lib/admin-api';
@@ -22,24 +22,28 @@ const dateFormat=new Intl.DateTimeFormat('en-NG',{dateStyle:'medium',timeStyle:'
 const numberFormat=new Intl.NumberFormat('en-NG');
 const waitingSince=(queue:QueueSummary)=>(queue.oldestAt?Date.parse(queue.oldestAt):Infinity);
 
-export function useAttentionQueues(onOverview:boolean){
+export function useAttentionQueues(onOverview:boolean,enabled:boolean){
  const [queues,setQueues]=useState<QueueSummary[]>([]);
  const [failure,setFailure]=useState(false);
  const [loading,setLoading]=useState(true);
  const [version,setVersion]=useState(0);
+ const wasOverview=useRef(onOverview);
+ // Entering Overview refreshes the counts; leaving it doesn't dispatch another read.
+ useEffect(()=>{if(onOverview&&!wasOverview.current)setVersion(value=>value+1);wasOverview.current=onOverview;},[onOverview]);
  useEffect(()=>{
-  let active=true;
+  if(!enabled){setQueues([]);setLoading(false);setFailure(false);return;}
+  const controller=new AbortController();let active=true;
   setLoading(true);
   setFailure(false);
-  void adminRequest<QueueSummary[]>('admin/operations/attention').then(data=>{
+  void adminRequest<QueueSummary[]>('admin/operations/attention',undefined,controller.signal).then(data=>{
    if(!active)return;
    setQueues([...data].sort((a,b)=>Number(b.urgentCount>0)-Number(a.urgentCount>0)
     ||Number(b.count>0)-Number(a.count>0)||waitingSince(a)-waitingSince(b)));
   }).catch(()=>{
    if(active){setFailure(true);setQueues([]);}
   }).finally(()=>{if(active)setLoading(false);});
-  return ()=>{active=false;};
- },[version,onOverview]);
+  return ()=>{active=false;controller.abort();};
+ },[version,enabled]);
  return {queues,failure,loading,refresh:()=>setVersion(value=>value+1)};
 }
 export type AttentionState=ReturnType<typeof useAttentionQueues>;
