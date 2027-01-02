@@ -27,3 +27,12 @@ test('published event upload leads the storefront gallery and event detail, even
  const venue={id,businessId:id,media:[{id,url:'https://example.invalid/venue.jpg',position:0}]} as Parameters<typeof makeStore>[1];
  assert.deepEqual(makeStore(detail,venue,[event]).images,[artwork,'https://example.invalid/venue.jpg']);
 });
+
+test('legacy complimentary tickets and events that already started are read-only, and promo syntax matches API',()=>{
+ const detail={id,businessId:id,branchId:id,businessName:'Event brand',branchName:'Venue',name:'Event',category:'event',priceMinor:'0',currency:'NGN',media:[],event:{startsAt:'2099-01-01T12:00:00Z',endsAt:'2099-01-01T14:00:00Z',maxGuests:20}} as Parameters<typeof toStoreEvent>[0];
+ const inventory={remaining:20} as Parameters<typeof toStoreEvent>[1],classes={legacy:true,items:[]};
+ assert.equal(toStoreEvent(detail,inventory,classes,'event-link').classes[0].unavailable,true);
+ assert.equal(toStoreEvent({...detail,priceMinor:'100000'},inventory,classes,'event-link').classes[0].unavailable,false);
+ assert.equal(toStoreEvent({...detail,priceMinor:'100000',event:{...detail.event!,startsAt:'2000-01-01T12:00:00Z'}},inventory,classes,'event-link').classes[0].unavailable,true);
+ assert.equal(parsePromo('_PROMO'),null);assert.equal(parsePromo('-PROMO'),null);assert.equal(parsePromo('A-10'),'A-10');
+});

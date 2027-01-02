@@ -1,6 +1,6 @@
 import type {Schema} from '@faji/web-ui/types';
 import type {TicketStoreData,TicketStoreEvent} from '@faji/web-ui/ticket-storefront';
-import {makeStore,mediaUrl,toStoreEvent,type SlugLookup,type TicketClasses} from './data';
+import {makeStore,mediaUrl,toStoreEvent,toUnavailableStoreEvent,validClasses,type SlugLookup,type TicketClasses} from './data';
 import {validSlug,uuidPattern} from './paths';
 
 export type PublicRead = <T>(path:string)=>Promise<T>;
@@ -16,17 +16,39 @@ export type LoadedStore={
  related:RelatedEvent[];
 };
 
-/** Only publish the selected event after all its transaction-critical data is available. */
+const notFound=(reason:unknown)=>!!reason&&typeof reason==='object'&&'status' in reason&&reason.status===404;
+const matchingDetail=(detail:Schema<'OfferingDetail'>,id:string)=>!!detail&&detail.id===id&&uuidPattern.test(detail.branchId)&&uuidPattern.test(detail.businessId);
+
+/** Ticket sales require fresh availability and category reads. A 404 from a
+ * sale-only endpoint is also normal after sales close. Preserve information
+ * only after independently revalidating publication, without any purchase
+ * controls. Other failures remain fail-closed rather than masquerade as sold out. */
 export async function loadPublicEvent(read:PublicRead,id:string,slug:string){
  if(!uuidPattern.test(id)||!validSlug(slug))throw Error('Event unavailable.');
+ const offering='discovery/offerings/'+id,availabilityPath='discovery/events/'+id+'/availability',classesPath='discovery/events/'+id+'/ticket-classes';
  const [detail,availability,classes]=await Promise.all([
-  read<Schema<'OfferingDetail'>>('discovery/offerings/'+id),
-  read<{data:Schema<'WebEventAvailability'>}>('discovery/events/'+id+'/availability'),
-  read<TicketClasses>('discovery/events/'+id+'/ticket-classes'),
+  read<Schema<'OfferingDetail'>>(offering),
+  read<{data:Schema<'WebEventAvailability'>}>(availabilityPath).then(value=>({ok:true as const,value}),reason=>({ok:false as const,reason})),
+  read<TicketClasses>(classesPath).then(value=>({ok:true as const,value}),reason=>({ok:false as const,reason})),
  ]);
- if(detail.id!==id||!availability?.data||!uuidPattern.test(detail.branchId)||!uuidPattern.test(detail.businessId))throw Error('Event unavailable.');
- const event=toStoreEvent(detail,availability.data,classes,slug);
- return {detail,event,images:makeStore(detail,null,[event]).images??[]};
+ if(!matchingDetail(detail,id))throw Error('Event unavailable.');
+ if(availability.ok&&(!availability.value?.data||!Number.isSafeInteger(availability.value.data.remaining)||availability.value.data.remaining<0))throw Error('Event unavailable.');
+ if(classes.ok&&!validClasses(classes.value))throw Error('Event unavailable.');
+ if(!availability.ok&&!notFound(availability.reason))throw availability.reason;
+ if(!classes.ok&&!notFound(classes.reason))throw classes.reason;
+ if(availability.ok&&classes.ok){
+  const event=toStoreEvent(detail,availability.value.data,classes.value,slug);
+  return {detail,event,images:makeStore(detail,null,[event]).images??[]};
+ }
+ // The sale 404 could also mean the owner unpublished the event during the
+ // first reads. Do not use the older offering; require the same live slug
+ // and fresh publicly visible offering after the sale denial.
+ const link=await read<SlugLookup>('discovery/events/by-slug/'+slug);
+ if(!link||link.eventId!==id||!validSlug(link.slug))throw Error('Event unavailable.');
+ const fresh=await read<Schema<'OfferingDetail'>>(offering);
+ if(!matchingDetail(fresh,id)||fresh.branchId!==detail.branchId||fresh.businessId!==detail.businessId)throw Error('Event unavailable.');
+ const event=toUnavailableStoreEvent(fresh,link.slug);
+ return {detail:fresh,event,images:makeStore(fresh,null,[event]).images??[]};
 }
 
 export async function loadPrimaryStore(read:PublicRead,slug:string):Promise<LoadedStore>{
@@ -40,7 +62,7 @@ export async function loadPrimaryStore(read:PublicRead,slug:string):Promise<Load
   seen.add(row.eventId);related.push({eventId:row.eventId,slug:row.slug});
  }
  return {store:makeStore(primary.detail,null,[primary.event]),eventImages:{[primary.event.id]:primary.images},
-  venueImages:[],eventId:primary.event.id,slug:result.slug,branchId:primary.detail.branchId,businessId:primary.detail.businessId,related};
+  venueImages:[],eventId:primary.event.id,slug:primary.event.slug??result.slug,branchId:primary.detail.branchId,businessId:primary.detail.businessId,related};
 }
 
 /** Optional venue data never changes the selected event's identity or sale state. */

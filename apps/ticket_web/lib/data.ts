@@ -30,11 +30,18 @@ export function mediaUrl(value:unknown):string|undefined{
  try{if(value.startsWith('/api/platform/discovery/venues/')&&/^\/api\/platform\/discovery\/venues\/[a-f0-9-]{36}\/cover$/i.test(value))return value;
  const url=new URL(value);if(url.protocol==='https:'&&!url.username&&!url.password)return url.href;}catch{}return;
 }
+/** A published event can remain informative when its sale endpoints are closed.
+ * Never infer ticket inventory, pricing or eligibility from an offering alone. */
+export function toUnavailableStoreEvent(detail:Schema<'OfferingDetail'>,slug:string):TicketStoreEvent{
+ if(!detail||detail.category!=='event'||!detail.event||!uuidPattern.test(detail.id)||!validSlug(slug)||!validMinor(detail.priceMinor)||detail.currency!=='NGN')throw Error('Event unavailable.');
+ return {id:detail.id,slug,name:detail.name,startsAt:detail.event.startsAt,endsAt:detail.event.endsAt,location:detail.address||undefined,venueLatitude:detail.event.venueLatitude,venueLongitude:detail.event.venueLongitude,description:detail.description??undefined,imageUrl:offeringImages(detail)[0],classes:[]};
+}
 export function toStoreEvent(detail:Schema<'OfferingDetail'>,inventory:Schema<'WebEventAvailability'>,classes:TicketClasses,slug:string):TicketStoreEvent{
- if(detail.category!=='event'||!detail.event||!uuidPattern.test(detail.id)||!validSlug(slug)||!validClasses(classes)||!Number.isSafeInteger(inventory.remaining)||inventory.remaining<0||!validMinor(detail.priceMinor)||detail.currency!=='NGN')throw Error('Event unavailable.');
- const sold=inventory.remaining===0,closed=Date.parse(detail.event.endsAt)<=Date.now();
- const out:TicketStoreClass[]=classes.legacy?[{id:'legacy',name:'General admission',priceMinor:Number(detail.priceMinor),currency:detail.currency,remaining:inventory.remaining,unavailable:closed}]:classes.items.filter(row=>row.active).map(row=>({id:row.id,name:row.name,priceMinor:Number(row.priceMinor),currency:'NGN',remaining:Math.min(row.remaining,inventory.remaining),unavailable:closed}));
- return {id:detail.id,slug,name:detail.name,startsAt:detail.event.startsAt,endsAt:detail.event.endsAt,location:detail.address||undefined,venueLatitude:detail.event.venueLatitude,venueLongitude:detail.event.venueLongitude,description:detail.description??undefined,imageUrl:offeringImages(detail)[0],aggregateRemaining:inventory.remaining,classes:out.map(c=>({...c,remaining:sold?0:c.remaining}))};
+ const base=toUnavailableStoreEvent(detail,slug);
+ if(!validClasses(classes)||!Number.isSafeInteger(inventory.remaining)||inventory.remaining<0)throw Error('Event unavailable.');
+ const sold=inventory.remaining===0,closed=Date.parse(base.startsAt??'')<=Date.now()||Date.parse(base.endsAt??'')<=Date.now();
+ const out:TicketStoreClass[]=classes.legacy?[{id:'legacy',name:'General admission',priceMinor:Number(detail.priceMinor),currency:detail.currency,remaining:inventory.remaining,unavailable:closed||Number(detail.priceMinor)===0}]:classes.items.filter(row=>row.active).map(row=>({id:row.id,name:row.name,priceMinor:Number(row.priceMinor),currency:'NGN',remaining:Math.min(row.remaining,inventory.remaining),unavailable:closed}));
+ return {...base,aggregateRemaining:inventory.remaining,classes:out.map(c=>({...c,remaining:sold?0:c.remaining}))};
 }
 function offeringImages(detail:Schema<'OfferingDetail'>):string[]{
  return Array.from(new Set((detail.media??[]).map(row=>{
@@ -50,4 +57,4 @@ export function makeStore(detail:Schema<'OfferingDetail'>,venue:Schema<'VenueDet
  const rating=Number(sameVenue?.rating),count=sameVenue?.reviewCount;
  return {name:detail.businessName,verified:true,subtitle:sameVenue?.summary||detail.branchName,images:Array.from(new Set([...offeringImages(detail),...(sameVenue?.media??[]).map(row=>mediaUrl(row.url))].filter((v):v is string=>typeof v==='string'))),review:count&&count>0&&Number.isFinite(rating)&&rating>=1&&rating<=5?{rating,count}:undefined,events};
 }
-export function parsePromo(raw:string){const code=raw.trim().toUpperCase();return /^[A-Z0-9_-]{3,32}$/.test(code)?code:null;}
+export function parsePromo(raw:string){const code=raw.trim().toUpperCase();return /^[A-Z0-9][A-Z0-9_-]{2,31}$/.test(code)?code:null;}

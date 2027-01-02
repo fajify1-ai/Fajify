@@ -75,3 +75,58 @@ test('invalid stock and expired/deleted primary event fail closed rather than di
  };
  await assert.rejects(loadPrimaryStore(deleted,'event-slug'),/Deleted/);
 });
+
+test('published links remain informational before the event when sales close and after the event ends',async()=>{
+ for(const ended of [false,true]){
+  const calls:string[]=[];
+  const read:PublicRead=async <T,>(path:string)=>{
+   calls.push(path);
+   if(path.endsWith('/ticket-classes')||ended&&path.endsWith('/availability'))throw Object.assign(Error('Not found'),{status:404});
+   if(path==='discovery/offerings/'+ev){
+    const fresh=offering(ev);
+    if(ended)fresh.event={startsAt:'2001-01-01T10:00:00Z',endsAt:'2001-01-01T12:00:00Z'};
+    return fresh as T;
+   }
+   return fixture[path] as T;
+  };
+  const result=await loadPrimaryStore(read,'event-slug');
+  assert.equal(result.store.events[0].name,'Primary event');
+  assert.deepEqual(result.store.events[0].classes,[]);
+  assert.equal(result.store.events[0].aggregateRemaining,undefined);
+  assert.equal(calls.filter(path=>path==='discovery/events/by-slug/event-slug').length,2);
+  assert.equal(calls.filter(path=>path==='discovery/offerings/'+ev).length,2);
+ }
+});
+
+test('read-only sale denial does not reveal data if the event was unpublished during the request',async()=>{
+ for(const missing of ['slug','offering','differentScope','differentEvent'] as const){
+  let slugReads=0,offeringReads=0;
+  const read:PublicRead=async <T,>(path:string)=>{
+   if(path.endsWith('/ticket-classes'))throw Object.assign(Error('Sale denied'),{status:404});
+   if(path==='discovery/events/by-slug/event-slug'&&++slugReads===2){
+    if(missing==='slug')throw Object.assign(Error('Unpublished'),{status:404});
+    if(missing==='differentEvent')return {slug:'event-slug',eventId:foreign,relatedEvents:[]} as T;
+   }
+   if(path==='discovery/offerings/'+ev&&++offeringReads===2){
+    if(missing==='offering')throw Object.assign(Error('Unpublished'),{status:404});
+    if(missing==='differentScope')return offering(ev,foreign) as T;
+   }
+   return fixture[path] as T;
+  };
+  await assert.rejects(loadPrimaryStore(read,'event-slug'),/Unpublished|Event unavailable/);
+ }
+});
+
+test('unrelated sale service failures and malformed successful payloads are never treated as closed sales',async()=>{
+ for(const invalid of [Object.assign(Error('Upstream failed'),{status:503}),{data:{remaining:-1}},null]){
+  const read:PublicRead=async <T,>(path:string)=>{
+   if(path.endsWith('/ticket-classes'))throw Object.assign(Error('Sale denied'),{status:404});
+   if(path.endsWith('/availability')){
+    if(invalid instanceof Error)throw invalid;
+    return invalid as T;
+   }
+   return fixture[path] as T;
+  };
+  await assert.rejects(loadPrimaryStore(read,'event-slug'),/Event unavailable|Upstream failed/);
+ }
+});
