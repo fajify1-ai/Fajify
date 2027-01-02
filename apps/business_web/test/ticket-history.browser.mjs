@@ -21,6 +21,7 @@ const fixtures=[
 ];
 const catalogue=fixtures.map(([id,name,published])=>({id,name,kind:'event',active:true,published,price_minor:'1000000',currency:'NGN'}));
 const requests=[];
+let emptyCatalogue=false;
 const api=createServer((req,res)=>{
  const path=new URL(req.url,'http://127.0.0.1').pathname,clean=path.replace(/^\/api\/v1\//,'');
  requests.push([req.method,clean]);
@@ -31,7 +32,7 @@ const api=createServer((req,res)=>{
  else if(clean==='auth/me')body=identity;
  else if(clean==='business/onboarding/'+biz+'/workspace')body={id:biz,display_name:'Connected Events',status:'approved',registration_kind:'tickets'};
  else if(clean.endsWith('/branches'))body=[{id:branch,business_id:biz,name:'Victoria Island',active:true,address:'Lagos'}];
- else if(clean.endsWith('/catalogue'))body=catalogue;
+ else if(clean.endsWith('/catalogue'))body=emptyCatalogue?[]:catalogue;
  else if(clean.endsWith('/services'))body={listings:{}};
  else if(clean.endsWith('/overview'))body={branches:1,orders:0,reservations:0,catalogue_items:fixtures.length,fulfilled_order_total_minor:'0',customer_rating:4.7,review_count:3,health_score:72};
  else if(clean.endsWith('/finance'))body={payableMinor:'0',recoveryDebtMinor:'0',payments:[],batches:[]};
@@ -58,6 +59,8 @@ try{
  const page=await browser.newPage({viewport:{width:390,height:900},ignoreHTTPSErrors:true});page.setDefaultTimeout(20000);
  await page.context().addCookies([{name:'better-auth.session_token',value:'fixture',url:origin}]);
  await page.goto(origin+'/dashboard');
+ await page.locator('.v2-featured-event').waitFor();
+ assert.equal(await page.locator('.v2-featured-ticket-art').count(),0,'Published events replace the branded illustration');
  const nav=page.getByRole('navigation',{name:'Merchant navigation'});
  await nav.getByRole('button',{name:'Events',exact:true}).click();
  await page.getByRole('button',{name:'Upcoming (7)',exact:true}).waitFor();
@@ -83,8 +86,49 @@ try{
  await page.getByRole('button',{name:'Open Fixture Draft',exact:true}).click();
  await page.locator('.v2-event-detail').getByText('0 / 200',{exact:true}).waitFor();
  for(const width of [320,390,768,1363]){await page.setViewportSize({width,height:950});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);}
+ assert.ok(!await page.getByText('999 / 1,000 sold',{exact:true}).count(),'Generic reservation slots cannot become paid sales');
+ await page.close();
+ emptyCatalogue=true;
+ for(const theme of ['dark','light']){
+  const emptyPage=await browser.newPage({viewport:{width:390,height:900},ignoreHTTPSErrors:true,reducedMotion:'reduce'});
+  await emptyPage.addInitScript(t=>localStorage.setItem('fajify:merchant-theme',t),theme);
+  await emptyPage.context().addCookies([{name:'better-auth.session_token',value:'fixture',url:origin}]);
+  await emptyPage.goto(origin+'/dashboard');
+  const home=emptyPage.locator('.v2-event-home');
+  await home.locator('.v2-event-empty').waitFor();
+  assert.equal(await home.getByText('No events in this view.',{exact:true}).count(),1,'Only one empty dashboard message');
+  await home.getByRole('img',{name:'Fajify Tickets',exact:true}).waitFor();
+  assert.equal(await home.locator('.v2-featured-event').count(),0,'No fabricated featured event');
+  assert.equal((await emptyPage.request.get(origin+'/reference/v2/logo-white.svg')).status(),200,'Official logo served');
+  for(const width of [320,390,720,768,820,1440]){
+   await emptyPage.setViewportSize({width,height:950});
+   const art=home.getByRole('img',{name:'Fajify Tickets',exact:true});
+   const [artBox,svgBox]=await Promise.all([art.boundingBox(),art.locator('svg').boundingBox()]);
+   assert.ok(artBox&&svgBox&&artBox.width>=svgBox.width&&artBox.height>=svgBox.height&&artBox.x>=0&&artBox.x+artBox.width<=width+1,`Responsive ticket art ${theme}/${width}`);
+   assert.equal(await art.locator('image').getAttribute('href'),'/reference/v2/logo-white.svg');
+   const empty=home.locator('.v2-event-home-list .v2-event-home-rows .v2-event-empty');
+   const geometry=await empty.evaluate(el=>({margin:getComputedStyle(el).marginTop,radius:getComputedStyle(el).borderRadius,background:getComputedStyle(el).backgroundColor}));
+   assert.equal(geometry.margin,'0px');assert.equal(geometry.radius,'0px');assert.equal(geometry.background,'rgba(0, 0, 0, 0)');
+   await emptyPage.getByRole('navigation',{name:'Merchant navigation'}).getByRole('button',{name:'Events',exact:true}).click();
+   const group=emptyPage.getByRole('group',{name:'Event list filter'});
+   await group.waitFor();
+   for(const label of ['Upcoming (0)','Drafts (0)','Past (0)']){
+    await group.getByRole('button',{name:label,exact:true}).click();
+    assert.equal(await group.getByRole('button',{name:label,exact:true}).getAttribute('aria-pressed'),'true');
+    const list=emptyPage.locator('.v2-event-reference-list');
+    const emptyCard=list.locator('.v2-event-home-rows');
+    await emptyCard.locator('.v2-event-empty').waitFor();
+    assert.equal(await emptyCard.count(),1,'No empty list wrapper or nested card');
+    const [g,el]=await Promise.all([group.boundingBox(),emptyCard.boundingBox()]);
+    assert.ok(g&&el&&Math.abs(g.x-el.x)<=1&&Math.abs(g.width-el.width)<=1,'Full-width filter at '+theme+'/'+width+': '+JSON.stringify({g,el}));
+    assert.ok(await emptyPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   }
+   await emptyPage.getByRole('navigation',{name:'Merchant navigation'}).getByRole('button',{name:'Home',exact:true}).click();
+   await home.locator('.v2-event-empty').waitFor();
+  }
+  await emptyPage.close();
+ }
  assert.ok(!requests.some(([,path])=>path.startsWith('discovery/events/')),'Merchant does not require a public event to read its stock');
  assert.ok(!requests.some(([method])=>method!=='GET'),'Review is read-only');
- assert.ok(!await page.getByText('999 / 1,000 sold',{exact:true}).count(),'Generic reservation slots cannot become paid sales');
  console.log('PASS: ticket history from merchant-scoped stock, truthful current statuses and issued/held distinction; unpublished draft and ended events reachable, no public stock requests, responsive layout.');
 }finally{await browser.close();await new Promise(resolve=>api.close(resolve));}
