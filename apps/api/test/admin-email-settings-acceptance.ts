@@ -129,7 +129,7 @@ test('managed settings: Head MFA, encrypted draft/active, SMTP inbox, rotation a
  const url=new URL(link);assert.ok((await http.get(url.pathname+url.search)).status<400);
  assert.equal((await owner.query('SELECT email_verified FROM auth_user WHERE email=$1',[email])).rows[0].email_verified,true);
  assert.equal((await http.post('/api/auth/request-password-reset').set('Origin',origin).send({email,redirectTo:origin+'/reset-password'})).status,200);
- const recovery=await inbox(email,'Reset your Faji password');
+ const recovery=await inbox(email,'Reset your Fajify password');
  const token=recovery.Text.match(/Your password recovery token is: (\S+)/)?.[1];assert.ok(token);
  const reset=await http.post('/api/auth/reset-password').set('Origin',origin).send({token,newPassword:'synthetic-rotated-password-123'});
  assert.equal(reset.status,200,JSON.stringify(reset.body));
