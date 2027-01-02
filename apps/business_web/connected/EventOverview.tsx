@@ -31,6 +31,32 @@ function EventImage({item,branch}:{item:EventItem;branch:string}){
  const [failed,setFailed]=useState<string|null>(null);
  return src&&failed!==src?<img src={src} alt="" onError={()=>setFailed(src)} referrerPolicy="no-referrer"/>:<span className="v2-event-placeholder" aria-hidden="true"><DashboardIcon name="order"/></span>;
 }
+// A decorative placeholder, never a synthetic listing or redeemable ticket.
+function BrandedTicketPlaceholder(){
+ const shape="M14 0H226Q240 0 240 14V43A11 11 0 0 0 240 65V94Q240 108 226 108H14Q0 108 0 94V65A11 11 0 0 0 0 43V14Q0 0 14 0Z";
+ return <div className="v2-featured-ticket-art" role="img" aria-label="Fajify Tickets">
+  <svg viewBox="0 0 360 178" aria-hidden="true" focusable="false">
+   <g className="v2-ticket-art-orbits" fill="none" stroke="currentColor" strokeWidth="1">
+    <ellipse cx="180" cy="89" rx="157" ry="67" transform="rotate(-12 180 89)"/>
+    <ellipse cx="180" cy="89" rx="170" ry="77" transform="rotate(-12 180 89)" opacity=".5"/>
+   </g>
+   <g transform="translate(52 30) rotate(-11 120 54)" className="v2-ticket-art-back">
+    <path d={shape}/><path d="M184 10V98" strokeDasharray="3 5" fill="none"/>
+   </g>
+   <g transform="translate(65 37) rotate(5 120 54)" className="v2-ticket-art-front">
+    <path d={shape} fill="#FA3F38"/>
+    <path d="M14 1H226Q239 1 239 14V42M1 42V14Q1 1 14 1" fill="none" stroke="#fff" strokeOpacity=".2"/>
+    <path d="M181 10V98" stroke="#fff" strokeOpacity=".55" strokeDasharray="3 5" strokeWidth="1"/>
+    <image href="/reference/v2/logo-white.svg" x="22" y="19" width="126" height="47" preserveAspectRatio="xMinYMid meet"/>
+    <text x="22" y="83" fontSize="10" fontWeight="650" letterSpacing="3.2" fill="#fff">TICKETS</text>
+    <g transform="translate(191 37)" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+     <path d="M5 2H27Q30 2 30 5V12a4 4 0 0 0 0 8v7q0 3-3 3H5q-3 0-3-3v-7a4 4 0 0 0 0-8V5q0-3 3-3Z"/>
+     <path d="M16 8v3m0 6v3m0 6v1" opacity=".8"/>
+    </g>
+   </g>
+  </svg>
+ </div>;
+}
 export default function EventOverview({remote,overview,finance,slots,catalogue,branch,venue,referenceReview=false,approved,canManage,stale,onRefresh,onEvent,onCreate,onHealth,onFinance,onScan,onEvents,loading}:{remote:ReturnType<typeof useMerchantEventData>;overview:Resource<BusinessOverview>;finance:Resource<Finance>;slots:Resource<MerchantRow[]>;catalogue:Resource<MerchantRow[]>;branch:string;venue?:string;referenceReview?:boolean;approved:boolean;canManage:boolean;stale:boolean;onRefresh:()=>void;onEvent:(id:string)=>void;onCreate:()=>void;onHealth:()=>void;onFinance:()=>void;onScan:(id:string)=>void;onEvents:()=>void;loading:boolean}){
  const {tr,locale}=useBusinessLanguage();
  const now=useEventClock();
@@ -64,7 +90,7 @@ export default function EventOverview({remote,overview,finance,slots,catalogue,b
       {featured.capacity!=null&&featured.reserved!=null?<><div className="overview-capacity" role="progressbar" aria-label={tr('Reserved capacity')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:percent+'%'}}/></div><div className="v2-featured-capacity"><span>{referenceReview&&featured.item.id==='event1'?'500 Regular, 120 VIP':stock?tr('{count} held',{count:stock.held.toLocaleString(locale)}):tr('Ticket capacity')}</span><strong>{(stock?.issued??featured.reserved).toLocaleString(locale)} / {featured.capacity.toLocaleString(locale)} {tr(stock||referenceReview?'sold':'reserved')}</strong></div></>:<p className="overview-caption">{tr(featured.sessions?'Capacity unavailable.':'No upcoming ticket availability.')}</p>}
       {approved&&<button className="faji-primary" onClick={()=>onScan(featured.item.id)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4m6 0h4a1 1 0 0 1 1 1v4m0 6v4a1 1 0 0 1-1 1h-4m-6 0H5a1 1 0 0 1-1-1v-4M8 12h8"/></svg>{tr(referenceReview?'Scan for {name}':'Scan QR',{name:featured.item.name??''})}</button>}
      </div>
-    </article>:null}
+    </article>:<BrandedTicketPlaceholder/>}
    </State>
    <div className="v2-event-home-side">
     {canManage&&<button type="button" className="overview-card overview-health" onClick={onHealth}>

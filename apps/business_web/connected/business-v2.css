@@ -442,6 +442,11 @@ main[data-connected-auth][data-account=business] [aria-label="Apple, coming soon
 .business-v2 .v2-event-home-side{display:grid;gap:12px;min-width:0}
 .business-v2 .v2-event-home .overview-card{padding:18px}
 .business-v2 .v2-event-home .v2-featured-event{padding:0;overflow:hidden}
+.business-v2 .v2-featured-ticket-art{display:grid;place-items:center;min-width:0;min-height:148px;height:clamp(148px,24vw,190px);padding:8px 16px;overflow:hidden;border:1px solid var(--v2-edge);border-radius:18px;background:var(--v2-card)}
+.business-v2 .v2-featured-ticket-art svg{display:block;width:100%;max-width:360px;height:100%;min-height:0;max-height:178px;overflow:visible}
+.business-v2 .v2-ticket-art-orbits{color:var(--v2-link);opacity:.18}
+.business-v2 .v2-ticket-art-back{fill:var(--v2-tint);stroke:var(--v2-link);stroke-opacity:.46}
+.business-v2 .v2-ticket-art-front{filter:drop-shadow(0 6px 9px rgb(0 0 0 / .18))}
 .business-v2 .v2-featured-cover{display:block;position:relative;isolation:isolate;width:100%;height:200px;overflow:hidden;text-align:left;background:#472724;color:#fff}
 .business-v2 .v2-featured-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
 .business-v2 .v2-featured-cover::after{position:absolute;content:"";inset:0;z-index:-1;background:linear-gradient(180deg,transparent 20%,#110705df)}
@@ -603,7 +608,7 @@ main[data-connected-auth][data-account=business] [aria-label="Apple, coming soon
 .business-v2 .v2-arrival-note{padding:12px 14px;border-radius:12px;background:var(--v2-field);color:var(--v2-muted);font-size:12px;line-height:1.55;margin:0}
 .business-v2 .v2-event-home-side:empty{display:none}
 .business-v2 .v2-event-home-main:not(:has(.v2-event-home-side>*)),
-.business-v2 .v2-event-home-main:not(:has(>.v2-featured-event,>.business-loading,>.business-resource-state)){grid-template-columns:minmax(0,1fr)}
+.business-v2 .v2-event-home-main:not(:has(>.v2-featured-event,>.v2-featured-ticket-art,>.business-loading,>.business-resource-state)){grid-template-columns:minmax(0,1fr)}
 .business-v2 .overview-actions:has(>button:only-child){grid-template-columns:minmax(0,1fr)}
 .business-v2 .overview-actions:has(>button:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
 .business-v2 .merchant-nav button:focus-visible,.business-v2 .merchant-topbar button:focus-visible{outline:2px solid var(--v2-link);outline-offset:2px}

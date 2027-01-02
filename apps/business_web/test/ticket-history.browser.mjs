@@ -59,6 +59,8 @@ try{
  const page=await browser.newPage({viewport:{width:390,height:900},ignoreHTTPSErrors:true});page.setDefaultTimeout(20000);
  await page.context().addCookies([{name:'better-auth.session_token',value:'fixture',url:origin}]);
  await page.goto(origin+'/dashboard');
+ await page.locator('.v2-featured-event').waitFor();
+ assert.equal(await page.locator('.v2-featured-ticket-art').count(),0,'Published events replace the branded illustration');
  const nav=page.getByRole('navigation',{name:'Merchant navigation'});
  await nav.getByRole('button',{name:'Events',exact:true}).click();
  await page.getByRole('button',{name:'Upcoming (7)',exact:true}).waitFor();
@@ -94,9 +96,16 @@ try{
   await emptyPage.goto(origin+'/dashboard');
   const home=emptyPage.locator('.v2-event-home');
   await home.locator('.v2-event-empty').waitFor();
-  assert.equal(await home.getByText('No events in this view.',{exact:true}).count(),1,'Only one empty dashboard card');
+  assert.equal(await home.getByText('No events in this view.',{exact:true}).count(),1,'Only one empty dashboard message');
+  await home.getByRole('img',{name:'Fajify Tickets',exact:true}).waitFor();
+  assert.equal(await home.locator('.v2-featured-event').count(),0,'No fabricated featured event');
+  assert.equal((await emptyPage.request.get(origin+'/reference/v2/logo-white.svg')).status(),200,'Official logo served');
   for(const width of [320,390,720,768,820,1440]){
    await emptyPage.setViewportSize({width,height:950});
+   const art=home.getByRole('img',{name:'Fajify Tickets',exact:true});
+   const [artBox,svgBox]=await Promise.all([art.boundingBox(),art.locator('svg').boundingBox()]);
+   assert.ok(artBox&&svgBox&&artBox.width>=svgBox.width&&artBox.height>=svgBox.height&&artBox.x>=0&&artBox.x+artBox.width<=width+1,`Responsive ticket art ${theme}/${width}`);
+   assert.equal(await art.locator('image').getAttribute('href'),'/reference/v2/logo-white.svg');
    const empty=home.locator('.v2-event-home-list .v2-event-home-rows .v2-event-empty');
    const geometry=await empty.evaluate(el=>({margin:getComputedStyle(el).marginTop,radius:getComputedStyle(el).borderRadius,background:getComputedStyle(el).backgroundColor}));
    assert.equal(geometry.margin,'0px');assert.equal(geometry.radius,'0px');assert.equal(geometry.background,'rgba(0, 0, 0, 0)');
