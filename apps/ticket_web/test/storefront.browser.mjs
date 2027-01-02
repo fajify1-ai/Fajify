@@ -8,6 +8,7 @@ const port=Number(process.env.FAJI_TICKET_FIXTURE_API_PORT??4191),origin=process
 if(!/^https?:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(origin))throw Error('Must use disposable local frontend.');
 const ev='11111111-1111-4111-8111-111111111111',second='22222222-2222-4222-8222-222222222222',branch='33333333-3333-4333-8333-333333333333',biz='44444444-4444-4444-8444-444444444444',regular='55555555-5555-4555-8555-555555555555',vip='66666666-6666-4666-8666-666666666666',holdIds=['77777777-7777-4777-8777-777777777777','88888888-8888-4888-8888-888888888888'],paymentIds=['99999999-9999-4999-8999-999999999999','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'];
 const started=new Date(Date.now()+86400000).toISOString(),ended=new Date(Date.now()+172800000).toISOString(),holds=[],paid=new Set(),calls=[];
+let redeemedTicketId='';
 let priceChanged=false,regularMinor=1000000,deniedKey='',ambiguousKey='',retryKey='',delayPending=false,releasePending=()=>{},pendingStarted=()=>{};
 const event=id=>({id,category:'event',name:id===ev?'Lagos Pool Party':'Afrobeats Friday',branchName:'Island Vibes Rooftop',businessName:'Island Vibes',branchId:branch,businessId:biz,address:'Victoria Island',priceMinor:'1000000',currency:'NGN',media:visualMedia,event:{startsAt:started,endsAt:ended,maxGuests:20},customerReservationEnabled:false});
 const classes={legacy:false,items:[{id:regular,name:'Regular',priceMinor:'1000000',capacity:10,issued:0,held:0,remaining:10,active:true},{id:vip,name:'VIP',priceMinor:'2500000',capacity:10,issued:0,held:0,remaining:10,active:true}]};
@@ -36,7 +37,7 @@ const api=http.createServer(async(req,res)=>{
   if(i===0){ambiguousKey=body.requestKey;return send({message:'Temporary connection issue'},503)}return send(hold,201)
  }
  if(path==='customer/paid-holds')throw Error('Ticket BFF must not paginate full hold history');
- if(path==='customer/tickets')return send({items:holds.filter(h=>paid.has(h.paymentIntentId)&&h.status!=='expired').flatMap(h=>Array.from({length:h.quantity},(_,n)=>({id:h.id.slice(0,-2)+String(n+1).padStart(2,'0'),holdId:h.id,eventId:ev,status:'issued',ticketClassName:h.ticketClassId===vip?'VIP':'Regular',startsAt:started,endsAt:ended,qrToken:'synthetic-admission-token-'+h.id+'-'+n}))),nextOffset:null});
+ if(path==='customer/tickets')return send({items:holds.filter(h=>paid.has(h.paymentIntentId)&&h.status!=='expired').flatMap(h=>Array.from({length:h.quantity},(_,n)=>({id:h.id.slice(0,-2)+String(n+1).padStart(2,'0'),holdId:h.id,eventId:ev,status:(h.id.slice(0,-2)+String(n+1).padStart(2,'0'))===redeemedTicketId?'redeemed':'issued',ticketClassName:h.ticketClassId===vip?'VIP':'Regular',startsAt:started,endsAt:ended,qrToken:'synthetic-admission-token-'+h.id+'-'+n}))),nextOffset:null});
  for(const h of holds){const pay='customer/payments/'+h.paymentIntentId;if(path===pay+'/ticket-scope')return send({ticket:true});if(path===pay+'/checkout'){paid.add(h.paymentIntentId);return send({paymentIntentId:h.paymentIntentId,status:'succeeded',state:'succeeded',mode:'simulated'})}
  if(path===pay){const response={paymentIntentId:h.paymentIntentId,status:paid.has(h.paymentIntentId)?'succeeded':'pending',amountMinor:h.amountMinor,currency:'NGN'};if(delayPending){delayPending=false;pendingStarted();await new Promise(resolve=>{releasePending=resolve});}return send(response);}
  if(path===pay+'/receipt')return send({data:{id:h.paymentIntentId,amount_minor:h.amountMinor,verified_at:new Date().toISOString(),currency:'NGN',payment_mode:'simulated',content:'SYNTHETIC RECEIPT'}})}
@@ -71,10 +72,14 @@ try{
  expiredHold.status='expired';await page.getByRole('button',{name:'Check expired hold'}).click();await page.getByRole('button',{name:'Start a new hold'}).click();
  await page.getByRole('button',{name:'Check previous payment'}).click();await page.getByText('Payment status: pending',{exact:true}).waitFor();
  const history=await page.evaluate(()=>JSON.parse(Object.entries(sessionStorage).find(([key])=>key.endsWith(':previous'))[1]));assert.equal(history[0].id,expiredHold.paymentIntentId);assert.equal(history[0].requestKey,expiredHold.requestKey);
- await page.getByRole('button',{name:'Hold tickets'}).click();await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent?.startsWith('Pay ')&&!b.disabled));assert.equal(holds.length,4);assert.notEqual(holds.at(-1).requestKey,expiredHold.requestKey);
+ paid.add(expiredHold.paymentIntentId);await page.getByRole('button',{name:'Check previous payment'}).click();await page.getByRole('link',{name:'View previous payment receipt'}).waitFor();
+ // Return the controlled client clock to server time before starting a fresh five-minute hold.
+ await page.clock.setSystemTime(new Date());await page.getByRole('button',{name:'Hold tickets'}).click();await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent?.startsWith('Pay ')&&!b.disabled));assert.equal(holds.length,4);assert.notEqual(holds.at(-1).requestKey,expiredHold.requestKey);
  const foreign=await page.request.get(origin+'/api/platform/customer/payments/'+randomUUID());assert.equal(foreign.status(),404);
  const internal=await page.request.get(origin+'/api/platform/customer/payments/'+paymentIds[0]+'/ticket-scope');assert.equal(internal.status(),404);
  const denied=await page.request.post(origin+'/api/platform/customer/orders',{data:{},headers:{origin}});assert.equal(denied.status(),404);
  const cross=await page.request.post(origin+'/api/auth/sign-in/email',{data:{email:'qa@example.invalid',password:'test'},headers:{origin,'x-faji-auth-audience':'business'}});assert.equal(cross.status(),400);
+ await page.goto(origin+'/my-tickets');await page.getByRole('img',{name:'Ticket admission code'}).first().waitFor();assert.equal(await page.getByRole('img',{name:'Ticket admission code'}).count(),3,'late captured expired hold is not an admission');
+ redeemedTicketId=holds[0].id.slice(0,-2)+'01';await page.reload();await page.getByText('redeemed',{exact:true}).waitFor();assert.equal(await page.getByRole('img',{name:'Ticket admission code'}).count(),2,'redeemed admission no longer presents a reusable QR');
  assert.ok(!calls.some(([path])=>path==='customer/orders'));console.log('PASS standalone ticket store, responsive layouts, canonical event chips, scoped customer login, separate class payment, promo quote, receipt, QR and denied unrelated operations.');
 }finally{releasePending();await browser.close();api.closeAllConnections();await new Promise(resolve=>api.close(resolve))}
