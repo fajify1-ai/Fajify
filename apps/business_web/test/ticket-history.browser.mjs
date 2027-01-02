@@ -168,8 +168,15 @@ try{
   for(const width of [320,390,720,768,820,1440]){
    await emptyPage.setViewportSize({width,height:950});
    const art=home.getByRole('img',{name:'Fajify Tickets',exact:true});
-   const [artBox,svgBox]=await Promise.all([art.boundingBox(),art.locator('svg').boundingBox()]);
-   assert.ok(artBox&&svgBox&&artBox.width>=svgBox.width&&artBox.height>=svgBox.height&&artBox.x>=0&&artBox.x+artBox.width<=width+1,`Responsive ticket art ${theme}/${width}`);
+   // Read both rectangles in the same layout frame, after responsive styles settle.
+   await art.waitFor({state:'visible'});
+   const geometry=await art.evaluate(async el=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const art=el.getBoundingClientRect(),svg=el.querySelector('svg').getBoundingClientRect();
+    return {art:art.toJSON(),svg:svg.toJSON(),viewport:innerWidth};
+   });
+   const {art:a,svg:s,viewport}=geometry;
+   assert.ok(viewport===width&&a.width>0&&a.height>0&&s.width>0&&s.height>0&&s.left>=a.left-1&&s.top>=a.top-1&&s.right<=a.right+1&&s.bottom<=a.bottom+1&&a.left>=-1&&a.right<=width+1,`Responsive ticket art ${theme}/${width}: ${JSON.stringify(geometry)}`);
    assert.equal(await art.locator('image').getAttribute('href'),'/reference/v2/logo-white.svg');
    const empty=home.locator('.v2-event-home-list .v2-event-home-rows .v2-event-empty');
    const geometry=await empty.evaluate(el=>({margin:getComputedStyle(el).marginTop,radius:getComputedStyle(el).borderRadius,background:getComputedStyle(el).backgroundColor}));
